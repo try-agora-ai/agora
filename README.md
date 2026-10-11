@@ -6,7 +6,7 @@ O repositório está no início: por enquanto ele é o esqueleto em que o produt
 
 ## Como rodar
 
-Você precisa de [Node.js 24](https://nodejs.org) (a versão está em `.nvmrc`), [pnpm](https://pnpm.io) e Docker com `docker compose`. Com o Node instalado, `corepack enable` deixa o pnpm na versão certa. Em outra versão do Node, o pnpm recusa instalar e rodar os scripts.
+Você precisa de [Node.js 24](https://nodejs.org) (a versão está em `.nvmrc`), [pnpm](https://pnpm.io) e Docker com `docker compose`. Com o Node instalado, `corepack enable` deixa o pnpm na versão certa. Em outra versão do Node, `pnpm verify` e `pnpm dev` param logo no início com um aviso.
 
 ```bash
 pnpm install
@@ -42,6 +42,7 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | --- | --- |
 | `pnpm lint` | Biome: lint e formatação, sem alterar arquivos. `pnpm format` corrige. |
 | `pnpm check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura. |
+| `pnpm check:node` | Confere se o Node em uso é o do `.nvmrc`. Roda no começo do `pnpm verify` e do `pnpm dev`. |
 | `pnpm check:glossary` | Procura sinônimos que o glossário manda não usar e falha se achar algum. |
 | `pnpm check:pr <arquivo>` | Confere se a descrição de um pull request segue o modelo. |
 | `pnpm arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |

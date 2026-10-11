@@ -32,7 +32,8 @@ O backend tem uma API (HTTP e, depois, SSE) e um worker de execução durável s
 
 ## Como é conferido
 
-- `.nvmrc` (24) e `devEngines.runtime` no `package.json` da raiz, com `onFail: error`: em outra versão do Node, `pnpm install` e os scripts rodados pelo pnpm param com `ERR_PNPM_BAD_RUNTIME_VERSION` (conferido com Node 18 e Node 22, no pnpm 12.4.1). O campo `engines` e o `engineStrict` de `pnpm-workspace.yaml` continuam declarados, mas sozinhos não barravam a instalação.
+- `.nvmrc` (24) é a referência. `pnpm verify` e `pnpm dev` começam por `pnpm check:node` (`scripts/check-node.mjs`), que para com erro se o Node em uso não for o do `.nvmrc` (conferido com Node 18 e Node 22; teste em `scripts/check-node.test.mjs`).
+- `pnpm install` não recusa outra versão do Node (conferido com Node 18 e Node 22, no pnpm 12.4.1): o campo `engines` da raiz e o `engineStrict` de `pnpm-workspace.yaml` só barram dependência que não aceita o Node em uso. Fora do `pnpm verify` e do `pnpm dev`, a versão é convenção.
 - O CI instala o Node a partir do `.nvmrc`; as imagens partem de `node:24-alpine`.
 - `erasableSyntaxOnly` em `tsconfig.base.json`, conferido por `pnpm typecheck`.
 - A regra `noRestrictedImports` do Biome e `pnpm check:deps` barram Hono em `packages/domain` e em `packages/contracts`. Nada confere que a web importa só `hono/client`: fica para a revisão.
