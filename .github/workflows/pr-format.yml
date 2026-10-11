@@ -1,8 +1,8 @@
-name: Formato do pull request
+name: Pull request format
 
-# Workflow separado do CI porque precisa rodar de novo quando a descrição é editada (`edited`),
-# sem refazer lint, testes e imagens. Reúne os checks que leem a descrição ou os commits do
-# pull request. Regra e exceções: docs/README.md.
+# Separate from CI because it must run again when the description or the base branch is edited (`edited`),
+# without redoing lint, tests and images. It gathers the checks that read the description, the commits or
+# the branches of the pull request. Rules and exceptions: docs/README.md and ADR-0016.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
@@ -16,29 +16,35 @@ permissions:
 
 jobs:
   pr-format:
-    name: Descrição, testes, dependências e commits
+    name: Branches, description, tests, dependencies and commits
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
         with:
-          # Histórico completo: os checks comparam o pull request com a base e leem os commits dele.
+          # The head commit of the pull request, not the merge commit GitHub prepares: compared with the
+          # merge base, the merge commit would blame this pull request for what others took to the base branch.
+          ref: ${{ github.event.pull_request.head.sha }}
+          # Full history: the checks compare the pull request with its merge base and read its commits.
           fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
-          # Este job não usa pnpm; sem isto a action tenta preparar o cache dele e falha.
+          # This job does not use pnpm; without this the action tries to prepare its cache and fails.
           package-manager-cache: false
-      # A descrição é lida do arquivo do evento (GITHUB_EVENT_PATH), nunca interpolada no shell.
-      - name: Confere seções, tabela de critérios e Closes
+      # Everything about the pull request is read from the event file (GITHUB_EVENT_PATH), never interpolated
+      # into the shell. Each step runs even if an earlier one failed, so that every failure shows at once.
+      - name: Pull request goes to development, and main only receives development or hotfix/*
+        run: node scripts/check-branch-flow.mjs
+      - name: Description has the sections, the criteria table and Closes
+        if: ${{ !cancelled() }}
         run: node scripts/check-pr-body.mjs
-      # Os três passos abaixo rodam mesmo se um anterior falhar, para todas as falhas aparecerem de uma vez.
-      - name: Testes não foram apagados nem enfraquecidos (ou a descrição traz "Testes alterados:")
+      - name: Tests were not deleted, disabled or weakened (or the description has "Testes alterados:")
         if: ${{ !cancelled() }}
         run: node scripts/check-test-protection.mjs
-      - name: Dependência nova está na descrição ("Dependência nova:")
+      - name: New dependency is named in the description ("Dependência nova:")
         if: ${{ !cancelled() }}
         run: node scripts/check-new-deps.mjs
-      - name: Commits e título seguem o formato
+      - name: Commits and title follow the format
         if: ${{ !cancelled() }}
         run: node scripts/check-commits.mjs
