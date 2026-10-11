@@ -25,7 +25,7 @@ const TEST_FILE = /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const JUSTIFICATION = /^[ \t]*(?:[-*+][ \t]+)?testes alterados:[ \t]*(.*)$/gim;
 
 /** Modifiers that keep a test from running or from failing: a case written with one of them is not counted. */
-export const DISABLING_MODIFIERS = ["todo", "skip", "skipIf", "runIf", "fails"];
+export const DISABLING_MODIFIERS = ["todo", "skip", "skipIf", "runIf", "fails", "fixme"];
 const TEST_CASE = /(?<![\w.$])(?:it|test)((?:\.\w+)*)\s*\(/g;
 const ASSERTION = /(?<![\w.$])(?:expect(?:\.\w+)*|assert(?:\.\w+)*)\s*\(/g;
 

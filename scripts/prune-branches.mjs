@@ -113,6 +113,14 @@ function main(argv) {
   const dryRun = argv.includes("--dry-run");
 
   git(["fetch", "--prune", "origin"], { stdio: ["ignore", "ignore", "inherit"] });
+  try {
+    git(["rev-parse", "--verify", "--quiet", MERGED_INTO], { stdio: ["ignore", "ignore", "ignore"] });
+  } catch {
+    console.error(
+      `${MERGED_INTO} does not exist in this clone. Run the command in a clone whose origin has "development".`,
+    );
+    return 1;
+  }
   const plan = planPrune(readState());
   const verb = dryRun ? "would remove" : "removed";
   let failures = 0;

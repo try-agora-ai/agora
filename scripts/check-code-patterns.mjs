@@ -1,7 +1,7 @@
 // Checks two patterns the linter has no rule for (ADR-0015):
 //
 // - a test turned off without `.skip`: `it.todo`, `test.skipIf(...)`, `describe.runIf(...)`, `it.fails`,
-//   `xit`, and the `skip` and `todo` options of node:test. Biome (`noSkippedTests`) only sees `.skip`;
+//   `test.fixme` (Playwright), `xit`, and the `skip` and `todo` options of node:test. Biome (`noSkippedTests`) only sees `.skip`;
 // - a `catch` whose body is only a comment: Biome (`noEmptyBlockStatements`) accepts it, and the error is
 //   swallowed all the same.
 //
@@ -20,7 +20,8 @@ const EMPTY_BLOCK_EXEMPT = /^experiments\//;
 /** The tests of the checks themselves carry these patterns as text, in the cases they feed to the check. */
 const SELF_TESTS = ["scripts/check-code-patterns.test.mjs", "scripts/check-test-protection.test.mjs"];
 
-const DISABLED_BY_MODIFIER = /(?<![\w.$])((?:it|test|describe|suite|bench)(?:\.\w+)*\.(todo|skipIf|runIf|fails))\b/g;
+const DISABLED_BY_MODIFIER =
+  /(?<![\w.$])((?:it|test|describe|suite|bench)(?:\.\w+)*\.(todo|skipIf|runIf|fails|fixme))\b/g;
 const DISABLED_BY_PREFIX = /(?<![\w.$])(xit|xtest|xdescribe)\s*\(/g;
 const DISABLED_BY_OPTION = /(?<![\w.$])(?:it|test|describe|suite)\s*\([^\n]*\{[^}\n]*\b(skip|todo)\s*:/g;
 
@@ -62,7 +63,11 @@ export function findDisabledTests(path, source) {
   const problems = [];
   for (const match of code.matchAll(DISABLED_BY_MODIFIER)) {
     const how =
-      match[2] === "todo" ? HOW_TO_FIX.todo : match[2] === "fails" ? HOW_TO_FIX.fails : HOW_TO_FIX.conditional;
+      match[2] === "todo" || match[2] === "fixme"
+        ? HOW_TO_FIX.todo
+        : match[2] === "fails"
+          ? HOW_TO_FIX.fails
+          : HOW_TO_FIX.conditional;
     problems.push({ index: match.index, text: `"${match[1]}" turns a test off or hides its result. ${how}` });
   }
   for (const match of code.matchAll(DISABLED_BY_PREFIX)) {
