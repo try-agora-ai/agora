@@ -55,8 +55,12 @@ jobs:
       # Os passos abaixo são os mesmos de `pnpm verify`, separados para a falha aparecer pelo nome.
       - name: Lint e formatação
         run: pnpm lint
-      - name: Fronteiras entre pacotes
+      - name: Fronteiras entre pacotes e catálogo de versões
         run: pnpm check:deps
+      - name: Fronteiras entre módulos do domínio
+        run: pnpm check:boundaries
+      - name: Código morto (arquivos, exports e dependências sem uso)
+        run: pnpm check:unused
       - name: Glossário (falha se achar sinônimo proibido)
         run: pnpm check:glossary
       - name: Tipos
@@ -81,6 +85,39 @@ jobs:
       # Não precisa de `pnpm install`: o script baixa a versão fixada do LikeC4 com npx.
       - name: Valida o modelo LikeC4 (sintaxe e referências)
         run: pnpm arch:validate
+
+  rust:
+    name: Rust (fmt, clippy e testes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      # Ainda não há crate: o job só confere isso e termina. Com o primeiro crate em rust/crates/, passa a valer.
+      - name: Procura crates
+        id: crates
+        run: |
+          if ls rust/crates/*/Cargo.toml >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No crate under rust/crates/ yet: nothing to check."
+          fi
+      - name: Instala o toolchain estável com rustfmt e clippy
+        if: steps.crates.outputs.found == 'true'
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+      - name: Formatação
+        if: steps.crates.outputs.found == 'true'
+        working-directory: rust
+        run: cargo fmt --all -- --check
+      # unwrap e expect fora de teste são negados em rust/Cargo.toml ([workspace.lints]) e rust/clippy.toml.
+      - name: Clippy, com avisos como erro
+        if: steps.crates.outputs.found == 'true'
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Testes
+        if: steps.crates.outputs.found == 'true'
+        working-directory: rust
+        run: cargo test --workspace --locked
 
   images:
     name: Imagens de contêiner
