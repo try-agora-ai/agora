@@ -1,56 +1,26 @@
 # Esqueletos de teste
 
-Trechos **ilustrativos**: o repositório ainda não tem código e nada aqui foi compilado. Troque cada um por um ponteiro para o arquivo real assim que ele existir.
+Os itens 1 e 2 apontam para código real. Os demais são trechos **ilustrativos**, não compilados; troque cada um por um ponteiro para o arquivo real assim que ele existir.
 
 Sumário: 1. Setup global do banco · 2. `makeTestDeps` · 3. Corrida com ordem forçada · 4. SSE · 5. Workflow do Temporal · 6. Política em tabela · 7. Playwright com duas pessoas
 
 ## 1. Setup global do banco
 
-Roda uma vez por execução, no processo principal do Vitest. Cria um banco modelo com as migrations reais e copia um banco por worker.
+Já existe: leia `tests/global-setup.ts`, `tests/setup.integration.ts` e `tests/constants.ts`. Roda uma vez por execução, no processo principal do Vitest: cria um banco modelo com as migrations reais (`applyMigrations`, que abre e fecha a própria conexão) e copia um banco por worker. Os nomes levam o pacote (`agora_test_<pacote>_w<N>`), e o que o worker precisa chega por `provide`/`inject`.
 
-```ts
-// tests/global-setup.ts
-export default async function setup(project: TestProject) {
-  const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
-  if (!adminUrl) throw new Error("TEST_DATABASE_ADMIN_URL ausente. Rode: docker compose up -d postgres redis");
-
-  const admin = new pg.Client({ connectionString: adminUrl });
-  await admin.connect();
-  try {
-    for (const name of [TEMPLATE_DB, ...workerIds().map(workerDb)]) {
-      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);   // nomes são constantes
-    }
-    await admin.query(`CREATE DATABASE ${TEMPLATE_DB}`);
-    await applyMigrations(urlFor(adminUrl, TEMPLATE_DB));                  // abre e fecha a própria conexão
-    for (const id of workerIds()) {
-      await admin.query(`CREATE DATABASE ${workerDb(id)} TEMPLATE ${TEMPLATE_DB}`);
-    }
-  } finally {
-    await admin.end();
-  }
-  project.provide("dbUrlBase", baseUrl(adminUrl));                         // lido no worker com inject()
-}
-```
-
-Conta a fazer: workers × `max` do pool precisa caber no `max_connections` do Postgres de teste.
+Conta a fazer ao mexer: workers × `max` do pool precisa caber no `max_connections` do Postgres de teste.
 
 ## 2. `makeTestDeps`
 
+Já existe: `packages/domain/src/testing/deps.ts`. Devolve dependências reais apontando para o Postgres e o Redis do worker, com relógio fixo e logger em memória. Quando chegarem os terceiros, os fakes entram aqui como padrão:
+
 ```ts
-// packages/domain/src/testing/deps.ts
-export function makeTestDeps(overrides: Partial<Deps> = {}): Deps & TestHandles {
-  return {
-    db: drizzle({ client: pool, schema }),
-    redis: createRedis({ url: process.env.TEST_REDIS_URL, keyPrefix: redisPrefix }),
-    clock: fakeClock("2026-01-01T00:00:00Z"),
+// packages/domain/src/testing/deps.ts (trecho ilustrativo do que falta)
     ids: sequentialIds(),
-    logger: silentLogger(),
     identity: new FakeIdentityProvider(),
     agentRuntime: new FakeAgentRuntime(),
     mailer: new FakeMailer(),
     ...overrides,
-  };
-}
 ```
 
 Factories ficam em `testing/factories/`, uma por entidade, com padrões válidos. Passam pelo caso de uso real quando ele existe; inserção direta só para um estado que nenhum caso de uso produz. Valores únicos vêm de contador, não de aleatório. Cenários que se repetem ganham nome: `scenario.room(deps, { members: ["alice", "bob"] })`.
@@ -64,12 +34,12 @@ it("o segundo escritor espera o primeiro e recebe o seq seguinte", async () => {
   const deps = makeTestDeps();
   const { auth, room } = await scenario.room(deps);
 
-  const holder = await pool.connect();
+  const holder = await deps.db.$client.connect();   // outra conexão do mesmo pool do worker
   await holder.query("BEGIN");
   await lockRoom(holder, room.id);                       // o mesmo helper de lock que a produção usa
 
   const pending = appendEvent(deps, auth, newMessage(room.id, "evt_a"));   // sem await
-  await expect.poll(() => countLockWaiters(pool), { timeout: 2_000, interval: 10 }).toBe(1);
+  await expect.poll(() => countLockWaiters(deps.db.$client), { timeout: 2_000, interval: 10 }).toBe(1);
 
   await holder.query("COMMIT");
   holder.release();
@@ -144,7 +114,7 @@ A lógica de negócio não é testada aqui: fica nas activities e no domínio, c
 ## 6. Política em tabela
 
 ```ts
-// packages/domain/src/policy/can-post.unit.test.ts
+// packages/domain/src/modules/policy/can-post.unit.test.ts
 // falha se: canPost liberar quem não é membro
 const cases = [
   { name: "membro ativo",       actor: member,   want: true  },
