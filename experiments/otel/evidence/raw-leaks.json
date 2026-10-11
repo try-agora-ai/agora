@@ -1,0 +1,50 @@
+[
+  {
+    "channel": "queryString",
+    "where": "attribute url.query",
+    "span": "GET /example/greeting",
+    "scope": "@opentelemetry/instrumentation-http"
+  },
+  {
+    "channel": "queryString",
+    "where": "attribute url.query",
+    "span": "GET /spike/items/:itemId",
+    "scope": "@opentelemetry/instrumentation-http"
+  },
+  {
+    "channel": "sqlLiteral",
+    "where": "attribute db.query.text",
+    "span": "pg.query:SELECT agora_api",
+    "scope": "@opentelemetry/instrumentation-pg"
+  },
+  {
+    "channel": "errorMessage",
+    "where": "status message",
+    "span": "pg.query:SELECT agora_api",
+    "scope": "@opentelemetry/instrumentation-pg"
+  },
+  {
+    "channel": "queryString",
+    "where": "attribute url.query",
+    "span": "POST /spike/rooms/:roomId/runs",
+    "scope": "@opentelemetry/instrumentation-http"
+  },
+  {
+    "channel": "outboundQuery",
+    "where": "attribute url.full",
+    "span": "POST",
+    "scope": "@opentelemetry/instrumentation-undici"
+  },
+  {
+    "channel": "outboundQuery",
+    "where": "attribute url.query",
+    "span": "POST",
+    "scope": "@opentelemetry/instrumentation-undici"
+  },
+  {
+    "channel": "outboundQuery",
+    "where": "attribute url.full",
+    "span": "POST",
+    "scope": "@opentelemetry/instrumentation-http"
+  }
+]
