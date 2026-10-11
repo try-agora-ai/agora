@@ -16,7 +16,7 @@ Quem escreve o código é, na maior parte, um agente. Os defeitos medidos nesse 
 - **Configuração.** `process.env` só é lido em `apps/*/src/config.ts`, `apps/web/vite.config.ts`, `tests/config.ts` e `scripts/`. Importar `node:process` é proibido em todo o repositório: usa-se o `process` global, que é o que a regra enxerga.
 - **Fronteiras.** Um módulo de `packages/domain/src/modules/<a>` só importa outro pelo `index.ts` dele; `platform/` e `ports/` não importam módulos. Sem ciclo de import e sem dependência não declarada.
 - **Código morto.** Arquivo, export e dependência sem uso falham. Vale para tudo, inclusive a API pública dos pacotes (decisão do fundador no #41): nada é exportado "para depois"; o item público nasce no pull request em que ganha o primeiro uso.
-- **Testes protegidos.** Apagar arquivo de teste (`*.test.*` e `*.spec.*`), remover caso de teste ou reduzir asserções falha, salvo com a linha `Testes alterados: <motivo>` na descrição do pull request. Teste desligado não tem exceção: `it.todo`, `skipIf`, `runIf`, `fails`, `xit` e as opções `skip` e `todo` do `node:test` falham sempre, como o `.skip` e o `.only`.
+- **Testes protegidos.** Apagar arquivo de teste (`*.test.*` e `*.spec.*`), remover caso de teste ou reduzir asserções falha, salvo com a linha `Testes alterados: <motivo>` na descrição do pull request. Teste desligado não tem exceção: `it.todo`, `skipIf`, `runIf`, `fails`, `fixme`, `xit` e as opções `skip` e `todo` do `node:test` falham sempre, como o `.skip` e o `.only`.
 - **Linha de justificativa.** `Testes alterados:` e `Dependência nova:` só valem à vista de quem lê a página do pull request: fora de comentário HTML, no começo da linha (pode ser item de lista) e com um motivo de pelo menos três palavras que não sejam enchimento ("ajuste necessário" não vale).
 - **Dependência nova.** Acrescentar dependência a qualquer `package.json` falha, salvo com uma linha `Dependência nova: <pacote> — <motivo>` por pacote.
 - **Versões num lugar só.** Toda versão fica no catálogo de `pnpm-workspace.yaml` (`catalogMode: strict`); o `package.json` escreve `catalog:`.
@@ -70,7 +70,7 @@ Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo 
 | Regra | Check |
 | --- | --- |
 | Sem `any`, sem `as`, sem `!`, sem bloco vazio, sem promise solta | `pnpm lint`: `noExplicitAny`, `noUnsafeTypeAssertion`, `noNonNullAssertion`, `noEmptyBlockStatements`, `noFloatingPromises`, `noMisusedPromises` |
-| `catch` só com comentário; teste desligado (`todo`, `skipIf`, `runIf`, `fails`, `xit`, opções `skip` e `todo`) | `pnpm check:patterns` (`scripts/check-code-patterns.mjs`, com teste). `.skip` e `.only`: `pnpm lint` (`noSkippedTests`, `noFocusedTests`) |
+| `catch` só com comentário; teste desligado (`todo`, `skipIf`, `runIf`, `fails`, `fixme`, `xit`, opções `skip` e `todo`) | `pnpm check:patterns` (`scripts/check-code-patterns.mjs`, com teste). `.skip` e `.only`: `pnpm lint` (`noSkippedTests`, `noFocusedTests`) |
 | `process.env` só na configuração; sem import de `node:process` | `pnpm lint`: `noProcessEnv`, com as exceções em `overrides` do `biome.json`, e `noRestrictedImports` |
 | Sem ciclo e sem dependência não declarada | `pnpm lint`: `noImportCycles`, `noUndeclaredDependencies` |
 | Nada em modo de aviso | `pnpm lint` roda `biome ci --error-on-warnings` |
