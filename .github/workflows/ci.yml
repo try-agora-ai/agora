@@ -78,6 +78,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       # Não precisa de `pnpm install`: o script baixa a versão fixada do LikeC4 com npx.
       - name: Valida o modelo LikeC4 (sintaxe e referências)
         run: pnpm arch:validate

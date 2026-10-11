@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
+          # Este job não usa pnpm; sem isto a action tenta preparar o cache dele e falha.
+          package-manager-cache: false
       # A descrição é lida do arquivo do evento (GITHUB_EVENT_PATH), nunca interpolada no shell.
       - name: Confere seções, tabela de critérios e Closes
         run: node scripts/check-pr-body.mjs
