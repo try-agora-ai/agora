@@ -35,7 +35,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 | Tela ou componente | `apps/web` |
 | Sincronização de fontes externas | `apps/connectors` |
 | Núcleo de dados e cofre de credenciais | `rust/` |
-| Preparar ou depurar uma sessão do Claude Code na nuvem | `docs/cloud.md` e `scripts/cloud/` |
+| Sessão do Claude Code na nuvem (lá o hook já sobe Postgres e Redis: não rode `pnpm infra:up`) | `docs/cloud.md` e `scripts/cloud/` |
 
 ## Regras que valem sempre
 
