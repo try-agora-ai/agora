@@ -15,7 +15,7 @@ views {
     title '2 · Serviços do Ágora'
     description '''
       Serviços implantáveis e armazenamentos. Azul: TypeScript. Vermelho: Rust.
-      Rust só no núcleo de dados (Core e OAuth), como na Dust; o restante em TypeScript.
+      Rust só no núcleo de dados (Core e Connection Credentials), como na Dust; o restante em TypeScript.
     '''
     include *
     include membro, adminRoom, owner, workos, llm, notion, drive, mcpExterno, temporal, jev
@@ -197,8 +197,8 @@ views {
   }
 
   view roteiroE5 of agora {
-    title '7.5 · Roteiro v1 · Épico 5: Metis'
-    description 'Verde: o que este épico constrói. Azul: já entregue em épicos anteriores. Cinza: ainda não existe. A pessoa conversa com o Metis e publica na Room um rascunho preparado por ele. Fluxo 5.'
+    title '7.5 · Roteiro v1 · Épico 5: Skills'
+    description 'Verde: o que este épico constrói ou altera. Azul: já entregue em épicos anteriores. Cinza: ainda não existe. Agents usam Skills: pacotes reutilizáveis de instruções, criados no catálogo e usados por vários agents (DEC-063). Toca o catálogo de agents e Skills, o Run Executor, o Agent Runtime, o Tool Gateway e a web, que já existiam. Sem fluxo próprio: no fluxo 1, as instruções e as Tools do agent passam a vir também das Skills.'
     include *, agora.api.*, agora.runWorker.*, agora.runWorker.gate.*, agora.core.*
     exclude * -> *
     style * {
@@ -222,6 +222,41 @@ views {
       opacity 100%
     }
     style element.tag = #e5 {
+      color green
+      opacity 100%
+    }
+  }
+
+  view roteiroE6 of agora {
+    title '7.6 · Roteiro v1 · Épico 6: Metis'
+    description 'Verde: o que este épico constrói. Azul: já entregue em épicos anteriores. Cinza: ainda não existe. A pessoa conversa com o Metis e publica na Room um rascunho preparado por ele. Triggers, email e calendário ficam para a v1.5. Fluxo 5.'
+    include *, agora.api.*, agora.runWorker.*, agora.runWorker.gate.*, agora.core.*
+    exclude * -> *
+    style * {
+      color muted
+      opacity 25%
+    }
+    style element.tag = #e1 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e2 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e3 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e4 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e5 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e6 {
       color green
       opacity 100%
     }

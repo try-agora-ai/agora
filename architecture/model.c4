@@ -16,9 +16,10 @@ model {
 
   owner = pessoa 'Owner do workspace' {
     description '''
-      Cargo mais alto do workspace, acima do admin da Room (DEC-062). Conecta fontes
-      (Notion, Drive), monta Collections, concede acesso a elas e autoriza quem cria
-      agents (DEC-050, DEC-053, AGT-08). Tem, por definição, acesso a todas as
+      Cargo mais alto do workspace, acima do admin da Room (DEC-062). Só o Owner
+      conecta fontes (Notion, Drive), monta Collections e concede acesso a elas,
+      pessoa por pessoa (DEC-061). Autoriza quem cria agents (DEC-057, AGT-08).
+      Tem, por definição, acesso a todas as
       Collections e vê todas as Rooms sem ser membro. Concedido a poucas pessoas,
       visível nas telas de acesso; toda Room aberta sem ser membro fica registrada.
       Não é mencionado nem recebe notificações da Room.
@@ -28,9 +29,10 @@ model {
   adminRoom = pessoa 'Admin da Room' {
     description '''
       Quem administra a Room (DEC-050): declara o conjunto de Collections que a
-      Room usa (permissões com versão própria) e adiciona pessoas e agents. Quem
-      cria a Room vira admin e pode promover outros membros; todo admin é membro,
-      e a Room nunca fica sem admin (DEC-062).
+      Room usa (permissões com versão própria). Só ele adiciona e remove pessoas
+      e agents; os demais membros não adicionam nem sugerem (DEC-054, DEC-060).
+      Quem cria a Room vira admin e pode promover outros membros; todo admin é
+      membro, e a Room nunca fica sem admin (DEC-062).
     '''
   }
 
@@ -97,11 +99,12 @@ model {
     '''
 
     web = frontend 'Web app' {
-      #typescript #v1 #proprio #e1
+      #typescript #v1 #proprio #e1 #e5
       technology 'React, Vite, shadcn'
       description '''
         Interface de Work (Rooms e chats), Library e Metis.
-        Consome tipos gerados a partir dos contratos da API.
+        Chama a API com o cliente tipado do Hono e valida as respostas com os
+        schemas do pacote de contratos; não há geração de código (ADR-0002).
         Mostra a indicação de "pensando e escrevendo" enquanto a resposta está retida no gate.
       '''
       style {
@@ -128,10 +131,12 @@ model {
         #typescript #v1 #proprio #gate #e1
         technology 'SSE + HTTP'
         description '''
-          Conexões dos clientes, bootstrap sem perder eventos (assina, busca snapshot,
-          reaplica), retomada por seq, presença e "digitando" efêmeros. Fan-out,
-          snapshot e replay só para membros ativos da Room (suspensos não recebem).
-          Todo HTTP/WS do web passa por aqui.
+          Conexões dos clientes: a web recebe por SSE e envia por HTTP (ADR-0005).
+          O stream retoma a partir do seq que o cliente informa (Last-Event-ID) e
+          não manda o estado inicial: o histórico vem pelas rotas HTTP paginadas.
+          Presença e "digitando" são efêmeros. Fan-out e retomada por seq só para
+          membros ativos da Room (suspensos não recebem). Todo HTTP e SSE da web
+          passa por aqui.
         '''
       }
 
@@ -174,7 +179,8 @@ model {
       authz = modulo 'Authz & Grants' {
         #typescript #v1 #fork-dust #gate #e1
         description '''
-          Pessoas, grupos, papéis e grants por Collection (guarda só collection_id).
+          Pessoas, papéis e grants por Collection, concedidos pessoa por pessoa: não
+          há grupos na v1 (DEC-061). Guarda só collection_id.
           Responde se uma pessoa acessa todas as Collections que a Room declara
           (inclusive as de origem do histórico). Entradas e saídas não mudam as
           permissões da Room. Revogar ou conceder grava access.revoked ou
@@ -182,7 +188,7 @@ model {
         '''
         metadata {
           origem 'Porte da lógica de permissões do front da Dust (~2 mil linhas), MIT'
-          regras 'ROOM-02, ROOM-03, ROOM-13, KNO-06 revisada (DEC-050)'
+          regras 'ROOM-02, ROOM-03, ROOM-13, KNO-06 revisada (DEC-050, DEC-061)'
         }
       }
 
@@ -197,13 +203,15 @@ model {
           canPost (resposta de agent ou rascunho do Metis) compara as origens com o
           conjunto declarado e sua versão, nunca com a lista de membros; checa a
           versão das permissões e a suspensão (exige membro ativo) e devolve ok ou as
-          origens bloqueantes.
+          origens de fora da Room. Num rascunho do Metis, origem de fora não impede
+          a publicação se a pessoa aprovou explicitamente; a aprovação fica
+          registrada: quem, quando e quais origens (DEC-054).
           Mantém o índice Collection→Rooms e aplica suspensão e reativação: o job de
           suspensão reconfere cada Room sob o lock dela.
           canJoin, canChangeRoomPermissions e suspensão são decididos dentro do
           escritor único da Room, sob o lock curto do append (nenhum run segura esse
-          lock); leituras dentro dele vão ao Postgres, não ao cache; linhas de grant e
-          grupo lidas com FOR SHARE (ou SERIALIZABLE). Toda decisão gera AuditEvent.
+          lock); leituras dentro dele vão ao Postgres, não ao cache; linhas de grant
+          lidas com FOR SHARE (ou SERIALIZABLE). Toda decisão gera AuditEvent.
           O conjunto de Collections permitidas de cada Room (IDs e versão) fica em
           cache no Redis, chaveado pela versão, e só é recalculado quando o admin muda
           as permissões da Room. O cache não guarda o conteúdo das Collections.
@@ -214,11 +222,13 @@ model {
       }
 
       catalog = modulo 'Agents & Skills' {
-        #typescript #v1 #proprio #e1
+        #typescript #v1 #proprio #e1 #e5
         description '''
           Agents com versões imutáveis, Skills, Tools (incluindo conexões de
           servidores MCP) e conhecimento configurado. Só agents adicionados à Room
-          podem ser chamados nela.
+          podem ser chamados nela. O catálogo de agents nasce no épico 1; as Skills
+          entram no épico 5 (DEC-063). Agent arquivado continua nas Rooms em que
+          está, inativo, e restaurar o reativa (DEC-060).
         '''
       }
 
@@ -226,8 +236,8 @@ model {
         #typescript #v1 #proprio #e2
         description '''
           Gestão da Library: conexões de fontes (criar via OAuth, escolher o que
-          sincronizar, iniciar e pausar sync, status e reconexão), Folders, Websites e
-          uploads. Única dona de Collection e View (recorte por parents), com versão e
+          sincronizar, iniciar e pausar sync, status e reconexão), Folders e uploads.
+          Websites como fonte ficam para a v1.5 (DEC-054). Única dona de Collection e View (recorte por parents), com versão e
           auditoria no Postgres. Não concede acesso: grants ficam em Authz & Grants.
         '''
         metadata {
@@ -257,7 +267,7 @@ model {
       }
 
       runExecutor = modulo 'Run Executor' {
-        #typescript #v1 #proprio #e1
+        #typescript #v1 #proprio #e1 #e5
         description '''
           Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
           postada e a Room recebe um registro do que já foi executado), espera por
@@ -268,11 +278,12 @@ model {
           revalidação da versão das permissões da Room a cada step e em toda retomada
           (aprovação, wakeup), contra a versão sob a qual o contexto acumulado do run
           foi validado. Entradas, saídas e suspensões não entram nessa checagem (DEC-050).
+          No épico 5, monta as instruções e as Tools do agent a partir das Skills dele (DEC-063).
         '''
       }
 
       agentRuntime = modulo 'Agent Runtime' {
-        #typescript #v1 #adotado #e1
+        #typescript #v1 #adotado #e1 #e5
         technology 'pi-ai + pi-agent-core'
         description '''
           Adotado do pi (MIT): pi-ai e pi-agent-core, com loop, streaming, tool calls,
@@ -286,11 +297,12 @@ model {
           O agent decide sozinho o que buscar durante o raciocínio (como na Dust), mas
           não tem acesso direto a banco, índice ou rede: a única saída são tools,
           sempre pelo Tool Gateway com a credencial do run (permissões da Room).
+          No épico 5, recebe as instruções e as Tools que vêm das Skills do agent (DEC-063).
         '''
       }
 
       toolGateway = modulo 'Tool Gateway & Approvals' {
-        #typescript #v1 #proprio #gate #e2
+        #typescript #v1 #proprio #gate #e2 #e5
         technology 'MCP'
         description '''
           Host MCP: filtra as tools pela capability do run, rotula cada resultado com
@@ -299,7 +311,8 @@ model {
           público é o Workspace ou uma Collection da Room (DEC-054); credencial pessoal
           é proibida. Oferece ao agent a tool de esperar por outro run da Room. Na retomada, a
           tool aprovada só executa depois da revalidação; se não passar, não executa
-          (beforeToolCall do pi).
+          (beforeToolCall do pi). No épico 5, as Tools herdadas de uma Skill passam
+          pelo mesmo filtro: a Skill não concede acesso (DEC-063).
         '''
       }
 
@@ -312,11 +325,14 @@ model {
       }
 
       metis = modulo 'Metis' {
-        #typescript #v1 #proprio #e5
+        #typescript #v1 #proprio #e6
         description '''
           Agent pessoal. Lê tudo a que a pessoa tem acesso, responde em privado e
           nunca publica numa Room por conta própria: prepara rascunhos que a pessoa
-          revisa e publica. Ignora Rooms em que a pessoa está suspensa.
+          revisa e publica. Rascunho com fonte de fora da Room pode ser publicado
+          com aprovação explícita e registrada da pessoa (DEC-054). Ignora Rooms em
+          que a pessoa está suspensa. Triggers, email e calendário no Metis ficam
+          para a v1.5 (DEC-054).
         '''
       }
 
@@ -428,7 +444,9 @@ model {
         Dono do índice da Library. Recebe documentos, divide em trechos, gera
         embeddings, indexa e busca. Toda busca exige o filtro das Collections
         permitidas do run como tipo obrigatório (as da Room num run de Room; as da
-        pessoa num run do Metis): o compilador impede esquecer o filtro.
+        pessoa num run do Metis): o compilador impede esquecer o filtro. Os tipos
+        trocados com o lado TypeScript são gerados a partir do Rust, não escritos
+        à mão dos dois lados (DEC-058, ADR-0002).
       '''
       metadata {
         origem '~7–10 mil linhas do core Rust da Dust (MIT): chunking, embeddings, índice/filtros; Tables (~2,5 mil) na v2; OAuth contado à parte (~4,5–5,5 mil)'
@@ -470,7 +488,8 @@ model {
       description '''
         Cofre das credenciais das Connections (não é o login das pessoas): guarda
         tokens cifrados, renova com lock e atende Notion, Drive e servidores MCP com
-        PKCE. Fork do serviço de OAuth da Dust.
+        PKCE. Fork do serviço de OAuth da Dust. Os tipos trocados com o lado
+        TypeScript são gerados a partir do Rust (DEC-058, ADR-0002).
       '''
       metadata {
         origem 'Fork do serviço oauth da Dust (MIT), ~5 mil linhas'
@@ -549,7 +568,7 @@ model {
   // ───────────────────────── Relações ─────────────────────────
 
   membro -> agora.web 'conversa em Rooms, chats e com o Metis'
-  adminRoom -> agora.web 'declara as permissões da Room'
+  adminRoom -> agora.web 'adiciona e remove pessoas e agents; declara as permissões da Room'
 
   agora.web -> agora.api.gateway 'HTTP para enviar, SSE para receber'
   agora.web -> workos 'login na página hospedada, com a marca do Ágora'
@@ -570,11 +589,11 @@ model {
   agora.api.gateway -[async]-> agora.redis 'assina eventos, presença e digitação'
   agora.api.orchestrator -> agora.api.policy 'pode este agent ser chamado aqui? quem aprova ou para é membro ativo?'
   agora.api.orchestrator -[async]-> temporal 'inicia ou relança workflow do run'
-  agora.api.policy -> agora.api.authz 'grants e grupos (FOR SHARE)'
+  agora.api.policy -> agora.api.authz 'grants (FOR SHARE)'
   agora.api.policy -[dados]-> agora.postgres 'permissões declaradas da Room e versão; eventos de auditoria'
   agora.api.policy -[dados]-> agora.redis 'Collections permitidas por versão'
   agora.api.authz -> agora.api.policy 'eventos de acesso (access.revoked, access.granted)'
-  agora.api.authz -[dados]-> agora.postgres 'pessoas, grupos, grants, outbox'
+  agora.api.authz -[dados]-> agora.postgres 'pessoas, grants, outbox'
   agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
   agora.api.library -> agora.core.index 'confere que os nós escolhidos existem; remove data source'

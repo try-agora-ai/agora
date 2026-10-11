@@ -104,7 +104,8 @@ specification {
     line dotted
   }
 
-  // Roteiro: épico da v1 em que a peça passa a existir
+  // Roteiro: épico da v1 em que a peça passa a existir. Uma peça que já existia e é alterada
+  // por um épico posterior leva também a tag dele (hoje, só o épico 5, de Skills).
   tag e1 {
     color #2E7D32
   }
@@ -119,6 +120,9 @@ specification {
   }
   tag e5 {
     color #AD1457
+  }
+  tag e6 {
+    color #1565C0
   }
 
   // Progresso da entrega (sem tag = planejado)
