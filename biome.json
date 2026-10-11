@@ -44,7 +44,16 @@
       "style": {
         "useImportType": "error",
         "noNonNullAssertion": "error",
-        "noProcessEnv": "error"
+        "noProcessEnv": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+              "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+            }
+          }
+        }
       },
       "correctness": {
         "noUndeclaredDependencies": "error"
@@ -101,6 +110,10 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
                 "patterns": [
                   {
                     "group": ["@agora/*", "hono", "hono/*", "drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "node:*"],
@@ -121,6 +134,10 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
                 "patterns": [
                   {
                     "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
@@ -145,6 +162,10 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
                 "patterns": [
                   {
                     "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
@@ -169,6 +190,10 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
                 "patterns": [
                   {
                     "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/*"],
@@ -189,6 +214,10 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
                 "patterns": [
                   {
                     "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/*"],
@@ -213,6 +242,10 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
                 "patterns": [
                   {
                     "group": ["@agora/domain", "@agora/domain/*", "drizzle-orm", "drizzle-orm/*", "pg", "@redis/*"],
