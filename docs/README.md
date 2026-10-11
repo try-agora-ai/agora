@@ -10,6 +10,7 @@ Cada fato mora num lugar só. Esta página diz onde, para quem, como se mantém 
 | Decisões de arquitetura (ADR) | [`docs/adr/`](adr/README.md) | os dois | Decisão nova vira ADR no mesmo pull request; ADR aceita não é editada, é substituída | Não; cada ADR diz, em "Como é conferido", o que impõe a decisão |
 | Termos do produto | [`docs/GLOSSARY.md`](GLOSSARY.md) | os dois | Aprovado pelo fundador; termo novo entra como proposta no pull request que o cria e vale com a aprovação dele | `pnpm check:glossary`, no `pnpm verify` e no CI: falha se achar sinônimo proibido |
 | Estrutura do sistema (LikeC4) | [`architecture/`](../architecture/README.md) | os dois | Muda no pull request que muda a arquitetura; marca `#entregue` no pull request que entrega a peça | `pnpm arch:validate`, no CI (sintaxe e referências) |
+| Sessão do Claude Code na nuvem | [`docs/cloud.md`](cloud.md) e `scripts/cloud/` | os dois | Atualizado no pull request que muda os scripts ou o hook da sessão | Não |
 | Formatos de requisição, resposta e erro | `packages/contracts` | os dois | É código: o schema é a referência | `pnpm typecheck` e os testes |
 | Schema do banco | `packages/domain` (`*.schema.ts` e `migrations/`) | agente | É código: o SQL revisado é a referência | Testes de integração criam o banco pelas migrations |
 | Trabalho a fazer e feito | Issues, épicos e Milestones do GitHub | os dois | A issue é a fonte da verdade; fecha quando o pull request entra | Não |

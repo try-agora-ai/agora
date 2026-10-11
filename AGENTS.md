@@ -40,6 +40,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 | Saber por que uma escolha de engenharia foi feita | `docs/adr/` |
 | Saber o nome certo de um conceito do produto | `docs/GLOSSARY.md` |
 | Ver que peças existem e quem fala com quem | `architecture/` (LikeC4) |
+| Sessão do Claude Code na nuvem (lá o hook já sobe Postgres e Redis: não rode `pnpm infra:up`) | `docs/cloud.md` e `scripts/cloud/` |
 | Achar qualquer outro documento | `docs/README.md` |
 
 ## Regras que valem sempre
