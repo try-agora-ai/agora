@@ -1,0 +1,320 @@
+// Fluxos principais, passo a passo (vistas dinâmicas).
+// Convenção: todo HTTP/WS do web passa pelo Realtime Gateway; retornos usam '<-'.
+
+views {
+
+  dynamic view fluxoMencao {
+    title 'Fluxo 1 · @menção a um agent na Room'
+    description '''
+      Do envio da mensagem ao post da resposta. A resposta fica retida até passar
+      pelo gate; enquanto isso a Room vê "pensando e escrevendo".
+    '''
+    membro -> agora.web 'envia "@Atlas resuma os riscos do lançamento"'
+    agora.web -> agora.api.gateway 'POST mensagem'
+    agora.api.gateway -> agora.api.policy 'pode postar e chamar @Atlas? (autor é membro ativo da Room; Atlas está na Room, AGT-07)' {
+      notes 'Checagem síncrona antes de gravar. Se recusar: erro no compositor, rascunho preservado (DEC-023/024, AGT-AC03), nada vai ao log. Agent arquivado já saiu da Room (AGT-AC05).'
+    }
+    agora.api.gateway -> agora.api.roomEngine 'permitido: anexa ao log com seq'
+    agora.api.roomEngine -> agora.api.orchestrator 'após o commit: mensagem com menção'
+    agora.api.orchestrator -> agora.api.policy 'confirma que Atlas segue na Room ao enfileirar'
+    agora.api.orchestrator -> temporal 'inicia workflow do run na fila do Atlas'
+    temporal -> agora.runWorker.runExecutor 'entrega o run'
+    agora.runWorker.runExecutor -> agora.redis 'estado: pensando e escrevendo'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0: permissões da Room'
+    agora.runWorker.gate.g0 -> agora.postgres 'versão vigente das permissões: v4'
+    agora.runWorker.gate.g0 -> agora.redis 'Collections permitidas da v4 (miss: conjunto declarado no Postgres)'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g1 'G1: contexto inicial'
+    agora.runWorker.gate.g1 -> agora.postgres 'histórico desta Room, instruções, memória (rotulados)'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g3 'G3: iniciar geração'
+    agora.runWorker.gate.g3 -> agora.runWorker.agentRuntime 'loop do pi com contexto inicial'
+    agora.runWorker.agentRuntime -> llm 'raciocina e decide buscar'
+    agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'tool call: search "riscos do lançamento"' {
+      notes 'O agent decide o que buscar, como na Dust. Não tem outro caminho até os dados além das tools.'
+    }
+    agora.runWorker.toolGateway -> agora.runWorker.retrievalTools 'credencial do run: permissões v4 da Room'
+    agora.runWorker.retrievalTools -> agora.core.search 'busca filtrada pelas Collections da Room'
+    agora.core.search -> llm 'embedding da consulta'
+    agora.core.search -> agora.qdrant 'filtro dentro da busca'
+    agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'G2: rotula ou retém o resultado'
+    agora.runWorker.agentRuntime <- agora.runWorker.toolGateway 'resultado rotulado volta ao loop'
+    agora.runWorker.agentRuntime -> llm 'continua (repete a busca se precisar, até o limite de steps; o último step força a resposta final)'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g4 'G4: versão das permissões e citações'
+    agora.runWorker.gate.g4 -> agora.postgres 'versão vigente e recortes'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'G5: post atômico'
+    agora.runWorker.gate.g5 -> agora.api.roomEngine 'append condicional à v4 (CAS), idempotente por run_id' {
+      notes 'Se a versão mudou depois do G4, o append é recusado: o run reavalia com a versão nova e regenera se usou Collection que saiu da Room.'
+    }
+    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua em paralelo, não bloqueia o post'
+    agora.classifier -> jev 'há afirmação sem apoio nos itens permitidos?'
+    agora.api.gateway <- agora.api.roomEngine 'novo evento'
+    agora.web <- agora.api.gateway 'resposta aparece completa'
+  }
+
+  dynamic view fluxoEntrada {
+    title 'Fluxo 2 · Adicionar uma pessoa à Room'
+    description '''
+      As permissões da Room são declaradas pelo admin dela. Só entra quem tem acesso
+      a todas essas Collections, incluindo as de origem do histórico. Entrar não
+      muda as permissões da Room nem invalida o cache; pode entrar mesmo com um
+      agent respondendo.
+    '''
+    membro -> agora.web 'convida Maya para a Room'
+    agora.web -> agora.api.gateway 'POST convite'
+    agora.api.gateway -> agora.api.roomEngine 'pedido de entrada de Maya'
+    agora.api.roomEngine -> agora.api.policy 'canJoin na mesma transação, sob o lock da Room'
+    agora.api.policy -> agora.postgres 'Collections exigidas: declaradas + retidas do histórico, lidas no Postgres, não no cache'
+    agora.api.policy -> agora.api.authz 'quais faltam? (FOR SHARE)'
+    agora.api.authz -> agora.postgres 'consulta grants e grupos'
+    agora.api.roomEngine -> agora.postgres 'member.joined com seq (permissões da Room não mudam)'
+    agora.api.roomEngine -> agora.redis 'após o commit'
+    agora.api.gateway <- agora.redis 'Maya entra'
+    agora.web <- agora.api.gateway 'se bloqueado: "conteúdo restrito", pedir acesso'
+  }
+
+  dynamic view fluxoIngestao {
+    title 'Fluxo 3a · Conectar uma fonte e sincronizar pela primeira vez'
+    description '''
+      O admin conecta o Notion com uma conta de serviço e escolhe o que sincronizar.
+      O Ágora não lê permissões do Notion. Sincronizado não significa disponível:
+      o conteúdo só pode ser usado depois de entrar numa Collection (fluxo 3c).
+    '''
+    admin -> agora.web 'conecta o Notion (recomendado: conta de serviço)'
+    agora.web -> agora.api.gateway 'iniciar conexão'
+    agora.api.gateway -> agora.api.library 'iniciar conexão'
+    agora.api.library -> agora.oauth 'fluxo OAuth'
+    agora.oauth -> notion 'consentimento: admin escolhe as páginas na tela do Notion' {
+      notes 'No Drive a escolha de pastas acontece no Ágora, depois da conexão.'
+    }
+    agora.oauth -> agora.postgres 'credencial cifrada'
+    agora.api.library -> temporal 'inicia workflow de sync inicial'
+    temporal -> agora.connectors 'executa o sync'
+    agora.connectors -> agora.oauth 'token da conexão'
+    agora.connectors -> notion 'lê páginas, bases e hierarquia (respeitando limites de taxa)'
+    agora.connectors -> agora.connectors 'converte blocos em seções e calcula parents [item, pai, avô]'
+    agora.connectors -> agora.upsertQueue 'enfileira cada documento'
+    agora.upsertQueue -> agora.blob 'guarda o payload'
+    temporal -> agora.upsertQueue 'executa o workflow de cada item'
+    agora.upsertQueue -> agora.core.ingest 'upsert (novas tentativas se falhar)'
+    agora.core.ingest -> agora.core.ingest 'extrai texto, divide em trechos, reaproveita embeddings já vistos'
+    agora.core.ingest -> llm 'embeddings só dos trechos novos'
+    agora.core.ingest -> agora.core.index 'trechos e nós'
+    agora.core.index -> agora.qdrant 'vetores com payload (tenant, data source, parents)'
+    agora.core.index -> agora.postgres 'nós, hierarquia e status do documento'
+    agora.core.index -> agora.blob 'texto bruto e versão'
+    agora.connectors -> agora.api.library 'progresso do sync'
+    agora.api.gateway <- agora.api.library 'conexão pronta'
+    agora.web <- agora.api.gateway 'conexão pronta; conteúdo ainda não disponível para uso'
+  }
+
+  dynamic view fluxoSyncContinuo {
+    title 'Fluxo 3b · Manter a fonte atualizada'
+    description '''
+      Depois da carga inicial, o sync roda em ciclo. Edições e páginas novas entram
+      pela fila; exclusões vão direto ao Core e apagam o conteúdo em todos os
+      lugares. Páginas novas dentro de itens já selecionados entram sozinhas nas
+      Collections (DEC-053).
+    '''
+    temporal -> agora.connectors 'ciclo incremental (Notion ~2 min, Drive ~5 min)'
+    agora.connectors -> notion 'o que mudou desde a última leitura?'
+    agora.connectors -> agora.upsertQueue 'upsert do que foi editado ou criado'
+    agora.upsertQueue -> agora.core.ingest 'só recalcula embeddings de trechos que mudaram'
+    notion -> agora.connectors 'webhook: página excluída'
+    agora.connectors -> agora.core.ingest 'remove documento (direto, fora da fila)' {
+      notes 'Ordenação por documento seria extensão do Ágora, não decidida (como na Dust, a fila não garante ordem).'
+    }
+    agora.core.ingest -> agora.core.index 'remove documento'
+    agora.core.index -> agora.qdrant 'apaga vetores'
+    agora.core.index -> agora.postgres 'apaga nó'
+    agora.core.index -> agora.blob 'apaga texto e versões'
+    temporal -> agora.connectors 'limpeza periódica (~12 h): remove o que sumiu sem aviso'
+    agora.connectors -> agora.oauth 'token expirado ou revogado?'
+    agora.connectors -> agora.api.library 'conexão precisa de reconexão'
+    agora.api.library -> agora.api.attention 'avisa o admin'
+    agora.api.attention -> agora.api.gateway 'notificação para o admin'
+    agora.web <- agora.api.gateway 'Reconnect; conteúdo indisponível fica oculto até reconectar'
+  }
+
+  dynamic view fluxoCollection {
+    title 'Fluxo 3c · Criar uma Collection e conceder acesso'
+    description '''
+      Sincronizado não é compartilhado. O admin escolhe pastas e páginas para uma
+      Collection e concede acesso a grupos. Só então o conteúdo pode ser usado no
+      privado e vinculado a Rooms (fluxo 6).
+    '''
+    admin -> agora.web 'cria a Collection "Produto"'
+    agora.web -> agora.api.gateway 'Collection + itens escolhidos (pastas e páginas)'
+    agora.api.gateway -> agora.api.library 'cria a Collection'
+    agora.api.library -> agora.core.index 'confere que os itens existem (nós)'
+    agora.api.library -> agora.postgres 'grava Collection e recorte, versão e auditoria'
+    admin -> agora.web 'concede acesso ao grupo Produto'
+    agora.web -> agora.api.gateway 'grant da Collection para o grupo'
+    agora.api.gateway -> agora.api.authz 'grant da Collection para o grupo'
+    agora.api.authz -> agora.postgres 'grava grant e registro de auditoria'
+    agora.api.gateway <- agora.api.authz 'grant gravado'
+    agora.web <- agora.api.gateway 'Collection disponível; páginas novas dentro dos itens entram sozinhas'
+  }
+
+  dynamic view fluxoBackground {
+    title 'Fluxo 4 · Agent trabalhando depois que as pessoas saem'
+    description '''
+      Se uma tool precisa de aprovação, o run grava o step e a ação pendente e o
+      workflow termina; a Room é avisada e qualquer membro ativo decide em até 24 h; a decisão relança o run a
+      partir do step salvo, que revalida as permissões. Aprovado, o run executa a
+      ação aprovada uma única vez, conclui a resposta e só posta depois de passar
+      pelo gate (G2 a G5), como no fluxo 1.
+    '''
+    temporal -> agora.runWorker.runExecutor 'continua o run (sem ninguém online)'
+    agora.runWorker.runExecutor -> agora.runWorker.toolGateway 'tool de escrita externa'
+    agora.runWorker.runExecutor <- agora.runWorker.toolGateway 'precisa de aprovação'
+    agora.runWorker.runExecutor -> agora.postgres 'grava o step e a ação pendente (args, payloadHash); run aguardando aprovação; o workflow encerra'
+    agora.runWorker.runExecutor -> agora.api.attention 'pedir aprovação na Room (vale 24 h)'
+    agora.api.attention -> agora.api.gateway 'pedido de aprovação visível aos membros ativos'
+    agora.web <- agora.api.gateway 'pedido de aprovação visível aos membros ativos'
+    membro -> agora.web 'aprova'
+    agora.web -> agora.api.gateway 'POST decisão (run, ação, aprovar ou negar)'
+    agora.api.gateway -> agora.api.orchestrator 'decisão sobre a ação pendente'
+    agora.api.orchestrator -> agora.api.policy 'quem decide é membro ativo e a aprovação não expirou? (registra quem aprovou)'
+    agora.api.orchestrator -> temporal 'relança o run (mesmo workflowId determinístico)'
+    temporal -> agora.runWorker.runExecutor 'novo workflow a partir do step salvo, se a ação ainda estava pendente; link antigo é ignorado'
+    agora.runWorker.runExecutor -> agora.postgres 'grava a decisão no step'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'confere a versão das permissões da Room antes de executar a tool aprovada' {
+      notes 'Se as permissões mudaram e o contexto ficou incompatível, o run não executa a tool nem posta; o destino aguarda decisão do fundador.'
+    }
+    agora.runWorker.gate.g0 -> agora.postgres 'versão vigente das permissões'
+    agora.runWorker.runExecutor -> agora.runWorker.toolGateway 'executa a escrita aprovada (payload aprovado, uma única vez, sem retry)' {
+      notes 'Escrita externa não é idempotente; se o worker cair no meio, fica interrompida e não é repetida sozinha.'
+    }
+    agora.runWorker.toolGateway -> agora.oauth 'credencial de serviço'
+    agora.runWorker.toolGateway -> mcpExterno 'escrita externa'
+    agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'G2: rotula ou retém o resultado'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g3 'G3: retoma a geração em buffer'
+    agora.runWorker.gate.g3 -> agora.runWorker.agentRuntime 'loop do pi a partir do step salvo, com o resultado rotulado'
+    agora.runWorker.agentRuntime -> llm 'resposta final'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g4 'G4: versão das permissões e citações'
+    agora.runWorker.gate.g4 -> agora.postgres 'versão vigente e recortes'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'G5: post atômico'
+    agora.runWorker.gate.g5 -> agora.api.roomEngine 'append condicional à versão (CAS), idempotente por run_id'
+    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua em paralelo, não bloqueia o post'
+    agora.classifier -> jev 'há afirmação sem apoio nos itens permitidos?'
+    agora.runWorker.runExecutor -> agora.api.attention 'avisa conclusão'
+  }
+
+  dynamic view fluxoMetis {
+    title 'Fluxo 5 · Metis ajuda e prepara um rascunho para a Room'
+    description '''
+      O Metis lê tudo a que a pessoa tem acesso e responde em privado. Para levar
+      algo à Room, prepara um rascunho; se ele usa algo fora das permissões
+      declaradas da Room (outra Collection, outra Room, email, memória pessoal), a
+      pessoa vê quais origens restringem; membros que por acaso leem essas origens
+      não tornam o rascunho compatível.
+    '''
+    membro -> agora.web 'pergunta ao Metis em privado'
+    agora.web -> agora.api.gateway 'POST mensagem no chat pessoal'
+    agora.api.gateway -> agora.api.roomEngine 'anexa ao chat pessoal (COP-10)'
+    agora.api.roomEngine -> agora.api.orchestrator 'mensagem sem menção'
+    agora.api.orchestrator -> temporal 'inicia o run pessoal do Metis (sem menção → Metis, DEC-022)'
+    temporal -> agora.runWorker.runExecutor 'entrega o run'
+    agora.runWorker.runExecutor -> agora.runWorker.metis 'executa'
+    agora.runWorker.metis -> agora.runWorker.agentRuntime 'loop do pi com contexto pessoal'
+    agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'tool call: search'
+    agora.runWorker.toolGateway -> agora.runWorker.retrievalTools 'credencial pessoal da pessoa'
+    agora.runWorker.retrievalTools -> agora.core.search 'Collections que a pessoa acessa'
+    agora.runWorker.agentRuntime -> llm 'gera resposta privada'
+    membro -> agora.web '"prepara isso para a Room"'
+    agora.runWorker.metis -> agora.api.policy 'canPost do rascunho: as origens estão nas Collections declaradas da Room (v4) ou nas mensagens desta Room?'
+    agora.runWorker.metis <- agora.api.policy 'compatível: pronto para publicar / restrito: lista as origens de fora da Room' {
+      notes 'O rascunho não amplia as permissões da Room (COP-03, DEC-050). Só o admin inclui uma Collection na Room (fluxo 6).'
+    }
+    agora.runWorker.metis -> agora.api.roomEngine 'prévia do rascunho no chat pessoal'
+    agora.api.gateway <- agora.api.roomEngine 'novo evento'
+    agora.web <- agora.api.gateway 'prévia: pronto para publicar ou origens que restringem'
+    membro -> agora.web 'regera só com fontes da Room, ou edita e publica como si mesmo' {
+      notes 'Editar e publicar um rascunho com origens de fora da Room equivale a uma declassificação: pendente de decisão do fundador.'
+    }
+    agora.web -> agora.api.gateway 'publicar {draftId, roomId, versão vista}' {
+      notes 'Sem origens nem decisão no pedido: o servidor usa o rascunho salvo. Não passa pelo classificador (revisão da DEC-051).'
+    }
+    agora.api.gateway -> agora.api.policy 'canPost(rascunho, Room): membro não suspenso; origens do rascunho salvo ⊆ Collections declaradas da versão atual; hash do texto só para detectar edição'
+    agora.api.policy -> agora.postgres 'AuditEvent da tentativa (fora do log da Room)'
+    agora.api.gateway -> agora.api.roomEngine 'permitido: autor = pessoa, metadado assisted_by = Metis@v, origens, versão; append com CAS da versão'
+    agora.api.gateway <- agora.api.roomEngine 'novo evento'
+    agora.web <- agora.api.gateway 'mensagem aparece; se a versão mudou e ficou incompatível, volta à prévia'
+  }
+
+  dynamic view fluxoPermissoesRoom {
+    title 'Fluxo 6 · Admin da Room altera as permissões da Room'
+    description '''
+      Único evento que muda o conjunto de Collections da Room e sua versão: cria
+      uma nova versão, e o cache da versão antiga deixa de ser lido. O conteúdo
+      dentro das Collections continua mudando por sync (páginas novas, DEC-053;
+      exclusões, fluxo 3b) e por curadoria (fluxo 3c), sem mudar a versão. Ampliar
+      exige que todos os membros atuais tenham acesso às novas Collections.
+    '''
+    adminRoom -> agora.web 'adiciona a Collection "Financeiro" à Room'
+    agora.web -> agora.api.gateway 'PUT permissões da Room'
+    agora.api.gateway -> agora.api.roomEngine 'PUT permissões (If-Match: v4; 409 se mudou)'
+    agora.api.roomEngine -> agora.api.policy 'canChangeRoomPermissions sob o mesmo lock (o ator administra esta Room?)'
+    agora.api.policy -> agora.api.authz 'todos os membros atuais acessam "Financeiro"? (FOR SHARE)'
+    agora.api.authz -> agora.postgres 'consulta grants e grupos'
+    agora.api.roomEngine -> agora.postgres 'grava room.permissions v5 com seq (nova versão vigente)' {
+      notes 'Runs em andamento com v4 têm o append recusado no G5 e são reavaliados com v5; numa ampliação postam sem regenerar.'
+    }
+    agora.api.roomEngine -> agora.redis 'após o commit: publica room.permissions v5 (aviso; a chave versionada já isola o cache da v4)'
+    agora.web <- agora.api.gateway 'se algum membro não acessa: bloqueia e lista quem impede'
+  }
+
+  dynamic view fluxoSuspensao {
+    title 'Fluxo 7 · Membro perde acesso a uma Collection da Room'
+    description '''
+      Revogar um grant ou tirar alguém de um grupo não muda as permissões, a versão
+      nem o cache da Room; muda só a elegibilidade de quem perdeu acesso, que fica
+      suspenso (DEC-050, ROOM-03).
+    '''
+    admin -> agora.web 'revoga a Collection do grupo ou da pessoa, ou tira a pessoa do grupo' {
+      notes 'A confirmação lista as Rooms e os membros afetados (DEC-039).'
+    }
+    agora.web -> agora.api.gateway 'POST revogação'
+    agora.api.gateway -> agora.api.authz 'revoga'
+    agora.api.authz -> agora.postgres 'grava revogação + auditoria + access.revoked (outbox na mesma transação)'
+    agora.api.authz -> agora.api.policy 'access.revoked (após commit)'
+    agora.api.policy -> agora.postgres 'Rooms em que a pessoa está ativa e cuja exigência (declaradas + origens do histórico) inclui a Collection'
+    agora.api.roomEngine <- agora.api.policy 'suspende (o job reconfere sob o lock de cada Room)'
+    agora.api.roomEngine -> agora.postgres 'member.suspended com seq (escritor único), sem mudar permissões, versão ou cache'
+    agora.api.roomEngine -> agora.redis 'publica após o commit'
+    agora.api.gateway <- agora.redis 'corta assinatura, snapshot, replay por seq e run stream dessa pessoa nessa Room' {
+      notes 'Volta: access.granted → Policy Kernel roda canJoin completo → member.reinstated. Remoção pelo admin da Room → member.removed encerra a suspensão.'
+    }
+  }
+
+  dynamic view fluxoConcorrencia {
+    title 'Fluxo 8 · Dois agents na mesma mensagem'
+    description '''
+      Uma mensagem menciona dois agents. Cada um ganha o seu run e os dois começam
+      em paralelo. Todo run recebe o quadro de atividade da Room; o próprio agent
+      deduz que depende do outro e espera por ele (DEC-055). O mesmo agent atende
+      um pedido por vez; qualquer membro ativo pode parar um run.
+    '''
+    membro -> agora.web '"@Analista levanta o churn e @Redator escreve o resumo"'
+    agora.web -> agora.api.gateway 'envia a mensagem'
+    agora.api.gateway -> agora.api.roomEngine 'append com seq'
+    agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem com duas menções'
+    agora.api.orchestrator -> agora.postgres 'cria dois runs e atualiza o quadro de atividade da Room' {
+      notes 'Se um dos agents já estiver ocupado nesta Room, o pedido dele entra na fila e a menção mostra "na fila".'
+    }
+    agora.api.orchestrator -> temporal 'inicia os dois workflows em paralelo'
+    temporal -> agora.runWorker.runExecutor 'run do Redator começa'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g1 'contexto inicial com o quadro de atividade: "Analista trabalhando em churn"'
+    agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'gera'
+    agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'o agent deduz a dependência e chama: esperar pelo run do Analista' {
+      notes 'Proteções fixas: só espera por run iniciado antes; tempo máximo; se o run esperado falhar ou for parado, segue sem ele. A menção mostra "aguardando @Analista".'
+    }
+    agora.runWorker.toolGateway -> agora.runWorker.runExecutor 'suspende o workflow até o outro run postar'
+    agora.runWorker.runExecutor <- temporal 'run do Analista postou; retoma'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'confere a versão das permissões da Room'
+    agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'continua com a resposta do Analista no contexto'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'G4 e G5: post preso à mensagem do pedido' {
+      notes 'Se a conversa andou enquanto o agent trabalhava, a resposta indica isso.'
+    }
+    agora.runWorker.gate.g5 -> agora.api.roomEngine 'append da resposta'
+  }
+}

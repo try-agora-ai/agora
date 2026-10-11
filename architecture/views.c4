@@ -1,0 +1,248 @@
+// Vistas estruturais: do todo para o detalhe.
+
+views {
+
+  view index {
+    title '1 · Visão geral'
+    description '''
+      O Ágora, quem o usa e com quais sistemas externos ele conversa.
+      Clique no Ágora para descer até os serviços.
+    '''
+    include *
+  }
+
+  view servicos of agora {
+    title '2 · Serviços do Ágora'
+    description '''
+      Serviços implantáveis e armazenamentos. Azul: TypeScript. Vermelho: Rust.
+      Rust só no núcleo de dados (Core e OAuth), como na Dust; o restante em TypeScript.
+    '''
+    include *
+    include membro, admin, adminRoom, owner, workos, llm, notion, drive, mcpExterno, temporal, jev
+    style agora.core, agora.oauth, agora.egress {
+      color red
+    }
+    style agora.classifier {
+      color amber
+    }
+  }
+
+  view apiDetalhe of agora.api {
+    title '3a · API & Realtime por dentro'
+    description 'Log das Rooms, orquestrador, autorização e catálogo. Um escritor por Room.'
+    include *
+    include agora.web, agora.postgres, agora.redis, temporal, agora.runWorker
+  }
+
+  view runWorkerDetalhe of agora.runWorker {
+    title '3b · Run Worker por dentro'
+    description 'Como um run de agent acontece: Temporal entrega o workflow, o gate monta o contexto, o pi gera, o gate confere e posta.'
+    include *
+    include agora.api.policy, agora.api.roomEngine, agora.api.attention, agora.core.search, agora.classifier, llm, mcpExterno, temporal, jev
+  }
+
+  view gateDetalhe of agora.runWorker.gate {
+    title '3c · Room Output Gate (G0 a G5)'
+    description '''
+      Garantia central do produto: nenhum agent apresenta numa Room o que algum
+      membro não pode ler. Só as etapas determinísticas liberam; o classificador
+      só segura ou alerta. A resposta fica retida até G5.
+    '''
+    include *
+    include agora.runWorker.retrievalTools, agora.runWorker.toolGateway, agora.runWorker.agentRuntime, agora.classifier, agora.api.roomEngine, jev
+  }
+
+  view coreDetalhe of agora.core {
+    title '3d · Core (Rust) por dentro'
+    description 'Núcleo de dados herdado da Dust: ingestão, índice da Library e busca com filtro obrigatório das Collections permitidas do run.'
+    include *
+    include agora.connectors, agora.upsertQueue, agora.runWorker.retrievalTools, agora.api.library, agora.qdrant, agora.postgres, agora.blob, llm
+  }
+
+  view linguagens of agora {
+    title '4 · Rust × TypeScript'
+    description 'Onde cada linguagem entra. Vermelho: Rust (núcleo de dados, credenciais e, no v2, sandbox). Azul: TypeScript (todo o resto, incluindo o adaptador do classificador). Armazenamentos na cor do tipo; pessoas e sistemas externos aparecem neutros.'
+    include *
+    style element.tag = #typescript {
+      color blue
+    }
+    style element.tag = #rust {
+      color red
+    }
+    style element.kind = externo, element.kind = pessoa {
+      color muted
+    }
+  }
+
+  view origem of agora {
+    title '5 · O que vem da Dust, o que é adotado, o que é nosso'
+    description 'Verde: fork ou porte da Dust (MIT). Cinza: peça adotada. Azul: escrito pelo Ágora. Pessoas e sistemas externos aparecem neutros.'
+    include *, agora.api.*, agora.runWorker.*, agora.core.*
+    exclude agora.api, agora.runWorker, agora.core
+    style element.tag = #proprio {
+      color blue
+    }
+    style element.tag = #fork-dust, element.tag = #porte-dust {
+      color green
+    }
+    style element.tag = #adotado {
+      color gray
+    }
+    style element.kind = externo, element.kind = pessoa {
+      color muted
+    }
+  }
+
+  view fases of agora {
+    title '6 · Fases de entrega'
+    description 'Verde: v1. Âmbar: v1.5. Cinza: v2. Pessoas e sistemas externos aparecem neutros.'
+    include *, agora.api.*, agora.runWorker.*, agora.core.*
+    exclude agora.api, agora.runWorker, agora.core
+    style element.tag = #v1 {
+      color green
+    }
+    style element.tag = #v15 {
+      color amber
+    }
+    style element.tag = #v2 {
+      color gray
+    }
+    style element.kind = externo, element.kind = pessoa {
+      color muted
+    }
+  }
+
+  view roteiroE1 of agora {
+    title '7.1 · Roteiro v1 · Épico 1: Room viva'
+    description 'Verde: o que este épico constrói. Azul: já entregue em épicos anteriores. Cinza: ainda não existe. Pessoas conversam em tempo real e um agent responde à @menção. Fluxo 1, sem busca.'
+    include *, agora.api.*, agora.runWorker.*, agora.runWorker.gate.*, agora.core.*
+    exclude * -> *
+    style * {
+      color muted
+      opacity 25%
+    }
+    style element.tag = #e1 {
+      color green
+      opacity 100%
+    }
+  }
+
+  view roteiroE2 of agora {
+    title '7.2 · Roteiro v1 · Épico 2: Library na Room'
+    description 'Verde: o que este épico constrói. Azul: já entregue em épicos anteriores. Cinza: ainda não existe. O agent responde com base nas Collections da Room, com citações. Fluxos 3a, 3b, 3c e 1 com busca.'
+    include *, agora.api.*, agora.runWorker.*, agora.runWorker.gate.*, agora.core.*
+    exclude * -> *
+    style * {
+      color muted
+      opacity 25%
+    }
+    style element.tag = #e1 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e2 {
+      color green
+      opacity 100%
+    }
+  }
+
+  view roteiroE3 of agora {
+    title '7.3 · Roteiro v1 · Épico 3: Permissões e gate'
+    description 'Verde: o que este épico constrói. Azul: já entregue em épicos anteriores. Cinza: ainda não existe. Quem não tem acesso não entra, quem perde acesso é suspenso e toda resposta é conferida. Fluxos 1 completo, 2, 6 e 7.'
+    include *, agora.api.*, agora.runWorker.*, agora.runWorker.gate.*, agora.core.*
+    exclude * -> *
+    style * {
+      color muted
+      opacity 25%
+    }
+    style element.tag = #e1 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e2 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e3 {
+      color green
+      opacity 100%
+    }
+  }
+
+  view roteiroE4 of agora {
+    title '7.4 · Roteiro v1 · Épico 4: Ações e vários agents'
+    description 'Verde: o que este épico constrói. Azul: já entregue em épicos anteriores. Cinza: ainda não existe. Agents executam ações com aprovação e colaboram na mesma Room. Fluxos 4 e 8.'
+    include *, agora.api.*, agora.runWorker.*, agora.runWorker.gate.*, agora.core.*
+    exclude * -> *
+    style * {
+      color muted
+      opacity 25%
+    }
+    style element.tag = #e1 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e2 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e3 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e4 {
+      color green
+      opacity 100%
+    }
+  }
+
+  view roteiroE5 of agora {
+    title '7.5 · Roteiro v1 · Épico 5: Metis'
+    description 'Verde: o que este épico constrói. Azul: já entregue em épicos anteriores. Cinza: ainda não existe. A pessoa conversa com o Metis e publica na Room um rascunho preparado por ele. Fluxo 5.'
+    include *, agora.api.*, agora.runWorker.*, agora.runWorker.gate.*, agora.core.*
+    exclude * -> *
+    style * {
+      color muted
+      opacity 25%
+    }
+    style element.tag = #e1 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e2 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e3 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e4 {
+      color primary
+      opacity 100%
+    }
+    style element.tag = #e5 {
+      color green
+      opacity 100%
+    }
+  }
+
+  view progresso of agora {
+    title '8 · Progresso da entrega'
+    description 'Verde: entregue. Âmbar: em construção. Cinza: planejado. Atualizado ao fechar cada issue.'
+    include *, agora.api.*, agora.runWorker.*, agora.runWorker.gate.*, agora.core.*
+    exclude * -> *
+    style * {
+      color muted
+      opacity 25%
+    }
+    style element.tag = #construindo {
+      color amber
+      opacity 100%
+    }
+    style element.tag = #entregue {
+      color green
+      opacity 100%
+    }
+  }
+}

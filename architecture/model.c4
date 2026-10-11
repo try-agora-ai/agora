@@ -1,0 +1,652 @@
+// Modelo de arquitetura do Ágora.
+// Fonte da verdade da arquitetura: cada elemento descreve responsabilidade,
+// linguagem, origem do código e fase. Os diagramas são vistas deste modelo.
+
+model {
+
+  // ───────────────────────── Pessoas ─────────────────────────
+
+  membro = pessoa 'Membro' {
+    description '''
+      Pessoa que participa de Rooms, conversa com agents e usa o Metis.
+      Só entra numa Room se tiver acesso a todas as Collections que ela pede.
+      Pode ficar suspenso numa Room se perder acesso a uma Collection dela (DEC-050).
+    '''
+  }
+
+  admin = pessoa 'Admin do workspace' {
+    description '''
+      Proposta, em aberto (DEC-050, DEC-053, AGT-08): conecta fontes (Notion,
+      Drive), monta Collections, concede acesso a grupos e autoriza quem cria agents.
+    '''
+  }
+
+  owner = pessoa 'Owner do workspace' {
+    description '''
+      Cargo acima do admin da Room (DEC-062): tem, por definição, acesso a todas as
+      Collections e vê todas as Rooms sem ser membro. Concedido a poucas pessoas,
+      visível nas telas de acesso; toda Room aberta sem ser membro fica registrada.
+      Não é mencionado nem recebe notificações da Room.
+    '''
+  }
+
+  adminRoom = pessoa 'Admin da Room' {
+    description '''
+      Quem administra a Room (DEC-050): declara o conjunto de Collections que a
+      Room usa (permissões com versão própria) e adiciona pessoas e agents. Quem
+      cria a Room vira admin e pode promover outros membros; todo admin é membro,
+      e a Room nunca fica sem admin (DEC-062).
+    '''
+  }
+
+  // ───────────────────────── Sistemas externos ─────────────────────────
+
+  workos = externo 'WorkOS' {
+    technology 'AuthKit'
+    description 'Login das pessoas (Google, Microsoft, link por email) e, depois, SSO e grupos do diretório. Fica atrás de uma interface própria, para migração futura a uma solução open source (DEC-062).'
+  }
+
+  llm = externo 'Provedores de LLM' {
+    technology 'OpenAI no início; outros depois'
+    description 'Geração de respostas, tool calls e embeddings. Chamados pelo loop dos agents, pela busca (embedding da consulta) e pela ingestão.'
+    style {
+      icon tech:openai
+    }
+  }
+
+  notion = externo 'Notion' {
+    technology 'API pública'
+    description 'Fonte conectada. O Ágora sincroniza só as páginas concedidas à integração na tela de consentimento do Notion. Não espelha permissões do Notion: o acesso é definido no Ágora, por Collection.'
+    style {
+      icon tech:notion
+    }
+  }
+
+  drive = externo 'Google Drive' {
+    technology 'Drive API'
+    description 'Fonte conectada. O que sincronizar é escolhido no Ágora, dentro do que a conta conectada (de preferência uma conta de serviço) vê. Não espelha permissões do Drive: o acesso é definido no Ágora, por Collection.'
+    style {
+      icon tech:google-drive
+    }
+  }
+
+  mcpExterno = externo 'Servidores MCP externos' {
+    technology 'Model Context Protocol'
+    description 'Tools de terceiros usadas pelos agents. Em Rooms, só com credencial de serviço autorizada; nunca com credencial pessoal.'
+  }
+
+  jev = externo 'TypeSafe Jev' {
+    technology 'Modelo de decisão (System One), API HTTP'
+    description '''
+      Classificador de decisão sem geração de texto: responde sim/não, escolha ou
+      nota em ~70–500 ms. Usado no v1 como alarme do gate. Exige DPA com cláusulas
+      da ANPD, retenção mínima e avaliação em português.
+    '''
+  }
+
+  temporal = externo 'Temporal Cloud' {
+    technology 'Temporal (gerenciado; migração futura para o open source)'
+    description '''
+      Execução durável: cada run de agent é um workflow. Sobrevive a quedas,
+      retoma depois de uma aprovação humana que chega horas depois e continua
+      depois que as pessoas saem.
+    '''
+  }
+
+  // ───────────────────────── Ágora ─────────────────────────
+
+  agora = sistema 'Ágora' {
+    description '''
+      Produto colaborativo onde pessoas e agents trabalham juntos em Rooms,
+      com um agent pessoal (Metis) e uma Library que funciona como segundo cérebro.
+    '''
+
+    web = frontend 'Web app' {
+      #typescript #v1 #proprio #e1
+      technology 'React, Vite, shadcn'
+      description '''
+        Interface de Work (Rooms e chats), Library e Metis.
+        Consome tipos gerados a partir dos contratos da API.
+        Mostra a indicação de "pensando e escrevendo" enquanto a resposta está retida no gate.
+      '''
+      style {
+        icon tech:react
+      }
+    }
+
+    // ── Plano de aplicação (TypeScript) ──
+
+    api = servico 'API & Realtime' {
+      #typescript #v1 #proprio #e1
+      technology 'Node.js 24, Hono, Drizzle'
+      description '''
+        Porta de entrada HTTP e SSE. Expõe o log das Rooms, o orquestrador, a
+        autorização e o catálogo de agents. Um único escritor por Room garante
+        ordem total das mensagens. As regras de negócio moram num pacote de
+        domínio compartilhado com o Run Worker; aqui fica só o transporte (DEC-059).
+      '''
+      style {
+        icon tech:typescript
+      }
+
+      gateway = modulo 'Realtime Gateway' {
+        #typescript #v1 #proprio #gate #e1
+        technology 'SSE + HTTP'
+        description '''
+          Conexões dos clientes, bootstrap sem perder eventos (assina, busca snapshot,
+          reaplica), retomada por seq, presença e "digitando" efêmeros. Fan-out,
+          snapshot e replay só para membros ativos da Room (suspensos não recebem).
+          Todo HTTP/WS do web passa por aqui.
+        '''
+      }
+
+      roomEngine = modulo 'Room Engine' {
+        #typescript #v1 #proprio #gate #e1
+        description '''
+          Log de eventos por Room e por chat pessoal, com seq único e escritor único.
+          Membros, agents, Collections vinculadas e políticas são eventos de estado
+          no próprio log, incluindo member.suspended, member.reinstated e
+          member.removed. Threads e edições são relações. Idempotência por eventId.
+          canJoin, canChangeRoomPermissions e suspensão são decididos dentro do
+          escritor único da Room, sob o lock curto do append (nenhum run segura esse
+          lock); leituras dentro dele vão ao Postgres, não ao cache. O append de
+          resposta de agent e de rascunho do Metis publicado pela pessoa é
+          condicional à versão das permissões (compare-and-set).
+          Publica no Redis só após o commit.
+        '''
+        metadata {
+          inspiracao 'Modelo de eventos do Matrix e vocabulário de Pods da Dust'
+        }
+      }
+
+      orchestrator = modulo 'Room Orchestrator' {
+        #typescript #v1 #proprio #e1
+        description '''
+          Decide quem responde sem usar LLM no v1: menções ∩ agents da Room.
+          Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022).
+          Uma mensagem pode mencionar vários agents; cada um ganha o seu run.
+          Uma fila por (Room, agent): o mesmo agent atende um pedido por vez; agents
+          diferentes rodam em paralelo. Mantém o quadro de atividade da Room (runs na
+          fila, trabalhando, aguardando outro agent ou aprovação), que todo run recebe
+          no contexto (DEC-055). Menção escrita por agent não aciona agent no v1.
+          Recebe decisões de aprovação (qualquer membro ativo, com registro; vale 24 h
+          e expira como recusa) e relança o run a partir do step salvo. Recebe pedidos
+          de parar um run ou retirar da fila (qualquer membro ativo, com registro).
+          v2: proatividade controlada pelo grupo e coordenação de tarefas.
+        '''
+      }
+
+      authz = modulo 'Authz & Grants' {
+        #typescript #v1 #fork-dust #gate #e1
+        description '''
+          Pessoas, grupos, papéis e grants por Collection (guarda só collection_id).
+          Responde se uma pessoa acessa todas as Collections que a Room declara
+          (inclusive as de origem do histórico). Entradas e saídas não mudam as
+          permissões da Room. Revogar ou conceder grava access.revoked ou
+          access.granted na mesma transação (outbox) e emite o evento após o commit.
+        '''
+        metadata {
+          origem 'Porte da lógica de permissões do front da Dust (~2 mil linhas), MIT'
+          regras 'ROOM-02, ROOM-03, ROOM-13, KNO-06 revisada (DEC-050)'
+        }
+      }
+
+      policy = modulo 'Policy Kernel' {
+        #typescript #v1 #proprio #gate #e3
+        description '''
+          Permissões declaradas de cada Room (conjunto de Collections com versão
+          própria, alterado só pelo admin da Room), elegibilidade e suspensão de cada
+          membro, capability de cada run (sujeito = Room, ator = agent@versão),
+          checagens canJoin, canChangeRoomPermissions, canPost, canInvokeAgent,
+          canApprove e canStopRun (qualquer membro ativo da Room) e canCreateAgent, e eventos de auditoria.
+          canPost (resposta de agent ou rascunho do Metis) compara as origens com o
+          conjunto declarado e sua versão, nunca com a lista de membros; checa a
+          versão das permissões e a suspensão (exige membro ativo) e devolve ok ou as
+          origens bloqueantes.
+          Mantém o índice Collection→Rooms e aplica suspensão e reativação: o job de
+          suspensão reconfere cada Room sob o lock dela.
+          canJoin, canChangeRoomPermissions e suspensão são decididos dentro do
+          escritor único da Room, sob o lock curto do append (nenhum run segura esse
+          lock); leituras dentro dele vão ao Postgres, não ao cache; linhas de grant e
+          grupo lidas com FOR SHARE (ou SERIALIZABLE). Toda decisão gera AuditEvent.
+          O conjunto de Collections permitidas de cada Room (IDs e versão) fica em
+          cache no Redis, chaveado pela versão, e só é recalculado quando o admin muda
+          as permissões da Room. O cache não guarda o conteúdo das Collections.
+          As regras são um pacote TypeScript compartilhado, usado in-process pela API
+          e pelo Run Worker. Testes de propriedade das regras de acesso nascem antes
+          do código.
+        '''
+      }
+
+      catalog = modulo 'Agents & Skills' {
+        #typescript #v1 #proprio #e1
+        description '''
+          Agents com versões imutáveis, Skills, Tools (incluindo conexões de
+          servidores MCP) e conhecimento configurado. Só agents adicionados à Room
+          podem ser chamados nela.
+        '''
+      }
+
+      library = modulo 'Library & Connections' {
+        #typescript #v1 #proprio #e2
+        description '''
+          Gestão da Library: conexões de fontes (criar via OAuth, escolher o que
+          sincronizar, iniciar e pausar sync, status e reconexão), Folders, Websites e
+          uploads. Única dona de Collection e View (recorte por parents), com versão e
+          auditoria no Postgres. Não concede acesso: grants ficam em Authz & Grants.
+        '''
+        metadata {
+          inspiracao 'Gestão de data sources, connectors e data source views da Dust'
+        }
+      }
+
+      attention = modulo 'Attention Broker' {
+        #typescript #v1 #proprio #e4
+        description 'Notificações com prioridade, deduplicação, expiração e orçamento por pessoa. Avisa a Room quando um run precisa de aprovação e quem pediu quando ele termina ou a aprovação expira. Não envia conteúdo da Room a membros suspensos.'
+      }
+    }
+
+    // ── Execução dos agents (TypeScript, Temporal worker) ──
+
+    runWorker = servico 'Run Worker' {
+      #typescript #v1 #proprio #e1
+      technology 'Node.js, Temporal TypeScript SDK'
+      description '''
+        Executa os runs de agents como workflows duráveis do Temporal:
+        loop do agent, tools, gate de saída e post na Room. Também executa o Metis.
+        Usa o mesmo pacote de domínio da API; o workflow só orquestra e as
+        activities chamam os casos de uso (DEC-059).
+      '''
+      style {
+        icon tech:typescript
+      }
+
+      runExecutor = modulo 'Run Executor' {
+        #typescript #v1 #proprio #e1
+        description '''
+          Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
+          postada e a Room recebe um registro do que já foi executado), espera por
+          outro run (só por runs iniciados antes, com tempo máximo), limites fixos de
+          tempo, passos e custo, aprovação humana (grava
+          o step e a ação pendente e encerra; a decisão relança o run a partir do step
+          salvo, com workflowId determinístico), filas interativa e de background,
+          revalidação da versão das permissões da Room a cada step e em toda retomada
+          (aprovação, wakeup), contra a versão sob a qual o contexto acumulado do run
+          foi validado. Entradas, saídas e suspensões não entram nessa checagem (DEC-050).
+        '''
+      }
+
+      agentRuntime = modulo 'Agent Runtime' {
+        #typescript #v1 #adotado #e1
+        technology 'pi-ai + pi-agent-core'
+        description '''
+          Adotado do pi (MIT): pi-ai e pi-agent-core, com loop, streaming, tool calls,
+          steer/followUp e hooks (transformContext, prepareRequest, finishTurn,
+          beforeToolCall), atrás de uma interface AgentRuntime própria. Feito pelo
+          Ágora no adaptador, porque o pi-agent-core não tem: limite de steps por run
+          (o último step mantém as tools com tool choice none e força a resposta
+          final, como na Dust); compaction via transformContext/prepareRequest (a
+          portar do pi-coding-agent/durable ou da Dust); autoria das mensagens no
+          histórico da Room.
+          O agent decide sozinho o que buscar durante o raciocínio (como na Dust), mas
+          não tem acesso direto a banco, índice ou rede: a única saída são tools,
+          sempre pelo Tool Gateway com a credencial do run (permissões da Room).
+        '''
+      }
+
+      toolGateway = modulo 'Tool Gateway & Approvals' {
+        #typescript #v1 #proprio #gate #e2
+        technology 'MCP'
+        description '''
+          Host MCP: filtra as tools pela capability do run, rotula cada resultado com
+          sua origem (G2), retém resultados incompatíveis com a Room e pede aprovação
+          conforme o risco da tool. Em Room só valem tools de conta compartilhada cujo
+          público é o Workspace ou uma Collection da Room (DEC-054); credencial pessoal
+          é proibida. Oferece ao agent a tool de esperar por outro run da Room. Na retomada, a
+          tool aprovada só executa depois da revalidação; se não passar, não executa
+          (beforeToolCall do pi).
+        '''
+      }
+
+      retrievalTools = modulo 'Retrieval Tools' {
+        #typescript #v1 #proprio #gate #e2
+        description 'Tools internas de busca e navegação na Library (search, list, find, cat, include), chamadas pelo agent quando ele decide buscar. Recebem a credencial do run pelo Tool Gateway, resolvem as Collections permitidas em recortes (data source + parents) a cada busca, como a Dust faz com o DataSourceView em cada chamada de tool, e sempre passam esse filtro ao Core. Resultados voltam com origem e referência de citação.'
+        metadata {
+          inspiracao 'Tools internas de retrieval da Dust (search, data_sources_file_system, include_data); diferença: credencial da Room, não de quem chamou'
+        }
+      }
+
+      metis = modulo 'Metis' {
+        #typescript #v1 #proprio #e5
+        description '''
+          Agent pessoal. Lê tudo a que a pessoa tem acesso, responde em privado e
+          nunca publica numa Room por conta própria: prepara rascunhos que a pessoa
+          revisa e publica. Ignora Rooms em que a pessoa está suspensa.
+        '''
+      }
+
+      gate = modulo 'Room Output Gate' {
+        #typescript #v1 #proprio #gate #e1
+        description '''
+          Garante que um agent só apresenta na Room o que as permissões declaradas da
+          Room permitem. Etapas G0 a G5. Só a parte determinística libera; o
+          classificador só segura ou alerta. A resposta fica retida até passar.
+        '''
+        metadata {
+          regras 'ROOM-02, ROOM-04, ROOM-13, ROOM-14 (DEC-050, DEC-051)'
+        }
+
+        g0 = etapa 'G0 · Permissões da Room' {
+          #gate #e3
+          description '''
+            Lê do Postgres a versão vigente das permissões da Room (nunca do cache) e,
+            no Redis, o conjunto de Collections permitidas dessa versão: o cache guarda
+            só o conjunto da versão, imutável, com TTL só para limpeza. No miss, lê o
+            conjunto declarado do log no Postgres e repovoa; Postgres indisponível →
+            o run não segue (falha fechada). Roda como local activity e aplica as
+            regras do Policy Kernel sem chamar a API: duas leituras curtas. Emite a
+            capability do run. A versão gravada no run só avança depois que as origens
+            acumuladas passam pela revalidação; na retomada com versão nova, só então
+            reemite a capability.
+          '''
+        }
+        g1 = etapa 'G1 · Montagem rotulada do contexto' {
+          #gate #e3
+          description 'Monta o contexto inicial do run: instruções e versão do agent, histórico desta Room (nunca de outra conversa), memória do agent nesta Room e anexos da mensagem. Cada item precisa de rótulo de origem compatível; o resto é recusado (falha fechada). Buscas na Library acontecem depois, por tool, quando o agent decide.'
+        }
+        g2 = etapa 'G2 · Rótulo de tool results' {
+          #gate #e3
+          description 'Roda a cada tool call, dentro do loop do G3, no Tool Gateway. Resultado de tool incompatível não volta ao modelo; o modelo recebe um aviso tipado de indisponibilidade.'
+        }
+        g3 = etapa 'G3 · Geração' {
+          #e1
+          description 'O modelo gera a resposta em buffer interno. A Room vê só a indicação de digitação.'
+        }
+        g4 = etapa 'G4 · Checagem pós-geração' {
+          #gate #e3
+          description '''
+            Pré-checagem da versão das permissões da Room, lida do Postgres: se é a
+            do run, segue; se mudou, recalcula a compatibilidade das origens de todos
+            os itens acumulados com as permissões vigentes (pelo recorte atual):
+            compatível segue e registra gate.label_revalidated; senão bloqueia o post
+            e só regenera se alguma origem saiu da Room. A garantia final é o CAS no
+            G5. Confere que toda citação aponta para item permitido e consulta o
+            classificador (Output Checker; Jev no v1, via adaptador) como alarme.
+          '''
+        }
+        g5 = etapa 'G5 · Post atômico' {
+          #gate #e1
+          description '''
+            Envia ao Room Engine append(mensagem, versão esperada, eventId derivado do
+            run_id). Na mesma transação do escritor único, o Room Engine compara a
+            versão esperada com a vigente (compare-and-set): se mudou, recusa e o run
+            volta ao G4 com a versão nova. Idempotente pelo run_id. Grava rótulo,
+            origens (ROOM-04), decisão do gate e versão.
+          '''
+        }
+        g0 -> g1 'capability do run'
+        g1 -> g3 'contexto inicial aprovado'
+        g3 -> g4 'resposta em buffer'
+        g4 -> g5 'aprovada'
+      }
+    }
+
+    connectors = servico 'Connectors Worker' {
+      #typescript #v1 #fork-dust #e2
+      technology 'Node.js, Temporal TypeScript SDK, SDKs Notion/Google'
+      description '''
+        Sincronização de Notion e Drive como workflows Temporal: carga inicial do que
+        o admin selecionou, incremental (Notion ~2 min por última edição; Drive ~5 min
+        pela Changes API), limpeza periódica, exclusões (diretas no Core, fora da
+        fila), limites de taxa, reconexão e status por documento. Converte páginas em
+        seções e calcula a hierarquia (parents) de cada item. Envia upserts pela fila.
+        Não lê permissões da origem.
+      '''
+      metadata {
+        origem 'ConnectorManager e protocolo de upsert da Dust (TS, MIT); providers Notion e Drive: fork dos providers TS da Dust ou escrita própria, a avaliar num spike'
+      }
+      style {
+        icon tech:typescript
+      }
+    }
+
+    upsertQueue = fila 'Upsert Queue' {
+      #typescript #v1 #fork-dust #e2
+      technology 'Workflow Temporal + payload no Object Storage'
+      description '''
+        Fila entre connectors e Core (DEC-053): controle de vazão, novas tentativas e
+        pausa da ingestão. Todo documento é gravado no Object Storage e o workflow
+        carrega só a referência (conteúdo fora do histórico do Temporal Cloud). Como
+        na Dust, não garante ordem entre itens do mesmo documento.
+      '''
+      metadata {
+        origem 'Padrão da upsert queue da Dust (bucket + workflow), MIT'
+      }
+    }
+
+    // ── Núcleo de dados (Rust) ──
+
+    core = servico 'Core (núcleo de dados)' {
+      #rust #v1 #fork-dust #e2
+      technology 'Rust, axum, tokio'
+      description '''
+        Dono do índice da Library. Recebe documentos, divide em trechos, gera
+        embeddings, indexa e busca. Toda busca exige o filtro das Collections
+        permitidas do run como tipo obrigatório (as da Room num run de Room; as da
+        pessoa num run do Metis): o compilador impede esquecer o filtro.
+      '''
+      metadata {
+        origem '~7–10 mil linhas do core Rust da Dust (MIT): chunking, embeddings, índice/filtros; Tables (~2,5 mil) na v2; OAuth contado à parte (~4,5–5,5 mil)'
+      }
+      style {
+        icon tech:rust
+      }
+
+      ingest = modulo 'Ingestion' {
+        #rust #v1 #fork-dust #e2
+        description 'Extrai texto de PDF/Office (kreuzberg), divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage.'
+      }
+
+      index = modulo 'Library Index' {
+        #rust #v1 #fork-dust #e2
+        description '''
+          DataSource (conteúdo sincronizado), nós, hierarquia e trechos. Não guarda
+          Collection nem View (são da Library): aplica o filtro "descendente de"
+          recebido na busca, então páginas novas dentro de itens selecionados entram
+          sozinhas (DEC-053). Índice de nós para navegação separado do índice de
+          trechos para busca.
+        '''
+      }
+
+      search = modulo 'Search' {
+        #rust #v1 #fork-dust #gate #e2
+        description 'Busca densa (fork dos filtros/Qdrant da Dust) + esparsa/BM25 (código novo; a Dust busca conteúdo só por vetor), com filtros de seleção e das Collections permitidas do run (da Room ou, no Metis, da pessoa) aplicados dentro do Qdrant, não depois. Recebe a cada busca as Collections permitidas já resolvidas em recortes (parents) pela tool de busca. Falha fechada sem esse filtro.'
+      }
+
+      tables = modulo 'Tables Worker' {
+        #rust #v2 #fork-dust
+        description 'SQL somente leitura sobre tabelas (CSV, bases do Notion) com authorizer.'
+      }
+    }
+
+    oauth = servico 'Connection Credentials' {
+      #rust #v1 #fork-dust #e2
+      technology 'Rust'
+      description '''
+        Cofre das credenciais das Connections (não é o login das pessoas): guarda
+        tokens cifrados, renova com lock e atende Notion, Drive e servidores MCP com
+        PKCE. Fork do serviço de OAuth da Dust.
+      '''
+      metadata {
+        origem 'Fork do serviço oauth da Dust (MIT), ~5 mil linhas'
+      }
+      style {
+        icon tech:rust
+      }
+    }
+
+    classifier = servico 'Output Checker' {
+      #typescript #v1 #proprio #gate #e3
+      technology 'Adaptador TypeScript; v1 usa o Jev (TypeSafe AI), migração possível para modelo open source próprio'
+      description '''
+        Segunda camada do gate: pergunta se a resposta afirma algo sem apoio nos
+        itens permitidos. Só segura ou alerta; nunca libera. Interface própria para
+        trocar de fornecedor sem mexer no gate. Começa em modo sombra. Política de
+        falha ou demora: pendente de confirmação do fundador (Revisão da DEC-051; ver
+        README, em aberto); só se aplica fora da sombra. Não recebe rascunhos do Metis.
+      '''
+      style {
+        icon tech:typescript
+      }
+    }
+
+    egress = servico 'Sandbox & Egress Proxy' {
+      #rust #v2 #proprio
+      technology 'Rust'
+      description 'Execução isolada de código e proxy de saída com política por run.'
+      metadata {
+        origem 'Candidato a fork: dust/egress-proxy (Rust, MIT)'
+      }
+      style {
+        icon tech:rust
+      }
+    }
+
+    // ── Dados ──
+
+    postgres = armazenamento 'Postgres' {
+      #v1 #adotado #e1
+      technology 'PostgreSQL'
+      description '''
+        Fonte da verdade: log das Rooms, membros, grants, runs, steps, rótulos e
+        origens, catálogo de agents e metadados da Library.
+      '''
+      style {
+        icon tech:postgresql
+      }
+    }
+
+    qdrant = armazenamento 'Qdrant' {
+      #v1 #adotado #e2
+      technology 'Qdrant'
+      description 'Vetores dos trechos com payload de tenant, data source, parents (hierarquia), document_id e timestamp. A Collection não é gravada no vetor: ela vira filtro (data source + "descendente de" via parents, uma disjunção por view) aplicado dentro da busca. Por isso criar ou editar uma Collection e páginas novas não exigem reindexar (DEC-053).'
+      style {
+        icon tech:qdrant
+      }
+    }
+
+    redis = fila 'Redis' {
+      #v1 #adotado #e1
+      technology 'Redis Pub/Sub e Streams'
+      description 'Fan-out entre instâncias, presença, "digitando" e progresso dos runs. Cache das Collections permitidas por Room, por versão (descartável; fonte da verdade é o Postgres). Dados efêmeros.'
+      style {
+        icon tech:redis
+      }
+    }
+
+    blob = armazenamento 'Object Storage' {
+      #v1 #adotado #e2
+      technology 'S3 ou GCS'
+      description 'Texto bruto e versões dos documentos, payloads da fila de upsert, arquivos enviados e anexos.'
+    }
+  }
+
+  // ───────────────────────── Relações ─────────────────────────
+
+  membro -> agora.web 'conversa em Rooms, chats e com o Metis'
+  admin -> agora.web 'proposta (em aberto): conecta fontes e gerencia Collections e acessos'
+  adminRoom -> agora.web 'declara as permissões da Room'
+
+  agora.web -> agora.api.gateway 'HTTP para enviar, SSE para receber'
+  agora.web -> workos 'login na página hospedada, com a marca do Ágora'
+  agora.api.gateway -> workos 'valida a sessão e lê a identidade'
+  owner -> agora.web 'lê todas as Rooms em Manage (acesso registrado) e pode se adicionar a uma Room'
+
+  agora.api.gateway -> agora.api.roomEngine 'envia mensagens e comandos; assina eventos'
+  agora.api.gateway -> agora.api.policy 'checagens de comandos (canPost)'
+  agora.api.gateway -> agora.api.orchestrator 'decisões de aprovação, pedidos de parar e mensagens de chat pessoal'
+  agora.api.gateway -> agora.api.library 'comandos de conexões e Collections'
+  agora.api.gateway -> agora.api.authz 'grants'
+  agora.api.gateway -> agora.api.catalog 'agents e versões'
+  agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem (com menções, ou sem menção no chat pessoal)'
+  agora.api.roomEngine -> agora.api.policy 'decisões dentro da transação (canJoin, canChangeRoomPermissions, suspensão)'
+  agora.api.roomEngine -[dados]-> agora.postgres 'grava eventos com seq'
+  agora.api.roomEngine -[async]-> agora.redis 'publica eventos para fan-out (após o commit)'
+  agora.api.gateway -[async]-> agora.redis 'assina eventos, presença e digitação'
+  agora.api.orchestrator -> agora.api.policy 'pode este agent ser chamado aqui? quem aprova ou para é membro ativo?'
+  agora.api.orchestrator -[async]-> temporal 'inicia ou relança workflow do run'
+  agora.api.policy -> agora.api.authz 'grants e grupos (FOR SHARE)'
+  agora.api.policy -[dados]-> agora.postgres 'permissões declaradas da Room e versão; eventos de auditoria'
+  agora.api.policy -[dados]-> agora.redis 'Collections permitidas por versão'
+  agora.api.authz -> agora.api.policy 'eventos de acesso (access.revoked, access.granted)'
+  agora.api.authz -[dados]-> agora.postgres 'pessoas, grupos, grants, outbox'
+  agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills'
+  agora.api.attention -> agora.api.gateway 'entrega notificações'
+  agora.api.library -> agora.core.index 'confere que os nós escolhidos existem; remove data source'
+  agora.api.library -> agora.oauth 'inicia conexões de fontes'
+  agora.api.library -[dados]-> agora.postgres 'conexões, Collections e Views (versão e auditoria), status de sync'
+  agora.api.library -> agora.api.attention 'avisa o admin'
+  agora.api.catalog -> agora.oauth 'conexões de servidores MCP'
+
+  temporal -[async]-> agora.runWorker.runExecutor 'entrega tarefas do workflow'
+  agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0: permissões da Room (a cada step e em toda retomada)'
+  agora.runWorker.runExecutor -> agora.runWorker.gate.g1 'G1: contexto inicial'
+  agora.runWorker.runExecutor -> agora.runWorker.gate.g3 'G3: geração em buffer'
+  agora.runWorker.runExecutor -> agora.runWorker.gate.g4 'G4: checagem pós-geração'
+  agora.runWorker.gate.g4 -[dados]-> agora.postgres 'versão vigente e recortes'
+  agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'G5: post'
+  agora.runWorker.runExecutor -> agora.runWorker.metis 'executa runs pessoais'
+  agora.runWorker.runExecutor -> agora.runWorker.toolGateway 'executa a ação aprovada'
+  agora.runWorker.gate.g0 -[dados]-> agora.postgres 'versão vigente das permissões da Room; no miss, conjunto declarado (falha fechada)'
+  agora.runWorker.gate.g0 -[dados]-> agora.redis 'Collections permitidas por versão (room:{id}:perms:{versão})'
+  agora.runWorker.gate.g1 -[dados]-> agora.postgres 'histórico da Room, instruções, memória'
+  agora.runWorker.toolGateway -> agora.runWorker.retrievalTools 'busca na Library com a credencial do run'
+  agora.runWorker.gate.g3 -> agora.runWorker.agentRuntime 'gera com contexto aprovado'
+  agora.runWorker.agentRuntime -> llm 'streaming e tool calls'
+  agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'chama tools; recebe resultado rotulado ou aviso de indisponível'
+  agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'rotula ou retém cada tool result (durante o G3)'
+  agora.runWorker.toolGateway -> mcpExterno 'tools externas'
+  agora.runWorker.toolGateway -> agora.oauth 'credenciais de serviço'
+  agora.runWorker.toolGateway -[dados]-> agora.postgres 'tools e escopo do agent@versão'
+  agora.runWorker.retrievalTools -[dados]-> agora.postgres 'recortes das Collections permitidas'
+  agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias)'
+  agora.runWorker.gate.g4 -[async]-> agora.classifier 'v1 em modo sombra: pontua fora do caminho crítico e só registra; ao sair da sombra passa a ser síncrono (segura ou alerta, nunca libera)'
+  agora.runWorker.gate.g5 -> agora.api.roomEngine 'post atômico, condicional à versão (CAS) e idempotente por run_id'
+  agora.runWorker.runExecutor -[dados]-> agora.postgres 'runs, steps, rótulos, ações pendentes'
+  agora.runWorker.runExecutor -[async]-> agora.redis 'progresso e digitação'
+  agora.runWorker.runExecutor -> agora.api.attention 'pede aprovação, avisa conclusão'
+  agora.runWorker.toolGateway -> agora.runWorker.runExecutor 'esperar por outro run da Room'
+  agora.runWorker.runExecutor -[dados]-> agora.postgres 'quadro de atividade da Room e estado dos runs'
+  agora.runWorker.metis -> agora.runWorker.agentRuntime 'usa o mesmo loop'
+  agora.runWorker.metis -> agora.runWorker.toolGateway 'tools com a credencial pessoal da pessoa'
+  agora.runWorker.metis -> agora.api.policy 'canPost do rascunho (prévia)'
+  agora.runWorker.metis -> agora.api.roomEngine 'responde no chat pessoal (nunca numa Room)'
+
+  temporal -[async]-> agora.connectors 'agenda sincronizações'
+  temporal -[async]-> agora.upsertQueue 'executa o workflow de cada item'
+  agora.connectors -> notion 'lê páginas e bases'
+  agora.connectors -> drive 'lê arquivos e mudanças'
+  agora.connectors -> agora.oauth 'tokens da conexão'
+  agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
+  agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust)'
+  agora.connectors -> agora.api.library 'progresso do sync e pedido de reconexão'
+  agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'
+  agora.upsertQueue -[dados]-> agora.blob 'payload dos documentos'
+  notion -[async]-> agora.connectors 'webhook de exclusão'
+  agora.api.library -[async]-> temporal 'inicia e pausa workflows de sync'
+
+  agora.core.ingest -> llm 'embeddings'
+  agora.core.ingest -> agora.core.index 'trechos e nós'
+  agora.core.index -[dados]-> agora.qdrant 'vetores e payload'
+  agora.core.index -[dados]-> agora.postgres 'nós, hierarquia, metadados'
+  agora.core.index -[dados]-> agora.blob 'texto bruto e versões'
+  agora.core.search -> llm 'embedding da consulta'
+  agora.core.search -[dados]-> agora.qdrant 'busca filtrada'
+  agora.core.search -[dados]-> agora.postgres 'nós e hierarquia (só leitura)'
+
+  agora.oauth -[dados]-> agora.postgres 'credenciais cifradas'
+  agora.oauth -> notion 'OAuth'
+  agora.oauth -> drive 'OAuth'
+  agora.oauth -> mcpExterno 'OAuth de servidores MCP'
+  agora.classifier -> jev 'checagem de apoio'
+}
