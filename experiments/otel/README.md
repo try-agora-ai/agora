@@ -74,7 +74,7 @@ roda como a API de hoje.
 
 ## Por que um `package.json` próprio, fora do workspace
 
-O experimento traz 22 dependências diretas (SDK do OpenTelemetry, SDK do Temporal com um binário
+O experimento traz cerca de vinte dependências diretas (SDK do OpenTelemetry, SDK do Temporal com um binário
 nativo e o webpack) que o produto ainda não decidiu adotar. Dentro do workspace elas entrariam no
 `pnpm-lock.yaml` da raiz, seriam instaladas no CI e nas imagens, e passariam por `pnpm check:deps`
 e `pnpm -r typecheck`. Por isso este diretório é uma raiz pnpm separada (`pnpm-workspace.yaml`
