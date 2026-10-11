@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-11
-Origem: #PR_NUMBER (pedido do fundador, antes do primeiro código de produto)
+Origem: #41 (pedido do fundador, antes do primeiro código de produto)
 
 ## Contexto
 
