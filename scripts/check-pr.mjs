@@ -1,5 +1,6 @@
-// Runs, before the pull request is opened, the checks that CI runs against its description:
-// the format, the test protection, the new dependencies and the commit subjects.
+// Runs, before the pull request is opened, the checks that CI runs against it: the branches it comes
+// from and goes to, the format of the description, the test protection, the new dependencies and the
+// commit subjects. The base is `origin/development` unless `--base <ref>` says otherwise.
 //
 // Usage: node scripts/check-pr.mjs <pr-description-file> [--base <ref>]
 import { spawnSync } from "node:child_process";
@@ -12,6 +13,7 @@ if (!bodyFile || bodyFile.startsWith("--")) {
 }
 
 const checks = [
+  ["check-branch-flow.mjs", rest],
   ["check-pr-body.mjs", [bodyFile]],
   ["check-test-protection.mjs", [bodyFile, ...rest]],
   ["check-new-deps.mjs", [bodyFile, ...rest]],
