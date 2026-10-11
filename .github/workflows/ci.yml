@@ -61,8 +61,7 @@ jobs:
         run: pnpm check:glossary
       - name: Tipos
         run: pnpm typecheck
-      - name: Testes dos scripts
-        run: pnpm test:scripts
+      # `pnpm test` roda primeiro os testes de `scripts/` (`pnpm test:scripts`) e depois os dos pacotes.
       - name: Testes
         run: pnpm test
       - name: Build

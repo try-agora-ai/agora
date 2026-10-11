@@ -22,7 +22,7 @@ O `pnpm dev` faz tudo, nesta ordem:
 
 Abra `http://localhost:5173`: a página inicial chama a API e mostra a resposta da rota de exemplo e o estado do Postgres e do Redis. Para conferir a API direto: `curl -i http://localhost:3000/health`.
 
-`Ctrl+C` encerra a API e a web. Postgres e Redis continuam no ar; `pnpm infra:down` derruba os dois.
+`Ctrl+C` encerra a API e a web, e `kill` no `pnpm dev` também: nenhuma das duas fica para trás segurando a porta. Se uma delas cai, a outra é encerrada e o comando sai com erro. Postgres e Redis continuam no ar; `pnpm infra:down` derruba os dois.
 
 Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
 
@@ -47,7 +47,7 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | `pnpm arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
 | `pnpm test:scripts` | Testes dos scripts de `scripts/`, em `node:test`. |
 | `pnpm typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
-| `pnpm test` | Vitest em todos os pacotes. |
+| `pnpm test` | `pnpm test:scripts` e depois o Vitest em todos os pacotes, um por vez. |
 | `pnpm build` | Bundle da API (`apps/api/dist`) e build da web (`apps/web/dist`). |
 | `pnpm db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `pnpm db:migrate` | Aplica as migrations pendentes no banco da API. |
@@ -131,7 +131,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
 | `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Redis dos testes. |
-| `POSTGRES_PORT`, `REDIS_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina. |
+| `POSTGRES_PORT`, `REDIS_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
 
 A API valida as variáveis ao subir. Se faltar uma obrigatória, ela não sobe e a mensagem diz o nome: `Invalid environment: API_DATABASE_URL is required`.
 
