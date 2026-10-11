@@ -7,19 +7,23 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "pnpm check:node && node scripts/dev.mjs",
     "infra:up": "docker compose up -d --wait postgres redis",
     "infra:down": "docker compose down",
     "db:generate": "pnpm --filter @agora/domain db:generate",
     "db:migrate": "pnpm --filter @agora/api db:migrate",
     "lint": "biome ci .",
     "format": "biome check --write .",
+    "check:node": "node scripts/check-node.mjs",
     "check:deps": "node scripts/check-deps.mjs",
+    "check:glossary": "node scripts/check-glossary.mjs --strict",
+    "check:pr": "node scripts/check-pr-body.mjs",
+    "arch:validate": "npx -y likec4@1.59.4 validate architecture",
     "typecheck": "tsc --noEmit -p tests && pnpm -r typecheck",
     "test": "pnpm test:scripts && pnpm -r --workspace-concurrency=1 test",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "build": "pnpm -r build",
-    "verify": "pnpm lint && pnpm check:deps && pnpm typecheck && pnpm test && pnpm build"
+    "verify": "pnpm check:node && pnpm lint && pnpm check:deps && pnpm check:glossary && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
     "@agora/domain": "workspace:*",

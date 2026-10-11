@@ -245,16 +245,14 @@ const { generateReply, postReply } = proxyActivities<typeof activities>({ startT
 
 ## Decisões que podem mudar
 
-São escolhas de engenharia vigentes, não regras de produto. Se uma delas atrapalhar, proponha a mudança em vez de contornar em silêncio.
+As escolhas de engenharia vigentes estão nos ADRs, em `docs/adr/` (o índice é o `README.md` de lá), cada uma com as alternativas rejeitadas e com o sinal que a reabre. São decisões de engenharia, não regras de produto. Se uma delas atrapalhar, proponha um ADR novo que a substitua, em vez de contornar em silêncio. Uma decisão de arquitetura nova entra como ADR no mesmo pull request que a aplica.
 
-1. Domínio num pacote compartilhado por `api` e `run-worker` (a alternativa seria o worker chamar a API por HTTP).
-2. Transação por parâmetro explícito, não por `AsyncLocalStorage`.
-3. Row Level Security do Postgres está preparada pelo desenho das tabelas (`workspace_id` em todas), mas não está ligada. Só entra depois de um teste de latência; até lá, o filtro por workspace nos repositórios é a única barreira em execução.
-4. `seq` por contador `last_seq` na linha da Room com `FOR UPDATE` (a alternativa é lock consultivo com `max(seq) + 1`).
-5. Aplicador de migrations próprio, com Drizzle Kit só como gerador do SQL.
-6. `Result` caseiro em vez de biblioteca; erros da API em RFC 9457.
-7. Mudança em workflow com execuções abertas por `patched()`; Worker Versioning fica para quando houver deploy que o suporte.
-8. Sem `Last-Event-ID`, o SSE informa o `seq` atual e o cliente busca o histórico por HTTP.
+Os que mais pesam nesta skill: ADR-0003 (migrations e aplicador próprio), ADR-0005 (SSE mais HTTP), ADR-0009 (domínio compartilhado; `tx` e `auth` explícitos; Row Level Security preparada e desligada), ADR-0010 (`seq` por trava e contador), ADR-0011 (`Result` e RFC 9457) e ADR-0013 (ids com prefixo).
+
+Ainda sem ADR, por serem detalhes de implementação que nenhuma issue exercitou:
+
+1. Mudança em workflow com execuções abertas por `patched()`; Worker Versioning fica para quando houver deploy que o suporte.
+2. Sem `Last-Event-ID`, o SSE informa o `seq` atual e o cliente busca o histórico por HTTP.
 
 ## Verificação
 
@@ -265,7 +263,7 @@ pnpm check:deps       # dependências de cada package.json contra "Quem pode imp
 pnpm db:migrate       # aplica as migrations; rodar duas vezes não dá erro
 ```
 
-`pnpm verify` roda os três primeiros, os testes e o build. Só prossiga quando passarem sem aviso. Ao criar uma fronteira nova (pacote, pasta com regra de import), acrescente-a em `biome.json` e em `scripts/check-deps.mjs` no mesmo pull request, senão ela vale só no papel.
+`pnpm verify` roda os três primeiros, os testes e o build. Só prossiga quando passarem sem aviso (`pnpm check:glossary` falha se achar um sinônimo que o glossário manda não usar). Se o pull request muda `architecture/`, rode também `pnpm arch:validate`. Ao criar uma fronteira nova (pacote, pasta com regra de import), acrescente-a em `biome.json` e em `scripts/check-deps.mjs` no mesmo pull request, senão ela vale só no papel.
 
 ## Checklist
 
@@ -282,10 +280,12 @@ pnpm db:migrate       # aplica as migrations; rodar duas vezes não dá erro
 - [ ] Workflow sem import de `domain` e exportado no `index.ts`; activity idempotente e com timeout.
 - [ ] Migration aditiva, lida por alguém; passo destrutivo e índice concorrente em arquivos separados.
 - [ ] Evento novo ou alterado continua compatível com os antigos.
+- [ ] Decisão de arquitetura nova tem ADR em `docs/adr/`; peça nova ou movida está em `architecture/`.
 - [ ] Testes escritos conforme a skill `testes`.
 
 ## Referências
 
 - `references/temporal.md` — leia ao criar ou alterar um workflow ou uma activity.
 - `references/sse.md` — leia ao mexer no endpoint de eventos em tempo real ou no aviso pelo Redis.
+- `docs/adr/` — o porquê das escolhas e o que foi rejeitado. `docs/GLOSSARY.md` — o nome de cada conceito. `architecture/` — as peças do sistema e os fluxos, em LikeC4.
 - Documentação pública: [Hono, boas práticas](https://hono.dev/docs/guides/best-practices) e [RPC](https://hono.dev/docs/guides/rpc); [Temporal, determinismo em TypeScript](https://docs.temporal.io/develop/typescript/core-application); [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457).

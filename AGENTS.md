@@ -19,7 +19,9 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | Fronteiras entre pacotes | `pnpm check:deps` |
 | Gerar e aplicar migrations | `pnpm db:generate` e `pnpm db:migrate` |
 | Teste de um crate Rust | `cargo test -p <crate> <nome>` |
-| Tudo o que o CI roda, menos as imagens | `pnpm verify` |
+| Modelo de arquitetura (LikeC4) | `pnpm arch:validate` |
+| Descrição do pull request, antes de abrir | `pnpm check:pr <arquivo>` |
+| Tudo o que o CI roda, menos as imagens e o modelo de arquitetura | `pnpm verify` |
 | O que o CI roda para as imagens de contêiner | `./scripts/smoke-images.sh` |
 
 Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/domain`, `@agora/web`, `@agora/contracts`). Os testes precisam de `pnpm infra:up`. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o fim.
@@ -35,18 +37,26 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 | Tela ou componente | `apps/web` |
 | Sincronização de fontes externas | `apps/connectors` |
 | Núcleo de dados e cofre de credenciais | `rust/` |
+| Saber por que uma escolha de engenharia foi feita | `docs/adr/` |
+| Saber o nome certo de um conceito do produto | `docs/GLOSSARY.md` |
+| Ver que peças existem e quem fala com quem | `architecture/` (LikeC4) |
 | Sessão do Claude Code na nuvem (lá o hook já sobe Postgres e Redis: não rode `pnpm infra:up`) | `docs/cloud.md` e `scripts/cloud/` |
+| Achar qualquer outro documento | `docs/README.md` |
 
 ## Regras que valem sempre
 
 - A issue é a fonte da verdade do trabalho. Se ela estiver incompleta ou errada, corrija a issue antes do código.
 - Toda consulta ao banco é limitada ao workspace de quem pede. Um teste com dois workspaces prova o isolamento.
-- Só `appendEvent` grava no log de eventos de uma Room, e eventos não são alterados nem apagados.
+- Só `appendEvent` grava no log da Room, e eventos não são alterados nem apagados.
 - Permissão é decidida no módulo `policy`, por funções `canX`. Rota e caso de uso não decidem por conta própria.
 - Quem não pode ver um recurso recebe 404, para não revelar que ele existe.
 - Cada serviço é dono do seu banco. Nenhum serviço lê ou grava nas tabelas de outro; eles conversam por HTTP.
 - Bibliotecas de terceiros que podem ser trocadas (modelos, login, email, loop de agents) ficam atrás de uma interface nossa. Só a implementação importa o pacote.
 - O conteúdo das mensagens das Rooms não vai para logs nem para a telemetria.
+- ADR aceita em `docs/adr/` vale como regra. Se a tarefa pedir o contrário, pare e proponha mudar a tarefa ou a decisão. Toda decisão de arquitetura nova vira ADR no mesmo pull request.
+- Mudou a arquitetura, muda o modelo em `architecture/` no mesmo pull request. A marca `#construindo` ou `#entregue` é atualizada no pull request que entrega a peça.
+- Use os termos de `docs/GLOSSARY.md` no código, nos testes e nos textos. Termo novo entra no glossário no mesmo pull request, como proposta, e vale com a aprovação do fundador.
+- Id de entidade leva prefixo legível na API, nos endereços e nos logs (`room_…`, `run_…`, `agent_…`, `user_…`); no banco fica sem prefixo, ordenado pelo tempo (ADR-0013).
 - Textos de interface em inglês. Issues, skills e documentação em português, com termos técnicos em inglês.
 - `apps/web/src/components/ui` é código de terceiros copiado (shadcn/ui): não é editado à mão e fica fora do Biome. Para mudar um componente, gere de novo pelo shadcn ou crie um componente nosso fora dessa pasta.
 - O que o Biome e o CI verificam não é repetido aqui: leia a mensagem do check.
@@ -73,6 +83,8 @@ Carregue a skill antes de começar; não adivinhe o padrão.
 
 ## Commits e pull requests
 
-- Uma issue por pull request, com `Closes #N` na descrição.
-- Descrição com o que muda, por quê e como testar.
+- Uma issue por pull request, com `Closes #N` na descrição. Sem issue: `Sem issue associada: <motivo>`.
+- A descrição segue `.github/pull_request_template.md`, com a prova de cada critério de aceite. O CI confere o formato.
+- Todo pull request de agente passa pela revisão independente de outro agente, em contexto limpo, antes de ir ao fundador. O resultado vai na seção "Revisão independente".
+- Só se faz merge com a verificação verde. Não há trava automática: a regra é esta linha.
 - Branch a partir da `main`, com prefixo `feat/`, `fix/` ou `chore/` e o número da issue.

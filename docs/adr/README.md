@@ -1,0 +1,34 @@
+# Decisões de arquitetura (ADR)
+
+Cada arquivo desta pasta registra uma decisão sobre como o código é construído: o que foi escolhido, o que foi rejeitado e por quê. O código mostra o que existe; só o ADR mostra o que foi descartado. Decisão que muda o que o usuário vê, pode ou paga é de produto e não entra aqui.
+
+## Regras
+
+- **Uma decisão por arquivo, em uma página**, no formato de [`0000-modelo.md`](0000-modelo.md).
+- **Numeração:** quatro dígitos, em sequência, sem reaproveitar número. O arquivo chama-se `NNNN-titulo-curto.md`. O próximo número livre é o maior do índice mais um.
+- **Quem aprova: o fundador.** O agente propõe o ADR com `Status: proposta` no mesmo pull request que aplica a decisão. Com a aprovação do fundador no pull request, o status vira `aceita`, com a data, antes do merge.
+- **ADR aceita vale como regra.** Se uma tarefa pedir o contrário, pare e proponha mudar a tarefa ou a decisão; não contorne.
+- **ADR aceita não é editada.** Só a linha `Status` muda. Para mudar a decisão, escreva um ADR novo.
+- **Substituição nas duas pontas, no mesmo pull request:** o ADR novo traz `Substitui: ADR-KKKK`, e a linha `Status` do antigo passa a `substituída por ADR-MMMM`. Atualize também o índice abaixo.
+- **Diga a verdade sobre o código.** A seção "Como é conferido" nomeia o teste, a regra de lint ou o check que impõe a decisão. Se a decisão ainda não está no código, ela diz isso.
+
+O índice é mantido à mão e conferido na revisão do pull request.
+
+## Índice
+
+| Nº | Decisão | Status | Data |
+| --- | --- | --- | --- |
+| [0001](0001-node-24-e-hono.md) | Node.js 24 como runtime e Hono como framework da API | aceita | 2026-10-10 |
+| [0002](0002-contratos-em-zod-com-cliente-tipado.md) | Contratos em Zod num pacote compartilhado, com cliente tipado | aceita | 2026-10-10 |
+| [0003](0003-drizzle-e-migrations-sql.md) | Drizzle para o Postgres, com migrations em SQL e aplicador próprio | aceita | 2026-10-10 |
+| [0004](0004-um-banco-por-servico.md) | Um banco por serviço | aceita | 2026-10-10 |
+| [0005](0005-tempo-real-por-sse-e-http.md) | Tempo real por SSE para receber e HTTP para enviar | aceita | 2026-10-10 |
+| [0006](0006-repositorio-unico-pnpm-e-cargo.md) | Repositório único, com pnpm e Cargo | aceita | 2026-10-10 |
+| [0007](0007-testes-com-postgres-e-redis-reais.md) | Testes em Vitest com Postgres e Redis reais | aceita | 2026-10-10 |
+| [0008](0008-biome-e-fronteiras-entre-pacotes.md) | Biome para lint e formatação, e fronteiras entre pacotes impostas por ferramenta | aceita | 2026-10-10 |
+| [0009](0009-dominio-compartilhado-e-contexto-explicito.md) | Domínio compartilhado por API e worker, com transação e contexto de autenticação explícitos | aceita | 2026-10-10 |
+| [0010](0010-seq-da-room-por-trava-e-contador.md) | Número de sequência da Room por trava da linha e contador | aceita | 2026-10-10 |
+| [0011](0011-erros-como-resultado-e-rfc-9457.md) | Erros como resultado em objeto simples no domínio e RFC 9457 na API | aceita | 2026-10-10 |
+| [0012](0012-rust-so-no-nucleo-de-dados-e-no-cofre.md) | Rust só no núcleo de dados e no cofre de credenciais, derivados da Dust | aceita | 2026-10-07 |
+| [0013](0013-identificadores-com-prefixo.md) | Identificadores com prefixo legível na borda e ordenados pelo tempo no banco | aceita | 2026-10-11 |
+| [0014](0014-telemetria-em-opentelemetry.md) | Telemetria em OpenTelemetry, com uma só ferramenta e sem texto de mensagens | aceita | 2026-10-11 |
