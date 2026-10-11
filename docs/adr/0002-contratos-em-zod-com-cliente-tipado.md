@@ -33,7 +33,8 @@ A web e a API mudam juntas e são escritas por agentes de código. Quando o form
 ## Como é conferido
 
 - `pnpm typecheck`: a web compila contra `AppType`.
-- A regra `noRestrictedImports` do Biome e `pnpm check:deps` garantem que `packages/contracts` só depende de `zod` e que a web não tem `@agora/api` nem `@agora/domain` em `dependencies`.
+- `pnpm check:deps` confere que `zod` é a única entrada de `dependencies` de `packages/contracts` e que a web não tem `@agora/api` nem `@agora/domain` em `dependencies`. A regra `noRestrictedImports` do Biome barra, em `packages/contracts`, uma lista de imports conhecidos (`@agora/*`, `hono`, `drizzle-orm`, `pg`, `@redis/*`, `node:*`).
+- Isso não garante "só `zod`": import por caminho relativo para outro pacote, pacote declarado em `devDependencies` e pacote fora da lista do Biome passam hoje. Fechar esses furos é a issue #30.
 - Testes: `apps/api/src/routes/example.routes.int.test.ts` ("responde no formato do contrato") e `apps/web/src/App.test.tsx` ("resposta fora do contrato é tratada como erro, não exibida").
 - A geração de tipos a partir do Rust ainda não existe, porque não há nenhum crate. Entra com o primeiro serviço em Rust.
 

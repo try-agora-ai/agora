@@ -6,7 +6,7 @@ O repositório está no início: por enquanto ele é o esqueleto em que o produt
 
 ## Como rodar
 
-Você precisa de [Node.js 24](https://nodejs.org) (a versão está em `.nvmrc`), [pnpm](https://pnpm.io) e Docker com `docker compose`. Com o Node instalado, `corepack enable` deixa o pnpm na versão certa.
+Você precisa de [Node.js 24](https://nodejs.org) (a versão está em `.nvmrc`), [pnpm](https://pnpm.io) e Docker com `docker compose`. Com o Node instalado, `corepack enable` deixa o pnpm na versão certa. Em outra versão do Node, o pnpm recusa instalar e rodar os scripts.
 
 ```bash
 pnpm install

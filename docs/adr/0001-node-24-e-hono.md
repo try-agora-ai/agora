@@ -13,7 +13,7 @@ O backend tem uma API (HTTP e, depois, SSE) e um worker de execução durável s
 - API e workers rodam em Node.js 24, a mesma versão nos dois, fixada em `.nvmrc`.
 - A API é escrita em Hono 4, sobre o adaptador `@hono/node-server`.
 - O Node executa os arquivos `.ts` direto, sem passo de compilação entre pacotes. Por isso o código usa só sintaxe de tipos que pode ser apagada (`erasableSyntaxOnly`).
-- Hono só é importado em `apps/api`. O domínio não conhece o framework.
+- O servidor Hono (`hono` e `@hono/node-server`) só é importado em `apps/api`. A web importa apenas `hono/client`, para o cliente tipado (ADR-0002). O domínio e os contratos não conhecem o framework.
 
 ## Alternativas rejeitadas
 
@@ -32,10 +32,10 @@ O backend tem uma API (HTTP e, depois, SSE) e um worker de execução durável s
 
 ## Como é conferido
 
-- `.nvmrc` (24), `engines` no `package.json` da raiz e `engineStrict` em `pnpm-workspace.yaml`: `pnpm install` recusa outra versão do Node.
+- `.nvmrc` (24) e `devEngines.runtime` no `package.json` da raiz, com `onFail: error`: em outra versão do Node, `pnpm install` e os scripts rodados pelo pnpm param com `ERR_PNPM_BAD_RUNTIME_VERSION` (conferido com Node 18 e Node 22, no pnpm 12.4.1). O campo `engines` e o `engineStrict` de `pnpm-workspace.yaml` continuam declarados, mas sozinhos não barravam a instalação.
 - O CI instala o Node a partir do `.nvmrc`; as imagens partem de `node:24-alpine`.
 - `erasableSyntaxOnly` em `tsconfig.base.json`, conferido por `pnpm typecheck`.
-- A regra `noRestrictedImports` do Biome e `pnpm check:deps` barram Hono em `packages/domain` e em `packages/contracts`.
+- A regra `noRestrictedImports` do Biome e `pnpm check:deps` barram Hono em `packages/domain` e em `packages/contracts`. Nada confere que a web importa só `hono/client`: fica para a revisão.
 - O worker (`apps/run-worker`) ainda não existe: a parte "mesma versão nos dois" passa a ser conferida quando ele for criado.
 
 ## Quando rever
