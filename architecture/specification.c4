@@ -1,0 +1,135 @@
+// Vocabulário do modelo de arquitetura do Ágora.
+// Tipos de elemento, tags e tipos de relação usados em todos os arquivos .c4.
+
+specification {
+
+  element pessoa {
+    notation 'Pessoa'
+    style {
+      shape person
+      color green
+    }
+  }
+
+  element externo {
+    notation 'Sistema externo'
+    style {
+      color muted
+    }
+  }
+
+  element sistema {
+    notation 'Sistema'
+    style {
+      color primary
+    }
+  }
+
+  element servico {
+    notation 'Serviço implantável'
+    style {
+      color primary
+    }
+  }
+
+  element frontend {
+    notation 'Aplicação web'
+    style {
+      shape browser
+      color secondary
+    }
+  }
+
+  element armazenamento {
+    notation 'Armazenamento de dados'
+    style {
+      shape storage
+      color slate
+    }
+  }
+
+  element fila {
+    notation 'Fila ou stream'
+    style {
+      shape queue
+      color slate
+    }
+  }
+
+  element modulo {
+    notation 'Módulo interno'
+    style {
+      color sky
+    }
+  }
+
+  element etapa {
+    notation 'Etapa do gate'
+    style {
+      color amber
+    }
+  }
+
+  // Linguagem
+  tag rust {
+    color #CE422B
+  }
+  tag typescript {
+    color #3178C6
+  }
+  tag python {
+    color #3776AB
+  }
+
+  // Fase de entrega
+  tag v1
+  tag v15
+  tag v2
+
+  // Origem do código
+  tag fork-dust
+  tag porte-dust
+  tag adotado
+  tag proprio
+
+  // Fronteira de segurança
+  tag gate
+
+  relationship async {
+    line dashed
+    head open
+  }
+
+  relationship dados {
+    line dotted
+  }
+
+  // Roteiro: épico da v1 em que a peça passa a existir. Uma peça que já existia e é alterada
+  // por um épico posterior leva também a tag dele (hoje, só o épico 5, de Skills).
+  tag e1 {
+    color #2E7D32
+  }
+  tag e2 {
+    color #00838F
+  }
+  tag e3 {
+    color #EF6C00
+  }
+  tag e4 {
+    color #6A1B9A
+  }
+  tag e5 {
+    color #AD1457
+  }
+  tag e6 {
+    color #1565C0
+  }
+
+  // Progresso da entrega (sem tag = planejado)
+  tag construindo {
+    color #F9A825
+  }
+  tag entregue {
+    color #2E7D32
+  }
+}
