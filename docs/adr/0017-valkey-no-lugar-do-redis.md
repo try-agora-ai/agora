@@ -1,6 +1,6 @@
 # ADR-0017: O servidor de chave-valor é o Valkey, e o cliente continua sendo o `@redis/client`
 
-Status: proposta
+Status: aceita
 Data: 2026-10-11
 Origem: decisão do fundador, sem issue, tomada antes das issues de tempo real (#13) e de presença (#15). Pull request #43.
 
