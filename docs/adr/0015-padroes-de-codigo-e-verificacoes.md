@@ -10,7 +10,7 @@ Quem escreve o código é, na maior parte, um agente. Os defeitos medidos nesse 
 
 ## Decisão
 
-- **Idioma.** Em inglês: código, nomes de arquivos, funções e variáveis, comentários, mensagens de erro e de lint, nomes de teste, saída de scripts, textos de interface, mensagens de commit e títulos de pull request. Em português, com termos técnicos em inglês: issues, descrições de pull request, ADRs, skills, `AGENTS.md`, README e demais documentos.
+- **Idioma.** Em inglês: código, nomes de arquivos, funções e variáveis, comentários, mensagens de erro e de lint, nomes de teste, saída de scripts, textos de interface, mensagens de commit e títulos de pull request. Em português, com termos técnicos em inglês: issues, descrições de pull request, ADRs, skills, `AGENTS.md`, README e demais documentos. Exceção: arquivo de migration já aplicado (`packages/domain/migrations/*.sql`) não é traduzido nem tocado, porque o aplicador recusa arquivo alterado depois de aplicado (ADR-0003); o `0000_init.sql` fica com os comentários em português, e migration nova nasce em inglês.
 - **Tudo falha.** Não existe regra em modo de aviso: o lint roda com `--error-on-warnings`.
 - **Tipos e erros.** Proibidos: `any` explícito; conversão de tipo forçada (`as`, exceto `as const`, e `!`); bloco vazio, inclusive `catch`; promise solta.
 - **Configuração.** `process.env` só é lido em `apps/*/src/config.ts`, `apps/web/vite.config.ts`, `tests/config.ts` e `scripts/`.
