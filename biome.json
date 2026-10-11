@@ -1,0 +1,164 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**",
+      "!**/dist",
+      "!pnpm-lock.yaml",
+      "!packages/domain/migrations/meta",
+      "!apps/web/public",
+      "!apps/web/src/components/ui",
+      "!apps/web/src/hooks/use-mobile.ts",
+      "!apps/web/src/index.css"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "suspicious": { "noFocusedTests": "error", "noSkippedTests": "error", "noConsole": "error" },
+      "style": { "useImportType": "error", "noNonNullAssertion": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["scripts/**"],
+      "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+    },
+    {
+      "includes": ["packages/contracts/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@agora/*", "hono", "hono/*", "drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "node:*"],
+                    "message": "packages/contracts só importa zod: é o formato compartilhado entre a web e a API."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/domain/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
+                    "message": "packages/domain não conhece o transporte: sem Hono, sem Temporal, sem apps."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/domain/src/**",
+        "!packages/domain/src/platform/redis.ts",
+        "!packages/domain/src/testing/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
+                    "message": "packages/domain não conhece o transporte: sem Hono, sem Temporal, sem apps."
+                  },
+                  {
+                    "group": ["@redis/*"],
+                    "message": "O cliente Redis só é importado em platform/redis.ts; use a interface Redis de lá."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/api/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/*"],
+                    "message": "apps/api é casca de transporte: fala com o banco e o Redis só pela API pública de @agora/domain."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/api/src/**", "!**/*.test.ts", "!apps/api/src/testing/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/*"],
+                    "message": "apps/api é casca de transporte: fala com o banco e o Redis só pela API pública de @agora/domain."
+                  },
+                  {
+                    "group": ["@agora/domain/testing"],
+                    "message": "@agora/domain/testing só entra em arquivo de teste."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@agora/domain", "@agora/domain/*", "drizzle-orm", "drizzle-orm/*", "pg", "@redis/*"],
+                    "message": "apps/web só importa @agora/contracts e o tipo do cliente da API (import type de @agora/api/client)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

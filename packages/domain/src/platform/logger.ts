@@ -26,10 +26,12 @@ export function createJsonLogger(options: JsonLoggerOptions = {}): Logger {
   const now = options.now ?? (() => new Date());
 
   const build = (bindings: LogFields): Logger => {
-    const log = (level: LogLevel) => (msg: string, fields: LogFields = {}) => {
-      if (order[level] < minimum) return;
-      write(JSON.stringify({ level, time: now().toISOString(), msg, ...bindings, ...fields }));
-    };
+    const log =
+      (level: LogLevel) =>
+      (msg: string, fields: LogFields = {}) => {
+        if (order[level] < minimum) return;
+        write(JSON.stringify({ level, time: now().toISOString(), msg, ...bindings, ...fields }));
+      };
     return {
       debug: log("debug"),
       info: log("info"),

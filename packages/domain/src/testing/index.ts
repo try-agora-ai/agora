@@ -1,4 +1,11 @@
-export { closeTestResources, fixedClock, makeTestDeps, type TestDeps, unreachableDb, unreachableRedis } from "./deps.ts";
+export {
+  closeTestResources,
+  fixedClock,
+  makeTestDeps,
+  type TestDeps,
+  unreachableDb,
+  unreachableRedis,
+} from "./deps.ts";
 export { type MemoryLogger, memoryLogger } from "./logger.ts";
 export {
   closeTestWorker,

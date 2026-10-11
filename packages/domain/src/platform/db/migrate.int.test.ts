@@ -100,8 +100,7 @@ it("arquivo marcado como sem transação cria índice concorrente válido", asyn
   const databaseUrl = await createScratchDatabase();
   const dir = migrationsDir({
     "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY, label text);",
-    "0001_label_index.sql":
-      "-- agora:no-transaction\nCREATE INDEX CONCURRENTLY things_label_idx ON things (label);",
+    "0001_label_index.sql": "-- agora:no-transaction\nCREATE INDEX CONCURRENTLY things_label_idx ON things (label);",
   });
 
   await applyMigrations({ databaseUrl, migrationsDir: dir });

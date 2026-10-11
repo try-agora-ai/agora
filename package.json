@@ -15,7 +15,7 @@
     "lint": "biome ci .",
     "format": "biome check --write .",
     "check:deps": "node scripts/check-deps.mjs",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "tsc --noEmit -p tests && pnpm -r typecheck",
     "test": "pnpm -r --workspace-concurrency=1 test",
     "build": "pnpm -r build",
     "verify": "pnpm lint && pnpm check:deps && pnpm typecheck && pnpm test && pnpm build"
