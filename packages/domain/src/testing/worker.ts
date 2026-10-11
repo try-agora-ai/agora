@@ -2,16 +2,16 @@ import { createClient } from "@redis/client";
 import pg from "pg";
 import { closeDb, createDb, type Db } from "../platform/db/create-db.ts";
 
-/** O que o setup de integração (`tests/setup.integration.ts`) entrega a cada worker do Vitest. */
+/** What the integration setup (`tests/setup.integration.ts`) hands to each Vitest worker. */
 export type TestWorkerContext = {
-  /** Banco exclusivo deste worker, criado a partir das migrations reais. */
+  /** Database exclusive to this worker, created from the real migrations. */
   databaseUrl: string;
-  /** Conexão administrativa, para criar bancos descartáveis. */
+  /** Admin connection, used to create scratch databases. */
   adminUrl: string;
-  /** Nome do banco descartável deste worker. */
+  /** Name of this worker's scratch database. */
   scratchDatabase: string;
   redisUrl: string;
-  /** Prefixo deste worker para chaves e canais do Redis. */
+  /** This worker's prefix for Redis keys and Pub/Sub channels. */
   redisPrefix: string;
 };
 
@@ -22,7 +22,7 @@ let worker: TestWorker | undefined;
 export function testWorker(): TestWorker {
   if (!worker) {
     throw new Error(
-      "Teste de integração sem setup: o vitest.config do pacote precisa usar integrationTest() de tests/vitest.integration.ts",
+      "No integration setup: make the package's vitest.config use integrationTest() from tests/vitest.integration.ts",
     );
   }
   return worker;
@@ -31,7 +31,7 @@ export function testWorker(): TestWorker {
 export function initTestWorker(context: TestWorkerContext): void {
   for (const url of [context.databaseUrl, urlForDatabase(context.adminUrl, context.scratchDatabase)]) {
     const name = databaseName(url);
-    if (!name.includes("_test_")) throw new Error(`Recusando rodar fora de banco de teste: ${name}`);
+    if (!name.includes("_test_")) throw new Error(`Not a test database: ${name}. Use one with "_test_" in its name.`);
   }
   worker = { ...context, db: createDb({ url: context.databaseUrl, max: 10 }) };
 }
@@ -42,7 +42,7 @@ export async function closeTestWorker(): Promise<void> {
   worker = undefined;
 }
 
-/** Roda antes de cada teste: esvazia as tabelas da aplicação e as chaves do Redis deste worker. */
+/** Runs before each test: empties the application tables and this worker's Redis keys. */
 export async function resetTestWorker(): Promise<void> {
   const { db, redisUrl, redisPrefix } = testWorker();
   const client = await db.$client.connect();
@@ -54,7 +54,7 @@ export async function resetTestWorker(): Promise<void> {
       const tables = rows.map((row) => `"${row.tablename}"`).join(", ");
       await client.query("BEGIN");
       try {
-        // Transação esquecida por um teste vira erro aqui, não travamento.
+        // A transaction left open by a test becomes an error here, not a hang.
         await client.query("SET LOCAL lock_timeout = '2s'");
         await client.query(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`);
         await client.query("COMMIT");
@@ -82,13 +82,13 @@ async function deleteRedisKeys(url: string, prefix: string): Promise<void> {
   }
 }
 
-/** Cria (ou recria) o banco descartável deste worker, vazio, e devolve o endereço dele. */
+/** Creates (or recreates) this worker's scratch database, empty, and returns its URL. */
 export async function createScratchDatabase(): Promise<string> {
   const { adminUrl, scratchDatabase } = testWorker();
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
   try {
-    await admin.query(`DROP DATABASE IF EXISTS ${scratchDatabase} WITH (FORCE)`); // nome é constante
+    await admin.query(`DROP DATABASE IF EXISTS ${scratchDatabase} WITH (FORCE)`); // the name is a constant
     await admin.query(`CREATE DATABASE ${scratchDatabase}`);
   } finally {
     await admin.end();

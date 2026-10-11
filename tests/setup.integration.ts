@@ -6,10 +6,11 @@ import {
   urlForDatabase,
 } from "@agora/domain/testing";
 import { afterAll, afterEach, beforeEach, inject } from "vitest";
+import { vitestWorkerId } from "./config.ts";
 import { redisPrefix, scratchDb, workerDb } from "./constants.ts";
 
-// Roda em cada worker do Vitest. VITEST_POOL_ID vai de 1 a `maxWorkers`.
-const workerId = Number(process.env.VITEST_POOL_ID);
+// Runs in each Vitest worker.
+const workerId = vitestWorkerId();
 const scope = inject("scope");
 const adminUrl = inject("adminUrl");
 

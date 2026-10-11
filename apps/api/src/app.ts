@@ -6,8 +6,8 @@ import { exampleRoutes } from "./routes/example.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
 
 /**
- * Monta a API. As rotas ficam encadeadas: é da cadeia que sai o tipo do cliente (`AppType`),
- * e uma rota registrada fora dela some do cliente tipado da web.
+ * Builds the API. Routes stay chained: the client type (`AppType`) comes from the chain,
+ * and a route registered outside it disappears from the web's typed client.
  */
 export function createApp(deps: Deps) {
   return factory

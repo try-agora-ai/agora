@@ -4,9 +4,9 @@ import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 
-// falha se: a resposta sair do formato combinado em @agora/contracts
-it("GET /example/greeting responde no formato do contrato", async () => {
-  const app = createApp(makeTestDeps()); // relógio de teste fixo em 2026-01-01
+// fails if: the response leaves the format agreed in @agora/contracts
+it("GET /example/greeting answers in the contract format", async () => {
+  const app = createApp(makeTestDeps()); // the test clock is fixed at 2026-01-01
 
   const res = await app.request("/example/greeting?name=Ada");
 
@@ -14,12 +14,12 @@ it("GET /example/greeting responde no formato do contrato", async () => {
   expect(body).toEqual({ message: "Hello, Ada!", servedAt: "2026-01-01T00:00:00.000Z" });
 });
 
-// falha se: uma entrada fora do contrato chegar ao caso de uso ou o erro sair fora do formato
+// fails if: input outside the contract reaches the use case, or the error leaves the error format
 it.each([
-  { name: "sem o parâmetro", path: "/example/greeting" },
-  { name: "nome só com espaços", path: "/example/greeting?name=%20%20" },
-  { name: "nome com 81 caracteres", path: `/example/greeting?name=${"a".repeat(81)}` },
-])("GET /example/greeting recusa entrada inválida com 400: $name", async ({ path }) => {
+  { name: "missing parameter", path: "/example/greeting" },
+  { name: "name with only spaces", path: "/example/greeting?name=%20%20" },
+  { name: "name with 81 characters", path: `/example/greeting?name=${"a".repeat(81)}` },
+])("GET /example/greeting rejects invalid input with 400: $name", async ({ path }) => {
   const app = createApp(makeTestDeps());
 
   const res = await app.request(path);
@@ -29,8 +29,8 @@ it.each([
   expect(res.headers.get("content-type")).toContain("application/problem+json");
 });
 
-// falha se: rota inexistente responder fora do formato de erro da API
-it("rota que não existe responde 404 no formato de erro", async () => {
+// fails if: an unknown route answers outside the API error format
+it("an unknown route answers 404 in the error format", async () => {
   const app = createApp(makeTestDeps());
 
   const res = await app.request("/nope");

@@ -6,28 +6,28 @@ const valid = {
   REDIS_URL: "redis://cache.internal:6379",
 };
 
-// falha se: a API subir sem saber onde está o banco, ou se a mensagem não disser o nome da variável
+// fails if: the API starts without knowing where the database is, or the message does not name the variable
 it.each([
   { missing: "API_DATABASE_URL", env: { REDIS_URL: valid.REDIS_URL } },
   { missing: "REDIS_URL", env: { API_DATABASE_URL: valid.API_DATABASE_URL } },
-])("recusa subir sem $missing e diz o nome dela", ({ missing, env }) => {
+])("refuses to start without $missing and names it", ({ missing, env }) => {
   expect(() => loadConfig(env)).toThrow(ConfigError);
   expect(() => loadConfig(env)).toThrow(missing);
 });
 
-it("lista todas as variáveis que faltam de uma vez", () => {
+it("lists every missing variable at once", () => {
   expect(() => loadConfig({})).toThrow(/API_DATABASE_URL.*REDIS_URL/s);
 });
 
-it("variável obrigatória vazia conta como ausente", () => {
+it("an empty required variable counts as missing", () => {
   expect(() => loadConfig({ ...valid, REDIS_URL: "" })).toThrow("REDIS_URL");
 });
 
-it("recusa PORT que não é número", () => {
+it("rejects a PORT that is not a number", () => {
   expect(() => loadConfig({ ...valid, PORT: "abc" })).toThrow("PORT");
 });
 
-it("usa os padrões quando só as obrigatórias estão definidas", () => {
+it("uses the defaults when only the required variables are set", () => {
   expect(loadConfig(valid)).toEqual({
     port: 3000,
     logLevel: "info",
@@ -36,11 +36,11 @@ it("usa os padrões quando só as obrigatórias estão definidas", () => {
   });
 });
 
-it("lê PORT e LOG_LEVEL do ambiente", () => {
+it("reads PORT and LOG_LEVEL from the environment", () => {
   expect(loadConfig({ ...valid, PORT: "8080", LOG_LEVEL: "debug" })).toMatchObject({ port: 8080, logLevel: "debug" });
 });
 
-it("o comando de migrations só exige o endereço do banco", () => {
+it("the migrations command only requires the database URL", () => {
   expect(loadMigrateConfig({ API_DATABASE_URL: valid.API_DATABASE_URL })).toEqual({
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
     migrationsDir: undefined,

@@ -4,8 +4,8 @@ import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 
-// falha se: a sonda disser que está tudo bem sem ter falado com o Postgres e com o Redis
-it("GET /health responde 200 com Postgres e Redis no ar", async () => {
+// fails if: the probe says all is well without having talked to Postgres and Redis
+it("GET /health answers 200 with Postgres and Redis up", async () => {
   const app = createApp(makeTestDeps());
 
   const res = await app.request("/health");
@@ -14,8 +14,8 @@ it("GET /health responde 200 com Postgres e Redis no ar", async () => {
   expect(body).toEqual({ status: "ok", dependencies: { postgres: "up", redis: "up" } });
 });
 
-// falha se: o Postgres fora passar despercebido ou a resposta não disser qual dependência caiu
-it("GET /health responde 503 e aponta o Postgres quando ele está fora", async () => {
+// fails if: Postgres being down goes unnoticed, or the response does not say which dependency is down
+it("GET /health answers 503 and points at Postgres when it is down", async () => {
   const app = createApp(makeTestDeps({ db: unreachableDb() }));
 
   const res = await app.request("/health");
@@ -24,8 +24,8 @@ it("GET /health responde 503 e aponta o Postgres quando ele está fora", async (
   expect(body).toEqual({ status: "unavailable", dependencies: { postgres: "down", redis: "up" } });
 });
 
-// falha se: o Redis fora passar despercebido ou a resposta não disser qual dependência caiu
-it("GET /health responde 503 e aponta o Redis quando ele está fora", async () => {
+// fails if: Redis being down goes unnoticed, or the response does not say which dependency is down
+it("GET /health answers 503 and points at Redis when it is down", async () => {
   const app = createApp(makeTestDeps({ redis: unreachableRedis() }));
 
   const res = await app.request("/health");

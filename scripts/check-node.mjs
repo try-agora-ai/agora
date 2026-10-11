@@ -1,17 +1,20 @@
-// Confere se o Node em uso é o da versão fixada em `.nvmrc`. Roda antes do `pnpm verify` e do
-// `pnpm dev`, porque o `pnpm install` não recusa outra versão (ADR-0001).
+// Checks that the Node in use is the version pinned in `.nvmrc`. Runs before `pnpm verify` and
+// `pnpm dev`, because `pnpm install` does not refuse another version (ADR-0001).
 //
-// Este arquivo precisa rodar em versões antigas do Node: sem sintaxe nem API recente.
+// This file must run on old Node versions: no recent syntax or API.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** Devolve a mensagem de erro, ou `undefined` quando a versão em uso é a esperada. */
+/** Returns the error message, or `undefined` when the version in use is the expected one. */
 export function nodeVersionProblem(nvmrc, current) {
   const expected = String(nvmrc).trim().replace(/^v/, "").split(".")[0];
   const major = String(current).replace(/^v/, "").split(".")[0];
-  if (!/^\d+$/.test(expected)) return `.nvmrc não traz uma versão do Node: "${String(nvmrc).trim()}"`;
+  if (!/^\d+$/.test(expected)) {
+    return `.nvmrc does not contain a Node version: "${String(nvmrc).trim()}". Write the major version there.`;
+  }
   if (major === expected) return undefined;
-  return `Este repositório usa Node.js ${expected} (veja .nvmrc); o Node em uso é ${current}. Troque a versão (por exemplo, \`nvm use\`) e rode de novo.`;
+  const fix = "Switch versions (for example, `nvm use`) and run again.";
+  return `This repository uses Node.js ${expected} (see .nvmrc); the Node in use is ${current}. ${fix}`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

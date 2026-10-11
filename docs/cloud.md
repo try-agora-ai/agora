@@ -54,9 +54,9 @@ Por último, confira a retomada, que é o sétimo item da lista e só você cons
 
 | Checagem | Esperado | Se falhar |
 | --- | --- | --- |
-| Linha `[agora-cloud]` | `No ar em Ns: Node v24…, Postgres 16… em localhost:5432, Redis 7.0… em localhost:6379` | Se vier `FALHOU`, a própria mensagem diz o comando; peça ao Claude para segui-la e rodar `bash scripts/cloud/session-start.sh`. Se não veio linha nenhuma, o hook não rodou: confira que a sessão tem um repositório só e peça o mesmo comando. |
+| Linha `[agora-cloud]` | `Up in Ns: Node v24…, Postgres 16… at localhost:5432, Redis 7.0… at localhost:6379` | Se vier `FAILED`, a própria mensagem diz o comando; peça ao Claude para segui-la e rodar `bash scripts/cloud/session-start.sh`. Se não veio linha nenhuma, o hook não rodou: confira que a sessão tem um repositório só e peça o mesmo comando. |
 | `node --version` | `v24.x` | Peça `bash scripts/cloud/setup.sh`. Se o download de `nodejs.org` falhar, confira o nível de rede e use a alternativa comentada no script. Se o Node 24 existe em `/opt/node24/bin` mas não no `PATH`, peça ao Claude para prefixar o `PATH`. |
-| `pnpm verify` | Termina com sucesso em menos de um minuto | Leia o passo que falhou. `Postgres de teste fora do ar`: rode `bash scripts/cloud/session-start.sh`. Falha só em `scripts/supervise.test.mjs`: veja a seção final. Um comando que passa do tempo limite não é encerrado: o Claude Code o move para segundo plano, onde ele continua rodando; peça ao Claude para acompanhar a saída até o fim. Para ele esperar mais em primeiro plano, defina `BASH_DEFAULT_TIMEOUT_MS=600000` no ambiente. [Time limits](https://code.claude.com/docs/en/cloud-environments#time-limits) |
+| `pnpm verify` | Termina com sucesso em menos de um minuto | Leia o passo que falhou. `Test Postgres is unreachable`: rode `bash scripts/cloud/session-start.sh`. Falha só em `scripts/supervise.test.mjs`: veja a seção final. Um comando que passa do tempo limite não é encerrado: o Claude Code o move para segundo plano, onde ele continua rodando; peça ao Claude para acompanhar a saída até o fim. Para ele esperar mais em primeiro plano, defina `BASH_DEFAULT_TIMEOUT_MS=600000` no ambiente. [Time limits](https://code.claude.com/docs/en/cloud-environments#time-limits) |
 | Skills | `arquitetura` e `testes` | `.claude/skills` é um link para `.agents/skills`; se a nuvem não seguir o link, peça ao Claude para ler `.agents/skills/<nome>/SKILL.md` e abra uma issue para trocar o link por um link por skill. [Skills](https://code.claude.com/docs/en/skills) |
 | `gh issue view` | **Deve falhar** com 403: o proxy do GitHub recusa GraphQL, que `gh issue` e `gh pr` usam. `gh api repos/try-agora-ai/agora/issues/32` deve funcionar | Se nem `gh api` funcionar, o Claude GitHub App não alcança o repositório: refaça o passo 1. Um `GH_TOKEN` no ambiente não resolve (recebe o mesmo 403) e seria um segredo exposto. [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy) |
 | Pull request de teste | Aberto pelo botão **Create PR** | `gh pr create` falha pelo mesmo motivo. Alternativa: `gh api repos/try-agora-ai/agora/pulls -f title=… -f head=<ramo> -f base=main -f body=…`. O proxy recusa apagar ramos e enviar tags. |
@@ -68,21 +68,21 @@ Este caso é diferente dos da tabela acima: quando o setup script termina com er
 
 **Como reconhecer.** A sessão para antes de o Claude responder, com o erro **Setup script failed**, e nenhuma linha `[agora-cloud]` aparece. Se, em vez disso, a sessão ficar parada no passo do setup script ou falhar com um erro genérico de contêiner, a causa provável é tempo: veja [New sessions hang or time out during setup](https://code.claude.com/docs/en/web-quickstart#new-sessions-hang-or-time-out-during-setup). O nosso script se limita a cerca de 2,5 minutos no pior caso, para caber nos cinco do cache.
 
-**Onde ver a saída.** Na própria sessão que falhou, junto do erro. Procure as linhas que começam com `[agora-cloud:setup] FALHOU:`; elas dizem o que falhou, a causa provável e o que fazer. A documentação não descreve essa tela (só recomenda pôr `set -x` no começo do script para ver o comando que falhou), e daqui não deu para conferir. Se a saída não aparecer, use a correção 3: com o campo vazio é o hook que tenta instalar, e ele entrega a mensagem ao Claude.
+**Onde ver a saída.** Na própria sessão que falhou, junto do erro. Procure as linhas que começam com `[agora-cloud:setup] FAILED:`; elas dizem o que falhou, a causa provável e o que fazer. A documentação não descreve essa tela (só recomenda pôr `set -x` no começo do script para ver o comando que falhou), e daqui não deu para conferir. Se a saída não aparecer, use a correção 3: com o campo vazio é o hook que tenta instalar, e ele entrega a mensagem ao Claude.
 
 **Causas prováveis.**
 
 | Mensagem | Causa provável |
 | --- | --- |
-| `não consegui baixar https://nodejs.org/…` | O download do Node está bloqueado (rede `None`, ou `Custom` sem a lista padrão; ou `nodejs.org` não responde pelo proxy da nuvem, o que não foi possível testar daqui), ou a rede falhou de passagem. |
-| `'npm install pnpm@…' deu erro ou passou de 45 s` | `registry.npmjs.org` fora da rede do ambiente, ou falha passageira. |
-| `o SHA-256 de … não é o esperado` | O arquivo baixado não é o que foi revisado no repositório: download corrompido ou arquivo trocado. |
+| `could not download https://nodejs.org/…` | O download do Node está bloqueado (rede `None`, ou `Custom` sem a lista padrão; ou `nodejs.org` não responde pelo proxy da nuvem, o que não foi possível testar daqui), ou a rede falhou de passagem. |
+| `'npm install pnpm@…' failed or took longer than 45 s` | `registry.npmjs.org` fora da rede do ambiente, ou falha passageira. |
+| `the SHA-256 of … is not the expected one` | O arquivo baixado não é o que foi revisado no repositório: download corrompido ou arquivo trocado. |
 | Erro de sintaxe ou comando estranho | A cópia colada no campo está incompleta. |
 
 **Correção, nesta ordem.**
 
 1. Confira que **Network access** é `Trusted` e que o campo tem o arquivo inteiro. Inicie uma sessão nova: uma falha passageira de rede some sozinha.
-2. Se o download de `nodejs.org` falhar de novo, use a alternativa pelo npm, que só precisa de `registry.npmjs.org`. No campo **Setup script**, ache a linha que contém só `install_node` (logo abaixo de `instalando o Node`) e troque-a pela linha comentada um pouco mais abaixo, sem o `#`: `npm install --global --prefix "$NODE_DIR" "node@${NODE_VERSION}" "npm@11"`. Salve e inicie uma sessão nova.
+2. Se o download de `nodejs.org` falhar de novo, use a alternativa pelo npm, que só precisa de `registry.npmjs.org`. No campo **Setup script**, ache a linha que contém só `install_node` (logo abaixo de `installing Node`) e troque-a pela linha comentada um pouco mais abaixo, sem o `#`: `npm install --global --prefix "$NODE_DIR" "node@${NODE_VERSION}" "npm@11"`. Salve e inicie uma sessão nova.
 3. Para destravar na hora, apague o conteúdo do campo **Setup script**, salve e inicie uma sessão nova. A sessão inicia, o hook tenta instalar o Node e o pnpm e, se não conseguir, explica a falha ao Claude em vez de impedir a sessão. Custa alguns segundos a mais por sessão, porque nada fica em cache; cole o script de volta quando a causa estiver resolvida.
 4. Se a mensagem for a do SHA-256 e ela se repetir, não contorne: abra uma issue. O hash só muda junto com a versão, num commit revisado.
 

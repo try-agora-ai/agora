@@ -4,8 +4,8 @@ import { WORKERS } from "./constants.ts";
 const here = (file: string): string => fileURLToPath(new URL(file, import.meta.url));
 
 /**
- * Configuração de teste dos pacotes que usam Postgres e Redis reais.
- * `name` vira parte do nome dos bancos de teste do pacote.
+ * Test configuration for the packages that use real Postgres and Redis.
+ * `name` becomes part of the names of the package's test databases.
  */
 export function integrationTest(name: string) {
   return {

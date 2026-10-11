@@ -5,20 +5,20 @@ import { createRedis } from "../platform/redis.ts";
 import { type MemoryLogger, memoryLogger } from "./logger.ts";
 import { testWorker } from "./worker.ts";
 
-export type TestDeps = Deps & { logger: MemoryLogger };
+type TestDeps = Deps & { logger: MemoryLogger };
 
 const closers: Array<() => Promise<void>> = [];
 
-/** Fecha o que os testes abriram; roda depois de cada teste pelo setup de integração. */
+/** Closes what the tests opened; the integration setup runs it after each test. */
 export async function closeTestResources(): Promise<void> {
   await Promise.all(closers.splice(0).map((close) => close()));
 }
 
-export function fixedClock(iso: string): Clock {
+function fixedClock(iso: string): Clock {
   return { now: () => new Date(iso) };
 }
 
-/** Dependências reais apontando para o Postgres e o Redis deste worker. */
+/** Real dependencies pointing at this worker's Postgres and Redis. */
 export function makeTestDeps(overrides: Partial<Deps> = {}): TestDeps {
   const worker = testWorker();
   const redis = overrides.redis ?? createRedis({ url: worker.redisUrl, keyPrefix: worker.redisPrefix });
@@ -32,17 +32,17 @@ export function makeTestDeps(overrides: Partial<Deps> = {}): TestDeps {
   };
 }
 
-// Porta 1 em localhost: ninguém escuta, a conexão é recusada na hora.
+// Port 1 on localhost: nobody listens, the connection is refused right away.
 const NOWHERE = "127.0.0.1:1";
 
-/** Um Postgres que não está no ar, para testar a dependência fora. */
+/** A Postgres that is not up, to test the dependency being down. */
 export function unreachableDb(): Deps["db"] {
   const db = createDb({ url: `postgres://agora:agora@${NOWHERE}/agora_test_nowhere`, connectionTimeoutMs: 500 });
   closers.push(() => closeDb(db));
   return db;
 }
 
-/** Um Redis que não está no ar, para testar a dependência fora. */
+/** A Redis that is not up, to test the dependency being down. */
 export function unreachableRedis(): Deps["redis"] {
   const redis = createRedis({ url: `redis://${NOWHERE}` });
   closers.push(() => redis.close());

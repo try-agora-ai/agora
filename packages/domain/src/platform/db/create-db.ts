@@ -5,7 +5,7 @@ import * as schema from "../../schema.ts";
 export type Db = NodePgDatabase<typeof schema> & { $client: pg.Pool };
 
 export type CreateDbOptions = {
-  /** Endereço do banco deste serviço. Cada serviço recebe o seu. */
+  /** URL of this service's database. Each service gets its own. */
   url: string;
   max?: number;
   connectionTimeoutMs?: number;
@@ -18,7 +18,7 @@ export function createDb(options: CreateDbOptions): Db {
     max: options.max ?? 10,
     connectionTimeoutMillis: options.connectionTimeoutMs ?? 5_000,
   });
-  // Sem ouvinte, um erro numa conexão ociosa derruba o processo.
+  // Without a listener, an error on an idle connection crashes the process.
   pool.on("error", (error) => options.onPoolError?.(error));
   return drizzle({ client: pool, schema });
 }

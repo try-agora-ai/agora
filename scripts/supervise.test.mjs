@@ -1,5 +1,5 @@
-// Testa o supervisor do `pnpm dev` com processos de mentira que imitam `pnpm --filter <pacote> dev`:
-// um intermediário que não repassa o sinal e um neto que é quem de fato segura a porta.
+// Tests the `pnpm dev` supervisor with fake processes that imitate `pnpm --filter <package> dev`:
+// a wrapper that does not forward the signal and a grandchild that is the one actually holding the port.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
@@ -8,15 +8,15 @@ import { fileURLToPath } from "node:url";
 const superviseUrl = new URL("./supervise.mjs", import.meta.url).href;
 const cwd = fileURLToPath(new URL("./", import.meta.url));
 
-// O neto herda a saída e fica vivo até ser morto.
-const grandchild = `setInterval(() => {}, 1000); console.log("neto " + process.pid);`;
+// The grandchild inherits stdout and stays alive until it is killed.
+const grandchild = `setInterval(() => {}, 1000); console.log("grandchild " + process.pid);`;
 
-/** Intermediário que sobe um neto e, se `exitCode` vier, cai com esse código ao receber SIGUSR2. */
+/** Wrapper that starts a grandchild and, if `exitCode` is given, falls with that code on SIGUSR2. */
 function wrapper(name, exitCode) {
   const fall =
     exitCode === undefined
       ? ""
-      : `process.on("SIGUSR2", () => process.exit(${exitCode})); console.log("intermediario " + process.pid);`;
+      : `process.on("SIGUSR2", () => process.exit(${exitCode})); console.log("wrapper " + process.pid);`;
   const source = `
     ${fall}
     require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "inherit" });
@@ -24,7 +24,7 @@ function wrapper(name, exitCode) {
   return { name, command: process.execPath, args: ["-e", source] };
 }
 
-/** Sobe o supervisor num processo à parte e acompanha a saída, que só fecha quando o último descendente morre. */
+/** Starts the supervisor in a separate process and follows its stdout, which closes when the last descendant dies. */
 function startSupervisor(commands, options = {}) {
   const source = `const { supervise } = await import(${JSON.stringify(superviseUrl)}); supervise(${JSON.stringify(commands)}, ${JSON.stringify(options)});`;
   const supervisor = spawn(process.execPath, ["--input-type=module", "-e", source], {
@@ -34,7 +34,7 @@ function startSupervisor(commands, options = {}) {
 
   let output = "";
   const waiters = [];
-  const grandchildren = () => [...output.matchAll(/^neto (\d+)$/gm)].map((match) => Number(match[1]));
+  const grandchildren = () => [...output.matchAll(/^grandchild (\d+)$/gm)].map((match) => Number(match[1]));
   supervisor.stdout.setEncoding("utf8");
   supervisor.stdout.on("data", (chunk) => {
     output += chunk;
@@ -47,28 +47,28 @@ function startSupervisor(commands, options = {}) {
   return {
     supervisor,
     grandchildren,
-    /** Espera os `count` netos avisarem que estão no ar. */
+    /** Waits for the `count` grandchildren to report they are up. */
     async ready(count) {
       while (grandchildren().length < count) await new Promise((resolve) => waiters.push(resolve));
     },
-    /** Faz cair o intermediário criado com `exitCode`. */
+    /** Makes the wrapper created with `exitCode` fall. */
     fall() {
-      const match = /^intermediario (\d+)$/m.exec(output);
-      assert.ok(match, "o intermediário não avisou o pid");
+      const match = /^wrapper (\d+)$/m.exec(output);
+      assert.ok(match, "the wrapper did not report its pid");
       process.kill(Number(match[1]), "SIGUSR2");
     },
     /**
-     * Espera o supervisor sair e todos os descendentes fecharem a saída. Tem prazo: se alguém sobrar,
-     * devolve mesmo assim e a asserção acusa quem ficou.
+     * Waits for the supervisor to exit and every descendant to close stdout. Has a deadline: if someone is
+     * left, it returns anyway and the assertion names who stayed.
      */
     async finished() {
       let timer;
       const deadline = new Promise((resolve) => {
-        timer = setTimeout(resolve, 8000, { code: "ainda rodando" });
+        timer = setTimeout(resolve, 8000, { code: "still running" });
       });
       const result = await Promise.race([Promise.all([exited, outputClosed]).then(([exit]) => exit), deadline]);
       clearTimeout(timer);
-      // Processo morto continua na tabela até ser recolhido por quem o herdou; espera isso também.
+      // A dead process stays in the table until whoever inherited it reaps it; wait for that too.
       const giveUpAt = Date.now() + 2000;
       while (grandchildren().some(isAlive) && Date.now() < giveUpAt) await new Promise((r) => setTimeout(r, 10));
       return result;
@@ -85,17 +85,17 @@ function isAlive(pid) {
   }
 }
 
-/** Confere que ninguém sobrou e, se sobrou, limpa antes de falhar. */
+/** Checks that nobody is left and, if someone is, cleans up before failing. */
 function expectNoSurvivors(run) {
   const survivors = run.grandchildren().filter(isAlive);
   for (const pid of survivors) process.kill(pid, "SIGKILL");
   if (isAlive(run.supervisor.pid)) run.supervisor.kill("SIGKILL");
-  assert.deepEqual(survivors, [], "processos que continuaram vivos depois do fim do supervisor");
+  assert.deepEqual(survivors, [], "processes still alive after the supervisor ended");
 }
 
-// falha se: a queda de um processo deixar o outro (ou o neto dele) no ar, ou o comando sair com 0
-test("quando um processo cai, o outro é encerrado e a saída é diferente de zero", async () => {
-  const run = startSupervisor([wrapper("fica"), wrapper("cai", 3)]);
+// fails if: one process falling leaves the other (or its grandchild) running, or the command exits with 0
+test("when one process falls, the other is terminated and the exit code is non-zero", async () => {
+  const run = startSupervisor([wrapper("stays"), wrapper("falls", 3)]);
   await run.ready(2);
 
   run.fall();
@@ -105,9 +105,9 @@ test("quando um processo cai, o outro é encerrado e a saída é diferente de ze
   assert.equal(code, 3);
 });
 
-// falha se: um processo que termina sozinho com 0 for tratado como sucesso do comando
-test("processo que termina sozinho com código 0 também derruba tudo, com saída 1", async () => {
-  const run = startSupervisor([wrapper("fica"), wrapper("termina", 0)]);
+// fails if: a process that exits on its own with 0 is treated as success of the command
+test("a process that exits on its own with code 0 also takes everything down, with exit code 1", async () => {
+  const run = startSupervisor([wrapper("stays"), wrapper("exits", 0)]);
   await run.ready(2);
 
   run.fall();
@@ -118,8 +118,8 @@ test("processo que termina sozinho com código 0 também derruba tudo, com saíd
 });
 
 for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
-  // falha se: o sinal só chegar ao intermediário e o neto continuar segurando a porta
-  test(`${signal} no supervisor encerra todos os descendentes e sai com 0`, async () => {
+  // fails if: the signal only reaches the wrapper and the grandchild keeps holding the port
+  test(`${signal} on the supervisor terminates every descendant and exits with 0`, async () => {
     const run = startSupervisor([wrapper("a"), wrapper("b")]);
     await run.ready(2);
 
@@ -131,8 +131,8 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
   });
 }
 
-// falha se: a morte do supervisor sem chance de reagir (kill -9, fim do pai) deixar descendentes vivos
-test("SIGKILL no supervisor ainda assim encerra todos os descendentes", async () => {
+// fails if: the supervisor dying with no chance to react (kill -9, parent gone) leaves descendants alive
+test("SIGKILL on the supervisor still terminates every descendant", async () => {
   const run = startSupervisor([wrapper("a"), wrapper("b")]);
   await run.ready(2);
 
@@ -142,10 +142,10 @@ test("SIGKILL no supervisor ainda assim encerra todos os descendentes", async ()
   expectNoSurvivors(run);
 });
 
-// falha se: um descendente que ignora SIGTERM mantiver o comando preso ou sobreviver a ele
-test("descendente que ignora SIGTERM é morto à força depois do prazo", async () => {
+// fails if: a descendant that ignores SIGTERM keeps the command stuck or outlives it
+test("a descendant that ignores SIGTERM is force-killed after the deadline", async () => {
   const stubborn = `process.on("SIGTERM", () => {}); ${grandchild}`;
-  const run = startSupervisor([{ name: "teimoso", command: process.execPath, args: ["-e", stubborn] }], {
+  const run = startSupervisor([{ name: "stubborn", command: process.execPath, args: ["-e", stubborn] }], {
     killAfterMs: 200,
   });
   await run.ready(1);
@@ -157,8 +157,8 @@ test("descendente que ignora SIGTERM é morto à força depois do prazo", async 
   assert.equal(code, 0);
 });
 
-// falha se: a morte de quem lançou o comando (o pnpm, que não repassa sinais) deixar tudo no ar
-test("o fim de um processo vigiado encerra todos os descendentes e sai com 0", async () => {
+// fails if: the death of whoever launched the command (pnpm, which does not forward signals) leaves it all running
+test("the end of a watched process terminates every descendant and exits with 0", async () => {
   const launcher = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
   const launcherExited = new Promise((resolve) => launcher.on("exit", resolve));
   const run = startSupervisor([wrapper("a"), wrapper("b")], { watchPids: [launcher.pid] });

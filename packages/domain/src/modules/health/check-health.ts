@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Deps } from "../../deps.ts";
 import { errorFields } from "../../platform/logger.ts";
 
-export type DependencyState = "up" | "down";
+type DependencyState = "up" | "down";
 
 export type HealthReport = {
   healthy: boolean;
@@ -10,12 +10,12 @@ export type HealthReport = {
   redis: DependencyState;
 };
 
-export type CheckHealthInput = {
-  /** Quanto esperar por cada dependência antes de considerá-la fora. */
+type CheckHealthInput = {
+  /** How long to wait for each dependency before considering it down. */
   timeoutMs?: number;
 };
 
-/** Pergunta ao Postgres e ao Redis se estão no ar. Não lê dado de workspace nenhum. */
+/** Asks Postgres and Redis whether they are up. Reads no workspace data at all. */
 export async function checkHealth(
   deps: Pick<Deps, "db" | "redis" | "logger">,
   input: CheckHealthInput = {},

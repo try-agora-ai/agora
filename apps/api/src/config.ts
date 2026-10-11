@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-// Único arquivo da API que lê variáveis de ambiente. Toda a configuração chega por elas.
+// The only API file that reads environment variables. All configuration arrives through them.
 const DatabaseEnv = z.object({
-  /** Endereço do banco da API. Cada serviço tem o seu banco e a sua variável. */
+  /** URL of the API database. Each service has its own database and its own variable. */
   API_DATABASE_URL: z.string().min(1),
 });
 
@@ -13,19 +13,18 @@ const ApiEnv = DatabaseEnv.extend({
 });
 
 const MigrateEnv = DatabaseEnv.extend({
-  /** Só a imagem de contêiner define: lá as migrations não ficam ao lado do código-fonte. */
+  /** Only the container image sets it: there the migrations do not sit next to the source code. */
   MIGRATIONS_DIR: z.string().min(1).optional(),
 });
 
 export type Env = Record<string, string | undefined>;
-export type ApiConfig = ReturnType<typeof loadConfig>;
 
 export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
 function parseEnv<S extends z.ZodType>(schema: S, env: Env): z.infer<S> {
-  // Variável definida como vazia conta como ausente.
+  // A variable set to an empty string counts as missing.
   const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ""));
   const result = schema.safeParse(present);
   if (result.success) return result.data;
@@ -47,7 +46,7 @@ export function loadConfig(env: Env = process.env) {
   };
 }
 
-/** O comando de migrations só precisa saber onde está o banco. */
+/** The migrations command only needs to know where the database is. */
 export function loadMigrateConfig(env: Env = process.env) {
   const parsed = parseEnv(MigrateEnv, env);
   return { databaseUrl: parsed.API_DATABASE_URL, migrationsDir: parsed.MIGRATIONS_DIR };

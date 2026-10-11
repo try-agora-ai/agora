@@ -1,9 +1,8 @@
 import { z } from "zod";
 
-export const DependencyStatus = z.enum(["up", "down"]);
-export type DependencyStatus = z.infer<typeof DependencyStatus>;
+const DependencyStatus = z.enum(["up", "down"]);
 
-/** Resposta de `GET /health`: 200 com tudo no ar, 503 com ao menos uma dependência fora. */
+/** Response of `GET /health`: 200 with everything up, 503 with at least one dependency down. */
 export const HealthResponse = z.strictObject({
   status: z.enum(["ok", "unavailable"]),
   dependencies: z.strictObject({

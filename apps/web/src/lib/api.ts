@@ -3,13 +3,13 @@ import { GreetingResponse, HealthResponse } from "@agora/contracts";
 import { hc } from "hono/client";
 
 export type ApiClientOptions = {
-  /** Onde a API atende. O padrão é `/api`, na mesma origem da web. */
+  /** Where the API answers. The default is `/api`, on the same origin as the web. */
   baseUrl?: string;
-  /** Só os testes passam: a rede simulada na borda. */
+  /** Only tests pass it: the network faked at the edge. */
   fetch?: typeof fetch;
 };
 
-/** Cliente tipado derivado das rotas da API, sem geração de código. */
+/** Typed client derived from the API routes, with no code generation. */
 export function createApiClient(options: ApiClientOptions = {}) {
   return hc<AppType>(options.baseUrl ?? "/api", options.fetch ? { fetch: options.fetch } : {});
 }
@@ -18,8 +18,8 @@ export type ApiClient = ReturnType<typeof createApiClient>;
 export type ApiFailure = "unreachable" | "unexpected";
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: ApiFailure };
 
-// O cliente tipado só tipa. O status e o formato da resposta são conferidos aqui, com os
-// mesmos schemas que a API usa.
+// The typed client only provides types. The status and the response format are checked here,
+// with the same schemas the API uses.
 async function read<T>(
   request: () => Promise<Response>,
   accepted: readonly number[],
@@ -36,7 +36,7 @@ async function read<T>(
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, failure: "unexpected" };
 }
 
-/** `GET /health` responde no mesmo formato com 200 e com 503. */
+/** `GET /health` answers in the same format with 200 and with 503. */
 export const fetchHealth = (client: ApiClient) => read(() => client.health.$get(), [200, 503], HealthResponse);
 
 export const fetchGreeting = (client: ApiClient, name: string) =>

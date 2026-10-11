@@ -12,10 +12,10 @@ const failureText: Record<ApiFailure, string> = {
 
 function useApi<T>(load: () => Promise<ApiResult<T>>): ApiResult<T> | undefined {
   const [result, setResult] = useState<ApiResult<T>>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: carrega uma vez, ao montar a página
   useEffect(() => {
     let active = true;
-    load().then((value) => {
+    // `load` reports failure in its result and never rejects.
+    void load().then((value) => {
       if (active) setResult(value);
     });
     return () => {

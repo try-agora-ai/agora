@@ -6,9 +6,8 @@ import { defineConfig } from "vitest/config";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
-// https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  // Em desenvolvimento a configuração vem do .env da raiz, o mesmo que a API e o compose leem.
+  // In development the configuration comes from the root .env, the same one the API and compose read.
   const env = { ...loadEnv(mode, repoRoot, ""), ...process.env };
   const apiOrigin = env.API_ORIGIN ?? "http://localhost:3000";
 
@@ -19,7 +18,7 @@ export default defineConfig(({ mode }) => {
       port: Number(env.WEB_PORT ?? 5173),
       strictPort: true,
       watch: { usePolling: true, interval: 750 },
-      // A web sempre chama a API em /api, na mesma origem; na imagem quem encaminha é o nginx.
+      // The web always calls the API under /api, on the same origin; in the image nginx does the forwarding.
       proxy: {
         "/api": { target: apiOrigin, changeOrigin: true, rewrite: (path) => path.replace(/^\/api/, "") },
       },
