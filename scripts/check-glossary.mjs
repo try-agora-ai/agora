@@ -1,8 +1,11 @@
 // Procura, nos textos e no código do repositório, os sinônimos que `docs/GLOSSARY.md` manda não usar.
-// Só entram na busca os sinônimos escritos entre crases na última coluna da tabela do glossário.
+// Só entram na busca os sinônimos escritos entre crases na última coluna da tabela do glossário
+// ("conferido por máquina"); os sem crases são só orientação para quem revisa.
 //
 // Com `--strict`, sai com 1 quando acha algum: é assim que o script `check:glossary` do package.json
 // o chama, e por isso um sinônimo proibido falha o `pnpm verify` e o CI. Sem a opção, só avisa.
+//
+// Escape, para ser raro: um comentário `glossary-ignore: <motivo>` na mesma linha. Sem motivo, não vale.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -53,19 +56,41 @@ export function parseGlossary(markdown) {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Acha os sinônimos proibidos num texto, por palavra inteira e sem diferenciar maiúsculas. */
+// Limite de palavra: o sinônimo não conta dentro de outra palavra (`salada`), de identificador
+// (`sala_id`, `salaId`) nem de composto com hífen (`multi-tenant`, `feat/12-inbox`).
+const BEFORE = "(?<![\\p{L}\\p{N}_]|[\\p{L}\\p{N}]-)";
+const AFTER = "(?![\\p{L}\\p{N}_]|-[\\p{L}\\p{N}])";
+
+const IGNORE = /glossary-ignore(?::(.*))?/i;
+const COMMENT_END = /(-->|\*\/\}?)\s*$/;
+
+/** Motivo do `glossary-ignore` da linha: `undefined` se não há o comentário, `""` se veio sem motivo. */
+export function ignoreReason(line) {
+  const match = IGNORE.exec(line);
+  if (!match) return undefined;
+  const reason = (match[1] ?? "").replace(COMMENT_END, "").trim();
+  return /\p{L}{3,}/u.test(reason) ? reason : "";
+}
+
+/**
+ * Acha os sinônimos proibidos num texto, por palavra inteira e sem diferenciar maiúsculas.
+ * Linha com `glossary-ignore: <motivo>` é pulada; sem motivo, a ocorrência volta com `missingReason`.
+ */
 export function findForbidden(text, entries) {
   const hits = [];
   const patterns = entries.flatMap(({ term, forbidden }) =>
     forbidden.map((word) => ({
       term,
       word,
-      pattern: new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(word)}(?![\\p{L}\\p{N}_])`, "iu"),
+      pattern: new RegExp(`${BEFORE}${escapeRegExp(word)}${AFTER}`, "iu"),
     })),
   );
   for (const [index, line] of text.split("\n").entries()) {
+    const reason = ignoreReason(line);
+    if (reason) continue;
     for (const { term, word, pattern } of patterns) {
-      if (pattern.test(line)) hits.push({ line: index + 1, word, term });
+      if (!pattern.test(line)) continue;
+      hits.push({ line: index + 1, word, term, ...(reason === "" ? { missingReason: true } : {}) });
     }
   }
   return hits;
@@ -89,7 +114,10 @@ function main(argv) {
     }
     for (const hit of findForbidden(text, entries)) {
       count += 1;
-      const message = `"${hit.word}": o glossário pede "${hit.term}"`;
+      const ignored = hit.missingReason
+        ? " (glossary-ignore sem motivo não vale: escreva `glossary-ignore: <motivo>`)"
+        : "";
+      const message = `"${hit.word}": o glossário pede "${hit.term}"${ignored}`;
       if (process.env.GITHUB_ACTIONS && !strict) {
         console.log(`::warning file=${file},line=${hit.line},title=Glossário::${message}`);
       } else {
