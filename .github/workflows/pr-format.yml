@@ -1,0 +1,28 @@
+name: Formato do pull request
+
+# Workflow separado do CI porque precisa rodar de novo quando a descrição é editada (`edited`),
+# sem refazer lint, testes e imagens. Regra e exceções: docs/README.md.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: pr-format-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-format:
+    name: Descrição segue o modelo
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      # A descrição é lida do arquivo do evento (GITHUB_EVENT_PATH), nunca interpolada no shell.
+      - name: Confere seções, tabela de critérios e Closes
+        run: node scripts/check-pr-body.mjs
