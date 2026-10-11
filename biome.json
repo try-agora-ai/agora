@@ -1,6 +1,10 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "includes": [
       "**",
@@ -13,20 +17,78 @@
       "!apps/web/src/index.css"
     ]
   },
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
-  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
   "linter": {
     "enabled": true,
     "rules": {
       "preset": "recommended",
-      "suspicious": { "noFocusedTests": "error", "noSkippedTests": "error", "noConsole": "error" },
-      "style": { "useImportType": "error", "noNonNullAssertion": "error" }
+      "suspicious": {
+        "noFocusedTests": "error",
+        "noSkippedTests": "error",
+        "noConsole": "error",
+        "noExplicitAny": "error",
+        "noEmptyBlockStatements": "error",
+        "noImportCycles": "error"
+      },
+      "style": {
+        "useImportType": "error",
+        "noNonNullAssertion": "error",
+        "noProcessEnv": "error"
+      },
+      "correctness": {
+        "noUndeclaredDependencies": "error"
+      },
+      "nursery": {
+        "noUnsafeTypeAssertion": "error",
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
+      }
     }
   },
   "overrides": [
     {
       "includes": ["scripts/**"],
-      "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/*/src/config.ts", "apps/web/vite.config.ts", "tests/config.ts", "scripts/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noProcessEnv": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["experiments/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noProcessEnv": "off"
+          },
+          "nursery": {
+            "noUnsafeTypeAssertion": "off"
+          }
+        }
+      }
     },
     {
       "includes": ["packages/contracts/**"],
@@ -39,7 +101,7 @@
                 "patterns": [
                   {
                     "group": ["@agora/*", "hono", "hono/*", "drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "node:*"],
-                    "message": "packages/contracts só importa zod: é o formato compartilhado entre a web e a API."
+                    "message": "packages/contracts imports only zod: it is the format shared by the web and the API. Move this code to the package that owns it."
                   }
                 ]
               }
@@ -59,7 +121,7 @@
                 "patterns": [
                   {
                     "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
-                    "message": "packages/domain não conhece o transporte: sem Hono, sem Temporal, sem apps."
+                    "message": "packages/domain does not know the transport: no Hono, no Temporal, no apps. Move this code to apps/api or apps/run-worker and pass the domain what it needs."
                   }
                 ]
               }
@@ -83,11 +145,11 @@
                 "patterns": [
                   {
                     "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
-                    "message": "packages/domain não conhece o transporte: sem Hono, sem Temporal, sem apps."
+                    "message": "packages/domain does not know the transport: no Hono, no Temporal, no apps. Move this code to apps/api or apps/run-worker and pass the domain what it needs."
                   },
                   {
                     "group": ["@redis/*"],
-                    "message": "O cliente Redis só é importado em platform/redis.ts; use a interface Redis de lá."
+                    "message": "The Redis client is imported only in platform/redis.ts. Use the Redis interface exported there."
                   }
                 ]
               }
@@ -107,7 +169,7 @@
                 "patterns": [
                   {
                     "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/*"],
-                    "message": "apps/api é casca de transporte: fala com o banco e o Redis só pela API pública de @agora/domain."
+                    "message": "apps/api is the transport shell: it reaches the database and Redis only through the public API of @agora/domain. Add a use case there and call it."
                   }
                 ]
               }
@@ -127,11 +189,11 @@
                 "patterns": [
                   {
                     "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/*"],
-                    "message": "apps/api é casca de transporte: fala com o banco e o Redis só pela API pública de @agora/domain."
+                    "message": "apps/api is the transport shell: it reaches the database and Redis only through the public API of @agora/domain. Add a use case there and call it."
                   },
                   {
                     "group": ["@agora/domain/testing"],
-                    "message": "@agora/domain/testing só entra em arquivo de teste."
+                    "message": "@agora/domain/testing is for test files only. Import from @agora/domain here."
                   }
                 ]
               }
@@ -151,7 +213,7 @@
                 "patterns": [
                   {
                     "group": ["@agora/domain", "@agora/domain/*", "drizzle-orm", "drizzle-orm/*", "pg", "@redis/*"],
-                    "message": "apps/web só importa @agora/contracts e o tipo do cliente da API (import type de @agora/api/client)."
+                    "message": "apps/web imports only @agora/contracts and the API client type (import type from @agora/api/client). Call the API instead."
                   }
                 ]
               }
