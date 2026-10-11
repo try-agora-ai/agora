@@ -80,7 +80,11 @@ it("opening a connection sends no command that the server answers with an error"
 
   // The declared stand-in is Redis 7.0, older than CLIENT SETINFO (7.2): it refuses the two that announce the library.
   const refusedByTheServer = testWorker().redisIsCloudFallback ? 2 : 0;
-  expect((await errorReplies()) - before).toBe(refusedByTheServer);
+  expect(
+    (await errorReplies()) - before,
+    "The handshake sent a command the server refused. Compare the connection options in platform/redis.ts with " +
+      "what this server accepts (INFO commandstats shows the failed calls).",
+  ).toBe(refusedByTheServer);
 });
 
 // fails if: the interface the domain receives cannot reach the server, or loses the worker's prefix

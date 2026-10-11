@@ -8,18 +8,21 @@ type TestEnv = {
   redisUrl: string | undefined;
   /** Set by `scripts/cloud/session-start.sh` when the cloud session runs on the image's Redis instead of Valkey. */
   redisIsCloudFallback: boolean;
-  onGithubActions: boolean;
+  /** True only inside a Claude Code cloud session, the one place where the stand-in is allowed. */
+  inCloudSession: boolean;
 };
 
 /** Where the test Postgres and Redis are, from the environment or, failing that, from the root `.env`. */
 export function loadTestEnv(): TestEnv {
+  // Read before `.env` is loaded: only the session itself may say it is a cloud session, never a line in `.env`.
+  const inCloudSession = process.env.CLAUDE_CODE_REMOTE === "true";
   const envFile = fileURLToPath(new URL("../.env", import.meta.url));
   if (existsSync(envFile)) process.loadEnvFile(envFile); // does not override what is already in the environment
   return {
     adminUrl: process.env.TEST_DATABASE_ADMIN_URL,
     redisUrl: process.env.TEST_REDIS_URL,
     redisIsCloudFallback: process.env.AGORA_CLOUD_REDIS_FALLBACK === "true",
-    onGithubActions: process.env.GITHUB_ACTIONS === "true",
+    inCloudSession,
   };
 }
 
