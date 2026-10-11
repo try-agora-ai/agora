@@ -22,7 +22,7 @@ O `pnpm dev` faz tudo, nesta ordem:
 
 Abra `http://localhost:5173`: a página inicial chama a API e mostra a resposta da rota de exemplo e o estado do Postgres e do Redis. Para conferir a API direto: `curl -i http://localhost:3000/health`.
 
-`Ctrl+C` encerra a API e a web. Postgres e Redis continuam no ar; `pnpm infra:down` derruba os dois.
+`Ctrl+C` encerra a API e a web, e `kill` no `pnpm dev` também: nenhuma das duas fica para trás segurando a porta. Se uma delas cai, a outra é encerrada e o comando sai com erro. Postgres e Redis continuam no ar; `pnpm infra:down` derruba os dois.
 
 Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
 

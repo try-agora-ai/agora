@@ -12,6 +12,7 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | Subir tudo em desenvolvimento | `pnpm dev` |
 | Subir e derrubar só Postgres e Redis | `pnpm infra:up` e `pnpm infra:down` |
 | Teste de um arquivo | `pnpm --filter <pacote> test <arquivo>` |
+| Testes dos scripts de `scripts/` | `pnpm test:scripts` |
 | Lint e formatação de arquivos | `pnpm biome check --write <arquivos>` |
 | Checagem de tipos de um pacote | `pnpm --filter <pacote> typecheck` |
 | Fronteiras entre pacotes | `pnpm check:deps` |

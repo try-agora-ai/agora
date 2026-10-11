@@ -1,8 +1,9 @@
 // Comando único de desenvolvimento: .env, Postgres e Redis, migrations, API e web.
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ensureEnv } from "./ensure-env.mjs";
+import { launcherChain, supervise } from "./supervise.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const envFile = fileURLToPath(new URL("../.env", import.meta.url));
@@ -22,18 +23,8 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 run("docker", ["compose", "up", "-d", "--wait", "postgres", "redis"]);
 run("pnpm", ["db:migrate"]);
 
-const children = ["@agora/api", "@agora/web"].map((name) =>
-  spawn("pnpm", ["--filter", name, "dev"], { cwd: root, stdio: "inherit" }),
+supervise(
+  ["@agora/api", "@agora/web"].map((name) => ({ name, command: "pnpm", args: ["--filter", name, "dev"] })),
+  // `kill` no `pnpm dev` atinge o pnpm, que morre sem avisar este processo: por isso ele é vigiado.
+  { cwd: root, watchPids: launcherChain() },
 );
-
-let stopping = false;
-function stop(code) {
-  if (stopping) return;
-  stopping = true;
-  for (const child of children) child.kill("SIGTERM");
-  process.exitCode = code;
-}
-
-for (const child of children) child.on("exit", (code) => stop(code ?? 0));
-process.on("SIGINT", () => stop(0));
-process.on("SIGTERM", () => stop(0));
