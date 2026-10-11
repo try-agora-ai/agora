@@ -1,5 +1,7 @@
 // Checks the subject of every commit of a pull request, and its title, against the commit format:
 // `<type>: <subject>`, with a conventional type and the subject in the imperative, without a final period.
+// The subject `git revert` and the Revert button of GitHub write (`Revert "<subject>"`) is accepted as it is.
+// Every commit of the pull request is checked, whatever its date; only merge commits are left out.
 // The language (English) is not checked here: it is a rule in AGENTS.md and docs/REVIEW.md (ADR-0015).
 //
 // Usage:
@@ -10,19 +12,23 @@ import { git, readPrContext } from "./pr-context.mjs";
 
 export const TYPES = ["feat", "fix", "docs", "chore", "test", "refactor", "ci", "perf", "build", "revert"];
 
-// Commits written before the format existed are not rewritten: only commits authored from here on are checked.
-const ENFORCED_SINCE = "2026-10-11T19:45:00Z";
-
 const HEADER = new RegExp(`^(${TYPES.join("|")})(\\([a-z0-9][a-z0-9-]*\\))?!?: (.+)$`);
 // The usual ways of not writing the imperative ("added", "adds", "adding").
 const NOT_IMPERATIVE =
   /^(add|fix|updat|remov|chang|creat|implement|refactor|mov|renam|delet|improv|translat|us|mak)(ed|es|s|ing|d)$/i;
 
+// What `git revert` writes, and `git revert` of a revert in recent versions of git ("Reapply").
+const GENERATED_REVERT = /^(Revert|Reapply) "(.+)"$/;
+
 /** Returns what is wrong with a commit subject or pull request title, or `undefined` when it follows the format. */
 export function subjectProblem(header) {
+  if (GENERATED_REVERT.test(header)) return undefined;
   const match = HEADER.exec(header);
   if (!match) {
-    return `must be "<type>: <subject>", with type one of ${TYPES.join(", ")} (optional scope: "fix(api): ...").`;
+    return (
+      `must be "<type>: <subject>", with type one of ${TYPES.join(", ")} (optional scope: "fix(api): ..."), ` +
+      'or the subject git revert writes: Revert "<subject>".'
+    );
   }
   const subject = match[3];
   if (subject !== subject.trim()) return "has extra spaces around the subject.";
@@ -49,13 +55,7 @@ function main(argv) {
     console.log(`check:commits: skipped, ${context.skip}`);
     return 0;
   }
-  const log = git([
-    "log",
-    "--no-merges",
-    `--since=${ENFORCED_SINCE}`,
-    "--format=%H%x09%s",
-    `${context.base}..${context.head}`,
-  ]);
+  const log = git(["log", "--no-merges", "--format=%H%x09%s", `${context.base}..${context.head}`]);
   const commits = log
     .split("\n")
     .filter(Boolean)

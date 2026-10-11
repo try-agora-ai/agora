@@ -41,6 +41,22 @@ test("a final period, a capitalized first word and a non-imperative verb are rep
   assert.match(subjectProblem("fix:  double space"), /extra spaces/);
 });
 
+// fails if: undoing a merge needs the commit to be reworded by hand
+test("the subject git revert and the GitHub Revert button write is accepted", () => {
+  for (const header of [
+    'Revert "docs: point ADR-0015 to the pull request it came from"',
+    'Revert "Merge pull request #39 from try-agora-ai/spike/8-opentelemetry-com-hono"',
+    'Revert "Revert "feat: add the Room list""',
+    'Reapply "feat: add the Room list"',
+    "revert: drop the Room list",
+  ]) {
+    assert.equal(subjectProblem(header), undefined, header);
+  }
+  for (const header of ['Revert ""', "Revert the Room list", 'revert "feat: add the Room list"', 'Reverted "x"']) {
+    assert.match(subjectProblem(header), /must be "<type>: <subject>"/, header);
+  }
+});
+
 test("words that only look like a past tense are not rejected", () => {
   for (const header of [
     "fix: address the review",
