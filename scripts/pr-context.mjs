@@ -19,12 +19,18 @@ export function fileAt(ref, path) {
   }
 }
 
+/** Branches that are never the head of ordinary work: every pull request lands on one of them (ADR-0016). */
+export const FIXED_BRANCHES = ["development", "main"];
+export const DEFAULT_BASE = "origin/development";
+
 /**
  * Where the pull request comes from: the description, the title, and the commits to compare.
  *
- * - In CI, everything comes from the event file (`GITHUB_EVENT_PATH`).
- * - Locally: `<body-file>` is the description saved to a file, and the base is `origin/main`
- *   unless `--base <ref>` says otherwise.
+ * - In CI, everything comes from the event file (`GITHUB_EVENT_PATH`). The workflow checks out the head
+ *   commit of the pull request, not the merge commit GitHub prepares: compared with the merge base, the
+ *   merge commit would also carry what other pull requests took to the base branch.
+ * - Locally: `<body-file>` is the description saved to a file, and the base is `origin/development`
+ *   unless `--base <ref>` says otherwise (`--base origin/main` for a pull request against `main`).
  *
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
@@ -40,15 +46,62 @@ export function readPrContext(argv, env) {
     if (!pr) return { skip: "the event is not a pull request" };
     const login = pr.user?.login ?? "";
     if (pr.user?.type === "Bot" || login.endsWith("[bot]")) return { skip: `opened by automation (${login})` };
-    return { body: pr.body ?? "", title: pr.title ?? "", base: pr.base.sha, head: pr.head.sha };
+    return {
+      body: pr.body ?? "",
+      title: pr.title ?? "",
+      base: pr.base.sha,
+      head: pr.head.sha,
+      baseRef: pr.base.ref,
+      headRef: pr.head.ref,
+      sameRepository: pr.head.repo?.full_name === pr.base.repo?.full_name,
+    };
   }
 
   return {
     body: bodyFile ? readFileSync(bodyFile, "utf8") : "",
     title: undefined,
-    base: baseArg ?? "origin/main",
+    base: baseArg ?? DEFAULT_BASE,
     head: "HEAD",
   };
+}
+
+/**
+ * A promotion is the pull request that takes `development` to `main` (ADR-0016). Everything in it already
+ * went through the test protection and the new dependency checks on its way into `development`, so those
+ * two checks do not ask for the same justification a second time.
+ */
+export function isPromotion(context) {
+  return context.baseRef === "main" && context.headRef === "development" && context.sameRepository === true;
+}
+
+/**
+ * The description as the founder reads it on the pull request page: without HTML comments, which GitHub
+ * does not render. A comment left open hides everything after it, so it is cut to the end.
+ */
+export function visibleText(body) {
+  return (body ?? "").replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+}
+
+/** Words that say nothing about why: a reason made only of them is not a reason. */
+const FILLER = new Set(
+  (
+    "motivo motivos razão razao justificativa necessário necessario necessária necessaria precisa preciso " +
+    "porque pois sim ajuste ajustes mudança mudanca alteração alteracao teste testes pacote dependência dependencia " +
+    "nova novo para por com que uma um os as de do da no na foi era ser é todo tbd lorem ipsum reason needed because"
+  ).split(" "),
+);
+
+/**
+ * What is wrong with the reason of a justification line, or `undefined` when it says enough: at least three
+ * words other than filler ("ajuste necessário" says nothing). A placeholder copied from the instructions (`<motivo>`) does not count.
+ */
+export function reasonProblem(reason) {
+  const text = (reason ?? "").replace(/<[^>]*>/g, " ");
+  const words = (text.toLowerCase().match(/\p{L}{2,}/gu) ?? []).filter((word) => !FILLER.has(word));
+  if (words.length >= 3) return undefined;
+  return (reason ?? "").trim() === ""
+    ? "has no reason after it."
+    : `has a reason that says too little ("${reason.trim()}"): write what changed and why, in at least three words that are not filler.`;
 }
 
 /** The commit the branch started from: comparing against it ignores what landed on the base since. */
@@ -58,7 +111,7 @@ export function mergeBase(base, head = "HEAD") {
   } catch {
     throw new Error(
       `Cannot find the common ancestor of "${base}" and "${head}". Fetch the base branch with full history ` +
-        "(`git fetch origin main`; in CI, `fetch-depth: 0`) or pass `--base <ref>`.",
+        "(`git fetch origin development`; in CI, `fetch-depth: 0`) or pass `--base <ref>`.",
     );
   }
 }

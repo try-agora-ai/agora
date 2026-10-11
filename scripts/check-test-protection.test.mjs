@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countTests, findWeakenedTests, isTestFile, justification } from "./check-test-protection.mjs";
+import {
+  countTests,
+  DISABLING_MODIFIERS,
+  findWeakenedTests,
+  isTestFile,
+  justification,
+  readJustification,
+} from "./check-test-protection.mjs";
 
 const before = [
   'import { expect, it } from "vitest";',
@@ -34,7 +41,12 @@ test("countTests ignores commented-out code and names that only contain it or te
 });
 
 test("isTestFile matches the test files of the repository and nothing else", () => {
-  for (const path of ["apps/api/src/config.unit.test.ts", "apps/web/src/App.test.tsx", "scripts/check-node.test.mjs"]) {
+  for (const path of [
+    "apps/api/src/config.unit.test.ts",
+    "apps/web/src/App.test.tsx",
+    "scripts/check-node.test.mjs",
+    "apps/web/e2e/room.spec.ts",
+  ]) {
     assert.ok(isTestFile(path), path);
   }
   for (const path of ["apps/api/src/config.ts", "apps/api/src/testing/expect-json.ts", "tests/global-setup.ts"]) {
@@ -61,6 +73,28 @@ test("fewer test cases or fewer assertions are reported with the numbers", () =>
   ]);
 });
 
+// fails if: a test switched off with .todo, .skipIf, .runIf, .skip or .fails still counts as a test case
+test("a test case turned off by a modifier counts as removed", () => {
+  for (const modifier of DISABLING_MODIFIERS) {
+    const after = before.replace('it("accepts a name"', `it.${modifier}("accepts a name"`);
+    assert.deepEqual(
+      findWeakenedTests([{ path: "src/a.test.ts", before, after }]),
+      ["src/a.test.ts: test cases went from 3 to 2."],
+      modifier,
+    );
+  }
+  const conditional = before.replace('it("accepts a name"', 'it.skipIf(true)("accepts a name"');
+  assert.equal(countTests(conditional).cases, 2);
+  const chained = before.replace('it("accepts a name"', 'it.concurrent.todo("accepts a name"');
+  assert.equal(countTests(chained).cases, 2);
+});
+
+// fails if: deleting a Playwright spec passes
+test("a deleted .spec.ts file is reported", () => {
+  const [change] = [{ path: "e2e/a.spec.ts", before, after: undefined }].filter(({ path }) => isTestFile(path));
+  assert.deepEqual(findWeakenedTests([change]), ["e2e/a.spec.ts: test file deleted."]);
+});
+
 test("commenting a test out counts as removing it", () => {
   const after = before.replace("  assert(true);", "  // assert(true);");
   assert.equal(findWeakenedTests([{ path: "src/a.test.ts", before, after }]).length, 1);
@@ -83,15 +117,52 @@ test("a renamed test file is compared with the file it came from", () => {
   assert.match(problems[0], /^src\/b\.test\.ts \(renamed from src\/a\.test\.ts\): test cases went from 3 to 1\.$/);
 });
 
-test("the justification line needs a reason", () => {
+test("the justification line needs a reason of at least three words that are not filler", () => {
   assert.equal(
     justification("## O que mudou\n\nTestes alterados: a rota de exemplo saiu.\n"),
     "a rota de exemplo saiu.",
   );
-  assert.equal(justification("testes alterados:   rota removida"), "rota removida");
-  assert.equal(justification("Testes alterados:"), undefined);
-  assert.equal(justification("Testes alterados: -"), undefined);
-  assert.equal(justification("Os testes alterados: foram vários"), undefined);
-  assert.equal(justification(""), undefined);
-  assert.equal(justification(null), undefined);
+  assert.equal(justification("testes alterados:   rota de exemplo removida"), "rota de exemplo removida");
+  for (const body of [
+    "Testes alterados:",
+    "Testes alterados: -",
+    "Testes alterados: <motivo>",
+    "Testes alterados: ajuste necessário",
+    "Testes alterados: porque sim",
+    "Testes alterados: rota removida",
+    "Os testes alterados: foram vários nesta entrega",
+    "",
+    null,
+  ]) {
+    assert.equal(justification(body), undefined, String(body));
+  }
+});
+
+test("the justification line may be a list item", () => {
+  for (const marker of ["- ", "* ", "+ ", "  - "]) {
+    assert.equal(justification(`${marker}Testes alterados: a rota de exemplo saiu`), "a rota de exemplo saiu", marker);
+  }
+});
+
+// fails if: a justification the founder cannot see on the pull request page is accepted
+test("a justification inside an HTML comment does not count", () => {
+  const reason = "Testes alterados: invisível na página do pull request";
+  assert.equal(justification(`<!-- ${reason} -->`), undefined);
+  assert.equal(justification(`<!--\n${reason}\n-->`), undefined);
+  assert.equal(justification(`<!--\ncomentário\n\n- ${reason}\n\nmais texto\n-->\n`), undefined);
+  assert.equal(justification(`<!-- comentário nunca fechado\n${reason}\n`), undefined);
+  assert.equal(
+    justification(`<!-- modelo -->\n${reason}\n<!-- outro -->`),
+    "invisível na página do pull request",
+    "a visible line between two comments counts",
+  );
+});
+
+test("a refused justification line says why", () => {
+  assert.match(
+    readJustification("Testes alterados:").problem,
+    /^The "Testes alterados:" line has no reason after it\.$/,
+  );
+  assert.match(readJustification("- Testes alterados: ajuste").problem, /says too little \("ajuste"\)/);
+  assert.deepEqual(readJustification("nothing here"), { problem: undefined });
 });

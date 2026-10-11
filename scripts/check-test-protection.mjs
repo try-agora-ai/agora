@@ -1,6 +1,7 @@
-// Fails when a pull request deletes a test file, removes test cases or reduces the number of
-// assertions in a test file, unless the description carries the line `Testes alterados: <motivo>`.
-// Weakening a test to make it pass is a measured failure mode of coding agents (ADR-0015).
+// Fails when a pull request deletes a test file, removes or disables test cases, or reduces the number of
+// assertions in a test file, unless the description carries the line `Testes alterados: <motivo>`, visible
+// on the pull request page and with a reason. Weakening a test to make it pass is a measured failure mode
+// of coding agents (ADR-0015).
 //
 // Usage:
 //   node scripts/check-test-protection.mjs [<pr-description-file>] [--base <ref>]
@@ -8,13 +9,24 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fileAt, git, mergeBase, readPrContext, repoRoot } from "./pr-context.mjs";
+import {
+  fileAt,
+  git,
+  isPromotion,
+  mergeBase,
+  readPrContext,
+  reasonProblem,
+  repoRoot,
+  visibleText,
+} from "./pr-context.mjs";
 
-const TEST_FILE = /\.test\.(ts|tsx|js|jsx|mjs|cjs)$/;
-/** The line is Portuguese because pull request descriptions are written in Portuguese. */
-const JUSTIFICATION = /^testes alterados:[ \t]*(.*)$/im;
+const TEST_FILE = /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/;
+/** The line is Portuguese because pull request descriptions are written in Portuguese. It may be a list item. */
+const JUSTIFICATION = /^[ \t]*(?:[-*+][ \t]+)?testes alterados:[ \t]*(.*)$/gim;
 
-const TEST_CASE = /(?<![\w.$])(?:it|test)(?:\.\w+)*\s*\(/g;
+/** Modifiers that keep a test from running or from failing: a case written with one of them is not counted. */
+export const DISABLING_MODIFIERS = ["todo", "skip", "skipIf", "runIf", "fails"];
+const TEST_CASE = /(?<![\w.$])(?:it|test)((?:\.\w+)*)\s*\(/g;
 const ASSERTION = /(?<![\w.$])(?:expect(?:\.\w+)*|assert(?:\.\w+)*)\s*\(/g;
 
 export const isTestFile = (path) => TEST_FILE.test(path);
@@ -26,14 +38,31 @@ export function countTests(source) {
     .split("\n")
     .filter((line) => !line.trim().startsWith("//"))
     .join("\n");
-  return { cases: (code.match(TEST_CASE) ?? []).length, assertions: (code.match(ASSERTION) ?? []).length };
+  const cases = [...code.matchAll(TEST_CASE)].filter(
+    ([, modifiers]) => !modifiers.split(".").some((modifier) => DISABLING_MODIFIERS.includes(modifier)),
+  );
+  return { cases: cases.length, assertions: (code.match(ASSERTION) ?? []).length };
 }
 
-/** The reason given in the description, or `undefined` when the line is missing or has no reason. */
-export function justification(body) {
-  const reason = JUSTIFICATION.exec(body ?? "")?.[1]?.trim() ?? "";
-  return /\p{L}{3,}/u.test(reason) ? reason : undefined;
+/**
+ * Reads the `Testes alterados:` line of the description. Only what is visible on the pull request page
+ * counts: a line inside an HTML comment is ignored.
+ *
+ * @returns {{ reason?: string, problem?: string }} the reason, or why the line that was found is refused
+ */
+export function readJustification(body) {
+  let problem;
+  for (const match of visibleText(body).matchAll(JUSTIFICATION)) {
+    const reason = match[1].trim();
+    const refusal = reasonProblem(reason);
+    if (!refusal) return { reason };
+    problem ??= `The "Testes alterados:" line ${refusal}`;
+  }
+  return { problem };
 }
+
+/** The reason given in the description, or `undefined` when the line is missing, hidden or says too little. */
+export const justification = (body) => readJustification(body).reason;
 
 /**
  * @param {{ path: string, before: string | undefined, after: string | undefined, renamedFrom?: string }[]} changes
@@ -81,21 +110,27 @@ function main(argv) {
     console.log(`check:test-protection: skipped, ${context.skip}`);
     return 0;
   }
+  if (isPromotion(context)) {
+    console.log("check:test-protection: skipped, development is being promoted to main and was checked on the way in");
+    return 0;
+  }
   const problems = findWeakenedTests(changedTestFiles(mergeBase(context.base, context.head)));
   if (problems.length === 0) {
     console.log("check:test-protection: no test file was deleted or weakened");
     return 0;
   }
-  const reason = justification(context.body);
+  const { reason, problem } = readJustification(context.body);
   if (reason) {
     console.log(`check:test-protection: ${problems.length} change(s) accepted, justified by "${reason}"`);
     console.log(problems.join("\n"));
     return 0;
   }
   console.error(problems.join("\n"));
+  if (problem) console.error(`\n${problem}`);
   console.error(
-    "\nTests may not be deleted or weakened to make a change pass. Restore them, or, if the removal is intended, " +
-      'add this line to the pull request description: "Testes alterados: <motivo>".',
+    "\nTests may not be deleted, disabled or weakened to make a change pass. Restore them, or, if the removal is " +
+      'intended, add this line to the pull request description, outside any HTML comment: "Testes alterados: ' +
+      '<motivo>", with a reason of at least three words.',
   );
   return 1;
 }
