@@ -1,7 +1,8 @@
 name: Formato do pull request
 
 # Workflow separado do CI porque precisa rodar de novo quando a descrição é editada (`edited`),
-# sem refazer lint, testes e imagens. Regra e exceções: docs/README.md.
+# sem refazer lint, testes e imagens. Reúne os checks que leem a descrição ou os commits do
+# pull request. Regra e exceções: docs/README.md.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
@@ -15,11 +16,14 @@ permissions:
 
 jobs:
   pr-format:
-    name: Descrição segue o modelo
+    name: Descrição, testes, dependências e commits
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Histórico completo: os checks comparam o pull request com a base e leem os commits dele.
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -28,3 +32,13 @@ jobs:
       # A descrição é lida do arquivo do evento (GITHUB_EVENT_PATH), nunca interpolada no shell.
       - name: Confere seções, tabela de critérios e Closes
         run: node scripts/check-pr-body.mjs
+      # Os três passos abaixo rodam mesmo se um anterior falhar, para todas as falhas aparecerem de uma vez.
+      - name: Testes não foram apagados nem enfraquecidos (ou a descrição traz "Testes alterados:")
+        if: ${{ !cancelled() }}
+        run: node scripts/check-test-protection.mjs
+      - name: Dependência nova está na descrição ("Dependência nova:")
+        if: ${{ !cancelled() }}
+        run: node scripts/check-new-deps.mjs
+      - name: Commits e título seguem o formato
+        if: ${{ !cancelled() }}
+        run: node scripts/check-commits.mjs
