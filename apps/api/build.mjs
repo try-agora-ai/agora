@@ -1,4 +1,4 @@
-// Empacota a API e o comando de migrations em arquivos únicos para a imagem de contêiner.
+// Bundles the API and the migrations command into single files for the container image.
 import { build } from "esbuild";
 
 await build({
@@ -11,7 +11,7 @@ await build({
   format: "esm",
   sourcemap: true,
   external: ["pg-native"],
-  // Dependências em CommonJS (pg) usam require() para os módulos do Node.
+  // CommonJS dependencies (pg) call require() for Node modules, which an ESM bundle does not define.
   banner: {
     js: 'import { createRequire as __createRequire } from "node:module";\nconst require = __createRequire(import.meta.url);',
   },

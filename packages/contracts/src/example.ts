@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Entrada da rota de exemplo `GET /example/greeting`. */
+/** Input of the example route `GET /example/greeting`. */
 export const GreetingQuery = z.strictObject({
   name: z.string().trim().min(1).max(80),
 });

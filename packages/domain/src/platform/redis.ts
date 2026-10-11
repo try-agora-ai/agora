@@ -1,8 +1,8 @@
 import { createClient } from "@redis/client";
 
-/** A nossa interface para o Redis. Só este arquivo importa o cliente de terceiros. */
+/** Our own interface to Redis. Only this file imports the third-party client. */
 export type Redis = {
-  /** Prefixo de chaves e de canais (canal de Pub/Sub ignora o número do banco). */
+  /** Prefix for keys and Pub/Sub channels (a Pub/Sub channel ignores the database number). */
   readonly keyPrefix: string;
   ping(): Promise<void>;
   close(): Promise<void>;
@@ -15,8 +15,8 @@ export type CreateRedisOptions = {
 };
 
 /**
- * Conecta em segundo plano e reconecta sozinho. Com o Redis fora, os comandos falham na hora
- * em vez de ficarem na fila, para que `GET /health` responda em vez de esperar.
+ * Connects in the background and reconnects on its own. With Redis down, commands fail right away
+ * instead of queueing, so that `GET /health` answers instead of waiting.
  */
 export function createRedis(options: CreateRedisOptions): Redis {
   const client = createClient({
@@ -24,9 +24,9 @@ export function createRedis(options: CreateRedisOptions): Redis {
     disableOfflineQueue: true,
     socket: { reconnectStrategy: (retries) => Math.min(100 * 2 ** retries, 2_000) },
   });
-  // Sem ouvinte, um erro de conexão derruba o processo.
+  // Without a listener, a connection error crashes the process.
   client.on("error", (error: Error) => options.onError?.(error));
-  // A primeira tentativa termina em "ready" ou em "error"; quem chama `ping` espera por ela.
+  // The first attempt ends in "ready" or in "error"; callers of `ping` wait for it.
   const firstAttempt = new Promise<void>((resolve) => {
     client.once("ready", () => resolve());
     client.once("error", () => resolve());

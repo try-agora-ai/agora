@@ -18,7 +18,7 @@ function rejectInvalid(result: Outcome, c: Context<AppEnv>) {
   return problem(c, { status: 400, code: "validation_failed", title: "Invalid request", detail });
 }
 
-/** Valida a entrada com um schema de `@agora/contracts`; fora do formato, responde 400. */
+/** Validates the input with a schema from `@agora/contracts`; outside the format, answers 400. */
 export const validate = <Target extends keyof ValidationTargets, Schema extends z.ZodType>(
   target: Target,
   schema: Schema,

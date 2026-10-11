@@ -25,8 +25,8 @@ async function query<T extends pg.QueryResultRow>(databaseUrl: string, text: str
 const appliedNames = async (databaseUrl: string) =>
   (await query<{ name: string }>(databaseUrl, "select name from agora_migrations order by name")).map((r) => r.name);
 
-// falha se: as migrations do repositório não rodarem num banco vazio ou não forem registradas
-it("as migrations reais criam o banco do zero e registram a inicial na tabela de controle", async () => {
+// fails if: the repository migrations do not run on an empty database or are not recorded
+it("the real migrations build the database from scratch and record the initial one in the control table", async () => {
   const databaseUrl = await createScratchDatabase();
 
   const result = await applyMigrations({ databaseUrl });
@@ -35,8 +35,8 @@ it("as migrations reais criam o banco do zero e registram a inicial na tabela de
   expect(await appliedNames(databaseUrl)).toEqual(["0000_init.sql"]);
 });
 
-// falha se: a segunda execução reaplicar uma migration já registrada
-it("rodar duas vezes não dá erro nem reaplica nada", async () => {
+// fails if: the second run reapplies a migration already recorded
+it("running twice neither fails nor reapplies anything", async () => {
   const databaseUrl = await createScratchDatabase();
   const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
 
@@ -48,8 +48,8 @@ it("rodar duas vezes não dá erro nem reaplica nada", async () => {
   expect(await appliedNames(databaseUrl)).toEqual(["0000_things.sql"]);
 });
 
-// falha se: os arquivos forem aplicados fora da ordem do nome
-it("aplica na ordem do nome e, na execução seguinte, só o arquivo novo", async () => {
+// fails if: the files are applied out of name order
+it("applies in name order and, on the next run, only the new file", async () => {
   const databaseUrl = await createScratchDatabase();
   const dir = migrationsDir({
     "0001_add_label.sql": "ALTER TABLE things ADD COLUMN label text;",
@@ -68,8 +68,8 @@ it("aplica na ordem do nome e, na execução seguinte, só o arquivo novo", asyn
   expect(columns.map((c) => c.column_name)).toEqual(["id", "label", "note"]);
 });
 
-// falha se: uma migration que quebra no meio deixar metade aplicada ou ficar registrada
-it("migration que falha é desfeita por inteiro e não fica registrada", async () => {
+// fails if: a migration that breaks midway leaves half applied or gets recorded
+it("a failing migration is rolled back entirely and is not recorded", async () => {
   const databaseUrl = await createScratchDatabase();
   const dir = migrationsDir({
     "0000_broken.sql": "CREATE TABLE half (id integer);\n--> statement-breakpoint\nSELECT * FROM does_not_exist;",
@@ -85,8 +85,8 @@ it("migration que falha é desfeita por inteiro e não fica registrada", async (
   expect(await appliedNames(databaseUrl)).toEqual([]);
 });
 
-// falha se: um arquivo já aplicado puder ser editado sem ninguém perceber
-it("recusa um arquivo já aplicado cujo conteúdo mudou", async () => {
+// fails if: an already applied file can be edited without anyone noticing
+it("rejects an already applied file whose content changed", async () => {
   const databaseUrl = await createScratchDatabase();
   const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
   await applyMigrations({ databaseUrl, migrationsDir: dir });
@@ -95,8 +95,8 @@ it("recusa um arquivo já aplicado cujo conteúdo mudou", async () => {
   await expect(applyMigrations({ databaseUrl, migrationsDir: dir })).rejects.toThrow(/0000_things\.sql/);
 });
 
-// falha se: o arquivo com o marcador rodar dentro de transação (CREATE INDEX CONCURRENTLY recusa)
-it("arquivo marcado como sem transação cria índice concorrente válido", async () => {
+// fails if: the file with the marker runs inside a transaction (CREATE INDEX CONCURRENTLY refuses)
+it("a file marked as no-transaction creates a valid concurrent index", async () => {
   const databaseUrl = await createScratchDatabase();
   const dir = migrationsDir({
     "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY, label text);",

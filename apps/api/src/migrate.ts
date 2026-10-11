@@ -1,7 +1,7 @@
 import { applyMigrations, createJsonLogger, ensureDatabase } from "@agora/domain";
 import { ConfigError, loadMigrateConfig } from "./config.ts";
 
-// Comando de migrations do banco da API: `pnpm db:migrate`, e `node dist/migrate.js` na imagem.
+// Migrations command for the API database: `pnpm db:migrate`, and `node dist/migrate.mjs` in the image.
 const logger = createJsonLogger();
 
 try {

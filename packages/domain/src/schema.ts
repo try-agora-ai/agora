@@ -1,4 +1,4 @@
-// Reúne as tabelas Drizzle de todos os módulos (`modules/<módulo>/<módulo>.schema.ts`).
-// É a entrada do `drizzle-kit generate` e o `schema` do cliente Drizzle.
-// Ainda não existe tabela de domínio; a de controle das migrations pertence ao aplicador.
+// Gathers the Drizzle tables of every module (`modules/<module>/<module>.schema.ts`).
+// It is the input of `drizzle-kit generate` and the `schema` of the Drizzle client.
+// There is no domain table yet; the migrations control table belongs to the runner.
 export {};

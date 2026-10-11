@@ -1,0 +1,65 @@
+import { integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { expect, it } from "vitest";
+import * as schema from "./schema.ts";
+import { schemaConventionProblems } from "./testing/schema-conventions.ts";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+// fails if: a table of the real schema breaks a database convention of ADR-0015
+it("every table of the schema follows the database conventions", () => {
+  expect(schemaConventionProblems(schema)).toEqual([]);
+});
+
+it("a table inside the conventions has no problem, and exports that are not tables are skipped", () => {
+  const invite = pgTable("workspace_invite", {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    status: text("status").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  });
+
+  expect(schemaConventionProblems({ invite, notATable: { name: "Rooms" }, helper: () => invite })).toEqual([]);
+});
+
+// fails if: the first table with a plural or non-snake_case name passes
+it("reports a plural table name and a name that is not snake_case", () => {
+  const rooms = pgTable("rooms", { id: uuid("id"), workspaceId: uuid("workspace_id"), createdAt: createdAt() });
+  const camel = pgTable("roomMember", { id: uuid("id"), workspaceId: uuid("workspace_id"), createdAt: createdAt() });
+  const status = pgTable("run_status", { id: uuid("id"), workspaceId: uuid("workspace_id"), createdAt: createdAt() });
+
+  expect(schemaConventionProblems({ rooms })).toEqual([expect.stringContaining('Table "rooms": name looks plural')]);
+  expect(schemaConventionProblems({ camel })).toEqual([
+    expect.stringContaining('Table "roomMember": name is not snake_case'),
+  ]);
+  expect(schemaConventionProblems({ status })).toEqual([]);
+});
+
+// fails if: a table without id, created_at or workspace_id passes
+it("reports each required column that is missing", () => {
+  const room = pgTable("room", { name: text("name") });
+
+  expect(schemaConventionProblems({ room })).toEqual([
+    'Table "room": missing column "id". Add it.',
+    'Table "room": missing column "created_at". Add it.',
+    expect.stringContaining('Table "room": missing column "workspace_id". Every domain table is scoped to a workspace'),
+  ]);
+});
+
+// fails if: a camelCase column or a timestamp without time zone passes
+it("reports a column that is not snake_case and a timestamp without time zone", () => {
+  const room = pgTable("room", {
+    id: uuid("id"),
+    workspaceId: uuid("workspace_id"),
+    createdAt: createdAt(),
+    lastSeq: integer(),
+    archivedAt: timestamp("archived_at"),
+    closedAt: timestamp("closed_at", { precision: 3 }),
+  });
+
+  expect(schemaConventionProblems({ room })).toEqual([
+    expect.stringContaining('Column "room.lastSeq": name is not snake_case'),
+    expect.stringContaining('Column "room.archived_at": type is "timestamp". Dates are always timestamptz'),
+    expect.stringContaining('Column "room.closed_at": type is "timestamp (3)". Dates are always timestamptz'),
+  ]);
+});

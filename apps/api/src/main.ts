@@ -42,7 +42,7 @@ try {
   start();
 } catch (error) {
   if (!(error instanceof ConfigError)) throw error;
-  // A API não sobe sem configuração válida; a mensagem diz o nome da variável.
+  // The API does not start without valid configuration; the message names the variable.
   createJsonLogger().error("api refused to start", { reason: error.message });
   process.exit(1);
 }

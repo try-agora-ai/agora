@@ -1,0 +1,37 @@
+name: Stale branches report
+
+# Weekly cleanup routine (ADR-0016). It only reports: it opens or updates one issue, labelled `housekeeping`,
+# with the remote branches that have no open pull request and no commit for more than 14 days. It deletes
+# nothing, and when there is nothing to report it does nothing.
+on:
+  schedule:
+    # Mondays, 09:00 UTC. Scheduled workflows run from the default branch (development).
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: stale-branches
+  cancel-in-progress: false
+
+# The least it needs: read branches and pull requests, write the one issue.
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+jobs:
+  report:
+    name: Report branches without a pull request and without commits for 14 days
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          # This job does not use pnpm; without this the action tries to prepare its cache and fails.
+          package-manager-cache: false
+      - name: List stale branches and open or update the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/report-stale-branches.mjs

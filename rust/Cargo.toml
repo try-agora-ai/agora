@@ -1,5 +1,11 @@
-# Workspace Cargo dos serviços em Rust (núcleo de dados e cofre de credenciais).
-# Ainda sem membros: veja o README.md desta pasta.
+# Cargo workspace of the Rust services (data core and credential vault).
+# No members yet: see the README.md in this folder.
 [workspace]
 resolver = "3"
 members = []
+
+# Each crate opts in with `[lints] workspace = true` in its own Cargo.toml.
+[workspace.lints.clippy]
+# A failure is returned as an error, never turned into a panic (ADR-0015).
+unwrap_used = "deny"
+expect_used = "deny"

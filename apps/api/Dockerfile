@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Contexto de build: a raiz do repositório.
+# Build context: the repository root.
 #   docker build -f apps/api/Dockerfile -t agora-api .
 FROM node:24-alpine AS build
 WORKDIR /repo
@@ -17,7 +17,7 @@ RUN pnpm --filter @agora/api build
 
 FROM node:24-alpine
 ENV NODE_ENV=production
-# Na imagem as migrations ficam ao lado do bundle; `node dist/migrate.mjs` as aplica.
+# In the image the migrations sit next to the bundle; `node dist/migrate.mjs` applies them.
 ENV MIGRATIONS_DIR=/app/migrations
 WORKDIR /app
 COPY --from=build /repo/apps/api/dist ./dist

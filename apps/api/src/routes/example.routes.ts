@@ -8,7 +8,7 @@ const toGreetingDto = (greeting: Greeting): GreetingResponse => ({
   servedAt: greeting.servedAt.toISOString(),
 });
 
-// Rota de exemplo: entrada e saída nos formatos de `@agora/contracts`.
+// Example route: input and output in the formats of `@agora/contracts`.
 export const exampleRoutes = (deps: Deps) =>
   factory.createApp().get("/greeting", validate("query", GreetingQuery), (c) => {
     const greeting = greet(deps, c.req.valid("query"));

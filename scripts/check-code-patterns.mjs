@@ -1,0 +1,135 @@
+// Checks two patterns the linter has no rule for (ADR-0015):
+//
+// - a test turned off without `.skip`: `it.todo`, `test.skipIf(...)`, `describe.runIf(...)`, `it.fails`,
+//   `test.fixme` (Playwright), `xit`, and the `skip` and `todo` options of node:test. Biome (`noSkippedTests`) only sees `.skip`;
+// - a `catch` whose body is only a comment: Biome (`noEmptyBlockStatements`) accepts it, and the error is
+//   swallowed all the same.
+//
+// Usage: node scripts/check-code-patterns.mjs
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { git, repoRoot } from "./pr-context.mjs";
+
+const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
+const TEST_FILE = /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/;
+/** Third-party code copied into the repository, and build output. */
+const NOT_OURS = /^apps\/web\/src\/components\/ui\/|(^|\/)dist\//;
+/** `experiments/` is outside the empty block rule (ADR-0015), and so outside its extension to `catch`. */
+const EMPTY_BLOCK_EXEMPT = /^experiments\//;
+/** The tests of the checks themselves carry these patterns as text, in the cases they feed to the check. */
+const SELF_TESTS = ["scripts/check-code-patterns.test.mjs", "scripts/check-test-protection.test.mjs"];
+
+const DISABLED_BY_MODIFIER =
+  /(?<![\w.$])((?:it|test|describe|suite|bench)(?:\.\w+)*\.(todo|skipIf|runIf|fails|fixme))\b/g;
+const DISABLED_BY_PREFIX = /(?<![\w.$])(xit|xtest|xdescribe)\s*\(/g;
+const DISABLED_BY_OPTION = /(?<![\w.$])(?:it|test|describe|suite)\s*\([^\n]*\{[^}\n]*\b(skip|todo)\s*:/g;
+
+const COMMENTS = String.raw`(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*`;
+const CATCH_CLAUSE = new RegExp(String.raw`\bcatch\s*(?:\([^)]*\))?\s*\{(${COMMENTS})\}`, "g");
+const CATCH_CALLBACK = new RegExp(
+  String.raw`\.catch\(\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>\s*\{(${COMMENTS})\}\s*\)`,
+  "g",
+);
+
+const lineOf = (source, index) => source.slice(0, index).split("\n").length;
+
+/** Blanks out comments, keeping every line break, so that a commented-out line is not reported. */
+function withoutComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
+    .split("\n")
+    .map((line) => (line.trim().startsWith("//") ? "" : line))
+    .join("\n");
+}
+
+const HOW_TO_FIX = {
+  todo: "Write the test now, or leave it out and list the missing case in the pull request description.",
+  fails:
+    "A test that is expected to fail hides the day it starts passing for the wrong reason: assert the failure explicitly (expect(...).toThrow, a Result with ok: false).",
+  conditional:
+    "A test that runs only under a condition is skipped without anyone noticing: make the condition a requirement that fails loudly, or move the case to a suite that always meets it.",
+  prefix: "Write the test with it/test/describe and let it run.",
+};
+
+/**
+ * @param {string} path
+ * @param {string} source
+ * @returns {string[]} one message per test that is turned off
+ */
+export function findDisabledTests(path, source) {
+  if (!TEST_FILE.test(path)) return [];
+  const code = withoutComments(source);
+  const problems = [];
+  for (const match of code.matchAll(DISABLED_BY_MODIFIER)) {
+    const how =
+      match[2] === "todo" || match[2] === "fixme"
+        ? HOW_TO_FIX.todo
+        : match[2] === "fails"
+          ? HOW_TO_FIX.fails
+          : HOW_TO_FIX.conditional;
+    problems.push({ index: match.index, text: `"${match[1]}" turns a test off or hides its result. ${how}` });
+  }
+  for (const match of code.matchAll(DISABLED_BY_PREFIX)) {
+    problems.push({ index: match.index, text: `"${match[1]}" turns a test off. ${HOW_TO_FIX.prefix}` });
+  }
+  for (const match of code.matchAll(DISABLED_BY_OPTION)) {
+    const how = match[1] === "todo" ? HOW_TO_FIX.todo : HOW_TO_FIX.conditional;
+    problems.push({ index: match.index, text: `the "${match[1]}" option turns a test off. ${how}` });
+  }
+  return problems
+    .sort((a, b) => a.index - b.index)
+    .map(({ index, text }) => `${path}:${lineOf(source, index)}: ${text}`);
+}
+
+/**
+ * @param {string} path
+ * @param {string} source
+ * @returns {string[]} one message per `catch` that only holds a comment
+ */
+export function findSilentCatches(path, source) {
+  if (EMPTY_BLOCK_EXEMPT.test(path)) return [];
+  const problems = [];
+  for (const pattern of [CATCH_CLAUSE, CATCH_CALLBACK]) {
+    for (const match of source.matchAll(pattern)) {
+      // A body without even a comment is already reported by Biome.
+      if (match[1].trim() === "") continue;
+      problems.push({ index: match.index });
+    }
+  }
+  return problems
+    .sort((a, b) => a.index - b.index)
+    .map(
+      ({ index }) =>
+        `${path}:${lineOf(source, index)}: this catch only holds a comment, so the error is swallowed. Handle it, ` +
+        "return it as a Result, log it, or rethrow; a comment is not handling.",
+    );
+}
+
+export const isChecked = (path) => SOURCE_FILE.test(path) && !NOT_OURS.test(path) && !SELF_TESTS.includes(path);
+
+function main() {
+  const paths = git(["ls-files", "-co", "--exclude-standard"]).split("\n").filter(isChecked);
+  const problems = [];
+  for (const path of paths) {
+    let source;
+    try {
+      source = readFileSync(join(repoRoot, path), "utf8");
+    } catch (error) {
+      // Listed by git but deleted in the working tree: there is nothing to check.
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    problems.push(...findDisabledTests(path, source), ...findSilentCatches(path, source));
+  }
+  if (problems.length === 0) {
+    console.log(`check:patterns: ${paths.length} file(s), no disabled test and no comment-only catch`);
+    return 0;
+  }
+  console.error(problems.join("\n"));
+  return 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exit(main());
+}

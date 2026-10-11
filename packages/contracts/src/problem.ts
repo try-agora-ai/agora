@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-/** Lista fechada de códigos de erro da API. A web decide pelo `code`, nunca pelo texto. */
+/** Closed list of API error codes. The web decides by `code`, never by the text. */
 export const ProblemCode = z.enum(["validation_failed", "not_found", "internal_error"]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
-/** Corpo de erro da API, no formato da RFC 9457 (`application/problem+json`). */
+/** API error body, in the RFC 9457 format (`application/problem+json`). */
 export const Problem = z.strictObject({
   type: z.string(),
   title: z.string(),

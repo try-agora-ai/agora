@@ -23,14 +23,14 @@ const sample = [
   "| `sala` ou Room? | Room |",
 ].join("\n");
 
-test("lê só os sinônimos entre crases da coluna de sinônimos", () => {
+test("reads only the synonyms between backticks in the synonyms column", () => {
   assert.deepEqual(parseGlossary(sample), [
     { term: "Room", forbidden: ["sala", "canal de conversa"] },
     { term: "Metis", forbidden: ["Copilot"] },
   ]);
 });
 
-test("acha por palavra inteira, sem diferenciar maiúsculas, com a linha", () => {
+test("matches by whole word, case-insensitively, and reports the line", () => {
   const entries = parseGlossary(sample);
   const text = ["A Sala fica aberta.", "salada, assalariado e sala_id não contam", "use o copilot; canal de conversa"];
   assert.deepEqual(findForbidden(text.join("\n"), entries), [
@@ -40,11 +40,11 @@ test("acha por palavra inteira, sem diferenciar maiúsculas, com a linha", () =>
   ]);
 });
 
-test("texto sem sinônimo proibido não gera aviso", () => {
+test("text without a forbidden synonym produces no warning", () => {
   assert.deepEqual(findForbidden("A Room tem um log de eventos.", parseGlossary(sample)), []);
 });
 
-test("composto com hífen não conta; a palavra sozinha conta", () => {
+test("a hyphenated compound does not count; the word alone does", () => {
   const entries = [{ term: "workspace", forbidden: ["tenant"] }];
   assert.deepEqual(findForbidden("O isolamento multi-tenant é provado por teste.", entries), []);
   assert.deepEqual(findForbidden("tenant-id e feat/12-tenant também não", entries), []);
@@ -54,12 +54,12 @@ test("composto com hífen não conta; a palavra sozinha conta", () => {
   assert.equal(findForbidden("--tenant e (tenant) contam", entries).length, 1);
 });
 
-test("glossary-ignore com motivo pula a linha; sem motivo, a ocorrência continua", () => {
+test("glossary-ignore with a reason skips the line; without a reason, the hit stays", () => {
   const entries = parseGlossary(sample);
   const text = [
-    'const label = "sala"; // glossary-ignore: nome do campo na API do fornecedor',
+    'const label = "sala"; // glossary-ignore: field name in the vendor API',
     "<!-- glossary-ignore: citação literal do sistema antigo --> a sala",
-    "{/* glossary-ignore: rótulo vindo do parceiro */} sala",
+    "{/* glossary-ignore: label coming from the partner */} sala",
     "a sala // glossary-ignore",
     "a sala // glossary-ignore:",
     "a sala <!-- glossary-ignore: -->",
@@ -73,8 +73,8 @@ test("glossary-ignore com motivo pula a linha; sem motivo, a ocorrência continu
   ]);
 });
 
-test("ignoreReason devolve o motivo, vazio quando falta, e undefined sem o comentário", () => {
-  assert.equal(ignoreReason("x // glossary-ignore: nome imposto pela biblioteca"), "nome imposto pela biblioteca");
+test("ignoreReason returns the reason, empty when it is missing, and undefined without the comment", () => {
+  assert.equal(ignoreReason("x // glossary-ignore: name imposed by the library"), "name imposed by the library");
   assert.equal(ignoreReason("<!-- glossary-ignore: citação literal -->"), "citação literal");
   assert.equal(ignoreReason("x // glossary-ignore"), "");
   assert.equal(ignoreReason("x"), undefined);
@@ -82,8 +82,8 @@ test("ignoreReason devolve o motivo, vazio quando falta, e undefined sem o comen
 
 const realGlossary = () => parseGlossary(readFileSync(new URL("../docs/GLOSSARY.md", import.meta.url), "utf8"));
 
-test("o glossário do repositório não trava palavras comuns de código e de texto", () => {
-  // Os falsos positivos apontados na revisão do pull request #33.
+test("the repository glossary does not block common code and prose words", () => {
+  // The false positives reported in the review of pull request #33.
   const lines = [
     "<form action={signIn}>",
     'type Action = { type: "add" }',
@@ -106,7 +106,7 @@ test("o glossário do repositório não trava palavras comuns de código e de te
   for (const line of lines) assert.deepEqual(findForbidden(line, entries), [], line);
 });
 
-test("o glossário do repositório continua pegando os sinônimos inequívocos", () => {
+test("the repository glossary still catches the unambiguous synonyms", () => {
   const entries = realGlossary();
   const cases = [
     ["A sala fica aberta.", "sala"],
@@ -126,24 +126,24 @@ test("o glossário do repositório continua pegando os sinônimos inequívocos",
   }
 });
 
-test("o glossário do repositório tem a coluna e ao menos um sinônimo conferível", () => {
+test("the repository glossary has the column and at least one checkable synonym", () => {
   const glossary = readFileSync(new URL("../docs/GLOSSARY.md", import.meta.url), "utf8");
   assert.ok(parseGlossary(glossary).length > 0);
 });
 
-test("sem --strict o comando sai com 0, com ou sem ocorrências", () => {
+test("without --strict the command exits with 0, with or without hits", () => {
   const result = spawnSync(process.execPath, [script], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /check:glossary: \d+ ocorrência/);
+  assert.match(result.stdout, /check:glossary: \d+ occurrence/);
 });
 
-test("o script check:glossary do package.json roda em modo estrito", () => {
+test("the check:glossary script in package.json runs in strict mode", () => {
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.match(manifest.scripts["check:glossary"], /check-glossary\.mjs --strict$/);
 });
 
-test("em modo estrito o repositório não tem sinônimo proibido", () => {
+test("in strict mode the repository has no forbidden synonym", () => {
   const result = spawnSync(process.execPath, [script, "--strict"], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stdout);
-  assert.match(result.stdout, /check:glossary: 0 ocorrência/);
+  assert.match(result.stdout, /check:glossary: 0 occurrence/);
 });

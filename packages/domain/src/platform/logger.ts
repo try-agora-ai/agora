@@ -1,4 +1,4 @@
-export type LogLevel = "debug" | "info" | "warn" | "error";
+type LogLevel = "debug" | "info" | "warn" | "error";
 export type LogFields = Record<string, unknown>;
 
 export type Logger = {
@@ -6,7 +6,7 @@ export type Logger = {
   info(msg: string, fields?: LogFields): void;
   warn(msg: string, fields?: LogFields): void;
   error(msg: string, fields?: LogFields): void;
-  /** Logger que repete `bindings` em toda linha (por exemplo, o id da requisição). */
+  /** Logger that repeats `bindings` on every line (for example, the request id). */
   child(bindings: LogFields): Logger;
 };
 
@@ -14,12 +14,12 @@ const order: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 
 
 export type JsonLoggerOptions = {
   level?: LogLevel;
-  /** Destino de cada linha; o padrão é a saída padrão do processo. */
+  /** Where each line goes; the default is the process's standard output. */
   write?: (line: string) => void;
   now?: () => Date;
 };
 
-/** Uma linha JSON por evento. O conteúdo das mensagens das Rooms nunca entra aqui. */
+/** One JSON line per event. The content of Room messages never goes in here. */
 export function createJsonLogger(options: JsonLoggerOptions = {}): Logger {
   const minimum = order[options.level ?? "info"];
   const write = options.write ?? ((line: string) => void process.stdout.write(`${line}\n`));
@@ -43,7 +43,7 @@ export function createJsonLogger(options: JsonLoggerOptions = {}): Logger {
   return build({});
 }
 
-/** Campos seguros para registrar um erro: nome, mensagem e stack. */
+/** Safe fields for logging an error: name, message and stack. */
 export function errorFields(error: unknown): LogFields {
   if (error instanceof Error) {
     return { errorName: error.name, errorMessage: error.message, stack: error.stack };

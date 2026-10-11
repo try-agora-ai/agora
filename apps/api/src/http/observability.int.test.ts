@@ -4,8 +4,8 @@ import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 
-// falha se: uma linha de log da requisição sair sem o id, ou o id não voltar no cabeçalho
-it("cada requisição registra uma linha com o mesmo id devolvido no cabeçalho x-request-id", async () => {
+// fails if: a request log line comes out without the id, or the id is not returned in the header
+it("each request logs one line with the same id returned in the x-request-id header", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
 
@@ -24,7 +24,7 @@ it("cada requisição registra uma linha com o mesmo id devolvido no cabeçalho 
   });
 });
 
-it("duas requisições recebem ids diferentes", async () => {
+it("two requests get different ids", async () => {
   const app = createApp(makeTestDeps());
 
   const first = await app.request("/health");
@@ -33,8 +33,8 @@ it("duas requisições recebem ids diferentes", async () => {
   expect(first.headers.get("x-request-id")).not.toBe(second.headers.get("x-request-id"));
 });
 
-// falha se: a falha de uma dependência for registrada sem o id da requisição
-it("a falha de uma dependência em /health é registrada com o id da requisição", async () => {
+// fails if: a dependency failure is logged without the request id
+it("a dependency failure in /health is logged with the request id", async () => {
   const deps = makeTestDeps({ redis: unreachableRedis() });
   const app = createApp(deps);
 
@@ -44,8 +44,8 @@ it("a falha de uma dependência em /health é registrada com o id da requisiçã
   expect(failure).toMatchObject({ level: "error", dependency: "redis", requestId: res.headers.get("x-request-id") });
 });
 
-// falha se: um erro não tratado vazar detalhes na resposta ou for registrado sem stack e sem id
-it("erro não tratado vira 500 no formato de erro e é registrado com stack e id da requisição", async () => {
+// fails if: an unhandled error leaks details in the response or is logged without stack and id
+it("an unhandled error becomes a 500 in the error format and is logged with stack and request id", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps).get("/boom", () => {
     throw new Error("kaboom");

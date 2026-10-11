@@ -33,7 +33,7 @@ A extensão LikeC4 do VS Code dá autocomplete e preview ao lado do código. `np
 
 - **Mudou a arquitetura num pull request, muda o modelo no mesmo pull request.** Peça nova, peça removida, relação nova entre peças ou mudança de quem é dono de um dado: tudo isso altera `model.c4`, e as vistas e os fluxos que mostram a peça.
 - **A marca de progresso é atualizada no pull request que entrega a peça.** Quem começa a construir uma peça acrescenta `#construindo` ao elemento; o pull request que a entrega troca por `#entregue`. Sem marca, a peça é só plano.
-- **O CI roda `pnpm arch:validate` em todo pull request** (job "Modelo de arquitetura"). Ele confere sintaxe e referências, não se o modelo corresponde ao código: isso é da revisão.
+- **O CI roda `pnpm arch:validate` em todo pull request** (job "Architecture model"). Ele confere sintaxe e referências, não se o modelo corresponde ao código: isso é da revisão.
 - Hoje nenhum elemento está marcado como `#entregue` nem como `#construindo`: o repositório só tem o esqueleto (web e API de exemplo, sem peça de produto).
 
 ## Convenções

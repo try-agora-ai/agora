@@ -1,24 +1,25 @@
-// Mantém vários processos de desenvolvimento no ar e garante que nenhum fica para trás:
-// se um cai, ou se este processo recebe um sinal ou morre, todos os descendentes são encerrados.
+// Keeps several development processes running and makes sure none is left behind:
+// if one falls, or if this process gets a signal or dies, every descendant is terminated.
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 /**
- * Manda SIGTERM a cada grupo de processos e espera todos esvaziarem; quem passar do prazo recebe SIGKILL.
+ * Sends SIGTERM to each process group and waits for all to empty; whoever outlives the deadline gets SIGKILL.
  * @param {number[]} groups
  * @param {number} killAfterMs
  * @returns {Promise<void>}
  */
 function terminateGroups(groups, killAfterMs) {
-  /** Manda o sinal a cada grupo e diz se algum ainda tem processo. */
+  /** Sends the signal to each group and says whether any still has a process. */
   function signalGroups(signal) {
     let alive = false;
     for (const group of groups) {
       try {
         process.kill(-group, signal);
         alive = true;
-      } catch {
-        // O grupo já acabou.
+      } catch (error) {
+        // ESRCH: the group is already gone. EPERM: only zombies are left in it (macOS reports it this way).
+        if (error.code !== "ESRCH" && error.code !== "EPERM") throw error;
       }
     }
     return alive;
@@ -35,8 +36,8 @@ function terminateGroups(groups, killAfterMs) {
   });
 }
 
-// Vigia: este mesmo arquivo rodando num processo à parte, ligado ao supervisor por um pipe. O pipe fecha
-// quando o supervisor acaba de qualquer jeito, inclusive por kill -9, que não dá chance de reagir.
+// Watchdog: this same file running in a separate process, tied to the supervisor by a pipe. The pipe closes
+// when the supervisor ends in any way, including kill -9, which gives it no chance to react.
 if (process.argv[2] === "--watchdog" && process.argv[1] === fileURLToPath(import.meta.url)) {
   const [killAfterMs, ...groups] = process.argv.slice(3).map(Number);
   process.stdin.resume();
@@ -53,8 +54,8 @@ function isAlive(pid) {
 }
 
 /**
- * Processos que lançaram este e não repassam o sinal que recebem: o `sh -c` do script do package.json
- * e, acima dele, os do pnpm. Para a subir no primeiro que não for um deles (o shell ou o agent de quem chamou).
+ * Processes that launched this one and do not forward the signal they get: the `sh -c` of the package.json
+ * script and, above it, the pnpm ones. Stops climbing at the first that is neither (the caller's shell or agent).
  * @returns {number[]}
  */
 export function launcherChain() {
@@ -75,15 +76,15 @@ export function launcherChain() {
 }
 
 /**
- * Sobe os comandos e só deixa este processo terminar depois que todos os descendentes deles acabaram.
+ * Starts the commands and only lets this process end after all of their descendants are gone.
  *
- * Cada comando roda no próprio grupo de processos, e é o grupo inteiro que recebe o sinal: gerenciadores
- * como o pnpm não repassam o sinal aos processos que iniciam, e são esses que seguram as portas.
+ * Each command runs in its own process group, and the whole group gets the signal: managers such as
+ * pnpm do not forward the signal to the processes they start, and those are the ones holding the ports.
  *
- * - Um comando que termina sozinho, com qualquer código, derruba os outros; a saída é o código dele, ou 1.
- * - SIGINT, SIGTERM e SIGHUP encerram todos, com saída 0.
- * - O fim de qualquer processo de `watchPids` (quem lançou este) também encerra todos, com saída 0.
- * - Quem não sai com SIGTERM em `killAfterMs` recebe SIGKILL.
+ * - A command that exits on its own, with any code, takes the others down; the exit code is its code, or 1.
+ * - SIGINT, SIGTERM and SIGHUP stop all of them, with exit code 0.
+ * - The end of any process in `watchPids` (whoever launched this one) also stops all of them, with exit code 0.
+ * - Whoever does not exit on SIGTERM within `killAfterMs` gets SIGKILL.
  *
  * @param {{ name: string, command: string, args: string[] }[]} commands
  * @param {{ cwd?: string, killAfterMs?: number, watchPids?: number[] }} [options]
@@ -91,7 +92,7 @@ export function launcherChain() {
 export function supervise(commands, options = {}) {
   const killAfterMs = options.killAfterMs ?? 5000;
   const children = commands.map(({ name, command, args }) => {
-    // Sem entrada: um grupo fora do primeiro plano não pode ler do terminal.
+    // No stdin: a group outside the foreground cannot read from the terminal.
     const child = spawn(command, args, { cwd: options.cwd, stdio: ["ignore", "inherit", "inherit"], detached: true });
     return { name, child };
   });
@@ -105,8 +106,11 @@ export function supervise(commands, options = {}) {
       detached: true,
     },
   );
-  watchdog.on("error", () => {});
-  watchdog.stdin.on("error", () => {});
+  // The watchdog is a second line of defense: if it cannot start, or exits first and breaks the pipe,
+  // the supervisor keeps running and still stops the children itself.
+  const withoutWatchdog = () => undefined;
+  watchdog.on("error", withoutWatchdog);
+  watchdog.stdin.on("error", withoutWatchdog);
   watchdog.unref();
   watchdog.stdin.unref();
 
@@ -114,18 +118,19 @@ export function supervise(commands, options = {}) {
   function stop(code) {
     if (exitCode !== undefined) return;
     exitCode = code;
-    // O filho direto pode sair antes dos processos que iniciou; só termina quando os grupos esvaziam.
-    terminateGroups(groups, killAfterMs).then(() => process.exit(exitCode));
+    // The direct child may exit before the processes it started; only finish when the groups are empty.
+    // `terminateGroups` never rejects, so there is no failure to handle here.
+    void terminateGroups(groups, killAfterMs).then(() => process.exit(exitCode));
   }
 
   for (const { name, child } of children) {
     child.on("error", (error) => {
-      console.error(`[dev] ${name} não iniciou: ${error.message}`);
+      console.error(`[dev] ${name} did not start: ${error.message}. Fix it and run again.`);
       stop(1);
     });
     child.on("exit", (code, signal) => {
       if (exitCode !== undefined) return;
-      console.error(`[dev] ${name} terminou (${signal ?? `código ${code}`}); encerrando os demais.`);
+      console.error(`[dev] ${name} exited (${signal ?? `code ${code}`}); stopping the others. See its output above.`);
       stop(code || 1);
     });
   }
@@ -135,7 +140,7 @@ export function supervise(commands, options = {}) {
   if (watchPids.length > 0) {
     setInterval(() => {
       if (watchPids.every(isAlive)) return;
-      console.error("[dev] quem lançou este comando terminou; encerrando.");
+      console.error("[dev] the process that launched this command exited; stopping.");
       stop(0);
     }, 250).unref();
   }

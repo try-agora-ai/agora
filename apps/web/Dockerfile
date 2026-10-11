@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Contexto de build: a raiz do repositório.
+# Build context: the repository root.
 #   docker build -f apps/web/Dockerfile -t agora-web .
 FROM node:24-alpine AS build
 WORKDIR /repo
@@ -15,10 +15,10 @@ COPY packages packages
 COPY apps apps
 RUN pnpm --filter @agora/web build
 
-# Arquivos estáticos servidos por nginx, que também encaminha /api para a API.
+# Static files served by nginx, which also forwards /api to the API.
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 ENV PORT=8080
-# API_ORIGIN é obrigatória ao subir (por exemplo http://api:3000); sem ela o nginx não inicia.
+# API_ORIGIN is required at startup (for example http://api:3000); without it nginx does not start.
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

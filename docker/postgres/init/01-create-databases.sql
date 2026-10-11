@@ -1,3 +1,3 @@
--- Um banco por serviço, todos no mesmo servidor no início.
--- Cada serviço novo ganha aqui o seu banco e, no .env.example, a sua variável de endereço.
+-- One database per service, all on the same server at first.
+-- Each new service gets its database here and, in .env.example, its address variable.
 CREATE DATABASE agora_api;

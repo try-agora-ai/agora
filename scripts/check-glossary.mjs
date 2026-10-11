@@ -1,11 +1,12 @@
-// Procura, nos textos e no código do repositório, os sinônimos que `docs/GLOSSARY.md` manda não usar.
-// Só entram na busca os sinônimos escritos entre crases na última coluna da tabela do glossário
-// ("conferido por máquina"); os sem crases são só orientação para quem revisa.
+// Searches the repository's text and code for the synonyms that `docs/GLOSSARY.md` says not to use.
+// Only the synonyms written between backticks in the last column of the glossary table are searched
+// ("machine-checked"); the ones without backticks are only guidance for reviewers.
 //
-// Com `--strict`, sai com 1 quando acha algum: é assim que o script `check:glossary` do package.json
-// o chama, e por isso um sinônimo proibido falha o `pnpm verify` e o CI. Sem a opção, só avisa.
+// With `--strict`, exits with 1 when it finds any: that is how the `check:glossary` script in package.json
+// calls it, so a forbidden synonym fails `pnpm verify` and CI. Without the flag, it only warns.
 //
-// Escape, para ser raro: um comentário `glossary-ignore: <motivo>` na mesma linha. Sem motivo, não vale.
+// Escape hatch, meant to be rare: a `glossary-ignore: <reason>` comment on the same line. Without a reason
+// it does not count.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,7 @@ import { fileURLToPath } from "node:url";
 const GLOSSARY = "docs/GLOSSARY.md";
 const SYNONYMS_COLUMN = "sinônimos a não usar";
 
-/** Arquivos conferidos: documentação, skills, modelo de arquitetura e código-fonte nosso. */
+/** Checked files: documentation, skills, architecture model and our own source code. */
 const INCLUDED = [
   /^AGENTS\.md$/,
   /^README\.md$/,
@@ -32,19 +33,19 @@ const cellsOf = (line) =>
     .split("|")
     .map((cell) => cell.trim());
 
-/** Lê a tabela de termos e devolve `{ term, forbidden }` para cada linha com sinônimo entre crases. */
+/** Reads the terms table and returns `{ term, forbidden }` for each row with a synonym between backticks. */
 export function parseGlossary(markdown) {
   const entries = [];
   let column = -1;
   for (const line of markdown.split("\n")) {
     if (!line.trim().startsWith("|")) {
-      column = -1; // a tabela acabou
+      column = -1; // the table ended
       continue;
     }
     const cells = cellsOf(line);
     if (column === -1) {
       column = cells.findIndex((cell) => cell.toLowerCase() === SYNONYMS_COLUMN);
-      if (column === -1) column = -2; // tabela sem a coluna: ignora até acabar
+      if (column === -1) column = -2; // table without the column: skip it until it ends
       continue;
     }
     if (column < 0 || cells.every((cell) => /^:?-{3,}:?$/.test(cell))) continue;
@@ -56,15 +57,15 @@ export function parseGlossary(markdown) {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Limite de palavra: o sinônimo não conta dentro de outra palavra (`salada`), de identificador
-// (`sala_id`, `salaId`) nem de composto com hífen (`multi-tenant`, `feat/12-inbox`).
+// Word boundary: the synonym does not count inside another word (`salada`), an identifier
+// (`sala_id`, `salaId`) or a hyphenated compound (`multi-tenant`, `feat/12-inbox`).
 const BEFORE = "(?<![\\p{L}\\p{N}_]|[\\p{L}\\p{N}]-)";
 const AFTER = "(?![\\p{L}\\p{N}_]|-[\\p{L}\\p{N}])";
 
 const IGNORE = /glossary-ignore(?::(.*))?/i;
 const COMMENT_END = /(-->|\*\/\}?)\s*$/;
 
-/** Motivo do `glossary-ignore` da linha: `undefined` se não há o comentário, `""` se veio sem motivo. */
+/** Reason of the line's `glossary-ignore`: `undefined` if there is no such comment, `""` if it has no reason. */
 export function ignoreReason(line) {
   const match = IGNORE.exec(line);
   if (!match) return undefined;
@@ -73,8 +74,8 @@ export function ignoreReason(line) {
 }
 
 /**
- * Acha os sinônimos proibidos num texto, por palavra inteira e sem diferenciar maiúsculas.
- * Linha com `glossary-ignore: <motivo>` é pulada; sem motivo, a ocorrência volta com `missingReason`.
+ * Finds the forbidden synonyms in a text, by whole word and case-insensitively.
+ * A line with `glossary-ignore: <reason>` is skipped; without a reason, the hit comes back with `missingReason`.
  */
 export function findForbidden(text, entries) {
   const hits = [];
@@ -110,16 +111,16 @@ function main(argv) {
     try {
       text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     } catch {
-      continue; // listado pelo git, mas apagado na árvore de trabalho
+      continue; // listed by git, but deleted in the working tree
     }
     for (const hit of findForbidden(text, entries)) {
       count += 1;
       const ignored = hit.missingReason
-        ? " (glossary-ignore sem motivo não vale: escreva `glossary-ignore: <motivo>`)"
+        ? " (glossary-ignore without a reason does not count: write `glossary-ignore: <reason>`)"
         : "";
-      const message = `"${hit.word}": o glossário pede "${hit.term}"${ignored}`;
+      const message = `"${hit.word}": the glossary asks for "${hit.term}"${ignored}`;
       if (process.env.GITHUB_ACTIONS && !strict) {
-        console.log(`::warning file=${file},line=${hit.line},title=Glossário::${message}`);
+        console.log(`::warning file=${file},line=${hit.line},title=Glossary::${message}`);
       } else {
         console.log(`${file}:${hit.line}: ${message}`);
       }
@@ -127,9 +128,9 @@ function main(argv) {
   }
 
   const words = entries.reduce((total, entry) => total + entry.forbidden.length, 0);
-  console.log(`check:glossary: ${count} ocorrência(s) de ${words} sinônimo(s) proibido(s) em ${files.length} arquivos`);
+  console.log(`check:glossary: ${count} occurrence(s) of ${words} forbidden synonym(s) in ${files.length} files`);
   if (count > 0) {
-    console.log(`check:glossary: ${strict ? "troque pelo termo do glossário" : "modo de aviso"}. Veja ${GLOSSARY}.`);
+    console.log(`check:glossary: ${strict ? "replace with the glossary term" : "warning mode"}. See ${GLOSSARY}.`);
   }
   return count > 0 && strict ? 1 : 0;
 }

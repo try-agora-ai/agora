@@ -10,7 +10,7 @@ export type ProblemInput<S extends ContentfulStatusCode> = {
   detail?: string;
 };
 
-/** Único jeito de responder erro: RFC 9457, com `code` da lista fechada de `@agora/contracts`. */
+/** The only way to answer an error: RFC 9457, with a `code` from the closed list in `@agora/contracts`. */
 export function problem<S extends ContentfulStatusCode>(c: Context<AppEnv>, input: ProblemInput<S>) {
   const body: Problem = {
     type: "about:blank",

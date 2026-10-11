@@ -17,15 +17,15 @@
   "dependencies": {
     "@agora/contracts": "workspace:*",
     "@agora/domain": "workspace:*",
-    "@hono/node-server": "^2.1.4",
-    "@hono/zod-validator": "^0.9.1",
-    "hono": "^4.13.13",
-    "zod": "^4.6.5"
+    "@hono/node-server": "catalog:",
+    "@hono/zod-validator": "catalog:",
+    "hono": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
-    "esbuild": "^0.28.2",
-    "typescript": "^7.0.2",
-    "vitest": "^5.0.3"
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

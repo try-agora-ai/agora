@@ -1,3 +1,3 @@
-// O que a web importa da API: só o tipo das rotas, para o cliente tipado do Hono (`hc<AppType>`).
-// Nada daqui chega ao bundle do navegador.
+// What the web imports from the API: only the type of the routes, for Hono's typed client (`hc<AppType>`).
+// Nothing from here reaches the browser bundle.
 export type { AppType } from "./app.ts";

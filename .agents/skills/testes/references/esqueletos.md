@@ -15,7 +15,7 @@ Conta a fazer ao mexer: workers × `max` do pool precisa caber no `max_connectio
 Já existe: `packages/domain/src/testing/deps.ts`. Devolve dependências reais apontando para o Postgres e o Redis do worker, com relógio fixo e logger em memória. Quando chegarem os terceiros, os fakes entram aqui como padrão:
 
 ```ts
-// packages/domain/src/testing/deps.ts (trecho ilustrativo do que falta)
+// packages/domain/src/testing/deps.ts (illustrative excerpt of what is missing)
     ids: sequentialIds(),
     identity: new FakeIdentityProvider(),
     agentRuntime: new FakeAgentRuntime(),
@@ -30,15 +30,15 @@ Factories ficam em `testing/factories/`, uma por entidade, com padrões válidos
 Quando o teste precisa que A aconteça antes de B, a barreira é algo que o sistema mostra, não um tempo de espera.
 
 ```ts
-it("o segundo escritor espera o primeiro e recebe o seq seguinte", async () => {
+it("the second writer waits for the first and gets the next seq", async () => {
   const deps = makeTestDeps();
   const { auth, room } = await scenario.room(deps);
 
-  const holder = await deps.db.$client.connect();   // outra conexão do mesmo pool do worker
+  const holder = await deps.db.$client.connect();   // another connection from the same worker pool
   await holder.query("BEGIN");
-  await lockRoom(holder, room.id);                       // o mesmo helper de lock que a produção usa
+  await lockRoom(holder, room.id);                       // the same lock helper production uses
 
-  const pending = appendEvent(deps, auth, newMessage(room.id, "evt_a"));   // sem await
+  const pending = appendEvent(deps, auth, newMessage(room.id, "evt_a"));   // no await
   await expect.poll(() => countLockWaiters(deps.db.$client), { timeout: 2_000, interval: 10 }).toBe(1);
 
   await holder.query("COMMIT");
@@ -59,7 +59,7 @@ Pool com mais de uma conexão, senão a concorrência é fictícia. Toda promess
 ## 4. SSE
 
 ```ts
-it("reconexão com Last-Event-ID entrega só o que falta, em ordem", async () => {
+it("reconnecting with Last-Event-ID delivers only what is missing, in order", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { room, alice, auth } = await scenario.room(deps, { members: ["alice"] });
@@ -70,7 +70,7 @@ it("reconexão com Last-Event-ID entrega só o que falta, em ordem", async () =>
   });
   expect(res.headers.get("content-type")).toContain("text/event-stream");
 
-  const events = await readSse(res, { take: 2, timeoutMs: 2_000 });   // lê N eventos e cancela o leitor
+  const events = await readSse(res, { take: 2, timeoutMs: 2_000 });   // reads N events and cancels the reader
   expect(events.map((e) => e.id)).toEqual(["4", "5"]);
 });
 ```
@@ -86,9 +86,9 @@ let env: TestWorkflowEnvironment;
 beforeAll(async () => { env = await TestWorkflowEnvironment.createLocal(); }, 120_000);
 afterAll(async () => { await env?.teardown(); });
 
-it("posta a resposta uma única vez depois de gerar", async () => {
+it("posts the reply exactly once after generating it", async () => {
   const calls: string[] = [];
-  const activities: Activities = {                         // tipado com as activities reais
+  const activities: Activities = {                         // typed with the real activities
     generateReply: async () => { calls.push("generate"); return { text: "ok", usage: { input: 1, output: 1, cost: 0 } }; },
     postReply: async () => { calls.push("post"); },
   };
@@ -103,7 +103,7 @@ it("posta a resposta uma única vez depois de gerar", async () => {
     env.client.workflow.execute("agentRunWorkflow", { workflowId: "run_1", taskQueue: "wf-test", args: [{ runId: "run_1" }] }),
   );
 
-  expect(calls).toEqual(["generate", "post"]);            // aqui a ordem é o contrato do workflow
+  expect(calls).toEqual(["generate", "post"]);            // here the order is the workflow's contract
 });
 ```
 
@@ -115,10 +115,10 @@ A lógica de negócio não é testada aqui: fica nas activities e no domínio, c
 
 ```ts
 // packages/domain/src/modules/policy/can-post.unit.test.ts
-// falha se: canPost liberar quem não é membro
+// fails if: canPost allows someone who is not a member
 const cases = [
-  { name: "membro ativo",       actor: member,   want: true  },
-  { name: "não membro",         actor: outsider, want: false },
+  { name: "active member",      actor: member,   want: true  },
+  { name: "non-member",         actor: outsider, want: false },
 ] as const;
 
 it.each(cases)("canPost: $name", ({ actor, want }) => {
@@ -131,7 +131,7 @@ As linhas são exemplos de forma. Os casos e os valores esperados vêm da issue.
 ## 7. Playwright com duas pessoas
 
 ```ts
-test("duas pessoas veem a mesma mensagem na mesma ordem", async ({ browser }) => {
+test("two people see the same message in the same order", async ({ browser }) => {
   const alice = await browser.newContext({ storageState: await sessionOf("alice") });
   const bob = await browser.newContext({ storageState: await sessionOf("bob") });
   const a = await alice.newPage();
@@ -141,7 +141,7 @@ test("duas pessoas veem a mesma mensagem na mesma ordem", async ({ browser }) =>
   await a.getByRole("textbox", { name: "Message" }).fill("oi");
   await a.keyboard.press("Enter");
 
-  await expect(b.getByText("oi")).toBeVisible();          // asserção que espera, não isVisible()
+  await expect(b.getByText("oi")).toBeVisible();          // an assertion that waits, not isVisible()
 });
 ```
 

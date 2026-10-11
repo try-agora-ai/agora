@@ -1,13 +1,15 @@
-// Confere se a descrição de um pull request segue o modelo de `.github/pull_request_template.md`.
-// A regra e as exceções estão em `docs/README.md`, seção "Formato do pull request".
+// Checks that a pull request description follows the template in `.github/pull_request_template.md`.
+// The rule and its exceptions are in `docs/README.md`, section "Formato do pull request".
 //
-// Uso:
-//   node scripts/check-pr-body.mjs <arquivo-com-a-descrição>
-//   node scripts/check-pr-body.mjs            # no CI: lê o evento em GITHUB_EVENT_PATH
+// The section titles and the words the author types stay in Portuguese: they must match the template.
+//
+// Usage:
+//   node scripts/check-pr-body.mjs <file-with-the-description>
+//   node scripts/check-pr-body.mjs            # in CI: reads the event at GITHUB_EVENT_PATH
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** Seções obrigatórias, na ordem do modelo. */
+/** Required sections, in the template order. */
 export const REQUIRED_SECTIONS = [
   "Em uma frase",
   "Como ver funcionando",
@@ -22,11 +24,11 @@ export const REQUIRED_SECTIONS = [
 ];
 
 const CRITERIA_SECTION = "Critérios de aceite";
-/** Preenchida pelo revisor depois que o pull request é aberto: pode estar vazia. */
+/** Filled in by the reviewer after the pull request is opened: it may be empty. */
 const REVIEW_SECTION = "Revisão independente";
-/** Seções em que o modelo aceita "Nada" ou "nenhuma" como resposta; a palavra precisa estar escrita. */
+/** Sections where the template accepts "Nada" or "nenhuma" as the answer; the word must be written. */
 const MAY_BE_NOTHING = ["Precisa da sua decisão", "Decisões de arquitetura", "Retorno sobre as instruções"];
-/** Prova que não prova nada, já sem a formatação e sem a pontuação do fim. */
+/** A proof that proves nothing, already stripped of formatting and trailing punctuation. */
 const EMPTY_PROOF = /^(-+|–+|—+|…|n\/a|na|ok|todo|tbd|\?+)?$/i;
 const CLOSES_LINE = /^(closes|fixes|resolves) #\d+[.;,!]?\s*$/im;
 const NO_ISSUE_LINE = /^sem issue associada: *\S.*$/im;
@@ -41,9 +43,9 @@ const cellsOf = (line) =>
     .map((cell) => cell.trim());
 const isSeparator = (cells) => cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 
-/** Devolve a lista de problemas da descrição; lista vazia significa que ela segue o modelo. */
+/** Returns the list of problems in the description; an empty list means it follows the template. */
 export function checkPrBody(rawBody) {
-  // Os comentários do modelo não contam como conteúdo.
+  // The template comments do not count as content.
   const body = (rawBody ?? "").replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "");
   const errors = [];
 
@@ -63,22 +65,22 @@ export function checkPrBody(rawBody) {
   for (const title of REQUIRED_SECTIONS) {
     const at = sections.findIndex((section) => section.title === normalize(title));
     if (at === -1) {
-      errors.push(`Falta a seção "## ${title}".`);
+      errors.push(`Missing section "## ${title}".`);
       continue;
     }
-    if (at < previous) errors.push(`A seção "## ${title}" está fora da ordem do modelo.`);
+    if (at < previous) errors.push(`Section "## ${title}" is out of order. Follow the order of the template.`);
     previous = Math.max(previous, at);
   }
 
   for (const title of REQUIRED_SECTIONS) {
     if (title === CRITERIA_SECTION || title === REVIEW_SECTION) continue;
     const content = contentOf(title);
-    if (!content) continue; // já apontada como faltando
-    // A linha `Closes #N` fica no fim da descrição, dentro da última seção: não conta como texto dela.
+    if (!content) continue; // already reported as missing
+    // The `Closes #N` line sits at the end of the description, inside the last section: it is not its text.
     const text = content.filter((line) => !CLOSES_LINE.test(line) && !NO_ISSUE_LINE.test(line)).join("\n");
     if (!HAS_TEXT.test(text)) {
-      const hint = MAY_BE_NOTHING.includes(title) ? ' Se não houver o que dizer, escreva "Nada" ou "nenhuma".' : "";
-      errors.push(`A seção "## ${title}" está vazia.${hint}`);
+      const hint = MAY_BE_NOTHING.includes(title) ? ' If there is nothing to say, write "Nada" or "nenhuma".' : "";
+      errors.push(`Section "## ${title}" is empty.${hint}`);
     }
   }
 
@@ -88,35 +90,37 @@ export function checkPrBody(rawBody) {
       .filter((line) => line.trim().startsWith("|"))
       .map(cellsOf)
       .filter((cells) => !isSeparator(cells))
-      .slice(1); // a primeira linha é o cabeçalho
+      .slice(1); // the first row is the header
     if (rows.length === 0) {
-      errors.push(`A tabela de "${CRITERIA_SECTION}" precisa de ao menos uma linha: critério | estado | prova.`);
+      errors.push(`The "${CRITERIA_SECTION}" table needs at least one row: Critério | Estado | Prova.`);
     }
     for (const cells of rows) {
       const clean = (cell) => (cell ?? "").replace(/[`*_]/g, "").trim();
       if (!HAS_TEXT.test(clean(cells[1]))) {
         errors.push(
-          `Critério sem estado: "${cells[0] ?? ""}". Preencha a segunda coluna: Verificado, Parcial ou Não feito.`,
+          `Criterion without a state: "${cells[0] ?? ""}". Fill the second column: Verificado, Parcial or Não feito.`,
         );
       }
       const proof = clean(cells[2]).replace(/[.;,!]+$/, "");
       if (EMPTY_PROOF.test(proof)) {
-        errors.push(`Critério sem prova: "${cells[0] ?? ""}". Preencha a terceira coluna com o teste ou o comando.`);
+        errors.push(
+          `Criterion without proof: "${cells[0] ?? ""}". Fill the third column with the test or the command.`,
+        );
       }
     }
   }
 
   if (!CLOSES_LINE.test(body) && !NO_ISSUE_LINE.test(body)) {
-    errors.push('Falta "Closes #N". Se não houver issue, escreva "Sem issue associada: <motivo>".');
+    errors.push('Missing "Closes #N". If there is no issue, write "Sem issue associada: <motivo>".');
   }
   return errors;
 }
 
-/** Diz se o pull request do evento está dispensado do formato, e por quê. */
+/** Says whether the pull request of the event is exempt from the format, and why. */
 export function exemptionFor(pullRequest) {
   const login = pullRequest?.user?.login ?? "";
   if (pullRequest?.user?.type === "Bot" || login.endsWith("[bot]")) {
-    return `aberto por automação (${login})`;
+    return `opened by automation (${login})`;
   }
   return undefined;
 }
@@ -128,27 +132,29 @@ function main(argv) {
   } else if (process.env.GITHUB_EVENT_PATH) {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
     if (!event.pull_request) {
-      console.log("check:pr: o evento não é de pull request; nada a conferir");
+      console.log("check:pr: the event is not a pull request; nothing to check");
       return 0;
     }
     const exemption = exemptionFor(event.pull_request);
     if (exemption) {
-      console.log(`check:pr: dispensado, ${exemption}`);
+      console.log(`check:pr: exempt, ${exemption}`);
       return 0;
     }
     body = event.pull_request.body ?? "";
   } else {
-    console.error("Uso: node scripts/check-pr-body.mjs <arquivo-com-a-descrição>");
+    console.error("Usage: node scripts/check-pr-body.mjs <file-with-the-description>");
     return 2;
   }
 
   const errors = checkPrBody(body);
   if (errors.length > 0) {
     console.error(errors.join("\n"));
-    console.error("\nA descrição segue .github/pull_request_template.md. Regra e exceções: docs/README.md.");
+    console.error(
+      "\nFix the description to follow .github/pull_request_template.md. Rule and exceptions: docs/README.md.",
+    );
     return 1;
   }
-  console.log("check:pr: a descrição segue o modelo");
+  console.log("check:pr: the description follows the template");
   return 0;
 }
 

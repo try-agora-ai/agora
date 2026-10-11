@@ -1,8 +1,8 @@
 type Reply = { status: number; body: unknown } | Error;
 
 /**
- * A API simulada na borda de rede: um `fetch` que responde por caminho.
- * O cliente tipado e a validação pelos contratos rodam de verdade por cima dele.
+ * The API faked at the network edge: a `fetch` that answers by path.
+ * The typed client and the contract validation run for real on top of it.
  */
 export function fakeApiFetch(routes: Record<string, Reply>) {
   const requests: string[] = [];
@@ -11,7 +11,7 @@ export function fakeApiFetch(routes: Record<string, Reply>) {
     const path = url.pathname + url.search;
     requests.push(path);
     const reply = routes[path];
-    if (reply === undefined) throw new Error(`fakeApiFetch: chamada sem roteiro: ${path}`); // falha alto
+    if (reply === undefined) throw new Error(`fakeApiFetch: unscripted call to ${path}. Add this path to the routes.`);
     if (reply instanceof Error) throw reply;
     return new Response(JSON.stringify(reply.body), {
       status: reply.status,

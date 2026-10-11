@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [development, main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   verify:
-    name: Lint, tipos, testes e build
+    name: Lint, types, tests and build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -41,7 +41,7 @@ jobs:
           --health-timeout 3s
           --health-retries 30
     env:
-      # Credenciais dos service containers acima, descartáveis a cada execução.
+      # Credentials of the service containers above, thrown away after each run.
       TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
       TEST_REDIS_URL: redis://localhost:6379
     steps:
@@ -52,23 +52,29 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Os passos abaixo são os mesmos de `pnpm verify`, separados para a falha aparecer pelo nome.
-      - name: Lint e formatação
+      # The steps below are the same as `pnpm verify`, split so that a failure shows up by name.
+      - name: Lint and formatting
         run: pnpm lint
-      - name: Fronteiras entre pacotes
+      - name: Package boundaries and version catalog
         run: pnpm check:deps
-      - name: Glossário (falha se achar sinônimo proibido)
+      - name: Domain module boundaries
+        run: pnpm check:boundaries
+      - name: Dead code (unused files, exports and dependencies)
+        run: pnpm check:unused
+      - name: Disabled tests and comment-only catch
+        run: pnpm check:patterns
+      - name: Glossary (fails on a forbidden synonym)
         run: pnpm check:glossary
-      - name: Tipos
+      - name: Types
         run: pnpm typecheck
-      # `pnpm test` roda primeiro os testes de `scripts/` (`pnpm test:scripts`) e depois os dos pacotes.
-      - name: Testes
+      # `pnpm test` runs the tests of `scripts/` first (`pnpm test:scripts`) and then those of the packages.
+      - name: Tests
         run: pnpm test
       - name: Build
         run: pnpm build
 
   architecture:
-    name: Modelo de arquitetura
+    name: Architecture model
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -78,15 +84,48 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      # Não precisa de `pnpm install`: o script baixa a versão fixada do LikeC4 com npx.
-      - name: Valida o modelo LikeC4 (sintaxe e referências)
+      # No `pnpm install` needed: the script downloads the pinned LikeC4 version with npx.
+      - name: Validate the LikeC4 model (syntax and references)
         run: pnpm arch:validate
 
-  images:
-    name: Imagens de contêiner
+  rust:
+    name: Rust (fmt, clippy and tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - name: Constrói api e web e confere que sobem só com variáveis de ambiente
+      # There is no crate yet: the job only checks that and ends. It starts to count with the first crate in rust/crates/.
+      - name: Look for crates
+        id: crates
+        run: |
+          if ls rust/crates/*/Cargo.toml >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No crate under rust/crates/ yet: nothing to check."
+          fi
+      - name: Install the stable toolchain with rustfmt and clippy
+        if: steps.crates.outputs.found == 'true'
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+      - name: Formatting
+        if: steps.crates.outputs.found == 'true'
+        working-directory: rust
+        run: cargo fmt --all -- --check
+      # unwrap and expect outside tests are denied in rust/Cargo.toml ([workspace.lints]) and rust/clippy.toml.
+      - name: Clippy, with warnings as errors
+        if: steps.crates.outputs.found == 'true'
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        if: steps.crates.outputs.found == 'true'
+        working-directory: rust
+        run: cargo test --workspace --locked
+
+  images:
+    name: Container images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build api and web and check that they start with environment variables only
         run: ./scripts/smoke-images.sh

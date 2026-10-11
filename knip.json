@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "ignore": ["apps/web/src/components/ui/**", "apps/web/src/hooks/use-mobile.ts", "apps/web/src/lib/utils.ts"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "tests/*.ts"],
+      "project": ["scripts/**/*.mjs", "tests/**/*.ts"]
+    },
+    "apps/api": {
+      "includeEntryExports": true
+    },
+    "apps/web": {
+      "ignoreDependencies": ["lucide-react"]
+    },
+    "packages/contracts": {
+      "includeEntryExports": true
+    },
+    "packages/domain": {
+      "includeEntryExports": true
+    }
+  }
+}

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Setup script do ambiente de nuvem do Claude Code (campo "Setup script" do ambiente).
-# Cole este arquivo inteiro no campo: ele não depende de nenhum outro arquivo do repositório.
-# Roda como root no Ubuntu 24.04, antes de o Claude Code iniciar, e o resultado fica em cache.
-# Guia: docs/cloud.md
+# Setup script for the Claude Code cloud environment (the environment's "Setup script" field).
+# Paste this whole file into the field: it does not depend on any other file in the repository.
+# Runs as root on Ubuntu 24.04, before Claude Code starts, and the result is cached.
+# Guide: docs/cloud.md
 #
-# O que faz: instala o Node.js 24 em /opt/node24 (a imagem só traz 20, 21 e 22) e o pnpm da
-# versão do campo `packageManager`. Não usa nem grava segredo algum.
+# What it does: installs Node.js 24 into /opt/node24 (the image only ships 20, 21 and 22) and the
+# pnpm version from the `packageManager` field. It neither reads nor writes any secret.
 set -euo pipefail
 
-# Para atualizar: troque a versão e os dois hashes pelos de https://nodejs.org/dist/v<versão>/SHASUMS256.txt.
+# To update: replace the version and both hashes with the ones from https://nodejs.org/dist/v<version>/SHASUMS256.txt.
 NODE_VERSION=24.21.0
 NODE_SHA256_X64=6e1db87ef58b8819e5d5402eff1536491b18edd8eb7bee5ef7897876e88dc5ff
 NODE_SHA256_ARM64=724282c3b43aec998aa9527380465b45d229e021b58035f5f4f63095eabfe5d5
 NODE_MAJOR="${NODE_VERSION%%.*}"
 NODE_DIR="${AGORA_NODE_DIR:-/opt/node24}"
-# Usada quando não há package.json no diretório atual; mantenha igual ao `packageManager`.
+# Used when there is no package.json in the current directory; keep it equal to `packageManager`.
 PNPM_VERSION_DEFAULT=12.4.1
 TMP=""
 trap '[ -z "$TMP" ] || rm -rf "$TMP"' EXIT
@@ -38,23 +38,23 @@ install_node() {
   case "$(uname -m)" in
     x86_64) arch=x64 sha="$NODE_SHA256_X64" ;;
     aarch64 | arm64) arch=arm64 sha="$NODE_SHA256_ARM64" ;;
-    *) log "FALHOU: arquitetura não suportada: $(uname -m)" && return 1 ;;
+    *) log "FAILED: unsupported architecture: $(uname -m)" && return 1 ;;
   esac
-  # nodejs.org está na lista de domínios liberados por padrão (nível Trusted).
+  # nodejs.org is on the list of domains allowed by default (Trusted level).
   file="node-v${NODE_VERSION}-linux-${arch}.tar.gz"
   url="https://nodejs.org/dist/v${NODE_VERSION}/$file"
   TMP="$(mktemp -d)"
-  # Pior caso de cerca de 100 s: nenhuma tentativa começa depois de 30 s e cada uma dura até 70 s.
-  # O setup script inteiro precisa caber nos cerca de cinco minutos do cache do ambiente.
+  # Worst case of about 100 s: no attempt starts after 30 s and each one lasts up to 70 s.
+  # The whole setup script has to fit in the roughly five minutes of the environment cache.
   if ! curl -fsSL --retry 2 --retry-max-time 30 --connect-timeout 10 --max-time 70 "$url" -o "$TMP/$file"; then
-    log "FALHOU: não consegui baixar $url"
-    log "Causas prováveis: nodejs.org fora da rede do ambiente (o nível Trusted libera) ou falha passageira de rede."
-    log "O que fazer: tente de novo; se repetir, use a alternativa pelo npm comentada neste script (docs/cloud.md)."
+    log "FAILED: could not download $url"
+    log "Likely causes: nodejs.org is outside the environment's network (the Trusted level allows it) or a transient network failure."
+    log "What to do: try again; if it happens again, use the npm alternative commented in this script (docs/cloud.md)."
     return 1
   fi
   if ! echo "$sha  $TMP/$file" | sha256sum -c - >/dev/null 2>&1; then
-    log "FALHOU: o SHA-256 de $file não é o esperado ($sha); nada foi instalado."
-    log "O que fazer: tente de novo; se repetir, o arquivo servido mudou: não use e avise quem mantém o script."
+    log "FAILED: the SHA-256 of $file is not the expected one ($sha); nothing was installed."
+    log "What to do: try again; if it happens again, the served file has changed: do not use it and tell whoever maintains the script."
     return 1
   fi
   rm -rf "$NODE_DIR"
@@ -63,28 +63,28 @@ install_node() {
 }
 
 if has_node; then
-  log "Node $("$NODE_DIR/bin/node" --version) já está em $NODE_DIR"
+  log "Node $("$NODE_DIR/bin/node" --version) is already in $NODE_DIR"
 else
-  log "instalando o Node ${NODE_VERSION} em $NODE_DIR (nodejs.org)"
+  log "installing Node ${NODE_VERSION} into $NODE_DIR (nodejs.org)"
   install_node
-  # Alternativa se nodejs.org estiver bloqueado (rede Custom sem a lista padrão): o binário
-  # também é publicado no npm. Troque a chamada `install_node` acima por esta linha, que usa
-  # o npm do Node 22 da imagem e só precisa de registry.npmjs.org (a integridade passa a ser a
-  # do npm, não o hash acima):
+  # Alternative if nodejs.org is blocked (Custom network without the default list): the binary
+  # is also published on npm. Replace the `install_node` call above with this line, which uses
+  # the npm from the image's Node 22 and only needs registry.npmjs.org (integrity then comes
+  # from npm, not from the hash above):
   #   npm install --global --prefix "$NODE_DIR" "node@${NODE_VERSION}" "npm@11"
 fi
 export PATH="$NODE_DIR/bin:$PATH"
 
 want="$(pnpm_version)"
 if [ "$(pnpm --version 2>/dev/null || true)" = "$want" ] && [ "$(command -v pnpm)" = "$NODE_DIR/bin/pnpm" ]; then
-  log "pnpm $want já está instalado"
+  log "pnpm $want is already installed"
 else
-  log "instalando o pnpm $want (registry.npmjs.org)"
+  log "installing pnpm $want (registry.npmjs.org)"
   if ! timeout 45 npm install --global --prefix "$NODE_DIR" --no-fund --no-audit --loglevel=error "pnpm@$want"; then
-    log "FALHOU: 'npm install pnpm@$want' deu erro ou passou de 45 s."
-    log "Causa provável: registry.npmjs.org fora da rede do ambiente (o nível Trusted libera) ou falha passageira."
+    log "FAILED: 'npm install pnpm@$want' failed or took longer than 45 s."
+    log "Likely cause: registry.npmjs.org is outside the environment's network (the Trusted level allows it) or a transient failure."
     exit 1
   fi
 fi
 
-log "pronto: Node $(node --version), pnpm $(pnpm --version) em $NODE_DIR/bin"
+log "done: Node $(node --version), pnpm $(pnpm --version) in $NODE_DIR/bin"

@@ -10,8 +10,8 @@ const greeting = {
 };
 const GREETING_PATH = `/api/example/greeting?name=${encodeURIComponent("Ágora")}`;
 
-// falha se: a página inicial não chamar a API ou não mostrar o que ela respondeu
-it("mostra a saudação da API e o estado de cada dependência", async () => {
+// fails if: the home page does not call the API or does not show what it answered
+it("shows the API greeting and the state of each dependency", async () => {
   const api = fakeApiFetch({
     "/api/health": { status: 200, body: { status: "ok", dependencies: { postgres: "up", redis: "up" } } },
     [GREETING_PATH]: greeting,
@@ -25,8 +25,8 @@ it("mostra a saudação da API e o estado de cada dependência", async () => {
   expect(api.requests.toSorted()).toEqual([GREETING_PATH, "/api/health"].toSorted());
 });
 
-// falha se: a página tratar um 503 como sucesso ou esconder qual dependência caiu
-it("com a API respondendo 503, mostra qual dependência está fora", async () => {
+// fails if: the page treats a 503 as success or hides which dependency is down
+it("with the API answering 503, shows which dependency is down", async () => {
   const api = fakeApiFetch({
     "/api/health": { status: 503, body: { status: "unavailable", dependencies: { postgres: "up", redis: "down" } } },
     [GREETING_PATH]: greeting,
@@ -38,8 +38,8 @@ it("com a API respondendo 503, mostra qual dependência está fora", async () =>
   expect(within(screen.getByRole("listitem", { name: "Postgres" })).getByText("up")).toBeVisible();
 });
 
-// falha se: a página ficar carregando para sempre quando a API não responde
-it("com a API fora do ar, avisa que não conseguiu falar com ela", async () => {
+// fails if: the page keeps loading forever when the API does not answer
+it("with the API down, says it could not reach it", async () => {
   const api = fakeApiFetch({
     "/api/health": new TypeError("Failed to fetch"),
     [GREETING_PATH]: new TypeError("Failed to fetch"),
@@ -50,8 +50,8 @@ it("com a API fora do ar, avisa que não conseguiu falar com ela", async () => {
   expect(await screen.findAllByText("Could not reach the API.")).toHaveLength(2);
 });
 
-// falha se: uma resposta fora do contrato for mostrada como se fosse válida
-it("resposta fora do contrato é tratada como erro, não exibida", async () => {
+// fails if: a response outside the contract is shown as if it were valid
+it("a response outside the contract is treated as an error, not displayed", async () => {
   const api = fakeApiFetch({
     "/api/health": { status: 200, body: { status: "ok", dependencies: { postgres: "up", redis: "up" } } },
     [GREETING_PATH]: { status: 200, body: { text: "not the contract" } },
