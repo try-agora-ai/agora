@@ -74,15 +74,15 @@ views {
   dynamic view fluxoIngestao {
     title 'Fluxo 3a · Conectar uma fonte e sincronizar pela primeira vez'
     description '''
-      O admin conecta o Notion com uma conta de serviço e escolhe o que sincronizar.
+      O Owner conecta o Notion com uma conta de serviço e escolhe o que sincronizar.
       O Ágora não lê permissões do Notion. Sincronizado não significa disponível:
       o conteúdo só pode ser usado depois de entrar numa Collection (fluxo 3c).
     '''
-    admin -> agora.web 'conecta o Notion (recomendado: conta de serviço)'
+    owner -> agora.web 'conecta o Notion (recomendado: conta de serviço)'
     agora.web -> agora.api.gateway 'iniciar conexão'
     agora.api.gateway -> agora.api.library 'iniciar conexão'
     agora.api.library -> agora.oauth 'fluxo OAuth'
-    agora.oauth -> notion 'consentimento: admin escolhe as páginas na tela do Notion' {
+    agora.oauth -> notion 'consentimento: o Owner escolhe as páginas na tela do Notion' {
       notes 'No Drive a escolha de pastas acontece no Ágora, depois da conexão.'
     }
     agora.oauth -> agora.postgres 'credencial cifrada'
@@ -98,7 +98,7 @@ views {
     agora.core.ingest -> agora.core.ingest 'extrai texto, divide em trechos, reaproveita embeddings já vistos'
     agora.core.ingest -> llm 'embeddings só dos trechos novos'
     agora.core.ingest -> agora.core.index 'trechos e nós'
-    agora.core.index -> agora.qdrant 'vetores com payload (tenant, data source, parents)'
+    agora.core.index -> agora.qdrant 'vetores com payload (workspace, data source, parents)'
     agora.core.index -> agora.postgres 'nós, hierarquia e status do documento'
     agora.core.index -> agora.blob 'texto bruto e versão'
     agora.connectors -> agora.api.library 'progresso do sync'
@@ -129,27 +129,27 @@ views {
     temporal -> agora.connectors 'limpeza periódica (~12 h): remove o que sumiu sem aviso'
     agora.connectors -> agora.oauth 'token expirado ou revogado?'
     agora.connectors -> agora.api.library 'conexão precisa de reconexão'
-    agora.api.library -> agora.api.attention 'avisa o admin'
-    agora.api.attention -> agora.api.gateway 'notificação para o admin'
+    agora.api.library -> agora.api.attention 'avisa o Owner'
+    agora.api.attention -> agora.api.gateway 'notificação para o Owner'
     agora.web <- agora.api.gateway 'Reconnect; conteúdo indisponível fica oculto até reconectar'
   }
 
   dynamic view fluxoCollection {
     title 'Fluxo 3c · Criar uma Collection e conceder acesso'
     description '''
-      Sincronizado não é compartilhado. O admin escolhe pastas e páginas para uma
+      Sincronizado não é compartilhado. O Owner escolhe pastas e páginas para uma
       Collection e concede acesso a grupos. Só então o conteúdo pode ser usado no
       privado e vinculado a Rooms (fluxo 6).
     '''
-    admin -> agora.web 'cria a Collection "Produto"'
+    owner -> agora.web 'cria a Collection "Produto"'
     agora.web -> agora.api.gateway 'Collection + itens escolhidos (pastas e páginas)'
     agora.api.gateway -> agora.api.library 'cria a Collection'
     agora.api.library -> agora.core.index 'confere que os itens existem (nós)'
     agora.api.library -> agora.postgres 'grava Collection e recorte, versão e auditoria'
-    admin -> agora.web 'concede acesso ao grupo Produto'
+    owner -> agora.web 'concede acesso ao grupo Produto'
     agora.web -> agora.api.gateway 'grant da Collection para o grupo'
     agora.api.gateway -> agora.api.authz 'grant da Collection para o grupo'
-    agora.api.authz -> agora.postgres 'grava grant e registro de auditoria'
+    agora.api.authz -> agora.postgres 'grava o grant e a entrada no log de auditoria'
     agora.api.gateway <- agora.api.authz 'grant gravado'
     agora.web <- agora.api.gateway 'Collection disponível; páginas novas dentro dos itens entram sozinhas'
   }
@@ -223,7 +223,7 @@ views {
     membro -> agora.web '"prepara isso para a Room"'
     agora.runWorker.metis -> agora.api.policy 'canPost do rascunho: as origens estão nas Collections declaradas da Room (v4) ou nas mensagens desta Room?'
     agora.runWorker.metis <- agora.api.policy 'compatível: pronto para publicar / restrito: lista as origens de fora da Room' {
-      notes 'O rascunho não amplia as permissões da Room (COP-03, DEC-050). Só o admin inclui uma Collection na Room (fluxo 6).'
+      notes 'O rascunho não amplia as permissões da Room (COP-03, DEC-050). Só o admin da Room inclui uma Collection na Room (fluxo 6).'
     }
     agora.runWorker.metis -> agora.api.roomEngine 'prévia do rascunho no chat pessoal'
     agora.api.gateway <- agora.api.roomEngine 'novo evento'
@@ -270,7 +270,7 @@ views {
       nem o cache da Room; muda só a elegibilidade de quem perdeu acesso, que fica
       suspenso (DEC-050, ROOM-03).
     '''
-    admin -> agora.web 'revoga a Collection do grupo ou da pessoa, ou tira a pessoa do grupo' {
+    owner -> agora.web 'revoga a Collection do grupo ou da pessoa, ou tira a pessoa do grupo' {
       notes 'A confirmação lista as Rooms e os membros afetados (DEC-039).'
     }
     agora.web -> agora.api.gateway 'POST revogação'

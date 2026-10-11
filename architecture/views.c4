@@ -18,7 +18,7 @@ views {
       Rust só no núcleo de dados (Core e OAuth), como na Dust; o restante em TypeScript.
     '''
     include *
-    include membro, admin, adminRoom, owner, workos, llm, notion, drive, mcpExterno, temporal, jev
+    include membro, adminRoom, owner, workos, llm, notion, drive, mcpExterno, temporal, jev
     style agora.core, agora.oauth, agora.egress {
       color red
     }

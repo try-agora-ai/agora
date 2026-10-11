@@ -14,16 +14,11 @@ model {
     '''
   }
 
-  admin = pessoa 'Admin do workspace' {
-    description '''
-      Proposta, em aberto (DEC-050, DEC-053, AGT-08): conecta fontes (Notion,
-      Drive), monta Collections, concede acesso a grupos e autoriza quem cria agents.
-    '''
-  }
-
   owner = pessoa 'Owner do workspace' {
     description '''
-      Cargo acima do admin da Room (DEC-062): tem, por definição, acesso a todas as
+      Cargo mais alto do workspace, acima do admin da Room (DEC-062). Conecta fontes
+      (Notion, Drive), monta Collections, concede acesso a elas e autoriza quem cria
+      agents (DEC-050, DEC-053, AGT-08). Tem, por definição, acesso a todas as
       Collections e vê todas as Rooms sem ser membro. Concedido a poucas pessoas,
       visível nas telas de acesso; toda Room aberta sem ser membro fica registrada.
       Não é mencionado nem recebe notificações da Room.
@@ -56,7 +51,7 @@ model {
 
   notion = externo 'Notion' {
     technology 'API pública'
-    description 'Fonte conectada. O Ágora sincroniza só as páginas concedidas à integração na tela de consentimento do Notion. Não espelha permissões do Notion: o acesso é definido no Ágora, por Collection.'
+    description 'Fonte de conteúdo, ligada por uma Connection. O Ágora sincroniza só as páginas concedidas à integração na tela de consentimento do Notion. Não espelha permissões do Notion: o acesso é definido no Ágora, por Collection.'
     style {
       icon tech:notion
     }
@@ -64,7 +59,7 @@ model {
 
   drive = externo 'Google Drive' {
     technology 'Drive API'
-    description 'Fonte conectada. O que sincronizar é escolhido no Ágora, dentro do que a conta conectada (de preferência uma conta de serviço) vê. Não espelha permissões do Drive: o acesso é definido no Ágora, por Collection.'
+    description 'Fonte de conteúdo, ligada por uma Connection. O que sincronizar é escolhido no Ágora, dentro do que a conta conectada (de preferência uma conta de serviço) vê. Não espelha permissões do Drive: o acesso é definido no Ágora, por Collection.'
     style {
       icon tech:google-drive
     }
@@ -253,7 +248,7 @@ model {
       technology 'Node.js, Temporal TypeScript SDK'
       description '''
         Executa os runs de agents como workflows duráveis do Temporal:
-        loop do agent, tools, gate de saída e post na Room. Também executa o Metis.
+        loop do agent, tools, gate e post na Room. Também executa o Metis.
         Usa o mesmo pacote de domínio da API; o workflow só orquestra e as
         activities chamam os casos de uso (DEC-059).
       '''
@@ -396,7 +391,7 @@ model {
       technology 'Node.js, Temporal TypeScript SDK, SDKs Notion/Google'
       description '''
         Sincronização de Notion e Drive como workflows Temporal: carga inicial do que
-        o admin selecionou, incremental (Notion ~2 min por última edição; Drive ~5 min
+        o Owner selecionou, incremental (Notion ~2 min por última edição; Drive ~5 min
         pela Changes API), limpeza periódica, exclusões (diretas no Core, fora da
         fila), limites de taxa, reconexão e status por documento. Converte páginas em
         seções e calcula a hierarquia (parents) de cada item. Envia upserts pela fila.
@@ -529,7 +524,7 @@ model {
     qdrant = armazenamento 'Qdrant' {
       #v1 #adotado #e2
       technology 'Qdrant'
-      description 'Vetores dos trechos com payload de tenant, data source, parents (hierarquia), document_id e timestamp. A Collection não é gravada no vetor: ela vira filtro (data source + "descendente de" via parents, uma disjunção por view) aplicado dentro da busca. Por isso criar ou editar uma Collection e páginas novas não exigem reindexar (DEC-053).'
+      description 'Vetores dos trechos com payload de workspace, data source, parents (hierarquia), document_id e timestamp. A Collection não é gravada no vetor: ela vira filtro (data source + "descendente de" via parents, uma disjunção por view) aplicado dentro da busca. Por isso criar ou editar uma Collection e páginas novas não exigem reindexar (DEC-053).'
       style {
         icon tech:qdrant
       }
@@ -554,12 +549,12 @@ model {
   // ───────────────────────── Relações ─────────────────────────
 
   membro -> agora.web 'conversa em Rooms, chats e com o Metis'
-  admin -> agora.web 'proposta (em aberto): conecta fontes e gerencia Collections e acessos'
   adminRoom -> agora.web 'declara as permissões da Room'
 
   agora.web -> agora.api.gateway 'HTTP para enviar, SSE para receber'
   agora.web -> workos 'login na página hospedada, com a marca do Ágora'
   agora.api.gateway -> workos 'valida a sessão e lê a identidade'
+  owner -> agora.web 'conecta fontes, cria Collections e concede acesso'
   owner -> agora.web 'lê todas as Rooms em Manage (acesso registrado) e pode se adicionar a uma Room'
 
   agora.api.gateway -> agora.api.roomEngine 'envia mensagens e comandos; assina eventos'
@@ -585,7 +580,7 @@ model {
   agora.api.library -> agora.core.index 'confere que os nós escolhidos existem; remove data source'
   agora.api.library -> agora.oauth 'inicia conexões de fontes'
   agora.api.library -[dados]-> agora.postgres 'conexões, Collections e Views (versão e auditoria), status de sync'
-  agora.api.library -> agora.api.attention 'avisa o admin'
+  agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.catalog -> agora.oauth 'conexões de servidores MCP'
 
   temporal -[async]-> agora.runWorker.runExecutor 'entrega tarefas do workflow'

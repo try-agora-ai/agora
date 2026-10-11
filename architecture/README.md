@@ -38,7 +38,7 @@ A extensão LikeC4 do VS Code dá autocomplete e preview ao lado do código. `np
 
 ## Convenções
 
-- Elementos com tag de linguagem (`#rust`, `#typescript`, `#python`), fase (`#v1`, `#v15`, `#v2`) e origem (`#fork-dust`, `#porte-dust`, `#adotado`, `#proprio`). Elementos do gate de saída (G0–G5 e Output Checker) e os que garantem o acesso da Room levam `#gate`.
+- Elementos com tag de linguagem (`#rust`, `#typescript`, `#python`), fase (`#v1`, `#v15`, `#v2`) e origem (`#fork-dust`, `#porte-dust`, `#adotado`, `#proprio`). Elementos do gate (G0–G5 e Output Checker) e os que garantem o acesso da Room levam `#gate`.
 - `metadata` registra origem do código e regras de produto aplicadas no elemento.
 - Relações `-[async]->` são assíncronas (filas, eventos, workflows); `-[dados]->` são leitura e escrita em armazenamento.
 - As descrições e os `metadata` dos elementos citam regras de produto pelo identificador, como "(DEC-050)" ou "ROOM-02". **Esses números se referem ao registro de decisões de produto e às fichas de módulo, mantidos fora deste repositório**, no espaço de planejamento. O resumo abaixo basta para ler o modelo.
@@ -64,13 +64,12 @@ As vistas 7.1 a 7.5 mostram a v1 épico a épico: em verde o que o épico constr
 
 ## Em aberto
 
-- Quem conecta fontes e concede acesso a Collections.
 - Contrato com a TypeSafe (DPA, cláusulas da ANPD, retenção) e avaliação do Jev em português.
 - Confirmar a política de falha ou demora do classificador fora da sombra (recomendação: nova tentativa, depois libera com registro; Rooms sensíveis seguram).
 - O que a pessoa vê quando a resposta é segurada e o tempo máximo de espera (DEC-051).
 - Congelar a seleção e os limites por arquivo e por conexão (DEC-053).
 - Suspensão (fluxo 7): se suspensos contam como membros atuais ao ampliar as permissões (fluxo 6).
-- Relação entre o Owner e o admin do workspace; contrato de retenção de dados com a OpenAI (DEC-062).
+- Contrato de retenção de dados com a OpenAI (DEC-062).
 - Hospedagem e região; Qdrant Cloud em São Paulo; testes do pi numa activity do Temporal e do OpenTelemetry com Hono (DEC-058).
 - Desenho da área Manage (DEC-060).
 - Busca de nós e títulos: Postgres (`pg_search`) ou índice próprio no Core.
