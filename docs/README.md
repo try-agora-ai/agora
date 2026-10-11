@@ -4,19 +4,20 @@ Cada fato mora num lugar só. Esta página diz onde, para quem, como se mantém 
 
 | O quê | Onde mora | Quem lê | Como se mantém vivo | Conferido automaticamente |
 | --- | --- | --- | --- | --- |
-| Instruções sempre válidas para agentes | [`AGENTS.md`](../AGENTS.md) | agente | Mudança em pull request próprio; até 100 linhas | Não |
+| Instruções sempre válidas para agentes | [`AGENTS.md`](../AGENTS.md) | agente | Mudança em pull request próprio; até 110 linhas | Não |
 | Padrões de desenvolvimento, sob demanda | [`.agents/skills/`](../.agents/skills/README.md) | agente | Campo `revisada-em`; o retorno de cada issue vira pull request próprio | Não |
 | Como rodar, testar e configurar | [`README.md`](../README.md) e o `README.md` de cada pasta | os dois | Atualizado no pull request que muda o comando ou a pasta | Não |
 | Decisões de arquitetura (ADR) | [`docs/adr/`](adr/README.md) | os dois | Decisão nova vira ADR no mesmo pull request; ADR aceita não é editada, é substituída | Não; cada ADR diz, em "Como é conferido", o que impõe a decisão |
-| Padrões de código e o check de cada um | [ADR-0015](adr/0015-padroes-de-codigo-e-verificacoes.md) | os dois | Regra nova entra com o check e com a linha na tabela "Como é conferido" | `pnpm verify` e o workflow "Formato do pull request" |
+| Padrões de código, o check de cada um e o que os checks não barram | [ADR-0015](adr/0015-padroes-de-codigo-e-verificacoes.md) | os dois | Regra nova entra com o check e com a linha na tabela "Como é conferido"; brecha achada entra em "O que os checks não barram" | `pnpm verify` e o workflow "Pull request format" |
+| Branches: de onde o trabalho sai, para onde volta e a limpeza | [ADR-0016](adr/0016-modelo-de-branches-development-e-main.md) | os dois | Muda por ADR novo | `scripts/check-branch-flow.mjs`, no workflow "Pull request format"; o workflow "Stale branches report" relata branches paradas |
 | Roteiro do revisor independente | [`docs/REVIEW.md`](REVIEW.md) | agente revisor | Muda quando um defeito escapa da revisão ou quando um item passa a ser conferido por máquina | Não |
 | Termos do produto | [`docs/GLOSSARY.md`](GLOSSARY.md) | os dois | Aprovado pelo fundador; termo novo entra como proposta no pull request que o cria e vale com a aprovação dele | `pnpm check:glossary`, no `pnpm verify` e no CI: falha se achar sinônimo proibido |
 | Estrutura do sistema (LikeC4) | [`architecture/`](../architecture/README.md) | os dois | Muda no pull request que muda a arquitetura; marca `#entregue` no pull request que entrega a peça | `pnpm arch:validate`, no CI (sintaxe e referências) |
 | Sessão do Claude Code na nuvem | [`docs/cloud.md`](cloud.md) e `scripts/cloud/` | os dois | Atualizado no pull request que muda os scripts ou o hook da sessão | Não |
 | Formatos de requisição, resposta e erro | `packages/contracts` | os dois | É código: o schema é a referência | `pnpm typecheck` e os testes |
 | Schema do banco | `packages/domain` (`*.schema.ts` e `migrations/`) | agente | É código: o SQL revisado é a referência | Testes de integração criam o banco pelas migrations; `schema.unit.test.ts` confere nomes, colunas obrigatórias e `timestamptz` |
-| Trabalho a fazer e feito | Issues, épicos e Milestones do GitHub | os dois | A issue é a fonte da verdade; fecha quando o pull request entra | Não |
-| Registro do trabalho de cada entrega | Descrição do pull request, no modelo de [`.github/pull_request_template.md`](../.github/pull_request_template.md) | pessoa (o fundador) | Escrita pelo autor; a seção de revisão, pelo revisor | Workflow "Formato do pull request" |
+| Trabalho a fazer e feito | Issues, épicos e Milestones do GitHub | os dois | A issue é a fonte da verdade; fecha quando o pull request entra em `development`, a branch padrão | Não |
+| Registro do trabalho de cada entrega | Descrição do pull request, no modelo de [`.github/pull_request_template.md`](../.github/pull_request_template.md) | pessoa (o fundador) | Escrita pelo autor; a seção de revisão, pelo revisor | Workflow "Pull request format" |
 | Decisões de produto, pesquisas e roteiro | Fora deste repositório, no espaço de planejamento | pessoa e agente de planejamento | A issue copia a regra de que precisa | Não |
 
 ## Formato do pull request
@@ -32,17 +33,23 @@ O workflow `.github/workflows/pr-format.yml` roda `scripts/check-pr-body.mjs` qu
 
 O check confere a forma, não o conteúdo: não valida o texto da coluna "Estado", nem se a issue citada existe.
 
-O mesmo workflow roda mais três checks, que comparam o pull request com a base (ADR-0015):
+O mesmo workflow (nome na tela do pull request: "Pull request format", job "Branches, description, tests, dependencies and commits") roda mais quatro checks. Eles rodam sobre o commit do próprio pull request e o comparam com o ponto em que ele saiu da branch de destino (`development` ou `main`); assim não acusam o que outro pull request já levou para lá (ADR-0015 e ADR-0016):
 
-- **Testes protegidos** (`scripts/check-test-protection.mjs`): falha se um arquivo de teste foi apagado ou se, em algum arquivo de teste, caiu o número de casos (`it`, `test`) ou de asserções (`expect`, `assert`). Passa se a descrição tiver a linha `Testes alterados: <motivo>`.
+- **Origem e destino** (`scripts/check-branch-flow.mjs`): falha se um pull request para a `main` não vier de `development` ou de uma branch `hotfix/*`, se um pull request para `development` vier da `main`, ou se o destino for outra branch.
+- **Testes protegidos** (`scripts/check-test-protection.mjs`): falha se um arquivo de teste (`*.test.*` ou `*.spec.*`) foi apagado ou se, em algum arquivo de teste, caiu o número de casos (`it`, `test`) ou de asserções (`expect`, `assert`). Caso desligado (`todo`, `skip`, `skipIf`, `runIf`, `fails`) não conta como caso. Passa se a descrição tiver a linha `Testes alterados: <motivo>`.
 - **Dependência nova** (`scripts/check-new-deps.mjs`): falha se algum `package.json` ganhou uma dependência que não tem a linha `Dependência nova: <pacote> — <motivo>` na descrição. Mudança de versão e pacote do próprio repositório (`workspace:`) não contam.
-- **Commits e título** (`scripts/check-commits.mjs`): falha se o assunto de um commit do pull request, ou o título dele, não for `<tipo>: <assunto>` com tipo convencional, sem ponto final e no imperativo. Commits de merge e os anteriores a 2026-10-11 não são conferidos. O idioma não é conferido por máquina.
+- **Commits e título** (`scripts/check-commits.mjs`): falha se o assunto de um commit do pull request, ou o título dele, não for `<tipo>: <assunto>` com um dos dez tipos (`feat`, `fix`, `docs`, `chore`, `test`, `refactor`, `ci`, `perf`, `build`, `revert`), sem ponto final e no imperativo. O `Revert "…"` do `git revert` e do botão do GitHub é aceito. Só commits de merge ficam de fora; não há corte por data. O idioma não é conferido por máquina.
+
+As linhas `Testes alterados:` e `Dependência nova:` só contam se estiverem visíveis na página: fora de comentário HTML, no começo da linha (pode ser item de lista: `- Testes alterados: …`) e com um motivo de pelo menos três palavras que não sejam enchimento. Linha recusada aparece na mensagem do check com o motivo da recusa.
 
 Exceções, para o check não travar o próprio repositório:
 
-- **Sem issue associada.** No lugar de `Closes #N`, escreva `Sem issue associada: <motivo>`. Os critérios de aceite passam a ser os do pedido que originou o trabalho.
-- **Automação.** Pull request aberto por conta de automação (dependabot, renovate ou qualquer conta marcada pelo GitHub como automação) é dispensado.
+- **Sem issue associada.** No lugar de `Closes #N`, escreva `Sem issue associada: <motivo>`. Os critérios de aceite passam a ser os do pedido que originou o trabalho. É o caso da promoção de `development` para a `main`.
+- **Promoção.** No pull request de `development` para a `main`, os checks de testes protegidos e de dependência nova não rodam: cada mudança já passou por eles ao entrar em `development`.
+- **Automação.** Pull request aberto por conta de automação (dependabot, renovate ou qualquer conta marcada pelo GitHub como automação) é dispensado dos checks de descrição, de testes, de dependências e de commits. O de origem e destino vale para todos.
 
-Para conferir antes de abrir: salve a descrição num arquivo e rode `pnpm check:pr <arquivo>`, que roda os quatro checks contra a `origin/main`.
+Para conferir antes de abrir: salve a descrição num arquivo e rode `pnpm check:pr <arquivo>`, que roda os cinco checks contra a `origin/development` (`--base origin/main` para uma promoção ou um hotfix).
 
-O GitHub não bloqueia o merge quando um check falha (plano gratuito). Vale a regra do `AGENTS.md`: só se faz merge com a verificação verde.
+`Closes #N` só fecha a issue quando o merge entra na branch padrão, que é `development`. É o que se quer: a issue fecha quando o trabalho entra, não quando é promovido.
+
+O GitHub não bloqueia o merge quando um check falha (o plano atual não permite proteger branch). Vale a regra do `AGENTS.md`: só se faz merge com a verificação verde.

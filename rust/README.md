@@ -24,6 +24,6 @@ e acrescente `"crates/<nome>"` a `members` no `Cargo.toml`. O teste de um crate 
 - No `Cargo.toml` de cada crate, escreva `[lints]` com `workspace = true`: é o que liga as regras do workspace. Sem essa linha o crate fica fora delas.
 - `unwrap` e `expect` são negados fora de teste (`[workspace.lints.clippy]` no `Cargo.toml` desta pasta e `clippy.toml`): falha vira erro devolvido, não pânico.
 - Formatação por `rustfmt.toml`.
-- O job "Rust" do CI roda `cargo fmt --check`, `cargo clippy -- -D warnings` e `cargo test` quando existir ao menos um crate em `rust/crates/`. Até lá ele só registra que não há crate.
+- O job "Rust (fmt, clippy and tests)" do CI roda `cargo fmt --check`, `cargo clippy -- -D warnings` e `cargo test` quando existir ao menos um crate em `rust/crates/`. Até lá ele só registra que não há crate.
 
 Nada disto foi executado ainda: não há crate, e os arquivos foram escritos sem Cargo instalado. O pull request que criar o primeiro crate confere se o job passa e se o crate herdou as regras.

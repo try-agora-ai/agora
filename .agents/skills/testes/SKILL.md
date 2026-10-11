@@ -75,9 +75,11 @@ tests/                            # setup compartilhado pelos pacotes que usam b
   vitest.integration.ts           # integrationTest("<pacote>"), usado no vitest.config.ts do pacote
 packages/domain/src/
   testing/                        # exportado como @agora/domain/testing
-    worker.ts                     # initTestWorker(), resetTestWorker(), createScratchDatabase()
-    deps.ts                       # makeTestDeps(), fixedClock(), unreachableDb(), unreachableRedis()
-    logger.ts                     # memoryLogger()
+    worker.ts                     # initTestWorker(), resetTestWorker(), closeTestWorker(), createScratchDatabase(), urlForDatabase()
+    index.ts                      # o que o pacote exporta: só o que está listado aqui
+    deps.ts                       # makeTestDeps(), closeTestResources(), unreachableDb(), unreachableRedis()
+    logger.ts                     # logger em memória usado por makeTestDeps(); interno, não exportado
+    schema-conventions.ts         # schemaConventionProblems(); interno, usado por schema.unit.test.ts
     factories/                    # (a criar) uma factory por entidade; cenários nomeados
     fakes/                        # (a criar) FakeAgentRuntime, FakeIdentityProvider, FakeMailer…
   modules/<módulo>/               # o teste mora ao lado do código
@@ -109,7 +111,8 @@ O setup da raiz não é importado por código de pacote. Ele chama `initTestWork
 - **Quando a ordem importa, force-a com uma barreira observável** (o Postgres dizendo que há alguém esperando o lock, uma promessa controlada por um fake). Sem `sleep` e sem repetir até passar.
 - **Tempo e ids vêm das dependências** (`deps.clock`, `deps.ids`). Sem `Date.now()` no código testado e sem timers falsos em teste de integração: eles param os timers do driver do banco e o teste trava.
 - **Nome do teste é uma frase sobre o comportamento:** "a removed member cannot post".
-- **Não existe `.skip`, `.only`, nova tentativa automática nem aumento de timeout para fazer passar.**
+- **Não existe `.skip`, `.only`, `.todo`, `skipIf`, `runIf`, `fails`, nova tentativa automática nem aumento de timeout para fazer passar.** O lint e o `pnpm check:patterns` barram os seis primeiros; o caso que não deu para escrever vai em "O que não foi feito" na descrição do pull request.
+- **Helper de teste só é exportado quando um teste de outro pacote o usa.** Export sem uso falha no `pnpm check:unused`, inclusive em `@agora/domain/testing`; um relógio fixo ou um logger em memória entram no `index.ts` no pull request do primeiro teste que precisar deles.
 
 ## Esqueletos (ilustrativos)
 
@@ -254,7 +257,7 @@ Esperado: zero falhas, zero testes pulados, e o número de testes executados mai
 - [ ] Há o caso negado (sem sessão, sem papel, não membro) e o caso com dois workspaces.
 - [ ] Políticas de acesso e seleção de menção têm teste de unidade em tabela.
 - [ ] O que envolve lock, `seq` ou idempotência tem teste de concorrência que afirma invariante.
-- [ ] Nenhum `vi.mock` de módulo próprio, `sleep`, `.skip`, `.only`, nova tentativa ou timeout aumentado.
+- [ ] Nenhum `vi.mock` de módulo próprio, `sleep`, `.skip`, `.only`, `.todo`, `skipIf`, `runIf`, nova tentativa ou timeout aumentado.
 - [ ] Resposta e erro de rota validados contra o schema de `packages/contracts`.
 - [ ] Mudança em workflow passou no replay.
 - [ ] Suíte inteira, tipos e Biome verdes; falhas que já existiam foram relatadas.

@@ -166,6 +166,7 @@ export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & {
 
 ## Regras
 
+- Nada é exportado "para depois". Export sem uso falha no `pnpm check:unused`, inclusive na API pública dos pacotes (`index.ts` de `domain`, `contracts` e `@agora/domain/testing`): o item público nasce no mesmo pull request em que ganha o primeiro uso. Uso em teste conta; uso inventado só para o check passar é achado de revisão.
 - O handler faz quatro coisas: lê `auth`, lê a entrada validada, chama um caso de uso e mapeia o resultado. Uma quinta coisa é sinal de regra de negócio no lugar errado, e o worker não vai conseguir reaproveitá-la.
 - A resposta sai de um mapeador (`toXDto`) que monta um objeto literal. Devolver a linha do banco expõe toda coluna nova sem ninguém decidir, e o tipo do cliente confirma o vazamento.
 - Todo repositório recebe `auth` e filtra por `auth.workspaceId` com `inWorkspace`. É a barreira que impede um workspace de ler outro; uma função que cruza workspaces de propósito leva `dangerously` no nome e um comentário com o motivo.
@@ -262,6 +263,7 @@ pnpm lint             # Biome, with the restricted import rules
 pnpm check:deps       # each package.json against "Quem pode importar quem" and the version catalog
 pnpm check:boundaries # a domain module imports another only through its index.ts
 pnpm check:unused     # knip: files, exports and dependencies nobody uses
+pnpm check:patterns   # disabled tests and a catch that only holds a comment
 pnpm db:migrate       # applies the migrations; running it twice is not an error
 ```
 

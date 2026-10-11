@@ -98,7 +98,7 @@ export function checkPrBody(rawBody) {
       const clean = (cell) => (cell ?? "").replace(/[`*_]/g, "").trim();
       if (!HAS_TEXT.test(clean(cells[1]))) {
         errors.push(
-          `Criterion without a state: "${cells[0] ?? ""}". Fill the second column: Verificado, Parcial ou Não feito.`,
+          `Criterion without a state: "${cells[0] ?? ""}". Fill the second column: Verificado, Parcial or Não feito.`,
         );
       }
       const proof = clean(cells[2]).replace(/[.;,!]+$/, "");

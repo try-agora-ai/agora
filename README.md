@@ -34,7 +34,7 @@ Os testes de integração usam Postgres e Redis de verdade, os mesmos do `docker
 pnpm infra:up                                  # uma vez
 pnpm --filter @agora/api test src/routes/health.routes.int.test.ts   # um arquivo
 pnpm --filter @agora/api test                  # um pacote
-pnpm verify                                    # o que o CI roda: lint, fronteiras, código morto, glossário, tipos, testes e build
+pnpm verify                                    # o que o CI roda: lint, fronteiras, código morto, padrões, glossário, tipos, testes e build
 ./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
 ```
 
@@ -44,9 +44,11 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | `pnpm check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura e se toda versão está no catálogo de `pnpm-workspace.yaml`. |
 | `pnpm check:boundaries` | Confere a fronteira entre módulos de `packages/domain`. |
 | `pnpm check:unused` | knip: arquivos, exports e dependências sem uso. |
+| `pnpm check:patterns` | Acusa teste desligado (`it.todo`, `skipIf`, `runIf`, `fails`) e `catch` cujo corpo é só um comentário. |
 | `pnpm check:node` | Confere se o Node em uso é o do `.nvmrc`. Roda no começo do `pnpm verify` e do `pnpm dev`. |
 | `pnpm check:glossary` | Procura sinônimos que o glossário manda não usar e falha se achar algum. |
-| `pnpm check:pr <arquivo>` | Confere a descrição de um pull request (modelo, `Testes alterados:`, `Dependência nova:`) e os commits contra a `origin/main`. |
+| `pnpm check:pr <arquivo>` | Confere, antes de abrir um pull request, a origem e o destino das branches, a descrição (modelo, `Testes alterados:`, `Dependência nova:`) e os commits, contra a `origin/development` (`--base origin/main` para uma promoção). |
+| `pnpm branches:prune` | Apaga as branches locais já mescladas em `development` e os worktrees cuja branch não existe mais no remoto. Nunca toca em `development` nem na `main`. `--dry-run` só mostra. |
 | `pnpm arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
 | `pnpm test:scripts` | Testes dos scripts de `scripts/`, em `node:test`. |
 | `pnpm typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
@@ -55,7 +57,11 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | `pnpm db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `pnpm db:migrate` | Aplica as migrations pendentes no banco da API. |
 
-O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push na `main`, em três jobs: um com os passos de `pnpm verify`, com Postgres e Redis como service containers; um que valida o modelo de arquitetura; e um que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`) confere a descrição do pull request, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Os padrões de código e o check de cada um estão no ADR-0015.
+O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em quatro jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `pnpm verify` e Postgres e Redis como service containers; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", que só passa a conferir algo quando existir um crate; e "Container images", que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
+
+## Branches
+
+Todo trabalho sai de `development`, a branch padrão, numa branch curta (`feat/<issue>-<slug>`, `fix/…`, `chore/…`, `docs/…`, `spike/…`) e volta para ela por pull request. A `main` é a versão promovida: só recebe de `development`, por pull request, quando um épico fecha ou quando o fundador decide. A branch do pull request é apagada no merge. O porquê está no ADR-0016.
 
 ## Estrutura de pastas
 
