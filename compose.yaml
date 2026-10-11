@@ -1,6 +1,6 @@
-# Infraestrutura local de desenvolvimento e de teste: Postgres e Redis padrão.
-# As portas publicadas vêm do .env (veja .env.example) e só atendem em 127.0.0.1: as credenciais
-# daqui são públicas, então nada disto pode ficar acessível a outras máquinas da rede.
+# Local infrastructure for development and tests: stock Postgres and Redis.
+# The published ports come from .env (see .env.example) and listen on 127.0.0.1 only: the credentials
+# here are public, so none of this may be reachable from other machines on the network.
 name: agora
 
 services:
@@ -14,7 +14,7 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
-      # Roda só na primeira subida do volume: cria um banco por serviço.
+      # Runs only when the volume is first created: creates one database per service.
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agora -d agora_api"]
