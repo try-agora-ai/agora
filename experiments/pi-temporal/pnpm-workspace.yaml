@@ -1,0 +1,12 @@
+# Raiz própria: este experimento fica fora do workspace do produto e tem lockfile próprio.
+packages: []
+
+# Os scripts de pós-instalação abaixo só conferem ou compilam o que já vem pronto nos
+# binários pré-compilados; ficam desligados, como o esbuild na raiz.
+allowBuilds:
+  "@google/genai": false
+  "@swc/core": false
+  esbuild: false
+  protobufjs: false
+
+engineStrict: true

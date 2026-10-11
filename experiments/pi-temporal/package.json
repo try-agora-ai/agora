@@ -1,0 +1,31 @@
+{
+  "name": "agora-experiment-pi-temporal",
+  "private": true,
+  "description": "Experimento da issue #7: o loop de agents do pi dentro de uma activity do Temporal. Não é código de produto.",
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "demo": "node src/scenarios.ts demo",
+    "scenario": "node src/scenarios.ts",
+    "all": "node src/scenarios.ts all",
+    "bundle-check": "node src/bundle-check.ts",
+    "worker": "node src/worker.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.1.0",
+    "@earendil-works/pi-ai": "1.1.0",
+    "@temporalio/activity": "1.24.0",
+    "@temporalio/client": "1.24.0",
+    "@temporalio/proto": "1.24.0",
+    "@temporalio/testing": "1.24.0",
+    "@temporalio/worker": "1.24.0",
+    "@temporalio/workflow": "1.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2"
+  }
+}
