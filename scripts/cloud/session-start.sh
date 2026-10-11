@@ -18,7 +18,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 NODE_DIR="${AGORA_NODE_DIR:-/opt/node24}"
-# `services`: Postgres and Redis already installed in the image. `compose`: the compose.yaml containers.
+# `services`: the image's Postgres, and Valkey from compose.yaml (the image's Redis if that fails).
+# `compose`: both from the compose.yaml containers.
 INFRA="${AGORA_CLOUD_INFRA:-services}"
 LOG="${TMPDIR:-/tmp}/agora-cloud-session-start.log"
 DB_USER=agora
@@ -87,20 +88,47 @@ CI=true timeout "$(limit 240)" pnpm install --frozen-lockfile >>"$LOG" 2>&1 ||
   fail "'pnpm install --frozen-lockfile' did not finish in 4 minutes or failed" \
     "run 'pnpm install --frozen-lockfile' and read the error. A network error means registry.npmjs.org is not allowed: the environment needs the Trusted network level."
 
-# 3. Postgres and Redis.
+# 3. Postgres and Valkey. The variables and the compose service keep the name "redis" until the rename (ADR-0017).
 PG_PORT=5432
 REDIS_PORT=6379
+# Set when the tests will run on the image's Redis because Valkey could not be started.
+REDIS_FALLBACK=""
 # Probes and database commands: all with a timeout, so that a port that accepts the connection
 # and does not answer becomes a message instead of hanging the hook.
 psql_admin() { as_root timeout "$(limit 20)" runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qtA -p "$PG_PORT" "$@"; }
 psql_app() { PGPASSWORD="$DB_PASSWORD" PGCONNECT_TIMEOUT=3 timeout 5 psql -h localhost -p "$PG_PORT" -U "$DB_USER" -qtA "$@"; }
 pg_up() { timeout 5 pg_isready -q -t 3 -p "$PG_PORT"; }
 redis_up() { timeout 3 redis-cli -p "$REDIS_PORT" ping 2>/dev/null | grep -q PONG; }
+redis_info() { timeout 3 redis-cli -p "$REDIS_PORT" info server 2>/dev/null | tr -d '\r' | awk -F: -v field="$1" '$1 == field {print $2}'; }
+docker_up() { timeout 5 docker info; }
+
+start_docker() { # returns 1 instead of failing: the caller decides what the lack of Docker means
+  command -v docker >/dev/null || return 1
+  docker_up >/dev/null 2>&1 && return 0
+  as_root timeout "$(limit 20)" service docker start >>"$LOG" 2>&1 || (as_root nohup dockerd >>"$LOG" 2>&1 &)
+  wait_for 30 docker_up
+}
+
+# The same image and health check as CI and `pnpm infra:up`: the "redis" service of compose.yaml.
+start_valkey() {
+  start_docker || return 1
+  REDIS_PORT="$REDIS_PORT" timeout "$(limit 120)" docker compose up -d --wait redis >>"$LOG" 2>&1 && return 0
+  # A container that was created but could not publish the port would keep the port from the fallback.
+  timeout "$(limit 20)" docker compose rm -sf redis >>"$LOG" 2>&1 || true
+  return 1
+}
+
+start_image_redis() {
+  as_root timeout "$(limit 20)" service redis-server start >>"$LOG" 2>&1 || true
+  # The Ubuntu package's init script may reject the pidfile inside a container; in that case
+  # start the same binary with the same configuration, as the 'redis' user.
+  wait_for 5 redis_up || as_root timeout "$(limit 15)" runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes >>"$LOG" 2>&1 || true
+}
 
 start_services() {
   command -v pg_lsclusters >/dev/null && command -v redis-cli >/dev/null ||
     fail "Postgres or Redis is not installed in this image" \
-      "run 'AGORA_CLOUD_INFRA=compose bash scripts/cloud/session-start.sh' to start both through docker compose."
+      "run 'AGORA_CLOUD_INFRA=compose bash scripts/cloud/session-start.sh' to start Postgres and Valkey through docker compose."
   PG_PORT="$(pg_lsclusters -h | awk 'NR==1 {print $3}')"
   PG_PORT="${PG_PORT:-5432}"
   pg_up || as_root timeout "$(limit 30)" service postgresql start >>"$LOG" 2>&1 || true
@@ -119,27 +147,23 @@ SQL
   REDIS_PORT="$(awk '$1 == "port" {print $2}' /etc/redis/redis.conf 2>/dev/null | tail -n 1)"
   REDIS_PORT="${REDIS_PORT:-6379}"
   if ! redis_up; then
-    # Port already taken by something that is not Redis: trying to start another one would only hide the cause.
+    # Port already taken by something that is neither Valkey nor Redis: trying to start another one would only hide the cause.
     port_taken "$REDIS_PORT" && ! wait_for 5 redis_up &&
-      fail "the image's Redis did not start: port $REDIS_PORT is taken" "$(taken_help "$REDIS_PORT" "Redis")"
-    as_root timeout "$(limit 20)" service redis-server start >>"$LOG" 2>&1 || true
-    # The Ubuntu package's init script may reject the pidfile inside a container; in that case
-    # start the same binary with the same configuration, as the 'redis' user.
-    wait_for 5 redis_up || as_root timeout "$(limit 15)" runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes >>"$LOG" 2>&1 || true
+      fail "neither Valkey nor the image's Redis could start: port $REDIS_PORT is taken" "$(taken_help "$REDIS_PORT" "Valkey or Redis")"
+    # ADR-0017: Valkey first; the image only ships Redis 7.0, which is the stand-in when Docker or Docker Hub is missing.
+    start_valkey || start_image_redis
   fi
   wait_for 15 redis_up ||
-    fail "the image's Redis did not start within 15 seconds (port $REDIS_PORT)" \
-      "run 'redis-server --daemonize yes --port $REDIS_PORT' and 'redis-cli -p $REDIS_PORT ping'; the log is in /var/log/redis. If that does not fix it, run 'AGORA_CLOUD_INFRA=compose bash scripts/cloud/session-start.sh'."
+    fail "neither Valkey (docker compose) nor the image's Redis started within 15 seconds (port $REDIS_PORT)" \
+      "run 'docker compose up -d --wait redis' and read the error; or 'redis-server --daemonize yes --port $REDIS_PORT' and 'redis-cli -p $REDIS_PORT ping' (log in /var/log/redis). If that does not fix it, run 'AGORA_CLOUD_INFRA=compose bash scripts/cloud/session-start.sh'."
+  # Whatever answers on the port is identified, also when it was already up before this run.
+  [ "$(redis_info server_name)" = valkey ] || REDIS_FALLBACK=true
 }
 
 start_compose() {
-  docker_up() { timeout 5 docker info; }
-  if ! docker_up >/dev/null 2>&1; then
-    as_root timeout "$(limit 20)" service docker start >>"$LOG" 2>&1 || (as_root nohup dockerd >>"$LOG" 2>&1 &)
-    wait_for 30 docker_up ||
-      fail "Docker did not start within 30 seconds" \
-        "run 'docker info' and read the error. Without Docker, use the image's services: 'AGORA_CLOUD_INFRA=services bash scripts/cloud/session-start.sh'."
-  fi
+  start_docker ||
+    fail "Docker is not installed or did not start within 30 seconds" \
+      "run 'docker info' and read the error. Without Docker, use the image's services: 'AGORA_CLOUD_INFRA=services bash scripts/cloud/session-start.sh'."
   POSTGRES_PORT="$PG_PORT" REDIS_PORT="$REDIS_PORT" timeout "$(limit 150)" docker compose up -d --wait postgres redis >>"$LOG" 2>&1 ||
     fail "'docker compose up -d --wait postgres redis' did not finish in 150 seconds or failed" \
       "run 'docker compose up -d --wait postgres redis' and read the error. A failure to pull an image means the network has no Docker Hub (the Trusted level allows it). Alternative: 'AGORA_CLOUD_INFRA=services bash scripts/cloud/session-start.sh'."
@@ -158,15 +182,28 @@ sed -E -i \
   -e "s|^(REDIS_PORT=).*|\1$REDIS_PORT|" \
   -e "s|(@localhost:)[0-9]+/|\1$PG_PORT/|" \
   -e "s|(redis://localhost:)[0-9]+|\1$REDIS_PORT|" \
+  -e "/^AGORA_CLOUD_REDIS_FALLBACK=/d" \
   .env
+# The test that requires Valkey reads this declaration and checks it instead (packages/domain/src/platform/redis.int.test.ts).
+# Rewritten on every run, so that it never outlives the session that needed it.
+[ -z "$REDIS_FALLBACK" ] || echo "AGORA_CLOUD_REDIS_FALLBACK=true" >>.env
 
 # 5. Checks through the same path the tests use: TCP on localhost, with user and password.
 wait_for 20 psql_app -d "$DB_NAME" -c 'SELECT 1' ||
   fail "Postgres is up, but did not accept $DB_USER@localhost:$PG_PORT/$DB_NAME with a password" \
     "run 'PGPASSWORD=$DB_PASSWORD psql -h localhost -p $PG_PORT -U $DB_USER -d $DB_NAME -c \"select 1\"' and read the error (pg_hba.conf must accept password auth on 127.0.0.1 and ::1)."
 PG_VERSION="$(psql_app -d postgres -c 'SHOW server_version' | awk '{print $1}')"
-REDIS_VERSION="$(timeout 3 redis-cli -p "$REDIS_PORT" info server 2>/dev/null | tr -d '\r' | awk -F: '$1 == "redis_version" {print $2}')"
+if [ "$(redis_info server_name)" = valkey ]; then
+  KEY_VALUE="Valkey $(redis_info valkey_version)"
+else
+  KEY_VALUE="Redis $(redis_info redis_version) (STAND-IN for Valkey)"
+fi
 
-NOTE="Postgres and Redis are the image's services (CI uses Postgres 18 and Redis 8): do not run 'pnpm infra:up' or 'pnpm dev' in this session."
-[ "$INFRA" = compose ] && NOTE="Postgres and Redis are the compose.yaml containers."
-echo "[agora-cloud] Up in $((SECONDS - STARTED))s: Node $(node --version), pnpm $(pnpm --version), Postgres $PG_VERSION at localhost:$PG_PORT (user $DB_USER, database $DB_NAME), Redis ${REDIS_VERSION:-?} at localhost:$REDIS_PORT, .env written. Ready for 'pnpm verify'. $NOTE"
+NOTE="Postgres is the image's service (CI uses Postgres 18) and Valkey is the 'redis' container of compose.yaml, already up: do not run 'pnpm infra:up' or 'pnpm dev' in this session."
+[ -n "$REDIS_FALLBACK" ] && NOTE="Postgres and Redis are the image's services (CI uses Postgres 18 and Valkey 9.1): do not run 'pnpm infra:up' or 'pnpm dev' in this session."
+[ "$INFRA" = compose ] && NOTE="Postgres and Valkey are the compose.yaml containers."
+echo "[agora-cloud] Up in $((SECONDS - STARTED))s: Node $(node --version), pnpm $(pnpm --version), Postgres $PG_VERSION at localhost:$PG_PORT (user $DB_USER, database $DB_NAME), $KEY_VALUE at localhost:$REDIS_PORT, .env written. Ready for 'pnpm verify'. $NOTE"
+if [ -n "$REDIS_FALLBACK" ]; then
+  echo "[agora-cloud] WARNING: Valkey could not be started (Docker or Docker Hub unavailable; see $LOG), so this session runs on the image's $KEY_VALUE. CI and production run Valkey 9.1."
+  echo "[agora-cloud] What this means: .env carries AGORA_CLOUD_REDIS_FALLBACK=true, and the test that requires Valkey checks that declaration instead. A command newer than Redis 7.0 fails here and passes in CI: do not change code to please this server, and tell the user that the tests ran on the stand-in."
+fi

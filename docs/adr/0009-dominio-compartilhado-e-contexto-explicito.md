@@ -1,6 +1,6 @@
 # ADR-0009: O domínio é um pacote compartilhado por API e worker, com transação e contexto de autenticação explícitos
 
-Status: aceita
+Status: aceita; onde diz Redis, o servidor passou a ser o Valkey; o cliente continua o mesmo (ADR-0017)
 Data: 2026-10-10
 Origem: #6. Decidida por delegação do fundador; pode ser revista.
 

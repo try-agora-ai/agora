@@ -1,6 +1,6 @@
 # ADR-0007: Os testes rodam em Vitest, com Postgres e Redis reais e um banco por worker
 
-Status: aceita
+Status: aceita; onde diz Redis, o servidor passou a ser o Valkey; no CI, Valkey 9.1 em vez de Redis 8 (ADR-0017)
 Data: 2026-10-10
 Origem: #6. O desenho do setup (banco por worker, sem rollback) foi decidido por delegação do fundador e pode ser revisto.
 

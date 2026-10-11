@@ -10,7 +10,7 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | --- | --- |
 | Instalar | `pnpm install` |
 | Subir tudo em desenvolvimento | `pnpm dev` |
-| Subir e derrubar só Postgres e Redis | `pnpm infra:up` e `pnpm infra:down` |
+| Subir e derrubar só Postgres e Valkey (o serviço do compose ainda se chama `redis`) | `pnpm infra:up` e `pnpm infra:down` |
 | Teste de um arquivo | `pnpm --filter <pacote> test <arquivo>` |
 | Testes dos scripts de `scripts/` | `pnpm test:scripts` |
 | Lint e formatação de arquivos | `pnpm biome check --write <arquivos>` |
@@ -43,7 +43,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 | Revisar o pull request de outro agente | `docs/REVIEW.md` |
 | Saber o nome certo de um conceito do produto | `docs/GLOSSARY.md` |
 | Ver que peças existem e quem fala com quem | `architecture/` (LikeC4) |
-| Sessão do Claude Code na nuvem (lá o hook já sobe Postgres e Redis: não rode `pnpm infra:up`) | `docs/cloud.md` e `scripts/cloud/` |
+| Sessão do Claude Code na nuvem (lá o hook já sobe Postgres e Valkey: não rode `pnpm infra:up`) | `docs/cloud.md` e `scripts/cloud/` |
 | Achar qualquer outro documento | `docs/README.md` |
 
 ## Regras que valem sempre
@@ -66,6 +66,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 - `experiments/` é código de investigação, fora do workspace: passa pelo formatador e pelo lint (menos as regras de `as`, de bloco vazio e de `process.env`), mas não pelas regras de código morto, de fronteiras e do catálogo de versões, e não vira dependência de `apps/` nem de `packages/`.
 - Nada é exportado "para depois": export sem uso falha, também na API pública dos pacotes. O item público nasce no pull request em que ganha o primeiro uso.
 - Arquivo de migration já aplicado não muda, nem para traduzir comentário (ADR-0003).
+- O servidor de chave-valor é o Valkey 9.1, não o Redis (ADR-0017): imagem `valkey/valkey`, comando `valkey-cli`. O cliente continua `@redis/client` e os nomes `redis` e `REDIS_*` ficam até a renomeação. Comando mais novo que o Redis 7.2 pede teste de integração.
 - Teste não é desligado: `.skip`, `.only`, `.todo`, `skipIf`, `runIf` e `fails` falham. O caso que falta vai em "O que não foi feito".
 - O que o Biome e o CI verificam não é repetido aqui: leia a mensagem do check. A lista dos checks, e do que eles não barram, está no ADR-0015. Nenhuma regra é só aviso; não silencie uma regra para o código passar.
 

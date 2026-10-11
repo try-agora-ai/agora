@@ -1,6 +1,6 @@
 # Tempo real: SSE e o aviso pelo Redis
 
-Leia ao mexer no endpoint de eventos em tempo real ou na publicação de avisos. O navegador recebe por uma conexão SSE e envia por rotas HTTP normais.
+Leia ao mexer no endpoint de eventos em tempo real ou na publicação de avisos. O servidor por trás do nome "Redis" é o Valkey (ADR-0017); o Pub/Sub é o mesmo, e a reassinatura depois de uma queda de conexão está provada em `packages/domain/src/platform/redis.int.test.ts`. O navegador recebe por uma conexão SSE e envia por rotas HTTP normais.
 
 ## Regras
 

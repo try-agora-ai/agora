@@ -1,6 +1,6 @@
 # ADR-0016: Modelo de branches: development e main
 
-Status: proposta
+Status: aceita
 Data: 2026-10-11
 Origem: #41 (decisão do fundador durante a revisão dos padrões de código)
 

@@ -1,6 +1,6 @@
 # ADR-0010: O número de sequência da Room vem de travar a linha da Room e incrementar um contador nela
 
-Status: aceita
+Status: aceita; onde diz Redis, o servidor passou a ser o Valkey (ADR-0017)
 Data: 2026-10-10
 Origem: decidida por delegação do fundador; pode ser revista. A implementação é da issue #12.
 

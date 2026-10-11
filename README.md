@@ -2,7 +2,7 @@
 
 Workspace colaborativo em que pessoas e agents de IA trabalham juntos em Rooms.
 
-O repositório está no início: por enquanto ele é o esqueleto em que o produto será construído. A web e a API sobem com um comando, a API fala com o Postgres e com o Redis, e todo pull request passa por lint, tipos, testes e build. O trabalho é organizado em Milestones (entregas apresentáveis), épicos (etapas demonstráveis) e issues, todos no GitHub.
+O repositório está no início: por enquanto ele é o esqueleto em que o produto será construído. A web e a API sobem com um comando, a API fala com o Postgres e com o Valkey, e todo pull request passa por lint, tipos, testes e build. O trabalho é organizado em Milestones (entregas apresentáveis), épicos (etapas demonstráveis) e issues, todos no GitHub.
 
 ## Como rodar
 
@@ -16,19 +16,21 @@ pnpm dev
 O `pnpm dev` faz tudo, nesta ordem:
 
 1. cria o `.env` a partir do `.env.example`, se ele não existir (e acrescenta as variáveis que faltarem num `.env` que já existe, sem mexer nas outras);
-2. sobe Postgres e Redis com `docker compose` e espera os dois ficarem prontos;
+2. sobe Postgres e Valkey com `docker compose` e espera os dois ficarem prontos;
 3. aplica as migrations no banco da API;
 4. sobe a API em `http://localhost:3000` e a web em `http://localhost:5173`, as duas recarregando a cada mudança.
 
 Abra `http://localhost:5173`: a página inicial chama a API e mostra a resposta da rota de exemplo e o estado do Postgres e do Redis. Para conferir a API direto: `curl -i http://localhost:3000/health`.
 
-`Ctrl+C` encerra a API e a web, e `kill` no `pnpm dev` também: nenhuma das duas fica para trás segurando a porta. Se uma delas cai, a outra é encerrada e o comando sai com erro. Postgres e Redis continuam no ar; `pnpm infra:down` derruba os dois.
+`Ctrl+C` encerra a API e a web, e `kill` no `pnpm dev` também: nenhuma das duas fica para trás segurando a porta. Se uma delas cai, a outra é encerrada e o comando sai com erro. Postgres e Valkey continuam no ar; `pnpm infra:down` derruba os dois.
+
+O servidor de chave-valor é o [Valkey](https://valkey.io), que fala o mesmo protocolo do Redis ([ADR-0017](docs/adr/0017-valkey-no-lugar-do-redis.md)). A biblioteca de conexão continua sendo `@redis/client`, e por enquanto o serviço do `compose.yaml`, as variáveis (`REDIS_URL`, `REDIS_PORT`, `TEST_REDIS_URL`), os arquivos e a tela de saúde ainda dizem "Redis": a renomeação vem num pull request próprio. Onde este documento diz Redis, o servidor é o Valkey.
 
 Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
 
 ## Como testar
 
-Os testes de integração usam Postgres e Redis de verdade, os mesmos do `docker compose`. O setup cria um banco de teste por worker do Vitest a partir das migrations reais; o banco de desenvolvimento não é tocado.
+Os testes de integração usam Postgres e Valkey de verdade, os mesmos do `docker compose`. Um teste (`packages/domain/src/platform/redis.int.test.ts`) falha se o `TEST_REDIS_URL` apontar para um Redis. O setup cria um banco de teste por worker do Vitest a partir das migrations reais; o banco de desenvolvimento não é tocado.
 
 ```bash
 pnpm infra:up                                  # uma vez
@@ -57,7 +59,7 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | `pnpm db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `pnpm db:migrate` | Aplica as migrations pendentes no banco da API. |
 
-O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em quatro jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `pnpm verify` e Postgres e Redis como service containers; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", que só passa a conferir algo quando existir um crate; e "Container images", que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
+O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em quatro jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `pnpm verify` e Postgres e Valkey como service containers; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", que só passa a conferir algo quando existir um crate; e "Container images", que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
 
 ## Branches
 
@@ -102,11 +104,11 @@ O Biome (`noRestrictedImports`) e o `pnpm check:deps` barram o que sai disso.
 | Acesso ao Postgres | Drizzle, com o driver `pg` | Consultas tipadas próximas do SQL; o log das Rooms precisa de transações e locks escritos à mão. |
 | Bancos | Um por serviço, no mesmo servidor no início | Isola os dados de cada serviço sem dobrar a operação. |
 | Repositório | Um só: pnpm workspaces + workspace Cargo | Uma mudança que toca web e API é um único pull request. |
-| Testes | Vitest, com Postgres e Redis reais em contêiner | Banco simulado não detecta erros de lock e de concorrência. |
+| Testes | Vitest, com Postgres e Valkey reais em contêiner | Banco simulado não detecta erros de lock e de concorrência. |
 | Lint e formatação | Biome | Rápido e aceita regras próprias do projeto. |
 | Hospedagem | Adiada | Depende de créditos; nada no código pode amarrar a uma nuvem. |
 
-Versões em uso: TypeScript 7, Hono 4, Zod 4, Vitest 5, Biome 2, React 19, Vite 8, Tailwind 4, Postgres 18 e Redis 8. O Drizzle está na 0.45 (com Drizzle Kit 0.31), a última versão estável: a 1.0 ainda é pré-lançamento (`rc`) e fica para quando sair.
+Versões em uso: TypeScript 7, Hono 4, Zod 4, Vitest 5, Biome 2, React 19, Vite 8, Tailwind 4, Postgres 18 e Valkey 9.1 (imagem `valkey/valkey:9.1-alpine`; o patch acompanha as correções de segurança). O Drizzle está na 0.45 (com Drizzle Kit 0.31), a última versão estável: a 1.0 ainda é pré-lançamento (`rc`) e fica para quando sair.
 
 Os pacotes TypeScript não têm passo de compilação entre si: cada um exporta os arquivos `.ts`, e o Node 24 os executa direto. Só a imagem da API usa um bundle.
 
@@ -117,7 +119,7 @@ Cada serviço é dono do seu banco Postgres e o conhece por uma variável de amb
 - Hoje só existe o banco da API, `agora_api`, no endereço da variável `API_DATABASE_URL`.
 - No início todos os bancos ficam no mesmo servidor Postgres. Separar depois é trocar o endereço na variável, sem mudar código.
 - Localmente, o servidor do `compose.yaml` já nasce com o banco da API criado (`docker/postgres/init/01-create-databases.sql`). Um serviço novo ganha ali o seu banco e, no `.env.example`, a sua variável (por exemplo `CONNECTORS_DATABASE_URL`).
-- O Redis guarda só estado efêmero (presença, "digitando", distribuição de eventos entre instâncias). A fonte da verdade é o Postgres.
+- O Valkey guarda só estado efêmero (presença, "digitando", distribuição de eventos entre instâncias). A fonte da verdade é o Postgres.
 
 ## Migrations
 
@@ -134,12 +136,12 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | Variável | Quem usa | Obrigatória | Para quê |
 | --- | --- | --- | --- |
 | `API_DATABASE_URL` | API | sim | Endereço do banco da API. |
-| `REDIS_URL` | API | sim | Endereço do Redis. |
+| `REDIS_URL` | API | sim | Endereço do Valkey (o esquema da URL continua `redis://`). |
 | `PORT` | API | não (3000) | Porta HTTP. |
 | `LOG_LEVEL` | API | não (`info`) | `debug`, `info`, `warn` ou `error`. |
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
-| `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Redis dos testes. |
+| `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Valkey dos testes. |
 | `POSTGRES_PORT`, `REDIS_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
 
 A API valida as variáveis ao subir. Se faltar uma obrigatória, ela não sobe e a mensagem diz o nome: `Invalid environment: API_DATABASE_URL is required`.

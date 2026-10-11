@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the `api` and `web` images and checks that they start with environment variables only,
-# against a throwaway Postgres and Redis on their own network. Runs in CI and on your machine.
+# against a throwaway Postgres and Valkey on their own network. Runs in CI and on your machine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,7 +17,7 @@ docker build -f apps/web/Dockerfile -t agora-web:smoke .
 docker network create "$id" >/dev/null
 docker run -d --name "$id-postgres" --network "$id" --network-alias postgres \
   -e POSTGRES_USER=agora -e POSTGRES_PASSWORD=agora -e POSTGRES_DB=agora_api postgres:18-alpine >/dev/null
-docker run -d --name "$id-redis" --network "$id" --network-alias redis redis:8-alpine >/dev/null
+docker run -d --name "$id-redis" --network "$id" --network-alias redis valkey/valkey:9.1-alpine >/dev/null
 
 wait_for() { # wait_for <description> <command...>
   local what="$1"; shift

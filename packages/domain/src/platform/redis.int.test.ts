@@ -1,0 +1,167 @@
+import { afterEach, expect, it } from "vitest";
+import { makeTestDeps } from "../testing/deps.ts";
+import { testWorker } from "../testing/worker.ts";
+import { createRedisClient } from "./redis.ts";
+
+// ADR-0017: the server is Valkey and the client is still `@redis/client`, which does not promise to work with it.
+// These tests run what the product is about to use against the real server, through our connection options.
+
+type Client = ReturnType<typeof createRedisClient>;
+
+const opened: Client[] = [];
+
+afterEach(() => {
+  for (const client of opened.splice(0)) client.destroy();
+});
+
+async function connect(): Promise<Client> {
+  const client = createRedisClient(testWorker().redisUrl);
+  // Without a listener, the connection error of the reconnection test would crash the worker.
+  client.on("error", () => undefined);
+  opened.push(client);
+  await client.connect();
+  return client;
+}
+
+const name = (suffix: string): string => `${testWorker().redisPrefix}${suffix}`;
+
+/** `INFO` answers one `field:value` per line, with `# Section` headers in between. */
+function parseInfo(info: string): Record<string, string> {
+  const fields = info
+    .split("\r\n")
+    .filter((line) => line.includes(":"))
+    .map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 1)]);
+  return Object.fromEntries(fields);
+}
+
+async function subscriberCount(client: Client, channel: string): Promise<number | undefined> {
+  const counts = await client.pubSubNumSub(channel);
+  return counts[channel];
+}
+
+// fails if: the tests run against a Redis (or an old Valkey) while CI, compose and production run Valkey 9.1
+it("the test server is Valkey 9.1 or newer, or the Redis that a cloud session declared as its stand-in", async () => {
+  const client = await connect();
+
+  const server = parseInfo(await client.info("server"));
+  const found = `found server_name=${server.server_name ?? "(none)"}, redis_version=${server.redis_version}`;
+
+  // Not a skipped test: a cloud session that could not start Valkey declares it (docs/cloud.md), and then the
+  // declaration itself is what gets checked. CI refuses the declaration in tests/global-setup.ts.
+  if (testWorker().redisIsCloudFallback) {
+    expect(
+      server.server_name,
+      `AGORA_CLOUD_REDIS_FALLBACK=true says the tests run on the cloud image's Redis, but the server is Valkey (${found}). ` +
+        "Remove the variable from .env, or run again: bash scripts/cloud/session-start.sh",
+    ).not.toBe("valkey");
+    return;
+  }
+  expect(
+    server.server_name,
+    `The tests must run against Valkey, not Redis (${found}). Point TEST_REDIS_URL at the "redis" service of ` +
+      "compose.yaml, which runs valkey/valkey: pnpm infra:up",
+  ).toBe("valkey");
+  const [major = 0, minor = 0] = (server.valkey_version ?? "").split(".").map(Number);
+  expect(
+    major > 9 || (major === 9 && minor >= 1),
+    `The tests must run against Valkey 9.1 or newer; found valkey_version=${server.valkey_version}. ` +
+      "Recreate the container from compose.yaml: pnpm infra:down && pnpm infra:up",
+  ).toBe(true);
+});
+
+// fails if: the handshake of our connection sends a command the server refuses (such as CLIENT MAINT_NOTIFICATIONS)
+it("opening a connection sends no command that the server answers with an error", async () => {
+  const observer = await connect();
+  const errorReplies = async () => Number(parseInfo(await observer.info("stats")).total_error_replies);
+  const before = await errorReplies();
+
+  const client = await connect();
+  await client.ping();
+
+  // The declared stand-in is Redis 7.0, older than CLIENT SETINFO (7.2): it refuses the two that announce the library.
+  const refusedByTheServer = testWorker().redisIsCloudFallback ? 2 : 0;
+  expect(
+    (await errorReplies()) - before,
+    "The handshake sent a command the server refused. Compare the connection options in platform/redis.ts with " +
+      "what this server accepts (INFO commandstats shows the failed calls).",
+  ).toBe(refusedByTheServer);
+});
+
+// fails if: the interface the domain receives cannot reach the server, or loses the worker's prefix
+it("the Redis handed to the domain answers ping and carries the worker's key prefix", async () => {
+  const { redis } = makeTestDeps();
+
+  await expect(redis.ping()).resolves.toBeUndefined();
+  expect(redis.keyPrefix).toBe(testWorker().redisPrefix);
+});
+
+// fails if: a closed connection still looks usable, so a caller would wait on it instead of failing
+it("ping fails after close", async () => {
+  const { redis } = makeTestDeps();
+  await redis.ping();
+
+  await redis.close();
+
+  await expect(redis.ping()).rejects.toThrow("Redis is not connected");
+});
+
+// fails if: a key written with an expiry stays forever, so presence would never go away on its own
+it("a key written with an expiry carries that time to live and is gone once it passes", async () => {
+  const client = await connect();
+
+  await client.set(name("presence:long"), "online", { EX: 60 });
+  await client.set(name("presence:short"), "online", { PX: 20 });
+
+  const timeToLive = await client.ttl(name("presence:long"));
+  expect(timeToLive).toBeGreaterThan(50);
+  expect(timeToLive).toBeLessThanOrEqual(60);
+  await expect.poll(() => client.get(name("presence:short"))).toBeNull();
+  expect(await client.get(name("presence:long"))).toBe("online");
+});
+
+// fails if: increments from different connections get lost, or the counter's expiry is not kept
+it("50 simultaneous increments from two connections count to 50, and the counter keeps its expiry", async () => {
+  const [first, second] = await Promise.all([connect(), connect()]);
+  const counter = name("counter");
+
+  const increments = Array.from({ length: 50 }, (_, index) => (index % 2 === 0 ? first : second).incr(counter));
+  const values = await Promise.all(increments);
+  await first.expire(counter, 60);
+
+  expect(values.toSorted((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, index) => index + 1));
+  expect(await second.get(counter)).toBe("50");
+  expect(await second.ttl(counter)).toBeGreaterThan(50);
+});
+
+// fails if: a message published by one connection does not reach the subscriber of that channel, or reaches another channel
+it("a subscriber receives what another connection publishes on its channel, and nothing from other channels", async () => {
+  const [subscriber, publisher] = await Promise.all([connect(), connect()]);
+  const received: string[] = [];
+  await subscriber.subscribe(name("room:1"), (message) => received.push(message));
+
+  await publisher.publish(name("room:2"), '{"roomId":"room_2","seq":9}');
+  const deliveredTo = await publisher.publish(name("room:1"), '{"roomId":"room_1","seq":1}');
+
+  expect(deliveredTo).toBe(1);
+  await expect.poll(() => received).toEqual(['{"roomId":"room_1","seq":1}']);
+});
+
+// fails if: after the connection drops, the client does not subscribe again and the instance stops hearing about new events
+it("a subscriber whose connection is killed reconnects, subscribes again and receives the next message", async () => {
+  const [subscriber, publisher] = await Promise.all([connect(), connect()]);
+  const channel = name("room:1");
+  const received: string[] = [];
+  const firstConnectionId = await subscriber.clientId();
+  await subscriber.subscribe(channel, (message) => received.push(message));
+  await publisher.publish(channel, "before the drop");
+  await expect.poll(() => received).toEqual(["before the drop"]);
+
+  await publisher.clientKill({ filter: "ID", id: firstConnectionId });
+  expect(await subscriberCount(publisher, channel)).toBe(0);
+  // The barrier: the server itself says the channel has its subscriber back.
+  await expect.poll(() => subscriberCount(publisher, channel), { timeout: 5_000 }).toBe(1);
+  await publisher.publish(channel, "after the drop");
+
+  await expect.poll(() => received).toEqual(["before the drop", "after the drop"]);
+  expect(await subscriber.clientId()).not.toBe(firstConnectionId);
+});

@@ -13,6 +13,8 @@ export type TestWorkerContext = {
   redisUrl: string;
   /** This worker's prefix for Redis keys and Pub/Sub channels. */
   redisPrefix: string;
+  /** True only in a cloud session that could not start Valkey and declared the image's Redis as its stand-in (docs/cloud.md). */
+  redisIsCloudFallback: boolean;
 };
 
 type TestWorker = TestWorkerContext & { db: Db };
@@ -70,7 +72,8 @@ export async function resetTestWorker(): Promise<void> {
 }
 
 async function deleteRedisKeys(url: string, prefix: string): Promise<void> {
-  const client = createClient({ url, socket: { reconnectStrategy: false } });
+  // maintNotifications: the same reason as in platform/redis.ts (ADR-0017).
+  const client = createClient({ url, maintNotifications: "disabled", socket: { reconnectStrategy: false } });
   client.on("error", () => undefined);
   await client.connect();
   try {

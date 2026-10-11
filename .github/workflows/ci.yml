@@ -31,12 +31,13 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 30
+      # The service keeps the name "redis" until the rename; the server is Valkey (ADR-0017).
       redis:
-        image: redis:8-alpine
+        image: valkey/valkey:9.1-alpine
         ports:
           - 6379:6379
         options: >-
-          --health-cmd "redis-cli ping"
+          --health-cmd "valkey-cli ping"
           --health-interval 2s
           --health-timeout 3s
           --health-retries 30
