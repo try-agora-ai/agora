@@ -1,0 +1,10 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# O binário do esbuild chega pelas dependências opcionais; o script de
+# pós-instalação só confere isso, então fica desligado.
+allowBuilds:
+  esbuild: false
+
+engineStrict: true
