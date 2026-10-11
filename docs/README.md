@@ -21,9 +21,13 @@ Cada fato mora num lugar só. Esta página diz onde, para quem, como se mantém 
 O workflow `.github/workflows/pr-format.yml` roda `scripts/check-pr-body.mjs` quando um pull request é aberto, atualizado ou tem a descrição editada. Ele lê a descrição do evento do GitHub e falha se:
 
 - faltar alguma seção do modelo, ou se elas estiverem fora de ordem;
+- alguma seção estiver vazia, isto é, só com o título ou só com o comentário do modelo. Onde o modelo aceita "Nada" ou "nenhuma", a palavra precisa estar escrita. A exceção é "Revisão independente", que o revisor preenche depois;
 - a tabela de "Critérios de aceite" não tiver ao menos uma linha;
-- alguma linha da tabela estiver com a coluna "Prova" vazia;
-- faltar a linha `Closes #N`.
+- alguma linha da tabela estiver com a coluna "Estado" vazia;
+- alguma linha da tabela estiver com a coluna "Prova" vazia ou só com "N/A", "ok", "-" ou "—";
+- faltar a linha `Closes #N` (a pontuação no fim, como em `Closes #12.`, é aceita).
+
+O check confere a forma, não o conteúdo: não valida o texto da coluna "Estado", nem se a issue citada existe.
 
 Exceções, para o check não travar o próprio repositório:
 

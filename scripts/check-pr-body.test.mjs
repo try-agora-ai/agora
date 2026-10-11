@@ -26,11 +26,56 @@ test("descrição completa passa", () => {
   assert.deepEqual(checkPrBody(filled()), []);
 });
 
-test("o modelo sem preencher falha: tabela sem linhas e sem número de issue", () => {
+test("o modelo sem preencher falha: seções vazias, tabela sem linhas e sem número de issue", () => {
   const errors = checkPrBody(template);
-  assert.equal(errors.length, 2);
-  assert.match(errors[0], /ao menos uma linha/);
-  assert.match(errors[1], /Closes #N/);
+  // Oito seções de texto vazias (todas menos a tabela e a do revisor), a tabela e o Closes.
+  assert.equal(errors.length, REQUIRED_SECTIONS.length - 2 + 2);
+  assert.equal(errors.filter((error) => error.includes("está vazia")).length, REQUIRED_SECTIONS.length - 2);
+  assert.ok(errors.some((error) => /ao menos uma linha/.test(error)));
+  assert.match(errors.at(-1), /Closes #N/);
+});
+
+test("seção só com o título, ou só com comentário HTML, falha e é apontada pelo nome", () => {
+  for (const title of REQUIRED_SECTIONS) {
+    if (title === "Critérios de aceite" || title === "Revisão independente") continue;
+    for (const empty of ["", "<!-- O que passa a existir. -->", "<!--\nvárias\nlinhas\n-->\n\n", "...", "-"]) {
+      const errors = checkPrBody(filled().replace(`## ${title}\n\nTexto.`, `## ${title}\n\n${empty}`));
+      assert.deepEqual(errors.length, 1, `${title}: "${empty}"`);
+      assert.ok(errors[0].includes(`"## ${title}" está vazia`), errors[0]);
+    }
+  }
+});
+
+test("nas seções que aceitam Nada ou nenhuma, a palavra precisa estar escrita", () => {
+  for (const title of ["Precisa da sua decisão", "Decisões de arquitetura", "Retorno sobre as instruções"]) {
+    const empty = checkPrBody(
+      filled().replace(`## ${title}\n\nTexto.`, `## ${title}\n\n<!-- "Nada" se não houver. -->`),
+    );
+    assert.equal(empty.length, 1, title);
+    assert.match(empty[0], /escreva "Nada" ou "nenhuma"/);
+    for (const word of ["Nada", "Nada.", "nenhuma", "Nenhuma."]) {
+      assert.deepEqual(checkPrBody(filled().replace(`## ${title}\n\nTexto.`, `## ${title}\n\n${word}`)), [], word);
+    }
+  }
+});
+
+test("a seção do revisor pode estar vazia, e o Closes logo abaixo dela não conta como texto de seção", () => {
+  const body = filled().replace(
+    "## Revisão independente\n\nTexto.",
+    "## Revisão independente\n\n<!-- Preenchida pelo revisor. -->",
+  );
+  assert.deepEqual(checkPrBody(body), []);
+  // Com a última seção de texto no fim, a linha do Closes não a preenche.
+  const last = "## Retorno sobre as instruções";
+  const moved = filled().replace(
+    `${last}\n\nTexto.\n\n## Revisão independente\n\nTexto.`,
+    `## Revisão independente\n\nTexto.\n\n${last}`,
+  );
+  const errors = checkPrBody(moved);
+  assert.ok(
+    errors.some((error) => error.includes(`"${last}" está vazia`)),
+    errors.join("; "),
+  );
 });
 
 test("o modelo traz todas as seções obrigatórias, na ordem", () => {
@@ -65,11 +110,27 @@ test("tabela de critérios só com cabeçalho falha", () => {
 });
 
 test("linha de critério com a prova vazia falha e cita o critério", () => {
-  for (const proof of ["", " ", "-", "—", "…", "TODO", "``"]) {
+  for (const proof of ["", " ", "-", "—", "–", "…", "...", "TODO", "``", "N/A", "n/a", "N/A.", "ok", "OK.", "`ok`"]) {
     const criteria = `| Critério | Estado | Prova |\n| --- | --- | --- |\n| Lista paginada | Verificado | ${proof} |`;
     const errors = checkPrBody(filled({ criteria }));
     assert.equal(errors.length, 1, `prova "${proof}"`);
     assert.match(errors[0], /Critério sem prova: "Lista paginada"/);
+  }
+});
+
+test("prova de verdade passa, mesmo curta ou começando por ok", () => {
+  for (const proof of ["`pnpm test`", "à mão: abri a tela", "ok no teste `x.test.ts`", "#12"]) {
+    const criteria = `| Critério | Estado | Prova |\n| --- | --- | --- |\n| Lista paginada | Verificado | ${proof} |`;
+    assert.deepEqual(checkPrBody(filled({ criteria })), [], proof);
+  }
+});
+
+test("linha de critério com a coluna de estado vazia falha e cita o critério", () => {
+  for (const state of ["", " ", "-", "``"]) {
+    const criteria = `| Critério | Estado | Prova |\n| --- | --- | --- |\n| Lista paginada | ${state} | \`pnpm test\` |`;
+    const errors = checkPrBody(filled({ criteria }));
+    assert.equal(errors.length, 1, `estado "${state}"`);
+    assert.match(errors[0], /Critério sem estado: "Lista paginada"/);
   }
 });
 
@@ -80,6 +141,7 @@ test("linha de critério sem a terceira coluna falha", () => {
 
 test("aceita Fixes e Resolves, e a declaração de que não há issue", () => {
   assert.deepEqual(checkPrBody(filled({ closing: "Fixes #3" })), []);
+  assert.deepEqual(checkPrBody(filled({ closing: "Closes #12." })), []);
   assert.deepEqual(checkPrBody(filled({ closing: "Resolves #3" })), []);
   assert.deepEqual(checkPrBody(filled({ closing: "Sem issue associada: pedido direto do fundador." })), []);
 });

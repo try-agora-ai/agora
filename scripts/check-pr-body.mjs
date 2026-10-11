@@ -22,9 +22,15 @@ export const REQUIRED_SECTIONS = [
 ];
 
 const CRITERIA_SECTION = "Critérios de aceite";
-const EMPTY_PROOF = /^(-+|—+|…|\.\.\.|n\/a|todo|tbd|\?+)?$/i;
-const CLOSES_LINE = /^(closes|fixes|resolves) #\d+\s*$/im;
+/** Preenchida pelo revisor depois que o pull request é aberto: pode estar vazia. */
+const REVIEW_SECTION = "Revisão independente";
+/** Seções em que o modelo aceita "Nada" ou "nenhuma" como resposta; a palavra precisa estar escrita. */
+const MAY_BE_NOTHING = ["Precisa da sua decisão", "Decisões de arquitetura", "Retorno sobre as instruções"];
+/** Prova que não prova nada, já sem a formatação e sem a pontuação do fim. */
+const EMPTY_PROOF = /^(-+|–+|—+|…|n\/a|na|ok|todo|tbd|\?+)?$/i;
+const CLOSES_LINE = /^(closes|fixes|resolves) #\d+[.;,!]?\s*$/im;
 const NO_ISSUE_LINE = /^sem issue associada: *\S.*$/im;
+const HAS_TEXT = /[\p{L}\p{N}]/u;
 
 const normalize = (text) => text.trim().toLowerCase();
 const cellsOf = (line) =>
@@ -64,6 +70,18 @@ export function checkPrBody(rawBody) {
     previous = Math.max(previous, at);
   }
 
+  for (const title of REQUIRED_SECTIONS) {
+    if (title === CRITERIA_SECTION || title === REVIEW_SECTION) continue;
+    const content = contentOf(title);
+    if (!content) continue; // já apontada como faltando
+    // A linha `Closes #N` fica no fim da descrição, dentro da última seção: não conta como texto dela.
+    const text = content.filter((line) => !CLOSES_LINE.test(line) && !NO_ISSUE_LINE.test(line)).join("\n");
+    if (!HAS_TEXT.test(text)) {
+      const hint = MAY_BE_NOTHING.includes(title) ? ' Se não houver o que dizer, escreva "Nada" ou "nenhuma".' : "";
+      errors.push(`A seção "## ${title}" está vazia.${hint}`);
+    }
+  }
+
   const criteria = contentOf(CRITERIA_SECTION);
   if (criteria) {
     const rows = criteria
@@ -75,7 +93,13 @@ export function checkPrBody(rawBody) {
       errors.push(`A tabela de "${CRITERIA_SECTION}" precisa de ao menos uma linha: critério | estado | prova.`);
     }
     for (const cells of rows) {
-      const proof = (cells[2] ?? "").replace(/[`*_]/g, "").trim();
+      const clean = (cell) => (cell ?? "").replace(/[`*_]/g, "").trim();
+      if (!HAS_TEXT.test(clean(cells[1]))) {
+        errors.push(
+          `Critério sem estado: "${cells[0] ?? ""}". Preencha a segunda coluna: Verificado, Parcial ou Não feito.`,
+        );
+      }
+      const proof = clean(cells[2]).replace(/[.;,!]+$/, "");
       if (EMPTY_PROOF.test(proof)) {
         errors.push(`Critério sem prova: "${cells[0] ?? ""}". Preencha a terceira coluna com o teste ou o comando.`);
       }
