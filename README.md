@@ -2,13 +2,153 @@
 
 Workspace colaborativo em que pessoas e agents de IA trabalham juntos em Rooms.
 
-O repositório está no início. O trabalho é organizado em Milestones (entregas apresentáveis), épicos (etapas demonstráveis) e issues, todos no GitHub. A primeira issue de código é "Subir o esqueleto do projeto".
+O repositório está no início: por enquanto ele é o esqueleto em que o produto será construído. A web e a API sobem com um comando, a API fala com o Postgres e com o Redis, e todo pull request passa por lint, tipos, testes e build. O trabalho é organizado em Milestones (entregas apresentáveis), épicos (etapas demonstráveis) e issues, todos no GitHub.
+
+## Como rodar
+
+Você precisa de [Node.js 24](https://nodejs.org) (a versão está em `.nvmrc`), [pnpm](https://pnpm.io) e Docker com `docker compose`. Com o Node instalado, `corepack enable` deixa o pnpm na versão certa.
+
+```bash
+pnpm install
+pnpm dev
+```
+
+O `pnpm dev` faz tudo, nesta ordem:
+
+1. cria o `.env` a partir do `.env.example`, se ele não existir (e acrescenta as variáveis que faltarem num `.env` que já existe, sem mexer nas outras);
+2. sobe Postgres e Redis com `docker compose` e espera os dois ficarem prontos;
+3. aplica as migrations no banco da API;
+4. sobe a API em `http://localhost:3000` e a web em `http://localhost:5173`, as duas recarregando a cada mudança.
+
+Abra `http://localhost:5173`: a página inicial chama a API e mostra a resposta da rota de exemplo e o estado do Postgres e do Redis. Para conferir a API direto: `curl -i http://localhost:3000/health`.
+
+`Ctrl+C` encerra a API e a web. Postgres e Redis continuam no ar; `pnpm infra:down` derruba os dois.
+
+Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
+
+## Como testar
+
+Os testes de integração usam Postgres e Redis de verdade, os mesmos do `docker compose`. O setup cria um banco de teste por worker do Vitest a partir das migrations reais; o banco de desenvolvimento não é tocado.
+
+```bash
+pnpm infra:up                                  # uma vez
+pnpm --filter @agora/api test src/routes/health.routes.int.test.ts   # um arquivo
+pnpm --filter @agora/api test                  # um pacote
+pnpm verify                                    # o que o CI roda: lint, fronteiras, tipos, testes e build
+./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
+```
+
+| Comando | O que faz |
+| --- | --- |
+| `pnpm lint` | Biome: lint e formatação, sem alterar arquivos. `pnpm format` corrige. |
+| `pnpm check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura. |
+| `pnpm typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
+| `pnpm test` | Vitest em todos os pacotes. |
+| `pnpm build` | Bundle da API (`apps/api/dist`) e build da web (`apps/web/dist`). |
+| `pnpm db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
+| `pnpm db:migrate` | Aplica as migrations pendentes no banco da API. |
+
+O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push na `main`, em dois jobs: um com os passos de `pnpm verify`, com Postgres e Redis como service containers, e outro que constrói as imagens de `api` e `web` e confere que elas sobem.
+
+## Estrutura de pastas
+
+```
+apps/
+  api/            API em Hono: HTTP e, mais adiante, SSE. Casca de transporte, sem regra de negócio.
+  web/            Web app em React + Vite + Tailwind + shadcn/ui.
+  run-worker/     Lugar reservado: worker de execução durável (Temporal).
+  connectors/     Lugar reservado: worker de sincronização de fontes externas.
+packages/
+  contracts/      Formatos de requisição, resposta e evento em Zod, usados pela web e pela API.
+  domain/         Regras de negócio, casos de uso e acesso ao banco. Não conhece Hono.
+    migrations/   SQL das migrations, gerado pelo Drizzle Kit e revisado.
+rust/             Lugar reservado: workspace Cargo do núcleo de dados e do cofre de credenciais.
+tests/            Setup compartilhado dos testes de integração.
+scripts/          Comando de desenvolvimento e checagens.
+docker/           Arquivos de apoio do compose.yaml.
+```
+
+Quem pode importar quem:
+
+- `contracts` só importa `zod`.
+- `domain` importa `contracts`, Drizzle, `pg` e o cliente Redis. Não importa Hono nem os apps.
+- `api` importa a API pública de `domain`, `contracts` e Hono. Não fala com o banco direto.
+- `web` importa `contracts` e o tipo das rotas da API (`import type` de `@agora/api/client`), e chama a API com o cliente tipado do Hono, sem geração de código. Mudar um formato em `contracts` quebra a checagem de tipos dos dois lados até os dois serem ajustados.
+
+O Biome (`noRestrictedImports`) e o `pnpm check:deps` barram o que sai disso.
+
+## Stack
+
+| Tema | Escolha | Motivo |
+| --- | --- | --- |
+| Runtime | Node.js 24 | É o que o SDK do Temporal para TypeScript suporta oficialmente; o worker de execução vai rodar nele. |
+| Framework da API | Hono, sobre o adaptador para Node | API separada da web, leve, com rotas tipadas reaproveitadas pelo cliente. |
+| Contratos e validação | Zod no pacote compartilhado + cliente tipado do Hono | Um formato só para validar na API e tipar na web; a documentação OpenAPI sai dos mesmos formatos. |
+| Acesso ao Postgres | Drizzle, com o driver `pg` | Consultas tipadas próximas do SQL; o log de eventos das Rooms precisa de transações e locks escritos à mão. |
+| Bancos | Um por serviço, no mesmo servidor no início | Isola os dados de cada serviço sem dobrar a operação. |
+| Repositório | Um só: pnpm workspaces + workspace Cargo | Uma mudança que toca web e API é um único pull request. |
+| Testes | Vitest, com Postgres e Redis reais em contêiner | Banco simulado não detecta erros de lock e de concorrência. |
+| Lint e formatação | Biome | Rápido e aceita regras próprias do projeto. |
+| Hospedagem | Adiada | Depende de créditos; nada no código pode amarrar a uma nuvem. |
+
+Versões em uso: TypeScript 7, Hono 4, Zod 4, Vitest 5, Biome 2, React 19, Vite 8, Tailwind 4, Postgres 18 e Redis 8. O Drizzle está na 0.45 (com Drizzle Kit 0.31), a última versão estável: a 1.0 ainda é pré-lançamento (`rc`) e fica para quando sair.
+
+Os pacotes TypeScript não têm passo de compilação entre si: cada um exporta os arquivos `.ts`, e o Node 24 os executa direto. Só a imagem da API usa um bundle.
+
+## Um banco por serviço
+
+Cada serviço é dono do seu banco Postgres e o conhece por uma variável de ambiente própria. Nenhum serviço lê ou grava nas tabelas de outro: eles conversam por HTTP.
+
+- Hoje só existe o banco da API, `agora_api`, no endereço da variável `API_DATABASE_URL`.
+- No início todos os bancos ficam no mesmo servidor Postgres. Separar depois é trocar o endereço na variável, sem mudar código.
+- Localmente, o servidor do `compose.yaml` já nasce com o banco da API criado (`docker/postgres/init/01-create-databases.sql`). Um serviço novo ganha ali o seu banco e, no `.env.example`, a sua variável (por exemplo `CONNECTORS_DATABASE_URL`).
+- O Redis guarda só estado efêmero (presença, "digitando", distribuição de eventos entre instâncias). A fonte da verdade é o Postgres.
+
+## Migrations
+
+O esquema é descrito em Drizzle, nos arquivos `<módulo>.schema.ts` de `packages/domain`, reunidos em `packages/domain/src/schema.ts`. `pnpm db:generate` gera o SQL em `packages/domain/migrations/`; alguém lê o SQL, e é o arquivo revisado que vale.
+
+`pnpm db:migrate` aplica os arquivos pendentes na ordem do nome, um arquivo por transação, e registra cada um na tabela de controle `agora_migrations`. Rodar de novo não faz nada. Um arquivo já aplicado não pode ser editado: o comando compara o conteúdo e recusa. Um arquivo que precisa rodar fora de transação (`CREATE INDEX CONCURRENTLY`) começa com a linha `-- agora:no-transaction`. Na máquina de desenvolvimento, o comando também cria o banco se ele ainda não existir.
+
+A migration inicial é vazia de domínio: depois dela só existe a tabela de controle.
+
+## Configuração
+
+Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conveniência local e não é versionado. O `.env.example` lista todas, com valores que só servem para o `compose.yaml` local.
+
+| Variável | Quem usa | Obrigatória | Para quê |
+| --- | --- | --- | --- |
+| `API_DATABASE_URL` | API | sim | Endereço do banco da API. |
+| `REDIS_URL` | API | sim | Endereço do Redis. |
+| `PORT` | API | não (3000) | Porta HTTP. |
+| `LOG_LEVEL` | API | não (`info`) | `debug`, `info`, `warn` ou `error`. |
+| `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
+| `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
+| `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Redis dos testes. |
+| `POSTGRES_PORT`, `REDIS_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina. |
+
+A API valida as variáveis ao subir. Se faltar uma obrigatória, ela não sobe e a mensagem diz o nome: `Invalid environment: API_DATABASE_URL is required`.
+
+## Imagens de contêiner
+
+Cada serviço tem a sua imagem, construída a partir da raiz do repositório, e sobe só com variáveis de ambiente. Nada depende de um provedor de nuvem.
+
+```bash
+docker build -f apps/api/Dockerfile -t agora-api .
+docker build -f apps/web/Dockerfile -t agora-web .
+
+docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations
+docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... agora-api
+docker run -p 8080:8080 -e API_ORIGIN=http://<endereço-da-api>:3000 agora-web
+```
+
+A imagem da web serve os arquivos estáticos com nginx e encaminha `/api` para `API_ORIGIN`, de modo que o navegador sempre fala com uma origem só.
+
+## Observabilidade
+
+A API escreve uma linha JSON por evento na saída padrão. Toda requisição recebe um id, devolvido no cabeçalho `x-request-id` e repetido em cada linha de log daquela requisição. Erros não tratados são registrados com stack e com o id, e a resposta sai sem detalhes internos. `GET /health` é a sonda: 200 com Postgres e Redis no ar, 503 dizendo qual deles está fora. O conteúdo das mensagens das Rooms não vai para os logs.
 
 ## Para agentes de código
 
 - `AGENTS.md` traz as instruções sempre válidas.
 - `.agents/skills/` traz os padrões de desenvolvimento, carregados sob demanda. `.claude/skills` é um link para a mesma pasta.
-
-## Stack
-
-Node.js 24 · TypeScript · Hono · Zod · Drizzle · Postgres · Redis · Temporal · React · Vite · shadcn/ui · Vitest · Biome · Rust no núcleo de dados e no cofre de credenciais · pnpm workspaces e Cargo.

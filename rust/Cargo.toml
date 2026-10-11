@@ -1,0 +1,5 @@
+# Workspace Cargo dos serviços em Rust (núcleo de dados e cofre de credenciais).
+# Ainda sem membros: veja o README.md desta pasta.
+[workspace]
+resolver = "3"
+members = []
