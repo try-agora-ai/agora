@@ -57,7 +57,7 @@ jobs:
         run: pnpm lint
       - name: Fronteiras entre pacotes
         run: pnpm check:deps
-      - name: Glossário (só avisa enquanto o glossário for proposta)
+      - name: Glossário (falha se achar sinônimo proibido)
         run: pnpm check:glossary
       - name: Tipos
         run: pnpm typecheck

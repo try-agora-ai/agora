@@ -49,8 +49,19 @@ test("o glossário do repositório tem a coluna e ao menos um sinônimo conferí
   assert.ok(parseGlossary(glossary).length > 0);
 });
 
-test("em modo de aviso o comando sai com 0, com ou sem ocorrências", () => {
+test("sem --strict o comando sai com 0, com ou sem ocorrências", () => {
   const result = spawnSync(process.execPath, [script], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /check:glossary: \d+ ocorrência/);
+});
+
+test("o script check:glossary do package.json roda em modo estrito", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.match(manifest.scripts["check:glossary"], /check-glossary\.mjs --strict$/);
+});
+
+test("em modo estrito o repositório não tem sinônimo proibido", () => {
+  const result = spawnSync(process.execPath, [script, "--strict"], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout);
+  assert.match(result.stdout, /check:glossary: 0 ocorrência/);
 });

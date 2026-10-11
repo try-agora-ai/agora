@@ -46,7 +46,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 
 - A issue é a fonte da verdade do trabalho. Se ela estiver incompleta ou errada, corrija a issue antes do código.
 - Toda consulta ao banco é limitada ao workspace de quem pede. Um teste com dois workspaces prova o isolamento.
-- Só `appendEvent` grava no log de eventos de uma Room, e eventos não são alterados nem apagados.
+- Só `appendEvent` grava no log da Room, e eventos não são alterados nem apagados.
 - Permissão é decidida no módulo `policy`, por funções `canX`. Rota e caso de uso não decidem por conta própria.
 - Quem não pode ver um recurso recebe 404, para não revelar que ele existe.
 - Cada serviço é dono do seu banco. Nenhum serviço lê ou grava nas tabelas de outro; eles conversam por HTTP.
@@ -54,7 +54,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 - O conteúdo das mensagens das Rooms não vai para logs nem para a telemetria.
 - ADR aceita em `docs/adr/` vale como regra. Se a tarefa pedir o contrário, pare e proponha mudar a tarefa ou a decisão. Toda decisão de arquitetura nova vira ADR no mesmo pull request.
 - Mudou a arquitetura, muda o modelo em `architecture/` no mesmo pull request. A marca `#construindo` ou `#entregue` é atualizada no pull request que entrega a peça.
-- Use os termos de `docs/GLOSSARY.md` no código, nos testes e nos textos. Termo novo entra no glossário no mesmo pull request.
+- Use os termos de `docs/GLOSSARY.md` no código, nos testes e nos textos. Termo novo entra no glossário no mesmo pull request, como proposta, e vale com a aprovação do fundador.
 - Id de entidade leva prefixo legível na API, nos endereços e nos logs (`room_…`, `run_…`, `agent_…`, `user_…`); no banco fica sem prefixo, ordenado pelo tempo (ADR-0013).
 - Textos de interface em inglês. Issues, skills e documentação em português, com termos técnicos em inglês.
 - `apps/web/src/components/ui` é código de terceiros copiado (shadcn/ui): não é editado à mão e fica fora do Biome. Para mudar um componente, gere de novo pelo shadcn ou crie um componente nosso fora dessa pasta.

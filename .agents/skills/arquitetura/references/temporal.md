@@ -9,7 +9,7 @@ Leia ao criar ou alterar um workflow ou uma activity. Os exemplos são ilustrati
 | `@temporalio/workflow` (`proxyActivities`, `sleep`, `condition`, `uuid4`, `patched`, sinais, queries) | `node:*`, `fetch`, `crypto.randomUUID`, `process.env` |
 | `import type * as activities from "../activities/index.ts"` | a implementação das activities |
 | tipos e funções puras de `@agora/contracts` | `@agora/domain` (traz `pg` e Redis) |
-| iterar coleção com ordem estável | estado mutável de módulo, logger da aplicação, leitura de configuração |
+| iterar lista ou mapa com ordem estável | estado mutável de módulo, logger da aplicação, leitura de configuração |
 
 O código do workflow é reexecutado a partir do histórico. Tudo o que pode dar resultado diferente numa segunda execução precisa estar numa activity.
 

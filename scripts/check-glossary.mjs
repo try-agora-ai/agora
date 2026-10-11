@@ -1,8 +1,8 @@
 // Procura, nos textos e no código do repositório, os sinônimos que `docs/GLOSSARY.md` manda não usar.
 // Só entram na busca os sinônimos escritos entre crases na última coluna da tabela do glossário.
 //
-// Por padrão só avisa (sai com 0), porque o glossário ainda é proposta. Com `--strict`, sai com 1
-// quando acha algum: ligue no script `check:glossary` do package.json depois da aprovação.
+// Com `--strict`, sai com 1 quando acha algum: é assim que o script `check:glossary` do package.json
+// o chama, e por isso um sinônimo proibido falha o `pnpm verify` e o CI. Sem a opção, só avisa.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -100,7 +100,9 @@ function main(argv) {
 
   const words = entries.reduce((total, entry) => total + entry.forbidden.length, 0);
   console.log(`check:glossary: ${count} ocorrência(s) de ${words} sinônimo(s) proibido(s) em ${files.length} arquivos`);
-  if (count > 0 && !strict) console.log(`check:glossary: modo de aviso. Veja ${GLOSSARY}.`);
+  if (count > 0) {
+    console.log(`check:glossary: ${strict ? "troque pelo termo do glossário" : "modo de aviso"}. Veja ${GLOSSARY}.`);
+  }
   return count > 0 && strict ? 1 : 0;
 }
 

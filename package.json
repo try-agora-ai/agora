@@ -15,7 +15,7 @@
     "lint": "biome ci .",
     "format": "biome check --write .",
     "check:deps": "node scripts/check-deps.mjs",
-    "check:glossary": "node scripts/check-glossary.mjs",
+    "check:glossary": "node scripts/check-glossary.mjs --strict",
     "check:pr": "node scripts/check-pr-body.mjs",
     "arch:validate": "npx -y likec4@1.59.4 validate architecture",
     "typecheck": "tsc --noEmit -p tests && pnpm -r typecheck",

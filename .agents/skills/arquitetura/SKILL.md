@@ -263,7 +263,7 @@ pnpm check:deps       # dependências de cada package.json contra "Quem pode imp
 pnpm db:migrate       # aplica as migrations; rodar duas vezes não dá erro
 ```
 
-`pnpm verify` roda os três primeiros, os testes e o build. Só prossiga quando passarem sem aviso (os avisos de `pnpm check:glossary` não bloqueiam enquanto o glossário for proposta). Se o pull request muda `architecture/`, rode também `pnpm arch:validate`. Ao criar uma fronteira nova (pacote, pasta com regra de import), acrescente-a em `biome.json` e em `scripts/check-deps.mjs` no mesmo pull request, senão ela vale só no papel.
+`pnpm verify` roda os três primeiros, os testes e o build. Só prossiga quando passarem sem aviso (`pnpm check:glossary` falha se achar um sinônimo que o glossário manda não usar). Se o pull request muda `architecture/`, rode também `pnpm arch:validate`. Ao criar uma fronteira nova (pacote, pasta com regra de import), acrescente-a em `biome.json` e em `scripts/check-deps.mjs` no mesmo pull request, senão ela vale só no papel.
 
 ## Checklist
 

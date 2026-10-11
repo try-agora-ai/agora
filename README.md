@@ -42,7 +42,7 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | --- | --- |
 | `pnpm lint` | Biome: lint e formatação, sem alterar arquivos. `pnpm format` corrige. |
 | `pnpm check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura. |
-| `pnpm check:glossary` | Procura sinônimos que o glossário manda não usar. Por enquanto só avisa. |
+| `pnpm check:glossary` | Procura sinônimos que o glossário manda não usar e falha se achar algum. |
 | `pnpm check:pr <arquivo>` | Confere se a descrição de um pull request segue o modelo. |
 | `pnpm arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
 | `pnpm test:scripts` | Testes dos scripts de `scripts/`, em `node:test`. |
@@ -90,7 +90,7 @@ O Biome (`noRestrictedImports`) e o `pnpm check:deps` barram o que sai disso.
 | Runtime | Node.js 24 | É o que o SDK do Temporal para TypeScript suporta oficialmente; o worker de execução vai rodar nele. |
 | Framework da API | Hono, sobre o adaptador para Node | API separada da web, leve, com rotas tipadas reaproveitadas pelo cliente. |
 | Contratos e validação | Zod no pacote compartilhado + cliente tipado do Hono | Um formato só para validar na API e tipar na web; a documentação OpenAPI sai dos mesmos formatos. |
-| Acesso ao Postgres | Drizzle, com o driver `pg` | Consultas tipadas próximas do SQL; o log de eventos das Rooms precisa de transações e locks escritos à mão. |
+| Acesso ao Postgres | Drizzle, com o driver `pg` | Consultas tipadas próximas do SQL; o log das Rooms precisa de transações e locks escritos à mão. |
 | Bancos | Um por serviço, no mesmo servidor no início | Isola os dados de cada serviço sem dobrar a operação. |
 | Repositório | Um só: pnpm workspaces + workspace Cargo | Uma mudança que toca web e API é um único pull request. |
 | Testes | Vitest, com Postgres e Redis reais em contêiner | Banco simulado não detecta erros de lock e de concorrência. |
