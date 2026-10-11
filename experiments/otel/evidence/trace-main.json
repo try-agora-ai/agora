@@ -1,15 +1,15 @@
 [
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "467f87fc87c1fe85",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "dbe0178ffa052359",
     "parentSpanId": "",
     "service": "agora-api-main",
     "scope": "@opentelemetry/instrumentation-http",
     "name": "POST /spike/rooms/:roomId/runs",
     "kind": "SERVER",
-    "start": "1791745456380000000",
+    "start": "1791745786799000000",
     "attributes": {
-      "agora.request.id": "1cfc8457-a9e5-4703-9882-2145bd8993c8",
+      "agora.request.id": "0077dca3-c03b-4324-8226-f0d9e7a9a2ea",
       "http.request.method": "POST",
       "http.response.status_code": "202",
       "http.route": "/spike/rooms/:roomId/runs",
@@ -26,14 +26,14 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "fc00178dceffa011",
-    "parentSpanId": "00d55aea3a6086ab",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "ad04f9197eecb306",
+    "parentSpanId": "715bcaf350e8bf0a",
     "service": "agora-api-main",
     "scope": "@opentelemetry/instrumentation-pg",
     "name": "pg.connect",
     "kind": "CLIENT",
-    "start": "1791745456381000000",
+    "start": "1791745786800000000",
     "attributes": {
       "db.namespace": "agora_api",
       "db.system.name": "postgresql",
@@ -48,14 +48,14 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "00d55aea3a6086ab",
-    "parentSpanId": "467f87fc87c1fe85",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "715bcaf350e8bf0a",
+    "parentSpanId": "dbe0178ffa052359",
     "service": "agora-api-main",
     "scope": "@opentelemetry/instrumentation-pg",
     "name": "pg-pool.connect",
     "kind": "CLIENT",
-    "start": "1791745456381000000",
+    "start": "1791745786800000000",
     "attributes": {
       "db.namespace": "agora_api",
       "db.system.name": "postgresql",
@@ -70,14 +70,14 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "0c786a7d26dfbbc8",
-    "parentSpanId": "467f87fc87c1fe85",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "73ef9f4046acd897",
+    "parentSpanId": "dbe0178ffa052359",
     "service": "agora-api-main",
     "scope": "@opentelemetry/instrumentation-pg",
     "name": "pg.query:SELECT agora_api",
     "kind": "CLIENT",
-    "start": "1791745456387000000",
+    "start": "1791745786805000000",
     "attributes": {
       "db.namespace": "agora_api",
       "db.system.name": "postgresql",
@@ -92,14 +92,14 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "38239c2531adb45e",
-    "parentSpanId": "467f87fc87c1fe85",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "9945515843163539",
+    "parentSpanId": "dbe0178ffa052359",
     "service": "agora-api-main",
     "scope": "@opentelemetry/instrumentation-redis",
     "name": "redis-PING",
     "kind": "CLIENT",
-    "start": "1791745456388000000",
+    "start": "1791745786806000000",
     "attributes": {
       "db.operation.name": "PING",
       "db.system.name": "redis",
@@ -114,17 +114,17 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "0a2a3207f8617987",
-    "parentSpanId": "467f87fc87c1fe85",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "be6dc6c8018c31f9",
+    "parentSpanId": "dbe0178ffa052359",
     "service": "agora-api-main",
     "scope": "@temporalio/interceptor-client",
     "name": "StartWorkflow:spikeRun",
     "kind": "INTERNAL",
-    "start": "1791745456390000000",
+    "start": "1791745786806000000",
     "attributes": {
-      "run_id": "01a12c59-f90c-7d2c-a661-3081e0d51e91",
-      "temporalWorkflowId": "spike-run-b5eda214-9164-4217-be30-885592be3916"
+      "run_id": "01a12c5f-03bc-73d6-aa35-f33b5ff572fe",
+      "temporalWorkflowId": "spike-run-17ae79a8-86d0-451d-b6b4-98900bb75ff7"
     },
     "events": [],
     "resource": {
@@ -134,19 +134,19 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "1950b299a958c6f0",
-    "parentSpanId": "d8ef8a4454b2890d",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "1594afb13b63dd3c",
+    "parentSpanId": "49ac0acec4f10eea",
     "service": "agora-run-worker-main",
     "scope": "@temporalio/interceptor-workflow",
     "name": "StartActivity:callDownstream",
     "kind": "INTERNAL",
-    "start": "1791745456400000000",
+    "start": "1791745786815000000",
     "attributes": {
       "attempt": "1",
-      "runId": "01a12c59-f90c-7d2c-a661-3081e0d51e91",
+      "runId": "01a12c5f-03bc-73d6-aa35-f33b5ff572fe",
       "taskQueue": "otel-spike",
-      "workflowId": "spike-run-b5eda214-9164-4217-be30-885592be3916",
+      "workflowId": "spike-run-17ae79a8-86d0-451d-b6b4-98900bb75ff7",
       "workflowType": "spikeRun"
     },
     "events": [],
@@ -157,19 +157,19 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "d8ef8a4454b2890d",
-    "parentSpanId": "0a2a3207f8617987",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "49ac0acec4f10eea",
+    "parentSpanId": "be6dc6c8018c31f9",
     "service": "agora-run-worker-main",
     "scope": "@temporalio/interceptor-workflow",
     "name": "RunWorkflow:spikeRun",
     "kind": "INTERNAL",
-    "start": "1791745456400000000",
+    "start": "1791745786815000000",
     "attributes": {
       "attempt": "1",
-      "runId": "01a12c59-f90c-7d2c-a661-3081e0d51e91",
+      "runId": "01a12c5f-03bc-73d6-aa35-f33b5ff572fe",
       "taskQueue": "otel-spike",
-      "workflowId": "spike-run-b5eda214-9164-4217-be30-885592be3916",
+      "workflowId": "spike-run-17ae79a8-86d0-451d-b6b4-98900bb75ff7",
       "workflowType": "spikeRun"
     },
     "events": [],
@@ -180,18 +180,18 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "748999039cc9dbf9",
-    "parentSpanId": "1950b299a958c6f0",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "f619e3a724166d25",
+    "parentSpanId": "1594afb13b63dd3c",
     "service": "agora-run-worker-main",
     "scope": "@temporalio/interceptor-activity",
     "name": "RunActivity:callDownstream",
     "kind": "INTERNAL",
-    "start": "1791745456467000000",
+    "start": "1791745786879000000",
     "attributes": {
-      "run_id": "01a12c59-f90c-7d2c-a661-3081e0d51e91",
+      "run_id": "01a12c5f-03bc-73d6-aa35-f33b5ff572fe",
       "temporalActivityId": "1",
-      "temporalWorkflowId": "spike-run-b5eda214-9164-4217-be30-885592be3916"
+      "temporalWorkflowId": "spike-run-17ae79a8-86d0-451d-b6b4-98900bb75ff7"
     },
     "events": [],
     "resource": {
@@ -201,14 +201,14 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "cac8c4451e948691",
-    "parentSpanId": "748999039cc9dbf9",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "13b0f783aa464f3b",
+    "parentSpanId": "f619e3a724166d25",
     "service": "agora-run-worker-main",
     "scope": "@opentelemetry/instrumentation-undici",
     "name": "POST",
     "kind": "CLIENT",
-    "start": "1791745456473000000",
+    "start": "1791745786886000000",
     "attributes": {
       "http.request.method": "POST",
       "http.response.status_code": "200",
@@ -225,14 +225,14 @@
     }
   },
   {
-    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
-    "spanId": "215c87ea6098b6be",
-    "parentSpanId": "748999039cc9dbf9",
+    "traceId": "2d52d619256097e4ac67d748a4cca45b",
+    "spanId": "7796699ceaf0926e",
+    "parentSpanId": "f619e3a724166d25",
     "service": "agora-run-worker-main",
     "scope": "@opentelemetry/instrumentation-http",
     "name": "POST",
     "kind": "CLIENT",
-    "start": "1791745456485000000",
+    "start": "1791745786906000000",
     "attributes": {
       "http.request.method": "POST",
       "http.response.status_code": "200",

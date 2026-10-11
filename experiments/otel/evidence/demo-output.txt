@@ -1,33 +1,33 @@
 === Infraestrutura ===
 Postgres, Redis e Jaeger no ar (docker compose); Temporal em 127.0.0.1:7244; interface: http://127.0.0.1:16697
 === Fase 1 — configuração recomendada (lista de permitidos ligada) ===
-Rastro e1938640a7fa73831aea48b96f1b67a4 (11 spans):
-POST /spike/rooms/:roomId/runs  [agora-api-main SERVER]  agora.request.id=1cfc8457-a9e5-4703-9882-2145bd8993c8 http.request.method=POST http.response.status_code=202 http.route=/spike/rooms/:roomId/runs network.protocol.version=1.1 server.address=127.0.0.1 server.port=3113 url.scheme=http
+Rastro 2d52d619256097e4ac67d748a4cca45b (11 spans):
+POST /spike/rooms/:roomId/runs  [agora-api-main SERVER]  agora.request.id=0077dca3-c03b-4324-8226-f0d9e7a9a2ea http.request.method=POST http.response.status_code=202 http.route=/spike/rooms/:roomId/runs network.protocol.version=1.1 server.address=127.0.0.1 server.port=3113 url.scheme=http
   pg-pool.connect  [agora-api-main CLIENT]  db.namespace=agora_api db.system.name=postgresql server.address=127.0.0.1 server.port=5547
     pg.connect  [agora-api-main CLIENT]  db.namespace=agora_api db.system.name=postgresql server.address=127.0.0.1 server.port=5547
   pg.query:SELECT agora_api  [agora-api-main CLIENT]  db.namespace=agora_api db.system.name=postgresql server.address=127.0.0.1 server.port=5547
   redis-PING  [agora-api-main CLIENT]  db.operation.name=PING db.system.name=redis server.address=127.0.0.1 server.port=6393
-  StartWorkflow:spikeRun  [agora-api-main INTERNAL]  run_id=01a12c59-f90c-7d2c-a661-3081e0d51e91 temporalWorkflowId=spike-run-b5eda214-9164-4217-be30-885592be3916
-    RunWorkflow:spikeRun  [agora-run-worker-main INTERNAL]  attempt=1 runId=01a12c59-f90c-7d2c-a661-3081e0d51e91 taskQueue=otel-spike workflowId=spike-run-b5eda214-9164-4217-be30-885592be3916 workflowType=spikeRun
-      StartActivity:callDownstream  [agora-run-worker-main INTERNAL]  attempt=1 runId=01a12c59-f90c-7d2c-a661-3081e0d51e91 taskQueue=otel-spike workflowId=spike-run-b5eda214-9164-4217-be30-885592be3916 workflowType=spikeRun
-        RunActivity:callDownstream  [agora-run-worker-main INTERNAL]  run_id=01a12c59-f90c-7d2c-a661-3081e0d51e91 temporalActivityId=1 temporalWorkflowId=spike-run-b5eda214-9164-4217-be30-885592be3916
+  StartWorkflow:spikeRun  [agora-api-main INTERNAL]  run_id=01a12c5f-03bc-73d6-aa35-f33b5ff572fe temporalWorkflowId=spike-run-17ae79a8-86d0-451d-b6b4-98900bb75ff7
+    RunWorkflow:spikeRun  [agora-run-worker-main INTERNAL]  attempt=1 runId=01a12c5f-03bc-73d6-aa35-f33b5ff572fe taskQueue=otel-spike workflowId=spike-run-17ae79a8-86d0-451d-b6b4-98900bb75ff7 workflowType=spikeRun
+      StartActivity:callDownstream  [agora-run-worker-main INTERNAL]  attempt=1 runId=01a12c5f-03bc-73d6-aa35-f33b5ff572fe taskQueue=otel-spike workflowId=spike-run-17ae79a8-86d0-451d-b6b4-98900bb75ff7 workflowType=spikeRun
+        RunActivity:callDownstream  [agora-run-worker-main INTERNAL]  run_id=01a12c5f-03bc-73d6-aa35-f33b5ff572fe temporalActivityId=1 temporalWorkflowId=spike-run-17ae79a8-86d0-451d-b6b4-98900bb75ff7
           POST  [agora-run-worker-main CLIENT]  http.request.method=POST http.response.status_code=200 network.protocol.version=1.1 server.address=127.0.0.1 server.port=3114 url.scheme=http
           POST  [agora-run-worker-main CLIENT]  http.request.method=POST http.response.status_code=200 network.protocol.version=1.1 server.address=127.0.0.1 server.port=3114
 PASSOU  1. Um único rastro encadeia requisição HTTP, Postgres, início do workflow, activity e chamada HTTP de saída
         serviços no rastro: agora-api-main, agora-run-worker-main; chamadas de saída sob a activity: undici, http
 PASSOU     O serviço externo recebeu o cabeçalho traceparent do mesmo rastro (fetch e node:http)
-        /v1/fetch/b5eda214-9164-4217-be30-885592be3916 00-e1938640a7fa73831aea48b96f1b67a4-cac8c4451e948691-01
-        /v1/http/b5eda214-9164-4217-be30-885592be3916 00-e1938640a7fa73831aea48b96f1b67a4-215c87ea6098b6be-01
+        /v1/fetch/17ae79a8-86d0-451d-b6b4-98900bb75ff7 00-2d52d619256097e4ac67d748a4cca45b-13b0f783aa464f3b-01
+        /v1/http/17ae79a8-86d0-451d-b6b4-98900bb75ff7 00-2d52d619256097e4ac67d748a4cca45b-7796699ceaf0926e-01
 PASSOU  2. Os spans de rota têm o nome do padrão da rota, sem ids
         nomes: GET /example/greeting · GET /health · GET /spike/boom · GET /spike/db-error · GET /spike/items/:itemId · GET /spike/unsafe-sql · POST /spike/rooms/:roomId/runs · caminho sem rota (404): "GET"
 PASSOU  3. Uma linha de log da requisição contém o id do rastro, e o span contém o id da requisição
-        {"level":"info","time":"2026-10-11T19:04:16.522Z","msg":"request completed","requestId":"1cfc8457-a9e5-4703-9882-2145bd8993c8","trace_id":"e1938640a7fa73831aea48b96f1b67a4","span_id":"467f87fc87c1fe85","method":"POST","path":"/spike/rooms/room_123/runs","status":202,"durationMs":142}
+        {"level":"info","time":"2026-10-11T19:09:46.934Z","msg":"request completed","requestId":"0077dca3-c03b-4324-8226-f0d9e7a9a2ea","trace_id":"2d52d619256097e4ac67d748a4cca45b","span_id":"dbe0178ffa052359","method":"POST","path":"/spike/rooms/room_123/runs","status":202,"durationMs":135}
 PASSOU  4. Nenhum span exportado contém corpo de requisição, query string, parâmetro de SQL ou texto de mensagem
         29 spans lidos do Jaeger; palavras-canário encontradas: 0; atributos fora da lista: 0; spans com texto de status: 0
 Atributos que saíram do processo nesta fase: agora.request.id, attempt, db.namespace, db.operation.name, db.system.name, http.request.method, http.response.status_code, http.route, network.protocol.version, runId, run_id, server.address, server.port, taskQueue, temporalActivityId, temporalWorkflowId, url.scheme, workflowId, workflowType
 Atributos de recurso: deployment.environment.name, service.name, service.version
 Palavras-canário nos LOGS (fora do critério, mas relevante): 1
-  errorMessage em: {"level":"error","time":"2026-10-11T19:04:16.374Z","msg":"unhandled error","requestId":"6ad3e7ef-9d84-443b-a621-3ef2adf4ef14","trace_id":"00781ef5b7c1954ddbaa18
+  errorMessage em: {"level":"error","time":"2026-10-11T19:09:46.791Z","msg":"unhandled error","requestId":"12901880-3daf-452f-92e5-7e86a392f625","trace_id":"69256ad25f829a7cbaef4a
 === Fase 2 — o que as instrumentações gravam por padrão (lista de permitidos desligada) ===
 canal | instrumentação | onde apareceu
   errorMessage | @opentelemetry/instrumentation-pg | status message
@@ -44,7 +44,7 @@ instrumentações que produziram spans SEM o gancho: @opentelemetry/instrumentat
 === Fase 4 — middleware @hono/otel no lugar do nosso ===
 spans SERVER de GET /spike/items/42?note=…:
   "GET /spike/items/:itemId"  [@hono/otel]  {"http.request.method":"GET","http.response.status_code":"200","http.route":"/spike/items/:itemId","url.full":"http://127.0.0.1:3113/spike/items/42?note=canary-query-string"}
-  "GET"  [@opentelemetry/instrumentation-http]  {"client.address":"::ffff:127.0.0.1","http.request.method":"GET","http.response.status_code":"200","network.peer.address":"::ffff:127.0.0.1","network.peer.port":"40480","network.protocol.version":"1.1","server.address":"127.0.0.1","server.port":"3113","url.path":"/spike/items/42","url.query":"note=canary-query-string","url.scheme":"http","user_agent.original":"node"}
+  "GET"  [@opentelemetry/instrumentation-http]  {"client.address":"::ffff:127.0.0.1","http.request.method":"GET","http.response.status_code":"200","network.peer.address":"::ffff:127.0.0.1","network.peer.port":"40778","network.protocol.version":"1.1","server.address":"127.0.0.1","server.port":"3113","url.path":"/spike/items/42","url.query":"note=canary-query-string","url.scheme":"http","user_agent.original":"node"}
 span do @hono/otel para o caminho sem rota: "GET /*"
 === Fase 5 — API empacotada com esbuild, como na imagem de contêiner ===
 tudo dentro do pacote (como apps/api/build.mjs faz hoje):
@@ -58,4 +58,5 @@ PASSOU  2. Os spans de rota têm o nome do padrão da rota, sem ids
 PASSOU  3. Uma linha de log da requisição contém o id do rastro, e o span contém o id da requisição
 PASSOU  4. Nenhum span exportado contém corpo de requisição, query string, parâmetro de SQL ou texto de mensagem
 PASSOU  A fase sem a lista vaza (a varredura detecta de fato)
-Rastro principal: http://127.0.0.1:16697/trace/e1938640a7fa73831aea48b96f1b67a4
+Rastro principal: http://127.0.0.1:16697/trace/2d52d619256097e4ac67d748a4cca45b
+--keep: Jaeger, Postgres e Redis continuam no ar. Para derrubar: docker compose down --volumes

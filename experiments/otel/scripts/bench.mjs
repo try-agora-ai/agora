@@ -1,8 +1,9 @@
 // Custo da instrumentação, medido de forma simples e na mesma máquina:
 //   1. partida: tempo entre criar o processo e a linha "api listening";
 //   2. por requisição: latência de requisições em sequência, com uma conexão reaproveitada.
-// Modos: "sem" (sem --import), "desligada" (--import com OTEL_SDK_DISABLED=true) e "ligada"
-// (configuração recomendada, exportando 100% dos rastros para o Jaeger local).
+// Modos: "sem" (sem --import), "desligada" (--import com OTEL_SDK_DISABLED=true), "ligada"
+// (configuração recomendada, exportando 100% dos rastros para o Jaeger local) e "sem gancho"
+// (ligada, mas sem o gancho de ESM, só para separar quanto da partida é dele).
 import { apiUrl, infraDown, infraUp, processEnv, say, startNode, startTemporal } from "./lib.mjs";
 
 const STARTS = Number(process.env.BENCH_STARTS ?? 10);
@@ -14,6 +15,7 @@ const modes = {
   sem: { telemetry: false, extra: {} },
   desligada: { telemetry: true, extra: { OTEL_SDK_DISABLED: "true" } },
   ligada: { telemetry: true, extra: {} },
+  "sem gancho": { telemetry: true, extra: { SPIKE_ESM_HOOK: "off" } },
 };
 
 const start = (mode) =>
@@ -23,7 +25,7 @@ const start = (mode) =>
     readyLine: "api listening",
     // Intervalo padrão do processador em lote (5 s), como seria no produto.
     env: {
-      ...processEnv({ serviceName: `agora-api-bench-${mode}`, extra: modes[mode].extra }),
+      ...processEnv({ serviceName: `agora-api-bench-${mode.replaceAll(" ", "-")}`, extra: modes[mode].extra }),
       OTEL_BSP_SCHEDULE_DELAY: "",
     },
   });
@@ -54,7 +56,7 @@ try {
 
   say('\n1. Tempo de partida até "api listening" (ms)');
   say("modo       | mediana |   mín. |   máx.");
-  const startup = { sem: [], desligada: [], ligada: [] };
+  const startup = Object.fromEntries(Object.keys(modes).map((mode) => [mode, []]));
   for (let i = 0; i < STARTS; i += 1) {
     for (const mode of Object.keys(modes)) {
       const api = await start(mode);

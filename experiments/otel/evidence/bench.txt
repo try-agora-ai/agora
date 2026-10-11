@@ -1,16 +1,15 @@
 Node v24.18.0; 10 partidas por modo; 3000 requisições por medição (após 300 de aquecimento); 3 rodadas alternadas.
 1. Tempo de partida até "api listening" (ms)
 modo       | mediana |   mín. |   máx.
-sem        |  691.17 |  677.39 |  792.09
-desligada  |  693.37 |  672.51 |  792.53
-ligada     | 1264.07 | 1176.58 | 1339.19
+sem        |  692.83 |  678.41 |  717.73
+desligada  |  693.40 |  687.82 |  741.77
+ligada     | 1253.79 | 1166.89 | 1375.26
+sem gancho |  774.60 |  744.90 |  837.52
 2. Latência por requisição (ms)
 rota                         | modo      |     p50 |     p95 |   média
-GET /example/greeting (sem E/S)  | sem       |    1.55 |    2.17 |    1.59
-GET /example/greeting (sem E/S)  | ligada    |    1.70 |    2.35 |    1.74
-                                 | diferença de média: 0.149 ms por requisição
-GET /spike/items/:itemId (1 SQL) | sem       |    1.77 |    2.52 |    1.81
-GET /spike/items/:itemId (1 SQL) | ligada    |    2.10 |    2.97 |    2.15
-                                 | diferença de média: 0.334 ms por requisição
- Network agora-otel-spike_default Removing 
- Network agora-otel-spike_default Removed 
+GET /example/greeting (sem E/S)  | sem       |    1.52 |    2.15 |    1.56
+GET /example/greeting (sem E/S)  | ligada    |    1.69 |    2.36 |    1.75
+                                 | diferença de média: 0.188 ms por requisição
+GET /spike/items/:itemId (1 SQL) | sem       |    1.87 |    2.57 |    1.89
+GET /spike/items/:itemId (1 SQL) | ligada    |    2.10 |    2.92 |    2.14
+                                 | diferença de média: 0.252 ms por requisição
