@@ -57,12 +57,30 @@ jobs:
         run: pnpm lint
       - name: Fronteiras entre pacotes
         run: pnpm check:deps
+      - name: Glossário (falha se achar sinônimo proibido)
+        run: pnpm check:glossary
       - name: Tipos
         run: pnpm typecheck
+      # `pnpm test` roda primeiro os testes de `scripts/` (`pnpm test:scripts`) e depois os dos pacotes.
       - name: Testes
         run: pnpm test
       - name: Build
         run: pnpm build
+
+  architecture:
+    name: Modelo de arquitetura
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # Não precisa de `pnpm install`: o script baixa a versão fixada do LikeC4 com npx.
+      - name: Valida o modelo LikeC4 (sintaxe e referências)
+        run: pnpm arch:validate
 
   images:
     name: Imagens de contêiner

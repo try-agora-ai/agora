@@ -1,0 +1,47 @@
+# ADR-0014: A telemetria é emitida em OpenTelemetry, vai para uma só ferramenta no início e nunca leva o texto das mensagens
+
+Status: aceita
+Data: 2026-10-11
+Origem: decisão do fundador sobre padrões de engenharia. A investigação técnica é da issue #8.
+
+## Contexto
+
+Um pedido a um agent atravessa a API, o Temporal, o worker e o provedor de modelos. Para investigar um problema é preciso enxergar esse caminho inteiro. Ao mesmo tempo, o que as pessoas escrevem nas Rooms é o dado mais sensível do produto, e ferramentas de monitoramento são operadas por terceiros. A hospedagem ainda não foi escolhida.
+
+## Decisão
+
+- O código emite logs, traces e métricas no padrão OpenTelemetry. Trocar de ferramenta não muda o código.
+- No início há uma só ferramenta de monitoramento, escolhida junto com a hospedagem.
+- A telemetria leva só o básico: duração, custo, modelo, número de passos, resultado e identificadores.
+- Nunca vão para log, trace, métrica ou mensagem de erro: o texto das mensagens das Rooms, prompts e respostas de modelo, conteúdo de documentos, argumentos e resultados de Tools, segredos e dados pessoais (nome, email, IP).
+- Os nomes de campo seguem as convenções do OpenTelemetry; o que é do Ágora leva o prefixo `agora.`.
+- O registro das conversas é o log da Room, no nosso banco. O custo por run vem da tabela de runs, não da telemetria.
+
+## Alternativas rejeitadas
+
+- **Guardar o texto das conversas na ferramenta de monitoramento:** facilitaria a investigação, mas espalha o dado mais sensível por um terceiro. Rejeitado pelo fundador.
+- **Uma ferramenta geral mais uma específica para IA:** dois fornecedores e dois lugares para olhar; sem o texto, a específica perde a maior parte do valor.
+- **SDK próprio de um fornecedor:** prende o código a ele.
+- **Hospedar a ferramenta por conta própria:** operação demais para o tamanho do time.
+
+## Consequências
+
+- Investigar um problema de conteúdo exige ir ao log da Room, com a permissão devida, a partir dos ids que a telemetria traz.
+- A instrumentação automática de SDKs de modelo precisa ser conferida antes de ligar: várias gravam prompts e respostas por padrão.
+- As convenções do OpenTelemetry para IA generativa ainda mudam de nome entre versões; esses nomes ficam isolados num único módulo.
+- Rótulos de métrica são de baixa cardinalidade: nunca id de Room, de workspace ou de pessoa.
+
+## Como é conferido
+
+- **Ainda não implementado.** O código não tem nenhuma dependência do OpenTelemetry, e nenhuma ferramenta foi escolhida.
+- O que existe: a API escreve uma linha JSON por requisição na saída padrão, com id de requisição, método, caminho, status e duração, sem query string e sem corpo (`apps/api/src/http/middlewares/request-context.ts`, testado em `apps/api/src/http/observability.int.test.ts`). Os nomes desses campos ainda não seguem as convenções do OpenTelemetry.
+- Nenhum teste impede hoje que um texto de mensagem chegue ao log: o logger aceita qualquer campo, e o registro de erro grava a mensagem da exceção.
+- Falta: a investigação da issue #8; depois, o logger com lista fechada de campos e um teste que injeta uma palavra-canário numa mensagem de Room e falha se ela aparecer em qualquer saída.
+
+## Quando rever
+
+Quando a hospedagem for escolhida (define a ferramenta), quando as convenções de IA generativa do OpenTelemetry forem publicadas como estáveis, ou se um workspace pedir, com autorização explícita, a guarda de conteúdo para investigação.
+
+## Em linguagem simples
+
+Para acompanhar a saúde do sistema, guardamos só números: quanto demorou, quanto custou, qual modelo foi usado, se deu certo. O texto das conversas nunca sai do nosso banco. Usamos um padrão aberto, de modo que trocar de ferramenta de monitoramento não exige reescrever nada, e começamos com uma só, para pagar e aprender uma só. O risco é investigar certos problemas ficar mais trabalhoso sem o texto; é o preço de não espalhar as conversas dos clientes.
