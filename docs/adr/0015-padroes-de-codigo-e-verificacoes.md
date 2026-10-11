@@ -23,7 +23,7 @@ Quem escreve o código é, na maior parte, um agente. Os defeitos medidos nesse 
 - **Commits e títulos de pull request.** `<tipo>: <assunto>`, com tipo convencional e assunto em inglês, no imperativo, sem ponto final. Os commits anteriores a esta decisão não são reescritos.
 - **Comentários.** Comenta-se o porquê, a invariante e o que parece erro mas é de propósito, citando a decisão. Não se comenta o que o código já diz nem a história da mudança, e não fica código desativado em comentário.
 - **Rust.** `rustfmt`, `clippy` com avisos como erro, e `unwrap` e `expect` negados fora de teste.
-- **Exceções.** Código de terceiros copiado (`apps/web/src/components/ui` e o que o `biome.json` já excluía) fica fora de tudo. `experiments/` é código de investigação, com lockfile próprio e fora do workspace: passa pelo formatador e pelo lint, menos as regras de `as` e de `process.env`, e fica fora de código morto, fronteiras e catálogo. O motivo: ele registra o que uma investigação mediu e não vira dependência do produto; reescrevê-lo para caber nas regras mudaria a evidência.
+- **Exceções.** Código de terceiros copiado (`apps/web/src/components/ui` e o que o `biome.json` já excluía) fica fora de tudo. `experiments/` é código de investigação, com lockfile próprio e fora do workspace: passa pelo formatador e pelo lint, menos as regras de `as`, de bloco vazio e de `process.env`, e fica fora de código morto, fronteiras e catálogo. O motivo: ele registra o que uma investigação mediu e não vira dependência do produto; reescrevê-lo para caber nas regras mudaria a evidência.
 
 ## Alternativas rejeitadas
 

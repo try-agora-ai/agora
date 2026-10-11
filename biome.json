@@ -86,6 +86,9 @@
           },
           "nursery": {
             "noUnsafeTypeAssertion": "off"
+          },
+          "suspicious": {
+            "noEmptyBlockStatements": "off"
           }
         }
       }
