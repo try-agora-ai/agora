@@ -1,6 +1,6 @@
 # ADR-0004: Cada serviço é dono do seu banco
 
-Status: aceita
+Status: aceita; onde diz Redis, o servidor passou a ser o Valkey (ADR-0017)
 Data: 2026-10-10
 Origem: #6
 

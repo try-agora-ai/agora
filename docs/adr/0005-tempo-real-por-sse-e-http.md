@@ -1,6 +1,6 @@
 # ADR-0005: O tempo real é SSE para receber e HTTP para enviar, com retomada pelo `seq` da Room
 
-Status: aceita
+Status: aceita; onde diz Redis, o servidor passou a ser o Valkey (ADR-0017)
 Data: 2026-10-10
 Origem: decisão do fundador sobre a stack. A implementação é da issue #13.
 

@@ -99,7 +99,7 @@ O setup da raiz não é importado por código de pacote. Ele chama `initTestWork
 
 ## Regras
 
-- **Postgres e Redis são reais.** Sobem por `docker compose` na sua máquina e como service containers no CI. O esquema de teste é criado pelas migrations reais, porque um esquema criado de outro jeito não é o que vai para produção.
+- **Postgres e Redis são reais, e o "Redis" é o Valkey 9.1 (ADR-0017).** O código, as variáveis e esta skill ainda dizem Redis até a renomeação; `packages/domain/src/platform/redis.int.test.ts` falha se os testes apontarem para um Redis de verdade, e mostra como testar Pub/Sub, expiração e contador contra o servidor. Sobem por `docker compose` na sua máquina e como service containers no CI. O esquema de teste é criado pelas migrations reais, porque um esquema criado de outro jeito não é o que vai para produção.
 - **Um banco por worker do Vitest, `TRUNCATE` antes de cada teste.** Transação com rollback por teste não é usada: ela põe tudo numa conexão só, e um teste de lock passa sem nunca disputar o lock.
 - **O nome do banco de teste leva o pacote: `agora_test_<pacote>_w<N>`.** O `<pacote>` é o nome passado a `integrationTest("<pacote>")`. Sem ele, `domain` e `api` rodando ao mesmo tempo recriam e apagam o banco um do outro. O prefixo do Redis segue a mesma regra (`test:<pacote>:w<N>:`).
 - **Redis com prefixo por worker em chaves e em canais.** Canal de Pub/Sub ignora o número do banco; sem prefixo, um worker recebe os eventos do vizinho.

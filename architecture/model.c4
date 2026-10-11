@@ -549,10 +549,10 @@ model {
       }
     }
 
-    redis = fila 'Redis' {
+    redis = fila 'Valkey' {
       #v1 #adotado #e1
-      technology 'Redis Pub/Sub e Streams'
-      description 'Fan-out entre instâncias, presença, "digitando" e progresso dos runs. Cache das Collections permitidas por Room, por versão (descartável; fonte da verdade é o Postgres). Dados efêmeros.'
+      technology 'Valkey 9.1 (Pub/Sub e Streams)'
+      description 'Servidor Valkey, compatível com o protocolo do Redis 7.2 e acessado pelo cliente @redis/client (ADR-0017); o elemento mantém o id redis até a renomeação. Fan-out entre instâncias, presença, "digitando" e progresso dos runs. Cache das Collections permitidas por Room, por versão (descartável; fonte da verdade é o Postgres). Dados efêmeros.'
       style {
         icon tech:redis
       }

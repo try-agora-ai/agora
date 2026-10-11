@@ -243,6 +243,7 @@ const { generateReply, postReply } = proxyActivities<typeof activities>({ startT
 - 2026-10-10 — Erro dentro do callback de `streamSSE` não passa pelo `onError` do app → o callback precisa de `try/catch` e log próprios.
 - 2026-10-10 — `catch (e) { return err(e as Error) }` em volta de um caso de uso transforma bug em erro de negócio. `try/catch` só em adaptador de terceiro.
 - 2026-10-10 — Canal de Pub/Sub do Redis ignora o número do banco → ambientes que dividem o mesmo Redis precisam de prefixo no nome do canal.
+- 2026-10-11 — O servidor é o Valkey 9.1, não o Redis (ADR-0017); onde esta skill diz Redis, é ele. O cliente continua `@redis/client`, só importado em `platform/redis.ts`. Exemplo da internet com comando mais novo que o Redis 7.2 pode não existir no Valkey → só entra com teste de integração contra o servidor.
 
 ## Decisões que podem mudar
 
