@@ -25,24 +25,42 @@ DB_USER=agora
 DB_PASSWORD=agora # credencial pública de desenvolvimento, a mesma do compose.yaml e do CI
 DB_NAME=agora_api
 STARTED=$SECONDS
+# O Claude Code cancela o hook em 600 s e descarta a saída. Todo comando externo roda com tempo
+# limite, e a soma para aqui: assim sempre sobra tempo para imprimir a falha.
+DEADLINE=$((STARTED + 570))
 : >"$LOG"
 
 fail() { # fail <o que falhou> <o que o agente deve fazer>
   echo "[agora-cloud] FALHOU: $1"
   echo "[agora-cloud] O que fazer: $2"
+  echo "[agora-cloud] O ambiente NÃO está pronto: avise o usuário antes de começar qualquer tarefa."
   echo "[agora-cloud] Log completo: $LOG. Depois de corrigir, rode de novo: bash scripts/cloud/session-start.sh"
   [ "$HOOK_MODE" = 1 ] && exit 0
   exit 1
 }
 
-wait_for() { # wait_for <segundos> <comando...>
-  local seconds="$1"
+limit() { # limit <segundos>: o tempo pedido, cortado pelo que ainda resta do hook
+  local left=$((DEADLINE - SECONDS))
+  [ "$left" -ge 1 ] || left=1
+  echo $(($1 < left ? $1 : left))
+}
+
+wait_for() { # wait_for <segundos> <sonda...>; a sonda tem de trazer o próprio tempo limite
+  local until=$((SECONDS + $(limit "$1")))
   shift
-  for _ in $(seq 1 "$seconds"); do
+  while :; do
     if "$@" >>"$LOG" 2>&1; then return 0; fi
+    [ "$SECONDS" -lt "$until" ] || return 1
     sleep 1
   done
-  return 1
+}
+
+port_taken() { # algo aceita conexão TCP nesta porta de localhost?
+  timeout 2 bash -c "exec 3<>/dev/tcp/127.0.0.1/$1" 2>/dev/null
+}
+
+taken_help() { # taken_help <porta> <serviço>
+  echo "a porta $1 está ocupada por outro processo, que aceita a conexão e não responde como $2. Descubra qual com 'ss -ltnp | grep :$1', encerre-o e rode este script de novo. Se não puder encerrar, pare e avise o usuário."
 }
 
 # Qualquer erro não previsto também vira uma mensagem que o agente consegue ler.
@@ -54,7 +72,7 @@ as_root() {
 
 # 1. Node 24 e pnpm (instalados pelo setup script do ambiente; refeitos aqui se faltarem).
 if ! "$NODE_DIR/bin/node" --version 2>/dev/null | grep -q '^v24\.' || [ ! -x "$NODE_DIR/bin/pnpm" ]; then
-  timeout 150 bash scripts/cloud/setup.sh >>"$LOG" 2>&1 ||
+  timeout "$(limit 150)" bash scripts/cloud/setup.sh >>"$LOG" 2>&1 ||
     fail "o Node 24 não está em $NODE_DIR e scripts/cloud/setup.sh não conseguiu instalar" \
       "rode 'bash scripts/cloud/setup.sh' e leia o erro. Se nodejs.org estiver bloqueado, use a alternativa comentada no script e avise o usuário para rever a rede do ambiente (docs/cloud.md)."
 fi
@@ -65,15 +83,19 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ] && ! grep -qsF "$NODE_DIR/bin" "$CLAUDE_ENV_FIL
 fi
 
 # 2. Dependências.
-CI=true timeout 240 pnpm install --frozen-lockfile >>"$LOG" 2>&1 ||
+CI=true timeout "$(limit 240)" pnpm install --frozen-lockfile >>"$LOG" 2>&1 ||
   fail "'pnpm install --frozen-lockfile' não terminou em 4 minutos ou deu erro" \
     "rode 'pnpm install --frozen-lockfile' e leia o erro. Erro de rede indica que registry.npmjs.org não está liberado: o ambiente precisa do nível de rede Trusted."
 
 # 3. Postgres e Redis.
 PG_PORT=5432
 REDIS_PORT=6379
-psql_admin() { as_root runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qtA -p "$PG_PORT" "$@"; }
-psql_app() { PGPASSWORD="$DB_PASSWORD" psql -h localhost -p "$PG_PORT" -U "$DB_USER" -qtA "$@"; }
+# Sondas e comandos de banco: todos com tempo limite, para uma porta que aceita a conexão e não
+# responde virar mensagem em vez de travar o hook.
+psql_admin() { as_root timeout "$(limit 20)" runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qtA -p "$PG_PORT" "$@"; }
+psql_app() { PGPASSWORD="$DB_PASSWORD" PGCONNECT_TIMEOUT=3 timeout 5 psql -h localhost -p "$PG_PORT" -U "$DB_USER" -qtA "$@"; }
+pg_up() { timeout 5 pg_isready -q -t 3 -p "$PG_PORT"; }
+redis_up() { timeout 3 redis-cli -p "$REDIS_PORT" ping 2>/dev/null | grep -q PONG; }
 
 start_services() {
   command -v pg_lsclusters >/dev/null && command -v redis-cli >/dev/null ||
@@ -81,10 +103,12 @@ start_services() {
       "rode 'AGORA_CLOUD_INFRA=compose bash scripts/cloud/session-start.sh' para subir os dois por docker compose."
   PG_PORT="$(pg_lsclusters -h | awk 'NR==1 {print $3}')"
   PG_PORT="${PG_PORT:-5432}"
-  pg_isready -q -p "$PG_PORT" || as_root service postgresql start >>"$LOG" 2>&1 || true
-  wait_for 30 pg_isready -q -p "$PG_PORT" ||
+  pg_up || as_root timeout "$(limit 30)" service postgresql start >>"$LOG" 2>&1 || true
+  if ! wait_for 30 pg_up; then
+    port_taken "$PG_PORT" && fail "o Postgres da imagem não subiu: a porta $PG_PORT está ocupada" "$(taken_help "$PG_PORT" "o Postgres")"
     fail "o Postgres da imagem não subiu em 30 segundos (porta $PG_PORT)" \
       "rode 'service postgresql start' e 'pg_lsclusters' e leia o log em /var/log/postgresql. Se não resolver, rode 'AGORA_CLOUD_INFRA=compose bash scripts/cloud/session-start.sh'."
+  fi
   # O usuário é superusuário, como no compose.yaml: os testes criam e apagam bancos.
   psql_admin >>"$LOG" 2>&1 <<SQL || fail "não consegui criar o usuário e o banco no Postgres" "leia $LOG; o comando roda psql como o usuário 'postgres' do sistema."
 SELECT format('CREATE ROLE %I', '$DB_USER') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$DB_USER') \gexec
@@ -94,12 +118,14 @@ SQL
 
   REDIS_PORT="$(awk '$1 == "port" {print $2}' /etc/redis/redis.conf 2>/dev/null | tail -n 1)"
   REDIS_PORT="${REDIS_PORT:-6379}"
-  redis_up() { redis-cli -p "$REDIS_PORT" ping | grep -q PONG; }
-  if ! redis_up 2>/dev/null; then
-    as_root service redis-server start >>"$LOG" 2>&1 || true
+  if ! redis_up; then
+    # Porta já ocupada por algo que não é o Redis: tentar subir outro só esconderia a causa.
+    port_taken "$REDIS_PORT" && ! wait_for 5 redis_up &&
+      fail "o Redis da imagem não subiu: a porta $REDIS_PORT está ocupada" "$(taken_help "$REDIS_PORT" "o Redis")"
+    as_root timeout "$(limit 20)" service redis-server start >>"$LOG" 2>&1 || true
     # O script de init do pacote do Ubuntu pode recusar o pidfile dentro de contêiner; nesse caso
     # sobe o mesmo binário com a mesma configuração, como o usuário 'redis'.
-    wait_for 5 redis_up || as_root runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes >>"$LOG" 2>&1 || true
+    wait_for 5 redis_up || as_root timeout "$(limit 15)" runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes >>"$LOG" 2>&1 || true
   fi
   wait_for 15 redis_up ||
     fail "o Redis da imagem não subiu em 15 segundos (porta $REDIS_PORT)" \
@@ -107,13 +133,14 @@ SQL
 }
 
 start_compose() {
-  if ! docker info >/dev/null 2>&1; then
-    as_root service docker start >>"$LOG" 2>&1 || (as_root nohup dockerd >>"$LOG" 2>&1 &)
-    wait_for 30 docker info ||
+  docker_up() { timeout 5 docker info; }
+  if ! docker_up >/dev/null 2>&1; then
+    as_root timeout "$(limit 20)" service docker start >>"$LOG" 2>&1 || (as_root nohup dockerd >>"$LOG" 2>&1 &)
+    wait_for 30 docker_up ||
       fail "o Docker não subiu em 30 segundos" \
         "rode 'docker info' e leia o erro. Sem Docker, use os serviços da imagem: 'AGORA_CLOUD_INFRA=services bash scripts/cloud/session-start.sh'."
   fi
-  POSTGRES_PORT="$PG_PORT" REDIS_PORT="$REDIS_PORT" timeout 150 docker compose up -d --wait postgres redis >>"$LOG" 2>&1 ||
+  POSTGRES_PORT="$PG_PORT" REDIS_PORT="$REDIS_PORT" timeout "$(limit 150)" docker compose up -d --wait postgres redis >>"$LOG" 2>&1 ||
     fail "'docker compose up -d --wait postgres redis' não terminou em 150 segundos ou deu erro" \
       "rode 'docker compose up -d --wait postgres redis' e leia o erro. Falha ao baixar imagem indica rede sem o Docker Hub (nível Trusted libera). Alternativa: 'AGORA_CLOUD_INFRA=services bash scripts/cloud/session-start.sh'."
 }
@@ -138,7 +165,7 @@ wait_for 20 psql_app -d "$DB_NAME" -c 'SELECT 1' ||
   fail "o Postgres está no ar, mas não aceitou $DB_USER@localhost:$PG_PORT/$DB_NAME com senha" \
     "rode 'PGPASSWORD=$DB_PASSWORD psql -h localhost -p $PG_PORT -U $DB_USER -d $DB_NAME -c \"select 1\"' e leia o erro (pg_hba.conf precisa aceitar senha em 127.0.0.1 e ::1)."
 PG_VERSION="$(psql_app -d postgres -c 'SHOW server_version' | awk '{print $1}')"
-REDIS_VERSION="$(redis-cli -p "$REDIS_PORT" info server 2>/dev/null | tr -d '\r' | awk -F: '$1 == "redis_version" {print $2}')"
+REDIS_VERSION="$(timeout 3 redis-cli -p "$REDIS_PORT" info server 2>/dev/null | tr -d '\r' | awk -F: '$1 == "redis_version" {print $2}')"
 
 NOTE="Postgres e Redis são os serviços da imagem (o CI usa Postgres 18 e Redis 8): não rode 'pnpm infra:up' nem 'pnpm dev' nesta sessão."
 [ "$INFRA" = compose ] && NOTE="Postgres e Redis são os contêineres do compose.yaml."
