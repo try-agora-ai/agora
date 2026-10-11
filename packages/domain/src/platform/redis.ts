@@ -22,6 +22,8 @@ export function createRedisClient(url: string) {
   return createClient({
     url,
     disableOfflineQueue: true,
+    // ADR-0017: Valkey has no CLIENT MAINT_NOTIFICATIONS (a Redis Enterprise feature), so the handshake does not send it.
+    maintNotifications: "disabled",
     socket: { reconnectStrategy: (retries) => Math.min(100 * 2 ** retries, 2_000) },
   });
 }

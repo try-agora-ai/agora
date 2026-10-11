@@ -72,7 +72,8 @@ export async function resetTestWorker(): Promise<void> {
 }
 
 async function deleteRedisKeys(url: string, prefix: string): Promise<void> {
-  const client = createClient({ url, socket: { reconnectStrategy: false } });
+  // maintNotifications: the same reason as in platform/redis.ts (ADR-0017).
+  const client = createClient({ url, maintNotifications: "disabled", socket: { reconnectStrategy: false } });
   client.on("error", () => undefined);
   await client.connect();
   try {
