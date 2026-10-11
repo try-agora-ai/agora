@@ -60,9 +60,9 @@ curl -fsS "$web/api/health" | grep -q '"status":"ok"' || { echo "a web não enca
 
 echo "== api: 503 com o Redis fora"
 docker stop "$id-redis" >/dev/null
-status=$(curl -s -o /tmp/"$id"-health.json -w '%{http_code}' "$api/health")
-cat /tmp/"$id"-health.json; echo; 
-grep -q '"redis":"down"' /tmp/"$id"-health.json && [ "$status" = "503" ] || { echo "esperava 503 apontando o Redis, veio $status" >&2; exit 1; }
-rm -f /tmp/"$id"-health.json
+response=$(curl -s -w '\n%{http_code}' "$api/health")
+echo "$response"
+[ "$(echo "$response" | tail -n1)" = "503" ] && echo "$response" | grep -q '"redis":"down"' ||
+  { echo "esperava 503 apontando o Redis" >&2; exit 1; }
 
 echo "imagens de api e web sobem só com variáveis de ambiente"
