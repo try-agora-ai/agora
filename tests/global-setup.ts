@@ -10,6 +10,7 @@ declare module "vitest" {
     scope: string;
     adminUrl: string;
     redisUrl: string;
+    redisIsCloudFallback: boolean;
   }
 }
 
@@ -20,9 +21,15 @@ const HOW_TO = "Copy .env.example to .env and run: docker compose up -d --wait p
  * real migrations and copies one database per worker.
  */
 export default async function setup(project: TestProject): Promise<void> {
-  const { adminUrl, redisUrl } = loadTestEnv();
+  const { adminUrl, redisUrl, redisIsCloudFallback, onGithubActions } = loadTestEnv();
   if (!adminUrl) throw new Error(`TEST_DATABASE_ADMIN_URL is missing. ${HOW_TO}`);
   if (!redisUrl) throw new Error(`TEST_REDIS_URL is missing. ${HOW_TO}`);
+  // ADR-0017: the stand-in exists only for a cloud session without Valkey; CI is what proves the server is Valkey.
+  if (redisIsCloudFallback && onGithubActions) {
+    throw new Error(
+      "AGORA_CLOUD_REDIS_FALLBACK is set in CI. CI always runs the tests against Valkey: remove the variable from the workflow.",
+    );
+  }
 
   const scope = project.name;
   if (!/^[a-z]+$/.test(scope)) throw new Error(`Invalid Vitest project name "${scope}": use lowercase letters only.`);
@@ -51,4 +58,5 @@ export default async function setup(project: TestProject): Promise<void> {
   project.provide("scope", scope);
   project.provide("adminUrl", adminUrl);
   project.provide("redisUrl", redisUrl);
+  project.provide("redisIsCloudFallback", redisIsCloudFallback);
 }

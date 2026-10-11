@@ -13,6 +13,8 @@ export type TestWorkerContext = {
   redisUrl: string;
   /** This worker's prefix for Redis keys and Pub/Sub channels. */
   redisPrefix: string;
+  /** True only in a cloud session that could not start Valkey and declared the image's Redis as its stand-in (docs/cloud.md). */
+  redisIsCloudFallback: boolean;
 };
 
 type TestWorker = TestWorkerContext & { db: Db };

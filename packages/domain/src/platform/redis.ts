@@ -15,15 +15,23 @@ export type CreateRedisOptions = {
 };
 
 /**
+ * The third-party client with the options every connection of ours uses. Internal to `platform/`:
+ * `createRedis` builds on it, and `redis.int.test.ts` uses it to exercise the server through the same options.
+ */
+export function createRedisClient(url: string) {
+  return createClient({
+    url,
+    disableOfflineQueue: true,
+    socket: { reconnectStrategy: (retries) => Math.min(100 * 2 ** retries, 2_000) },
+  });
+}
+
+/**
  * Connects in the background and reconnects on its own. With Redis down, commands fail right away
  * instead of queueing, so that `GET /health` answers instead of waiting.
  */
 export function createRedis(options: CreateRedisOptions): Redis {
-  const client = createClient({
-    url: options.url,
-    disableOfflineQueue: true,
-    socket: { reconnectStrategy: (retries) => Math.min(100 * 2 ** retries, 2_000) },
-  });
+  const client = createRedisClient(options.url);
   // Without a listener, a connection error crashes the process.
   client.on("error", (error: Error) => options.onError?.(error));
   // The first attempt ends in "ready" or in "error"; callers of `ping` wait for it.

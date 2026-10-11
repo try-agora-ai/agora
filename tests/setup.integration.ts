@@ -20,6 +20,7 @@ initTestWorker({
   scratchDatabase: scratchDb(scope, workerId),
   redisUrl: inject("redisUrl"),
   redisPrefix: redisPrefix(scope, workerId),
+  redisIsCloudFallback: inject("redisIsCloudFallback"),
 });
 
 beforeEach(resetTestWorker);
