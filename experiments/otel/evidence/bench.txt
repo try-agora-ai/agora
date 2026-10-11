@@ -1,0 +1,16 @@
+Node v24.18.0; 10 partidas por modo; 3000 requisições por medição (após 300 de aquecimento); 3 rodadas alternadas.
+1. Tempo de partida até "api listening" (ms)
+modo       | mediana |   mín. |   máx.
+sem        |  691.17 |  677.39 |  792.09
+desligada  |  693.37 |  672.51 |  792.53
+ligada     | 1264.07 | 1176.58 | 1339.19
+2. Latência por requisição (ms)
+rota                         | modo      |     p50 |     p95 |   média
+GET /example/greeting (sem E/S)  | sem       |    1.55 |    2.17 |    1.59
+GET /example/greeting (sem E/S)  | ligada    |    1.70 |    2.35 |    1.74
+                                 | diferença de média: 0.149 ms por requisição
+GET /spike/items/:itemId (1 SQL) | sem       |    1.77 |    2.52 |    1.81
+GET /spike/items/:itemId (1 SQL) | ligada    |    2.10 |    2.97 |    2.15
+                                 | diferença de média: 0.334 ms por requisição
+ Network agora-otel-spike_default Removing 
+ Network agora-otel-spike_default Removed 

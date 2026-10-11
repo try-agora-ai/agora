@@ -1,0 +1,250 @@
+[
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "467f87fc87c1fe85",
+    "parentSpanId": "",
+    "service": "agora-api-main",
+    "scope": "@opentelemetry/instrumentation-http",
+    "name": "POST /spike/rooms/:roomId/runs",
+    "kind": "SERVER",
+    "start": "1791745456380000000",
+    "attributes": {
+      "agora.request.id": "1cfc8457-a9e5-4703-9882-2145bd8993c8",
+      "http.request.method": "POST",
+      "http.response.status_code": "202",
+      "http.route": "/spike/rooms/:roomId/runs",
+      "network.protocol.version": "1.1",
+      "server.address": "127.0.0.1",
+      "server.port": "3113",
+      "url.scheme": "http"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-api-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "fc00178dceffa011",
+    "parentSpanId": "00d55aea3a6086ab",
+    "service": "agora-api-main",
+    "scope": "@opentelemetry/instrumentation-pg",
+    "name": "pg.connect",
+    "kind": "CLIENT",
+    "start": "1791745456381000000",
+    "attributes": {
+      "db.namespace": "agora_api",
+      "db.system.name": "postgresql",
+      "server.address": "127.0.0.1",
+      "server.port": "5547"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-api-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "00d55aea3a6086ab",
+    "parentSpanId": "467f87fc87c1fe85",
+    "service": "agora-api-main",
+    "scope": "@opentelemetry/instrumentation-pg",
+    "name": "pg-pool.connect",
+    "kind": "CLIENT",
+    "start": "1791745456381000000",
+    "attributes": {
+      "db.namespace": "agora_api",
+      "db.system.name": "postgresql",
+      "server.address": "127.0.0.1",
+      "server.port": "5547"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-api-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "0c786a7d26dfbbc8",
+    "parentSpanId": "467f87fc87c1fe85",
+    "service": "agora-api-main",
+    "scope": "@opentelemetry/instrumentation-pg",
+    "name": "pg.query:SELECT agora_api",
+    "kind": "CLIENT",
+    "start": "1791745456387000000",
+    "attributes": {
+      "db.namespace": "agora_api",
+      "db.system.name": "postgresql",
+      "server.address": "127.0.0.1",
+      "server.port": "5547"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-api-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "38239c2531adb45e",
+    "parentSpanId": "467f87fc87c1fe85",
+    "service": "agora-api-main",
+    "scope": "@opentelemetry/instrumentation-redis",
+    "name": "redis-PING",
+    "kind": "CLIENT",
+    "start": "1791745456388000000",
+    "attributes": {
+      "db.operation.name": "PING",
+      "db.system.name": "redis",
+      "server.address": "127.0.0.1",
+      "server.port": "6393"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-api-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "0a2a3207f8617987",
+    "parentSpanId": "467f87fc87c1fe85",
+    "service": "agora-api-main",
+    "scope": "@temporalio/interceptor-client",
+    "name": "StartWorkflow:spikeRun",
+    "kind": "INTERNAL",
+    "start": "1791745456390000000",
+    "attributes": {
+      "run_id": "01a12c59-f90c-7d2c-a661-3081e0d51e91",
+      "temporalWorkflowId": "spike-run-b5eda214-9164-4217-be30-885592be3916"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-api-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "1950b299a958c6f0",
+    "parentSpanId": "d8ef8a4454b2890d",
+    "service": "agora-run-worker-main",
+    "scope": "@temporalio/interceptor-workflow",
+    "name": "StartActivity:callDownstream",
+    "kind": "INTERNAL",
+    "start": "1791745456400000000",
+    "attributes": {
+      "attempt": "1",
+      "runId": "01a12c59-f90c-7d2c-a661-3081e0d51e91",
+      "taskQueue": "otel-spike",
+      "workflowId": "spike-run-b5eda214-9164-4217-be30-885592be3916",
+      "workflowType": "spikeRun"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-run-worker-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "d8ef8a4454b2890d",
+    "parentSpanId": "0a2a3207f8617987",
+    "service": "agora-run-worker-main",
+    "scope": "@temporalio/interceptor-workflow",
+    "name": "RunWorkflow:spikeRun",
+    "kind": "INTERNAL",
+    "start": "1791745456400000000",
+    "attributes": {
+      "attempt": "1",
+      "runId": "01a12c59-f90c-7d2c-a661-3081e0d51e91",
+      "taskQueue": "otel-spike",
+      "workflowId": "spike-run-b5eda214-9164-4217-be30-885592be3916",
+      "workflowType": "spikeRun"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-run-worker-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "748999039cc9dbf9",
+    "parentSpanId": "1950b299a958c6f0",
+    "service": "agora-run-worker-main",
+    "scope": "@temporalio/interceptor-activity",
+    "name": "RunActivity:callDownstream",
+    "kind": "INTERNAL",
+    "start": "1791745456467000000",
+    "attributes": {
+      "run_id": "01a12c59-f90c-7d2c-a661-3081e0d51e91",
+      "temporalActivityId": "1",
+      "temporalWorkflowId": "spike-run-b5eda214-9164-4217-be30-885592be3916"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-run-worker-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "cac8c4451e948691",
+    "parentSpanId": "748999039cc9dbf9",
+    "service": "agora-run-worker-main",
+    "scope": "@opentelemetry/instrumentation-undici",
+    "name": "POST",
+    "kind": "CLIENT",
+    "start": "1791745456473000000",
+    "attributes": {
+      "http.request.method": "POST",
+      "http.response.status_code": "200",
+      "network.protocol.version": "1.1",
+      "server.address": "127.0.0.1",
+      "server.port": "3114",
+      "url.scheme": "http"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-run-worker-main",
+      "service.version": "0.0.0"
+    }
+  },
+  {
+    "traceId": "e1938640a7fa73831aea48b96f1b67a4",
+    "spanId": "215c87ea6098b6be",
+    "parentSpanId": "748999039cc9dbf9",
+    "service": "agora-run-worker-main",
+    "scope": "@opentelemetry/instrumentation-http",
+    "name": "POST",
+    "kind": "CLIENT",
+    "start": "1791745456485000000",
+    "attributes": {
+      "http.request.method": "POST",
+      "http.response.status_code": "200",
+      "network.protocol.version": "1.1",
+      "server.address": "127.0.0.1",
+      "server.port": "3114"
+    },
+    "events": [],
+    "resource": {
+      "deployment.environment.name": "local",
+      "service.name": "agora-run-worker-main",
+      "service.version": "0.0.0"
+    }
+  }
+]
