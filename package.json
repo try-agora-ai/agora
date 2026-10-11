@@ -23,9 +23,11 @@
     "test": "pnpm test:scripts && pnpm -r --workspace-concurrency=1 test",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "build": "pnpm -r build",
-    "verify": "pnpm check:node && pnpm lint && pnpm check:deps && pnpm check:boundaries && pnpm check:unused && pnpm check:glossary && pnpm typecheck && pnpm test && pnpm build",
+    "verify": "pnpm check:node && pnpm lint && pnpm check:deps && pnpm check:boundaries && pnpm check:unused && pnpm check:patterns && pnpm check:glossary && pnpm typecheck && pnpm test && pnpm build",
     "check:boundaries": "node scripts/check-boundaries.mjs",
-    "check:unused": "knip"
+    "check:unused": "knip",
+    "check:patterns": "node scripts/check-code-patterns.mjs",
+    "branches:prune": "node scripts/prune-branches.mjs"
   },
   "devDependencies": {
     "@agora/domain": "workspace:*",
