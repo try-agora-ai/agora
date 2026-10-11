@@ -15,7 +15,10 @@ function pick(attributes: Attributes, allowed: ReadonlySet<string>): Attributes 
   return kept;
 }
 
-/** Cópia do span só com o que a lista permite. O span original não é alterado. */
+/**
+ * Cópia do span só com os atributos que a lista permite. O span original não é alterado.
+ * Names are NOT filtered: `span.name` and `event.name` pass through unchanged.
+ */
 export function sanitizeSpan(span: ReadableSpan, options: AllowlistOptions): ReadableSpan {
   const context = span.spanContext();
   return {
@@ -45,8 +48,14 @@ export function sanitizeSpan(span: ReadableSpan, options: AllowlistOptions): Rea
 }
 
 /**
- * Última barreira dentro do processo: todo span, de qualquer instrumentação (HTTP, pg, Redis,
- * Temporal, manual), passa por aqui antes de ser exportado.
+ * Wraps ONE exporter: every span that reaches `inner` goes through `sanitizeSpan` first.
+ *
+ * What it does not cover (measured by the independent review of this experiment):
+ * - span names and event names are copied as they come. The `pg` instrumentation builds the span
+ *   name from the prepared statement name or from the first word of the SQL text, and a manual
+ *   span carries whatever name the code gives it;
+ * - the value of an allowed attribute is not checked, only the key;
+ * - any other exporter or span processor attached to the same provider receives the raw span.
  */
 export function allowlistExporter(inner: SpanExporter, options: AllowlistOptions): SpanExporter {
   return {

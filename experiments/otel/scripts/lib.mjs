@@ -7,8 +7,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const evidenceDir = resolve(root, "evidence");
-mkdirSync(evidenceDir, { recursive: true });
+// Each run writes here. The directory is git-ignored: `evidence/` holds the versioned output
+// quoted in issue #8 and must not be rewritten by a new run.
+export const outputDir = resolve(root, "output");
+mkdirSync(outputDir, { recursive: true });
 
 const port = (name, fallback) => Number(process.env[name] ?? fallback);
 export const ports = {
@@ -100,7 +102,7 @@ export function startNode({ program, env, telemetry, readyLine, logFile }) {
   const startedAt = performance.now();
   const child = spawn(process.execPath, args, { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
   const lines = [];
-  const log = logFile ? createWriteStream(resolve(evidenceDir, logFile)) : undefined;
+  const log = logFile ? createWriteStream(resolve(outputDir, logFile)) : undefined;
   let buffer = "";
 
   const ready = new Promise((resolveReady, rejectReady) => {

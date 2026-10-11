@@ -41,6 +41,7 @@ export function startTelemetry(): Telemetry {
   // Endereço e cabeçalhos vêm das variáveis padrão (OTEL_EXPORTER_OTLP_ENDPOINT e afins).
   const otlp = new OTLPTraceExporter();
   // SPIKE_ATTRIBUTES=raw existe só para mostrar o que as instrumentações gravam por padrão.
+  // It turns the whole allowlist off and must not be carried into the product.
   const exporter =
     process.env.SPIKE_ATTRIBUTES === "raw"
       ? otlp

@@ -10,13 +10,13 @@ import { ALLOWED_EVENT_ATTRIBUTES, ALLOWED_SPAN_ATTRIBUTES } from "../src/teleme
 import {
   apiUrl,
   bundleApi,
-  evidenceDir,
   fetchServiceSpans,
   fetchTrace,
   findCanaries,
   infraDown,
   infraUp,
   jaegerUrl,
+  outputDir,
   processEnv,
   renderTree,
   say,
@@ -110,7 +110,7 @@ try {
   const main = await phase({ name: "main" });
   const traceId = main.run.traceId;
   const trace = await fetchTrace(traceId);
-  writeFileSync(resolve(evidenceDir, "trace-main.json"), `${JSON.stringify(trace, bigintAsString, 2)}\n`);
+  writeFileSync(resolve(outputDir, "trace-main.json"), `${JSON.stringify(trace, bigintAsString, 2)}\n`);
   say(`\nRastro ${traceId} (${trace.length} spans):\n`);
   say(renderTree(trace));
   say();
@@ -226,8 +226,8 @@ try {
   say(table(grouped.map((row) => [row])));
   const rawKeys = [...new Set(raw.spans.flatMap((span) => Object.keys(span.attributes)))].sort();
   say(`\nAtributos que a lista remove: ${rawKeys.filter((key) => !ALLOWED_SPAN_ATTRIBUTES.has(key)).join(", ")}`);
-  writeFileSync(resolve(evidenceDir, "raw-leaks.json"), `${JSON.stringify(rawLeaks, null, 2)}\n`);
-  writeFileSync(resolve(evidenceDir, "spans-raw.json"), `${JSON.stringify(raw.spans, bigintAsString, 2)}\n`);
+  writeFileSync(resolve(outputDir, "raw-leaks.json"), `${JSON.stringify(rawLeaks, null, 2)}\n`);
+  writeFileSync(resolve(outputDir, "spans-raw.json"), `${JSON.stringify(raw.spans, bigintAsString, 2)}\n`);
   check("   A fase sem a lista vaza (a varredura detecta de fato)", rawLeaks.length > 0);
 
   // ---------------------------------------------------------------------------------------------
@@ -271,6 +271,7 @@ try {
   for (const result of results) say(`${result.passed ? "PASSOU" : "FALHOU"}  ${result.criterion.trim()}`);
   if (results.some((result) => !result.passed)) process.exitCode = 1;
   say(`\nRastro principal: ${jaegerUrl}/trace/${traceId}`);
+  say(`Arquivos desta execução: ${outputDir} (fora do git; evidence/ não é alterado)`);
 } finally {
   await downstream?.stop();
   await temporal?.stop();

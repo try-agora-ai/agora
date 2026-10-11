@@ -1,7 +1,7 @@
 # Experimento: telemetria de ponta a ponta com OpenTelemetry, Hono e Temporal
 
 Investigação da issue #8. Não é código de produto: é um exemplo que roda, serve de prova e de
-referência para a issue #22 ("Registro de execuções e custo"). O resultado, com a configuração
+referência para a issue #22 ("Registro de runs e custo"). O resultado, com a configuração
 recomendada, está no comentário da issue #8.
 
 ## Como rodar
@@ -19,6 +19,9 @@ de desenvolvimento do Temporal (baixado pelo SDK na primeira vez), um serviço e
 worker e a API instrumentados; faz as requisições; lê os rastros de volta do Jaeger; e imprime
 `PASSOU` ou `FALHOU` para cada critério de aceite da issue. Sai com código 1 se algum falhar.
 
+Cada execução grava os rastros e os logs em `output/`, que o git ignora. Os arquivos de
+`evidence/` são a saída citada no comentário da issue #8 e não são alterados por uma execução nova.
+
 | Comando | O que faz |
 | --- | --- |
 | `pnpm demo` | A demonstração inteira, em cinco fases (abaixo). Leva cerca de um minuto e meio. |
@@ -30,7 +33,8 @@ worker e a API instrumentados; faz as requisições; lê os rastros de volta do 
 Portas (todas em 127.0.0.1, mudáveis por variável de ambiente): Postgres `SPIKE_POSTGRES_PORT`
 5547, Redis `SPIKE_REDIS_PORT` 6393, interface do Jaeger `SPIKE_JAEGER_UI_PORT` 16697, OTLP
 `SPIKE_OTLP_HTTP_PORT` 4338, Temporal `SPIKE_TEMPORAL_PORT` 7244, API `SPIKE_API_PORT` 3113,
-serviço externo `SPIKE_DOWNSTREAM_PORT` 3114.
+serviço externo `SPIKE_DOWNSTREAM_PORT` 3114. Para rodar duas cópias na mesma máquina, troque
+também o nome do projeto do Docker Compose com `COMPOSE_PROJECT_NAME`.
 
 ## As fases da demonstração
 
@@ -38,10 +42,12 @@ serviço externo `SPIKE_DOWNSTREAM_PORT` 3114.
    requisição até a chamada de saída da activity; spans com o nome do padrão da rota; linha de log
    com o id do rastro; nenhuma palavra-canário e nenhum atributo fora da lista de permitidos.
 2. **Sem a lista de permitidos.** Mostra o que as instrumentações gravam por padrão.
-3. **Sem o gancho de ESM.** Mostra quais instrumentações dependem dele.
+3. **Sem o gancho de ESM.** Mostra quais instrumentações dependem dele. Nesta fase, e no caminho
+   completo com o cliente do Temporal carregado, o resultado é o mesmo com e sem o gancho.
 4. **Com o middleware `@hono/otel`** no lugar do nosso.
-5. **API empacotada com esbuild**, como na imagem de contêiner, com e sem `pg` e `@redis/client`
-   dentro do pacote.
+5. **API empacotada com esbuild**, com e sem `pg` e `@redis/client` dentro do pacote. Não é o
+   formato da imagem de contêiner: aqui o `register.ts` sai do código-fonte, com o `node_modules`
+   completo ao lado (veja "Limites").
 
 As palavras-canário (`src/canaries.ts`) entram por todos os canais em que o produto carregaria
 conteúdo de usuário: query string, corpo da requisição, cabeçalho `authorization`, parâmetro de
@@ -56,7 +62,7 @@ src/
     register.ts            # entrada do `node --import`: gancho de ESM e partida do SDK
     sdk.ts                 # provedor, exportador OTLP, instrumentações (http, undici, pg, redis)
     attributes.ts          # ÚNICO lugar com nomes de atributos e a lista de permitidos
-    allowlist-exporter.ts  # remove de todo span o que não está na lista, antes de exportar
+    allowlist-exporter.ts  # remove atributos fora da lista, no exportador OTLP (não filtra nomes)
     hono-route.ts          # middleware: nome do span = MÉTODO + padrão da rota
     log-correlation.ts     # acrescenta trace_id e span_id às linhas do logger
   api.ts                   # a API de verdade (`createApp` de apps/api) com a casca instrumentada
@@ -64,7 +70,8 @@ src/
   temporal/                # worker, um workflow, uma activity com duas chamadas HTTP de saída
   probe/                   # sondas de `node:http` em ESM
 scripts/                   # demo.mjs, bench.mjs, replay.mjs, lib.mjs
-evidence/                  # saída das execuções usadas no comentário da issue
+evidence/                  # saída das execuções usadas no comentário da issue (versionada)
+output/                    # saída de cada execução nova (ignorada pelo git)
 ```
 
 A API de exemplo não foi copiada nem alterada: `src/api.ts` importa `createApp` de `apps/api` e
@@ -93,3 +100,21 @@ próprio, lockfile próprio). O que ele compartilha com o repositório:
 É um experimento de um dia. Não cobre métricas, amostragem, SSE, o destino da telemetria em
 produção nem os spans de modelos (`gen_ai.*`). A lista do que não foi verificado está no
 comentário da issue #8.
+
+Três pontos em que o código daqui **não** serve de modelo para o produto, medidos pela revisão
+independente:
+
+- **A lista de permitidos não é uma garantia completa.** Ela segura atributos, eventos de exceção
+  (fica só `exception.type`), o texto do status, atributos de links e o recurso. Não filtra nomes
+  de span nem nomes de evento: o span do `pg` leva o nome de uma consulta preparada ou a primeira
+  palavra do SQL, e um span criado à mão leva o nome que o código der. Não confere o valor de um
+  atributo permitido. E vale só para o exportador que ela embrulha: um segundo exportador ou
+  processador no mesmo provedor recebe o span cru. Não há teste automatizado dessa barreira, a
+  varredura do `pnpm demo` compara as palavras-canário com maiúsculas exatas, e
+  `SPIKE_ATTRIBUTES=raw` desliga a lista inteira (existe só aqui).
+- **A fase 5 não é a imagem.** Com o `register.ts` também empacotado e o gancho de ESM ligado, a
+  API não sobe sem `@opentelemetry/instrumentation` em `node_modules`. Sem o gancho, e com `pg` e
+  `@redis/client` fora do pacote, ela sobe e gera os spans de HTTP, `pg` e Redis.
+- **O encerramento.** `await telemetry.shutdown()` em `src/api.ts` não tem prazo nem captura de
+  erro: com o coletor fora do ar ou mudo, o processo leva de 7,5 a 10 segundos para sair e sai com
+  código 1.

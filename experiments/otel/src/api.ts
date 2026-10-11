@@ -74,6 +74,8 @@ const shutdown = (signal: string) => {
   server.close(async () => {
     await Promise.allSettled([closeDb(deps.db), deps.redis.close(), connection.close()]);
     // Sem isto os spans que ainda estão na fila do processador em lote se perdem.
+    // Not a pattern for the product: with no deadline and no catch, this takes 7.5 to 10 s and
+    // exits with code 1 when the collector is down or silent. The product needs both.
     await telemetry?.shutdown();
     process.exit(0);
   });
