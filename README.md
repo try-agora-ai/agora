@@ -34,17 +34,19 @@ Os testes de integração usam Postgres e Redis de verdade, os mesmos do `docker
 pnpm infra:up                                  # uma vez
 pnpm --filter @agora/api test src/routes/health.routes.int.test.ts   # um arquivo
 pnpm --filter @agora/api test                  # um pacote
-pnpm verify                                    # o que o CI roda: lint, fronteiras, glossário, tipos, testes e build
+pnpm verify                                    # o que o CI roda: lint, fronteiras, código morto, glossário, tipos, testes e build
 ./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
 ```
 
 | Comando | O que faz |
 | --- | --- |
-| `pnpm lint` | Biome: lint e formatação, sem alterar arquivos. `pnpm format` corrige. |
-| `pnpm check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura. |
+| `pnpm lint` | Biome: lint e formatação, sem alterar arquivos; aviso também falha. `pnpm format` corrige. |
+| `pnpm check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura e se toda versão está no catálogo de `pnpm-workspace.yaml`. |
+| `pnpm check:boundaries` | Confere a fronteira entre módulos de `packages/domain`. |
+| `pnpm check:unused` | knip: arquivos, exports e dependências sem uso. |
 | `pnpm check:node` | Confere se o Node em uso é o do `.nvmrc`. Roda no começo do `pnpm verify` e do `pnpm dev`. |
 | `pnpm check:glossary` | Procura sinônimos que o glossário manda não usar e falha se achar algum. |
-| `pnpm check:pr <arquivo>` | Confere se a descrição de um pull request segue o modelo. |
+| `pnpm check:pr <arquivo>` | Confere a descrição de um pull request (modelo, `Testes alterados:`, `Dependência nova:`) e os commits contra a `origin/main`. |
 | `pnpm arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
 | `pnpm test:scripts` | Testes dos scripts de `scripts/`, em `node:test`. |
 | `pnpm typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
@@ -53,7 +55,7 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | `pnpm db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `pnpm db:migrate` | Aplica as migrations pendentes no banco da API. |
 
-O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push na `main`, em três jobs: um com os passos de `pnpm verify`, com Postgres e Redis como service containers; um que valida o modelo de arquitetura; e um que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`) confere se a descrição do pull request segue o modelo; a regra está em `docs/README.md`.
+O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push na `main`, em três jobs: um com os passos de `pnpm verify`, com Postgres e Redis como service containers; um que valida o modelo de arquitetura; e um que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`) confere a descrição do pull request, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Os padrões de código e o check de cada um estão no ADR-0015.
 
 ## Estrutura de pastas
 

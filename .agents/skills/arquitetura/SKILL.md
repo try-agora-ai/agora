@@ -56,7 +56,7 @@ rust/                      # workspace Cargo: núcleo de dados e cofre de creden
 | O que é | Onde mora | Forma |
 | --- | --- | --- |
 | Formato de request, response, evento, erro | `packages/contracts` | Schema Zod; a web e a API importam o mesmo |
-| Tabela | `modules/<m>/<m>.schema.ts` | `workspace_id` obrigatório, chave estrangeira composta com ele |
+| Tabela | `modules/<m>/<m>.schema.ts` | `workspace_id` obrigatório, chave estrangeira composta com ele; nome no singular, `snake_case`, `id`, `created_at`, datas em `timestamptz` (um teste confere) |
 | Consulta | `modules/<m>/<m>.repo.ts` | `(db ou tx, auth, ...)`; filtra por workspace com `inWorkspace` |
 | Regra de negócio | caso de uso do módulo | `(deps, auth, input) => Promise<Result<T, E>>` |
 | Decisão de acesso | `modules/policy/` | função pura `canX(actor, fatos)`; nega por padrão |
@@ -79,7 +79,7 @@ rust/                      # workspace Cargo: núcleo de dados e cofre de creden
 | `apps/run-worker/activities` | `domain`, `contracts` | `hono` |
 | `apps/web` | `contracts`, `hono/client` (em runtime, para montar o cliente), `import type` de `@agora/api/client` | `domain`, e qualquer valor de `apps/api` |
 
-Essas fronteiras são impostas por ferramenta onde dá: `exports` de cada `package.json`, a regra `noRestrictedImports` do Biome (`biome.json`) e `pnpm check:deps` (`scripts/check-deps.mjs`), que roda no CI. Se o lint acusar um import, o caminho é mover o código, não silenciar a regra.
+Essas fronteiras são impostas por ferramenta onde dá: `exports` de cada `package.json`, a regra `noRestrictedImports` do Biome (`biome.json`), `pnpm check:deps` (pacotes e catálogo de versões) e `pnpm check:boundaries` (módulos do domínio), que rodam no CI. A lista de todos os checks está no ADR-0015. Se o lint acusar um import, o caminho é mover o código, não silenciar a regra.
 
 A web importa só o tipo `AppType`, mas a checagem de tipos dela compila o código-fonte de `api` e de `domain` para resolvê-lo. Por isso `apps/web` tem `@agora/api` em `devDependencies` e os tipos do Node no `tsconfig`, e um erro de tipo no domínio também quebra o `typecheck` da web.
 
@@ -110,7 +110,7 @@ export const MessageDto = z.strictObject({ seq: z.number().int(), eventId: z.uui
 ```
 
 ```ts
-// apps/api/src/routes/rooms.routes.ts — rotas encadeadas, para o tipo do cliente enxergar
+// apps/api/src/routes/rooms.routes.ts — chained routes, so the client type can see them
 export const roomsRoutes = (deps: Deps) =>
   factory.createApp().post("/:roomId/messages", validate("json", PostMessageBody), async (c) => {
     const result = await postMessage(deps, c.get("auth"), {
@@ -127,7 +127,7 @@ export const roomsRoutes = (deps: Deps) =>
 export async function postMessage(deps: Deps, auth: AuthContext, input: PostMessageInput) {
   const facts = await loadRoomFacts(deps.db, auth, input.roomId);
   if (!facts) return err({ code: "room_not_found" as const });
-  if (!canPost(auth.actor, facts)) return err({ code: "room_not_found" as const }); // não membro recebe 404
+  if (!canPost(auth.actor, facts)) return err({ code: "room_not_found" as const }); // a non-member gets 404
 
   const stored = await appendEvent(deps, auth, {
     roomId: input.roomId,
@@ -137,19 +137,19 @@ export async function postMessage(deps: Deps, auth: AuthContext, input: PostMess
   });
   if (!stored.ok) return stored;
 
-  await deps.roomBus.announce(input.roomId, stored.value.seq); // depois do commit
+  await deps.roomBus.announce(input.roomId, stored.value.seq); // after the commit
   return stored;
 }
 ```
 
 ```ts
-// packages/domain/src/modules/rooms/append-event.ts — único escritor do log
+// packages/domain/src/modules/rooms/append-event.ts — the only writer of the log
 export async function appendEvent(deps: Pick<Deps, "db">, auth: AuthContext, input: NewRoomEvent) {
   return deps.db.transaction(async (tx) => {
-    const room = await lockRoom(tx, auth, input.roomId); // SELECT ... FOR UPDATE na linha da Room
+    const room = await lockRoom(tx, auth, input.roomId); // SELECT ... FOR UPDATE on the Room row
     if (!room) return err({ code: "room_not_found" as const });
     const existing = await findEventByEventId(tx, auth, input.roomId, input.eventId);
-    if (existing) return ok(existing); // reenvio devolve o evento antigo e não consome seq
+    if (existing) return ok(existing); // a resend returns the existing event and does not consume a seq
     const seq = await incrementLastSeq(tx, auth, input.roomId); // UPDATE ... SET last_seq = last_seq + 1 RETURNING
     return ok(await insertEvent(tx, auth, { ...input, seq }));
   });
@@ -189,7 +189,7 @@ export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & {
 ## Certo e errado
 
 ```ts
-// ERRADO: regra e consulta no handler; linha do banco na resposta
+// WRONG: rule and query in the handler; database row in the response
 .post("/:roomId/messages", async (c) => {
   const member = await db.select().from(roomMember).where(eq(roomMember.userId, c.get("auth").userId));
   if (member[0]?.role !== "admin") return c.json({ error: "forbidden" }, 403);
@@ -197,7 +197,7 @@ export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & {
   return c.json(row[0]);
 })
 
-// CERTO: validar, um caso de uso, mapear
+// RIGHT: validate, one use case, map
 .post("/:roomId/messages", validate("json", PostMessageBody), async (c) => {
   const result = await postMessage(deps, c.get("auth"), { roomId: c.req.param("roomId"), ...c.req.valid("json") });
   if (!result.ok) return problem(c, roomProblem(result.error));
@@ -206,13 +206,13 @@ export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & {
 ```
 
 ```ts
-// ERRADO: dentro da transação, usa o pool; a consulta não vê o lock nem o insert
+// WRONG: inside the transaction, uses the pool; the query sees neither the lock nor the insert
 await deps.db.transaction(async (tx) => {
   await lockRoom(tx, auth, roomId);
   const last = await findLastEvent(deps.db, auth, roomId);
 });
 
-// CERTO: tudo pelo tx
+// RIGHT: everything through tx
 await deps.db.transaction(async (tx) => {
   await lockRoom(tx, auth, roomId);
   const last = await findLastEvent(tx, auth, roomId);
@@ -220,10 +220,10 @@ await deps.db.transaction(async (tx) => {
 ```
 
 ```ts
-// ERRADO: workflow importa o domínio e decide com dado lido direto
+// WRONG: the workflow imports the domain and decides on data it read directly
 import { postMessage } from "@agora/domain";
 
-// CERTO: workflow chama activity por proxy e só conhece o tipo
+// RIGHT: the workflow calls the activity through a proxy and only knows the type
 import type * as activities from "../activities/index.ts";
 const { generateReply, postReply } = proxyActivities<typeof activities>({ startToCloseTimeout: "10 minutes" });
 ```
@@ -257,13 +257,15 @@ Ainda sem ADR, por serem detalhes de implementação que nenhuma issue exercitou
 ## Verificação
 
 ```
-pnpm typecheck        # todos os pacotes; a web compila contra o AppType
-pnpm lint             # Biome, com as regras de import restrito
-pnpm check:deps       # dependências de cada package.json contra "Quem pode importar quem"
-pnpm db:migrate       # aplica as migrations; rodar duas vezes não dá erro
+pnpm typecheck        # every package; the web compiles against AppType
+pnpm lint             # Biome, with the restricted import rules
+pnpm check:deps       # each package.json against "Quem pode importar quem" and the version catalog
+pnpm check:boundaries # a domain module imports another only through its index.ts
+pnpm check:unused     # knip: files, exports and dependencies nobody uses
+pnpm db:migrate       # applies the migrations; running it twice is not an error
 ```
 
-`pnpm verify` roda os três primeiros, os testes e o build. Só prossiga quando passarem sem aviso (`pnpm check:glossary` falha se achar um sinônimo que o glossário manda não usar). Se o pull request muda `architecture/`, rode também `pnpm arch:validate`. Ao criar uma fronteira nova (pacote, pasta com regra de import), acrescente-a em `biome.json` e em `scripts/check-deps.mjs` no mesmo pull request, senão ela vale só no papel.
+`pnpm verify` roda todos menos o último, mais os testes e o build. Só prossiga quando passarem sem aviso (`pnpm check:glossary` falha se achar um sinônimo que o glossário manda não usar). Se o pull request muda `architecture/`, rode também `pnpm arch:validate`. Ao criar uma fronteira nova (pacote, pasta com regra de import), acrescente-a em `biome.json` e em `scripts/check-deps.mjs` (ou `scripts/check-boundaries.mjs`) no mesmo pull request, senão ela vale só no papel.
 
 ## Checklist
 

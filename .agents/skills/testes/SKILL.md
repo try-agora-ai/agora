@@ -21,7 +21,7 @@ O teste vem antes do código, uma fatia por vez, e você o vê falhar pelo motiv
 Siga na ordem. Cada passo tem um portão.
 
 1. **Escolha uma fatia.** Um comportamento observável, do tamanho de um critério de aceite. Não escreva vários testes de uma vez "para adiantar": testes escritos em lote descrevem o código imaginado, não o comportamento.
-2. **Escreva um teste e uma linha `// falha se: …`** dizendo qual defeito ele pega. Valores esperados são literais (`toBe(3)`, `toEqual([1, 2, 3])`), nunca calculados pelo código que está sendo testado.
+2. **Escreva um teste e uma linha `// fails if: …`** dizendo qual defeito ele pega. Valores esperados são literais (`toBe(3)`, `toEqual([1, 2, 3])`), nunca calculados pelo código que está sendo testado.
 3. **Rode só esse arquivo e veja falhar.** Cole a saída. A falha tem de ser da asserção. Erro de import, de tipo ou de setup não conta como vermelho: corrija e rode de novo até a asserção falhar.
 4. **Escreva o menor código que faz passar.** Neste passo o diff não toca em nenhum arquivo de teste.
 5. **Rode o arquivo, depois o pacote.** Tudo verde.
@@ -108,7 +108,7 @@ O setup da raiz não é importado por código de pacote. Ele chama `initTestWork
 - **Concorrência afirma invariante.** "N escritas simultâneas resultam em `seq` de 1 a N sem repetição" vale em qualquer intercalação. "O primeiro a chegar tem `seq` 1" depende do agendador.
 - **Quando a ordem importa, force-a com uma barreira observável** (o Postgres dizendo que há alguém esperando o lock, uma promessa controlada por um fake). Sem `sleep` e sem repetir até passar.
 - **Tempo e ids vêm das dependências** (`deps.clock`, `deps.ids`). Sem `Date.now()` no código testado e sem timers falsos em teste de integração: eles param os timers do driver do banco e o teste trava.
-- **Nome do teste é uma frase sobre o comportamento:** "membro removido não consegue postar".
+- **Nome do teste é uma frase sobre o comportamento:** "a removed member cannot post".
 - **Não existe `.skip`, `.only`, nova tentativa automática nem aumento de timeout para fazer passar.**
 
 ## Esqueletos (ilustrativos)
@@ -126,15 +126,15 @@ Um pacote novo que usa banco só precisa disto:
 import { defineConfig } from "vitest/config";
 import { integrationTest } from "../../tests/vitest.integration.ts";
 
-export default defineConfig({ test: integrationTest("api") });   // só letras minúsculas: vira parte do nome do banco
+export default defineConfig({ test: integrationTest("api") });   // lowercase letters only: becomes part of the database name
 ```
 
 Concorrência do `appendEvent`:
 
 ```ts
-// packages/domain/src/modules/rooms/append-event.int.test.ts (ilustrativo)
-// falha se: duas escritas simultâneas receberem o mesmo seq ou deixarem buraco
-it("40 escritas simultâneas na mesma Room resultam em seq de 1 a 40", async () => {
+// packages/domain/src/modules/rooms/append-event.int.test.ts (illustrative)
+// fails if: two simultaneous writes get the same seq or leave a gap
+it("40 simultaneous writes to the same Room result in seq 1 to 40", async () => {
   const deps = makeTestDeps();
   const { auth, room } = await scenario.room(deps);
 
@@ -147,17 +147,17 @@ it("40 escritas simultâneas na mesma Room resultam em seq de 1 a 40", async () 
   const seqs = (await listEvents(deps, auth, { roomId: room.id })).map((e) => e.seq);
   expect(seqs).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
 });
-// Casos irmãos: mesmo event_id enviado por 10 chamadores (um evento, mesmo seq para todos);
-// duas Rooms em paralelo (sequências independentes).
+// Sibling cases: the same event_id sent by 10 callers (one event, the same seq for all);
+// two Rooms in parallel (independent sequences).
 ```
 
 Rota com permissão e isolamento:
 
 ```ts
-// apps/api/src/routes/rooms.routes.int.test.ts (ilustrativo; a forma real está em health.routes.int.test.ts)
-it("membro posta e recebe 201 com o seq", async () => {
+// apps/api/src/routes/rooms.routes.int.test.ts (illustrative; the real shape is in health.routes.int.test.ts)
+it("a member posts and gets 201 with the seq", async () => {
   const deps = makeTestDeps();
-  const app = createApp(deps);                                  // app real: middleware, validação e erros de verdade
+  const app = createApp(deps);                                  // real app: actual middleware, validation and errors
   const { room, alice } = await scenario.room(deps, { members: ["alice"] });
 
   const res = await app.request(`/rooms/${room.id}/messages`, {
@@ -166,15 +166,15 @@ it("membro posta e recebe 201 com o seq", async () => {
     body: JSON.stringify({ eventId: "evt_1", text: "oi" }),
   });
 
-  const body = await expectJson(res, 201, MessageResponse);    // valida contra o schema de packages/contracts
+  const body = await expectJson(res, 201, MessageResponse);    // validates against the packages/contracts schema
   expect(body.seq).toBe(1);
 });
 
-it("pessoa de outro workspace recebe 404 para a mesma Room", async () => {
+it("a person from another workspace gets 404 for the same Room", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { room } = await scenario.room(deps);
-  const { owner: outsider } = await scenario.workspace(deps);  // segundo workspace
+  const { owner: outsider } = await scenario.workspace(deps);  // second workspace
 
   const res = await app.request(`/rooms/${room.id}/messages`, {
     method: "POST",
@@ -182,7 +182,7 @@ it("pessoa de outro workspace recebe 404 para a mesma Room", async () => {
     body: JSON.stringify({ eventId: "evt_2", text: "oi" }),
   });
 
-  expect(res.status).toBe(404);                                // a mesma resposta de uma Room que não existe
+  expect(res.status).toBe(404);                                // the same response as for a Room that does not exist
   expect(await listEvents(deps, authOf(room), { roomId: room.id })).toEqual([]);
 });
 ```
@@ -190,19 +190,19 @@ it("pessoa de outro workspace recebe 404 para a mesma Room", async () => {
 Fake de `AgentRuntime`:
 
 ```ts
-// packages/domain/src/testing/fakes/agent-runtime.ts (ilustrativo)
+// packages/domain/src/testing/fakes/agent-runtime.ts (illustrative)
 export class FakeAgentRuntime implements AgentRuntime {
-  readonly calls: RunInput[] = [];                              // estado observável próprio
+  readonly calls: RunInput[] = [];                              // its own observable state
   private script: Array<RunOutput | Error | Promise<RunOutput>> = [];
 
   willReturn(out: RunOutput) { this.script.push(out); return this; }
   willFail(err: Error) { this.script.push(err); return this; }
-  willWaitFor(p: Promise<RunOutput>) { this.script.push(p); return this; }  // demora controlada pelo teste
+  willWaitFor(p: Promise<RunOutput>) { this.script.push(p); return this; }  // delay controlled by the test
 
   async run(input: RunInput): Promise<RunOutput> {
     this.calls.push(input);
     const next = this.script.shift();
-    if (next === undefined) throw new Error("FakeAgentRuntime: chamada sem roteiro"); // falha alto
+    if (next === undefined) throw new Error("FakeAgentRuntime: unscripted call"); // fails loudly
     if (next instanceof Error) throw next;
     return next;
   }
@@ -233,12 +233,12 @@ Um fake presta quando implementa a interface inteira, guarda o que recebeu em ve
 ## Verificação
 
 ```bash
-pnpm infra:up                                    # uma vez; o setup falha com a instrução se faltar
-pnpm --filter <pacote> test <arquivo>            # durante o ciclo: só o arquivo da fatia
-pnpm --filter <pacote> test                      # depois: o pacote
-pnpm test                                        # antes de encerrar: tudo, um pacote por vez
-pnpm typecheck && pnpm lint                      # antes de encerrar
-pnpm verify                                      # tudo o que o CI roda, menos as imagens e o modelo de arquitetura
+pnpm infra:up                                    # once; the setup fails with the instruction if it is missing
+pnpm --filter <pacote> test <arquivo>            # during the cycle: only the file of the slice
+pnpm --filter <pacote> test                      # then: the package
+pnpm test                                        # before finishing: everything, one package at a time
+pnpm typecheck && pnpm lint                      # before finishing
+pnpm verify                                      # everything the CI runs, except the images and the architecture model
 ```
 
 `<pacote>` é o nome no `package.json`: `@agora/domain`, `@agora/api`, `@agora/web`, `@agora/contracts`. `pnpm --filter` só roda scripts, então `pnpm --filter <pacote> vitest run …` não funciona.

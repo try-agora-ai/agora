@@ -18,7 +18,7 @@ O código do workflow é reexecutado a partir do histórico. Tudo o que pode dar
 - Toda chamada de activity tem `startToCloseTimeout`. Activity longa, como um turno do modelo, tem `heartbeatTimeout` e chama `heartbeat()`; sem isso, o Temporal só percebe que o worker morreu quando o timeout total estoura.
 - Argumentos e retornos são pequenos: ids, não conteúdo. A conversa é lida do Postgres dentro da activity.
 - O `auth` vai como argumento, e a activity revalida a permissão antes de agir.
-- Activity que escreve usa uma chave de idempotência derivada do workflow. O `event_id` passado ao `appendEvent` é algo como `${workflowId}:${passo}`, para que uma repetição não duplique o evento.
+- Activity que escreve usa uma chave de idempotência derivada do workflow. O `event_id` passado ao `appendEvent` é algo como `${workflowId}:${step}`, para que uma repetição não duplique o evento.
 - A activity devolve `Result` como objeto simples. Só ela lança, e só para falha que o Temporal deve repetir.
 - Sinal serve para controle (parar, cancelar). Mensagens da Room não viajam por sinal.
 - Nomes de fila, de workflow e a função que monta o id ficam em `packages/contracts`, para quem inicia e quem executa usarem o mesmo valor.
@@ -27,7 +27,7 @@ O código do workflow é reexecutado a partir do histórico. Tudo o que pode dar
 
 ```ts
 // packages/contracts/src/runs.ts
-export const agentRunWorkflowId = (runId: string) => runId; // o id do workflow é o id do run
+export const agentRunWorkflowId = (runId: string) => runId; // the workflow id is the run id
 ```
 
 - O id não carrega nome, email nem texto de mensagem.
