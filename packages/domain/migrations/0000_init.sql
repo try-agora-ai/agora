@@ -1,0 +1,3 @@
+-- Custom SQL migration file, put your code below! --
+-- Migration inicial: nenhuma tabela de domínio ainda.
+-- A tabela de controle (agora_migrations) é criada pelo aplicador, em packages/domain/src/platform/db/migrate.ts.

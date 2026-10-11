@@ -10,12 +10,16 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | --- | --- |
 | Instalar | `pnpm install` |
 | Subir tudo em desenvolvimento | `pnpm dev` |
-| Teste de um arquivo | `pnpm --filter <pacote> vitest run <arquivo>` |
+| Subir e derrubar só Postgres e Redis | `pnpm infra:up` e `pnpm infra:down` |
+| Teste de um arquivo | `pnpm --filter <pacote> test <arquivo>` |
+| Testes dos scripts de `scripts/` | `pnpm test:scripts` |
 | Lint e formatação de arquivos | `pnpm biome check --write <arquivos>` |
 | Checagem de tipos de um pacote | `pnpm --filter <pacote> typecheck` |
+| Fronteiras entre pacotes | `pnpm check:deps` |
 | Gerar e aplicar migrations | `pnpm db:generate` e `pnpm db:migrate` |
 | Teste de um crate Rust | `cargo test -p <crate> <nome>` |
-| Tudo o que o CI roda | `pnpm verify` |
+| Tudo o que o CI roda, menos as imagens | `pnpm verify` |
+| O que o CI roda para as imagens de contêiner | `./scripts/smoke-images.sh` |
 
 Use Node.js 24. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o fim.
 
