@@ -33,6 +33,6 @@ O índice é mantido à mão e conferido na revisão do pull request.
 | [0012](0012-rust-so-no-nucleo-de-dados-e-no-cofre.md) | Rust só no núcleo de dados e no cofre de credenciais, derivados da Dust | aceita | 2026-10-07 |
 | [0013](0013-identificadores-com-prefixo.md) | Identificadores com prefixo legível na borda e ordenados pelo tempo no banco | aceita | 2026-10-11 |
 | [0014](0014-telemetria-em-opentelemetry.md) | Telemetria em OpenTelemetry, com uma só ferramenta e sem texto de mensagens | aceita | 2026-10-11 |
-| [0015](0015-padroes-de-codigo-e-verificacoes.md) | Padrões de código impostos por verificações que falham, e código em inglês | proposta | 2026-10-11 |
-| [0016](0016-modelo-de-branches-development-e-main.md) | Modelo de branches: development e main | proposta | 2026-10-11 |
+| [0015](0015-padroes-de-codigo-e-verificacoes.md) | Padrões de código impostos por verificações que falham, e código em inglês | aceita | 2026-10-11 |
+| [0016](0016-modelo-de-branches-development-e-main.md) | Modelo de branches: development e main | aceita | 2026-10-11 |
 | [0017](0017-valkey-no-lugar-do-redis.md) | Valkey no lugar do Redis, com o mesmo cliente | proposta | 2026-10-11 |
