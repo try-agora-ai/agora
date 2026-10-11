@@ -23,7 +23,7 @@ Use Node.js 24. Rode sempre a variante por arquivo ou por pacote; a suíte intei
 
 | Quero… | Fica em |
 | --- | --- |
-| Regra de negócio, caso de uso, repositório, política de acesso | `packages/domain/<módulo>` |
+| Regra de negócio, caso de uso, repositório, política de acesso | `packages/domain/src/modules/<módulo>` |
 | Formato de requisição, resposta ou evento | `packages/contracts` |
 | Rota HTTP ou SSE | `apps/api` |
 | Workflow ou activity do Temporal | `apps/run-worker` |

@@ -1,0 +1,286 @@
+---
+name: arquitetura
+description: 'Onde cada pedaço de código do Ágora mora e quem pode importar quem, no backend TypeScript (Hono, Drizzle, Temporal) e nos pacotes compartilhados. Use ao criar ou mover um módulo, rota, caso de uso, repositório, tabela, migration, evento da Room, workflow, activity ou adaptador de terceiro; ao decidir em que pasta um arquivo novo entra; ao revisar dependências entre pacotes; e quando um pedido tocar permissões, isolamento por workspace, transações, o log de eventos da Room ou SSE, mesmo que ninguém diga "arquitetura". Gatilhos: "onde coloco", "criar endpoint", "nova tabela", "novo módulo", "posso importar", "add a route", "new use case", "where does this go". Não cobre como escrever e rodar testes (use `testes`).'
+metadata:
+  revisada-em: "2026-10-10"
+---
+
+# Arquitetura do Ágora
+
+O código de negócio mora num pacote só, `packages/domain`, dividido por módulo de feature. Os apps são cascas de transporte: `apps/api` traduz HTTP e SSE, `apps/run-worker` traduz Temporal, e os dois chamam os mesmos casos de uso. Toda função que toca dados recebe três coisas de forma explícita: as dependências (`deps`), quem está agindo (`auth`, que carrega o `workspaceId`) e, quando precisa, a transação (`tx`). Nada chega por contexto implícito ou por singleton, porque esquecer um parâmetro vira erro de compilação, e esquecer um contexto vira bug em produção.
+
+O repositório ainda não tem código de referência. Os exemplos abaixo são ilustrativos e não foram compilados; quando a primeira fatia real existir, esta skill passa a apontar para ela.
+
+## Limites
+
+- Como escrever, organizar e rodar testes: chame a ferramenta Skill com `testes`.
+- Os serviços em Rust (`rust/`) têm o próprio banco e as próprias regras; daqui só vale a fronteira: fala-se com eles por HTTP, com tipos gerados a partir do Rust.
+- Estrutura da web (`apps/web`) além de "consome `contracts` e o cliente tipado da API" não está coberta.
+
+## Onde mora
+
+```
+apps/
+  api/src/                 # HTTP + SSE. Sem regra de negócio, sem Drizzle, sem SDK de terceiro.
+    main.ts  config.ts  app.ts  client.ts
+    http/                  # factory.ts, problem.ts, validate.ts, middlewares/
+    routes/                # <modulo>.routes.ts
+    sse/
+  run-worker/src/          # Temporal. Sem Hono.
+    main.ts  config.ts  worker.ts
+    workflows/             # determinístico; só orquestra
+    activities/            # finas; chamam casos de uso
+  web/                     # React. Importa contracts e o tipo do cliente da API.
+  connectors/              # outro serviço, outro banco
+packages/
+  contracts/src/           # só Zod: requests, responses, eventos da Room, problem, ids, nomes de fila
+  domain/
+    migrations/            # SQL gerado e revisado
+    src/
+      index.ts             # API pública do pacote
+      deps.ts              # type Deps
+      modules/<modulo>/    # rooms, identity, agents, runs, policy, ...
+        index.ts           # API pública do módulo
+        <caso-de-uso>.ts   # post-message.ts, append-event.ts
+        <modulo>.repo.ts   # únicas funções que tocam as tabelas do módulo
+        <modulo>.schema.ts # tabelas Drizzle do módulo
+        errors.ts
+      platform/            # db/ (createDb, tx.ts, migrate.ts), redis.ts, result.ts, auth-context.ts, clock.ts, ids.ts
+      ports/               # agent-runtime.ts, identity-provider.ts, mailer.ts, model-provider.ts, run-launcher.ts
+      adapters/            # pi/, workos/, openai/, temporal/: únicos lugares que importam o SDK
+rust/                      # workspace Cargo: núcleo de dados e cofre de credenciais
+```
+
+| O que é | Onde mora | Forma |
+| --- | --- | --- |
+| Formato de request, response, evento, erro | `packages/contracts` | Schema Zod; a web e a API importam o mesmo |
+| Tabela | `modules/<m>/<m>.schema.ts` | `workspace_id` obrigatório, chave estrangeira composta com ele |
+| Consulta | `modules/<m>/<m>.repo.ts` | `(db ou tx, auth, ...)`; filtra por workspace com `inWorkspace` |
+| Regra de negócio | caso de uso do módulo | `(deps, auth, input) => Promise<Result<T, E>>` |
+| Decisão de acesso | `modules/policy/` | função pura `canX(actor, fatos)`; nega por padrão |
+| Escrita no log da Room | `modules/rooms/append-event.ts` | único escritor |
+| Handler HTTP | `apps/api/src/routes/` | valida, chama um caso de uso, mapeia |
+| Erro HTTP | `apps/api/src/http/problem.ts` | `problem(c, ...)`, RFC 9457 |
+| Workflow e activity | `apps/run-worker/src/` | workflow orquestra; activity chama caso de uso |
+| Terceiro (pi, WorkOS, OpenAI, email) | `ports/` + `adapters/` | interface nossa; SDK só no adaptador |
+| Configuração | `config.ts` de cada app | Zod na partida; único lugar com `process.env` |
+
+## Quem pode importar quem
+
+| Pacote ou pasta | Pode importar | Não pode importar |
+| --- | --- | --- |
+| `packages/contracts` | `zod` | qualquer coisa do repositório |
+| `packages/domain` | `contracts`, `drizzle-orm`, `pg`, cliente Redis | `hono`, `@temporalio/worker`, `@temporalio/workflow`, `apps/*` |
+| `modules/<a>` | `modules/<b>/index.ts`, `platform/`, `ports/` | arquivos internos de outro módulo; `adapters/` |
+| `apps/api` | `domain` (API pública), `contracts`, `hono` | `drizzle-orm`, `pg`, SDK de terceiro, outros `apps/*` |
+| `apps/run-worker/workflows` | `@temporalio/workflow`, `contracts`, `import type` das activities | `domain`, `node:*`, qualquer coisa com I/O |
+| `apps/run-worker/activities` | `domain`, `contracts` | `hono` |
+| `apps/web` | `contracts`, `import type` do cliente da API | `domain` |
+
+Essas fronteiras são impostas por ferramenta onde dá: `exports` de cada `package.json`, a regra `noRestrictedImports` do Biome e uma checagem de dependências no CI. Se o lint acusar um import, o caminho é mover o código, não silenciar a regra.
+
+## Como decidir
+
+| Situação | Escolha |
+| --- | --- |
+| O código decide algo sobre o produto | Caso de uso em `modules/<m>/`. Na dúvida entre handler e caso de uso, é caso de uso. |
+| Dois módulos precisam da mesma consulta | Fica no módulo dono da tabela e é exportada pelo `index.ts` dele. |
+| Preciso de dados de outro serviço (connectors, núcleo em Rust) | Chamada HTTP por uma porta em `ports/`. Nunca ler a tabela do outro serviço. |
+| Vou ler, decidir e alterar uma linha que já existe | Transação com `SELECT ... FOR UPDATE`, ou `UPDATE ... WHERE status = ... RETURNING` quando for transição simples de estado. |
+| Vou mudar algo que os membros da Room veem | Evento pelo `appendEvent`; projeções atualizadas na mesma transação. |
+| Falha que o chamador deve tratar | `Result` com `code`. |
+| Bug, invariante quebrada, infraestrutura fora | Exceção; sobe até o `onError` da API ou até a activity. |
+| Preciso de uma biblioteca de terceiro com I/O | Porta em `ports/`, implementação em `adapters/`, fake para teste. |
+| Coluna nova obrigatória em tabela com dados | Duas migrations em deploys separados: anulável agora, `NOT NULL` depois do backfill. |
+
+## Forma mínima
+
+Uma fatia completa, do contrato ao evento. Ilustrativo.
+
+```ts
+// packages/contracts/src/rooms.ts
+export const PostMessageBody = z.object({ eventId: z.uuid(), text: z.string().min(1) });
+export const MessageDto = z.strictObject({ seq: z.number().int(), eventId: z.uuid(), text: z.string() });
+```
+
+```ts
+// apps/api/src/routes/rooms.routes.ts — rotas encadeadas, para o tipo do cliente enxergar
+export const roomsRoutes = (deps: Deps) =>
+  factory.createApp().post("/:roomId/messages", validate("json", PostMessageBody), async (c) => {
+    const result = await postMessage(deps, c.get("auth"), {
+      roomId: c.req.param("roomId"),
+      ...c.req.valid("json"),
+    });
+    if (!result.ok) return problem(c, roomProblem(result.error));
+    return c.json(toMessageDto(result.value), 201);
+  });
+```
+
+```ts
+// packages/domain/src/modules/rooms/post-message.ts
+export async function postMessage(deps: Deps, auth: AuthContext, input: PostMessageInput) {
+  const facts = await loadRoomFacts(deps.db, auth, input.roomId);
+  if (!facts) return err({ code: "room_not_found" as const });
+  if (!canPost(auth.actor, facts)) return err({ code: "room_not_found" as const }); // não membro recebe 404
+
+  const stored = await appendEvent(deps, auth, {
+    roomId: input.roomId,
+    eventId: input.eventId,
+    type: "message.posted",
+    payload: { text: input.text },
+  });
+  if (!stored.ok) return stored;
+
+  await deps.roomBus.announce(input.roomId, stored.value.seq); // depois do commit
+  return stored;
+}
+```
+
+```ts
+// packages/domain/src/modules/rooms/append-event.ts — único escritor do log
+export async function appendEvent(deps: Pick<Deps, "db">, auth: AuthContext, input: NewRoomEvent) {
+  return deps.db.transaction(async (tx) => {
+    const room = await lockRoom(tx, auth, input.roomId); // SELECT ... FOR UPDATE na linha da Room
+    if (!room) return err({ code: "room_not_found" as const });
+    const existing = await findEventByEventId(tx, auth, input.roomId, input.eventId);
+    if (existing) return ok(existing); // reenvio devolve o evento antigo e não consome seq
+    const seq = await incrementLastSeq(tx, auth, input.roomId); // UPDATE ... SET last_seq = last_seq + 1 RETURNING
+    return ok(await insertEvent(tx, auth, { ...input, seq }));
+  });
+}
+```
+
+```ts
+// packages/domain/src/modules/rooms/rooms.repo.ts
+export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & { seq: number }) {
+  const [row] = await tx.insert(roomEvent).values({ ...e, workspaceId: auth.workspaceId }).returning();
+  return row;
+}
+```
+
+## Regras
+
+- O handler faz quatro coisas: lê `auth`, lê a entrada validada, chama um caso de uso e mapeia o resultado. Uma quinta coisa é sinal de regra de negócio no lugar errado, e o worker não vai conseguir reaproveitá-la.
+- A resposta sai de um mapeador (`toXDto`) que monta um objeto literal. Devolver a linha do banco expõe toda coluna nova sem ninguém decidir, e o tipo do cliente confirma o vazamento.
+- Todo repositório recebe `auth` e filtra por `auth.workspaceId` com `inWorkspace`. É a barreira que impede um workspace de ler outro; uma função que cruza workspaces de propósito leva `dangerously` no nome e um comentário com o motivo.
+- Quem precisa de transação recebe `Tx` por parâmetro, e dentro de `db.transaction` só se usa o `tx`. Uma consulta feita com `deps.db` ali dentro roda em outra conexão, fora do lock e do rollback, sem erro nenhum.
+- Nada de I/O externo dentro de transação (modelo, WorkOS, Redis, Temporal). A transação segura o lock da Room; uma chamada lenta ali para a Room inteira.
+- `appendEvent` é o único caminho de escrita em `room_event`. O `seq` vem de travar a linha da Room e incrementar `last_seq` na mesma transação do insert; qualquer outro caminho quebra a ordem que todos os membros e os agents veem.
+- Unicidade e idempotência são garantidas por constraint no banco. A checagem em código serve para devolver um erro legível, não para garantir; "consulta e depois insere" duplica sob concorrência.
+- O aviso no Redis sai depois que a transação retornou, e carrega só `{ roomId, seq }`. Quem recebe lê o conteúdo do Postgres; o Redis pode perder mensagem.
+- Permissão é decidida em `modules/policy/`, por funções puras `canX`. Rota ou caso de uso que compara papéis por conta própria cria uma segunda regra que vai divergir da primeira.
+- Quem não pode ver um recurso recebe 404, igual a um recurso que não existe. Um 403 revela que a Room existe.
+- Funções de domínio devolvem `Result` como objeto simples (`{ ok, value }` ou `{ ok, error: { code } }`), sem classes nem métodos. O valor atravessa o Temporal como JSON, e uma instância de classe chega do outro lado sem os métodos.
+- Todo `switch` sobre `error.code` termina em `default: return assertNever(error)`. Sem isso, um código novo cai no ramo genérico e vira 500.
+- Erro HTTP só por `problem(c, ...)`, com `code` da lista fechada em `contracts`. A web decide pelo `code`; `title` e `detail` são texto para gente.
+- SDK de terceiro só dentro do adaptador dele, e os tipos do SDK não aparecem em `ports/`. É o que permite trocar WorkOS, pi ou o provedor de modelos sem tocar no domínio.
+- Workflow só orquestra: não importa `domain`, não lê relógio nem ambiente, e passa ids, não conteúdo. O histórico de um workflow é reexecutado; qualquer coisa não determinística quebra execuções abertas.
+- Activity é fina e idempotente, e revalida a permissão antes de agir. Ela pode rodar duas vezes, e a pessoa pode ter saído da Room entre o início e o post.
+- Migration: o schema é descrito em Drizzle, o SQL é gerado e lido por alguém, e é o SQL revisado que vale. Não use `drizzle-kit push` fora de um banco descartável.
+- Esquema de evento da Room só evolui por adição. Eventos antigos nunca são reescritos, então todo leitor precisa continuar entendendo os formatos velhos.
+
+## Certo e errado
+
+```ts
+// ERRADO: regra e consulta no handler; linha do banco na resposta
+.post("/:roomId/messages", async (c) => {
+  const member = await db.select().from(roomMember).where(eq(roomMember.userId, c.get("auth").userId));
+  if (member[0]?.role !== "admin") return c.json({ error: "forbidden" }, 403);
+  const row = await db.insert(roomEvent).values(await c.req.json()).returning();
+  return c.json(row[0]);
+})
+
+// CERTO: validar, um caso de uso, mapear
+.post("/:roomId/messages", validate("json", PostMessageBody), async (c) => {
+  const result = await postMessage(deps, c.get("auth"), { roomId: c.req.param("roomId"), ...c.req.valid("json") });
+  if (!result.ok) return problem(c, roomProblem(result.error));
+  return c.json(toMessageDto(result.value), 201);
+})
+```
+
+```ts
+// ERRADO: dentro da transação, usa o pool; a consulta não vê o lock nem o insert
+await deps.db.transaction(async (tx) => {
+  await lockRoom(tx, auth, roomId);
+  const last = await findLastEvent(deps.db, auth, roomId);
+});
+
+// CERTO: tudo pelo tx
+await deps.db.transaction(async (tx) => {
+  await lockRoom(tx, auth, roomId);
+  const last = await findLastEvent(tx, auth, roomId);
+});
+```
+
+```ts
+// ERRADO: workflow importa o domínio e decide com dado lido direto
+import { postMessage } from "@agora/domain";
+
+// CERTO: workflow chama activity por proxy e só conhece o tipo
+import type * as activities from "../activities/index.ts";
+const { generateReply, postReply } = proxyActivities<typeof activities>({ startToCloseTimeout: "10 minutes" });
+```
+
+## Armadilhas
+
+- 2026-10-10 — Rota registrada em instrução solta, fora do encadeamento → compila e responde, mas some do tipo do cliente; a web só acusa quando alguém tentar usá-la. Verifique que `AppType` é o tipo de retorno de `createApp` e que toda rota está na cadeia.
+- 2026-10-10 — Rota literal depois de rota com parâmetro no mesmo prefixo (`/rooms/search` depois de `/rooms/:roomId`) → responde "Room não encontrada". Literal vem antes.
+- 2026-10-10 — Middleware de autenticação aplicado rota por rota → uma rota nova esquece e fica pública. Autenticação fica na fronteira do sub-app.
+- 2026-10-10 — O cliente tipado `hc` só tipa; nada valida a resposta em runtime. Um 500 chega à web tipado como sucesso se o código não checar `res.ok`.
+- 2026-10-10 — `seq` em coluna `bigint` chega como string pelo driver `pg` → "10" ordena antes de "9". Defina o modo numérico da coluna e teste com mais de dez eventos.
+- 2026-10-10 — O migrator do Drizzle roda todas as migrations pendentes numa transação só → `CREATE INDEX CONCURRENTLY` falha. O aplicador do projeto roda um arquivo por transação e aceita um marcador de "sem transação"; índice concorrente vai num arquivo próprio com esse marcador.
+- 2026-10-10 — Índice `CONCURRENTLY` que falhou fica inválido, e uma segunda tentativa com `IF NOT EXISTS` "passa" → confira em `pg_index` que `indisvalid` é verdadeiro.
+- 2026-10-10 — Id de workflow determinístico não impede reexecução: com a política padrão, iniciar de novo um id já concluído roda o agent outra vez. Inicie com a política que rejeita duplicata e trate "já iniciado" como sucesso.
+- 2026-10-10 — Workflow novo não exportado em `workflows/index.ts` → o início funciona e a execução fica parada para sempre.
+- 2026-10-10 — Erro dentro do callback de `streamSSE` não passa pelo `onError` do app → o callback precisa de `try/catch` e log próprios.
+- 2026-10-10 — `catch (e) { return err(e as Error) }` em volta de um caso de uso transforma bug em erro de negócio. `try/catch` só em adaptador de terceiro.
+- 2026-10-10 — Canal de Pub/Sub do Redis ignora o número do banco → ambientes que dividem o mesmo Redis precisam de prefixo no nome do canal.
+
+## Decisões que podem mudar
+
+São escolhas de engenharia vigentes, não regras de produto. Se uma delas atrapalhar, proponha a mudança em vez de contornar em silêncio.
+
+1. Domínio num pacote compartilhado por `api` e `run-worker` (a alternativa seria o worker chamar a API por HTTP).
+2. Transação por parâmetro explícito, não por `AsyncLocalStorage`.
+3. Row Level Security do Postgres está preparada pelo desenho das tabelas (`workspace_id` em todas), mas não está ligada. Só entra depois de um teste de latência; até lá, o filtro por workspace nos repositórios é a única barreira em execução.
+4. `seq` por contador `last_seq` na linha da Room com `FOR UPDATE` (a alternativa é lock consultivo com `max(seq) + 1`).
+5. Aplicador de migrations próprio, com Drizzle Kit só como gerador do SQL.
+6. `Result` caseiro em vez de biblioteca; erros da API em RFC 9457.
+7. Mudança em workflow com execuções abertas por `patched()`; Worker Versioning fica para quando houver deploy que o suporte.
+8. Sem `Last-Event-ID`, o SSE informa o `seq` atual e o cliente busca o histórico por HTTP.
+
+## Verificação
+
+O repositório ainda não tem os scripts. Os nomes abaixo são o alvo; confirme no `package.json` da raiz antes de confiar neles.
+
+```
+pnpm typecheck        # inclui a web compilando contra o AppType
+pnpm lint             # Biome, com as regras de import restrito
+pnpm check:deps       # checagem de dependências entre pacotes
+pnpm db:migrate       # aplica as migrations num banco limpo, duas vezes, sem erro
+```
+
+Só prossiga quando os quatro passarem sem aviso.
+
+## Checklist
+
+- [ ] O arquivo novo está na pasta da tabela "Onde mora", e nenhum import viola "Quem pode importar quem".
+- [ ] O handler só valida, chama um caso de uso e mapeia; a rota está encadeada.
+- [ ] Entrada validada por schema de `contracts`; saída montada por mapeador.
+- [ ] Toda consulta nova está num `*.repo.ts`, recebe `auth` e usa `inWorkspace`.
+- [ ] Tabela nova tem `workspace_id` e chave estrangeira composta.
+- [ ] Nenhuma chamada externa dentro de transação; dentro dela só se usa `tx`.
+- [ ] Mudança visível na Room passa por `appendEvent`, com `event_id` vindo de quem chamou; o aviso no Redis sai depois do commit.
+- [ ] Permissão decidida por função de `modules/policy/`; não membro recebe 404.
+- [ ] Falha esperada devolve `Result` com `code`; erro HTTP sai por `problem()`.
+- [ ] SDK de terceiro só no adaptador; existe porta e fake.
+- [ ] Workflow sem import de `domain` e exportado no `index.ts`; activity idempotente e com timeout.
+- [ ] Migration aditiva, lida por alguém; passo destrutivo e índice concorrente em arquivos separados.
+- [ ] Evento novo ou alterado continua compatível com os antigos.
+- [ ] Testes escritos conforme a skill `testes`.
+
+## Referências
+
+- `references/temporal.md` — leia ao criar ou alterar um workflow ou uma activity.
+- `references/sse.md` — leia ao mexer no endpoint de eventos em tempo real ou no aviso pelo Redis.
+- Documentação pública: [Hono, boas práticas](https://hono.dev/docs/guides/best-practices) e [RPC](https://hono.dev/docs/guides/rpc); [Temporal, determinismo em TypeScript](https://docs.temporal.io/develop/typescript/core-application); [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457).
