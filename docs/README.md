@@ -28,7 +28,7 @@ O workflow `.github/workflows/pr-format.yml` roda `scripts/check-pr-body.mjs` qu
 Exceções, para o check não travar o próprio repositório:
 
 - **Sem issue associada.** No lugar de `Closes #N`, escreva `Sem issue associada: <motivo>`. Os critérios de aceite passam a ser os do pedido que originou o trabalho.
-- **Automação.** Pull request aberto por conta de automação (dependabot, renovate ou qualquer usuário do tipo bot) é dispensado.
+- **Automação.** Pull request aberto por conta de automação (dependabot, renovate ou qualquer conta marcada pelo GitHub como automação) é dispensado.
 - **Anteriores ao modelo.** Os pull requests #24 e #25 foram abertos antes de o modelo existir e são dispensados pelo número. A lista está em `scripts/check-pr-body.mjs` e sai quando os dois forem mesclados.
 
 Para conferir antes de abrir: salve a descrição num arquivo e rode `pnpm check:pr <arquivo>`.
