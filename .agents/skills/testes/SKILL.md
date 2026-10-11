@@ -238,7 +238,7 @@ pnpm --filter <pacote> test <arquivo>            # durante o ciclo: só o arquiv
 pnpm --filter <pacote> test                      # depois: o pacote
 pnpm test                                        # antes de encerrar: tudo, um pacote por vez
 pnpm typecheck && pnpm lint                      # antes de encerrar
-pnpm verify                                      # tudo o que o CI roda, menos as imagens
+pnpm verify                                      # tudo o que o CI roda, menos as imagens e o modelo de arquitetura
 ```
 
 `<pacote>` é o nome no `package.json`: `@agora/domain`, `@agora/api`, `@agora/web`, `@agora/contracts`. `pnpm --filter` só roda scripts, então `pnpm --filter <pacote> vitest run …` não funciona.
@@ -261,7 +261,7 @@ Esperado: zero falhas, zero testes pulados, e o número de testes executados mai
 
 ## Decisões que podem mudar
 
-Estas escolhas foram tomadas para começar e serão revistas com o uso. Se uma delas atrapalhar, diga em vez de contornar.
+Estas escolhas foram tomadas para começar e serão revistas com o uso. Se uma delas atrapalhar, diga em vez de contornar. O porquê do banco real, do banco por worker e da ausência de rollback está no ADR-0007 (`docs/adr/`); mudar uma delas pede um ADR novo.
 
 - `docker compose` local e service containers no CI, em vez de contêineres criados pelo próprio teste.
 - Um banco por worker com `TRUNCATE`, sem modo de transação com rollback.
