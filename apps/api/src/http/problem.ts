@@ -1,0 +1,24 @@
+import type { Problem, ProblemCode } from "@agora/contracts";
+import type { Context } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { AppEnv } from "./factory.ts";
+
+export type ProblemInput<S extends ContentfulStatusCode> = {
+  status: S;
+  code: ProblemCode;
+  title: string;
+  detail?: string;
+};
+
+/** Único jeito de responder erro: RFC 9457, com `code` da lista fechada de `@agora/contracts`. */
+export function problem<S extends ContentfulStatusCode>(c: Context<AppEnv>, input: ProblemInput<S>) {
+  const body: Problem = {
+    type: "about:blank",
+    title: input.title,
+    status: input.status,
+    code: input.code,
+    ...(input.detail === undefined ? {} : { detail: input.detail }),
+    requestId: c.get("requestId"),
+  };
+  return c.json(body, input.status, { "content-type": "application/problem+json" });
+}
