@@ -125,7 +125,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
 | `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Redis dos testes. |
-| `POSTGRES_PORT`, `REDIS_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina. |
+| `POSTGRES_PORT`, `REDIS_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
 
 A API valida as variáveis ao subir. Se faltar uma obrigatória, ela não sobe e a mensagem diz o nome: `Invalid environment: API_DATABASE_URL is required`.
 
