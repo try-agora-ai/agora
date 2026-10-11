@@ -17,8 +17,9 @@ function terminateGroups(groups, killAfterMs) {
       try {
         process.kill(-group, signal);
         alive = true;
-      } catch {
-        // The group is already gone.
+      } catch (error) {
+        // ESRCH: the group is already gone. EPERM: only zombies are left in it (macOS reports it this way).
+        if (error.code !== "ESRCH" && error.code !== "EPERM") throw error;
       }
     }
     return alive;
