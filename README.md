@@ -34,7 +34,7 @@ Os testes de integração usam Postgres e Redis de verdade, os mesmos do `docker
 pnpm infra:up                                  # uma vez
 pnpm --filter @agora/api test src/routes/health.routes.int.test.ts   # um arquivo
 pnpm --filter @agora/api test                  # um pacote
-pnpm verify                                    # o que o CI roda: lint, fronteiras, tipos, testes e build
+pnpm verify                                    # o que o CI roda: lint, fronteiras, glossário, tipos, testes e build
 ./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
 ```
 
@@ -42,13 +42,17 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | --- | --- |
 | `pnpm lint` | Biome: lint e formatação, sem alterar arquivos. `pnpm format` corrige. |
 | `pnpm check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura. |
+| `pnpm check:glossary` | Procura sinônimos que o glossário manda não usar. Por enquanto só avisa. |
+| `pnpm check:pr <arquivo>` | Confere se a descrição de um pull request segue o modelo. |
+| `pnpm arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
+| `pnpm test:scripts` | Testes dos scripts de `scripts/`, em `node:test`. |
 | `pnpm typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
 | `pnpm test` | Vitest em todos os pacotes. |
 | `pnpm build` | Bundle da API (`apps/api/dist`) e build da web (`apps/web/dist`). |
 | `pnpm db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `pnpm db:migrate` | Aplica as migrations pendentes no banco da API. |
 
-O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push na `main`, em dois jobs: um com os passos de `pnpm verify`, com Postgres e Redis como service containers, e outro que constrói as imagens de `api` e `web` e confere que elas sobem.
+O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push na `main`, em três jobs: um com os passos de `pnpm verify`, com Postgres e Redis como service containers; um que valida o modelo de arquitetura; e um que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`) confere se a descrição do pull request segue o modelo; a regra está em `docs/README.md`.
 
 ## Estrutura de pastas
 
@@ -65,6 +69,8 @@ packages/
 rust/             Lugar reservado: workspace Cargo do núcleo de dados e do cofre de credenciais.
 tests/            Setup compartilhado dos testes de integração.
 scripts/          Comando de desenvolvimento e checagens.
+docs/             Mapa da documentação, decisões de arquitetura (adr/) e glossário.
+architecture/     Modelo de arquitetura em LikeC4.
 docker/           Arquivos de apoio do compose.yaml.
 ```
 
@@ -152,3 +158,4 @@ A API escreve uma linha JSON por evento na saída padrão. Toda requisição rec
 
 - `AGENTS.md` traz as instruções sempre válidas.
 - `.agents/skills/` traz os padrões de desenvolvimento, carregados sob demanda. `.claude/skills` é um link para a mesma pasta.
+- `docs/README.md` é o mapa da documentação: decisões de arquitetura (`docs/adr/`), glossário (`docs/GLOSSARY.md`), modelo de arquitetura (`architecture/`) e modelo de pull request.
