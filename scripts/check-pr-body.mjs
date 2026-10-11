@@ -21,9 +21,6 @@ export const REQUIRED_SECTIONS = [
   "Revisão independente",
 ];
 
-/** Pull requests abertos antes de o modelo existir. Apague a lista quando os dois forem mesclados. */
-export const LEGACY_PULL_REQUESTS = [24, 25];
-
 const CRITERIA_SECTION = "Critérios de aceite";
 const EMPTY_PROOF = /^(-+|—+|…|\.\.\.|n\/a|todo|tbd|\?+)?$/i;
 const CLOSES_LINE = /^(closes|fixes|resolves) #\d+\s*$/im;
@@ -96,9 +93,6 @@ export function exemptionFor(pullRequest) {
   const login = pullRequest?.user?.login ?? "";
   if (pullRequest?.user?.type === "Bot" || login.endsWith("[bot]")) {
     return `aberto por automação (${login})`;
-  }
-  if (LEGACY_PULL_REQUESTS.includes(pullRequest?.number)) {
-    return `#${pullRequest.number} foi aberto antes de o modelo existir`;
   }
   return undefined;
 }

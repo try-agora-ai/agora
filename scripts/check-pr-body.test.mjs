@@ -99,10 +99,9 @@ test("fim de linha do Windows não atrapalha", () => {
   assert.deepEqual(checkPrBody(filled().replace(/\n/g, "\r\n")), []);
 });
 
-test("dispensa automações e os pull requests anteriores ao modelo", () => {
+test("dispensa automações, e só elas", () => {
   assert.match(exemptionFor({ number: 90, user: { login: "dependabot[bot]", type: "Bot" } }), /automação/);
   assert.match(exemptionFor({ number: 90, user: { login: "renovate[bot]", type: "User" } }), /automação/);
-  assert.match(exemptionFor({ number: 24, user: { login: "alguem", type: "User" } }), /antes de o modelo/);
   assert.equal(exemptionFor({ number: 90, user: { login: "alguem", type: "User" } }), undefined);
 });
 
