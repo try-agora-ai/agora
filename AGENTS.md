@@ -2,7 +2,7 @@
 
 Este arquivo é a fonte única de instruções. `CLAUDE.md` só o importa. As skills ficam em `.agents/skills/` (edite lá, nunca por `.claude/skills`, que é um link). Antes de alterar um pacote, leia o `AGENTS.md` dele, se existir.
 
-O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms de conversa. O repositório ainda está no começo: se um comando ou uma pasta citados aqui não existirem, a issue "Subir o esqueleto do projeto" ainda não foi entregue.
+O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms de conversa. O repositório está no começo: `apps/run-worker`, `apps/connectors` e o código em `rust/` ainda são lugares reservados.
 
 ## Comandos
 
@@ -13,6 +13,7 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | Subir e derrubar só Postgres e Redis | `pnpm infra:up` e `pnpm infra:down` |
 | Teste de um arquivo | `pnpm --filter <pacote> test <arquivo>` |
 | Lint e formatação de arquivos | `pnpm biome check --write <arquivos>` |
+| Lint de tudo, como no CI | `pnpm lint` |
 | Checagem de tipos de um pacote | `pnpm --filter <pacote> typecheck` |
 | Fronteiras entre pacotes | `pnpm check:deps` |
 | Gerar e aplicar migrations | `pnpm db:generate` e `pnpm db:migrate` |
@@ -20,7 +21,7 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | Tudo o que o CI roda, menos as imagens | `pnpm verify` |
 | O que o CI roda para as imagens de contêiner | `./scripts/smoke-images.sh` |
 
-Use Node.js 24. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o fim.
+Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/domain`, `@agora/web`, `@agora/contracts`). Os testes precisam de `pnpm infra:up`. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o fim.
 
 ## Mapa
 
@@ -45,12 +46,13 @@ Use Node.js 24. Rode sempre a variante por arquivo ou por pacote; a suíte intei
 - Bibliotecas de terceiros que podem ser trocadas (modelos, login, email, loop de agents) ficam atrás de uma interface nossa. Só a implementação importa o pacote.
 - O conteúdo das mensagens das Rooms não vai para logs nem para a telemetria.
 - Textos de interface em inglês. Issues, skills e documentação em português, com termos técnicos em inglês.
+- `apps/web/src/components/ui` é código de terceiros copiado (shadcn/ui): não é editado à mão e fica fora do Biome. Para mudar um componente, gere de novo pelo shadcn ou crie um componente nosso fora dessa pasta.
 - O que o Biome e o CI verificam não é repetido aqui: leia a mensagem do check.
 
 ## Limites
 
 - **Faça sem perguntar:** ler qualquer arquivo, rodar testes e lint, criar arquivos dentro do escopo da issue.
-- **Pergunte antes:** mudar schema de banco, adicionar dependência, alterar um contrato em `packages/contracts`, mudar uma regra de produto, tocar em `rust/`.
+- **Pergunte antes, salvo quando a issue pedir explicitamente:** mudar schema de banco, adicionar dependência, alterar um contrato em `packages/contracts`, tocar em `rust/`. Mudar uma regra de produto pede pergunta sempre.
 - **Não faça:** versionar segredos, commit direto na `main`, alterar um teste para fazê-lo passar, publicar ou implantar qualquer coisa.
 
 ## Skills
@@ -65,7 +67,7 @@ Carregue a skill antes de começar; não adivinhe o padrão.
 - `pnpm verify` passa.
 - Cada critério de aceite da issue foi conferido, um a um.
 - O teste novo falha sem a mudança e passa com ela.
-- Nenhum arquivo gerado foi editado à mão.
+- Nenhum arquivo gerado ou copiado de terceiros foi editado à mão (`packages/domain/migrations/meta`, `apps/web/src/components/ui`).
 
 ## Commits e pull requests
 

@@ -2,14 +2,14 @@
 name: arquitetura
 description: 'Onde cada pedaço de código do Ágora mora e quem pode importar quem, no backend TypeScript (Hono, Drizzle, Temporal) e nos pacotes compartilhados. Use ao criar ou mover um módulo, rota, caso de uso, repositório, tabela, migration, evento da Room, workflow, activity ou adaptador de terceiro; ao decidir em que pasta um arquivo novo entra; ao revisar dependências entre pacotes; e quando um pedido tocar permissões, isolamento por workspace, transações, o log de eventos da Room ou SSE, mesmo que ninguém diga "arquitetura". Gatilhos: "onde coloco", "criar endpoint", "nova tabela", "novo módulo", "posso importar", "add a route", "new use case", "where does this go". Não cobre como escrever e rodar testes (use `testes`).'
 metadata:
-  revisada-em: "2026-10-10"
+  revisada-em: "2026-10-11"
 ---
 
 # Arquitetura do Ágora
 
 O código de negócio mora num pacote só, `packages/domain`, dividido por módulo de feature. Os apps são cascas de transporte: `apps/api` traduz HTTP e SSE, `apps/run-worker` traduz Temporal, e os dois chamam os mesmos casos de uso. Toda função que toca dados recebe três coisas de forma explícita: as dependências (`deps`), quem está agindo (`auth`, que carrega o `workspaceId`) e, quando precisa, a transação (`tx`). Nada chega por contexto implícito ou por singleton, porque esquecer um parâmetro vira erro de compilação, e esquecer um contexto vira bug em produção.
 
-O repositório ainda não tem código de referência. Os exemplos abaixo são ilustrativos e não foram compilados; quando a primeira fatia real existir, esta skill passa a apontar para ela.
+O esqueleto já existe e é a referência para a forma: `apps/api/src/app.ts` (rotas encadeadas e `AppType`), `apps/api/src/routes/health.routes.ts` (handler), `packages/domain/src/modules/health/check-health.ts` (caso de uso), `packages/domain/src/platform/db/migrate.ts` (aplicador de migrations) e `apps/api/src/http/problem.ts`. O que envolve Rooms, `appendEvent`, `policy`, `auth`, portas de terceiros, Temporal e SSE ainda não tem código: esses exemplos são ilustrativos e não foram compilados.
 
 ## Limites
 
@@ -22,7 +22,7 @@ O repositório ainda não tem código de referência. Os exemplos abaixo são il
 ```
 apps/
   api/src/                 # HTTP + SSE. Sem regra de negócio, sem Drizzle, sem SDK de terceiro.
-    main.ts  config.ts  app.ts  client.ts
+    main.ts  config.ts  app.ts  client.ts  migrate.ts
     http/                  # factory.ts, problem.ts, validate.ts, middlewares/
     routes/                # <modulo>.routes.ts
     sse/
@@ -39,13 +39,15 @@ packages/
     src/
       index.ts             # API pública do pacote
       deps.ts              # type Deps
+      schema.ts            # reúne as tabelas dos módulos para o Drizzle Kit
+      testing/             # exportado como @agora/domain/testing; ver a skill `testes`
       modules/<modulo>/    # rooms, identity, agents, runs, policy, ...
         index.ts           # API pública do módulo
         <caso-de-uso>.ts   # post-message.ts, append-event.ts
         <modulo>.repo.ts   # únicas funções que tocam as tabelas do módulo
         <modulo>.schema.ts # tabelas Drizzle do módulo
         errors.ts
-      platform/            # db/ (createDb, tx.ts, migrate.ts), redis.ts, result.ts, auth-context.ts, clock.ts, ids.ts
+      platform/            # db/ (create-db.ts, migrate.ts, tx.ts), redis.ts, logger.ts, clock.ts, result.ts, auth-context.ts, ids.ts
       ports/               # agent-runtime.ts, identity-provider.ts, mailer.ts, model-provider.ts, run-launcher.ts
       adapters/            # pi/, workos/, openai/, temporal/: únicos lugares que importam o SDK
 rust/                      # workspace Cargo: núcleo de dados e cofre de credenciais
@@ -75,9 +77,11 @@ rust/                      # workspace Cargo: núcleo de dados e cofre de creden
 | `apps/api` | `domain` (API pública), `contracts`, `hono` | `drizzle-orm`, `pg`, SDK de terceiro, outros `apps/*` |
 | `apps/run-worker/workflows` | `@temporalio/workflow`, `contracts`, `import type` das activities | `domain`, `node:*`, qualquer coisa com I/O |
 | `apps/run-worker/activities` | `domain`, `contracts` | `hono` |
-| `apps/web` | `contracts`, `import type` do cliente da API | `domain` |
+| `apps/web` | `contracts`, `hono/client` (em runtime, para montar o cliente), `import type` de `@agora/api/client` | `domain`, e qualquer valor de `apps/api` |
 
-Essas fronteiras são impostas por ferramenta onde dá: `exports` de cada `package.json`, a regra `noRestrictedImports` do Biome e uma checagem de dependências no CI. Se o lint acusar um import, o caminho é mover o código, não silenciar a regra.
+Essas fronteiras são impostas por ferramenta onde dá: `exports` de cada `package.json`, a regra `noRestrictedImports` do Biome (`biome.json`) e `pnpm check:deps` (`scripts/check-deps.mjs`), que roda no CI. Se o lint acusar um import, o caminho é mover o código, não silenciar a regra.
+
+A web importa só o tipo `AppType`, mas a checagem de tipos dela compila o código-fonte de `api` e de `domain` para resolvê-lo. Por isso `apps/web` tem `@agora/api` em `devDependencies` e os tipos do Node no `tsconfig`, e um erro de tipo no domínio também quebra o `typecheck` da web.
 
 ## Como decidir
 
@@ -95,7 +99,9 @@ Essas fronteiras são impostas por ferramenta onde dá: `exports` de cada `packa
 
 ## Forma mínima
 
-Uma fatia completa, do contrato ao evento. Ilustrativo.
+Uma fatia completa, do contrato ao evento. Ilustrativo; a versão real e menor da mesma forma está em `health.routes.ts` e `check-health.ts`.
+
+Um caso de uso com erro de domínio possível devolve `Result`. Um que não pode falhar devolve o valor direto, como `checkHealth` devolve `HealthReport`: embrulhar em `Result` um valor que nunca é erro só cria um ramo morto em quem chama.
 
 ```ts
 // packages/contracts/src/rooms.ts
@@ -163,6 +169,7 @@ export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & {
 - O handler faz quatro coisas: lê `auth`, lê a entrada validada, chama um caso de uso e mapeia o resultado. Uma quinta coisa é sinal de regra de negócio no lugar errado, e o worker não vai conseguir reaproveitá-la.
 - A resposta sai de um mapeador (`toXDto`) que monta um objeto literal. Devolver a linha do banco expõe toda coluna nova sem ninguém decidir, e o tipo do cliente confirma o vazamento.
 - Todo repositório recebe `auth` e filtra por `auth.workspaceId` com `inWorkspace`. É a barreira que impede um workspace de ler outro; uma função que cruza workspaces de propósito leva `dangerously` no nome e um comentário com o motivo.
+- Sonda de infraestrutura não recebe `auth`. `checkHealth(deps)` só pergunta ao Postgres e ao Redis se estão no ar e não lê dado de workspace nenhum, então não há de quem limitar. A exceção vale só para isso; qualquer função que leia uma tabela de domínio recebe `auth`.
 - Quem precisa de transação recebe `Tx` por parâmetro, e dentro de `db.transaction` só se usa o `tx`. Uma consulta feita com `deps.db` ali dentro roda em outra conexão, fora do lock e do rollback, sem erro nenhum.
 - Nada de I/O externo dentro de transação (modelo, WorkOS, Redis, Temporal). A transação segura o lock da Room; uma chamada lenta ali para a Room inteira.
 - `appendEvent` é o único caminho de escrita em `room_event`. O `seq` vem de travar a linha da Room e incrementar `last_seq` na mesma transação do insert; qualquer outro caminho quebra a ordem que todos os membros e os agents veem.
@@ -170,7 +177,7 @@ export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & {
 - O aviso no Redis sai depois que a transação retornou, e carrega só `{ roomId, seq }`. Quem recebe lê o conteúdo do Postgres; o Redis pode perder mensagem.
 - Permissão é decidida em `modules/policy/`, por funções puras `canX`. Rota ou caso de uso que compara papéis por conta própria cria uma segunda regra que vai divergir da primeira.
 - Quem não pode ver um recurso recebe 404, igual a um recurso que não existe. Um 403 revela que a Room existe.
-- Funções de domínio devolvem `Result` como objeto simples (`{ ok, value }` ou `{ ok, error: { code } }`), sem classes nem métodos. O valor atravessa o Temporal como JSON, e uma instância de classe chega do outro lado sem os métodos.
+- Funções de domínio que podem falhar devolvem `Result` como objeto simples (`{ ok, value }` ou `{ ok, error: { code } }`), sem classes nem métodos. O valor atravessa o Temporal como JSON, e uma instância de classe chega do outro lado sem os métodos.
 - Todo `switch` sobre `error.code` termina em `default: return assertNever(error)`. Sem isso, um código novo cai no ramo genérico e vira 500.
 - Erro HTTP só por `problem(c, ...)`, com `code` da lista fechada em `contracts`. A web decide pelo `code`; `title` e `detail` são texto para gente.
 - SDK de terceiro só dentro do adaptador dele, e os tipos do SDK não aparecem em `ports/`. É o que permite trocar WorkOS, pi ou o provedor de modelos sem tocar no domínio.
@@ -251,28 +258,26 @@ São escolhas de engenharia vigentes, não regras de produto. Se uma delas atrap
 
 ## Verificação
 
-O repositório ainda não tem os scripts. Os nomes abaixo são o alvo; confirme no `package.json` da raiz antes de confiar neles.
-
 ```
-pnpm typecheck        # inclui a web compilando contra o AppType
+pnpm typecheck        # todos os pacotes; a web compila contra o AppType
 pnpm lint             # Biome, com as regras de import restrito
-pnpm check:deps       # checagem de dependências entre pacotes
-pnpm db:migrate       # aplica as migrations num banco limpo, duas vezes, sem erro
+pnpm check:deps       # dependências de cada package.json contra "Quem pode importar quem"
+pnpm db:migrate       # aplica as migrations; rodar duas vezes não dá erro
 ```
 
-Só prossiga quando os quatro passarem sem aviso.
+`pnpm verify` roda os três primeiros, os testes e o build. Só prossiga quando passarem sem aviso. Ao criar uma fronteira nova (pacote, pasta com regra de import), acrescente-a em `biome.json` e em `scripts/check-deps.mjs` no mesmo pull request, senão ela vale só no papel.
 
 ## Checklist
 
 - [ ] O arquivo novo está na pasta da tabela "Onde mora", e nenhum import viola "Quem pode importar quem".
 - [ ] O handler só valida, chama um caso de uso e mapeia; a rota está encadeada.
 - [ ] Entrada validada por schema de `contracts`; saída montada por mapeador.
-- [ ] Toda consulta nova está num `*.repo.ts`, recebe `auth` e usa `inWorkspace`.
+- [ ] Toda consulta nova a tabela de domínio está num `*.repo.ts`, recebe `auth` e usa `inWorkspace`.
 - [ ] Tabela nova tem `workspace_id` e chave estrangeira composta.
 - [ ] Nenhuma chamada externa dentro de transação; dentro dela só se usa `tx`.
 - [ ] Mudança visível na Room passa por `appendEvent`, com `event_id` vindo de quem chamou; o aviso no Redis sai depois do commit.
 - [ ] Permissão decidida por função de `modules/policy/`; não membro recebe 404.
-- [ ] Falha esperada devolve `Result` com `code`; erro HTTP sai por `problem()`.
+- [ ] Falha esperada devolve `Result` com `code` (quem não pode falhar devolve o valor direto); erro HTTP sai por `problem()`.
 - [ ] SDK de terceiro só no adaptador; existe porta e fake.
 - [ ] Workflow sem import de `domain` e exportado no `index.ts`; activity idempotente e com timeout.
 - [ ] Migration aditiva, lida por alguém; passo destrutivo e índice concorrente em arquivos separados.
