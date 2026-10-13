@@ -4,7 +4,8 @@ Cada fato mora num lugar só. Esta página diz onde, para quem, como se mantém 
 
 | O quê | Onde mora | Quem lê | Como se mantém vivo | Conferido automaticamente |
 | --- | --- | --- | --- | --- |
-| Instruções sempre válidas para agentes | [`AGENTS.md`](../AGENTS.md) | agente | Mudança em pull request próprio; até 110 linhas | Não |
+| Instruções sempre válidas para agentes, de qualquer ferramenta | [`AGENTS.md`](../AGENTS.md) | agente | Mudança em pull request próprio. Só entra o que vale em toda sessão e para qualquer papel; o que é de um papel vai para `docs/` ou para uma skill | `pnpm check:agents`, no `pnpm verify` e no CI: até 100 linhas e 1.500 palavras |
+| Instruções de uma pasta só | `AGENTS.md` da pasta (`apps/web`, `experiments`) | agente | Lido antes de alterar a pasta, por instrução do `AGENTS.md` da raiz; muda no pull request que muda a regra da pasta | Não |
 | Padrões de desenvolvimento, sob demanda | [`.agents/skills/`](../.agents/skills/README.md) | agente | Campo `revisada-em`; o retorno de cada issue vira pull request próprio | Não |
 | Como rodar, testar e configurar | [`README.md`](../README.md) e o `README.md` de cada pasta | os dois | Atualizado no pull request que muda o comando ou a pasta | Não |
 | Decisões de arquitetura (ADR) | [`docs/adr/`](adr/README.md) | os dois | Decisão nova vira ADR no mesmo pull request; ADR aceita não é editada, é substituída | Não; cada ADR diz, em "Como é conferido", o que impõe a decisão |
