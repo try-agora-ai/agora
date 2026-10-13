@@ -29,7 +29,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./pr-context.mjs";
 
@@ -137,6 +137,9 @@ export function hashFiles(files) {
 }
 
 const isText = (content) => !content.includes(0);
+const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+/** What is downloaded from upstream: the copied paths and the license file. */
+const upstreamPathsOf = (entry) => [...entry.paths, ...(entry.licenseFile ? [entry.licenseFile] : [])];
 const isInside = (path, dir) => path === dir || path.startsWith(`${dir}/`);
 const isSafePath = (path) =>
   typeof path === "string" && path !== "" && !path.startsWith("/") && !path.split("/").includes("..");
@@ -191,9 +194,15 @@ function entryProblems(entry) {
 function textProblems(dir, files, allowedInjections) {
   const problems = [];
   for (const { path, content } of files) {
-    if (!isText(content)) continue;
-    const text = content.toString("utf8");
     const where = `${dir}/${path}`;
+    if (!isText(content)) {
+      if (IMAGE_EXTENSIONS.has(extname(path).toLowerCase())) continue;
+      problems.push(
+        `${where}: NUL byte in a file that is not an image. It makes tools treat the file as binary and skip ` +
+          "it: remove it (in a vendor skill, do not take this version).",
+      );
+    }
+    const text = content.toString("utf8");
     for (const { line, column, codePoint } of findInvisibleCharacters(text)) {
       problems.push(
         `${where}:${line}:${column}: invisible character ${codePoint}. It can hide instructions from the ` +
@@ -342,11 +351,16 @@ function downloadCommit(repository, commit, paths) {
   return dir;
 }
 
+/** The lock entry after a copy. New content was reviewed by nobody yet: the check fails until it is signed again. */
+export function entryAfterCopy(entry, commit, contentHash) {
+  const unreviewed = contentHash !== entry.contentHash ? { reviewedAt: "", reviewedBy: "" } : {};
+  return { ...entry, commit, contentHash, ...unreviewed };
+}
+
 function vendor(name, commit) {
   const lock = readLock();
   const entry = lock.skills[name];
-  const paths = [...entry.paths, ...(entry.licenseFile ? [entry.licenseFile] : [])];
-  const checkout = downloadCommit(repositoryOf(entry), commit, paths);
+  const checkout = downloadCommit(repositoryOf(entry), commit, upstreamPathsOf(entry));
   let files;
   try {
     files = applyPatches(collectUpstreamFiles(checkout, entry), entry.patches);
@@ -363,8 +377,7 @@ function vendor(name, commit) {
 
   const contentHash = hashFiles(files);
   const changed = contentHash !== entry.contentHash;
-  // New content was reviewed by nobody yet: the check fails until the review is signed again.
-  Object.assign(entry, { commit, contentHash }, changed ? { reviewedAt: "", reviewedBy: "" } : {});
+  lock.skills[name] = entryAfterCopy(entry, commit, contentHash);
   writeFileSync(join(repoRoot, LOCK_FILE), `${JSON.stringify(lock, null, 2)}\n`);
   console.log(`skills:vendor: ${name} at ${commit}: ${files.length} file(s), ${contentHash}`);
   if (changed) {
@@ -377,7 +390,7 @@ function vendor(name, commit) {
 }
 
 /**
- * @param {{ skills: Record<string, { source: string, track: string, commit: string, paths: string[] }> }} lock
+ * @param {{ skills: Record<string, { source: string, track: string, commit: string, paths: string[], licenseFile?: string }> }} lock
  * @param {(path: string) => Promise<any>} getJson GET on the GitHub API
  */
 export async function findOutdated(lock, getJson) {
@@ -385,7 +398,7 @@ export async function findOutdated(lock, getJson) {
   for (const [name, entry] of Object.entries(lock.skills)) {
     const repository = repositoryOf(entry);
     const changed = [];
-    for (const path of entry.paths) {
+    for (const path of upstreamPathsOf(entry)) {
       const query = new URLSearchParams({ sha: entry.track, path, per_page: "1" });
       const [latest] = await getJson(`/repos/${repository}/commits?${query}`);
       if (!latest) {

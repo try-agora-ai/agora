@@ -49,7 +49,7 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | `pnpm check:patterns` | Acusa teste desligado (`it.todo`, `skipIf`, `runIf`, `fails`) e `catch` cujo corpo é só um comentário. |
 | `pnpm check:node` | Confere se o Node em uso é o do `.nvmrc`. Roda no começo do `pnpm verify` e do `pnpm dev`. |
 | `pnpm check:glossary` | Procura sinônimos que o glossário manda não usar e falha se achar algum. |
-| `pnpm check:skills` | Confere as skills de `.agents/skills/` contra `vendor.lock.json`: hash das pastas de fornecedores, pasta fora da trava, caractere Unicode invisível, versão móvel em `allowed-tools` e comando executado ao carregar fora da lista. Sem rede. |
+| `pnpm check:skills` | Confere as skills de `.agents/skills/` contra `vendor.lock.json`: hash das pastas de fornecedores, pasta fora da trava, caractere Unicode invisível, byte NUL fora de imagem, versão móvel em `allowed-tools` e comando executado ao carregar fora da lista. Sem rede. |
 | `pnpm skills:outdated` | Compara o commit travado de cada skill de fornecedor com o repositório de origem e abre ou atualiza uma issue; `--dry-run` só mostra. Não atualiza nada. |
 | `pnpm skills:vendor <nome> --commit <sha>` | Copia de novo uma skill de fornecedor no commit dado, reaplica os ajustes locais e regrava a trava. À mão, em pull request próprio. |
 | `pnpm check:agents` | Confere se o `AGENTS.md` da raiz cabe no limite de 100 linhas e 1.500 palavras. |
