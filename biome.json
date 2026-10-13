@@ -14,7 +14,11 @@
       "!apps/web/public",
       "!apps/web/src/components/ui",
       "!apps/web/src/hooks/use-mobile.ts",
-      "!apps/web/src/index.css"
+      "!apps/web/src/index.css",
+      "!.agents/skills/likec4-dsl",
+      "!.agents/skills/shadcn",
+      "!.agents/skills/temporal-developer",
+      "!.agents/skills/vendor.lock.json"
     ]
   },
   "formatter": {

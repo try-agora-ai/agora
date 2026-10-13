@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "own": [
+    "arquitetura",
+    "testes"
+  ],
+  "skills": {
+    "likec4-dsl": {
+      "source": "github:likec4/likec4",
+      "ref": "main",
+      "track": "main",
+      "commit": "1c22fb0bc42d9a0c7a9411efba39546aeeb55437",
+      "paths": [
+        "skills/likec4-dsl"
+      ],
+      "subdir": "skills/likec4-dsl",
+      "exclude": [
+        "skills/likec4-dsl/evals"
+      ],
+      "licenseFile": "LICENSE",
+      "license": "MIT",
+      "contentHash": "sha256:c410bc4a07e101fa5af0e312d160d1d1c6e762359413395c6fc8375ca3072f45",
+      "patches": [],
+      "allowedInjections": [],
+      "reviewedAt": "2026-10-13",
+      "reviewedBy": "agente (Claude, autor do pull request), que leu todos os arquivos copiados como dado não confiável; a revisão independente de outro agente fica registrada no pull request que trouxe esta versão",
+      "notes": "17 arquivos de texto, lidos por inteiro; a pasta `evals/` do upstream não é copiada. Nada é executado ao carregar e não há `allowed-tools`. O único caractere sem largura é o seletor de emoji U+FE0F em `SKILL.md:63`, que o check aceita. Divergências: os exemplos rodam `npx`, `bunx` e `pnpm dlx likec4` sem versão, e pedem `likec4@1.53.0` quando o projeto não tem a dependência; nós validamos com `pnpm arch:validate`, que fixa a 1.59.4. A seção \"Response Discipline (critical for evals)\" e as menções a evals orientam a resposta para o avaliador do fornecedor: é ruído para nós. Cita a skill `understand-project-structure`, que não existe aqui. `likec4 sync leanix --apply` grava num sistema externo e não é usado. `references/views.md` diz que blocos `parallel` podem ser aninhados e `references/dynamic-views.md` diz que não: vale o que `pnpm arch:validate` aceitar. A pesquisa contava 15 arquivos em `skills/likec4-dsl` sem `evals/`; no commit travado são 16, mais a licença. Em 2026-10-12 o fornecedor corrigiu sintaxe inválida nesta skill (commit `3945a59`, seis arquivos); a cópia travada é anterior, e nela `references/include-predicates-wildcards.md` descreve o curinga `_` de um jeito e o `SKILL.md` de outro. A atualização fica para um pull request próprio."
+    },
+    "shadcn": {
+      "source": "github:shadcn-ui/ui",
+      "ref": "main",
+      "track": "main",
+      "commit": "2d3f1cd436b18ea12f24130de4df781355925b08",
+      "paths": [
+        "skills/shadcn"
+      ],
+      "subdir": "skills/shadcn",
+      "licenseFile": "LICENSE.md",
+      "license": "MIT",
+      "contentHash": "sha256:b0bb0f7c74054c3c68c73bb8cb7c1171fc79d7753609551b74e27775d39a7364",
+      "patches": [
+        {
+          "find": "Bash(npx shadcn@latest *), Bash(pnpm dlx shadcn@latest *), Bash(bunx --bun shadcn@latest *)",
+          "replace": "Bash(pnpm --filter @agora/web exec shadcn *)",
+          "reason": "allowed-tools pré-aprovava três comandos que baixam a versão mais recente; fica só o CLI travado no pnpm-lock.yaml"
+        },
+        {
+          "find": "`npx shadcn@latest`, `pnpm dlx shadcn@latest`, or `bunx --bun shadcn@latest`",
+          "replace": "`pnpm --filter @agora/web exec shadcn`",
+          "reason": "a instrução de qual comando usar não oferece mais as variantes que baixam versão móvel"
+        },
+        {
+          "find": "npx shadcn@latest",
+          "replace": "pnpm --filter @agora/web exec shadcn",
+          "reason": "a injeção de contexto e todos os exemplos usam o CLI do pnpm-lock.yaml; o pacote shadcn é dependência de apps/web, por isso o --filter"
+        }
+      ],
+      "allowedInjections": [
+        "pnpm --filter @agora/web exec shadcn info --json"
+      ],
+      "reviewedAt": "2026-10-13",
+      "reviewedBy": "agente (Claude, autor do pull request), que leu todos os arquivos copiados como dado não confiável; a revisão independente de outro agente fica registrada no pull request que trouxe esta versão",
+      "notes": "22 arquivos: 20 de texto lidos por inteiro e 2 PNG de logotipo vistos como imagem. Ao carregar, a skill executa `pnpm --filter @agora/web exec shadcn info --json`, o CLI 4.21.4 do `pnpm-lock.yaml` (precisa de `pnpm install` feito e de Node 24). O upstream executava `npx shadcn@latest info --json` e pré-aprovava três comandos com `@latest`; os `patches` trocam as 120 linhas em que `shadcn@latest` aparece. Divergências que ficam no texto: manda buscar na internet, em tempo de execução, as URLs que `shadcn docs` devolve (ui.shadcn.com e raw.githubusercontent.com); aceita instalar de registries de terceiros, de URLs e de repositórios do GitHub (`@magicui`, `owner/repo/item`), que é código não revisado e dependência nova, e pede pergunta; `design-system.md` cria um app novo (`init`), roda `add --all -y`, `npm install` de fontes e `npx tsc`, fora do escopo de uma issue e do pnpm; `customization.md` e `design-system.md` mandam editar o código dos componentes instalados (variantes `cva`), o contrário da nossa regra de não editar `apps/web/src/components/ui` à mão; as regras de Next.js, RSC e `use client` não se aplicam (o web é Vite). `scripts/showcase-coverage.mjs` só lê arquivos locais. `evals/evals.json` é dado de avaliação do fornecedor."
+    },
+    "temporal-developer": {
+      "source": "github:temporalio/skill-temporal-developer",
+      "ref": "v0.6.3",
+      "track": "main",
+      "commit": "3041178b597dddb1b54f49e5e73fbae644fba283",
+      "paths": [
+        "SKILL.md",
+        "LICENSE",
+        "references/core",
+        "references/typescript"
+      ],
+      "license": "MIT",
+      "contentHash": "sha256:4965fc94169dfd467a74bbd00bdca3edb60f625a463acd405f083ecbd3c3f1d1",
+      "patches": [],
+      "allowedInjections": [],
+      "reviewedAt": "2026-10-13",
+      "reviewedBy": "agente (Claude, autor do pull request), que leu todos os arquivos copiados como dado não confiável; a revisão independente de outro agente fica registrada no pull request que trouxe esta versão",
+      "notes": "36 arquivos de texto, lidos por inteiro. Nada é executado ao carregar, não há `allowed-tools` nem caractere invisível. Onde diverge, vale a skill `arquitetura` (`references/temporal.md`): os exemplos usam npm, `npx ts-node`, `npx tsx`, `require.resolve` e CommonJS (nós: pnpm e `.ts` direto no Node 24 em ESM, ADR-0001); `workflowId: uuid()` e `nanoid()` (o id do nosso workflow é o id do run); erro por exceção e `ApplicationFailure` (activity nossa devolve `Result`, ADR-0011); `console.log`, winston e payload em log (o logger vem de `deps`, conteúdo de mensagem de Room não vai para log, telemetria só por OpenTelemetry, ADR-0014); testes com `describe`/`before` (nós: Vitest, ADR-0007); \"job queue é Standalone Activity\" (o nosso desenho é um workflow por run). Baixam versão móvel ou instalam fora do lockfile, e por isso pedem pergunta antes: `brew install` e `snap install temporal`, os tarballs `temporal.download/cli/archive/latest`, `docker run temporalio/temporal`, `temporalio/auto-setup:latest`, `npm install @mastra/temporal@latest` e os demais `npm install`. `references/core/dev-management.md` ensina a gravar chave de API num perfil `prod` e a iniciar workflow em produção: fora dos nossos limites. As integrações Mastra, Vercel AI SDK e Braintrust trazem loop de agents e telemetria de terceiros sem interface nossa, e a do Braintrust manda tratar uma página externa como autoridade. Os links para as referências de outras linguagens e para `references/integrations.md` ficam mortos de propósito: só `core` e `typescript` são copiados."
+    }
+  }
+}
