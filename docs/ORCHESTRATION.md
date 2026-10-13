@@ -36,7 +36,7 @@ Vale para qualquer pedido a outro agente (implementar uma issue, revisar, respon
 | Quem recebe o pedido | Comando |
 | --- | --- |
 | Codex | `codex exec --sandbox workspace-write -c sandbox_workspace_write.network_access=true -C <worktree> -o <arquivo-da-resposta> "<pedido>" < /dev/null` |
-| Claude Code | `claude -p "<pedido>" --permission-mode acceptEdits --allowedTools "Bash,Read,Edit,Grep,Glob" < /dev/null > <arquivo-da-resposta>` |
+| Claude Code | `claude -p "<pedido>" --permission-mode acceptEdits --allowedTools "Bash,Read,Edit,Grep,Glob" < /dev/null \| tee <arquivo-da-resposta>` |
 
 - **Por que a rede fica ligada no sandbox do Codex.** Sem ela, o sandbox recusa o que o `pnpm verify` precisa: os testes não alcançam o Postgres e o Valkey em `127.0.0.1`, e todo processo filho com saída capturada (`spawnSync` do Node, usado pelos testes de `scripts/`) falha com `EPERM`. A escrita continua limitada ao worktree.
 - **O Codex chamando o Claude Code** precisa da mesma opção de rede na própria sessão, senão o `claude -p` não responde.
