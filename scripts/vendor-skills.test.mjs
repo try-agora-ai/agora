@@ -24,6 +24,7 @@ import {
   renderReport,
   SKILLS_DIR,
   vendoredSkillDirs,
+  vendorSkill,
 } from "./vendor-skills.mjs";
 
 const script = fileURLToPath(new URL("./vendor-skills.mjs", import.meta.url));
@@ -417,6 +418,37 @@ test("the report lists the diff of each outdated skill and each stale review, an
   assert.doesNotMatch(renderReport({ outdated: [], stale }, NOW), /Mudou no fornecedor/);
   assert.equal(typeof ISSUE_TITLE, "string");
   assert.equal(ISSUE_LABEL, "housekeeping");
+});
+
+// fails if: the command copies new content and leaves the old review signed in the lock
+test("the vendor command erases the review when the copy differs, and check:skills fails until it is signed", (t) => {
+  const newer = "f".repeat(40);
+  const upstream = (skillText) => () => {
+    const checkout = mkdtempSync(join(tmpdir(), "vendor-skills-checkout-"));
+    writeTree(checkout, {
+      "skills/theirs/SKILL.md": skillText,
+      "skills/theirs/references/a.md": "# A\n",
+      "skills/theirs/assets/logo.png": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]),
+    });
+    return checkout;
+  };
+  const entryOf = (root) => JSON.parse(readFileSync(join(root, LOCK_FILE), "utf8")).skills.theirs;
+
+  const same = fixture(t);
+  vendorSkill("theirs", newer, { root: same, download: upstream(skillMd("theirs")) });
+  assert.equal(entryOf(same).commit, newer);
+  assert.equal(entryOf(same).reviewedAt, "2026-10-13");
+  assert.deepEqual(checkSkills(same), []);
+
+  const changed = fixture(t);
+  vendorSkill("theirs", newer, { root: changed, download: upstream(skillMd("theirs", "license: MIT\n")) });
+  assert.match(readFileSync(join(changed, SKILLS_DIR, "theirs/SKILL.md"), "utf8"), /license: MIT/);
+  assert.equal(entryOf(changed).reviewedAt, "");
+  assert.equal(entryOf(changed).reviewedBy, "");
+  const problems = checkSkills(changed);
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /"reviewedAt" must be the date/);
+  assert.match(problems[1], /"reviewedBy" must say who reviewed/);
 });
 
 test("the vendor command refuses a short commit and a skill that is not in the lock, before any download", () => {

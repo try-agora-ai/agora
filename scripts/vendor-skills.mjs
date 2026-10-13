@@ -357,10 +357,14 @@ export function entryAfterCopy(entry, commit, contentHash) {
   return { ...entry, commit, contentHash, ...unreviewed };
 }
 
-function vendor(name, commit) {
-  const lock = readLock();
+/**
+ * Copies one locked skill again at `commit` and rewrites its lock entry.
+ * @param {{ root?: string, download?: typeof downloadCommit }} options `download` returns a folder that is deleted here
+ */
+export function vendorSkill(name, commit, { root = repoRoot, download = downloadCommit } = {}) {
+  const lock = readLock(root);
   const entry = lock.skills[name];
-  const checkout = downloadCommit(repositoryOf(entry), commit, upstreamPathsOf(entry));
+  const checkout = download(repositoryOf(entry), commit, upstreamPathsOf(entry));
   let files;
   try {
     files = applyPatches(collectUpstreamFiles(checkout, entry), entry.patches);
@@ -368,7 +372,7 @@ function vendor(name, commit) {
     rmSync(checkout, { recursive: true, force: true });
   }
 
-  const target = join(repoRoot, SKILLS_DIR, name);
+  const target = join(root, SKILLS_DIR, name);
   rmSync(target, { recursive: true, force: true });
   for (const { path, content } of files) {
     mkdirSync(dirname(join(target, path)), { recursive: true });
@@ -378,7 +382,7 @@ function vendor(name, commit) {
   const contentHash = hashFiles(files);
   const changed = contentHash !== entry.contentHash;
   lock.skills[name] = entryAfterCopy(entry, commit, contentHash);
-  writeFileSync(join(repoRoot, LOCK_FILE), `${JSON.stringify(lock, null, 2)}\n`);
+  writeFileSync(join(root, LOCK_FILE), `${JSON.stringify(lock, null, 2)}\n`);
   console.log(`skills:vendor: ${name} at ${commit}: ${files.length} file(s), ${contentHash}`);
   if (changed) {
     console.log(
@@ -560,7 +564,7 @@ async function main([command, ...argv]) {
       );
       return 2;
     }
-    return vendor(name, commit);
+    return vendorSkill(name, commit);
   }
   console.error("Usage: node scripts/vendor-skills.mjs check | outdated [--dry-run] | vendor <name> --commit <sha>");
   return 2;
