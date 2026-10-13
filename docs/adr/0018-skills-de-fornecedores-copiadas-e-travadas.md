@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-13
-Origem: decisão do fundador, sem issue, a partir da pesquisa sobre skills dos frameworks (2026-10-12), antes das issues do épico 1 que escrevem workflows, telas e arquitetura.
+Origem: decisão do fundador, sem issue, a partir da pesquisa sobre skills dos frameworks (2026-10-12), antes das issues do épico 1 que escrevem workflows, telas e arquitetura. Pull request #45.
 
 ## Contexto
 
