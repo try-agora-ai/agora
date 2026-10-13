@@ -88,6 +88,8 @@ test("isChecked covers our source files and leaves out copied code, build output
   }
   for (const path of [
     "apps/web/src/components/ui/button.tsx",
+    ".agents/skills/shadcn/scripts/showcase-coverage.mjs",
+    ".agents/skills/shadcn/assets/showcase/state-matrix.tsx",
     "apps/api/dist/server.mjs",
     "README.md",
     "scripts/check-code-patterns.test.mjs",

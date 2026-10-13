@@ -10,6 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { vendoredSkillDirs } from "./vendor-skills.mjs";
 
 const GLOSSARY = "docs/GLOSSARY.md";
 const SYNONYMS_COLUMN = "sinônimos a não usar";
@@ -25,6 +26,17 @@ const INCLUDED = [
   /^(apps|packages|rust)\/.+\.(md|ts|tsx|rs)$/,
 ];
 const EXCLUDED = [/^docs\/GLOSSARY\.md$/, /^apps\/web\/src\/components\/ui\//, /\/migrations\/meta\//];
+
+/**
+ * Whether a file is searched. The locked vendor skills are third-party text in English (ADR-0018): out.
+ *
+ * @param {string} file
+ * @param {string[]} vendored the folders of the locked skills
+ */
+export const isChecked = (file, vendored) =>
+  INCLUDED.some((rule) => rule.test(file)) &&
+  !EXCLUDED.some((rule) => rule.test(file)) &&
+  !vendored.some((dir) => file.startsWith(`${dir}/`));
 
 const cellsOf = (line) =>
   line
@@ -101,9 +113,10 @@ function main(argv) {
   const strict = argv.includes("--strict");
   const root = fileURLToPath(new URL("..", import.meta.url));
   const entries = parseGlossary(readFileSync(new URL(`../${GLOSSARY}`, import.meta.url), "utf8"));
+  const vendored = vendoredSkillDirs();
   const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" })
     .split("\n")
-    .filter((file) => INCLUDED.some((rule) => rule.test(file)) && !EXCLUDED.some((rule) => rule.test(file)));
+    .filter((file) => isChecked(file, vendored));
 
   let count = 0;
   for (const file of files) {

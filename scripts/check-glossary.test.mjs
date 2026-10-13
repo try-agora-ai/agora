@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findForbidden, ignoreReason, parseGlossary } from "./check-glossary.mjs";
+import { findForbidden, ignoreReason, isChecked, parseGlossary } from "./check-glossary.mjs";
 
 const script = fileURLToPath(new URL("./check-glossary.mjs", import.meta.url));
 
@@ -78,6 +78,30 @@ test("ignoreReason returns the reason, empty when it is missing, and undefined w
   assert.equal(ignoreReason("<!-- glossary-ignore: citação literal -->"), "citação literal");
   assert.equal(ignoreReason("x // glossary-ignore"), "");
   assert.equal(ignoreReason("x"), undefined);
+});
+
+// fails if: third-party text in English is searched for Portuguese synonyms, or one of our skills is skipped
+test("our documents and skills are searched; the locked vendor skills, copied components and the glossary are not", () => {
+  const vendored = [".agents/skills/shadcn"];
+  for (const file of [
+    "AGENTS.md",
+    ".agents/skills/README.md",
+    ".agents/skills/testes/SKILL.md",
+    "apps/api/src/app.ts",
+  ]) {
+    assert.ok(isChecked(file, vendored), file);
+  }
+  for (const file of [
+    ".agents/skills/shadcn/SKILL.md",
+    ".agents/skills/shadcn/rules/forms.md",
+    "apps/web/src/components/ui/button.tsx",
+    "docs/GLOSSARY.md",
+    "pnpm-lock.yaml",
+  ]) {
+    assert.ok(!isChecked(file, vendored), file);
+  }
+  // A folder whose name only starts like a locked one is still ours.
+  assert.ok(isChecked(".agents/skills/shadcn-nossa/SKILL.md", vendored));
 });
 
 const realGlossary = () => parseGlossary(readFileSync(new URL("../docs/GLOSSARY.md", import.meta.url), "utf8"));

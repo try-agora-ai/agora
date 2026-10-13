@@ -66,6 +66,8 @@ jobs:
         run: pnpm check:patterns
       - name: Glossary (fails on a forbidden synonym)
         run: pnpm check:glossary
+      - name: Vendor skills (lock, invisible characters and commands run at load time)
+        run: pnpm check:skills
       - name: Types
         run: pnpm typecheck
       # `pnpm test` runs the tests of `scripts/` first (`pnpm test:scripts`) and then those of the packages.

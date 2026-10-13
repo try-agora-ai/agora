@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { git, repoRoot } from "./pr-context.mjs";
+import { vendoredSkillDirs } from "./vendor-skills.mjs";
 
 const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const TEST_FILE = /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/;
@@ -106,7 +107,14 @@ export function findSilentCatches(path, source) {
     );
 }
 
-export const isChecked = (path) => SOURCE_FILE.test(path) && !NOT_OURS.test(path) && !SELF_TESTS.includes(path);
+/** The locked vendor skills carry example code of their own (ADR-0018). */
+const VENDORED = vendoredSkillDirs();
+
+export const isChecked = (path) =>
+  SOURCE_FILE.test(path) &&
+  !NOT_OURS.test(path) &&
+  !SELF_TESTS.includes(path) &&
+  !VENDORED.some((dir) => path.startsWith(`${dir}/`));
 
 function main() {
   const paths = git(["ls-files", "-co", "--exclude-standard"]).split("\n").filter(isChecked);

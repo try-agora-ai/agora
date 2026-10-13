@@ -1,0 +1,37 @@
+name: Vendor skills report
+
+# Weekly routine for the vendor skills locked in .agents/skills/vendor.lock.json (ADR-0018). It only reports:
+# it opens or updates one issue, labelled `housekeeping`, with the skills whose copied paths changed upstream
+# and the reviews older than 90 days. It updates no skill, and when there is nothing to report it does nothing.
+on:
+  schedule:
+    # Mondays, 09:30 UTC. Scheduled workflows run from the default branch (development).
+    - cron: "30 9 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: vendor-skills
+  cancel-in-progress: false
+
+# The least it needs: read the lock, write the one issue. The upstream repositories are public.
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    name: Report vendor skills that changed upstream and reviews older than 90 days
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          # This job does not use pnpm; without this the action tries to prepare its cache and fails.
+          package-manager-cache: false
+      # The same command as `pnpm skills:outdated`, without installing pnpm.
+      - name: Compare the locked commits with upstream and open or update the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/vendor-skills.mjs outdated
