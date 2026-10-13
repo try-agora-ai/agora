@@ -81,11 +81,12 @@ Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo 
 | Testes protegidos e linha `Testes alterados:` | `scripts/check-test-protection.mjs`, no workflow "Pull request format" |
 | Dependência nova e linha `Dependência nova:` | `scripts/check-new-deps.mjs`, no mesmo workflow |
 | Formato de commits e do título | `scripts/check-commits.mjs`, no mesmo workflow |
+| Tamanho do `AGENTS.md` da raiz (100 linhas e 1.500 palavras) | `pnpm check:agents` (`scripts/check-agents-md.mjs`, com teste) |
 | Migration aplicada não muda | o aplicador recusa (`packages/domain/src/platform/db/migrate.ts`, coberto por `migrate.int.test.ts`) |
 | Rust | job "Rust (fmt, clippy and tests)" do CI, `rust/Cargo.toml` (`[workspace.lints]`), `rust/clippy.toml`, `rust/rustfmt.toml`. **Nunca executado no CI:** ainda não há crate, e o job só roda os comandos quando houver um |
 | Idioma, comentários, tamanho e forma, escopo, e tudo de "O que os checks não barram" | só revisão, pelo roteiro de `docs/REVIEW.md` |
 
-O lint e os checks `check:deps`, `check:boundaries`, `check:unused`, `check:patterns` e `check:glossary` rodam em `pnpm verify` e no CI (job "Lint, types, tests and build"). Os que leem a descrição, os commits e as branches rodam só no pull request (job "Branches, description, tests, dependencies and commits"), sobre o commit do próprio pull request comparado com o ponto em que ele saiu da branch de destino, para não acusar o que outro pull request já levou para lá. Antes de abrir, `pnpm check:pr <arquivo>` roda todos.
+O lint e os checks `check:deps`, `check:boundaries`, `check:unused`, `check:patterns`, `check:glossary` e `check:agents` rodam em `pnpm verify` e no CI (job "Lint, types, tests and build"). Os que leem a descrição, os commits e as branches rodam só no pull request (job "Branches, description, tests, dependencies and commits"), sobre o commit do próprio pull request comparado com o ponto em que ele saiu da branch de destino, para não acusar o que outro pull request já levou para lá. Antes de abrir, `pnpm check:pr <arquivo>` roda todos.
 
 ## Quando rever
 
