@@ -40,7 +40,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 | Sincronização de fontes externas | `apps/connectors` |
 | Núcleo de dados e cofre de credenciais | `rust/` |
 | Saber por que uma escolha de engenharia foi feita | `docs/adr/` |
-| Revisar o pull request de outro agente | `docs/REVIEW.md` |
+| Revisar o pull request de outro agente; repartir o trabalho entre agentes e limpar no fim | `docs/REVIEW.md`; `docs/ORCHESTRATION.md` |
 | Saber o nome certo de um conceito do produto | `docs/GLOSSARY.md` |
 | Ver que peças existem e quem fala com quem | `architecture/` (LikeC4) |
 | Sessão do Claude Code na nuvem (lá o hook já sobe Postgres e Valkey: não rode `pnpm infra:up`) | `docs/cloud.md` e `scripts/cloud/` |
@@ -89,6 +89,7 @@ Carregue a skill antes de começar; não adivinhe o padrão.
 - Cada critério de aceite da issue foi conferido, um a um.
 - O teste novo falha sem a mudança e passa com ela.
 - Nenhum arquivo gerado ou copiado de terceiros foi editado à mão (`packages/domain/migrations/meta`, `apps/web/src/components/ui`).
+- Você desfez o que abriu e não tocou no que não abriu: processos, painéis do herdr, worktree de revisão, rascunhos e código de depuração. A lista está em `docs/ORCHESTRATION.md`, seção "Limpeza"; a resposta final diz o que foi limpo e o que ficou.
 
 ## Commits e pull requests
 
@@ -99,5 +100,5 @@ Carregue a skill antes de começar; não adivinhe o padrão.
 - Apagou arquivo de teste, removeu caso de teste ou reduziu asserções: a descrição precisa da linha `Testes alterados: <motivo>`.
 - Acrescentou dependência a um `package.json`: uma linha `Dependência nova: <pacote> — <motivo>` por pacote, e a versão vai no catálogo de `pnpm-workspace.yaml`.
 - Essas duas linhas ficam à vista (fora de comentário HTML; podem ser item de lista), com um motivo de pelo menos três palavras.
-- Todo pull request de agente passa pela revisão independente de outro agente, em contexto limpo, antes de ir ao fundador. O revisor segue `docs/REVIEW.md`, e o resultado vai na seção "Revisão independente".
+- Todo pull request de agente passa pela revisão independente de outro agente, em contexto limpo, antes de ir ao fundador. O revisor é de outro modelo que o autor (o Codex revisa o que o Claude escreveu, e o contrário), segue `docs/REVIEW.md`, e o resultado vai na seção "Revisão independente". Autor e revisor trabalham cada um num painel do herdr, com worktree próprio, para o fundador acompanhar; subagente interno, só para busca e leitura curtas (`docs/ORCHESTRATION.md`).
 - Só se faz merge com a verificação verde. Não há trava automática (o plano do GitHub não permite): a regra é esta linha.
