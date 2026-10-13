@@ -36,3 +36,4 @@ O índice é mantido à mão e conferido na revisão do pull request.
 | [0015](0015-padroes-de-codigo-e-verificacoes.md) | Padrões de código impostos por verificações que falham, e código em inglês | aceita | 2026-10-11 |
 | [0016](0016-modelo-de-branches-development-e-main.md) | Modelo de branches: development e main | aceita | 2026-10-11 |
 | [0017](0017-valkey-no-lugar-do-redis.md) | Valkey no lugar do Redis, com o mesmo cliente | aceita | 2026-10-11 |
+| [0018](0018-skills-de-fornecedores-copiadas-e-travadas.md) | Skills de fornecedores copiadas e travadas por commit, com a nossa regra acima da delas | proposta | 2026-10-13 |

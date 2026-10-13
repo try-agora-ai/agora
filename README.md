@@ -36,7 +36,7 @@ Os testes de integração usam Postgres e Valkey de verdade, os mesmos do `docke
 pnpm infra:up                                  # uma vez
 pnpm --filter @agora/api test src/routes/health.routes.int.test.ts   # um arquivo
 pnpm --filter @agora/api test                  # um pacote
-pnpm verify                                    # o que o CI roda: lint, fronteiras, código morto, padrões, glossário, tipos, testes e build
+pnpm verify                                    # o que o CI roda: lint, fronteiras, código morto, padrões, glossário, skills, tipos, testes e build
 ./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
 ```
 
@@ -49,6 +49,9 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | `pnpm check:patterns` | Acusa teste desligado (`it.todo`, `skipIf`, `runIf`, `fails`) e `catch` cujo corpo é só um comentário. |
 | `pnpm check:node` | Confere se o Node em uso é o do `.nvmrc`. Roda no começo do `pnpm verify` e do `pnpm dev`. |
 | `pnpm check:glossary` | Procura sinônimos que o glossário manda não usar e falha se achar algum. |
+| `pnpm check:skills` | Confere as skills de `.agents/skills/` contra `vendor.lock.json`: hash das pastas de fornecedores, pasta fora da trava, caractere Unicode invisível, versão móvel em `allowed-tools` e comando executado ao carregar fora da lista. Sem rede. |
+| `pnpm skills:outdated` | Compara o commit travado de cada skill de fornecedor com o repositório de origem e abre ou atualiza uma issue; `--dry-run` só mostra. Não atualiza nada. |
+| `pnpm skills:vendor <nome> --commit <sha>` | Copia de novo uma skill de fornecedor no commit dado, reaplica os ajustes locais e regrava a trava. À mão, em pull request próprio. |
 | `pnpm check:pr <arquivo>` | Confere, antes de abrir um pull request, a origem e o destino das branches, a descrição (modelo, `Testes alterados:`, `Dependência nova:`) e os commits, contra a `origin/development` (`--base origin/main` para uma promoção). |
 | `pnpm branches:prune` | Apaga as branches locais já mescladas em `development` e os worktrees cuja branch não existe mais no remoto. Nunca toca em `development` nem na `main`. `--dry-run` só mostra. |
 | `pnpm arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
@@ -59,7 +62,7 @@ pnpm verify                                    # o que o CI roda: lint, fronteir
 | `pnpm db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `pnpm db:migrate` | Aplica as migrations pendentes no banco da API. |
 
-O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em quatro jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `pnpm verify` e Postgres e Valkey como service containers; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", que só passa a conferir algo quando existir um crate; e "Container images", que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
+O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em quatro jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `pnpm verify` e Postgres e Valkey como service containers; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", que só passa a conferir algo quando existir um crate; e "Container images", que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Um quarto (`.github/workflows/vendor-skills.yml`, "Vendor skills report") roda toda semana e relata numa issue as skills de fornecedores que mudaram na origem e as revisões com mais de 90 dias, sem atualizar nada (ADR-0018). Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
 
 ## Branches
 
@@ -168,5 +171,6 @@ A API escreve uma linha JSON por evento na saída padrão. Toda requisição rec
 ## Para agentes de código
 
 - `AGENTS.md` traz as instruções sempre válidas.
-- `.agents/skills/` traz os padrões de desenvolvimento, carregados sob demanda. `.claude/skills` é um link para a mesma pasta.
+- `.agents/skills/` traz os padrões de desenvolvimento, carregados sob demanda: as nossas skills e três skills de fornecedores (Temporal, shadcn e LikeC4), copiadas e travadas em `vendor.lock.json`. `.claude/skills` é um link para a mesma pasta.
+- `.mcp.json` liga o servidor MCP do shadcn pelo CLI do `pnpm-lock.yaml` (`pnpm --filter @agora/web exec shadcn mcp`). Ele precisa de `pnpm install` feito e de Node 24.
 - `docs/README.md` é o mapa da documentação: decisões de arquitetura (`docs/adr/`), glossário (`docs/GLOSSARY.md`), modelo de arquitetura (`architecture/`) e modelo de pull request.

@@ -14,6 +14,7 @@ O esqueleto já existe e é a referência para a forma: `apps/api/src/app.ts` (r
 ## Limites
 
 - Como escrever, organizar e rodar testes: chame a ferramenta Skill com `testes`.
+- Determinismo, versionamento e replay de workflows do Temporal: abra a skill do fornecedor `temporal-developer`. Onde o arquivo mora, o id do workflow e o formato do erro continuam vindo daqui (`references/temporal.md`); se as duas divergirem, vale esta.
 - Os serviços em Rust (`rust/`) têm o próprio banco e as próprias regras; daqui só vale a fronteira: fala-se com eles por HTTP, com tipos gerados a partir do Rust.
 - Estrutura da web (`apps/web`) além de "consome `contracts` e o cliente tipado da API" não está coberta.
 

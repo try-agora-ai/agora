@@ -4,8 +4,9 @@ Cada fato mora num lugar só. Esta página diz onde, para quem, como se mantém 
 
 | O quê | Onde mora | Quem lê | Como se mantém vivo | Conferido automaticamente |
 | --- | --- | --- | --- | --- |
-| Instruções sempre válidas para agentes | [`AGENTS.md`](../AGENTS.md) | agente | Mudança em pull request próprio; até 110 linhas | Não |
+| Instruções sempre válidas para agentes, com o índice da documentação das bibliotecas | [`AGENTS.md`](../AGENTS.md) | agente | Mudança em pull request próprio; até 110 linhas | Não |
 | Padrões de desenvolvimento, sob demanda | [`.agents/skills/`](../.agents/skills/README.md) | agente | Campo `revisada-em`; o retorno de cada issue vira pull request próprio | Não |
+| Skills de fornecedores, copiadas e travadas | [`.agents/skills/vendor.lock.json`](../.agents/skills/vendor.lock.json) e [ADR-0018](adr/0018-skills-de-fornecedores-copiadas-e-travadas.md) | agente | Só por `pnpm skills:vendor`, em pull request próprio, com a revisão assinada na trava | `pnpm check:skills`, no `pnpm verify` e no CI; o workflow "Vendor skills report" relata mudança no fornecedor e revisão com mais de 90 dias |
 | Como rodar, testar e configurar | [`README.md`](../README.md) e o `README.md` de cada pasta | os dois | Atualizado no pull request que muda o comando ou a pasta | Não |
 | Decisões de arquitetura (ADR) | [`docs/adr/`](adr/README.md) | os dois | Decisão nova vira ADR no mesmo pull request; ADR aceita não é editada, é substituída | Não; cada ADR diz, em "Como é conferido", o que impõe a decisão |
 | Padrões de código, o check de cada um e o que os checks não barram | [ADR-0015](adr/0015-padroes-de-codigo-e-verificacoes.md) | os dois | Regra nova entra com o check e com a linha na tabela "Como é conferido"; brecha achada entra em "O que os checks não barram" | `pnpm verify` e o workflow "Pull request format" |
