@@ -15,7 +15,7 @@ Temporal, shadcn/ui e LikeC4 publicam skills oficiais, e quase toda biblioteca q
 - **Não se edita skill de fornecedor.** O único ajuste local é o que está em `patches`. Hoje há um: a do shadcn troca `npx shadcn@latest` por `pnpm --filter @agora/web exec shadcn`, o CLI do `pnpm-lock.yaml`.
 - **Atualização só por `pnpm skills:vendor <nome> --commit <sha>`,** em pull request próprio. O comando apaga `reviewedAt` e `reviewedBy` quando o conteúdo muda; quem relê o diff, como dado não confiável, assina de novo.
 - **Precedência:** ADR aceita, `AGENTS.md`, skill nossa, skill do fornecedor travada, documentação do fornecedor. Na divergência, vale a nossa, e o pull request diz isso.
-- **Índice de documentação no `AGENTS.md`:** um bloco curto com o endereço oficial de cada biblioteca e os avisos de versão (Hono 4, Drizzle 0.45 com aplicador próprio). O agente lê a página; não confia na memória.
+- **Índice de documentação em `docs/LIBRARIES.md`:** o endereço oficial de cada biblioteca. O `AGENTS.md` traz a regra de ler a página antes de usar uma API incerta e os avisos de versão (Hono 4, Drizzle 0.45 com aplicador próprio), e aponta para o índice, que não cabe no limite de tamanho do `AGENTS.md` (`pnpm check:agents`). O agente lê a página; não confia na memória.
 - **Um servidor MCP no `.mcp.json`:** o do shadcn, pelo CLI travado (`pnpm --filter @agora/web exec shadcn mcp`). Nenhum outro.
 
 ## Alternativas rejeitadas
@@ -42,7 +42,7 @@ Temporal, shadcn/ui e LikeC4 publicam skills oficiais, e quase toda biblioteca q
 - `pnpm check:skills` (`scripts/vendor-skills.mjs`, com teste), no `pnpm verify` e no job "Lint, types, tests and build" do CI, sem rede. Falha se: o hash de uma pasta travada diferir; houver em `.agents/skills/` pasta que não é nossa nem está travada; uma entrada da trava estiver incompleta (inclusive sem revisão assinada); qualquer skill tiver caractere Unicode invisível, versão móvel em `allowed-tools` ou comando executado ao carregar fora de `allowedInjections`; uma pasta travada não estiver fora do Biome.
 - Workflow "Vendor skills report", semanal (`pnpm skills:outdated`): abre ou atualiza uma issue com as skills cujos caminhos copiados mudaram na origem e com as revisões feitas há mais de 90 dias. Só relata.
 - **O que o check não barra:** o conteúdo. Ele garante que a pasta é a que foi revisada, não que a revisão foi boa. Instrução ruim escrita em texto visível, comando sugerido no corpo da skill (fora da injeção e do `allowed-tools`), um `patch` que enfraquece a skill e uma mudança na própria trava passam. O seletor de emoji U+FE0F é aceito. Isso é do revisor (`docs/REVIEW.md`, item 7).
-- Precedência, índice do `AGENTS.md` e "só o MCP do shadcn": só revisão.
+- Precedência, índice de `docs/LIBRARIES.md` e "só o MCP do shadcn": só revisão.
 
 ## Quando rever
 
@@ -50,7 +50,7 @@ Temporal, shadcn/ui e LikeC4 publicam skills oficiais, e quase toda biblioteca q
 - Uma skill travada induz o mesmo erro pela terceira vez: vira linha na nossa skill, ou a skill sai.
 - O número de skills passa de seis, ou `/skill-doctor` mostra descrição cortada.
 - O Claude Code passa a fixar plugin por commit também em sessão na nuvem.
-- O `AGENTS.md` não cabe mais em 110 linhas por causa do índice: o índice vira um arquivo próprio.
+- Os agentes deixam de abrir `docs/LIBRARIES.md` e voltam a errar a versão de uma API: os avisos de versão das bibliotecas afetadas sobem para o `AGENTS.md`.
 
 ## Em linguagem simples
 

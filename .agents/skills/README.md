@@ -36,7 +36,7 @@ Quando duas fontes respondem à mesma pergunta de formas diferentes, vale a que 
 2. `AGENTS.md`.
 3. Skill nossa (`arquitetura`, `testes`).
 4. Skill do fornecedor travada.
-5. Documentação do fornecedor (o índice está no `AGENTS.md`, em "Documentação das bibliotecas").
+5. Documentação do fornecedor (o índice está em `docs/LIBRARIES.md`).
 
 Se a 4 ou a 5 contradisser a 1, a 2 ou a 3, siga a nossa e registre a divergência na descrição do pull request.
 

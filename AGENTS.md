@@ -74,20 +74,18 @@ Carregue a skill antes de começar; não adivinhe o padrão.
 
 - `arquitetura` — ao criar ou mover módulo, rota, caso de uso, repositório, tabela ou workflow, e ao decidir onde um arquivo mora.
 - `testes` — antes de escrever código de produção ou qualquer teste, ao corrigir um bug e diante de um teste instável.
-- Do fornecedor, copiadas e travadas (`.agents/skills/vendor.lock.json`, ADR-0018): `temporal-developer` — determinismo, versionamento e replay de workflows; onde colocar e como nomear vem de `arquitetura`. `shadcn` — ao adicionar ou compor componentes de `apps/web`. `likec4-dsl` — ao editar arquivos `.c4` em `architecture/`.
+- Do fornecedor, travadas (ADR-0018): `temporal-developer` (determinismo, versionamento e replay de workflows), `shadcn` (componentes de `apps/web`) e `likec4-dsl` (arquivos `.c4`).
 
 ## Documentação das bibliotecas
 
-O que você lembra destas APIs pode ser de outra versão; as versões em uso estão nos `package.json`. Antes de usar uma API de que não tem certeza, leia a página oficial pelo índice abaixo (`llms.txt` lista as páginas). ADR e skill nossa vencem a documentação e a skill do fornecedor: se divergirem, siga a nossa e diga isso no pull request.
-- Backend e Library: Hono **4**, não 5 https://hono.dev/llms.txt · Zod 4 https://zod.dev/llms.txt · Drizzle **0.45**, não a 1.0 dos guias "v1", e migrations só pelo nosso aplicador https://orm.drizzle.team/llms.txt · Postgres 18 https://www.postgresql.org/docs/18/ · Node 24 `https://nodejs.org/docs/latest-v24.x/api/<módulo>.md` · Temporal https://docs.temporal.io/llms.txt (página + `.md`; skill `temporal-developer`) · pi https://github.com/earendil-works/pi (`packages/agent/README.md`, `packages/ai/README.md`) · OpenAI https://developers.openai.com/api/llms.txt · WorkOS https://workos.com/docs/llms.txt · OpenTelemetry https://opentelemetry.io/llms.txt · Qdrant https://qdrant.tech/llms.txt · Notion https://developers.notion.com/llms.txt · Google Drive: página de https://developers.google.com/workspace/drive/api + `.md.txt`
-- Web e ferramentas: React 19 https://react.dev/llms.txt · Vite 8 https://vite.dev/llms.txt · Tailwind 4 https://tailwindcss.com/docs · shadcn https://ui.shadcn.com/llms.txt (skill `shadcn`) · Radix `https://www.radix-ui.com/primitives/docs/components/<nome>.md` · Vitest 5 https://vitest.dev/llms.txt · Biome 2 `pnpm biome explain <regra>` · LikeC4 https://likec4.dev/llms.txt (skill `likec4-dsl`) · GitHub Actions https://docs.github.com/llms.txt · Docker https://docs.docker.com/llms.txt
+Sua memória destas APIs pode ser de outra versão: usamos Hono **4**, não 5, e Drizzle **0.45**, não 1.0. Na dúvida, leia a página oficial pelo índice de [`docs/LIBRARIES.md`](docs/LIBRARIES.md). Se documentação ou skill do fornecedor divergir de ADR ou skill nossa, siga a nossa e diga isso no pull request.
 
 ## Pronto significa
 
 - `pnpm verify` passa.
 - Cada critério de aceite da issue foi conferido, um a um.
 - O teste novo falha sem a mudança e passa com ela.
-- Nenhum arquivo gerado ou copiado de terceiros foi editado à mão (`packages/domain/migrations/meta`, `apps/web/src/components/ui`, as skills de fornecedor travadas em `.agents/skills/`).
+- Nenhum arquivo gerado ou copiado de terceiros foi editado à mão (`packages/domain/migrations/meta`, `apps/web/src/components/ui`, skills de fornecedor).
 - Você desfez o que abriu e não tocou no que não abriu (lista em `docs/ORCHESTRATION.md`, seção "Limpeza"); a resposta final diz o que foi limpo e o que ficou.
 
 ## Commits e pull requests
