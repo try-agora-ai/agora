@@ -1,7 +1,33 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { agentsMdProblems, MAX_LINES, MAX_WORDS } from "./check-agents-md.mjs";
+
+test("the limits are the ones agreed with the founder", () => {
+  assert.equal(MAX_LINES, 100);
+  assert.equal(MAX_WORDS, 1500);
+});
+
+test("the command exits with 1 over the limit and with 0 within it", () => {
+  const script = fileURLToPath(new URL("./check-agents-md.mjs", import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), "check-agents-"));
+  try {
+    const over = join(dir, "over.md");
+    const within = join(dir, "within.md");
+    writeFileSync(over, Array.from({ length: 101 }, () => "word").join("\n"));
+    writeFileSync(within, Array.from({ length: 100 }, () => "word").join("\n"));
+    const failed = spawnSync(process.execPath, [script, over], { encoding: "utf8" });
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /101 lines; the limit is 100/);
+    assert.equal(spawnSync(process.execPath, [script, within], { encoding: "utf8" }).status, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("a file at both limits passes", () => {
   const text = `${Array.from({ length: MAX_LINES }, () => "word").join("\n")}\n`;

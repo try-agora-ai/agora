@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 export const MAX_LINES = 100;
 export const MAX_WORDS = 1500;
 
-/** Returns the error messages; an empty list when the file is within both limits. */
 export function agentsMdProblems(text) {
   const lines = text.replace(/\n$/, "").split("\n").length;
   const words = text.split(/\s+/).filter(Boolean).length;
@@ -19,7 +18,9 @@ export function agentsMdProblems(text) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const problems = agentsMdProblems(readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8"));
+  // The path argument exists for the test of the exit code; `pnpm check:agents` passes none.
+  const path = process.argv[2] ?? new URL("../AGENTS.md", import.meta.url);
+  const problems = agentsMdProblems(readFileSync(path, "utf8"));
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);
 }
