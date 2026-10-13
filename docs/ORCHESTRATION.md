@@ -34,7 +34,7 @@ O revisor é de outro modelo que o autor: o que o Claude escreveu, o Codex revis
 
 1. O autor abre o pull request com `pnpm check:pr` passando e o CI verde. Com o CI vermelho não há o que revisar.
 2. Quem reparte cria um worktree só para a revisão, porque o revisor muta o código para testar os testes: `git worktree add --detach ../agora-wt-review-<pr> origin/<branch>`.
-3. O Codex é aberto nesse worktree, num painel do herdr (seção acima), com este pedido e mais nada: `Revise o pull request #<pr> seguindo docs/REVIEW.md, do começo ao fim. Não corrija nada: devolva os achados no formato pedido lá.` Fora do herdr, o mesmo pedido vai por `codex review --base origin/development "<pedido>"`, ou pelo plugin do Codex no Claude Code (`/codex:adversarial-review --base origin/development <pedido>`).
+3. O Codex é aberto nesse worktree, num painel do herdr (seção acima), com este pedido e mais nada: `Revise o pull request #<pr> seguindo docs/REVIEW.md, do começo ao fim. Não corrija nada: devolva os achados no formato pedido lá.` Fora do herdr, o mesmo pedido vai por `codex exec --sandbox workspace-write --cd ../agora-wt-review-<pr> "<pedido>"`: o revisor precisa escrever no worktree para mutar o código. `codex review --base` não aceita pedido próprio, e o plugin do Codex no Claude Code (`/codex:review`, `/codex:adversarial-review`) roda só em leitura, então nenhum dos dois cumpre o `REVIEW.md` inteiro.
 4. O revisor não corrige e não faz commit. Os achados vão para a seção "Revisão independente" da descrição, cada um com o que foi feito.
 5. O autor corrige os achados que bloqueiam. O revisor confere de novo só o que mudou. Se os dois discordarem sobre um achado, ele vai para "Precisa da sua decisão".
 
