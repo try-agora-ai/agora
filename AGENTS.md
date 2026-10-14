@@ -74,6 +74,7 @@ Carregue a skill antes de começar; não adivinhe o padrão.
 
 - `arquitetura` — ao criar ou mover módulo, rota, caso de uso, repositório, tabela ou workflow, e ao decidir onde um arquivo mora.
 - `testes` — antes de escrever código de produção ou qualquer teste, ao corrigir um bug e diante de um teste instável.
+- `entrevista` — quando o fundador traz algo a definir, antes de escrever a issue: perguntas em rodadas, com a resposta recomendada.
 
 ## Pronto significa
 
