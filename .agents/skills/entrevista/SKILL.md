@@ -57,12 +57,7 @@ Formato de uma rodada:
 Grave no momento em que a decisão fecha, sem acumular para o fim.
 
 - **Termo novo ou alterado:** uma linha na tabela de `docs/GLOSSARY.md`, no formato das colunas de lá. Ele entra como proposta e vale com a aprovação do fundador no pull request. O glossário guarda o que o conceito **é**; regra, fluxo e detalhe de implementação ficam fora dele.
-- **ADR:** só quando as três condições valem juntas. Se faltar uma, não há ADR.
-  1. **Difícil de reverter:** mudar de ideia depois custa caro.
-  2. **Surpreendente sem contexto:** quem ler o código vai perguntar "por que fizeram assim?".
-  3. **Escolha real:** havia alternativas de verdade e uma foi escolhida por um motivo.
-
-  O ADR segue `docs/adr/0000-modelo.md`, com `Status: proposta` e o próximo número do índice, e entra no mesmo pull request que aplica a decisão (`docs/adr/README.md`). Decisão de produto não é ADR.
+- **ADR:** toda decisão de arquitetura nova vira ADR (`AGENTS.md`), no formato de `docs/adr/0000-modelo.md`, com `Status: proposta` e o próximo número do índice, no mesmo pull request que aplica a decisão (`docs/adr/README.md`). Decisão de arquitetura é sobre como o código é construído: estrutura, tecnologia, fronteira entre partes, contrato. Decisão de produto (o que a pessoa vê, pode ou paga) não é ADR, e detalhe de implementação que o código já mostra também não.
 - **Todo o resto** (regras, comportamentos, limites, o que fica fora) vai para o resumo do fim, que alimenta a issue.
 
 Os arquivos ficam na branch em que você está trabalhando; se não houver uma, diga ao fundador o que será gravado e grave junto com a issue.
@@ -84,7 +79,7 @@ Se a árvore não para de crescer (dezenas de rodadas, ramos que se multiplicam)
 - 2026-10-14 — Responder a própria pergunta e seguir → a decisão do fundador vira premissa do agente → pergunte e espere.
 - 2026-10-14 — Pergunta sem recomendação, ou com recomendação sem motivo → o fundador tem de pensar as opções do zero → recomende sempre, com o porquê.
 - 2026-10-14 — Usar o glossário como rascunho da spec → a tabela incha e perde o papel de dicionário → só o que o conceito é.
-- 2026-10-14 — ADR para toda escolha → ninguém lê os que importam → aplique as três condições.
+- 2026-10-14 — ADR para detalhe de implementação ou para regra de produto → o índice enche de ruído e a regra de produto fica escondida num documento de engenharia → ADR só para decisão de arquitetura; produto vai para o resumo e para a issue.
 - 2026-10-14 — Começar a escrever a issue antes do "sim" do fundador → a issue carrega o que ele não decidiu → feche a entrevista primeiro.
 
 ## Checklist
@@ -93,9 +88,9 @@ Se a árvore não para de crescer (dezenas de rodadas, ramos que se multiplicam)
 - [ ] Nenhuma pergunta foi sobre um fato que eu podia descobrir.
 - [ ] Nenhuma decisão do fundador foi tomada por mim; regra de produto foi perguntada.
 - [ ] Termos conflitantes ou vagos foram contestados; o que mudou está em `docs/GLOSSARY.md` como proposta.
-- [ ] ADR só onde as três condições valem, no formato do modelo, com `Status: proposta`.
+- [ ] Cada decisão de arquitetura nova tem ADR no formato do modelo, com `Status: proposta`; decisão de produto não virou ADR.
 - [ ] O resumo tem decisões, fora do escopo e em aberto, e o fundador confirmou o entendimento.
 
 ## Referências
 
-- Adaptada de `grilling` e `domain-modeling`, de Matt Pocock (github.com/mattpocock/skills, commit `49dd158`, lido em 2026-10-14), sob a licença MIT reproduzida em [`references/licenca.md`](references/licenca.md). Mudou para o Ágora: glossário em tabela com termo novo como proposta, ADR no modelo do repositório, regra de produto sempre perguntada e ADR aceita como regra.
+- Adaptada de `grilling` e `domain-modeling`, de Matt Pocock (github.com/mattpocock/skills, commit `49dd158`, lido em 2026-10-14), sob a licença MIT reproduzida em [`references/LICENSE.md`](references/LICENSE.md). Mudou para o Ágora: glossário em tabela com termo novo como proposta; ADR para toda decisão de arquitetura, no modelo do repositório, no lugar do filtro de três condições da origem; regra de produto sempre perguntada; ADR aceita como regra.
