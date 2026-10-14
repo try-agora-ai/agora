@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,6 +9,7 @@ import { parseEnv } from "node:util";
 import {
   applyEnvUpdates,
   infraMode,
+  lockPortFor,
   planWorktreeEnv,
   removeInfraCommand,
   withLock,
@@ -214,32 +216,6 @@ for (const [label, current, args, own] of [
   });
 }
 
-// fails if: two worktrees prepared at the same time read the free ports before either writes, and get the same ones
-test("a second holder of the lock waits until the first one releases it", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "worktree-env-lock-"));
-  try {
-    const lock = join(dir, "ports.lock");
-    const order = [];
-    let release;
-    const first = withLock(lock, async () => {
-      order.push("first start");
-      await new Promise((resolve) => {
-        release = resolve;
-      });
-      order.push("first end");
-    });
-    const second = withLock(lock, async () => {
-      order.push("second start");
-    });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    release();
-    await Promise.all([first, second]);
-    assert.deepEqual(order, ["first start", "first end", "second start"]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 // fails if: after --remove-infra the worktree still counts as having its own infrastructure, so --shared is refused forever
 test("after its own infrastructure is removed, the worktree may switch back to shared", () => {
   const { envUpdates } = removeInfraCommand({ COMPOSE_PROJECT_NAME: "agora-wt-a" }, {});
@@ -256,17 +232,53 @@ const inTempDir = async (fn) => {
   }
 };
 
+/** Listens on a port the OS picks, as another holder of the lock would, and returns the port and a close function. */
+const holdPort = () =>
+  new Promise((resolve) => {
+    const server = createServer();
+    server.listen({ port: 0, host: "127.0.0.1" }, () =>
+      resolve({ port: server.address().port, close: () => new Promise((done) => server.close(done)) }),
+    );
+  });
+
+// fails if: two clones of the repository share one lock, or one clone gets a different lock on each run
+test("each clone gets its own lock port, the same on every run, outside the ports the script hands out", () => {
+  const first = lockPortFor("/work/agora/.git");
+  assert.equal(lockPortFor("/work/agora/.git"), first);
+  assert.notEqual(lockPortFor("/other/agora/.git"), first);
+  assert.ok(first >= 40000 && first < 50000);
+});
+
+// fails if: two worktrees prepared at the same time read the free ports before either writes, and get the same ones
+test("a second holder of the lock waits until the first one releases it", async () => {
+  const { port, close } = await holdPort();
+  await close();
+  const order = [];
+  let release;
+  const first = withLock(port, async () => {
+    order.push("first start");
+    await new Promise((resolve) => {
+      release = resolve;
+    });
+    order.push("first end");
+  });
+  const second = withLock(port, async () => {
+    order.push("second start");
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  release();
+  await Promise.all([first, second]);
+  assert.deepEqual(order, ["first start", "first end", "second start"]);
+});
+
 // fails if: a run that pauses for a while loses the lock to another run, and both get the same ports
-test("a lock held by a running process is never taken over, however old it is", () =>
-  inTempDir(async (dir) => {
-    const lock = join(dir, "ports.lock");
-    writeFileSync(lock, String(process.pid));
-    const tenMinutesAgo = new Date(Date.now() - 600_000);
-    utimesSync(lock, tenMinutesAgo, tenMinutesAgo);
+test("a lock held by a running process is never taken over", async () => {
+  const holder = await holdPort();
+  try {
     let ran = false;
     await assert.rejects(
       withLock(
-        lock,
+        holder.port,
         async () => {
           ran = true;
         },
@@ -275,42 +287,54 @@ test("a lock held by a running process is never taken over, however old it is", 
       /still held/,
     );
     assert.equal(ran, false);
-    assert.equal(readFileSync(lock, "utf8"), String(process.pid));
-  }));
+  } finally {
+    await holder.close();
+  }
+});
 
 // fails if: a run killed while holding the lock blocks every later run
-test("a lock left by a process that is gone is taken over", () =>
-  inTempDir(async (dir) => {
-    const lock = join(dir, "ports.lock");
-    const { pid } = spawnSync(process.execPath, ["-e", ""]);
-    writeFileSync(lock, String(pid));
-    let ran = false;
-    await withLock(
-      lock,
-      async () => {
-        ran = true;
-      },
-      { timeoutMs: 300 },
-    );
-    assert.equal(ran, true);
-  }));
+test("the lock of a process that was killed is free again", async () => {
+  const { port, close } = await holdPort();
+  await close();
+  const child = spawn(
+    process.execPath,
+    ["-e", `require("node:net").createServer().listen(${port}, "127.0.0.1", () => console.log("ready"))`],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
+  await new Promise((resolve) => child.stdout.once("data", resolve));
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  child.kill("SIGKILL");
+  await exited;
+  let ran = false;
+  await withLock(
+    port,
+    async () => {
+      ran = true;
+    },
+    { timeoutMs: 2000 },
+  );
+  assert.equal(ran, true);
+});
 
 // fails if: the real reservation of ports writes .env without taking the shared lock
 test("writing the worktree .env waits for the shared lock", () =>
   inTempDir(async (dir) => {
-    const lock = join(dir, "ports.lock");
     const envFile = join(dir, ".env");
-    writeFileSync(lock, String(process.pid));
     writeFileSync(envFile, "PORT=3000\n");
-    await assert.rejects(
-      writeWorktreeEnv({
-        lockPath: lock,
-        lockTimeoutMs: 300,
-        envFile,
-        reservedPorts: () => [],
-        plan: () => ({ PORT: "3001" }),
-      }),
-      /still held/,
-    );
+    const holder = await holdPort();
+    try {
+      await assert.rejects(
+        writeWorktreeEnv({
+          lockPort: holder.port,
+          lockTimeoutMs: 300,
+          envFile,
+          reservedPorts: () => [],
+          plan: () => ({ PORT: "3001" }),
+        }),
+        /still held/,
+      );
+    } finally {
+      await holder.close();
+    }
     assert.equal(readFileSync(envFile, "utf8"), "PORT=3000\n");
   }));

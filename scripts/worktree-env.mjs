@@ -3,7 +3,8 @@
 // `--own-infra` gives it containers of its own, and `--remove-infra` deletes them.
 // Run it after `scripts/ensure-env.mjs`; in the main checkout it changes nothing.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,43 +166,39 @@ export function infraMode(current, args) {
   return false;
 }
 
-/** True while the process exists, even when it belongs to another user (EPERM). */
-function isRunning(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === "EPERM";
-  }
+/** The port that serves as this clone's lock, in 40000–49999, derived from its .git directory. */
+export function lockPortFor(gitCommonDir) {
+  return 40000 + (createHash("sha256").update(gitCommonDir).digest().readUInt32BE(0) % 10000);
+}
+
+function tryListen(port) {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", (error) => (error.code === "EADDRINUSE" ? resolve(undefined) : reject(error)));
+    server.listen({ port, host: "127.0.0.1", exclusive: true }, () => resolve(server));
+  });
 }
 
 /**
- * Runs `fn` while holding a lock file shared by every worktree, so two runs never hand out the same ports.
- * The file holds the owner's PID: it is taken over only when that process is gone, never because of its
- * age, since a run paused in a debugger still owns it.
+ * Runs `fn` while holding the lock shared by every worktree of the clone, so two runs never hand out the
+ * same ports. The lock is listening on a fixed local port: only one process can, and the OS frees it when
+ * that process ends, even when it is killed. A lock file would need to decide when its owner is gone, and
+ * every way of deciding it races with another run.
  */
-export async function withLock(path, fn, { timeoutMs = 60_000 } = {}) {
+export async function withLock(port, fn, { timeoutMs = 60_000 } = {}) {
   const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      writeFileSync(path, String(process.pid), { flag: "wx" });
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
+  let server = await tryListen(port);
+  while (!server) {
+    if (Date.now() > deadline) {
+      throw new Error(`the lock on 127.0.0.1:${port} is still held by another run (or by another program).`);
     }
-    const owner = Number(readFileSync(path, { encoding: "utf8", flag: "a+" }));
-    // An empty file is a lock being written right now: its owner is alive.
-    if (Number.isInteger(owner) && owner > 0 && !isRunning(owner)) {
-      rmSync(path, { force: true });
-      continue;
-    }
-    if (Date.now() > deadline) throw new Error(`${path} is still held by process ${owner || "unknown"}.`);
     await new Promise((resolve) => setTimeout(resolve, 100));
+    server = await tryListen(port);
   }
   try {
     return await fn();
   } finally {
-    if (readFileSync(path, { encoding: "utf8", flag: "a+" }) === String(process.pid)) rmSync(path, { force: true });
+    await new Promise((resolve) => server.close(resolve));
   }
 }
 
@@ -209,9 +206,9 @@ export async function withLock(path, fn, { timeoutMs = 60_000 } = {}) {
  * From reading the ports other worktrees hold to writing ours, under one lock: two runs at once would
  * otherwise see the same free ports.
  */
-export async function writeWorktreeEnv({ lockPath, lockTimeoutMs, envFile, reservedPorts, plan }) {
+export async function writeWorktreeEnv({ lockPort, lockTimeoutMs, envFile, reservedPorts, plan }) {
   return withLock(
-    lockPath,
+    lockPort,
     async () => {
       const updates = await plan(parseEnv(readFileSync(envFile, "utf8")), reservedPorts());
       writeFileSync(envFile, applyEnvUpdates(readFileSync(envFile, "utf8"), updates));
@@ -266,7 +263,7 @@ async function main(args) {
     process.exit(1);
   }
   const updates = await writeWorktreeEnv({
-    lockPath: join(gitCommonDir, "agora-worktree-env.lock"),
+    lockPort: lockPortFor(gitCommonDir),
     lockTimeoutMs: 60_000,
     envFile,
     reservedPorts: () =>
