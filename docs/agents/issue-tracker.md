@@ -9,7 +9,7 @@ As skills instaladas (`to-spec`, `to-tickets`, `wayfinder` e as outras listadas 
 - **Listar:** `gh issue list --state open --json number,title,labels`, com `--label` para filtrar.
 - **Sub-issue de um épico:** `gh issue create --parent <épico> ...`, ou `gh issue edit <épico> --add-sub-issue <n>` depois.
 - **Bloqueio:** `gh issue create --blocked-by <n>,<n> ...`, ou a dependência nativa pela API (`repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by`, com o id de banco do bloqueador). Uma issue está livre quando todos os bloqueadores estão fechados.
-- **Comentar e fechar:** `gh issue comment <n> --body-file <arquivo>`; `gh issue close <n> --comment "..."`. Uma issue fecha pelo `Closes #N` do pull request que entra em `development`, não à mão, salvo quando é descartada.
+- **Comentar e fechar:** `gh issue comment <n> --body-file <arquivo>`; `gh issue close <n> --comment "..."`. Uma issue de trabalho fecha pelo `Closes #N` do pull request que entra em `development`, não à mão, salvo quando é descartada. A exceção são os tickets-pergunta da `wayfinder`: não produzem código e fecham com o comentário que registra a resposta.
 
 Pull requests não são fila de pedidos neste repositório.
 
@@ -17,7 +17,7 @@ Pull requests não são fila de pedidos neste repositório.
 
 - **Spec (`to-spec`):** é o corpo do **épico**, uma issue com o rótulo `type: epic`, nas seções Resultado, Demonstração, O que entra, O que não entra e Decisões já tomadas. Para trabalho que cabe numa issue só, não há spec.
 - **Tickets (`to-tickets`):** uma issue por fatia, com `type: issue`, sub-issue do épico, bloqueios nativos em ordem de dependência, publicadas só depois do "sim" do fundador à quebra.
-- **Mapa do `wayfinder`:** uma issue com `type: epic` e os tickets-pergunta como sub-issues.
+- **Mapa do `wayfinder`:** uma issue com `type: epic` e o rótulo `wayfinder:map`; os tickets-pergunta são sub-issues com o rótulo `wayfinder:research`, `wayfinder:prototype`, `wayfinder:grilling` ou `wayfinder:task`. Esses rótulos são os únicos que uma skill cria: no primeiro uso, com `gh label create`.
 
 ## Modelo da issue
 

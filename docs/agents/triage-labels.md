@@ -1,6 +1,6 @@
 # Rótulos
 
-As skills instaladas falam em papéis de triagem. Este arquivo diz que rótulo do GitHub corresponde a cada papel. Nenhum rótulo novo é criado.
+As skills instaladas falam em papéis de triagem. Este arquivo diz que rótulo do GitHub corresponde a cada papel. Nenhum rótulo de triagem novo é criado; os rótulos `wayfinder:*` da skill `wayfinder` são a exceção (veja `docs/agents/issue-tracker.md`).
 
 | Papel nas skills | Rótulo no Ágora | Significado |
 | --- | --- | --- |

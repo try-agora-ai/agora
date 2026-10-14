@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findForbidden, ignoreReason, isChecked, parseGlossary } from "./check-glossary.mjs";
@@ -157,4 +159,32 @@ test("installed third-party skills are not checked; the Ágora's own skills stil
   assert.equal(isChecked(".agents/skills/retrospective/SKILL.md", installed), true);
   assert.equal(isChecked("docs/README.md", installed), true);
   assert.equal(isChecked("apps/web/src/components/ui/button.tsx", installed), false);
+});
+
+// fails if: the command stops reading skills-lock.json, so an installed skill with a common word fails CI again
+test("the command skips the skills listed in skills-lock.json and still checks the Ágora's own skills", () => {
+  const dir = mkdtempSync(join(tmpdir(), "check-glossary-"));
+  try {
+    const write = (path, text) => {
+      mkdirSync(join(dir, path, ".."), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    };
+    write("docs/GLOSSARY.md", sample);
+    write("skills-lock.json", JSON.stringify({ version: 1, skills: { retro: {} } }));
+    write(".agents/skills/retro/SKILL.md", "Move each sala to the next step.\n");
+    mkdirSync(join(dir, "scripts"));
+    copyFileSync(script, join(dir, "scripts/check-glossary.mjs"));
+    const run = () => {
+      spawnSync("git", ["add", "-A"], { cwd: dir });
+      return spawnSync(process.execPath, ["scripts/check-glossary.mjs", "--strict"], { cwd: dir, encoding: "utf8" });
+    };
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    assert.equal(run().status, 0);
+    write(".agents/skills/testes/SKILL.md", "Open the sala.\n");
+    const own = run();
+    assert.equal(own.status, 1);
+    assert.match(own.stdout, /\.agents\/skills\/testes\/SKILL\.md:1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
