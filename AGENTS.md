@@ -73,7 +73,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada uma está em `.agents/skills/README.md`.
 
 - **Do Ágora:** `arquitetura` (onde o código mora, quem importa quem) e `testes` (antes de qualquer código ou teste, e ao corrigir bug).
-- **Instaladas de Matt Pocock** (`skills-lock.json`): da ideia à issue, `grill-with-docs` → `to-spec` → `to-tickets`; e `diagnosing-bugs`, `retro`, `prototype`, `research`, `wayfinder`, `writing-for-agents`.
+- **Instaladas** (`skills-lock.json`), de Matt Pocock: da ideia à issue, `grill-with-docs` → `to-spec` → `to-tickets`; e `diagnosing-bugs`, `retro`, `prototype`, `research`, `wayfinder`, `writing-for-agents`. Dos fornecedores: `temporal-developer`, `shadcn`, `likec4-dsl`; a documentação de cada biblioteca está em `docs/LIBRARIES.md`.
 - **O que elas leem:** issues em `docs/agents/issue-tracker.md`, rótulos em `docs/agents/triage-labels.md`, glossário e ADRs em `docs/agents/domain.md`. Onde divergem das skills, valem esses arquivos.
 
 ## Pronto significa

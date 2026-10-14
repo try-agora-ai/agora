@@ -39,7 +39,7 @@ Sessão de teste do ambiente da nuvem. Faça e relate cada item, sem corrigir na
 1. Mostre a linha que começa com [agora-cloud] recebida no início da sessão.
 2. Rode `node --version` e `pnpm --version`.
 3. Rode `pnpm verify`.
-4. Liste as skills do projeto que você enxerga (esperado: arquitetura e testes).
+4. Liste as skills do projeto que você enxerga (esperado: `arquitetura`, `testes` e as listadas em `skills-lock.json`).
 5. Leia a issue 32 com `gh issue view 32`; se falhar, com `gh api repos/try-agora-ai/agora/issues/32`.
 6. Crie o arquivo docs/teste-nuvem.md com uma linha, faça commit e envie o ramo.
 ```

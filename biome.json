@@ -14,7 +14,9 @@
       "!apps/web/public",
       "!apps/web/src/components/ui",
       "!apps/web/src/hooks/use-mobile.ts",
-      "!apps/web/src/index.css"
+      "!apps/web/src/index.css",
+      "!.agents/skills",
+      "!skills-lock.json"
     ]
   },
   "formatter": {

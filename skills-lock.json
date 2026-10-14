@@ -25,6 +25,12 @@
       "skillPath": "skills/productivity/grilling/SKILL.md",
       "computedHash": "ef1641a2047b71b60f1942cd35efb47d3afc9d584dff5a0b01f8c7db923aaa08"
     },
+    "likec4-dsl": {
+      "source": "likec4/likec4",
+      "sourceType": "github",
+      "skillPath": "skills/likec4-dsl/SKILL.md",
+      "computedHash": "cc06d4a5fe4b9a137d203bed611a24b0e1d3952de8b88ed7499c0571f64cd100"
+    },
     "prototype": {
       "source": "mattpocock/skills",
       "sourceType": "github",
@@ -48,6 +54,18 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
       "computedHash": "1d35d0afa3ded88c9324d38db08b2cff91cd03e0e11d64786bee41385cd7b9fb"
+    },
+    "shadcn": {
+      "source": "shadcn-ui/ui",
+      "sourceType": "github",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "computedHash": "b864a958765563321f485a96f4d59c0bb6539f4286ab6d8b8b66895b7ebd302d"
+    },
+    "temporal-developer": {
+      "source": "temporalio/skill-temporal-developer",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "ccf06dd81430d86951e835ef3e6a10be64824ea072011db7d01f9206d4d83b0f"
     },
     "to-spec": {
       "source": "mattpocock/skills",
