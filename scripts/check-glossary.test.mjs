@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findForbidden, ignoreReason, parseGlossary } from "./check-glossary.mjs";
+import { findForbidden, ignoreReason, isChecked, parseGlossary } from "./check-glossary.mjs";
 
 const script = fileURLToPath(new URL("./check-glossary.mjs", import.meta.url));
 
@@ -146,4 +146,15 @@ test("in strict mode the repository has no forbidden synonym", () => {
   const result = spawnSync(process.execPath, [script, "--strict"], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stdout);
   assert.match(result.stdout, /check:glossary: 0 occurrence/);
+});
+
+// fails if: a skill installed from a third party (listed in skills-lock.json) fails the check, though it may not be edited
+test("installed third-party skills are not checked; the Ágora's own skills still are", () => {
+  const installed = ["retro", "writing-for-agents"];
+  assert.equal(isChecked(".agents/skills/retro/SKILL.md", installed), false);
+  assert.equal(isChecked(".agents/skills/writing-for-agents/SKILL-MECHANICS.md", installed), false);
+  assert.equal(isChecked(".agents/skills/testes/SKILL.md", installed), true);
+  assert.equal(isChecked(".agents/skills/retrospective/SKILL.md", installed), true);
+  assert.equal(isChecked("docs/README.md", installed), true);
+  assert.equal(isChecked("apps/web/src/components/ui/button.tsx", installed), false);
 });

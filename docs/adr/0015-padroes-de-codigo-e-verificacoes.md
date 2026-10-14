@@ -1,6 +1,6 @@
 # ADR-0015: Os padrões de código são impostos por verificações que falham, e o código é escrito em inglês
 
-Status: aceita
+Status: aceita; skills podem ser em inglês ou português (ADR-0018)
 Data: 2026-10-11
 Origem: #41 (pedido do fundador, antes do primeiro código de produto)
 
