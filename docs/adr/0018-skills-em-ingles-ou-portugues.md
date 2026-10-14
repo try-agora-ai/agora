@@ -1,6 +1,6 @@
 # ADR-0018: Skills podem ser escritas em inglês ou em português
 
-Status: proposta
+Status: aceita
 Data: 2026-10-14
 Origem: #57
 

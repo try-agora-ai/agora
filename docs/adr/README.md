@@ -36,4 +36,4 @@ O índice é mantido à mão e conferido na revisão do pull request.
 | [0015](0015-padroes-de-codigo-e-verificacoes.md) | Padrões de código impostos por verificações que falham, e código em inglês | aceita | 2026-10-11 |
 | [0016](0016-modelo-de-branches-development-e-main.md) | Modelo de branches: development e main | aceita | 2026-10-11 |
 | [0017](0017-valkey-no-lugar-do-redis.md) | Valkey no lugar do Redis, com o mesmo cliente | aceita | 2026-10-11 |
-| [0018](0018-skills-em-ingles-ou-portugues.md) | Skills podem ser escritas em inglês ou em português | proposta | 2026-10-14 |
+| [0018](0018-skills-em-ingles-ou-portugues.md) | Skills podem ser escritas em inglês ou em português | aceita | 2026-10-14 |
