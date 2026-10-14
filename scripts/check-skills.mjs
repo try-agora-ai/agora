@@ -43,7 +43,7 @@ export function allowedToolsOf(markdown) {
   if (start === -1) return "";
   const value = [frontmatter[start].replace(/^allowed-tools\s*:/, "").trim()];
   for (const line of frontmatter.slice(start + 1)) {
-    if (/^\S/.test(line)) break; // the next key
+    if (/^\S/.test(line) && !line.startsWith("- ")) break; // the next key; a list item may start at column 0
     value.push(line.trim());
   }
   return value.filter(Boolean).join("\n");
@@ -85,8 +85,12 @@ function readTree(dir, prefix = "") {
 
 function fileProblems(where, path, content, installed) {
   const problems = [];
-  if (content.includes(0) && !IMAGE_EXTENSIONS.has(extname(path).toLowerCase())) {
-    problems.push(`${where}: NUL byte in a file that is not an image. It makes tools skip the file: remove it.`);
+  const nul = content.indexOf(0);
+  if (nul !== -1 && !IMAGE_EXTENSIONS.has(extname(path).toLowerCase())) {
+    const line = content.subarray(0, nul).toString("utf8").split("\n").length;
+    problems.push(
+      `${where}:${line}: NUL byte in a file that is not an image. It makes tools skip the file: remove it.`,
+    );
   }
   const text = content.toString("utf8");
   for (const { line, column, codePoint } of findInvisibleCharacters(text)) {
@@ -120,6 +124,18 @@ export function checkSkills(root) {
         `${SKILLS_DIR}/${name}: listed in ${LOCK_FILE}, but there is no SKILL.md there. ` +
           `Reinstall it with \`npx skills experimental_install\` or remove it with \`npx skills remove ${name}\`.`,
       );
+    }
+  }
+  // Biome lints our code but not third-party code: one exclusion per installed skill, and none for ours.
+  const biomeIncludes = JSON.parse(readFileSync(join(root, "biome.json"), "utf8")).files?.includes ?? [];
+  for (const name of installed) {
+    if (!biomeIncludes.includes(`!${SKILLS_DIR}/${name}`)) {
+      problems.push(`biome.json: add "!${SKILLS_DIR}/${name}" to files.includes: an installed skill is not linted.`);
+    }
+  }
+  for (const entry of biomeIncludes.filter((item) => item.startsWith(`!${SKILLS_DIR}`))) {
+    if (!installed.some((name) => entry === `!${SKILLS_DIR}/${name}`)) {
+      problems.push(`biome.json: "${entry}" excludes a skill that is not installed: our skills are linted, remove it.`);
     }
   }
   for (const folder of folders) {

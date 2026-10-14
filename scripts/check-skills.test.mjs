@@ -20,6 +20,7 @@ function fixture(t, files = {}) {
     ".agents/skills/theirs/SKILL.md": skillMd("theirs"),
     ".agents/skills/theirs/assets/logo.png": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]),
     "skills-lock.json": JSON.stringify({ version: 1, skills: { theirs: { source: "vendor/skills" } } }),
+    "biome.json": JSON.stringify({ files: { includes: ["**", "!.agents/skills/theirs"] } }),
     ...files,
   };
   for (const [path, content] of Object.entries(all)) {
@@ -59,12 +60,12 @@ test("an invisible character fails in our skills and in an installed skill", (t)
 test("a NUL byte outside an image fails, and does not hide the rest of the file", (t) => {
   const ours = checkSkills(fixture(t, { ".agents/skills/ours/references/x.md": "a\0\nleft‮right\n" }));
   assert.equal(ours.length, 2);
-  assert.match(ours[0], /ours\/references\/x\.md: NUL byte/);
+  assert.match(ours[0], /ours\/references\/x\.md:1: NUL byte/);
   assert.match(ours[1], /x\.md:2:5: invisible character U\+202E/);
 
-  const theirs = checkSkills(fixture(t, { ".agents/skills/theirs/scripts/run.mjs": "export {};\0\n" }));
+  const theirs = checkSkills(fixture(t, { ".agents/skills/theirs/scripts/run.mjs": "export {};\n\nlet a;\0\n" }));
   assert.equal(theirs.length, 1);
-  assert.match(theirs[0], /theirs\/scripts\/run\.mjs: NUL byte/);
+  assert.match(theirs[0], /theirs\/scripts\/run\.mjs:3: NUL byte/);
 });
 
 test("allowed-tools is read from the frontmatter, inline or as a list", () => {
@@ -72,6 +73,11 @@ test("allowed-tools is read from the frontmatter, inline or as a list", () => {
   assert.equal(allowedToolsOf(skillMd("x", "allowed-tools: Bash(pnpm exec x *), Read\n")), "Bash(pnpm exec x *), Read");
   assert.equal(
     allowedToolsOf(skillMd("x", "allowed-tools:\n  - Bash(npx x@latest *)\n  - Read\nlicense: MIT\n")),
+    "- Bash(npx x@latest *)\n- Read",
+  );
+  // A YAML list may also start at column 0.
+  assert.equal(
+    allowedToolsOf(skillMd("x", "allowed-tools:\n- Bash(npx x@latest *)\n- Read\nlicense: MIT\n")),
     "- Bash(npx x@latest *)\n- Read",
   );
   // Only the frontmatter counts: the same text in the body is documentation.
@@ -114,11 +120,14 @@ test("an installed skill keeps its load-time command and its allowed-tools as th
 // fails if: skills-lock.json names a skill whose folder is gone, and the agents silently lose it
 test("a skill in skills-lock.json without its folder fails", (t) => {
   const lock = JSON.stringify({ version: 1, skills: { theirs: {}, gone: {} } });
-  const problems = checkSkills(fixture(t, { "skills-lock.json": lock }));
+  const biome = JSON.stringify({ files: { includes: ["**", "!.agents/skills/theirs", "!.agents/skills/gone"] } });
+  const problems = checkSkills(fixture(t, { "skills-lock.json": lock, "biome.json": biome }));
   assert.equal(problems.length, 1);
   assert.match(problems[0], /\.agents\/skills\/gone: listed in skills-lock\.json, but there is no SKILL\.md there/);
 
-  const emptied = checkSkills(fixture(t, { "skills-lock.json": lock, ".agents/skills/gone/README.md": "# Gone\n" }));
+  const emptied = checkSkills(
+    fixture(t, { "skills-lock.json": lock, "biome.json": biome, ".agents/skills/gone/README.md": "# Gone\n" }),
+  );
   assert.equal(emptied.length, 1);
   assert.match(emptied[0], /\.agents\/skills\/gone: listed in skills-lock\.json/);
 });
@@ -130,4 +139,19 @@ test("the repository itself passes, and the command exits with 1 on a problem", 
   const result = spawnSync(process.execPath, [script, broken], { encoding: "utf8" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /invisible character U\+202E/);
+});
+
+// fails if: an installed skill is linted by Biome, or the exclusion also hides code of our own skills
+test("every installed skill, and only an installed skill, is excluded from Biome", (t) => {
+  const missing = checkSkills(fixture(t, { "biome.json": JSON.stringify({ files: { includes: ["**"] } }) }));
+  assert.equal(missing.length, 1);
+  assert.match(missing[0], /biome\.json: add "!\.agents\/skills\/theirs" to files\.includes/);
+
+  const ours = checkSkills(
+    fixture(t, {
+      "biome.json": JSON.stringify({ files: { includes: ["**", "!.agents/skills/theirs", "!.agents/skills/ours"] } }),
+    }),
+  );
+  assert.equal(ours.length, 1);
+  assert.match(ours[0], /biome\.json: "!\.agents\/skills\/ours" excludes a skill that is not installed/);
 });
