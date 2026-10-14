@@ -13,21 +13,20 @@ Reparta quando as partes não dependem uma da outra: issues diferentes, ou pesqu
 
 ## Trabalho à vista
 
-O fundador acompanha os agentes pelo herdr. Um subagente interno da ferramenta (o que roda dentro da sua própria sessão) não aparece lá.
+O fundador acompanha os agentes pelo Orca, que mostra cada worktree e os terminais abertos nele. Um subagente interno da ferramenta (o que roda dentro da sua própria sessão) não aparece lá.
 
-- **Em painel do herdr:** todo agente que edita código, que revisa um pull request ou que vai trabalhar por mais de alguns minutos.
+- **Em terminal do Orca:** todo agente que edita código, que revisa um pull request ou que vai trabalhar por mais de alguns minutos.
 - **Subagente interno:** só busca e leitura curtas, sem edição.
-- **Fora do herdr** (`HERDR_ENV` diferente de `1`, sessão na nuvem): não há painel. Rode o mesmo comando direto e diga, na resposta, que agentes você abriu e para quê.
+- **Fora do Orca** (`ORCA_TERMINAL_HANDLE` vazio, sessão na nuvem): não há terminal para mostrar. Rode o mesmo comando direto e diga, na resposta, que agentes você abriu e para quê.
 
-Um agente não opera a tela de outro. A interface interativa de cada ferramenta faz perguntas (atualizar, confiar em hooks, reiniciar um serviço) que cabem ao fundador, e responder por ele é barrado. O outro agente é chamado **sem interface**, com o pedido inteiro na linha de comando, e o painel serve para o fundador ver a saída:
+Um agente não opera a tela de outro. A interface interativa de cada ferramenta faz perguntas (atualizar, confiar em hooks, reiniciar um serviço) que cabem ao fundador, e responder por ele é barrado. O outro agente é chamado **sem interface**, com o pedido inteiro na linha de comando, e o terminal serve para o fundador ver a saída:
 
 ```sh
-herdr pane split --current --direction right --no-focus --cwd ../agora-wt-<slug>   # devolve o pane_id
-herdr pane run <pane_id> "<comando sem interface da seção seguinte>"
-herdr pane read <pane_id> --lines 120
+orca terminal create --worktree path:<caminho absoluto do worktree> --title "<papel> #<issue ou pr>" --command "<comando sem interface da seção seguinte>" --json   # devolve o handle
+orca terminal read --terminal <handle> --limit 120
 ```
 
-O `--current` divide o seu painel, e não o que estiver em foco, que pode ser o de outro projeto. Guarde o `pane_id`: é ele que você fecha no fim. O painel abre com o Node padrão da máquina, não com o do `.nvmrc`: comece o comando por `nvm use &&`. Os comandos são os do herdr 0.9 e variam com a versão; confira em `herdr pane --help`.
+O worktree criado com `git worktree add` aparece no Orca e aceita o terminal pelo caminho. Guarde o `handle`: é ele que você fecha no fim. O terminal abre com o shell de login da máquina, que pode não estar no Node do `.nvmrc`: comece o comando por `nvm use &&`. Os comandos são os do Orca 1.4 e variam com a versão; confira em `orca terminal --help`.
 
 ## Chamar a outra ferramenta sem interface
 
@@ -61,7 +60,7 @@ Você desfaz o que abriu e não toca no que não abriu. Ao terminar a tarefa, e 
 | O que ficou | Como desfazer |
 | --- | --- |
 | Processos que você iniciou (`pnpm dev`, watchers, servidores de teste) | Encerre. `pnpm infra:down` só quem subiu, e só se nenhum outro agente estiver usando |
-| Painéis do herdr que você abriu | `herdr pane close <pane_id>`, depois de ler o resultado. Nunca feche painel que não é seu |
+| Terminais do Orca que você abriu | `orca terminal close --terminal <handle>`, depois de ler o resultado. Nunca feche terminal que não é seu |
 | Chamadas sem interface que ainda rodam | Espere terminar ou encerre o processo; não deixe revisão rodando depois do merge |
 | Mutações da revisão, `console.log`, scripts e arquivos de rascunho | Desfaça. `git status` no worktree mostra só o que é do pull request |
 | Worktree da revisão | `git worktree remove ../agora-wt-review-<pr>` |
