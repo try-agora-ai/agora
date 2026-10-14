@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parseEnv } from "node:util";
-import { applyEnvUpdates, infraMode, planWorktreeEnv, removeInfraCommand, withLock } from "./worktree-env.mjs";
+import {
+  applyEnvUpdates,
+  infraMode,
+  planWorktreeEnv,
+  removeInfraCommand,
+  withLock,
+  writeWorktreeEnv,
+} from "./worktree-env.mjs";
 
 const mainEnv = {
   POSTGRES_PORT: "5544",
@@ -238,3 +246,71 @@ test("after its own infrastructure is removed, the worktree may switch back to s
   const text = applyEnvUpdates("PORT=3001\nCOMPOSE_PROJECT_NAME=agora-wt-a\n", envUpdates);
   assert.equal(infraMode(parseEnv(text), ["--shared"]), false);
 });
+
+const inTempDir = async (fn) => {
+  const dir = mkdtempSync(join(tmpdir(), "worktree-env-"));
+  try {
+    return await fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+// fails if: a run that pauses for a while loses the lock to another run, and both get the same ports
+test("a lock held by a running process is never taken over, however old it is", () =>
+  inTempDir(async (dir) => {
+    const lock = join(dir, "ports.lock");
+    writeFileSync(lock, String(process.pid));
+    const tenMinutesAgo = new Date(Date.now() - 600_000);
+    utimesSync(lock, tenMinutesAgo, tenMinutesAgo);
+    let ran = false;
+    await assert.rejects(
+      withLock(
+        lock,
+        async () => {
+          ran = true;
+        },
+        { timeoutMs: 300 },
+      ),
+      /still held/,
+    );
+    assert.equal(ran, false);
+    assert.equal(readFileSync(lock, "utf8"), String(process.pid));
+  }));
+
+// fails if: a run killed while holding the lock blocks every later run
+test("a lock left by a process that is gone is taken over", () =>
+  inTempDir(async (dir) => {
+    const lock = join(dir, "ports.lock");
+    const { pid } = spawnSync(process.execPath, ["-e", ""]);
+    writeFileSync(lock, String(pid));
+    let ran = false;
+    await withLock(
+      lock,
+      async () => {
+        ran = true;
+      },
+      { timeoutMs: 300 },
+    );
+    assert.equal(ran, true);
+  }));
+
+// fails if: the real reservation of ports writes .env without taking the shared lock
+test("writing the worktree .env waits for the shared lock", () =>
+  inTempDir(async (dir) => {
+    const lock = join(dir, "ports.lock");
+    const envFile = join(dir, ".env");
+    writeFileSync(lock, String(process.pid));
+    writeFileSync(envFile, "PORT=3000\n");
+    await assert.rejects(
+      writeWorktreeEnv({
+        lockPath: lock,
+        lockTimeoutMs: 300,
+        envFile,
+        reservedPorts: () => [],
+        plan: () => ({ PORT: "3001" }),
+      }),
+      /still held/,
+    );
+    assert.equal(readFileSync(envFile, "utf8"), "PORT=3000\n");
+  }));

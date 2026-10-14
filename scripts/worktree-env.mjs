@@ -3,7 +3,7 @@
 // `--own-infra` gives it containers of its own, and `--remove-infra` deletes them.
 // Run it after `scripts/ensure-env.mjs`; in the main checkout it changes nothing.
 import { execFileSync, spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,32 +165,60 @@ export function infraMode(current, args) {
   return false;
 }
 
-const LOCK_STALE_MS = 60_000;
-const LOCK_TIMEOUT_MS = 60_000;
+/** True while the process exists, even when it belongs to another user (EPERM). */
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
 
-/** Runs `fn` while holding a lock file shared by every worktree, so two runs never hand out the same ports. */
-export async function withLock(path, fn) {
-  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+/**
+ * Runs `fn` while holding a lock file shared by every worktree, so two runs never hand out the same ports.
+ * The file holds the owner's PID: it is taken over only when that process is gone, never because of its
+ * age, since a run paused in a debugger still owns it.
+ */
+export async function withLock(path, fn, { timeoutMs = 60_000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
-      closeSync(openSync(path, "wx"));
+      writeFileSync(path, String(process.pid), { flag: "wx" });
       break;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
-      // A run killed while holding the lock leaves the file behind; after a minute it is not running anymore.
-      if (Date.now() - statSync(path, { throwIfNoEntry: false })?.mtimeMs > LOCK_STALE_MS) {
-        unlinkSync(path);
-        continue;
-      }
-      if (Date.now() > deadline) throw new Error(`${path} is still held by another run after a minute.`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
     }
+    const owner = Number(readFileSync(path, { encoding: "utf8", flag: "a+" }));
+    // An empty file is a lock being written right now: its owner is alive.
+    if (Number.isInteger(owner) && owner > 0 && !isRunning(owner)) {
+      rmSync(path, { force: true });
+      continue;
+    }
+    if (Date.now() > deadline) throw new Error(`${path} is still held by process ${owner || "unknown"}.`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
   try {
     return await fn();
   } finally {
-    unlinkSync(path);
+    if (readFileSync(path, { encoding: "utf8", flag: "a+" }) === String(process.pid)) rmSync(path, { force: true });
   }
+}
+
+/**
+ * From reading the ports other worktrees hold to writing ours, under one lock: two runs at once would
+ * otherwise see the same free ports.
+ */
+export async function writeWorktreeEnv({ lockPath, lockTimeoutMs, envFile, reservedPorts, plan }) {
+  return withLock(
+    lockPath,
+    async () => {
+      const updates = await plan(parseEnv(readFileSync(envFile, "utf8")), reservedPorts());
+      writeFileSync(envFile, applyEnvUpdates(readFileSync(envFile, "utf8"), updates));
+      return updates;
+    },
+    { timeoutMs: lockTimeoutMs },
+  );
 }
 
 async function main(args) {
@@ -237,34 +265,33 @@ async function main(args) {
     console.error(`[worktree-env] ${error.message}`);
     process.exit(1);
   }
-  let updates;
-  // From reading the other worktrees' ports to writing ours, under one lock: two runs at once
-  // would otherwise see the same free ports.
-  await withLock(join(gitCommonDir, "agora-worktree-env.lock"), async () => {
-    const current = readEnv(envFile);
-    const others = git(mainRoot, "worktree", "list", "--porcelain")
-      .split("\n")
-      .filter((line) => line.startsWith("worktree "))
-      .map((line) => line.slice("worktree ".length))
-      .filter((path) => path !== worktreeRoot);
-    const reserved = others
-      .map((path) => readEnv(join(path, ".env")))
-      .filter(Boolean)
-      .flatMap((env) => PORT_KEYS.map((key) => Number(env[key])))
-      .filter(Number.isInteger);
-    const busy = await busyPorts();
-
-    updates = planWorktreeEnv({
-      name: basename(worktreeRoot),
-      exampleEnv: parseEnv(readFileSync(join(worktreeRoot, ".env.example"), "utf8")),
-      mainEnv,
-      mainComposeFile: join(mainRoot, "compose.yaml"),
-      current,
-      reserved,
-      isFree: (port) => !busy.has(port),
-      ownInfra,
-    });
-    writeFileSync(envFile, applyEnvUpdates(readFileSync(envFile, "utf8"), updates));
+  const updates = await writeWorktreeEnv({
+    lockPath: join(gitCommonDir, "agora-worktree-env.lock"),
+    lockTimeoutMs: 60_000,
+    envFile,
+    reservedPorts: () =>
+      git(mainRoot, "worktree", "list", "--porcelain")
+        .split("\n")
+        .filter((line) => line.startsWith("worktree "))
+        .map((line) => line.slice("worktree ".length))
+        .filter((path) => path !== worktreeRoot)
+        .map((path) => readEnv(join(path, ".env")))
+        .filter(Boolean)
+        .flatMap((env) => PORT_KEYS.map((key) => Number(env[key])))
+        .filter(Number.isInteger),
+    plan: async (current, reserved) => {
+      const busy = await busyPorts();
+      return planWorktreeEnv({
+        name: basename(worktreeRoot),
+        exampleEnv: parseEnv(readFileSync(join(worktreeRoot, ".env.example"), "utf8")),
+        mainEnv,
+        mainComposeFile: join(mainRoot, "compose.yaml"),
+        current,
+        reserved,
+        isFree: (port) => !busy.has(port),
+        ownInfra,
+      });
+    },
   });
 
   const infra = ownInfra
