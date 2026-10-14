@@ -53,6 +53,7 @@ Quem escreveu não revisa, e o revisor é de outra ferramenta que o autor: o que
 4. O revisor não corrige e não faz commit. Os achados vão para a seção "Revisão independente" da descrição, cada um com o que foi feito.
 5. O autor corrige os achados que bloqueiam e repete as mutações do revisor para provar a correção. O worktree da revisão é atualizado (`git fetch` e `git checkout --detach origin/<branch>`) e o revisor confere só o que mudou: `Segunda rodada da revisão do pull request #<pr>, seguindo docs/REVIEW.md. Confira só o que mudou entre <commit> e <commit>: repita as suas mutações e diga, para cada achado da primeira rodada, se foi resolvido, e se a mudança trouxe defeito novo.`
 6. São no máximo duas rodadas. Achado que continua aberto depois da segunda, ou sobre o qual autor e revisor discordam, vai para "Precisa da sua decisão".
+7. Se a outra ferramenta não responde (cota esgotada, serviço fora do ar, login vencido), a revisão é feita pela mesma ferramenta do autor, em outra sessão, sem interface, com o pedido do passo 3 e mais nada. A seção "Revisão independente" diz que o revisor foi da mesma ferramenta e cola o erro que a outra devolveu; a resposta final avisa o fundador. Ferramenta que responde, ainda que devagar, não conta como indisponível.
 
 ## Limpeza
 
