@@ -10,6 +10,8 @@
     "dev": "pnpm check:node && node scripts/dev.mjs",
     "infra:up": "docker compose up -d --wait postgres redis",
     "infra:down": "docker compose down",
+    "worktree:env": "node scripts/worktree-env.mjs",
+    "worktree:remove-infra": "node scripts/worktree-env.mjs --remove-infra",
     "db:generate": "pnpm --filter @agora/domain db:generate",
     "db:migrate": "pnpm --filter @agora/api db:migrate",
     "lint": "biome ci --error-on-warnings .",

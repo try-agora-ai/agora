@@ -28,6 +28,8 @@ O servidor de chave-valor é o [Valkey](https://valkey.io), que fala o mesmo pro
 
 Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
 
+Num git worktree, rode `pnpm worktree:env` antes do `pnpm dev`: ele escolhe portas livres para a API e a web e aponta o worktree para o Postgres e o Valkey do checkout principal. Para um Postgres e um Valkey só do worktree, use `pnpm worktree:env --own-infra`. As regras estão em [`docs/ORCHESTRATION.md`](docs/ORCHESTRATION.md).
+
 ## Como testar
 
 Os testes de integração usam Postgres e Valkey de verdade, os mesmos do `docker compose`. Um teste (`packages/domain/src/platform/redis.int.test.ts`) falha se o `TEST_REDIS_URL` apontar para um Redis. O setup cria um banco de teste por worker do Vitest a partir das migrations reais; o banco de desenvolvimento não é tocado.
