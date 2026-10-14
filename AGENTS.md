@@ -55,7 +55,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 - Mudou a arquitetura, muda o modelo em `architecture/` no mesmo pull request. A marca `#construindo` ou `#entregue` é atualizada no pull request que entrega a peça.
 - Use os termos de `docs/GLOSSARY.md` no código, nos testes e nos textos. Termo novo entra no glossário no mesmo pull request, como proposta, e vale com a aprovação do fundador.
 - Id de entidade leva prefixo legível na API, nos endereços e nos logs (`room_…`, `run_…`, `agent_…`, `user_…`); no banco fica sem prefixo, ordenado pelo tempo (ADR-0013).
-- **Idioma (ADR-0015).** Em inglês: código, nomes de arquivos, funções e variáveis, comentários, mensagens de erro e de lint, nomes de teste, saída de scripts, textos de interface, mensagens de commit e títulos de pull request. Em português, com termos técnicos em inglês: issues, descrições de pull request, ADRs, skills, este arquivo, README e demais documentos.
+- **Idioma (ADR-0015, ADR-0018).** Em inglês: código, nomes de arquivos, funções e variáveis, comentários, mensagens de erro e de lint, nomes de teste, saída de scripts, textos de interface, mensagens de commit e títulos de pull request. Em português, com termos técnicos em inglês: issues, descrições de pull request, ADRs, este arquivo, README e demais documentos. Skills, em inglês ou português (ADR-0018).
 - **Comentários.** Comente o porquê, a invariante e o que parece erro mas é de propósito, citando a decisão (`// ADR-0010: lock the Room row`). Não comente o que o código já diz nem a história da mudança, e não deixe código desativado em comentário.
 - Nada é exportado "para depois": export sem uso falha, também na API pública dos pacotes. O item público nasce no pull request em que ganha o primeiro uso.
 - Arquivo de migration já aplicado não muda, nem para traduzir comentário (ADR-0003).
@@ -68,19 +68,20 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 - **Pergunte antes, salvo quando a issue pedir explicitamente:** mudar schema de banco, adicionar dependência, alterar um contrato em `packages/contracts`, tocar em `rust/`. Mudar uma regra de produto pede pergunta sempre.
 - **Não faça:** versionar segredos, commit ou push direto em `development` ou na `main`, alterar um teste para fazê-lo passar, publicar ou implantar qualquer coisa.
 
-## Skills
+## Agent skills
 
-Carregue a skill antes de começar; não adivinhe o padrão.
+Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada uma está em `.agents/skills/README.md`.
 
-- `arquitetura` — ao criar ou mover módulo, rota, caso de uso, repositório, tabela ou workflow, e ao decidir onde um arquivo mora.
-- `testes` — antes de escrever código de produção ou qualquer teste, ao corrigir um bug e diante de um teste instável.
+- **Do Ágora:** `arquitetura` (onde o código mora, quem importa quem) e `testes` (antes de qualquer código ou teste, e ao corrigir bug).
+- **Instaladas de Matt Pocock** (`skills-lock.json`): da ideia à issue, `grill-with-docs` → `to-spec` → `to-tickets`; e `diagnosing-bugs`, `retro`, `prototype`, `research`, `wayfinder`, `writing-for-agents`.
+- **O que elas leem:** issues em `docs/agents/issue-tracker.md`, rótulos em `docs/agents/triage-labels.md`, glossário e ADRs em `docs/agents/domain.md`. Onde divergem das skills, valem esses arquivos.
 
 ## Pronto significa
 
 - `pnpm verify` passa.
 - Cada critério de aceite da issue foi conferido, um a um.
 - O teste novo falha sem a mudança e passa com ela.
-- Nenhum arquivo gerado ou copiado de terceiros foi editado à mão (`packages/domain/migrations/meta`, `apps/web/src/components/ui`).
+- Nenhum arquivo gerado ou copiado de terceiros foi editado à mão (`packages/domain/migrations/meta`, `apps/web/src/components/ui`, as skills de `skills-lock.json`, que só mudam por `npx skills update`).
 - Você desfez o que abriu e não tocou no que não abriu (lista em `docs/ORCHESTRATION.md`, seção "Limpeza"); a resposta final diz o que foi limpo e o que ficou.
 
 ## Commits e pull requests
