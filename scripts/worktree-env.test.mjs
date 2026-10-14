@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -338,3 +338,24 @@ test("writing the worktree .env waits for the shared lock", () =>
     }
     assert.equal(readFileSync(envFile, "utf8"), "PORT=3000\n");
   }));
+
+// fails if: a program that connects to the lock port and stays connected keeps the run from ever finishing
+test("the lock is released even while a client stays connected to its port", async () => {
+  const { port, close } = await holdPort();
+  await close();
+  let client;
+  const released = withLock(port, async () => {
+    client = connect(port, "127.0.0.1");
+    await new Promise((resolve) => client.once("connect", resolve));
+  });
+  try {
+    const outcome = await Promise.race([
+      released.then(() => "released"),
+      new Promise((resolve) => setTimeout(() => resolve("stuck"), 1000)),
+    ]);
+    assert.equal(outcome, "released");
+  } finally {
+    client?.destroy();
+    await released;
+  }
+});

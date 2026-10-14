@@ -173,7 +173,9 @@ export function lockPortFor(gitCommonDir) {
 
 function tryListen(port) {
   return new Promise((resolve, reject) => {
-    const server = createServer();
+    // The port only marks the lock: a client that connects is dropped at once, or close() would wait for it
+    // and the run would never finish.
+    const server = createServer((socket) => socket.destroy());
     server.once("error", (error) => (error.code === "EADDRINUSE" ? resolve(undefined) : reject(error)));
     server.listen({ port, host: "127.0.0.1", exclusive: true }, () => resolve(server));
   });
