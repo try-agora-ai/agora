@@ -66,6 +66,8 @@ jobs:
         run: pnpm check:patterns
       - name: Glossary (fails on a forbidden synonym)
         run: pnpm check:glossary
+      - name: Skills (hidden characters, and what our skills run at load time)
+        run: pnpm check:skills
       - name: Size of the root AGENTS.md
         run: pnpm check:agents
       - name: Types

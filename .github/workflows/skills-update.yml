@@ -1,0 +1,79 @@
+name: Skills update
+
+# The founder decided (2026-10-14) that the skills installed with `npx skills` (skills-lock.json) always follow
+# their upstream. Once a week this updates them and, when anything changed, opens one pull request with the
+# change, after running the checks that judge skills. The pull request is where the change is read.
+#
+# A pull request opened with the workflow token does not start other workflows, so CI does not run on it by
+# itself: the checks below are the ones a skill update can break. Closing and reopening the pull request
+# starts the full CI.
+on:
+  schedule:
+    # Mondays, 09:30 UTC, after the stale branches report. Scheduled workflows run from development.
+    - cron: "30 9 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: skills-update
+  cancel-in-progress: false
+
+# Push the update branch and open its pull request. Needs "Allow GitHub Actions to create and approve pull
+# requests" on in the repository settings.
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    name: Update the installed skills and open a pull request
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Update the installed skills
+        # A fixed version of the skills CLI: a moving one would change how the update itself behaves.
+        run: npx -y skills@1.7.2 update --project --yes
+      - name: Find out whether anything changed
+        id: diff
+        run: echo "changed=$([ -n "$(git status --porcelain)" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Checks that judge skills
+        if: steps.diff.outputs.changed == 'true'
+        run: pnpm lint && pnpm check:skills && pnpm check:glossary && pnpm check:patterns && pnpm check:agents
+      - name: Open the pull request
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="chore/skills-update-$(date -u +%Y-%m-%d)-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add -A
+          git commit -m "chore: update the installed skills"
+          git push origin "$branch"
+          {
+            echo "## Em uma frase"
+            echo
+            echo "As skills instaladas com \`npx skills\` foram atualizadas para a versão atual de cada fornecedor."
+            echo
+            echo "## O que mudou"
+            echo
+            echo '```'
+            git diff --stat HEAD~1 HEAD
+            echo '```'
+            echo
+            echo "## Como conferir"
+            echo
+            echo "- Os checks que avaliam skills (\`lint\`, \`check:skills\`, \`check:glossary\`, \`check:patterns\`, \`check:agents\`) passaram no workflow \"Skills update\"."
+            echo "- O CI completo não roda sozinho num pull request aberto pelo workflow: feche e reabra este pull request para rodá-lo."
+            echo "- Leia o diff de cada \`SKILL.md\` antes do merge: um comando novo executado ao carregar a skill, ou um \`allowed-tools\` novo, muda o que os agentes fazem sem perguntar."
+            echo
+            echo "Sem issue associada: atualização semanal das skills instaladas, decidida pelo fundador em 2026-10-14."
+          } > body.md
+          gh pr create --base development --head "$branch" --title "chore: update the installed skills" --body-file body.md

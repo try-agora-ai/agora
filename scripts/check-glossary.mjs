@@ -8,8 +8,9 @@
 // Escape hatch, meant to be rare: a `glossary-ignore: <reason>` comment on the same line. Without a reason
 // it does not count.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { isInstalledSkillFile, readInstalledSkills } from "./installed-skills.mjs";
 
 const GLOSSARY = "docs/GLOSSARY.md";
 const SYNONYMS_COLUMN = "sinônimos a não usar";
@@ -32,7 +33,7 @@ const EXCLUDED = [/^docs\/GLOSSARY\.md$/, /^apps\/web\/src\/components\/ui\//, /
  */
 export function isChecked(file, installedSkills) {
   if (!INCLUDED.some((rule) => rule.test(file)) || EXCLUDED.some((rule) => rule.test(file))) return false;
-  return !installedSkills.some((skill) => file.startsWith(`.agents/skills/${skill}/`));
+  return !isInstalledSkillFile(file, installedSkills);
 }
 
 const cellsOf = (line) =>
@@ -110,8 +111,7 @@ function main(argv) {
   const strict = argv.includes("--strict");
   const root = fileURLToPath(new URL("..", import.meta.url));
   const entries = parseGlossary(readFileSync(new URL(`../${GLOSSARY}`, import.meta.url), "utf8"));
-  const lockFile = new URL("../skills-lock.json", import.meta.url);
-  const installedSkills = existsSync(lockFile) ? Object.keys(JSON.parse(readFileSync(lockFile, "utf8")).skills) : [];
+  const installedSkills = readInstalledSkills(root);
   const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" })
     .split("\n")
     .filter((file) => isChecked(file, installedSkills));

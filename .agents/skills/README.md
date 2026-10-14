@@ -9,7 +9,7 @@ Catálogo das skills deste repositório. Esta pasta é a fonte única; `.claude/
 
 ## Skills instaladas
 
-Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) (licença em [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)), com a versão travada em `skills-lock.json`. Não são editadas à mão: mudam só por `npx skills update`, num pull request próprio que diz o que mudou. Ficam em inglês, como vêm. O que elas precisam saber do Ágora está em `docs/agents/`, e vale por cima do que sugerem.
+Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) (licença em [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)) e dos fornecedores das bibliotecas (cada uma traz a própria licença na pasta), com a versão travada em `skills-lock.json`. Não são editadas à mão e seguem sempre o fornecedor: o workflow "Skills update" roda `npx skills update` toda semana e abre um pull request com o que mudou. Ficam em inglês, como vêm, com os comandos que executam ao carregar (o fundador aceitou o da `shadcn`, `npx shadcn@latest info --json`, em 2026-10-14). O que elas precisam saber do Ágora está em `docs/agents/`, e vale por cima do que sugerem. `pnpm check:skills` confere todas contra caracteres invisíveis e byte NUL.
 
 | Skill | Quando usar |
 | --- | --- |
@@ -23,6 +23,9 @@ Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) (licença em [
 | `retro` | Depois de um trabalho difícil, ou sobre o "Retorno sobre as instruções" dos pull requests: vira check, regra ou ponteiro. |
 | `writing-for-agents` | Ao escrever ou revisar uma skill, o `AGENTS.md` ou um documento lido por agentes. |
 | `setup-matt-pocock-skills` | Só para refazer a configuração de `docs/agents/`. |
+| `temporal-developer` | Ao escrever ou testar workflow e activity do Temporal (`apps/run-worker`). Onde diverge, vale a `arquitetura`. |
+| `shadcn` | Ao criar ou mudar componente de tela com shadcn/ui (`apps/web`). |
+| `likec4-dsl` | Ao mudar o modelo de arquitetura em `architecture/`. |
 
 As skills ensinam o como. O porquê de cada escolha de engenharia está nos ADRs (`docs/adr/`), os nomes dos conceitos do produto estão em `docs/GLOSSARY.md`, e a estrutura do sistema está em `architecture/`. Uma skill aponta para esses lugares; não copia o que está lá. O mapa completo está em `docs/README.md`.
 

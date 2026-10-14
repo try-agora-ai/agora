@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isInstalledSkillFile, readInstalledSkills } from "./installed-skills.mjs";
 import { git, repoRoot } from "./pr-context.mjs";
 
 const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
@@ -106,10 +107,18 @@ export function findSilentCatches(path, source) {
     );
 }
 
-export const isChecked = (path) => SOURCE_FILE.test(path) && !NOT_OURS.test(path) && !SELF_TESTS.includes(path);
+/** Our source files: not copied code, build output, the tests of the checks or an installed skill. */
+export const isChecked = (path, installedSkills = []) =>
+  SOURCE_FILE.test(path) &&
+  !NOT_OURS.test(path) &&
+  !SELF_TESTS.includes(path) &&
+  !isInstalledSkillFile(path, installedSkills);
 
 function main() {
-  const paths = git(["ls-files", "-co", "--exclude-standard"]).split("\n").filter(isChecked);
+  const installed = readInstalledSkills(repoRoot);
+  const paths = git(["ls-files", "-co", "--exclude-standard"])
+    .split("\n")
+    .filter((path) => isChecked(path, installed));
   const problems = [];
   for (const path of paths) {
     let source;

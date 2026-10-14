@@ -96,3 +96,11 @@ test("isChecked covers our source files and leaves out copied code, build output
     assert.ok(!isChecked(path), path);
   }
 });
+
+// fails if: example code inside an installed third-party skill fails our pattern check
+test("isChecked leaves out the code of installed skills and keeps any other file there", () => {
+  const installed = ["shadcn"];
+  assert.ok(!isChecked(".agents/skills/shadcn/assets/showcase/state-matrix.tsx", installed));
+  assert.ok(!isChecked(".agents/skills/shadcn/scripts/showcase-coverage.mjs", installed));
+  assert.ok(isChecked(".agents/skills/ours/scripts/run.mjs", installed));
+});

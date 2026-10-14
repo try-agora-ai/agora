@@ -174,6 +174,10 @@ test("the command skips the skills listed in skills-lock.json and still checks t
     write(".agents/skills/retro/SKILL.md", "Move each sala to the next step.\n");
     mkdirSync(join(dir, "scripts"));
     copyFileSync(script, join(dir, "scripts/check-glossary.mjs"));
+    copyFileSync(
+      fileURLToPath(new URL("./installed-skills.mjs", import.meta.url)),
+      join(dir, "scripts/installed-skills.mjs"),
+    );
     const run = () => {
       spawnSync("git", ["add", "-A"], { cwd: dir });
       return spawnSync(process.execPath, ["scripts/check-glossary.mjs", "--strict"], { cwd: dir, encoding: "utf8" });
