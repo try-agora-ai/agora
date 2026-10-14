@@ -10,7 +10,7 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | --- | --- |
 | Instalar | `pnpm install` |
 | Subir tudo em desenvolvimento | `pnpm dev` |
-| Subir e derrubar só Postgres e Valkey (o serviço do compose ainda se chama `redis`) | `pnpm infra:up` e `pnpm infra:down` |
+| Subir e derrubar só Postgres e Valkey (o serviço do compose ainda se chama `redis`; num worktree, rode antes `pnpm worktree:env` e veja `docs/ORCHESTRATION.md`) | `pnpm infra:up` e `pnpm infra:down` |
 | Teste de um arquivo | `pnpm --filter <pacote> test <arquivo>` |
 | Lint e formatação de arquivos | `pnpm biome check --write <arquivos>` |
 | Lint de tudo, como no CI | `pnpm lint` |
