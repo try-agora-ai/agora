@@ -3,7 +3,7 @@
 // `--own-infra` gives it containers of its own, and `--remove-infra` deletes them.
 // Run it after `scripts/ensure-env.mjs`; in the main checkout it changes nothing.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import { ensureEnv } from "./ensure-env.mjs";
 
 const FIRST_PORT = { PORT: 3001, WEB_PORT: 5174, POSTGRES_PORT: 5433, REDIS_PORT: 6380 };
 const SEARCH_LENGTH = 200;
+const OWN_PROJECT_PREFIX = "agora-wt-";
 const INFRA_KEYS = [
   "POSTGRES_PORT",
   "REDIS_PORT",
@@ -106,7 +107,6 @@ export function applyEnvUpdates(text, updates) {
   return `${lines.join("\n")}\n`;
 }
 
-const OWN_PROJECT_PREFIX = "agora-wt-";
 const PORT_KEYS = ["PORT", "WEB_PORT", "POSTGRES_PORT", "REDIS_PORT"];
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -135,10 +135,69 @@ async function busyPorts() {
   return busy;
 }
 
+/**
+ * The `docker compose down` of this worktree's own infrastructure. The project comes from the worktree's
+ * .env and is passed explicitly: compose would otherwise prefer a COMPOSE_PROJECT_NAME or COMPOSE_FILE
+ * inherited from the shell, and delete the containers of another worktree.
+ */
+export function removeInfraCommand(fileEnv, processEnv) {
+  const { COMPOSE_PROJECT_NAME: _project, COMPOSE_FILE: _file, ...env } = processEnv;
+  return {
+    args: ["compose", "--project-name", fileEnv.COMPOSE_PROJECT_NAME, "down", "--volumes", "--remove-orphans"],
+    env,
+    // Without the project name, .env no longer claims containers that are gone, and --shared is allowed again.
+    envUpdates: { COMPOSE_PROJECT_NAME: undefined },
+  };
+}
+
+/** Whether the worktree uses its own infrastructure. The mode lives in .env, so a run without options keeps it. */
+export function infraMode(current, args) {
+  const own = Boolean(current.COMPOSE_PROJECT_NAME?.startsWith(OWN_PROJECT_PREFIX));
+  if (args.includes("--own-infra")) return true;
+  if (!args.includes("--shared")) return own;
+  if (own) {
+    // Switching would drop the project name from .env, the only record of containers that would stay behind.
+    throw new Error(
+      `this worktree has its own infrastructure (${current.COMPOSE_PROJECT_NAME}). ` +
+        "Run `pnpm worktree:remove-infra` first, then `pnpm worktree:env --shared`.",
+    );
+  }
+  return false;
+}
+
+const LOCK_STALE_MS = 60_000;
+const LOCK_TIMEOUT_MS = 60_000;
+
+/** Runs `fn` while holding a lock file shared by every worktree, so two runs never hand out the same ports. */
+export async function withLock(path, fn) {
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  for (;;) {
+    try {
+      closeSync(openSync(path, "wx"));
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      // A run killed while holding the lock leaves the file behind; after a minute it is not running anymore.
+      if (Date.now() - statSync(path, { throwIfNoEntry: false })?.mtimeMs > LOCK_STALE_MS) {
+        unlinkSync(path);
+        continue;
+      }
+      if (Date.now() > deadline) throw new Error(`${path} is still held by another run after a minute.`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    unlinkSync(path);
+  }
+}
+
 async function main(args) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const worktreeRoot = git(root, "rev-parse", "--show-toplevel");
-  const mainRoot = dirname(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"));
+  const gitCommonDir = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  const mainRoot = dirname(gitCommonDir);
   const envFile = join(worktreeRoot, ".env");
   if (worktreeRoot === mainRoot) {
     if (args.includes("--remove-infra")) {
@@ -150,16 +209,17 @@ async function main(args) {
   }
 
   if (args.includes("--remove-infra")) {
-    const project = readEnv(envFile)?.COMPOSE_PROJECT_NAME;
-    if (!project?.startsWith(OWN_PROJECT_PREFIX)) {
+    const fileEnv = readEnv(envFile) ?? {};
+    if (!fileEnv.COMPOSE_PROJECT_NAME?.startsWith(OWN_PROJECT_PREFIX)) {
       console.log("[worktree-env] this worktree uses the shared infrastructure: nothing to remove.");
       return;
     }
-    const result = spawnSync("docker", ["compose", "down", "--volumes", "--remove-orphans"], {
-      cwd: worktreeRoot,
-      stdio: "inherit",
-    });
-    process.exit(result.status ?? 1);
+    const { args: composeArgs, env, envUpdates } = removeInfraCommand(fileEnv, process.env);
+    const result = spawnSync("docker", composeArgs, { cwd: worktreeRoot, env, stdio: "inherit" });
+    if (result.status !== 0) process.exit(result.status ?? 1);
+    writeFileSync(envFile, applyEnvUpdates(readFileSync(envFile, "utf8"), envUpdates));
+    console.log("[worktree-env] own infrastructure removed. Run `pnpm worktree:env` to use the shared one again.");
+    return;
   }
 
   const mainEnv = readEnv(join(mainRoot, ".env"));
@@ -170,36 +230,42 @@ async function main(args) {
     process.exit(1);
   }
   ensureEnv();
-  const current = readEnv(envFile);
-  const ownInfra = args.includes("--own-infra")
-    ? true
-    : args.includes("--shared")
-      ? false
-      : Boolean(current.COMPOSE_PROJECT_NAME?.startsWith(OWN_PROJECT_PREFIX));
+  let ownInfra;
+  try {
+    ownInfra = infraMode(readEnv(envFile), args);
+  } catch (error) {
+    console.error(`[worktree-env] ${error.message}`);
+    process.exit(1);
+  }
+  let updates;
+  // From reading the other worktrees' ports to writing ours, under one lock: two runs at once
+  // would otherwise see the same free ports.
+  await withLock(join(gitCommonDir, "agora-worktree-env.lock"), async () => {
+    const current = readEnv(envFile);
+    const others = git(mainRoot, "worktree", "list", "--porcelain")
+      .split("\n")
+      .filter((line) => line.startsWith("worktree "))
+      .map((line) => line.slice("worktree ".length))
+      .filter((path) => path !== worktreeRoot);
+    const reserved = others
+      .map((path) => readEnv(join(path, ".env")))
+      .filter(Boolean)
+      .flatMap((env) => PORT_KEYS.map((key) => Number(env[key])))
+      .filter(Number.isInteger);
+    const busy = await busyPorts();
 
-  const others = git(mainRoot, "worktree", "list", "--porcelain")
-    .split("\n")
-    .filter((line) => line.startsWith("worktree "))
-    .map((line) => line.slice("worktree ".length))
-    .filter((path) => path !== worktreeRoot);
-  const reserved = others
-    .map((path) => readEnv(join(path, ".env")))
-    .filter(Boolean)
-    .flatMap((env) => PORT_KEYS.map((key) => Number(env[key])))
-    .filter(Number.isInteger);
-  const busy = await busyPorts();
-
-  const updates = planWorktreeEnv({
-    name: basename(worktreeRoot),
-    exampleEnv: parseEnv(readFileSync(join(worktreeRoot, ".env.example"), "utf8")),
-    mainEnv,
-    mainComposeFile: join(mainRoot, "compose.yaml"),
-    current,
-    reserved,
-    isFree: (port) => !busy.has(port),
-    ownInfra,
+    updates = planWorktreeEnv({
+      name: basename(worktreeRoot),
+      exampleEnv: parseEnv(readFileSync(join(worktreeRoot, ".env.example"), "utf8")),
+      mainEnv,
+      mainComposeFile: join(mainRoot, "compose.yaml"),
+      current,
+      reserved,
+      isFree: (port) => !busy.has(port),
+      ownInfra,
+    });
+    writeFileSync(envFile, applyEnvUpdates(readFileSync(envFile, "utf8"), updates));
   });
-  writeFileSync(envFile, applyEnvUpdates(readFileSync(envFile, "utf8"), updates));
 
   const infra = ownInfra
     ? `own (${updates.COMPOSE_PROJECT_NAME}, Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT}); start it with \`pnpm infra:up\``

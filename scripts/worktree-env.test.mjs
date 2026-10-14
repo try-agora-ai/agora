@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { applyEnvUpdates, planWorktreeEnv } from "./worktree-env.mjs";
+import { parseEnv } from "node:util";
+import { applyEnvUpdates, infraMode, planWorktreeEnv, removeInfraCommand, withLock } from "./worktree-env.mjs";
 
 const mainEnv = {
   POSTGRES_PORT: "5544",
@@ -174,4 +178,63 @@ test("a later run that adds another key reuses the header it wrote before", () =
   const shared = applyEnvUpdates("PORT=3000\n", { COMPOSE_FILE: "/work/agora/compose.yaml" });
   const own = applyEnvUpdates(shared, { COMPOSE_FILE: undefined, COMPOSE_PROJECT_NAME: "agora-wt-a" });
   assert.equal(own, "PORT=3000\n\n# Set by scripts/worktree-env.mjs\nCOMPOSE_PROJECT_NAME=agora-wt-a\n");
+});
+
+// fails if: a COMPOSE_PROJECT_NAME inherited from the shell makes --remove-infra delete another worktree's containers
+test("removing the infrastructure names the project of this worktree and ignores compose variables from the shell", () => {
+  const { args, env } = removeInfraCommand(
+    { COMPOSE_PROJECT_NAME: "agora-wt-a" },
+    { PATH: "/usr/bin", COMPOSE_PROJECT_NAME: "agora-wt-b", COMPOSE_FILE: "/work/b/compose.yaml" },
+  );
+  assert.deepEqual(args, ["compose", "--project-name", "agora-wt-a", "down", "--volumes", "--remove-orphans"]);
+  assert.deepEqual(env, { PATH: "/usr/bin" });
+});
+
+// fails if: --shared forgets the containers of its own infrastructure, leaving them behind for good
+test("a worktree with its own infrastructure refuses --shared until that infrastructure is removed", () => {
+  assert.throws(() => infraMode({ COMPOSE_PROJECT_NAME: "agora-wt-a" }, ["--shared"]), /pnpm worktree:remove-infra/);
+});
+
+for (const [label, current, args, own] of [
+  ["a fresh worktree is shared", {}, [], false],
+  ["--own-infra switches a shared worktree", { COMPOSE_FILE: "/work/agora/compose.yaml" }, ["--own-infra"], true],
+  ["a later run without options keeps its own infrastructure", { COMPOSE_PROJECT_NAME: "agora-wt-a" }, [], true],
+  ["--shared on a shared worktree stays shared", { COMPOSE_FILE: "/work/agora/compose.yaml" }, ["--shared"], false],
+]) {
+  test(`infrastructure mode: ${label}`, () => {
+    assert.equal(infraMode(current, args), own);
+  });
+}
+
+// fails if: two worktrees prepared at the same time read the free ports before either writes, and get the same ones
+test("a second holder of the lock waits until the first one releases it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "worktree-env-lock-"));
+  try {
+    const lock = join(dir, "ports.lock");
+    const order = [];
+    let release;
+    const first = withLock(lock, async () => {
+      order.push("first start");
+      await new Promise((resolve) => {
+        release = resolve;
+      });
+      order.push("first end");
+    });
+    const second = withLock(lock, async () => {
+      order.push("second start");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await Promise.all([first, second]);
+    assert.deepEqual(order, ["first start", "first end", "second start"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// fails if: after --remove-infra the worktree still counts as having its own infrastructure, so --shared is refused forever
+test("after its own infrastructure is removed, the worktree may switch back to shared", () => {
+  const { envUpdates } = removeInfraCommand({ COMPOSE_PROJECT_NAME: "agora-wt-a" }, {});
+  const text = applyEnvUpdates("PORT=3001\nCOMPOSE_PROJECT_NAME=agora-wt-a\n", envUpdates);
+  assert.equal(infraMode(parseEnv(text), ["--shared"]), false);
 });
