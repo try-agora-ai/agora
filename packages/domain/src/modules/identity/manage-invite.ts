@@ -18,7 +18,7 @@ async function whyNotPending(deps: Pick<Deps, "db">, auth: AuthContext, inviteId
 
 /**
  * An Owner resends a pending invite, expired or not: 7 more days and a new link; the old link stops working,
- * since only the token's hash is kept (ADR-0023).
+ * since only the token's hash is kept (ADR-0024).
  */
 export async function resendInvite(
   deps: Pick<Deps, "db" | "logger" | "clock" | "mailer" | "webOrigin">,

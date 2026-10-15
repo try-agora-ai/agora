@@ -40,5 +40,6 @@ O índice é mantido à mão e conferido na revisão do pull request.
 | [0019](0019-bun-gerenciador-de-pacotes-e-bundler.md) | Bun como gerenciador de pacotes e bundler; Node continua o runtime | aceita | 2026-10-15 |
 | [0020](0020-better-auth-no-lugar-do-workos.md) | O login roda no nosso backend com o Better Auth, e o workspace é o plugin organization | aceita | 2026-10-15 |
 | [0021](0021-railway-production-hosting.md) | A produção roda no Railway, com imagens portáteis | proposta | 2026-10-15 |
-| [0022](0022-figma-como-fonte-do-design.md) | O Figma é a fonte do design e o Code Connect liga componentes ao código | aceita | 2026-10-15 |
-| [0023](0023-convites-e-papeis-escritos-pelo-dominio.md) | Convites e papéis do workspace são casos de uso nossos sobre as tabelas do plugin, e o banco garante o último Owner | proposta | 2026-10-15 |
+| [0022](0022-figma-como-fonte-do-design.md) | O Figma é a fonte do design e o Code Connect liga componentes ao código | aceita; Code Connect suspenso (ADR-0023) | 2026-10-15 |
+| [0023](0023-code-connect-suspenso-no-plano-pro.md) | O Code Connect fica suspenso no plano Pro, e o nome liga o componente do Figma ao do código | aceita | 2026-10-15 |
+| [0024](0024-convites-e-papeis-escritos-pelo-dominio.md) | Convites e papéis do workspace são casos de uso nossos sobre as tabelas do plugin, e o banco garante o último Owner | proposta | 2026-10-15 |

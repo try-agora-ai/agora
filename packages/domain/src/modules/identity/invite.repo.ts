@@ -8,7 +8,7 @@ import { invite, user, workspace, workspaceMember } from "./identity.schema.ts";
 
 type StoredStatus = "pending" | "accepted" | "revoked";
 
-/** An invite as stored; `expired` is not a stored status (ADR-0023), see `statusAt`. */
+/** An invite as stored; `expired` is not a stored status (ADR-0024), see `statusAt`. */
 export type InviteRecord = { id: string; email: string; status: StoredStatus; expiresAt: Date; inviterName: string };
 
 /** An open invite as Members shows it. */

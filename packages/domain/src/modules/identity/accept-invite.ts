@@ -34,7 +34,7 @@ function refusalFor(found: InviteByToken | undefined, viewer: Viewer, now: Date)
   if (found.status === "accepted") return { code: "invite_accepted" };
   if (found.status === "revoked") return { code: "invite_revoked" };
   if (isExpired(found, now)) return { code: "invite_expired" };
-  // An address the provider did not confirm could be someone else's (ADR-0023); the email link confirms it.
+  // An address the provider did not confirm could be someone else's (ADR-0024); the email link confirms it.
   if (!viewer.user.emailVerified) return { code: "email_unverified" };
   // #9: a person belongs to one workspace.
   if (viewer.auth) return { code: "already_in_workspace" };

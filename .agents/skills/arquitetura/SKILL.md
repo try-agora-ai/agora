@@ -9,7 +9,7 @@ metadata:
 
 O código de negócio mora num pacote só, `packages/domain`, dividido por módulo de feature. Os apps são cascas de transporte: `apps/api` traduz HTTP e SSE, `apps/run-worker` traduz Temporal, e os dois chamam os mesmos casos de uso. Toda função que toca dados recebe três coisas de forma explícita: as dependências (`deps`), quem está agindo (`auth`, que carrega o `workspaceId`) e, quando precisa, a transação (`tx`). Nada chega por contexto implícito ou por singleton, porque esquecer um parâmetro vira erro de compilação, e esquecer um contexto vira bug em produção.
 
-O esqueleto já existe e é a referência para a forma: `apps/api/src/app.ts` (rotas encadeadas e `AppType`), `apps/api/src/routes/health.routes.ts` (handler), `packages/domain/src/modules/health/check-health.ts` (caso de uso), `packages/domain/src/platform/db/migrate.ts` (aplicador de migrations) e `apps/api/src/http/problem.ts`. O que envolve Rooms, `appendEvent`, `policy`, `auth`, portas de terceiros, Temporal e SSE ainda não tem código: esses exemplos são ilustrativos e não foram compilados.
+O esqueleto já existe e é a referência para a forma: `apps/api/src/app.ts` (rotas encadeadas e `AppType`), `apps/api/src/routes/health.routes.ts` (handler), `packages/domain/src/modules/health/check-health.ts` (caso de uso), `packages/domain/src/platform/db/migrate.ts` (aplicador de migrations) e `apps/api/src/http/problem.ts`. Rooms, `appendEvent`, `policy`, `auth` e o SSE (`apps/api/src/routes/realtime.routes.ts`) já têm código; os exemplos abaixo continuam ilustrativos e não foram compilados, e Temporal e as demais portas de terceiros ainda não têm código.
 
 ## Limites
 

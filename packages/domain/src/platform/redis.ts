@@ -10,6 +10,13 @@ export type Redis = {
    * Returns the hits so far in the window and the seconds until it closes.
    */
   countInWindow(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }>;
+  /** Publishes on a Pub/Sub channel (under the prefix). Delivered at most once: a subscriber may miss it. */
+  publish(channel: string, message: string): Promise<void>;
+  /**
+   * Calls `listener` with each message published on `channel` until the returned function is called. Every
+   * subscription of the process shares one connection; after a drop it reconnects and subscribes again.
+   */
+  subscribe(channel: string, listener: (message: string) => void): Promise<() => Promise<void>>;
   close(): Promise<void>;
 };
 
@@ -20,16 +27,18 @@ export type CreateRedisOptions = {
 };
 
 /**
- * The third-party client with the options every connection of ours uses. Internal to `platform/`:
- * `createRedis` builds on it, and `redis.int.test.ts` uses it to exercise the server through the same options.
+ * The third-party client with the options every connection of ours uses, including test cleanup.
+ * Internal to the package: the domain only receives the Redis interface.
  */
-export function createRedisClient(url: string) {
+export function createRedisClient(url: string, options: { reconnect?: boolean } = {}) {
   return createClient({
     url,
     disableOfflineQueue: true,
     // ADR-0017: Valkey has no CLIENT MAINT_NOTIFICATIONS (a Redis Enterprise feature), so the handshake does not send it.
     maintNotifications: "disabled",
-    socket: { reconnectStrategy: (retries) => Math.min(100 * 2 ** retries, 2_000) },
+    socket: {
+      reconnectStrategy: options.reconnect === false ? false : (retries) => Math.min(100 * 2 ** retries, 2_000),
+    },
   });
 }
 
@@ -47,6 +56,58 @@ export function createRedis(options: CreateRedisOptions): Redis {
     client.once("error", () => resolve());
   });
   client.connect().catch((error: Error) => options.onError?.(error));
+  const prefixed = (name: string) => `${options.keyPrefix ?? ""}${name}`;
+
+  // ADR-0005: one subscriber connection per process, shared by every channel; one per client would exhaust Redis.
+  let subscriber: Promise<ReturnType<typeof createRedisClient>> | undefined;
+  const listeners = new Map<string, Set<(message: string) => void>>();
+  // Channels whose last listener left while the subscriber was down: the client still holds them.
+  const orphaned = new Set<string>();
+  // Subscribing and unsubscribing a channel run one after the other, so the server's state follows `listeners`.
+  let changes: Promise<unknown> = Promise.resolve();
+  const inOrder = <T>(change: () => Promise<T>): Promise<T> => {
+    const next = changes.then(change);
+    changes = next.catch(() => undefined);
+    return next;
+  };
+  const releaseOrphans = (connection: ReturnType<typeof createRedisClient>) =>
+    inOrder(async () => {
+      for (const name of orphaned) {
+        // Subscribed again since: the channel is in use.
+        if (!listeners.has(name)) await connection.unsubscribe(name);
+        orphaned.delete(name);
+      }
+    });
+  const connectSubscriber = () => {
+    subscriber ??= (async () => {
+      const connection = client.duplicate();
+      connection.on("error", (error: Error) => options.onError?.(error));
+      // Each reconnection subscribes again, before "ready", to every channel the client knew; here the ones left
+      // while it was down are dropped on the server too.
+      connection.on("ready", () => {
+        releaseOrphans(connection).catch((error: Error) => options.onError?.(error));
+      });
+      // The first attempt ends in "ready" or in its first error. `connect()` alone would keep reconnecting without
+      // settling, so whoever subscribes (opening /realtime) would wait instead of failing, and `close` with it. Once
+      // connected, a drop reconnects on its own.
+      const firstAttempt = new Promise<void>((resolve, reject) => {
+        connection.once("ready", () => resolve());
+        connection.once("error", reject);
+      });
+      connection.connect().catch(() => undefined);
+      try {
+        await firstAttempt;
+      } catch (error) {
+        connection.destroy();
+        throw error;
+      }
+      return connection;
+    })();
+    subscriber.catch(() => {
+      subscriber = undefined;
+    });
+    return subscriber;
+  };
 
   return {
     keyPrefix: options.keyPrefix ?? "",
@@ -67,7 +128,49 @@ export function createRedis(options: CreateRedisOptions): Redis {
         .exec();
       return { count: Number(count), secondsLeft: Math.max(Number(secondsLeft), 0) };
     },
+    async publish(channel, message) {
+      await client.publish(prefixed(channel), message);
+    },
+    async subscribe(channel, listener) {
+      const name = prefixed(channel);
+      await inOrder(async () => {
+        const current = listeners.get(name);
+        if (current) {
+          current.add(listener);
+          return;
+        }
+        const connection = await connectSubscriber();
+        const added = new Set([listener]);
+        await connection.subscribe(name, (message) => {
+          for (const each of added) each(message);
+        });
+        listeners.set(name, added);
+      });
+      return () =>
+        inOrder(async () => {
+          const current = listeners.get(name);
+          if (!current?.delete(listener) || current.size > 0) return;
+          listeners.delete(name);
+          const connection = await subscriber;
+          if (!connection) return;
+          // Down, an UNSUBSCRIBE is lost with the socket and the client would subscribe again on reconnecting;
+          // it is sent once the connection is back (`releaseOrphans`).
+          if (!connection.isReady) {
+            orphaned.add(name);
+            return;
+          }
+          try {
+            await connection.unsubscribe(name);
+          } catch (error) {
+            // The drop came while the command was on its way: the same as leaving while down.
+            if (connection.isReady) throw error;
+            orphaned.add(name);
+          }
+        });
+    },
     async close() {
+      const connection = await subscriber?.catch(() => undefined);
+      if (connection?.isOpen) connection.destroy();
       if (client.isOpen) client.destroy();
     },
   };

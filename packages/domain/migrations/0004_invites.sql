@@ -23,7 +23,7 @@ ALTER TABLE "invite" ADD CONSTRAINT "invite_workspace_id_workspace_id_fk" FOREIG
 ALTER TABLE "invite" ADD CONSTRAINT "invite_inviter_id_user_id_fk" FOREIGN KEY ("inviter_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "invite_workspace_id_email_pending_key" ON "invite" USING btree ("workspace_id","email") WHERE "invite"."status" = 'pending';--> statement-breakpoint
 ALTER TABLE "room_member" ADD CONSTRAINT "room_member_workspace_member_fk" FOREIGN KEY ("workspace_id","user_id") REFERENCES "public"."workspace_member"("workspace_id","user_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
--- ADR-0023: the workspace never stays without an Owner. Demoting or removing the last one (including leaving, or
+-- ADR-0024: the workspace never stays without an Owner. Demoting or removing the last one (including leaving, or
 -- any code path that touches the row) is refused here, in the transaction of the change. Locking the workspace row
 -- first makes two simultaneous changes take turns: the second one counts after the first committed. NO KEY UPDATE
 -- does not block inserts that only reference the workspace (Rooms, members, invites).

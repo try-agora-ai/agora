@@ -149,12 +149,16 @@ model {
       }
 
       gateway = modulo 'Realtime Gateway' {
-        #typescript #v1 #proprio #gate #e1
+        #typescript #v1 #proprio #gate #e1 #construindo
         technology 'SSE + HTTP'
         description '''
           Conexões dos clientes: a web recebe por SSE e envia por HTTP (ADR-0005).
-          O stream retoma a partir do seq que o cliente informa (Last-Event-ID) e
+          Uma conexão por aba acompanha várias Rooms, cada uma com a posição do
+          cliente (GET /realtime?room=<id>:<last_seen_seq>; com uma Room só, vale o
+          Last-Event-ID). O stream retoma a partir desse seq, lendo do Postgres, e
           não manda o estado inicial: o histórico vem pelas rotas HTTP paginadas.
+          Batimento a cada 15 s e encerramento pelo servidor antes do limite do
+          proxy (ADR-0021); o cliente reconecta com o último seq.
           Presença e "digitando" são efêmeros. Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem). Todo HTTP e SSE da web
           passa por aqui.
@@ -173,7 +177,7 @@ model {
           e as consultas filtram por ele. Rate limit do login contado no Valkey.
           Convites, papéis, autorização para criar agents e remoção de pessoas
           são casos de uso nossos sobre as tabelas do plugin; o banco garante o
-          último Owner (ADR-0023). A biblioteca fica atrás da porta
+          último Owner (ADR-0024). A biblioteca fica atrás da porta
           IdentityProvider (ADR-0020) e o email, da porta Mailer.
         '''
         metadata {

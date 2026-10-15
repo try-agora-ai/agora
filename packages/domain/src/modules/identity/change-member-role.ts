@@ -10,7 +10,7 @@ type ChangeMemberRoleError = { code: "forbidden" } | { code: "member_not_found" 
 
 /**
  * An Owner promotes a member to Owner or demotes an Owner to member, themselves included. The workspace never
- * stays without an Owner: the database refuses it in the same transaction (ADR-0023). Demoting keeps
+ * stays without an Owner: the database refuses it in the same transaction (ADR-0024). Demoting keeps
  * `can_manage_agents` as it was.
  */
 export async function changeMemberRole(

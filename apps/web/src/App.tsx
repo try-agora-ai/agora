@@ -2,6 +2,7 @@ import type { MeResponse } from "@agora/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type ApiClient, type ApiFailure, createWorkspace, fetchMe, signInUrl, signOut } from "@/lib/api.ts";
+import type { Realtime } from "@/lib/realtime.ts";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
 import { SignIn } from "@/screens/SignIn.tsx";
 import { Work } from "@/screens/Work.tsx";
@@ -23,6 +24,8 @@ type State =
 
 type Props = {
   client: ApiClient;
+  /** The tab's one realtime connection, shared by the Rooms it opens. */
+  realtime: Realtime;
   /** Where the browser is; only tests pass it. */
   location?: { pathname: string; search: string };
   /** Leaves the web for the login; only tests pass it. */
@@ -31,6 +34,7 @@ type Props = {
 
 export default function App({
   client,
+  realtime,
   location = window.location,
   navigate = (url) => window.location.assign(url),
 }: Props) {
@@ -89,6 +93,7 @@ export default function App({
   return (
     <Work
       client={client}
+      realtime={realtime}
       user={me.user}
       workspace={me.workspace}
       initialPath={location.pathname}

@@ -6,6 +6,7 @@ import { createWorkspace, resolveViewer } from "../identity/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
+import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -204,4 +205,51 @@ it("a failed write is logged with room_id and event_id and the error goes up", a
     await client.query("drop function if exists reject_room_event()");
     client.release();
   }
+});
+
+// fails if: an event is announced inside its transaction, a failed transaction is announced, or a resend announces
+// an event again (ADR-0005)
+it("an event is announced only after its commit; a failed transaction and a resend announce nothing", async () => {
+  const deps = makeTestDeps();
+  const { auth, roomId } = await roomOfAda(deps);
+  const announced: Array<{ notice: unknown; storedWhenPublished: boolean }> = [];
+  // The barrier: the publish waits for a read from another connection, so the transaction cannot commit in the
+  // meantime. Announced inside the transaction, the event is not visible yet; announced after, it is.
+  const probed = {
+    ...deps,
+    redis: {
+      ...deps.redis,
+      async publish(channel: string, message: string) {
+        const notice = parseRoomNotice(message);
+        const read = await listRoomEvents(deps, auth, { roomId, limit: 10 });
+        announced.push({
+          notice,
+          storedWhenPublished: read.ok && read.value.events.some((event) => event.seq === notice?.seq),
+        });
+        await deps.redis.publish(channel, message);
+      },
+    },
+  };
+  const heard: unknown[] = [];
+  const leave = await deps.redis.subscribe(roomChannel(roomId), (raw) => heard.push(parseRoomNotice(raw)));
+
+  // An author id that is not a UUID fails the insert after the seq was taken: the transaction rolls back.
+  await expect(
+    appendEvent(probed, auth, { ...message(auth, roomId, 1), author: { type: "user", id: "not-a-uuid" } }),
+  ).rejects.toThrow();
+  await appendEvent(probed, auth, message(auth, roomId, 2));
+  await appendEvent(probed, auth, message(auth, roomId, 2));
+  await appendEvent(probed, auth, message(auth, roomId, 3));
+
+  expect(announced).toEqual([
+    { notice: { roomId, seq: 1 }, storedWhenPublished: true },
+    { notice: { roomId, seq: 2 }, storedWhenPublished: true },
+  ]);
+  await expect
+    .poll(() => heard)
+    .toEqual([
+      { roomId, seq: 1 },
+      { roomId, seq: 2 },
+    ]);
+  await leave();
 });

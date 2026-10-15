@@ -32,9 +32,11 @@ Quem está numa Room precisa ver cada evento assim que ele é gravado e, depois 
 
 ## Como é conferido
 
-- **Ainda não implementado.** `apps/api` não tem endpoint SSE nem publica avisos no Redis. Entra com a issue #13, depois da #12.
+- Implementado na issue #13: `GET /realtime` em `apps/api/src/routes/realtime.routes.ts`, o caso de uso `followRoom` e o aviso `announceRoomEvent`, que o `appendEvent` chama depois do commit, em `packages/domain/src/modules/rooms/`.
+- Como o SSE só leva dados do servidor, o `subscribe(room_id, last_seen_seq?)` vai no pedido que abre a conexão: `room=<room_id>[:<last_seen_seq>]`, uma vez por Room. Uma conexão por aba acompanha várias Rooms; mudar o conjunto reabre a conexão com as posições atuais. O `Last-Event-ID` vale quando a conexão acompanha uma Room só, porque o `seq` de uma Room não diz nada sobre a outra.
+- A pessoa precisa ser membro ativo antes de o stream abrir (senão, 404) e de novo antes de cada entrega: quem sai da Room deixa de receber no evento seguinte e recebe `room.ended`.
+- `realtime.sse.int.test.ts` prova a reconexão sem perda nem duplicata (com `Last-Event-ID` e com 50 mensagens gravadas durante a queda), o fan-out entre duas instâncias, o aviso perdido coberto pelo seguinte, a recusa sem sessão e sem ser membro, o corte, o batimento e o encerramento. `append-event.int.test.ts` prova que o aviso sai só depois do commit e que uma transação desfeita não avisa.
 - As regras de implementação estão em `.agents/skills/arquitetura/references/sse.md`.
-- Quando entrar, a conferência é o teste de integração da issue #13: reconexão sem perda nem duplicata, com duas instâncias e com o aviso do Redis perdido.
 
 ## Quando rever
 

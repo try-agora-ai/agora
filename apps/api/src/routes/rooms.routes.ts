@@ -41,7 +41,7 @@ const toRoomDto = (room: RoomDetail): RoomResponse => ({
   })),
 });
 
-const toRoomEventDto = (event: RoomEvent): RoomEventDto => ({
+export const toRoomEventDto = (event: RoomEvent): RoomEventDto => ({
   seq: event.seq,
   eventId: event.eventId,
   type: event.type,

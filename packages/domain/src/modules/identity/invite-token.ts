@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-/** The secret of an invite link: 32 random bytes. Only its hash is stored (ADR-0023). */
+/** The secret of an invite link: 32 random bytes. Only its hash is stored (ADR-0024). */
 export function newInviteToken(): { token: string; tokenHash: string } {
   const token = randomBytes(32).toString("base64url");
   return { token, tokenHash: hashInviteToken(token) };

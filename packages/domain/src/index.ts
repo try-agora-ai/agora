@@ -27,12 +27,14 @@ export {
 } from "./modules/identity/index.ts";
 export {
   createRoom,
+  followRoom,
   getRoom,
   listRoomEvents,
   listRooms,
   postMessage,
   type RoomDetail,
   type RoomEvent,
+  type RoomFollow,
   type RoomView,
 } from "./modules/rooms/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";

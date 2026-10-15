@@ -55,7 +55,7 @@ export const workspaceMember = pgTable(
 
 /**
  * An invitation of an email to the workspace: the plugin's `invitation` model, renamed. The rules are ours
- * (ADR-0023): the link carries a random token stored only as its SHA-256, and `expired` is derived from
+ * (ADR-0024): the link carries a random token stored only as its SHA-256, and `expired` is derived from
  * `expires_at` instead of stored.
  */
 export const invite = pgTable(

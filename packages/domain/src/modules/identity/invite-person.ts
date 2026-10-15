@@ -53,7 +53,7 @@ export async function sendInviteEmail(
 
 /**
  * An Owner invites an email to the workspace as a member. A person already in the workspace is refused; an
- * email with a pending invite (expired or not) gets the same invite renewed, with a new link (ADR-0023). The
+ * email with a pending invite (expired or not) gets the same invite renewed, with a new link (ADR-0024). The
  * email goes out after the commit; when the provider fails the invite stays, to be resent.
  */
 export async function invitePerson(

@@ -1,7 +1,9 @@
 import { afterEach, expect, it } from "vitest";
 import { makeTestDeps } from "../testing/deps.ts";
+import { probeRedis } from "../testing/redis-probe.ts";
+import { tcpProxy } from "../testing/tcp-proxy.ts";
 import { testWorker } from "../testing/worker.ts";
-import { createRedisClient } from "./redis.ts";
+import { createRedis, createRedisClient } from "./redis.ts";
 
 // ADR-0017: the server is Valkey and the client is still `@redis/client`, which does not promise to work with it.
 // These tests run what the product is about to use against the real server, through our connection options.
@@ -11,11 +13,13 @@ type Client = ReturnType<typeof createRedisClient>;
 const opened: Client[] = [];
 
 afterEach(() => {
-  for (const client of opened.splice(0)) client.destroy();
+  for (const client of opened.splice(0)) {
+    if (client.isOpen) client.destroy();
+  }
 });
 
-async function connect(): Promise<Client> {
-  const client = createRedisClient(testWorker().redisUrl);
+async function connect(url = testWorker().redisUrl): Promise<Client> {
+  const client = createRedisClient(url);
   // Without a listener, the connection error of the reconnection test would crash the worker.
   client.on("error", () => undefined);
   opened.push(client);
@@ -72,19 +76,25 @@ it("the test server is Valkey 9.1 or newer, or the Redis that a cloud session de
 // fails if: the handshake of our connection sends a command the server refuses (such as CLIENT MAINT_NOTIFICATIONS)
 it("opening a connection sends no command that the server answers with an error", async () => {
   const observer = await connect();
-  const errorReplies = async () => Number(parseInfo(await observer.info("stats")).total_error_replies);
-  const before = await errorReplies();
+  const probe = await probeRedis(testWorker().redisUrl);
+  try {
+    const [client] = await Promise.all([
+      connect(probe.url),
+      expect(observer.sendCommand(["AGORA_UNKNOWN_COMMAND"])).rejects.toThrow("unknown command"),
+    ]);
+    await client.ping();
 
-  const client = await connect();
-  await client.ping();
-
-  // The declared stand-in is Redis 7.0, older than CLIENT SETINFO (7.2): it refuses the two that announce the library.
-  const refusedByTheServer = testWorker().redisIsCloudFallback ? 2 : 0;
-  expect(
-    (await errorReplies()) - before,
-    "The handshake sent a command the server refused. Compare the connection options in platform/redis.ts with " +
-      "what this server accepts (INFO commandstats shows the failed calls).",
-  ).toBe(refusedByTheServer);
+    // The declared stand-in is Redis 7.0, older than CLIENT SETINFO (7.2): it refuses the two library announcements.
+    const refusedByTheServer = testWorker().redisIsCloudFallback ? 2 : 0;
+    expect(
+      probe.errors().length,
+      "The handshake sent a command the server refused. Compare the connection options in platform/redis.ts with " +
+        `what this server accepts. Replies from this connection: ${probe.errors().join("; ")}`,
+    ).toBe(refusedByTheServer);
+    client.destroy();
+  } finally {
+    await probe.close();
+  }
 });
 
 // fails if: the interface the domain receives cannot reach the server, or loses the worker's prefix
@@ -158,9 +168,19 @@ it("a subscriber whose connection is killed reconnects, subscribes again and rec
 
   await publisher.clientKill({ filter: "ID", id: firstConnectionId });
   // A new connection id proves the drop even if resubscription has already finished.
-  await expect.poll(() => subscriber.clientId(), { timeout: 5_000 }).not.toBe(firstConnectionId);
+  await expect
+    .poll(() => subscriber.clientId(), {
+      timeout: 2_000,
+      message: "The subscriber did not reconnect after its connection was killed",
+    })
+    .not.toBe(firstConnectionId);
   // The barrier: the server itself says the channel has its subscriber back.
-  await expect.poll(() => subscriberCount(publisher, channel), { timeout: 5_000 }).toBe(1);
+  await expect
+    .poll(() => subscriberCount(publisher, channel), {
+      timeout: 2_000,
+      message: "The reconnected subscriber did not subscribe again",
+    })
+    .toBe(1);
   await publisher.publish(channel, "after the drop");
 
   await expect.poll(() => received).toEqual(["before the drop", "after the drop"]);
@@ -180,4 +200,90 @@ it("countInWindow counts simultaneous hits under the prefix and starts over once
   expect(await observer.get(name("limit:login"))).toBe("20");
   await expect.poll(() => observer.exists(name("limit:login")), { timeout: 3_000 }).toBe(0);
   expect((await redis.countInWindow("limit:login", 1)).count).toBe(1);
+});
+
+// fails if: our subscription misses messages, leaks between channels, opens a connection per listener, or keeps a
+// channel subscribed after its last listener left
+it("subscribe shares one connection, delivers under the prefix to every listener, and leaving releases the channel", async () => {
+  const { redis } = makeTestDeps();
+  const observer = await connect();
+  const first: string[] = [];
+  const second: string[] = [];
+  const leaveFirst = await redis.subscribe("room:1", (message) => first.push(message));
+  const leaveSecond = await redis.subscribe("room:1", (message) => second.push(message));
+
+  await redis.publish("room:2", "another Room");
+  await redis.publish("room:1", "hello");
+
+  await expect.poll(() => [first, second]).toEqual([["hello"], ["hello"]]);
+  expect(await subscriberCount(observer, name("room:1"))).toBe(1);
+  await leaveFirst();
+  await redis.publish("room:1", "again");
+  await expect.poll(() => second).toEqual(["hello", "again"]);
+  expect(first).toEqual(["hello"]);
+  await leaveSecond();
+  expect(await subscriberCount(observer, name("room:1"))).toBe(0);
+});
+
+/** How `promise` settled within `ms`, or "pending": a hang shows as a failed assertion instead of a test timeout. */
+async function settledWithin(promise: Promise<unknown>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const pending = new Promise<{ status: "pending" }>((resolve) => {
+    timer = setTimeout(() => resolve({ status: "pending" }), ms);
+  });
+  const settled = promise.then(
+    () => ({ status: "fulfilled" }),
+    (error: unknown) => ({ status: "rejected", message: error instanceof Error ? error.message : String(error) }),
+  );
+  const outcome = await Promise.race([settled, pending]);
+  clearTimeout(timer);
+  return outcome;
+}
+
+// fails if: subscribing while Redis is down keeps reconnecting forever, so the caller (opening /realtime) waits
+// instead of getting the error, and close waits with it
+it("subscribing with Redis down fails with the connection error instead of waiting, and close returns", async () => {
+  // Port 1 on localhost: nobody listens, the connection is refused right away.
+  const redis = createRedis({ url: "redis://127.0.0.1:1" });
+
+  const subscribed = await settledWithin(
+    redis.subscribe("room:1", () => undefined),
+    1_000,
+  );
+  const closed = await settledWithin(redis.close(), 1_000);
+
+  expect(subscribed).toEqual({ status: "rejected", message: expect.stringContaining("ECONNREFUSED") });
+  expect(closed).toEqual({ status: "fulfilled" });
+});
+
+// fails if: leaving a channel while the connection is down keeps it on the client, which subscribes to it again when
+// it reconnects, with nobody listening (an orphan subscription on the server)
+it("leaving a channel while the connection is down does not subscribe to it again once the connection is back", async () => {
+  const proxy = await tcpProxy(testWorker().redisUrl);
+  const drops: string[] = [];
+  const redis = createRedis({
+    url: proxy.url,
+    keyPrefix: testWorker().redisPrefix,
+    onError: (error) => drops.push(error.message),
+  });
+  const observer = await connect();
+  try {
+    await redis.ping();
+    const leave = await redis.subscribe("room:1", () => undefined);
+    await redis.subscribe("room:2", () => undefined);
+    expect(await subscriberCount(observer, name("room:1"))).toBe(1);
+
+    await proxy.cut();
+    // The barrier: both connections of `redis`, the commands one and the subscriber, saw the drop.
+    await expect.poll(() => drops.filter((message) => message.includes("closed unexpectedly")).length).toBe(2);
+    await leave();
+    await proxy.resume();
+
+    // The barrier: the channel still followed is back, so the subscriber reconnected and subscribed again.
+    await expect.poll(() => subscriberCount(observer, name("room:2")), { timeout: 5_000 }).toBe(1);
+    await expect.poll(() => subscriberCount(observer, name("room:1"))).toBe(0);
+  } finally {
+    await redis.close();
+    await proxy.close();
+  }
 });

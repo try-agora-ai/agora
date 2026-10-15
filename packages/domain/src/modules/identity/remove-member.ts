@@ -10,7 +10,7 @@ type RemoveMemberError = { code: "forbidden" } | { code: "member_not_found" } | 
 /**
  * An Owner takes a person out of the workspace, themselves included. In one transaction the person leaves the
  * workspace and its Rooms and their sessions in it end; the database refuses it when it would leave no Owner
- * (ADR-0023).
+ * (ADR-0024).
  */
 export async function removeMember(
   deps: Pick<Deps, "db" | "logger" | "clock">,

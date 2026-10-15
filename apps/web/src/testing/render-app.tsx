@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import App from "../App.tsx";
 import { createApiClient } from "../lib/api.ts";
 import { fakeApiFetch } from "./fake-api.ts";
+import { fakeRealtime } from "./fake-event-source.ts";
 
 export const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
 export const WORKSPACE = {
@@ -44,6 +45,7 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
   render(
     <App
       client={createApiClient({ fetch: api.fetch })}
+      realtime={fakeRealtime().realtime}
       location={{ pathname: url.pathname, search: url.search }}
       navigate={(to) => visited.push(to)}
     />,

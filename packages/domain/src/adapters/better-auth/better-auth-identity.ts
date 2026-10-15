@@ -145,14 +145,14 @@ export function createAuth(options: BetterAuthIdentityOptions, { validateSchema 
         organizationLimit: 1,
         creatorRole: "owner",
         // Glossary names: organization → workspace, member → workspace_member, invitation → invite. The writes
-        // to members and invites are our use cases, not the plugin's routes (ADR-0023).
+        // to members and invites are our use cases, not the plugin's routes (ADR-0024).
         schema: {
           organization: { modelName: "workspace" },
           member: { modelName: "workspaceMember", fields: { organizationId: "workspaceId" } },
           invitation: {
             modelName: "invite",
             fields: { organizationId: "workspaceId" },
-            // ADR-0023: the link's token, as its SHA-256. Never an input of the library's routes.
+            // ADR-0024: the link's token, as its SHA-256. Never an input of the library's routes.
             additionalFields: { tokenHash: { type: "string", required: true, input: false, returned: false } },
           },
           session: { fields: { activeOrganizationId: "activeWorkspaceId" } },

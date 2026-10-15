@@ -1,4 +1,4 @@
-# ADR-0023: Convites e papéis do workspace são casos de uso nossos sobre as tabelas do plugin, e o banco garante o último Owner
+# ADR-0024: Convites e papéis do workspace são casos de uso nossos sobre as tabelas do plugin, e o banco garante o último Owner
 
 Status: proposta
 Data: 2026-10-15

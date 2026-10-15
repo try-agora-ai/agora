@@ -23,6 +23,7 @@ export {
   MembersResponse,
 } from "./members.ts";
 export { Problem, ProblemCode } from "./problem.ts";
+export { RealtimeHeaders, RealtimeQuery, RealtimeReady, RealtimeRoomEnded, RealtimeRoomEvent } from "./realtime.ts";
 export {
   CreateRoomBody,
   PostMessageBody,
