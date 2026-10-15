@@ -146,7 +146,7 @@ it("a subscriber receives what another connection publishes on its channel, and 
   await expect.poll(() => received).toEqual(['{"roomId":"room_1","seq":1}']);
 });
 
-// fails if: after the connection drops, the client does not subscribe again and the instance stops hearing about new events
+// fails if: the killed connection is not replaced, or the client stops receiving events after reconnecting
 it("a subscriber whose connection is killed reconnects, subscribes again and receives the next message", async () => {
   const [subscriber, publisher] = await Promise.all([connect(), connect()]);
   const channel = name("room:1");
@@ -157,13 +157,13 @@ it("a subscriber whose connection is killed reconnects, subscribes again and rec
   await expect.poll(() => received).toEqual(["before the drop"]);
 
   await publisher.clientKill({ filter: "ID", id: firstConnectionId });
-  expect(await subscriberCount(publisher, channel)).toBe(0);
+  // A new connection id proves the drop even if resubscription has already finished.
+  await expect.poll(() => subscriber.clientId(), { timeout: 5_000 }).not.toBe(firstConnectionId);
   // The barrier: the server itself says the channel has its subscriber back.
   await expect.poll(() => subscriberCount(publisher, channel), { timeout: 5_000 }).toBe(1);
   await publisher.publish(channel, "after the drop");
 
   await expect.poll(() => received).toEqual(["before the drop", "after the drop"]);
-  expect(await subscriber.clientId()).not.toBe(firstConnectionId);
 });
 
 // fails if: hits are lost under concurrency, the key misses the worker's prefix, or the window never closes
