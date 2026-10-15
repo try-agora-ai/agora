@@ -1,0 +1,39 @@
+import { Problem } from "@agora/contracts";
+import { makeTestDeps } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+const WORKSPACE_ID = "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
+
+// Every authenticated route of the API. A new one goes here in the pull request that creates it.
+const AUTHENTICATED_ROUTES = [
+  { method: "GET", path: "/me" },
+  { method: "POST", path: "/workspaces", body: { name: "Acme" } },
+  { method: "GET", path: `/workspaces/${WORKSPACE_ID}` },
+];
+
+const request = (app: ReturnType<typeof createApp>, route: (typeof AUTHENTICATED_ROUTES)[number], cookie?: string) =>
+  app.request(route.path, {
+    method: route.method,
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    ...(route.body ? { body: JSON.stringify(route.body) } : {}),
+  });
+
+// fails if: an authenticated route answers anything but 401 to a request without a session
+it.each(AUTHENTICATED_ROUTES)("$method $path without a session answers 401 unauthorized", async (route) => {
+  const app = createApp(makeTestDeps());
+
+  const res = await request(app, route);
+
+  expect((await expectJson(res, 401, Problem)).code).toBe("unauthorized");
+});
+
+// fails if: a forged or unknown session cookie is taken as a session
+it.each(AUTHENTICATED_ROUTES)("$method $path with an unknown session cookie answers 401", async (route) => {
+  const app = createApp(makeTestDeps());
+
+  const res = await request(app, route, "agora.session_token=forged.value");
+
+  expect((await expectJson(res, 401, Problem)).code).toBe("unauthorized");
+});

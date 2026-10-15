@@ -1,22 +1,27 @@
 type Reply = { status: number; body: unknown } | Error;
 
 /**
- * The API faked at the network edge: a `fetch` that answers by path.
- * The typed client and the contract validation run for real on top of it.
+ * The API faked at the network edge: a `fetch` that answers by method and path (`"POST /api/workspaces"`; a bare
+ * path means GET). A list of replies is answered in order, one per call. The typed client and the contract
+ * validation run for real on top of it.
  */
-export function fakeApiFetch(routes: Record<string, Reply>) {
+export function fakeApiFetch(routes: Record<string, Reply | Reply[]>) {
   const requests: string[] = [];
-  const fetchFn: typeof fetch = async (input) => {
-    const url = new URL(input instanceof Request ? input.url : String(input), "http://web.test");
-    const path = url.pathname + url.search;
-    requests.push(path);
-    const reply = routes[path];
-    if (reply === undefined) throw new Error(`fakeApiFetch: unscripted call to ${path}. Add this path to the routes.`);
+  const bodies: unknown[] = [];
+  const fetchFn: typeof fetch = async (input, init) => {
+    const request = new Request(new URL(input instanceof Request ? input.url : String(input), "http://web.test"), init);
+    const url = new URL(request.url);
+    const call = `${request.method} ${url.pathname}${url.search}`;
+    requests.push(call);
+    if (request.method !== "GET") bodies.push(await request.json().catch(() => undefined));
+    const scripted = routes[call] ?? (request.method === "GET" ? routes[`${url.pathname}${url.search}`] : undefined);
+    const reply = Array.isArray(scripted) ? scripted.shift() : scripted;
+    if (reply === undefined) throw new Error(`fakeApiFetch: unscripted call to ${call}. Add it to the routes.`);
     if (reply instanceof Error) throw reply;
     return new Response(JSON.stringify(reply.body), {
       status: reply.status,
       headers: { "content-type": "application/json" },
     });
   };
-  return { fetch: fetchFn, requests };
+  return { fetch: fetchFn, requests, bodies };
 }

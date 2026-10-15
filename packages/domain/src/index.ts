@@ -1,7 +1,18 @@
 // Public API of the package. The apps import from here, never from internal files.
+export { createBetterAuthIdentity } from "./adapters/better-auth/better-auth-identity.ts";
 export type { Deps } from "./deps.ts";
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
+export {
+  createWorkspace,
+  getMe,
+  getWorkspace,
+  type Me,
+  resolveViewer,
+  type Viewer,
+  type WorkspaceView,
+} from "./modules/identity/index.ts";
+export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";
 export { closeDb, createDb } from "./platform/db/create-db.ts";
 export { applyMigrations, ensureDatabase } from "./platform/db/migrate.ts";

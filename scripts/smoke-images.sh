@@ -47,7 +47,10 @@ done
 
 echo "== api and web up"
 docker run -d --name "$id-api" --network "$id" --network-alias api -p 127.0.0.1::3000 \
-  -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 agora-api:smoke >/dev/null
+  -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
+  -e BETTER_AUTH_URL=http://localhost:8080/api/auth -e BETTER_AUTH_SECRET=smoke-test-secret-of-at-least-32-chars \
+  -e GOOGLE_CLIENT_ID=smoke -e GOOGLE_CLIENT_SECRET=smoke -e MICROSOFT_CLIENT_ID=smoke -e MICROSOFT_CLIENT_SECRET=smoke \
+  agora-api:smoke >/dev/null
 docker run -d --name "$id-web" --network "$id" -p 127.0.0.1::8080 \
   -e API_ORIGIN=http://api:3000 agora-web:smoke >/dev/null
 api="http://$(docker port "$id-api" 3000/tcp | head -n1)"

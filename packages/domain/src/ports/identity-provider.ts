@@ -1,0 +1,32 @@
+import type { Logger } from "../platform/logger.ts";
+
+// Who the person is: login with Google or Microsoft, the session in a cookie and the workspace the session acts
+// in. ADR-0020: Better Auth implements it in `adapters/better-auth/`; no type of the library appears here.
+
+export type SignInProvider = "google" | "microsoft";
+
+/** The signed-in person, as the session says. Ids are the database form (UUID), without prefix. */
+export type IdentitySession = {
+  user: { id: string; name: string; email: string };
+  /** The workspace the session acts in; `null` until the person creates or joins one. */
+  activeWorkspaceId: string | null;
+};
+
+export type IdentityProvider = {
+  /**
+   * Starts the login: answers the redirect to the provider. On the way back the person lands on `returnTo`,
+   * a path of the web, or on the sign-in page with an `error` parameter.
+   */
+  startSignIn(request: Request, input: { provider: SignInProvider; returnTo: string }, log: Logger): Promise<Response>;
+  /** The provider's redirect back: opens the session and answers the redirect to the web. */
+  finishSignIn(request: Request, provider: SignInProvider, log: Logger): Promise<Response>;
+  /**
+   * Ends the session on the server: the cookie stops working. A refusal answers 403 (a request from an untrusted
+   * origin) or 429 (rate limited) with a body that is not ours; the API answers those in its own format.
+   */
+  signOut(request: Request, log: Logger): Promise<Response>;
+  /** The session of the request, or `null` without a valid one. */
+  readSession(headers: Headers): Promise<IdentitySession | null>;
+  /** Creates a workspace with the session's person as Owner and makes it the session's active workspace. */
+  createWorkspace(headers: Headers, input: { name: string; slug: string }): Promise<{ workspaceId: string }>;
+};

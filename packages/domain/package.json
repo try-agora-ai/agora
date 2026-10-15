@@ -13,7 +13,9 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@agora/contracts": "workspace:*",
     "@redis/client": "catalog:",
+    "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "pg": "catalog:"
   },

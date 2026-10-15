@@ -165,3 +165,19 @@ it("a subscriber whose connection is killed reconnects, subscribes again and rec
   await expect.poll(() => received).toEqual(["before the drop", "after the drop"]);
   expect(await subscriber.clientId()).not.toBe(firstConnectionId);
 });
+
+// fails if: hits are lost under concurrency, the key misses the worker's prefix, or the window never closes
+it("countInWindow counts simultaneous hits under the prefix and starts over once the window closes", async () => {
+  const { redis } = makeTestDeps();
+  const observer = await connect();
+
+  const counts = await Promise.all(Array.from({ length: 20 }, () => redis.countInWindow("limit:login", 1)));
+
+  expect(counts.map((hit) => hit.count).toSorted((a, b) => a - b)).toEqual(
+    Array.from({ length: 20 }, (_, index) => index + 1),
+  );
+  expect(counts.every((hit) => hit.secondsLeft >= 0 && hit.secondsLeft <= 1)).toBe(true);
+  expect(await observer.get(name("limit:login"))).toBe("20");
+  await expect.poll(() => observer.exists(name("limit:login")), { timeout: 3_000 }).toBe(0);
+  expect((await redis.countInWindow("limit:login", 1)).count).toBe(1);
+});

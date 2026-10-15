@@ -1,0 +1,29 @@
+import { z } from "zod";
+
+// ADR-0013: an entity id carries a readable prefix in the API, the addresses and the logs, and is a bare
+// UUID v7 in the database. This file is the only place that converts between the two forms.
+
+/** The prefix of each kind of entity. A new entity adds its kind here in the pull request that creates it. */
+const PREFIXES = {
+  user: "user",
+  workspace: "workspace",
+} as const;
+
+type IdKind = keyof typeof PREFIXES;
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const patternOf = (kind: IdKind) => new RegExp(`^${PREFIXES[kind]}_(${UUID})$`);
+
+/** `"workspace"`, `"0199…"` → `"workspace_0199…"`. */
+export const toPublicId = (kind: IdKind, uuid: string): string => `${PREFIXES[kind]}_${uuid}`;
+
+/** The database form of a public id, or `undefined` when the id is not of this kind. */
+export function fromPublicId(kind: IdKind, publicId: string): string | undefined {
+  return patternOf(kind).exec(publicId)?.[1];
+}
+
+const publicIdSchema = (kind: IdKind) =>
+  z.string().regex(patternOf(kind), { error: `Expected a ${kind} id (${PREFIXES[kind]}_…)` });
+
+export const UserId = publicIdSchema("user");
+export const WorkspaceId = publicIdSchema("workspace");

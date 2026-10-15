@@ -1,0 +1,110 @@
+import { sql } from "drizzle-orm";
+import { boolean, check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+// ADR-0020: Better Auth reads and writes these tables through its Drizzle adapter. Their columns follow the
+// models it expects (`user`, `session`, `account`, `verification` and the organization plugin, renamed to
+// `workspace` and `workspace_member`); the property names are the field names it uses.
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+
+/** A person who signed in. Global by design (ADR-0020): one person, one row, whatever the workspace. */
+export const user = pgTable("user", {
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const workspace = pgTable("workspace", {
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  createdAt: createdAt(),
+});
+
+export const workspaceMember = pgTable(
+  "workspace_member",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("workspace_member_workspace_id_user_id_key").on(table.workspaceId, table.userId),
+    // A person belongs to one workspace until belonging to several is built (out of scope in #9).
+    uniqueIndex("workspace_member_user_id_key").on(table.userId),
+    // The plugin's `admin` role is not used: the workspace has Owners and members only.
+    check("workspace_member_role_check", sql`${table.role} in ('owner', 'member')`),
+  ],
+);
+
+/** A signed-in browser. Global by design (ADR-0020); the workspace it acts in is `active_workspace_id`. */
+export const session = pgTable(
+  "session",
+  {
+    id: uuid("id").primaryKey(),
+    token: text("token").notNull().unique(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    activeWorkspaceId: uuid("active_workspace_id").references(() => workspace.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("session_user_id_idx").on(table.userId)],
+);
+
+/** The link between a person and a Google or Microsoft account. Global by design (ADR-0020). */
+export const account = pgTable(
+  "account",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").notNull(),
+    /** The person's id at the provider. */
+    accountId: text("account_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    // Signing in again with the same provider account finds this row instead of creating another person.
+    uniqueIndex("account_provider_id_account_id_key").on(table.providerId, table.accountId),
+    index("account_user_id_idx").on(table.userId),
+  ],
+);
+
+/** Short-lived values of the login flows. Global by design (ADR-0020). */
+export const verification = pgTable(
+  "verification",
+  {
+    id: uuid("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)],
+);

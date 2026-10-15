@@ -2,7 +2,7 @@
 
 Índice da documentação oficial de cada biblioteca que usamos. As versões em uso estão nos `package.json`; o que um agente lembra destas APIs pode ser de outra versão. Onde o endereço termina em `llms.txt`, o arquivo lista as páginas.
 
-Leia a página da biblioteca antes de usar uma API que você não viu neste repositório. Onde divergem, valem nesta ordem: ADR aceita, skill do Ágora (`arquitetura`, `testes`), a skill do fornecedor (`temporal-developer`, `shadcn`, `likec4-dsl`) e, por fim, esta documentação.
+Leia a página da biblioteca antes de usar uma API que você não viu neste repositório. Onde divergem, valem nesta ordem: ADR aceita, skill do Ágora (`arquitetura`, `testes`), a skill do fornecedor (`temporal-developer`, `shadcn`, `likec4-dsl`, as do Better Auth) e, por fim, esta documentação.
 
 ## Backend e Library
 
@@ -15,7 +15,7 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - Temporal https://docs.temporal.io/llms.txt (página + `.md`; skill `temporal-developer`)
 - pi https://github.com/earendil-works/pi (`packages/agent/README.md`, `packages/ai/README.md`)
 - OpenAI https://developers.openai.com/api/llms.txt
-- WorkOS https://workos.com/docs/llms.txt
+- Better Auth **1.7**, com o plugin organization; só no adaptador (ADR-0020) https://better-auth.com/llms.txt (skills `better-auth-best-practices`, `better-auth-security-best-practices`, `organization-best-practices`, `create-auth`)
 - OpenTelemetry https://opentelemetry.io/llms.txt
 - Qdrant https://qdrant.tech/llms.txt
 - Notion https://developers.notion.com/llms.txt

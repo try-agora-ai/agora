@@ -66,6 +66,8 @@ export function planWorktreeEnv({ name, exampleEnv, mainEnv, mainComposeFile, cu
   updates.PORT = String(api);
   updates.WEB_PORT = String(pick("WEB_PORT"));
   updates.API_ORIGIN = `http://localhost:${api}`;
+  // The login sends the browser back to the web's own origin, which differs per worktree (ADR-0020).
+  updates.BETTER_AUTH_URL = `http://localhost:${updates.WEB_PORT}/api/auth`;
   if (ownInfra) {
     updates.COMPOSE_PROJECT_NAME = composeProjectName(name);
     updates.COMPOSE_FILE = undefined;

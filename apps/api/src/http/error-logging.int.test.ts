@@ -43,6 +43,12 @@ it("development can explicitly include the error message in the stack", async ()
   const config = loadConfig({
     API_DATABASE_URL: "postgres://unused/test",
     REDIS_URL: "redis://unused",
+    BETTER_AUTH_SECRET: "unused-secret-of-at-least-32-characters",
+    BETTER_AUTH_URL: "http://web.test/api/auth",
+    GOOGLE_CLIENT_ID: "unused",
+    GOOGLE_CLIENT_SECRET: "unused",
+    MICROSOFT_CLIENT_ID: "unused",
+    MICROSOFT_CLIENT_SECRET: "unused",
     NODE_ENV: "development",
     LOG_ERROR_STACK_FULL: "true",
   });

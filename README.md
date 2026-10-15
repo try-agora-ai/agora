@@ -20,11 +20,11 @@ O `bun run dev` faz tudo, nesta ordem:
 3. aplica as migrations no banco da API;
 4. sobe a API em `http://localhost:3000` e a web em `http://localhost:5173`, as duas recarregando a cada mudança.
 
-Abra `http://localhost:5173`: a página inicial chama a API e mostra a resposta da rota de exemplo e o estado do Postgres e do Redis. Para conferir a API direto: `curl -i http://localhost:3000/health`.
+Abra `http://localhost:5173`: sem sessão aparece a página de entrada, com Google e Microsoft; depois do login, a criação do workspace no primeiro acesso ou a página inicial do workspace. Com os valores `set-me` do `.env.example` os botões levam à página de erro do provedor; para entrar de verdade, cadastre os clientes OAuth (veja "Configuração"). Para conferir a API direto: `curl -i http://localhost:3000/health`.
 
 `Ctrl+C` encerra a API e a web, e `kill` no `bun run dev` também: nenhuma das duas fica para trás segurando a porta. Se uma delas cai, a outra é encerrada e o comando sai com erro. Postgres e Valkey continuam no ar; `bun run infra:down` derruba os dois.
 
-O servidor de chave-valor é o [Valkey](https://valkey.io), que fala o mesmo protocolo do Redis ([ADR-0017](docs/adr/0017-valkey-no-lugar-do-redis.md)). A biblioteca de conexão continua sendo `@redis/client`, e por enquanto o serviço do `compose.yaml`, as variáveis (`REDIS_URL`, `REDIS_PORT`, `TEST_REDIS_URL`), os arquivos e a tela de saúde ainda dizem "Redis": a renomeação vem num pull request próprio. Onde este documento diz Redis, o servidor é o Valkey.
+O servidor de chave-valor é o [Valkey](https://valkey.io), que fala o mesmo protocolo do Redis ([ADR-0017](docs/adr/0017-valkey-no-lugar-do-redis.md)). A biblioteca de conexão continua sendo `@redis/client`, e por enquanto o serviço do `compose.yaml`, as variáveis (`REDIS_URL`, `REDIS_PORT`, `TEST_REDIS_URL`), os arquivos e a resposta de `/health` ainda dizem "Redis": a renomeação vem num pull request próprio. Onde este documento diz Redis, o servidor é o Valkey.
 
 Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
 
@@ -144,6 +144,10 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `REDIS_URL` | API | sim | Endereço do Valkey (o esquema da URL continua `redis://`). |
 | `PORT` | API | não (3000) | Porta HTTP. |
 | `LOG_LEVEL` | API | não (`info`) | `debug`, `info`, `warn` ou `error`. |
+| `BETTER_AUTH_URL` | API | sim | As rotas do login como o navegador e os provedores as veem: a origem da web mais `/api/auth` ([ADR-0020](docs/adr/0020-better-auth-no-lugar-do-workos.md)). |
+| `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | sim | Cliente OAuth do Google; o endereço de retorno é `<BETTER_AUTH_URL>/callback/google`. |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | API | sim | Cliente OAuth da Microsoft (Entra); o endereço de retorno é `<BETTER_AUTH_URL>/callback/microsoft`. |
 | `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
@@ -164,7 +168,7 @@ docker build -f apps/api/Dockerfile -t agora-api .
 docker build -f apps/web/Dockerfile -t agora-web .
 
 docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations
-docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... agora-api
+docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... agora-api
 docker run -p 8080:8080 -e API_ORIGIN=http://<endereço-da-api>:3000 agora-web
 ```
 

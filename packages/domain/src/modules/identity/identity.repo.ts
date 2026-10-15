@@ -1,0 +1,58 @@
+import { and, eq } from "drizzle-orm";
+import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import { workspace, workspaceMember } from "./identity.schema.ts";
+
+type Membership = { workspaceId: string; role: WorkspaceRole };
+
+const asRole = (role: string): WorkspaceRole => {
+  // The check constraint on workspace_member.role allows only these two.
+  if (role === "owner" || role === "member") return role;
+  throw new Error(`workspace_member.role has an unknown value: ${role}`);
+};
+
+/**
+ * The workspace a person belongs to, looked up by the person alone. It crosses workspaces on purpose: it runs
+ * when a session opens, or is read without a workspace, before there is a workspace to filter by.
+ */
+export async function dangerouslyFindMembershipOfUser(db: Db, userId: string): Promise<Membership | undefined> {
+  const [row] = await db
+    .select({ workspaceId: workspaceMember.workspaceId, role: workspaceMember.role })
+    .from(workspaceMember)
+    .where(eq(workspaceMember.userId, userId))
+    .limit(1);
+  return row && { workspaceId: row.workspaceId, role: asRole(row.role) };
+}
+
+/**
+ * The person's membership in the workspace a session points to. It is how an `AuthContext` is built, so it
+ * takes the workspace explicitly instead of from one.
+ */
+export async function findMembershipInWorkspace(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+): Promise<Membership | undefined> {
+  const [row] = await db
+    .select({ workspaceId: workspaceMember.workspaceId, role: workspaceMember.role })
+    .from(workspaceMember)
+    .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)))
+    .limit(1);
+  return row && { workspaceId: row.workspaceId, role: asRole(row.role) };
+}
+
+export type WorkspaceView = { id: string; name: string; slug: string };
+
+export async function findWorkspace(
+  db: Db,
+  auth: AuthContext,
+  workspaceId: string,
+): Promise<WorkspaceView | undefined> {
+  const [row] = await db
+    .select({ id: workspace.id, name: workspace.name, slug: workspace.slug })
+    .from(workspace)
+    .where(and(inWorkspace(workspace.id, auth), eq(workspace.id, workspaceId)))
+    .limit(1);
+  return row;
+}

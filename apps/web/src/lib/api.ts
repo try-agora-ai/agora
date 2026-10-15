@@ -1,43 +1,75 @@
 import type { AppType } from "@agora/api/client";
-import { GreetingResponse, HealthResponse } from "@agora/contracts";
+import { MeResponse, Problem, WorkspaceResponse } from "@agora/contracts";
 import { hc } from "hono/client";
 
+/** Where the API answers: on the same origin as the web, under /api. */
+const API_BASE = "/api";
+
 export type ApiClientOptions = {
-  /** Where the API answers. The default is `/api`, on the same origin as the web. */
-  baseUrl?: string;
   /** Only tests pass it: the network faked at the edge. */
   fetch?: typeof fetch;
 };
 
 /** Typed client derived from the API routes, with no code generation. */
 export function createApiClient(options: ApiClientOptions = {}) {
-  return hc<AppType>(options.baseUrl ?? "/api", options.fetch ? { fetch: options.fetch } : {});
+  return hc<AppType>(API_BASE, options.fetch ? { fetch: options.fetch } : {});
 }
 export type ApiClient = ReturnType<typeof createApiClient>;
 
-export type ApiFailure = "unreachable" | "unexpected";
+/** `unauthenticated`: the API answered 401 (`unauthorized`), no valid session (never signed in, expired or signed out); the web shows the sign-in page. */
+export type ApiFailure = "unreachable" | "unexpected" | "unauthenticated";
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: ApiFailure };
+
+type Schema<T> = { safeParse(data: unknown): { success: true; data: T } | { success: false } };
 
 // The typed client only provides types. The status and the response format are checked here,
 // with the same schemas the API uses.
-async function read<T>(
-  request: () => Promise<Response>,
-  accepted: readonly number[],
-  schema: { safeParse(data: unknown): { success: true; data: T } | { success: false } },
-): Promise<ApiResult<T>> {
+async function read<T>(request: () => Promise<Response>, accepted: number, schema: Schema<T>): Promise<ApiResult<T>> {
   let res: Response;
   try {
     res = await request();
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if (!accepted.includes(res.status)) return { ok: false, failure: "unexpected" };
+  if (res.status === 401) return { ok: false, failure: "unauthenticated" };
+  if (res.status !== accepted) return { ok: false, failure: "unexpected" };
   const parsed = schema.safeParse(await res.json().catch(() => undefined));
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, failure: "unexpected" };
 }
 
-/** `GET /health` answers in the same format with 200 and with 503. */
-export const fetchHealth = (client: ApiClient) => read(() => client.health.$get(), [200, 503], HealthResponse);
+export const fetchMe = (client: ApiClient) => read(() => client.me.$get(), 200, MeResponse);
 
-export const fetchGreeting = (client: ApiClient, name: string) =>
-  read(() => client.example.greeting.$get({ query: { name } }), [200], GreetingResponse);
+/** A refusal of the API carries the message to show (`detail`, without the field name in front). */
+export type CreateWorkspaceResult = ApiResult<WorkspaceResponse> | { ok: false; failure: "refused"; message: string };
+
+export async function createWorkspace(client: ApiClient, name: string): Promise<CreateWorkspaceResult> {
+  let res: Response;
+  try {
+    res = await client.workspaces.$post({ json: { name } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 400 || res.status === 409) {
+    const problem = Problem.safeParse(await res.json().catch(() => undefined));
+    if (!problem.success) return { ok: false, failure: "unexpected" };
+    const message = problem.data.detail?.replace(/^name: /, "") ?? problem.data.title;
+    return { ok: false, failure: "refused", message };
+  }
+  return read(async () => res, 201, WorkspaceResponse);
+}
+
+/** Ends the session on the server. */
+export async function signOut(client: ApiClient): Promise<ApiResult<null>> {
+  try {
+    const res = await client.auth["sign-out"].$post();
+    return res.ok ? { ok: true, value: null } : { ok: false, failure: "unexpected" };
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+}
+
+export type SignInProvider = "google" | "microsoft";
+
+/** The address that starts the login; the browser navigates to it and comes back to `returnTo`. */
+export const signInUrl = (provider: SignInProvider, returnTo: string) =>
+  `${API_BASE}/auth/sign-in/${provider}?returnTo=${encodeURIComponent(returnTo)}`;

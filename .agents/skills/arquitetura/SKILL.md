@@ -49,7 +49,7 @@ packages/
         errors.ts
       platform/            # db/ (create-db.ts, migrate.ts, tx.ts), redis.ts, logger.ts, clock.ts, result.ts, auth-context.ts, ids.ts
       ports/               # agent-runtime.ts, identity-provider.ts, mailer.ts, model-provider.ts, run-launcher.ts
-      adapters/            # pi/, workos/, openai/, temporal/: únicos lugares que importam o SDK
+      adapters/            # better-auth/, pi/, openai/, temporal/: únicos lugares que importam o SDK
 rust/                      # workspace Cargo: núcleo de dados e cofre de credenciais
 ```
 
@@ -64,7 +64,7 @@ rust/                      # workspace Cargo: núcleo de dados e cofre de creden
 | Handler HTTP | `apps/api/src/routes/` | valida, chama um caso de uso, mapeia |
 | Erro HTTP | `apps/api/src/http/problem.ts` | `problem(c, ...)`, RFC 9457 |
 | Workflow e activity | `apps/run-worker/src/` | workflow orquestra; activity chama caso de uso |
-| Terceiro (pi, WorkOS, OpenAI, email) | `ports/` + `adapters/` | interface nossa; SDK só no adaptador |
+| Terceiro (pi, Better Auth, OpenAI, email) | `ports/` + `adapters/` | interface nossa; SDK só no adaptador |
 | Configuração | `config.ts` de cada app | Zod na partida; único lugar com `process.env` |
 
 ## Quem pode importar quem
@@ -172,7 +172,7 @@ export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & {
 - Todo repositório recebe `auth` e filtra por `auth.workspaceId` com `inWorkspace`. É a barreira que impede um workspace de ler outro; uma função que cruza workspaces de propósito leva `dangerously` no nome e um comentário com o motivo.
 - Sonda de infraestrutura não recebe `auth`. `checkHealth(deps)` só pergunta ao Postgres e ao Redis se estão no ar e não lê dado de workspace nenhum, então não há de quem limitar. A exceção vale só para isso; qualquer função que leia uma tabela de domínio recebe `auth`.
 - Quem precisa de transação recebe `Tx` por parâmetro, e dentro de `db.transaction` só se usa o `tx`. Uma consulta feita com `deps.db` ali dentro roda em outra conexão, fora do lock e do rollback, sem erro nenhum.
-- Nada de I/O externo dentro de transação (modelo, WorkOS, Redis, Temporal). A transação segura o lock da Room; uma chamada lenta ali para a Room inteira.
+- Nada de I/O externo dentro de transação (modelo, Better Auth, Redis, Temporal). A transação segura o lock da Room; uma chamada lenta ali para a Room inteira.
 - `appendEvent` é o único caminho de escrita em `room_event`. O `seq` vem de travar a linha da Room e incrementar `last_seq` na mesma transação do insert; qualquer outro caminho quebra a ordem que todos os membros e os agents veem.
 - Unicidade e idempotência são garantidas por constraint no banco. A checagem em código serve para devolver um erro legível, não para garantir; "consulta e depois insere" duplica sob concorrência.
 - O aviso no Redis sai depois que a transação retornou, e carrega só `{ roomId, seq }`. Quem recebe lê o conteúdo do Postgres; o Redis pode perder mensagem.
@@ -181,7 +181,7 @@ export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & {
 - Funções de domínio que podem falhar devolvem `Result` como objeto simples (`{ ok, value }` ou `{ ok, error: { code } }`), sem classes nem métodos. O valor atravessa o Temporal como JSON, e uma instância de classe chega do outro lado sem os métodos.
 - Todo `switch` sobre `error.code` termina em `default: return assertNever(error)`. Sem isso, um código novo cai no ramo genérico e vira 500.
 - Erro HTTP só por `problem(c, ...)`, com `code` da lista fechada em `contracts`. A web decide pelo `code`; `title` e `detail` são texto para gente.
-- SDK de terceiro só dentro do adaptador dele, e os tipos do SDK não aparecem em `ports/`. É o que permite trocar WorkOS, pi ou o provedor de modelos sem tocar no domínio.
+- SDK de terceiro só dentro do adaptador dele, e os tipos do SDK não aparecem em `ports/`. É o que permite trocar o Better Auth, pi ou o provedor de modelos sem tocar no domínio.
 - Workflow só orquestra: não importa `domain`, não lê relógio nem ambiente, e passa ids, não conteúdo. O histórico de um workflow é reexecutado; qualquer coisa não determinística quebra execuções abertas.
 - Activity é fina e idempotente, e revalida a permissão antes de agir. Ela pode rodar duas vezes, e a pessoa pode ter saído da Room entre o início e o post.
 - Migration: o schema é descrito em Drizzle, o SQL é gerado e lido por alguém, e é o SQL revisado que vale. Não use `drizzle-kit push` fora de um banco descartável.
