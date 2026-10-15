@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { makeTestDeps } from "../testing/deps.ts";
+import { probeRedis } from "../testing/redis-probe.ts";
 import { tcpProxy } from "../testing/tcp-proxy.ts";
 import { testWorker } from "../testing/worker.ts";
 import { createRedis, createRedisClient } from "./redis.ts";
@@ -12,11 +13,13 @@ type Client = ReturnType<typeof createRedisClient>;
 const opened: Client[] = [];
 
 afterEach(() => {
-  for (const client of opened.splice(0)) client.destroy();
+  for (const client of opened.splice(0)) {
+    if (client.isOpen) client.destroy();
+  }
 });
 
-async function connect(): Promise<Client> {
-  const client = createRedisClient(testWorker().redisUrl);
+async function connect(url = testWorker().redisUrl): Promise<Client> {
+  const client = createRedisClient(url);
   // Without a listener, the connection error of the reconnection test would crash the worker.
   client.on("error", () => undefined);
   opened.push(client);
@@ -73,19 +76,25 @@ it("the test server is Valkey 9.1 or newer, or the Redis that a cloud session de
 // fails if: the handshake of our connection sends a command the server refuses (such as CLIENT MAINT_NOTIFICATIONS)
 it("opening a connection sends no command that the server answers with an error", async () => {
   const observer = await connect();
-  const errorReplies = async () => Number(parseInfo(await observer.info("stats")).total_error_replies);
-  const before = await errorReplies();
+  const probe = await probeRedis(testWorker().redisUrl);
+  try {
+    const [client] = await Promise.all([
+      connect(probe.url),
+      expect(observer.sendCommand(["AGORA_UNKNOWN_COMMAND"])).rejects.toThrow("unknown command"),
+    ]);
+    await client.ping();
 
-  const client = await connect();
-  await client.ping();
-
-  // The declared stand-in is Redis 7.0, older than CLIENT SETINFO (7.2): it refuses the two that announce the library.
-  const refusedByTheServer = testWorker().redisIsCloudFallback ? 2 : 0;
-  expect(
-    (await errorReplies()) - before,
-    "The handshake sent a command the server refused. Compare the connection options in platform/redis.ts with " +
-      "what this server accepts (INFO commandstats shows the failed calls).",
-  ).toBe(refusedByTheServer);
+    // The declared stand-in is Redis 7.0, older than CLIENT SETINFO (7.2): it refuses the two library announcements.
+    const refusedByTheServer = testWorker().redisIsCloudFallback ? 2 : 0;
+    expect(
+      probe.errors().length,
+      "The handshake sent a command the server refused. Compare the connection options in platform/redis.ts with " +
+        `what this server accepts. Replies from this connection: ${probe.errors().join("; ")}`,
+    ).toBe(refusedByTheServer);
+    client.destroy();
+  } finally {
+    await probe.close();
+  }
 });
 
 // fails if: the interface the domain receives cannot reach the server, or loses the worker's prefix
@@ -159,9 +168,19 @@ it("a subscriber whose connection is killed reconnects, subscribes again and rec
 
   await publisher.clientKill({ filter: "ID", id: firstConnectionId });
   // A new connection id proves the drop even if resubscription has already finished.
-  await expect.poll(() => subscriber.clientId(), { timeout: 5_000 }).not.toBe(firstConnectionId);
+  await expect
+    .poll(() => subscriber.clientId(), {
+      timeout: 2_000,
+      message: "The subscriber did not reconnect after its connection was killed",
+    })
+    .not.toBe(firstConnectionId);
   // The barrier: the server itself says the channel has its subscriber back.
-  await expect.poll(() => subscriberCount(publisher, channel), { timeout: 5_000 }).toBe(1);
+  await expect
+    .poll(() => subscriberCount(publisher, channel), {
+      timeout: 2_000,
+      message: "The reconnected subscriber did not subscribe again",
+    })
+    .toBe(1);
   await publisher.publish(channel, "after the drop");
 
   await expect.poll(() => received).toEqual(["before the drop", "after the drop"]);

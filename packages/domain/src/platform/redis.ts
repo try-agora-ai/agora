@@ -27,16 +27,18 @@ export type CreateRedisOptions = {
 };
 
 /**
- * The third-party client with the options every connection of ours uses. Internal to `platform/`:
- * `createRedis` builds on it, and `redis.int.test.ts` uses it to exercise the server through the same options.
+ * The third-party client with the options every connection of ours uses, including test cleanup.
+ * Internal to the package: the domain only receives the Redis interface.
  */
-export function createRedisClient(url: string) {
+export function createRedisClient(url: string, options: { reconnect?: boolean } = {}) {
   return createClient({
     url,
     disableOfflineQueue: true,
     // ADR-0017: Valkey has no CLIENT MAINT_NOTIFICATIONS (a Redis Enterprise feature), so the handshake does not send it.
     maintNotifications: "disabled",
-    socket: { reconnectStrategy: (retries) => Math.min(100 * 2 ** retries, 2_000) },
+    socket: {
+      reconnectStrategy: options.reconnect === false ? false : (retries) => Math.min(100 * 2 ** retries, 2_000),
+    },
   });
 }
 
