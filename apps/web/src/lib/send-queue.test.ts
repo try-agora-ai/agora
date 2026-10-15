@@ -246,6 +246,50 @@ it("when the connection comes back, a message whose request was lost with the co
   expect(now()).toEqual([]);
 });
 
+// fails if: a message written while the connection was down, whose request hangs, is not sent again when it comes back
+it("a message written while the connection is down, whose request never answers, is sent again when the connection comes back", async () => {
+  const net = network();
+  const { q, sent, now } = queue(net);
+  q.connectionLost();
+  net.willHang();
+  const eventId = q.add("Hello Bea");
+  await vi.advanceTimersByTimeAsync(4_000);
+
+  net.online();
+  q.wake();
+  await vi.advanceTimersByTimeAsync(1_000);
+
+  expect(net.calls).toEqual([
+    { eventId, text: "Hello Bea" },
+    { eventId, text: "Hello Bea" },
+  ]);
+  expect(sent.map((event) => event.payload.text)).toEqual(["Hello Bea"]);
+  expect(now()).toEqual([]);
+});
+
+// fails if: a healthy request sent while the connection was down is sent a second time when the connection comes back
+it("a request sent while the connection is down that answers soon after it comes back is not sent twice", async () => {
+  const net = network();
+  const reply = Promise.withResolvers<SendAttempt>();
+  const send = net.send;
+  net.send = (eventId, text) => {
+    void send(eventId, text);
+    return reply.promise;
+  };
+  const { q, sent } = queue(net);
+  q.connectionLost();
+  const eventId = q.add("Hello Bea");
+  await vi.advanceTimersByTimeAsync(4_000);
+
+  q.wake();
+  await vi.advanceTimersByTimeAsync(500);
+  reply.resolve({ kind: "sent", event: stored(eventId, "Hello Bea", 1) });
+  await vi.advanceTimersByTimeAsync(5_000);
+
+  expect(net.calls).toEqual([{ eventId, text: "Hello Bea" }]);
+  expect(sent.map((event) => event.payload.text)).toEqual(["Hello Bea"]);
+});
+
 // fails if: "Try again" does nothing because the request that gave up is still hanging
 it("Try again after a hanging request gave up sends the message with the same event_id", async () => {
   const net = network();

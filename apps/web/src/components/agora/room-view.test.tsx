@@ -256,6 +256,30 @@ it("three messages written without connection are sent in the order they were wr
   expect(textsOnScreen()).toEqual(["one", "two", "three"]);
 });
 
+// fails if: a message written without connection, whose request hangs, stays sending after the connection is back
+it("a message written without connection whose request never answers is sent again when the connection is back", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const hanging = held();
+  const retry = held();
+  const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: [hanging.reply, retry.reply] });
+  const source = await connected(api.live);
+  act(() => source.drop());
+
+  type("Hello Bea");
+  pressEnter();
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+  await act(() => vi.advanceTimersByTimeAsync(4_000));
+  await connected(api.live);
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+  await waitFor(() => expect(api.sent()).toHaveLength(2));
+  const [first, again] = api.sent();
+  expect(again).toEqual(first);
+  retry.release({ status: 201, body: { ...message(1, ADA.id, "Hello Bea"), eventId: first?.eventId } });
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+  expect(textsOnScreen()).toEqual(["Hello Bea"]);
+});
+
 // fails if: an empty or blank message is sent, or the refusal does not say what to fix
 it.each([
   { name: "empty", text: "", alert: "Write a message before sending it." },

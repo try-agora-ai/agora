@@ -38,6 +38,9 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
   let current = 0;
   // The last attempt that was already on its way when the connection dropped: its request may be lost with it.
   let lostWith = 0;
+  // While the connection is down, attempts may go out on a network that never answers them.
+  let down = false;
+  let sentWhileDown = 0;
 
   const publish = (next: Outgoing[]) => {
     outgoing = next;
@@ -74,6 +77,7 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
     busy = true;
     current += 1;
     const mine = current;
+    if (down) sentWhileDown = mine;
     const result = await sendWithinLimit(head);
     if (mine !== current) {
       // Superseded: a newer attempt carries the same eventId. A stored message still leaves the queue.
@@ -145,13 +149,25 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
     },
     /** The connection dropped: a request already on its way may never answer. */
     connectionLost() {
+      down = true;
       if (busy) lostWith = current;
     },
     /** The connection came back: try now instead of waiting for the next attempt. */
     wake() {
+      down = false;
       if (outgoing[0]?.status !== "sending") return;
-      // A request sent after the drop is on a live connection and gets its answer; one sent before is not waited for.
-      if (busy && current > lostWith) return;
+      if (busy && current > lostWith) {
+        // A request sent after the connection came back gets its answer. One sent while it was down may be healthy
+        // or may never answer: it gets a moment to answer, then a new attempt with the same eventId takes its place.
+        const waiting = current;
+        if (waiting > sentWhileDown) return;
+        setTimeout(() => {
+          if (!busy || current !== waiting) return;
+          supersede();
+          void attempt();
+        }, FIRST_WAIT_MS);
+        return;
+      }
       supersede();
       void attempt();
     },
