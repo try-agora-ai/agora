@@ -1,5 +1,13 @@
 import type { AppType } from "@agora/api/client";
-import { MeResponse, Problem, RoomListResponse, RoomResponse, WorkspaceResponse } from "@agora/contracts";
+import {
+  MeResponse,
+  Problem,
+  RoomEvent,
+  RoomEventsResponse,
+  RoomListResponse,
+  RoomResponse,
+  WorkspaceResponse,
+} from "@agora/contracts";
 import { hc } from "hono/client";
 
 /** Where the API answers: on the same origin as the web, under /api. */
@@ -58,6 +66,51 @@ export async function fetchRoom(
   return read(async () => res, 200, RoomResponse);
 }
 
+/** A page of the log of the Room, in ascending seq: the most recent events, or those `before` or `after` a seq. */
+export async function fetchRoomEvents(
+  client: ApiClient,
+  roomId: string,
+  page: { before?: number; after?: number } = {},
+): Promise<ApiResult<RoomEventsResponse> | { ok: false; failure: "not_found" }> {
+  const query = Object.fromEntries(Object.entries(page).map(([key, seq]) => [key, String(seq)]));
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"].events.$get({ param: { roomId }, query });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 404) return { ok: false, failure: "not_found" };
+  return read(async () => res, 200, RoomEventsResponse);
+}
+
+/** The message as the API stored it: 201 when written now, 200 when a retry found it already written. */
+export async function postMessage(
+  client: ApiClient,
+  roomId: string,
+  body: { eventId: string; text: string },
+): Promise<
+  ApiResult<RoomEvent> | { ok: false; failure: "refused"; message: string } | { ok: false; failure: "not_found" }
+> {
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"].messages.$post({ param: { roomId }, json: body });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 404) return { ok: false, failure: "not_found" };
+  if (res.status === 400) return refusal(res);
+  return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);
+}
+
+/** The message of a refusal: the `detail` of the problem, without the field name in front. */
+async function refusal(
+  res: Response,
+): Promise<{ ok: false; failure: "refused"; message: string } | { ok: false; failure: "unexpected" }> {
+  const problem = Problem.safeParse(await res.json().catch(() => undefined));
+  if (!problem.success) return { ok: false, failure: "unexpected" };
+  return { ok: false, failure: "refused", message: problem.data.detail?.replace(/^\w+: /, "") ?? problem.data.title };
+}
+
 /** A refusal of the API carries the message to show (`detail`, without the field name in front). */
 export type CreateWorkspaceResult = ApiResult<WorkspaceResponse> | { ok: false; failure: "refused"; message: string };
 
@@ -68,12 +121,7 @@ export async function createWorkspace(client: ApiClient, name: string): Promise<
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if (res.status === 400 || res.status === 409) {
-    const problem = Problem.safeParse(await res.json().catch(() => undefined));
-    if (!problem.success) return { ok: false, failure: "unexpected" };
-    const message = problem.data.detail?.replace(/^name: /, "") ?? problem.data.title;
-    return { ok: false, failure: "refused", message };
-  }
+  if (res.status === 400 || res.status === 409) return refusal(res);
   return read(async () => res, 201, WorkspaceResponse);
 }
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import App from "./App.tsx";
 import { createApiClient } from "./lib/api.ts";
@@ -209,12 +209,13 @@ const roomDetail = (room: typeof ROOM_A) => ({
   body: { ...room, members: [{ userId: USER.id, name: USER.name, role: "admin" }] },
 });
 const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
+const NO_EVENTS = { status: 200, body: { events: [], lastSeq: 0 } };
 
 const expectEmptyRoom = (name: string) => {
   expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
   expect(screen.queryAllByRole("article")).toHaveLength(0);
-  expect(screen.getByRole("textbox", { name: "Message" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
 };
 
 // fails if: the Rooms the person is a member of are not listed in Work, in the order the API gives
@@ -233,16 +234,18 @@ it("Work lists the person's Rooms in the sidebar, in the API's order", async () 
 });
 
 // fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
-it("choosing a Room opens its empty conversation with the name in the header and the composer disabled", async () => {
+it("choosing a Room opens its empty conversation with the name in the header and the composer ready", async () => {
   const { api } = renderApp({
     "/api/me": SIGNED_IN,
     "/api/rooms": ROOMS,
     [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
   });
 
   fireEvent.click(await screen.findByRole("link", { name: "Design team" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}/events`));
   expectEmptyRoom("Design team");
   expect(screen.getByRole("link", { name: "Design team" })).toHaveAttribute("aria-current", "page");
   expect(window.location.pathname).toBe(`/rooms/${ROOM_B.id}`);
@@ -251,12 +254,18 @@ it("choosing a Room opens its empty conversation with the name in the header and
 
 // fails if: reloading the page at a Room's address does not open the same Room
 it("opening the address of a Room opens that Room", async () => {
-  renderApp(
-    { "/api/me": SIGNED_IN, "/api/rooms": ROOMS, [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A) },
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
     `/rooms/${ROOM_A.id}`,
   );
 
   expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_A.id}/events`));
   expectEmptyRoom("Product launch");
 });
 
