@@ -34,9 +34,9 @@ Uma falha esperada (a Room não existe, o nome já está em uso) precisa ser tra
 ## Como é conferido
 
 - A parte da API está implementada: `apps/api/src/http/problem.ts` e a lista `ProblemCode` em `packages/contracts/src/problem.ts`.
-- Testes: `apps/api/src/routes/example.routes.int.test.ts` ("rota que não existe responde 404 no formato de erro") e `apps/api/src/http/observability.int.test.ts` ("erro não tratado vira 500 no formato de erro").
+- Testes: `apps/api/src/routes/example.routes.int.test.ts` ("rota que não existe responde 404 no formato de erro"), `apps/api/src/http/observability.int.test.ts` ("erro não tratado vira 500 no formato de erro") e `apps/api/src/http/client-errors.int.test.ts` (JSON malformado e `HTTPException` 4xx preservam status e `code`, sem log de erro; `HTTPException` 5xx continua como erro interno).
 - **Falta no código:** o tipo `Result`, os helpers `ok`/`err` e `assertNever` ainda não existem em `packages/domain`; os dois casos de uso atuais não têm erro de negócio. Entram com o primeiro caso de uso que pode falhar (#9).
-- Erros do cliente lançados pelo próprio Hono ainda saem como 500: issue #26.
+- `HTTPException` 4xx lançada pelo Hono responde por `problem()` com o status dela e o `code` da lista: 400 → `validation_failed`, 401 → `unauthorized`, 404 → `not_found`, 413 → `payload_too_large` e os demais 4xx → `bad_request`, sem log de erro.
 - "Erro HTTP só por `problem()`" é só revisão.
 
 ## Quando rever

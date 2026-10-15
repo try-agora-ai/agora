@@ -1,8 +1,9 @@
 import { type Deps, errorFields } from "@agora/domain";
+import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 import { factory } from "./http/factory.ts";
 import { requestContext } from "./http/middlewares/request-context.ts";
-import { problem } from "./http/problem.ts";
+import { clientErrorProblem, problem } from "./http/problem.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
 
@@ -16,6 +17,9 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean } = {}
     .use(requestContext(deps))
     .notFound((c) => problem(c, { status: 404, code: "not_found", title: "Not found" }))
     .onError((error, c) => {
+      if (error instanceof HTTPException && error.status >= 400 && error.status < 500) {
+        return problem(c, clientErrorProblem(error.status));
+      }
       const path = routePath(c, -1);
       c.get("logger").error("unhandled error", {
         ...errorFields(error, options),
