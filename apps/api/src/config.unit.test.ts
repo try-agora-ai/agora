@@ -54,6 +54,11 @@ it("full error stacks require both development and the explicit flag", () => {
   );
 });
 
+// fails if: an unsupported NODE_ENV silently starts the API even with full stacks disabled
+it("rejects an unsupported NODE_ENV when full error stacks are disabled", () => {
+  expect(() => loadConfig({ ...valid, NODE_ENV: "staging", LOG_ERROR_STACK_FULL: "false" })).toThrow("NODE_ENV");
+});
+
 it("reads PORT and LOG_LEVEL from the environment", () => {
   expect(loadConfig({ ...valid, PORT: "8080", LOG_LEVEL: "debug" })).toMatchObject({ port: 8080, logLevel: "debug" });
 });
