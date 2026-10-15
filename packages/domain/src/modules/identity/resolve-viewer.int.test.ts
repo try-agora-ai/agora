@@ -30,6 +30,17 @@ it("a session whose person no longer belongs to its workspace acts in no workspa
   expect(viewer?.auth).toBeNull();
 });
 
+// fails if: a session opened before the workspace existed stays on the first access after it is created elsewhere
+it("a session opened before the workspace was created in another one acts in that workspace", async () => {
+  const deps = makeTestDeps();
+  const earlier = await signIn(deps, "google", ada);
+  const acme = await owner(deps, ada, "Acme");
+
+  const viewer = await resolveViewer(deps, earlier);
+
+  expect(viewer?.auth).toEqual({ userId: expect.any(String), workspaceId: acme.workspace.id, role: "owner" });
+});
+
 // fails if: the membership found for the session's workspace may belong to someone else in it
 it("a session pointing at a workspace its person never joined acts in no workspace", async () => {
   const deps = makeTestDeps();

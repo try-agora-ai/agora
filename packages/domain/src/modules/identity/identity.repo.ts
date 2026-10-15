@@ -14,7 +14,7 @@ const asRole = (role: string): WorkspaceRole => {
 
 /**
  * The workspace a person belongs to, looked up by the person alone. It crosses workspaces on purpose: it runs
- * when a session opens, before there is a workspace to filter by.
+ * when a session opens, or is read without a workspace, before there is a workspace to filter by.
  */
 export async function dangerouslyFindMembershipOfUser(db: Db, userId: string): Promise<Membership | undefined> {
   const [row] = await db
