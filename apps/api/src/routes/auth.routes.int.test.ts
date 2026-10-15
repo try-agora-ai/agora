@@ -1,0 +1,142 @@
+import { MeResponse, Problem } from "@agora/contracts";
+import { cookiesOf, makeTestDeps } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+const ada = { subject: "google-ada", email: "ada@example.com", name: "Ada Lovelace" };
+
+/** The browser's side of the login, through the API routes: start, approve at the provider, come back. */
+async function signInThroughRoutes(
+  app: ReturnType<typeof createApp>,
+  deps: ReturnType<typeof makeTestDeps>,
+  provider: "google" | "microsoft",
+  returnTo: string,
+) {
+  const start = await app.request(`/auth/sign-in/${provider}?returnTo=${encodeURIComponent(returnTo)}`);
+  expect(start.status).toBe(302);
+  const state = new URL(start.headers.get("location") ?? "").searchParams.get("state");
+  const code = deps.oauth.approve(provider, ada);
+  return app.request(`/auth/callback/${provider}?code=${code}&state=${state}`, {
+    headers: { cookie: cookiesOf(start) },
+  });
+}
+
+// fails if: a login through the routes does not open a session, or does not go back to the page asked for
+it.each(["google", "microsoft"] as const)(
+  "signing in with %s through the routes returns to the page and opens a session",
+  async (provider) => {
+    const deps = makeTestDeps();
+    const app = createApp(deps);
+
+    const callback = await signInThroughRoutes(app, deps, provider, "/rooms?tab=open");
+
+    expect(callback.status).toBe(302);
+    expect(callback.headers.get("location")).toBe("/rooms?tab=open");
+    const me = await expectJson(
+      await app.request("/me", { headers: { cookie: cookiesOf(callback) } }),
+      200,
+      MeResponse,
+    );
+    expect(me).toEqual({
+      user: { id: expect.stringMatching(/^user_[0-9a-f-]{36}$/), name: "Ada Lovelace", email: "ada@example.com" },
+      workspace: null,
+    });
+    expect(deps.logger.lines).toContainEqual(
+      expect.objectContaining({
+        level: "info",
+        msg: "login succeeded",
+        provider,
+        userId: me.user.id,
+        workspaceId: null,
+      }),
+    );
+  },
+);
+
+// fails if: the log of a login carries the email, a token or the cookie
+it("the login and logout log lines carry ids, never the email, a token or the cookie", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const callback = await signInThroughRoutes(app, deps, "google", "/");
+  const cookie = cookiesOf(callback);
+
+  await app.request("/auth/sign-out", { method: "POST", headers: { cookie, origin: "http://web.test" } });
+
+  const logged = JSON.stringify(deps.logger.lines);
+  const token = cookie.split("session_token=")[1]?.split(";")[0] ?? "missing";
+  expect(logged).not.toContain("ada@example.com");
+  expect(logged).not.toContain(token);
+  expect(logged).not.toContain("access-code");
+});
+
+// fails if: signing out through the route leaves the old cookie working
+it("POST /auth/sign-out ends the session: the old cookie gets 401 from GET /me", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const cookie = cookiesOf(await signInThroughRoutes(app, deps, "google", "/"));
+
+  const out = await app.request("/auth/sign-out", { method: "POST", headers: { cookie, origin: "http://web.test" } });
+
+  expect(out.status).toBe(200);
+  expect((await expectJson(await app.request("/me", { headers: { cookie } }), 401, Problem)).code).toBe(
+    "unauthenticated",
+  );
+});
+
+// fails if: a cancelled login opens a session or does not send the person back to the sign-in page
+it("cancelling at the provider sends the browser to the sign-in page with the reason", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const start = await app.request("/auth/sign-in/google");
+  const state = new URL(start.headers.get("location") ?? "").searchParams.get("state");
+
+  const callback = await app.request(`/auth/callback/google?error=access_denied&state=${state}`, {
+    headers: { cookie: cookiesOf(start) },
+  });
+
+  expect(callback.headers.get("location")).toBe("/sign-in?error=access_denied");
+  expect(cookiesOf(callback)).not.toContain("session_token");
+});
+
+// fails if: the login sends the person to another site after coming back (open redirect)
+it.each([
+  { name: "another site", returnTo: "https://evil.test/" },
+  { name: "a protocol-relative address", returnTo: "//evil.test/" },
+  { name: "a backslash address", returnTo: "/\\evil.test/" },
+])("a returnTo pointing at $name is refused with 400", async ({ returnTo }) => {
+  const app = createApp(makeTestDeps());
+
+  const res = await app.request(`/auth/sign-in/google?returnTo=${encodeURIComponent(returnTo)}`);
+
+  expect((await expectJson(res, 400, Problem)).code).toBe("validation_failed");
+});
+
+// fails if: a provider other than Google and Microsoft can be asked for
+it("an unknown provider is refused with 400", async () => {
+  const app = createApp(makeTestDeps());
+
+  const res = await app.request("/auth/sign-in/github");
+
+  expect((await expectJson(res, 400, Problem)).code).toBe("validation_failed");
+});
+
+// fails if: a route of the login library other than the three of the product is reachable
+it.each([
+  { method: "GET", path: "/auth/get-session" },
+  { method: "GET", path: "/auth/ok" },
+  { method: "POST", path: "/auth/sign-in/social" },
+  { method: "POST", path: "/auth/sign-in/email" },
+  { method: "POST", path: "/auth/sign-up/email" },
+  { method: "POST", path: "/auth/organization/create" },
+])("$method $path answers 404", async ({ method, path }) => {
+  const app = createApp(makeTestDeps());
+
+  const res = await app.request(path, {
+    method,
+    headers: { origin: "http://web.test", "content-type": "application/json" },
+    ...(method === "POST" ? { body: JSON.stringify({ provider: "google", email: "a@b.test", password: "x" }) } : {}),
+  });
+
+  expect(res.status).toBe(404);
+});

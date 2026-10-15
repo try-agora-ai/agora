@@ -3,8 +3,11 @@ import { HTTPException } from "hono/http-exception";
 import { factory } from "./http/factory.ts";
 import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
+import { authRoutes } from "./routes/auth.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
+import { meRoutes } from "./routes/me.routes.ts";
+import { workspaceRoutes } from "./routes/workspaces.routes.ts";
 
 /**
  * Builds the API. Routes stay chained: the client type (`AppType`) comes from the chain,
@@ -23,7 +26,10 @@ export function createApp(deps: Deps) {
       return problem(c, { status: 500, code: "internal_error", title: "Internal server error" });
     })
     .route("/health", healthRoutes(deps))
-    .route("/example", exampleRoutes(deps));
+    .route("/example", exampleRoutes(deps))
+    .route("/auth", authRoutes(deps))
+    .route("/me", meRoutes(deps))
+    .route("/workspaces", workspaceRoutes(deps));
 }
 
 export type AppType = ReturnType<typeof createApp>;

@@ -1,4 +1,12 @@
-import { createDb, createJsonLogger, createRedis, type Deps, errorFields, systemClock } from "@agora/domain";
+import {
+  createBetterAuthIdentity,
+  createDb,
+  createJsonLogger,
+  createRedis,
+  type Deps,
+  errorFields,
+  systemClock,
+} from "@agora/domain";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
@@ -8,17 +16,20 @@ function start() {
   const config = loadConfig();
   const logger = createJsonLogger({ level: config.logLevel });
 
+  const db = createDb({
+    url: config.databaseUrl,
+    onPoolError: (error) => logger.error("postgres pool error", errorFields(error)),
+  });
+  const redis = createRedis({
+    url: config.redisUrl,
+    onError: (error) => logger.warn("redis connection error", errorFields(error)),
+  });
   const deps: Deps = {
-    db: createDb({
-      url: config.databaseUrl,
-      onPoolError: (error) => logger.error("postgres pool error", errorFields(error)),
-    }),
-    redis: createRedis({
-      url: config.redisUrl,
-      onError: (error) => logger.warn("redis connection error", errorFields(error)),
-    }),
+    db,
+    redis,
     clock: systemClock,
     logger,
+    identity: createBetterAuthIdentity({ db, redis, clock: systemClock, logger, ...config.auth }),
   };
 
   const server = serve({ fetch: createApp(deps).fetch, port: config.port }, (info) => {

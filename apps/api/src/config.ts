@@ -10,6 +10,14 @@ const ApiEnv = DatabaseEnv.extend({
   REDIS_URL: z.string().min(1),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /** Signs the session cookies and encrypts the provider tokens (ADR-0020). Generate: openssl rand -base64 32 */
+  BETTER_AUTH_SECRET: z.string().min(32),
+  /** The login routes as the browser and Google and Microsoft see them: the web origin plus /api/auth. */
+  BETTER_AUTH_URL: z.url({ protocol: /^https?$/ }),
+  GOOGLE_CLIENT_ID: z.string().min(1),
+  GOOGLE_CLIENT_SECRET: z.string().min(1),
+  MICROSOFT_CLIENT_ID: z.string().min(1),
+  MICROSOFT_CLIENT_SECRET: z.string().min(1),
 });
 
 const MigrateEnv = DatabaseEnv.extend({
@@ -43,6 +51,12 @@ export function loadConfig(env: Env = process.env) {
     logLevel: parsed.LOG_LEVEL,
     databaseUrl: parsed.API_DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
+    auth: {
+      secret: parsed.BETTER_AUTH_SECRET,
+      baseUrl: parsed.BETTER_AUTH_URL,
+      google: { clientId: parsed.GOOGLE_CLIENT_ID, clientSecret: parsed.GOOGLE_CLIENT_SECRET },
+      microsoft: { clientId: parsed.MICROSOFT_CLIENT_ID, clientSecret: parsed.MICROSOFT_CLIENT_SECRET },
+    },
   };
 }
 
