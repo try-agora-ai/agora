@@ -1,4 +1,5 @@
 export { createRoom } from "./create-room.ts";
+export { followRoom, type RoomFollow } from "./follow-room.ts";
 export { getRoom, type RoomDetail } from "./get-room.ts";
 export { listRoomEvents } from "./list-room-events.ts";
 export { listRooms } from "./list-rooms.ts";

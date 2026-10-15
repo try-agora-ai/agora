@@ -8,6 +8,7 @@ import { authRoutes } from "./routes/auth.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
 import { meRoutes } from "./routes/me.routes.ts";
+import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
 import { workspaceRoutes } from "./routes/workspaces.routes.ts";
 
@@ -15,7 +16,7 @@ import { workspaceRoutes } from "./routes/workspaces.routes.ts";
  * Builds the API. Routes stay chained: the client type (`AppType`) comes from the chain,
  * and a route registered outside it disappears from the web's typed client.
  */
-export function createApp(deps: Deps, options: { fullErrorStack?: boolean } = {}) {
+export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realtime?: Partial<RealtimeOptions> } = {}) {
   return factory
     .createApp()
     .use(requestContext(deps))
@@ -36,7 +37,8 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean } = {}
     .route("/auth", authRoutes(deps))
     .route("/me", meRoutes(deps))
     .route("/workspaces", workspaceRoutes(deps))
-    .route("/rooms", roomRoutes(deps));
+    .route("/rooms", roomRoutes(deps))
+    .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }));
 }
 
 export type AppType = ReturnType<typeof createApp>;

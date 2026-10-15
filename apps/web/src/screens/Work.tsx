@@ -11,10 +11,12 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
+import type { Realtime } from "@/lib/realtime.ts";
 import { roomPath, routeOf } from "@/lib/route.ts";
 
 type Props = {
   client: ApiClient;
+  realtime: Realtime;
   user: MeResponse["user"];
   workspace: NonNullable<MeResponse["workspace"]>;
   /** The address the page was opened at; a Room's address opens that Room. */
@@ -36,7 +38,7 @@ type RoomState =
   | { kind: "failed"; roomId: string; message: string };
 
 /** Work: the sidebar with the person's Rooms and, in the center, the Room the address points to. */
-export function Work({ client, user, workspace, initialPath, failureText, onSignedOut, onSignOut }: Props) {
+export function Work({ client, realtime, user, workspace, initialPath, failureText, onSignedOut, onSignOut }: Props) {
   const [path, setPath] = useState(initialPath);
   const [rooms, setRooms] = useState<RoomListResponse["rooms"] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -158,6 +160,7 @@ export function Work({ client, user, workspace, initialPath, failureText, onSign
           <RoomView
             key={room.room.id}
             client={client}
+            realtime={realtime}
             room={room.room}
             user={user}
             failureText={failureText}

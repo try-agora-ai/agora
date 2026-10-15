@@ -1,8 +1,9 @@
 import { PostMessageBody } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { RoomView } from "./room-view.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
@@ -34,20 +35,42 @@ const invalid = (detail: string) => ({
   body: { type: "about:blank", title: "Invalid request", status: 400, code: "validation_failed", detail },
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA = ADA) {
   const api = fakeApiFetch(routes);
+  const live = fakeRealtime();
+  const client = createApiClient({ fetch: api.fetch });
   const signedOut: string[] = [];
-  render(
+  // Keyed by the Room, as Work renders it: opening another Room mounts a new RoomView.
+  const view = (room: typeof ROOM) => (
     <RoomView
-      client={createApiClient({ fetch: api.fetch })}
-      room={ROOM}
+      key={room.id}
+      client={client}
+      realtime={live.realtime}
+      room={room}
       user={user}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => signedOut.push(ROOM.id)}
-    />,
+      onSignedOut={() => signedOut.push(room.id)}
+    />
   );
-  return { ...api, signedOut, sent: () => PostMessageBody.array().parse(api.bodies) };
+  const { rerender } = render(view(ROOM));
+  /** Opens another Room in the same tab. */
+  const open = (room: typeof ROOM) => rerender(view(room));
+  return { ...api, live, signedOut, open, sent: () => PostMessageBody.array().parse(api.bodies) };
 }
+
+/** The connection the Room opened, once the history is on screen, already told by the server that it is ready. */
+async function connected(live: ReturnType<typeof fakeRealtime>) {
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  return source;
+}
+
+const pushed = (event: ReturnType<typeof message>) => ({ roomId: ROOM.id, event });
 
 /** A reply the test releases when it wants, to see what the page shows while the request is on its way. */
 function held() {
@@ -119,25 +142,140 @@ it("Shift+Enter does not send", async () => {
   expect(api.requests).toEqual([`GET ${EVENTS}`]);
 });
 
-// fails if: a failed send is lost, or the retry uses a new event_id and duplicates the message
-it("a failed send is marked as not sent, and trying again reuses the same event_id and confirms one message", async () => {
+// fails if: a send that fails gives up at once, or the retry uses a new event_id and duplicates the message
+it("a send that fails stays sending and goes through by itself, with the same event_id, once the network is back", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
   const retry = held();
   const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: [new TypeError("Failed to fetch"), retry.reply] });
   await screen.findByRole("textbox", { name: "Message" });
 
   type("Hello Bea");
   pressEnter();
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
 
-  expect(await screen.findByText("Not sent.")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-
-  expect(await screen.findByText("Sending…")).toBeVisible();
-  expect(screen.queryByText("Not sent.")).toBeNull();
+  expect(screen.getByText("Sending…")).toBeVisible();
+  expect(screen.queryByText("Not sent")).toBeNull();
   const [first, again] = api.sent();
   expect(again).toEqual(first);
-
   retry.release({ status: 201, body: { ...message(1, ADA.id, "Hello Bea"), eventId: first?.eventId } });
 
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+  expect(textsOnScreen()).toEqual(["Hello Bea"]);
+});
+
+// fails if: a message is retried forever without telling the person, or "Try again" duplicates it
+it("after 30 seconds of failed attempts the message shows Not sent · Try again, which sends it once with the same event_id", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  // Attempts at 0, 1, 3, 7, 15, 23 and 30 seconds: seven, all failing.
+  const offline = Array.from({ length: 7 }, () => new TypeError("Failed to fetch"));
+  const retry = held();
+  const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: [...offline, retry.reply] });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  type("Hello Bea");
+  pressEnter();
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+
+  expect(await screen.findByText("Not sent")).toBeVisible();
+  expect(screen.queryByText("Sending…")).toBeNull();
+  expect(api.sent()).toHaveLength(7);
+  const attempts = api.sent().length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Sending…")).toBeVisible();
+  await waitFor(() => expect(api.sent()).toHaveLength(attempts + 1));
+  expect(new Set(api.sent().map((body) => body.eventId)).size).toBe(1);
+  const [{ eventId } = { eventId: "" }] = api.sent();
+  retry.release({ status: 201, body: { ...message(1, ADA.id, "Hello Bea"), eventId } });
+
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+  expect(textsOnScreen()).toEqual(["Hello Bea"]);
+});
+
+// fails if: opening another Room drops the messages of this one still waiting to be sent
+it("a message not sent yet keeps being sent while another Room is open, and shows again when coming back", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const hiring = { ...ROOM, id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2", name: "Hiring" };
+  const retry = held();
+  const api = renderRoom({
+    [EVENTS]: EMPTY,
+    [`/api/rooms/${hiring.id}/events`]: EMPTY,
+    [MESSAGES]: [new TypeError("Failed to fetch"), retry.reply],
+  });
+  await screen.findByRole("textbox", { name: "Message" });
+  type("Hello Bea");
+  pressEnter();
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+
+  api.open(hiring);
+  await screen.findByRole("textbox", { name: "Message" });
+  expect(screen.queryByText("Sending…")).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  await waitFor(() => expect(api.sent()).toHaveLength(2));
+  api.open(ROOM);
+
+  expect(await screen.findByText("Sending…")).toBeVisible();
+  expect(textsOnScreen()).toEqual(["Hello Bea"]);
+  const [first, again] = api.sent();
+  expect(again).toEqual(first);
+  retry.release({ status: 201, body: { ...message(1, ADA.id, "Hello Bea"), eventId: first?.eventId } });
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+  expect(textsOnScreen()).toEqual(["Hello Bea"]);
+});
+
+// fails if: the composer is blocked while offline, or messages written offline are stored out of order
+it("three messages written without connection are sent in the order they were written when the connection is back", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const down = new TypeError("Failed to fetch");
+  const stored = (seq: number, text: string) => (eventId: string | undefined) => ({
+    status: 201,
+    body: { ...message(seq, ADA.id, text), eventId },
+  });
+  const replies = [held(), held(), held()];
+  const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: [down, ...replies.map((reply) => reply.reply)] });
+  const source = await connected(api.live);
+  act(() => source.drop());
+
+  for (const text of ["one", "two", "three"]) {
+    type(text);
+    pressEnter();
+  }
+  expect(await screen.findAllByText("Sending…")).toHaveLength(3);
+  expect(composer()).toHaveValue("");
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  const reopened = await connected(api.live);
+  expect(reopened).not.toBe(source);
+  for (const [n, text] of ["one", "two", "three"].entries()) {
+    await waitFor(() => expect(api.sent()).toHaveLength(n + 2));
+    replies[n]?.release(stored(n + 1, text)(api.sent()[n + 1]?.eventId));
+  }
+
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+  expect(api.sent().map((body) => body.text)).toEqual(["one", "one", "two", "three"]);
+  expect(textsOnScreen()).toEqual(["one", "two", "three"]);
+});
+
+// fails if: a message written without connection, whose request hangs, stays sending after the connection is back
+it("a message written without connection whose request never answers is sent again when the connection is back", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const hanging = held();
+  const retry = held();
+  const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: [hanging.reply, retry.reply] });
+  const source = await connected(api.live);
+  act(() => source.drop());
+
+  type("Hello Bea");
+  pressEnter();
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+  await act(() => vi.advanceTimersByTimeAsync(4_000));
+  await connected(api.live);
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+  await waitFor(() => expect(api.sent()).toHaveLength(2));
+  const [first, again] = api.sent();
+  expect(again).toEqual(first);
+  retry.release({ status: 201, body: { ...message(1, ADA.id, "Hello Bea"), eventId: first?.eventId } });
   await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
   expect(textsOnScreen()).toEqual(["Hello Bea"]);
 });
@@ -247,38 +385,80 @@ it("when more than one page was written in between, every page up to the sent me
   expect(api.requests).toEqual([`GET ${EVENTS}`, MESSAGES, `GET ${EVENTS}?after=1`, `GET ${EVENTS}?after=51`]);
 });
 
-// fails if: a message whose reply was lost shows twice, confirmed by the history and still "Not sent."
-it("a failed message that the history brings confirmed is shown once, without the failure", async () => {
-  const secondPost = held();
-  const gap = held();
-  const api = renderRoom({
-    [EVENTS]: page([message(1, BEA_ID, "first")], 1),
-    [MESSAGES]: [new TypeError("Failed to fetch"), secondPost.reply],
-    [`${EVENTS}?after=1`]: gap.reply,
-  });
-  await screen.findByText("first");
+// fails if: a message whose reply was lost shows twice, or is sent again after the log confirmed it
+it("a message whose reply was lost is confirmed by the realtime log, shown once and not sent again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const api = renderRoom({ [EVENTS]: page([message(1, BEA_ID, "first")], 1), [MESSAGES]: new TypeError("lost") });
+  const source = await connected(api.live);
 
   type("lost reply");
   pressEnter();
-  expect(await screen.findByText("Not sent.")).toBeVisible();
-  type("second");
-  pressEnter();
-  await screen.findByText("Sending…");
-  const [lost, second] = api.sent();
-  secondPost.release({ status: 201, body: { ...message(3, ADA.id, "second"), eventId: second?.eventId } });
-  gap.release(
-    page(
-      [
-        { ...message(2, ADA.id, "lost reply"), eventId: lost?.eventId },
-        { ...message(3, ADA.id, "second"), eventId: second?.eventId },
-      ],
-      3,
-    ),
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+  const [lost] = api.sent();
+  act(() =>
+    source.emit("room.event", pushed({ ...message(2, ADA.id, "lost reply"), eventId: lost?.eventId ?? "" }), "2"),
   );
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
 
-  await waitFor(() => expect(textsOnScreen()).toEqual(["first", "lost reply", "second"]));
-  expect(screen.queryByText("Not sent.")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(textsOnScreen()).toEqual(["first", "lost reply"]);
+  expect(screen.queryByText("Sending…")).toBeNull();
+  expect(api.sent()).toHaveLength(1);
+});
+
+// fails if: a message written by someone else needs a reload to appear
+it("a message another member writes appears at once, after the history, without reloading", async () => {
+  const api = renderRoom({ [EVENTS]: page([message(1, BEA_ID, "first")], 1) });
+  const source = await connected(api.live);
+
+  act(() => source.emit("room.event", pushed(message(2, BEA_ID, "live from Bea")), "2"));
+
+  expect(await screen.findByText("live from Bea")).toBeVisible();
+  expect(textsOnScreen()).toEqual(["first", "live from Bea"]);
+  expect(new URL(source.url, "http://web.test").searchParams.getAll("room")).toEqual([`${ROOM.id}:1`]);
+});
+
+// fails if: an event delivered twice shows twice
+it("an event delivered twice is shown once", async () => {
+  const api = renderRoom({ [EVENTS]: page([message(1, BEA_ID, "first")], 1) });
+  const source = await connected(api.live);
+
+  act(() => source.emit("room.event", pushed(message(2, BEA_ID, "only once")), "2"));
+  act(() => source.emit("room.event", pushed(message(2, BEA_ID, "only once")), "2"));
+  act(() => source.emit("room.event", pushed(message(1, BEA_ID, "first")), "1"));
+
+  await screen.findByText("only once");
+  expect(textsOnScreen()).toEqual(["first", "only once"]);
+});
+
+// fails if: an event beyond the next seq is shown with a hole before it
+it("an event beyond the next seq fetches the missing range first and shows everything in order", async () => {
+  const api = renderRoom({
+    [EVENTS]: page([message(1, BEA_ID, "first")], 1),
+    [`${EVENTS}?after=1`]: page([message(2, BEA_ID, "second"), message(3, BEA_ID, "third")], 3),
+  });
+  const source = await connected(api.live);
+
+  act(() => source.emit("room.event", pushed(message(3, BEA_ID, "third")), "3"));
+
+  expect(await screen.findByText("second")).toBeVisible();
+  expect(textsOnScreen()).toEqual(["first", "second", "third"]);
+  expect(api.requests).toContain(`GET ${EVENTS}?after=1`);
+});
+
+// fails if: after a drop the connection asks again from the start, or from where it began, instead of the last seq
+it("after the connection drops it reconnects by itself from the last seq on screen", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const api = renderRoom({ [EVENTS]: page([message(1, BEA_ID, "first")], 1) });
+  const source = await connected(api.live);
+  act(() => source.emit("room.event", pushed(message(2, BEA_ID, "second")), "2"));
+  await screen.findByText("second");
+
+  act(() => source.drop());
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+  const again = api.live.latest();
+  expect(again).not.toBe(source);
+  expect(new URL(again.url, "http://web.test").searchParams.getAll("room")).toEqual([`${ROOM.id}:2`]);
 });
 
 // fails if: a session that ended while the Room was open leaves the person on a broken page

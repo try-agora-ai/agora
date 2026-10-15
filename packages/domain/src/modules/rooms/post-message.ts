@@ -15,7 +15,7 @@ type PostMessageError = RoomNotFound | { code: "message_text_required" } | { cod
  * returns the stored message (`resent: true`) instead of writing it twice.
  */
 export async function postMessage(
-  deps: Pick<Deps, "db" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
   input: { roomId: string; eventId: string; text: string },
 ): Promise<Result<{ event: RoomEvent; resent: boolean }, PostMessageError>> {

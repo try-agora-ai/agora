@@ -1,0 +1,125 @@
+import { RealtimeRoomEnded, RealtimeRoomEvent, type RoomEvent } from "@agora/contracts";
+
+/** `offline`: no realtime connection now; it is being reopened on its own. */
+export type RealtimeStatus = "connecting" | "open" | "offline";
+
+/** The part of the browser's EventSource used here; tests pass a fake. */
+type EventSourceLike = {
+  addEventListener(type: string, listener: (event: MessageEvent) => void): void;
+  close(): void;
+  onerror: ((event: Event) => unknown) | null;
+};
+
+/** One Room as the tab follows it. */
+export type RoomFollower = {
+  /** The `last_seen_seq` to send when (re)connecting; `undefined` asks for only what comes next. */
+  position(): number | undefined;
+  event(event: RoomEvent): void;
+  /** The person is no longer an active member: the Room is not followed anymore. */
+  ended(): void;
+};
+
+/** Where the realtime endpoint answers, on the same origin as the web (see `lib/api.ts`). */
+const REALTIME_URL = "/api/realtime";
+const FIRST_WAIT_MS = 1_000;
+const LONGEST_WAIT_MS = 30_000;
+
+function parse<T>(schema: { safeParse(data: unknown): { success: true; data: T } | { success: false } }, raw: string) {
+  try {
+    const parsed = schema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The tab's one realtime connection (ADR-0005, #13), shared by every Room it follows. When the Rooms change or the
+ * connection drops, it opens a new one carrying each Room's position, so the server sends exactly what is missing.
+ * It reconnects itself, with growing waits, instead of the browser's fixed retry: the position of each Room is in
+ * the address, and the browser would reuse the old one.
+ */
+export function createRealtime({ open = (url: string): EventSourceLike => new EventSource(url) } = {}) {
+  const followers = new Map<string, RoomFollower>();
+  const listeners = new Set<(status: RealtimeStatus) => void>();
+  let source: EventSourceLike | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let wait = FIRST_WAIT_MS;
+  let reopenQueued = false;
+
+  const setStatus = (status: RealtimeStatus) => {
+    for (const listener of listeners) listener(status);
+  };
+
+  function close() {
+    source?.close();
+    source = undefined;
+    if (retry) clearTimeout(retry);
+    retry = undefined;
+  }
+
+  function connect() {
+    close();
+    if (followers.size === 0) return;
+    const query = new URLSearchParams();
+    for (const [roomId, follower] of followers) {
+      const position = follower.position();
+      query.append("room", position === undefined ? roomId : `${roomId}:${position}`);
+    }
+    const current = open(`${REALTIME_URL}?${query}`);
+    source = current;
+    setStatus("connecting");
+    current.addEventListener("ready", () => {
+      wait = FIRST_WAIT_MS;
+      setStatus("open");
+    });
+    current.addEventListener("room.event", (message) => {
+      const data = parse(RealtimeRoomEvent, message.data);
+      if (data) followers.get(data.roomId)?.event(data.event);
+    });
+    current.addEventListener("room.ended", (message) => {
+      const data = parse(RealtimeRoomEnded, message.data);
+      const follower = data && followers.get(data.roomId);
+      if (!data || !follower) return;
+      // The server already stopped this Room; the next connection leaves it out.
+      followers.delete(data.roomId);
+      follower.ended();
+    });
+    current.onerror = () => {
+      if (source !== current) return;
+      close();
+      setStatus("offline");
+      retry = setTimeout(connect, wait);
+      wait = Math.min(wait * 2, LONGEST_WAIT_MS);
+    };
+  }
+
+  /** Several follows in the same moment (a render) open one connection. */
+  function reopen() {
+    if (reopenQueued) return;
+    reopenQueued = true;
+    queueMicrotask(() => {
+      reopenQueued = false;
+      connect();
+    });
+  }
+
+  return {
+    /** Follows a Room until the returned function is called. */
+    follow(roomId: string, follower: RoomFollower): () => void {
+      followers.set(roomId, follower);
+      reopen();
+      return () => {
+        if (followers.get(roomId) !== follower) return;
+        followers.delete(roomId);
+        reopen();
+      };
+    },
+    onStatus(listener: (status: RealtimeStatus) => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export type Realtime = ReturnType<typeof createRealtime>;

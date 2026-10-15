@@ -5,16 +5,18 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
+import { announceRoomEvent } from "./room-channel.ts";
 import type { NewRoomEvent, RoomEvent } from "./room-event.ts";
 import { findEventByEventId, incrementLastSeq, insertEvent, lockRoom } from "./rooms.repo.ts";
 
 /**
  * The only writer of the log of the Room (ADR-0010). In one transaction: lock the Room row, increment its
  * `last_seq` and insert the event with the new value. Sending an `eventId` the Room already has returns the stored
- * event without consuming a seq (`resent: true`). It does not decide permission: the caller already did.
+ * event without consuming a seq (`resent: true`). It does not decide permission: the caller already did. A new
+ * event is announced on the Room's channel once the transaction has committed, never inside it (ADR-0005).
  */
 export async function appendEvent(
-  deps: Pick<Deps, "db" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
   input: NewRoomEvent,
 ): Promise<Result<{ event: RoomEvent; resent: boolean }, RoomNotFound>> {
@@ -48,5 +50,6 @@ export async function appendEvent(
     durationMs: Math.round(performance.now() - startedAt),
     lockWaitMs: Math.round(lockWaitMs),
   });
+  if (!outcome.value.resent) await announceRoomEvent(deps, { roomId: input.roomId, seq: outcome.value.event.seq });
   return outcome;
 }
