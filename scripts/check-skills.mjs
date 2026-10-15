@@ -4,7 +4,7 @@
 // The installed skills (`skills-lock.json`) keep their commands and `allowed-tools` as they come: the
 // founder accepted them so (2026-10-14), and each update arrives in a pull request.
 //
-// Usage: `node scripts/check-skills.mjs [root]`, as `pnpm check:skills` in `pnpm verify` and CI.
+// Usage: `node scripts/check-skills.mjs [root]`, as `bun run check:skills` in `bun run verify` and CI.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,7 +100,7 @@ function fileProblems(where, path, content, installed) {
   if (basename(path) === "SKILL.md" && MOVING_VERSION.test(allowedToolsOf(text))) {
     problems.push(
       `${where}: allowed-tools pre-approves a moving version (${allowedToolsOf(text).replaceAll("\n", " ")}). ` +
-        "Pre-approve the command that runs the version of pnpm-lock.yaml instead.",
+        "Pre-approve the command that runs the version locked in bun.lock instead.",
     );
   }
   if (path.endsWith(".md")) {

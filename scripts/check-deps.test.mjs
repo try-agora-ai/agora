@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findBoundaryProblems, findCatalogProblems, parseCatalog } from "./check-deps.mjs";
+import { findBoundaryProblems, findCatalogProblems, findTrustProblems, readCatalog } from "./check-deps.mjs";
 
 const script = fileURLToPath(new URL("./check-deps.mjs", import.meta.url));
 
@@ -32,20 +32,13 @@ test("manifests inside the boundaries produce no problem", () => {
   assert.deepEqual(findBoundaryProblems(manifests), []);
 });
 
-test("parseCatalog reads plain, quoted and scoped names and stops at the next top-level key", () => {
-  const yaml = [
-    "packages:",
-    '  - "apps/*"',
-    "catalog:",
-    "  # comment",
-    "  zod: ^4.6.5",
-    '  "@types/node": ^24.19.2',
-    "  '@hono/node-server': \"^2.1.4\"",
-    "",
-    "catalogMode: strict",
-    "  not-in-catalog: 1.0.0",
-  ].join("\n");
-  assert.deepEqual(parseCatalog(yaml), { zod: "^4.6.5", "@types/node": "^24.19.2", "@hono/node-server": "^2.1.4" });
+test("readCatalog reads workspaces.catalog of the root package.json, and nothing else", () => {
+  const root = {
+    devDependencies: { vitest: "catalog:" },
+    workspaces: { packages: ["apps/*"], catalog: { zod: "^4.6.5", "@types/node": "^24.19.2" } },
+  };
+  assert.deepEqual(readCatalog(root), { zod: "^4.6.5", "@types/node": "^24.19.2" });
+  assert.deepEqual(readCatalog({ workspaces: ["apps/*"] }), {});
 });
 
 // fails if: a version written directly in a package.json passes
@@ -55,20 +48,29 @@ test("a version outside the catalog is reported, and the message says where to d
     { hono: "^4.13.13" },
   );
   assert.deepEqual(problems, [
-    'package.json: "vitest" in devDependencies declares "^5.0.3". Declare the version once, under "catalog:" in ' +
-      'pnpm-workspace.yaml, and write "catalog:" here.',
+    'package.json: "vitest" in devDependencies declares "^5.0.3". Declare the version once, under ' +
+      '"workspaces.catalog" in the root package.json, and write "catalog:" here.',
   ]);
 });
 
 test("a catalog reference without an entry, and an entry nobody uses, are both reported", () => {
   const problems = findCatalogProblems({ "apps/api": { dependencies: { hono: "catalog:" } } }, { zod: "^4.6.5" });
   assert.equal(problems.length, 2);
-  assert.match(problems[0], /"hono" points to the catalog, but pnpm-workspace\.yaml has no entry/);
+  assert.match(problems[0], /"hono" points to the catalog, but the root package\.json has no entry/);
   assert.match(problems[1], /catalog entry "zod" is not used by any package\.json\. Remove it\./);
 });
 
 test("workspace packages do not need a catalog entry", () => {
   assert.deepEqual(findCatalogProblems({ "apps/api": { dependencies: { "@agora/domain": "workspace:*" } } }, {}), []);
+});
+
+// fails if: a dependency gets to run code on `bun install`
+test("trustedDependencies missing or naming a package is reported; only an empty list passes", () => {
+  assert.deepEqual(findTrustProblems({ trustedDependencies: [] }), []);
+  const [missing] = findTrustProblems({});
+  assert.match(missing, /^package\.json: "trustedDependencies" must be an empty list, and it is undefined\./);
+  const [named] = findTrustProblems({ trustedDependencies: ["esbuild"] });
+  assert.match(named, /it is \["esbuild"\]\. With it missing or with a name in it, Bun runs install scripts/);
 });
 
 test("the repository itself is inside the boundaries and uses only the catalog", () => {

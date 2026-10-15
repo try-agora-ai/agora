@@ -1,5 +1,5 @@
-// Checks that the Node in use is the version pinned in `.nvmrc`. Runs before `pnpm verify` and
-// `pnpm dev`, because `pnpm install` does not refuse another version (ADR-0001).
+// Checks that the Node in use is the version pinned in `.nvmrc`. Runs before `bun run verify` and
+// `bun run dev`, because `bun install` does not refuse another version (ADR-0001).
 //
 // This file must run on old Node versions: no recent syntax or API.
 import { readFileSync } from "node:fs";

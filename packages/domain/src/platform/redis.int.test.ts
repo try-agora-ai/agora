@@ -59,13 +59,13 @@ it("the test server is Valkey 9.1 or newer, or the Redis that a cloud session de
   expect(
     server.server_name,
     `The tests must run against Valkey, not Redis (${found}). Point TEST_REDIS_URL at the "redis" service of ` +
-      "compose.yaml, which runs valkey/valkey: pnpm infra:up",
+      "compose.yaml, which runs valkey/valkey: bun run infra:up",
   ).toBe("valkey");
   const [major = 0, minor = 0] = (server.valkey_version ?? "").split(".").map(Number);
   expect(
     major > 9 || (major === 9 && minor >= 1),
     `The tests must run against Valkey 9.1 or newer; found valkey_version=${server.valkey_version}. ` +
-      "Recreate the container from compose.yaml: pnpm infra:down && pnpm infra:up",
+      "Recreate the container from compose.yaml: bun run infra:down && bun run infra:up",
   ).toBe(true);
 });
 

@@ -1,6 +1,6 @@
 # rust/ (lugar reservado)
 
-Workspace Cargo dos serviços em Rust: o núcleo de dados e o cofre de credenciais. Nenhum dos dois existe ainda; esta pasta reserva o lugar. O Cargo é para o Rust o que o pnpm é para o TypeScript: um workspace, vários crates.
+Workspace Cargo dos serviços em Rust: o núcleo de dados e o cofre de credenciais. Nenhum dos dois existe ainda; esta pasta reserva o lugar. O Cargo é para o Rust o que os workspaces do Bun são para o TypeScript: um workspace, vários crates.
 
 O que já está decidido:
 

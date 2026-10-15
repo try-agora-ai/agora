@@ -11,7 +11,7 @@ const envFile = fileURLToPath(new URL("../.env", import.meta.url));
 function run(command, args) {
   const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
   if (result.status !== 0) {
-    console.error(`[dev] failed: ${command} ${args.join(" ")}. Fix the error above and run \`pnpm dev\` again.`);
+    console.error(`[dev] failed: ${command} ${args.join(" ")}. Fix the error above and run \`bun run dev\` again.`);
     process.exit(result.status ?? 1);
   }
 }
@@ -21,10 +21,15 @@ ensureEnv();
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 run("docker", ["compose", "up", "-d", "--wait", "postgres", "redis"]);
-run("pnpm", ["db:migrate"]);
+run("bun", ["run", "db:migrate"]);
 
 supervise(
-  ["@agora/api", "@agora/web"].map((name) => ({ name, command: "pnpm", args: ["--filter", name, "dev"] })),
-  // `kill` on `pnpm dev` hits pnpm, which dies without telling this process: that is why it is watched.
+  // `--cwd` and not `--filter`: `--filter` runs the script under Bun's multi-package runner, which prefixes every
+  // line and adds status lines of its own.
+  [
+    { name: "@agora/api", dir: "apps/api" },
+    { name: "@agora/web", dir: "apps/web" },
+  ].map(({ name, dir }) => ({ name, command: "bun", args: ["run", "--cwd", dir, "dev"] })),
+  // `kill -9` on `bun run dev` ends Bun without a word to this process: that is why it is watched.
   { cwd: root, watchPids: launcherChain() },
 );

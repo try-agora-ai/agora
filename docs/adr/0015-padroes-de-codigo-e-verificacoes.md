@@ -1,6 +1,6 @@
 # ADR-0015: Os padrões de código são impostos por verificações que falham, e o código é escrito em inglês
 
-Status: aceita; skills podem ser em inglês ou português (ADR-0018)
+Status: aceita; skills podem ser em inglês ou português (ADR-0018); o catálogo de versões passou para `workspaces.catalog` do `package.json`, sem modo estrito, que o `check:deps` cobre, e os comandos são `bun run <script>` (ADR-0019)
 Data: 2026-10-11
 Origem: #41 (pedido do fundador, antes do primeiro código de produto)
 

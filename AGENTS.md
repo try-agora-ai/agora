@@ -8,19 +8,19 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 
 | Tarefa | Comando |
 | --- | --- |
-| Instalar | `pnpm install` |
-| Subir tudo em desenvolvimento | `pnpm dev` |
-| Subir e derrubar só Postgres e Valkey (o serviço do compose ainda se chama `redis`; num worktree, rode antes `pnpm worktree:env` e veja `docs/ORCHESTRATION.md`) | `pnpm infra:up` e `pnpm infra:down` |
-| Teste de um arquivo | `pnpm --filter <pacote> test <arquivo>` |
-| Lint e formatação de arquivos | `pnpm biome check --write <arquivos>` |
-| Lint de tudo, como no CI | `pnpm lint` |
-| Checagem de tipos de um pacote | `pnpm --filter <pacote> typecheck` |
-| Gerar e aplicar migrations | `pnpm db:generate` e `pnpm db:migrate` |
+| Instalar | `bun install` |
+| Subir tudo em desenvolvimento | `bun run dev` |
+| Subir e derrubar só Postgres e Valkey (o serviço do compose ainda se chama `redis`; num worktree, antes `bun run worktree:env`, e veja `docs/ORCHESTRATION.md`) | `bun run infra:up` e `bun run infra:down` |
+| Teste de um arquivo | `bun run --filter <pacote> test <arquivo>` |
+| Lint e formatação de arquivos | `bun run biome check --write <arquivos>` |
+| Lint de tudo, como no CI | `bun run lint` |
+| Checagem de tipos de um pacote | `bun run --filter <pacote> typecheck` |
+| Gerar e aplicar migrations | `bun run db:generate` e `bun run db:migrate` |
 | Teste de um crate Rust | `cargo test -p <crate> <nome>` |
-| Tudo o que o CI roda, menos as imagens e o modelo de arquitetura | `pnpm verify` |
-| Um check só, quando o `verify` acusar | o nome que aparece na falha (`pnpm check:<nome>`, `pnpm test:scripts`, `pnpm arch:validate`) |
+| Tudo o que o CI roda, menos as imagens e o modelo de arquitetura | `bun run verify` |
+| Um check só, quando o `verify` acusar | `bun run <nome da falha>` (`check:<nome>`, `test:scripts`, `arch:validate`) |
 
-Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/domain`, `@agora/web`, `@agora/contracts`). Os testes precisam de `pnpm infra:up`. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o fim.
+Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/domain`, `@agora/web`, `@agora/contracts`). Os testes precisam de `bun run infra:up`. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o fim.
 
 ## Mapa
 
@@ -37,8 +37,8 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 | Revisar o pull request de outro agente | `docs/REVIEW.md` |
 | Repartir o trabalho entre agentes, pedir a revisão e limpar no fim | `docs/ORCHESTRATION.md` |
 | Saber o nome certo de um conceito do produto | `docs/GLOSSARY.md` |
-| Ver que peças existem e quem fala com quem | `architecture/` (LikeC4; confira com `pnpm arch:validate`) |
-| Sessão do Claude Code na nuvem (lá o hook já sobe Postgres e Valkey: não rode `pnpm infra:up`) | `docs/cloud.md` e `scripts/cloud/` |
+| Ver que peças existem e quem fala com quem | `architecture/` (LikeC4; confira com `bun run arch:validate`) |
+| Sessão do Claude Code na nuvem (o hook já sobe Postgres e Valkey: não rode `bun run infra:up`) | `docs/cloud.md` e `scripts/cloud/` |
 | Achar qualquer outro documento | `docs/README.md` |
 
 ## Regras que valem sempre
@@ -78,7 +78,7 @@ Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada um
 
 ## Pronto significa
 
-- `pnpm verify` passa.
+- `bun run verify` passa.
 - Cada critério de aceite da issue foi conferido, um a um.
 - O teste novo falha sem a mudança e passa com ela.
 - Nenhum arquivo gerado ou copiado de terceiros foi editado à mão (`packages/domain/migrations/meta`, `apps/web/src/components/ui`, as skills de `skills-lock.json`, que só mudam por `npx skills update`).
@@ -88,7 +88,7 @@ Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada um
 
 - **Branches (ADR-0016).** Todo trabalho sai de `development` (a branch padrão) numa branch curta: `feat/<issue>-<slug>`, `fix/…`, `chore/…`, `docs/…` ou `spike/…`. Ele volta para `development` por pull request. A `main` só recebe de `development`, por pull request de promoção, quando um épico fecha ou o fundador decide; a exceção é `hotfix/*`. Nunca abra pull request da `main` para `development` nem para outra branch. A branch é apagada no merge.
 - Uma issue por pull request, com `Closes #N` na descrição: a issue fecha quando o pull request entra em `development`. Sem issue (e na promoção): `Sem issue associada: <motivo>`.
-- A descrição segue `.github/pull_request_template.md`, com a prova de cada critério de aceite. Antes de abrir, rode `pnpm check:pr <arquivo>`: ele confere branches, descrição, testes alterados, dependência nova e commits, e a mensagem diz o que falta (regras em `docs/README.md`, seção "Formato do pull request").
+- A descrição segue `.github/pull_request_template.md`, com a prova de cada critério de aceite. Antes de abrir, rode `bun run check:pr <arquivo>`, que confere branches, descrição, testes alterados, dependência nova e commits e diz o que falta (regras: `docs/README.md`, "Formato do pull request").
 - Commit e título de pull request: `<tipo>: <assunto>`, em inglês, no imperativo, sem ponto final (`fix: reject an empty Room name`).
 - Todo pull request de agente passa pela revisão independente de outro agente, em contexto limpo e de outro modelo que o autor, antes de ir ao fundador. Quem escreveu não revisa. O como está em `docs/ORCHESTRATION.md`.
 - Só se faz merge com a verificação verde. Não há trava automática (o plano do GitHub não permite): a regra é esta linha.

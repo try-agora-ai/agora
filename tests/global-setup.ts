@@ -29,7 +29,7 @@ export default async function setup(project: TestProject): Promise<void> {
   if (redisIsCloudFallback && !inCloudSession) {
     throw new Error(
       "AGORA_CLOUD_REDIS_FALLBACK is set outside a Claude Code cloud session. The tests always run against Valkey: " +
-        "remove the variable from .env (or from the workflow) and start the server with: pnpm infra:up",
+        "remove the variable from .env (or from the workflow) and start the server with: bun run infra:up",
     );
   }
   if (redisIsCloudFallback) {

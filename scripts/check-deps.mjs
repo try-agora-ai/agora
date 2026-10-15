@@ -2,8 +2,11 @@
 //
 // - the boundaries between packages (skill `arquitetura`, "Quem pode importar quem"): Biome blocks the
 //   import, this blocks the dependency;
-// - versions live in one place: every dependency of a workspace package points to the pnpm catalog
-//   (`catalog:`) or to another package of the repository (`workspace:*`), and the catalog has no unused entry.
+// - versions live in one place: every dependency of a workspace package points to the catalog of the root
+//   package.json (`workspaces.catalog`, written `catalog:`) or to another package of the repository
+//   (`workspace:*`), and the catalog has no unused entry. Bun has no strict catalog mode, so this is the only
+//   thing that refuses a version written straight into a package.json (ADR-0019);
+// - no dependency may run an install script: `trustedDependencies` stays an empty list (ADR-0019).
 //
 // `experiments/` is investigation code with its own lockfile and is not part of the workspace (ADR-0015).
 import { readdirSync, readFileSync } from "node:fs";
@@ -48,24 +51,23 @@ export function findBoundaryProblems(manifests, boundaries = BOUNDARIES) {
   return problems;
 }
 
-/** Reads the `catalog:` block of pnpm-workspace.yaml: one `name: version` per line, two spaces in. */
-export function parseCatalog(yaml) {
-  const catalog = {};
-  let inside = false;
-  for (const line of yaml.split("\n")) {
-    if (/^catalog:\s*$/.test(line)) {
-      inside = true;
-      continue;
-    }
-    if (!inside || line.trim() === "" || line.trim().startsWith("#")) continue;
-    const entry = /^ {2}(?:"([^"]+)"|'([^']+)'|([^\s:"']+)):\s*["']?([^"'\s#]+)["']?\s*(?:#.*)?$/.exec(line);
-    if (!entry) {
-      if (/^\S/.test(line)) inside = false;
-      continue;
-    }
-    catalog[entry[1] ?? entry[2] ?? entry[3]] = entry[4];
-  }
-  return catalog;
+/** The version catalog: `workspaces.catalog` of the root package.json, empty when there is none. */
+export function readCatalog(rootManifest) {
+  return rootManifest?.workspaces?.catalog ?? {};
+}
+
+/**
+ * Without the field, Bun runs the install scripts of the packages on its default trust list (esbuild among
+ * them); with a name in it, it runs that package's scripts. Either way, code from the registry runs on install.
+ */
+export function findTrustProblems(rootManifest) {
+  const trusted = rootManifest?.trustedDependencies;
+  if (Array.isArray(trusted) && trusted.length === 0) return [];
+  return [
+    `package.json: "trustedDependencies" must be an empty list, and it is ${JSON.stringify(trusted)}. With it missing ` +
+      "or with a name in it, Bun runs install scripts of dependencies. A package that needs one is a decision for " +
+      "an ADR (ADR-0019).",
+  ];
 }
 
 /**
@@ -82,16 +84,16 @@ export function findCatalogProblems(manifests, catalog) {
         if (String(spec).startsWith("workspace:")) continue;
         if (spec !== "catalog:") {
           problems.push(
-            `${file}: "${name}" in ${field} declares "${spec}". Declare the version once, under "catalog:" in ` +
-              'pnpm-workspace.yaml, and write "catalog:" here.',
+            `${file}: "${name}" in ${field} declares "${spec}". Declare the version once, under ` +
+              '"workspaces.catalog" in the root package.json, and write "catalog:" here.',
           );
           continue;
         }
         used.add(name);
         if (!(name in catalog)) {
           problems.push(
-            `${file}: "${name}" points to the catalog, but pnpm-workspace.yaml has no entry for it. Add ` +
-              `"${name}: <version>" under "catalog:".`,
+            `${file}: "${name}" points to the catalog, but the root package.json has no entry for it. Add ` +
+              `"${name}": "<version>" under "workspaces.catalog".`,
           );
         }
       }
@@ -99,7 +101,7 @@ export function findCatalogProblems(manifests, catalog) {
   }
   for (const name of Object.keys(catalog)) {
     if (!used.has(name)) {
-      problems.push(`pnpm-workspace.yaml: catalog entry "${name}" is not used by any package.json. Remove it.`);
+      problems.push(`package.json: catalog entry "${name}" is not used by any package.json. Remove it.`);
     }
   }
   return problems;
@@ -120,16 +122,19 @@ function main() {
       }
     }
   }
-  const catalog = parseCatalog(readFileSync(new URL("pnpm-workspace.yaml", root), "utf8"));
-
-  const problems = [...findBoundaryProblems(manifests), ...findCatalogProblems(manifests, catalog)];
+  const problems = [
+    ...findBoundaryProblems(manifests),
+    ...findCatalogProblems(manifests, readCatalog(manifests["."])),
+    ...findTrustProblems(manifests["."]),
+  ];
   if (problems.length > 0) {
     console.error(problems.join("\n"));
     console.error('\nSee .agents/skills/arquitetura/SKILL.md, section "Quem pode importar quem", and ADR-0015.');
     return 1;
   }
   console.log(
-    `check:deps: ${Object.keys(manifests).length} package.json inside the boundaries, all versions in the catalog`,
+    `check:deps: ${Object.keys(manifests).length} package.json inside the boundaries, all versions in the catalog, ` +
+      "no install script trusted",
   );
   return 0;
 }

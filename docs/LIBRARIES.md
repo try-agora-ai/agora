@@ -11,6 +11,7 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - Drizzle **0.45**, não a 1.0 dos guias "v1", e migrations só pelo nosso aplicador https://orm.drizzle.team/llms.txt
 - Postgres 18 https://www.postgresql.org/docs/18/
 - Node 24 `https://nodejs.org/docs/latest-v24.x/api/<módulo>.md`
+- Bun, só o gerenciador de pacotes e o bundler (`bun install`, `bun run`, `bun build`), nunca o runtime (ADR-0019) https://bun.com/llms.txt
 - Temporal https://docs.temporal.io/llms.txt (página + `.md`; skill `temporal-developer`)
 - pi https://github.com/earendil-works/pi (`packages/agent/README.md`, `packages/ai/README.md`)
 - OpenAI https://developers.openai.com/api/llms.txt
@@ -28,7 +29,7 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - shadcn https://ui.shadcn.com/llms.txt (skill `shadcn`)
 - Radix `https://www.radix-ui.com/primitives/docs/components/<nome>.md`
 - Vitest 5 https://vitest.dev/llms.txt
-- Biome 2 `pnpm biome explain <regra>`
+- Biome 2 `bun run biome explain <regra>`
 - LikeC4 https://likec4.dev/llms.txt (skill `likec4-dsl`)
 - GitHub Actions https://docs.github.com/llms.txt
 - Docker https://docs.docker.com/llms.txt

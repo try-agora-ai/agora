@@ -3,7 +3,7 @@
 // ("machine-checked"); the ones without backticks are only guidance for reviewers.
 //
 // With `--strict`, exits with 1 when it finds any: that is how the `check:glossary` script in package.json
-// calls it, so a forbidden synonym fails `pnpm verify` and CI. Without the flag, it only warns.
+// calls it, so a forbidden synonym fails `bun run verify` and CI. Without the flag, it only warns.
 //
 // Escape hatch, meant to be rare: a `glossary-ignore: <reason>` comment on the same line. Without a reason
 // it does not count.

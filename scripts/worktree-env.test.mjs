@@ -202,7 +202,7 @@ test("removing the infrastructure names the project of this worktree and ignores
 
 // fails if: --shared forgets the containers of its own infrastructure, leaving them behind for good
 test("a worktree with its own infrastructure refuses --shared until that infrastructure is removed", () => {
-  assert.throws(() => infraMode({ COMPOSE_PROJECT_NAME: "agora-wt-a" }, ["--shared"]), /pnpm worktree:remove-infra/);
+  assert.throws(() => infraMode({ COMPOSE_PROJECT_NAME: "agora-wt-a" }, ["--shared"]), /bun run worktree:remove-infra/);
 });
 
 for (const [label, current, args, own] of [

@@ -27,7 +27,7 @@ O teste, a regra de lint ou o check que impõe a decisão, pelo nome. Sem nenhum
 
 ## Quando rever
 
-O sinal concreto que reabre a decisão (por exemplo: "`pnpm typecheck` acima de um minuto").
+O sinal concreto que reabre a decisão (por exemplo: "`bun run typecheck` acima de um minuto").
 
 ## Em linguagem simples
 

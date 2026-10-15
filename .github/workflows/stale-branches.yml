@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
-          # This job does not use pnpm; without this the action tries to prepare its cache and fails.
+          # This job installs no dependency; without this the action tries to prepare a cache and fails.
           package-manager-cache: false
       - name: List stale branches and open or update the issue
         env:

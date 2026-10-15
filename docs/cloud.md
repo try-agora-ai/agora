@@ -1,13 +1,13 @@
 # Ágora nas sessões na nuvem do Claude Code
 
-Como deixar uma sessão na nuvem (claude.ai/code ou a aba Code do app do celular) pronta para instalar as dependências, subir Postgres e Valkey e rodar `pnpm verify` sozinha. Toda afirmação sobre o produto da Anthropic traz o link da documentação de onde veio; o que não deu para testar daqui está na [última seção](#o-que-não-foi-possível-verificar-daqui).
+Como deixar uma sessão na nuvem (claude.ai/code ou a aba Code do app do celular) pronta para instalar as dependências, subir Postgres e Valkey e rodar `bun run verify` sozinha. Toda afirmação sobre o produto da Anthropic traz o link da documentação de onde veio; o que não deu para testar daqui está na [última seção](#o-que-não-foi-possível-verificar-daqui).
 
 ## Como funciona
 
 | Peça | Onde fica | Quando roda | O que faz |
 | --- | --- | --- | --- |
-| Setup script | Campo **Setup script** do ambiente (cópia de `scripts/cloud/setup.sh`) | Antes de o Claude Code iniciar; o resultado fica em cache | Instala o Node 24 em `/opt/node24` (versão e SHA-256 fixados no script) e o pnpm do `packageManager` |
-| Hook `SessionStart` | `.claude/settings.json` chama `scripts/cloud/session-start.sh` | Em toda sessão, nova ou retomada | `pnpm install`, sobe o Postgres da imagem e o Valkey (ou, se ele não subir, o Redis da imagem, com aviso), cria usuário e banco, escreve o `.env` e imprime uma linha de resumo |
+| Setup script | Campo **Setup script** do ambiente (cópia de `scripts/cloud/setup.sh`) | Antes de o Claude Code iniciar; o resultado fica em cache | Instala o Node 24 em `/opt/node24` (versão e SHA-256 fixados no script) e o Bun do `packageManager` |
+| Hook `SessionStart` | `.claude/settings.json` chama `scripts/cloud/session-start.sh` | Em toda sessão, nova ou retomada | `bun install`, sobe o Postgres da imagem e o Valkey (ou, se ele não subir, o Redis da imagem, com aviso), cria usuário e banco, escreve o `.env` e imprime uma linha de resumo |
 
 Os fatos que definiram esse desenho:
 
@@ -27,7 +27,7 @@ Faça uma vez, pelo navegador. A documentação só descreve a criação e a edi
 3. **Name:** `agora`.
 4. **Network access:** `Trusted`. É o padrão e já libera tudo o que os scripts usam: `nodejs.org`, `registry.npmjs.org`, os repositórios do Ubuntu e o Docker Hub. Não é preciso liberar nenhum domínio a mais; `Full` não é necessário. Se um dia usar `Custom`, marque **Also include default list of common package managers**. [Access levels](https://code.claude.com/docs/en/cloud-environments#access-levels), [Default allowed domains](https://code.claude.com/docs/en/cloud-environments#default-allowed-domains)
 5. **Environment variables:** deixe vazio. Nenhuma variável é obrigatória e nenhum segredo entra aqui: os valores ficam visíveis para quem usa o ambiente. A única opcional é `AGORA_CLOUD_INFRA=compose` (veja [Postgres e Valkey](#postgres-e-valkey-o-que-sobe-em-cada-modo)). Não defina `AGORA_CLOUD_REDIS_FALLBACK` aqui: quem a escreve é o hook, no `.env`. [Set environment variables](https://code.claude.com/docs/en/cloud-environments#set-environment-variables)
-6. **Setup script:** cole o conteúdo inteiro de [`scripts/cloud/setup.sh`](../scripts/cloud/setup.sh). Ele não depende de outro arquivo. Se o arquivo mudar no repositório (versão do Node ou do pnpm), cole de novo. Enquanto a cópia estiver velha, nada quebra: quando o `packageManager` muda, é o próprio pnpm que passa a usar a versão pedida dentro do repositório; o hook só reinstala Node e pnpm quando eles faltam. Se a sessão não iniciar depois deste passo, veja [Se o setup script falhar](#se-o-setup-script-falhar).
+6. **Setup script:** cole o conteúdo inteiro de [`scripts/cloud/setup.sh`](../scripts/cloud/setup.sh). Ele não depende de outro arquivo. Se o arquivo mudar no repositório (versão do Node ou do Bun), cole de novo. Enquanto a cópia estiver velha, nada quebra: o hook roda o `scripts/cloud/setup.sh` do repositório quando falta o Node 24, quando falta o Bun ou quando o Bun não é o do `packageManager`. Se a sessão não iniciar depois deste passo, veja [Se o setup script falhar](#se-o-setup-script-falhar).
 7. Salve com **Create environment**.
 
 ## Primeira sessão de teste
@@ -37,8 +37,8 @@ Pelo navegador: em claude.ai/code, escolha o repositório `try-agora-ai/agora` e
 ```text
 Sessão de teste do ambiente da nuvem. Faça e relate cada item, sem corrigir nada:
 1. Mostre a linha que começa com [agora-cloud] recebida no início da sessão.
-2. Rode `node --version` e `pnpm --version`.
-3. Rode `pnpm verify`.
+2. Rode `node --version` e `bun --version`.
+3. Rode `bun run verify`.
 4. Liste as skills do projeto que você enxerga (esperado: `arquitetura`, `testes` e as listadas em `skills-lock.json`).
 5. Leia a issue 32 com `gh issue view 32`; se falhar, com `gh api repos/try-agora-ai/agora/issues/32`.
 6. Crie o arquivo docs/teste-nuvem.md com uma linha, faça commit e envie o ramo.
@@ -49,18 +49,18 @@ Depois, abra o indicador de diff (`+1 -0`) e use **Create PR** para abrir o pull
 Por último, confira a retomada, que é o sétimo item da lista e só você consegue fazer: feche a aba da sessão, espere a VM pausar (alguns minutos sem uso), reabra a mesma sessão e envie a mensagem abaixo. O ambiente tem de voltar sozinho, sem ninguém subir nada à mão.
 
 ```text
-7. Retomada: sem subir nada à mão, rode `pnpm test` e diga se passou. Mostre também a linha [agora-cloud] mais recente que você recebeu.
+7. Retomada: sem subir nada à mão, rode `bun run test` e diga se passou. Mostre também a linha [agora-cloud] mais recente que você recebeu.
 ```
 
 | Checagem | Esperado | Se falhar |
 | --- | --- | --- |
 | Linha `[agora-cloud]` | `Up in Ns: Node v24…, Postgres 16… at localhost:5432, Valkey 9.1… at localhost:6379`. Se vier `Redis 7.0… (STAND-IN for Valkey)` e uma linha `WARNING`, o Valkey não subiu e a sessão está no servidor de reserva: veja [a seção abaixo](#postgres-e-valkey-o-que-sobe-em-cada-modo) | Se vier `FAILED`, a própria mensagem diz o comando; peça ao Claude para segui-la e rodar `bash scripts/cloud/session-start.sh`. Se não veio linha nenhuma, o hook não rodou: confira que a sessão tem um repositório só e peça o mesmo comando. |
 | `node --version` | `v24.x` | Peça `bash scripts/cloud/setup.sh`. Se o download de `nodejs.org` falhar, confira o nível de rede e use a alternativa comentada no script. Se o Node 24 existe em `/opt/node24/bin` mas não no `PATH`, peça ao Claude para prefixar o `PATH`. |
-| `pnpm verify` | Termina com sucesso em menos de um minuto | Leia o passo que falhou. `Test Postgres is unreachable`: rode `bash scripts/cloud/session-start.sh`. Falha só em `scripts/supervise.test.mjs`: veja a seção final. Um comando que passa do tempo limite não é encerrado: o Claude Code o move para segundo plano, onde ele continua rodando; peça ao Claude para acompanhar a saída até o fim. Para ele esperar mais em primeiro plano, defina `BASH_DEFAULT_TIMEOUT_MS=600000` no ambiente. [Time limits](https://code.claude.com/docs/en/cloud-environments#time-limits) |
+| `bun run verify` | Termina com sucesso em menos de um minuto | Leia o passo que falhou. `Test Postgres is unreachable`: rode `bash scripts/cloud/session-start.sh`. Falha só em `scripts/supervise.test.mjs`: veja a seção final. Um comando que passa do tempo limite não é encerrado: o Claude Code o move para segundo plano, onde ele continua rodando; peça ao Claude para acompanhar a saída até o fim. Para ele esperar mais em primeiro plano, defina `BASH_DEFAULT_TIMEOUT_MS=600000` no ambiente. [Time limits](https://code.claude.com/docs/en/cloud-environments#time-limits) |
 | Skills | `arquitetura` e `testes` | `.claude/skills` é um link para `.agents/skills`; se a nuvem não seguir o link, peça ao Claude para ler `.agents/skills/<nome>/SKILL.md` e abra uma issue para trocar o link por um link por skill. [Skills](https://code.claude.com/docs/en/skills) |
 | `gh issue view` | **Deve falhar** com 403: o proxy do GitHub recusa GraphQL, que `gh issue` e `gh pr` usam. `gh api repos/try-agora-ai/agora/issues/32` deve funcionar | Se nem `gh api` funcionar, o Claude GitHub App não alcança o repositório: refaça o passo 1. Um `GH_TOKEN` no ambiente não resolve (recebe o mesmo 403) e seria um segredo exposto. [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy) |
 | Pull request de teste | Aberto pelo botão **Create PR** | `gh pr create` falha pelo mesmo motivo. Alternativa: `gh api repos/try-agora-ai/agora/pulls -f title=… -f head=<ramo> -f base=development -f body=…`. O proxy recusa apagar ramos e enviar tags. |
-| Retomada (fechar, esperar e reabrir a sessão) | `pnpm test` passa sem ninguém subir Postgres nem Valkey; o `.env` continua lá | Peça `bash scripts/cloud/session-start.sh` e leia a mensagem. Se só assim os serviços voltam, o hook não rodou ao retomar: registre numa issue, com a linha `[agora-cloud]` que o Claude mostrou (ou a falta dela). |
+| Retomada (fechar, esperar e reabrir a sessão) | `bun run test` passa sem ninguém subir Postgres nem Valkey; o `.env` continua lá | Peça `bash scripts/cloud/session-start.sh` e leia a mensagem. Se só assim os serviços voltam, o hook não rodou ao retomar: registre numa issue, com a linha `[agora-cloud]` que o Claude mostrou (ou a falta dela). |
 
 ## Se o setup script falhar
 
@@ -75,7 +75,7 @@ Este caso é diferente dos da tabela acima: quando o setup script termina com er
 | Mensagem | Causa provável |
 | --- | --- |
 | `could not download https://nodejs.org/…` | O download do Node está bloqueado (rede `None`, ou `Custom` sem a lista padrão; ou `nodejs.org` não responde pelo proxy da nuvem, o que não foi possível testar daqui), ou a rede falhou de passagem. |
-| `'npm install pnpm@…' failed or took longer than 45 s` | `registry.npmjs.org` fora da rede do ambiente, ou falha passageira. |
+| `'npm install bun@…' failed or took longer than 45 s` | `registry.npmjs.org` fora da rede do ambiente, ou falha passageira. |
 | `the SHA-256 of … is not the expected one` | O arquivo baixado não é o que foi revisado no repositório: download corrompido ou arquivo trocado. |
 | Erro de sintaxe ou comando estranho | A cópia colada no campo está incompleta. |
 
@@ -83,7 +83,7 @@ Este caso é diferente dos da tabela acima: quando o setup script termina com er
 
 1. Confira que **Network access** é `Trusted` e que o campo tem o arquivo inteiro. Inicie uma sessão nova: uma falha passageira de rede some sozinha.
 2. Se o download de `nodejs.org` falhar de novo, use a alternativa pelo npm, que só precisa de `registry.npmjs.org`. No campo **Setup script**, ache a linha que contém só `install_node` (logo abaixo de `installing Node`) e troque-a pela linha comentada um pouco mais abaixo, sem o `#`: `npm install --global --prefix "$NODE_DIR" "node@${NODE_VERSION}" "npm@11"`. Salve e inicie uma sessão nova.
-3. Para destravar na hora, apague o conteúdo do campo **Setup script**, salve e inicie uma sessão nova. A sessão inicia, o hook tenta instalar o Node e o pnpm e, se não conseguir, explica a falha ao Claude em vez de impedir a sessão. Custa alguns segundos a mais por sessão, porque nada fica em cache; cole o script de volta quando a causa estiver resolvida.
+3. Para destravar na hora, apague o conteúdo do campo **Setup script**, salve e inicie uma sessão nova. A sessão inicia, o hook tenta instalar o Node e o Bun e, se não conseguir, explica a falha ao Claude em vez de impedir a sessão. Custa alguns segundos a mais por sessão, porque nada fica em cache; cole o script de volta quando a causa estiver resolvida.
 4. Se a mensagem for a do SHA-256 e ela se repetir, não contorne: abra uma issue. O hash só muda junto com a versão, num commit revisado.
 
 Mudar o campo **Setup script** refaz o cache do ambiente, então a primeira sessão depois de cada tentativa demora um pouco mais. [Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching)
@@ -97,9 +97,9 @@ Mudar o campo **Setup script** refaz o cache do ambiente, então a primeira sess
 
 O CI e o `compose.yaml` usam Postgres 18 e Valkey 9.1. No modo padrão o Postgres é o 16 da imagem, que sobe em segundos e sem rede: hoje a suíte inteira passa nos dois, mas uma migration que use algo só do Postgres 18 passaria no CI e falharia na nuvem.
 
-No modo padrão, o agente não deve rodar `pnpm infra:up` (nem `pnpm dev`, que roda o mesmo `docker compose up`), embora o `AGENTS.md` peça isso para os testes fora da nuvem. O hook já deixou Postgres e Valkey no ar nas portas 5432 e 6379 e o `.env` apontando para eles; o `docker compose` tentaria publicar a porta do Postgres, que já está ocupada, e falharia. Os testes rodam direto: `pnpm test` ou `pnpm verify`.
+No modo padrão, o agente não deve rodar `bun run infra:up` (nem `bun run dev`, que roda o mesmo `docker compose up`), embora o `AGENTS.md` peça isso para os testes fora da nuvem. O hook já deixou Postgres e Valkey no ar nas portas 5432 e 6379 e o `.env` apontando para eles; o `docker compose` tentaria publicar a porta do Postgres, que já está ocupada, e falharia. Os testes rodam direto: `bun run test` ou `bun run verify`.
 
-Com `AGORA_CLOUD_INFRA=compose` nas variáveis do ambiente, o hook roda `docker compose up -d --wait postgres redis`: mesmas versões do CI, e `pnpm dev` funciona. Custa baixar também a imagem do Postgres a cada sessão nova. [Start services](https://code.claude.com/docs/en/cloud-environments#start-services)
+Com `AGORA_CLOUD_INFRA=compose` nas variáveis do ambiente, o hook roda `docker compose up -d --wait postgres redis`: mesmas versões do CI, e `bun run dev` funciona. Custa baixar também a imagem do Postgres a cada sessão nova. [Start services](https://code.claude.com/docs/en/cloud-environments#start-services)
 
 ### Quando o Valkey não sobe: o Redis de reserva
 
@@ -132,5 +132,5 @@ Os scripts foram testados num contêiner `ubuntu:24.04` com Node 22, PostgreSQL 
 - Que `.claude/skills`, sendo um link para a pasta inteira, é seguido (a documentação só cita link por skill).
 - Que os testes de `scripts/supervise.test.mjs` passam: eles exigem que o processo 1 da VM recolha processos órfãos (num contêiner sem `--init` eles falham).
 - O modo `compose` e o Valkey do modo padrão: o Docker da VM não foi exercitado. Se ele não iniciar, ou se o Docker Hub não responder pelo proxy, o modo padrão cai no Redis de reserva e toda sessão custa os 30 segundos de espera pelo Docker.
-- O diretório em que o setup script roda e se o clone já existe nessa hora; por isso ele é autossuficiente e o `pnpm install` fica no hook.
+- O diretório em que o setup script roda e se o clone já existe nessa hora; por isso ele é autossuficiente e o `bun install` fica no hook.
 - Criar ou editar o ambiente pelo celular, e o texto exato dos botões no app.

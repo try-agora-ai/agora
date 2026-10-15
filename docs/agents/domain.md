@@ -12,7 +12,7 @@ Como as skills instaladas (`grill-with-docs`, `domain-modeling`, `to-spec`, `dia
 - Use o termo da tabela no código, nos testes, nas issues e nos textos. Termo conflitante ou vago é contestado na hora, como a `domain-modeling` manda.
 - O formato é o de `docs/GLOSSARY.md`: **uma linha na tabela** (Termo, Definição, Nome no código, Nome na interface, Sinônimos a não usar), não a lista em negrito com `_Avoid_` que a `domain-modeling` traz.
 - Termo novo ou mudança de termo entra **como proposta**, no pull request que o cria, e vale com a aprovação do fundador.
-- Sinônimo proibido entre crases é conferido por `pnpm check:glossary`.
+- Sinônimo proibido entre crases é conferido por `bun run check:glossary`.
 
 ## ADRs
 

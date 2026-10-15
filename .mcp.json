@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "shadcn": {
-      "command": "pnpm",
-      "args": ["--filter", "@agora/web", "exec", "shadcn", "mcp"]
+      "command": "bun",
+      "args": ["run", "--cwd", "apps/web", "shadcn", "mcp"]
     }
   }
 }

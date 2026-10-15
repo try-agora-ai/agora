@@ -1,6 +1,6 @@
 # ADR-0001: O backend TypeScript roda em Node.js 24 e a API é escrita em Hono
 
-Status: aceita
+Status: aceita; o runtime não muda, mas o Bun instala as dependências e faz o bundle da imagem da API, e o `bun install` não confere o `engines` (ADR-0019)
 Data: 2026-10-10
 Origem: #6
 

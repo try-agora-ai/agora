@@ -1,19 +1,24 @@
 # syntax=docker/dockerfile:1
 # Build context: the repository root.
 #   docker build -f apps/api/Dockerfile -t agora-api .
+# Bun installs and bundles; Node runs (ADR-0019). The version is the one in `packageManager` of package.json.
+FROM oven/bun:1.4.3-alpine AS bun
+
+# The build stage is Node with the Bun binary, not the Bun image: there `node` is Bun itself, and the tools the
+# build runs (Vite, for the web) must run on Node.
 FROM node:24-alpine AS build
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /repo
-RUN corepack enable
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json bun.lock ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/domain/package.json packages/domain/
-RUN pnpm install --frozen-lockfile
+RUN bun install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY packages packages
 COPY apps/api apps/api
-RUN pnpm --filter @agora/api build
+RUN bun run --cwd apps/api build
 
 FROM node:24-alpine
 ENV NODE_ENV=production

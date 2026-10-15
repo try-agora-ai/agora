@@ -18,7 +18,7 @@ export function agentsMdProblems(text) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  // The path argument exists for the test of the exit code; `pnpm check:agents` passes none.
+  // The path argument exists for the test of the exit code; `bun run check:agents` passes none.
   const path = process.argv[2] ?? new URL("../AGENTS.md", import.meta.url);
   const problems = agentsMdProblems(readFileSync(path, "utf8"));
   for (const problem of problems) console.error(problem);
