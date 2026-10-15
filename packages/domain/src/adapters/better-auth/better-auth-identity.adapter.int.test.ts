@@ -332,6 +332,52 @@ it("the link's token is stored only as a hash, and neither it nor the address re
   expect(JSON.stringify(deps.logger.lines)).not.toContain("ada@example.com");
 });
 
+// fails if: an `error` written into returnTo turns a login that opened a session into a failure, or its text
+// reaches the log (ADR-0014): returnTo is the person's input, and the redirect after success carries it
+it("a login that opens a session is logged as a success, whatever returnTo carries", async () => {
+  const deps = makeTestDeps();
+  await deps.identity.sendSignInLink(
+    new Request("http://api.test/auth/sign-in/email", { method: "POST" }),
+    { email: "ada@example.com", returnTo: "/rooms?error=ada@example.com" },
+    deps.logger,
+  );
+
+  const response = await openLink(deps, deps.mailer.lastLinkTo("ada@example.com"));
+
+  expect(cookiesOf(response)).toContain("session_token");
+  expect(deps.logger.lines.map((line) => line.msg)).toContain("login succeeded");
+  expect(deps.logger.lines.map((line) => line.msg)).not.toContain("login failed");
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("ada@example.com");
+});
+
+// fails if: the `error` the provider sends back is copied to the log as it came; anyone can call the callback
+// with any text in it
+it.each([
+  { error: "access_denied", reason: "access_denied" },
+  { error: "ada@example.com", reason: "unrecognized" },
+])("a failed callback logs a known reason, never the text received: $error", async ({ error, reason }) => {
+  const deps = makeTestDeps();
+  const start = await deps.identity.startSignIn(
+    startRequest("google"),
+    { provider: "google", returnTo: "/" },
+    deps.logger,
+  );
+  const state = new URL(start.headers.get("location") ?? "").searchParams.get("state");
+
+  await deps.identity.finishSignIn(
+    new Request(`http://api.test/auth/callback/google?error=${encodeURIComponent(error)}&state=${state}`, {
+      headers: { cookie: cookiesOf(start) },
+    }),
+    "google",
+    deps.logger,
+  );
+
+  expect(deps.logger.lines.filter((line) => line.msg === "login failed")).toEqual([
+    expect.objectContaining({ level: "warn", provider: "google", reason }),
+  ]);
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("ada@example.com");
+});
+
 // fails if: the email links can be requested without limit from one address
 it("the 11th sign-in link in a minute from one address is refused and sends nothing", async () => {
   const deps = makeTestDeps();
