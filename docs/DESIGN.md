@@ -37,17 +37,40 @@ Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do pr
 
 As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis` e `Work`. Área nova entra nesta lista no mesmo pull request.
 
-Os nomes de variáveis e de estilos de texto são definidos na unificação das fundações (#86) e entram aqui quando ela terminar.
+### Variáveis
+
+Os tokens do Figma viram as variáveis CSS da web com o mesmo nome, trocando `/` por `-` e tirando o grupo `color`: `color/primary-foreground` no Figma é `--primary-foreground` no CSS. Só há o modo `Light`.
+
+| Coleção | Para quê | Forma | Exemplo |
+| --- | --- | --- | --- |
+| `Primitives` | Valores crus; nunca aplicados direto em componente ou tela | `color/<família>/<tom>`, `spacing/<px>`, `radius/<px>` | `color/stone/900`, `spacing/16`, `radius/12` |
+| `Tokens` | O que componentes e telas usam, sempre apontando para um primitivo | `color/<token>` com os nomes do shadcn, mais os do Ágora | `color/background`, `color/sidebar-accent`, `color/agent-tint`, `color/message-own` |
+
+- Um token do shadcn usa o nome do shadcn (`background`, `foreground`, `primary`, `primary-foreground`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `sidebar`, `sidebar-foreground`, `sidebar-accent`, `sidebar-border` e os demais), para o código não precisar de tradução.
+- Um token do Ágora tem nome de papel, não de cor: `agent-tint`, não `blue-light`. Entra nesta página no pull request que o cria.
+- Toda variável tem escopo definido (cor de preenchimento, de texto, de borda, espaçamento, raio), para aparecer só onde faz sentido.
+
+### Estilos de texto
+
+| Forma | Exemplo |
+| --- | --- |
+| `Agora / <papel> / <tamanho> <peso>` | `Agora / Body / 14 Regular`, `Agora / Label / 13 Medium`, `Agora / Title / 28 SemiBold` |
+
+- Papéis: `Display`, `Title`, `Heading`, `Body`, `Label`, `Caption` e `Wordmark`.
+- A interface usa DM Sans; Instrument Serif só no `Wordmark`.
+- Altura de linha e espaçamento entre letras ficam no estilo, nunca no nome.
+
+A unificação das variáveis e dos estilos atuais para estes nomes é a #86.
 
 ## Regras
 
 - **Componente nasce em `30 / Components` quando vai para o código.** Até lá, ele vive na exploração que o propôs.
-- **Uma variante é parte do conjunto.** Variante solta, fora do conjunto do componente, não é publicada. As que existem hoje têm o sufixo `(to merge into set)` e entram no conjunto na issue do componente.
+- **Uma variante é parte do conjunto.** Variante solta, fora do conjunto do componente, não fica em `30 / Components`: entra no conjunto ou vai para `90 / Archive` com o nome `Archive / Loose variant / <nome>`.
 - **Revisão de componente ou de tela é uma seção em `50 / Explorations`**, com versão ou data no nome. Quando aprovada, o componente sobe para `30 / Components` e a tela para `40 / Screens`; a seção de revisão fica onde está.
 - **Nada em uso é apagado.** O que sai de uso vai para `90 / Archive`. Antes de apagar qualquer componente, confira que ele não tem instâncias.
 - **Antes de reorganizar, salve uma versão no histórico** (`Ctrl+Alt+S`, com o número da issue no nome). A API do Figma não salva versões: um agente pede isso a uma pessoa e espera.
 - **Só componentes e variáveis do próprio arquivo.** Bibliotecas da comunidade (Material, iOS, macOS) não são ligadas ao arquivo.
-- **Cor e medida vêm de variáveis**, não de valores soltos. Valor solto num componente é defeito.
+- **Cor e medida vêm de variáveis da coleção `Tokens`**, não de valores soltos nem de primitivos. Valor solto num componente é defeito.
 
 ## Como conferir uma reorganização
 
