@@ -34,9 +34,9 @@ Um pedido a um agent atravessa a API, o Temporal, o worker e o provedor de model
 ## Como é conferido
 
 - **Ainda não implementado.** O código não tem nenhuma dependência do OpenTelemetry, e nenhuma ferramenta foi escolhida.
-- O que existe: a API escreve uma linha JSON por requisição na saída padrão, com id de requisição, método, caminho, status e duração, sem query string e sem corpo (`apps/api/src/http/middlewares/request-context.ts`, testado em `apps/api/src/http/observability.int.test.ts`). Os nomes desses campos ainda não seguem as convenções do OpenTelemetry.
-- Nenhum teste impede hoje que um texto de mensagem chegue ao log: o logger aceita qualquer campo, e o registro de erro grava a mensagem da exceção.
-- Falta: a investigação da issue #8; depois, o logger com lista fechada de campos e um teste que injeta uma palavra-canário numa mensagem de Room e falha se ela aparecer em qualquer saída.
+- O que existe: a API escreve uma linha JSON por requisição na saída padrão, com id de requisição, método, padrão da rota (ou `unmatched` sem rota), status e duração, sem query string e sem corpo (`apps/api/src/http/middlewares/request-context.ts`, testado em `apps/api/src/http/observability.int.test.ts`). Os nomes desses campos ainda não seguem as convenções do OpenTelemetry.
+- A #40 aplica uma lista permitida aos erros: classe, código curto e quadros da pilha sem a mensagem da exceção. Só `NODE_ENV=development` com `LOG_ERROR_STACK_FULL=true` explícito permite a pilha completa para depuração local. `apps/api/src/http/error-logging.int.test.ts` injeta uma palavra-canário em erros, parâmetros de rota e falhas reais do Postgres e verifica todas as linhas, sem diferenciar maiúsculas; `packages/domain/src/platform/logger.int.test.ts` cobre os SQLSTATE pelo Drizzle, e `logger.unit.test.ts` cobre a lista permitida e a pilha.
+- Falta: a investigação da issue #8 e a lista fechada para todos os campos do logger (#22). Ainda não há mensagens de Room no produto; os testes atuais injetam o canário nas rotas de teste e nos erros.
 
 ## Quando rever
 

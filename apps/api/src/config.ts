@@ -18,6 +18,11 @@ const ApiEnv = DatabaseEnv.extend({
   GOOGLE_CLIENT_SECRET: z.string().min(1),
   MICROSOFT_CLIENT_ID: z.string().min(1),
   MICROSOFT_CLIENT_SECRET: z.string().min(1),
+  NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
+  LOG_ERROR_STACK_FULL: z.enum(["true", "false"]).default("false"),
+}).refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
+  path: ["LOG_ERROR_STACK_FULL"],
+  message: "Full error stacks require NODE_ENV=development",
 });
 
 const MigrateEnv = DatabaseEnv.extend({
@@ -57,6 +62,7 @@ export function loadConfig(env: Env = process.env) {
       google: { clientId: parsed.GOOGLE_CLIENT_ID, clientSecret: parsed.GOOGLE_CLIENT_SECRET },
       microsoft: { clientId: parsed.MICROSOFT_CLIENT_ID, clientSecret: parsed.MICROSOFT_CLIENT_SECRET },
     },
+    fullErrorStack: parsed.LOG_ERROR_STACK_FULL === "true",
   };
 }
 

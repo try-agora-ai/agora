@@ -43,10 +43,36 @@ export function createJsonLogger(options: JsonLoggerOptions = {}): Logger {
   return build({});
 }
 
-/** Safe fields for logging an error: name, message and stack. */
-export function errorFields(error: unknown): LogFields {
+function shortErrorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  return typeof error.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : undefined;
+}
+
+/** ADR-0014: exception messages can contain Room content; keep only stack frames. */
+export function errorFields(error: unknown, options: { fullErrorStack?: boolean } = {}): LogFields {
   if (error instanceof Error) {
-    return { errorName: error.name, errorMessage: error.message, stack: error.stack };
+    const stack = error.stack;
+    // V8 includes the entire message before the frames, even when the message spans multiple lines.
+    const heading = error.message ? `${error.name}: ${error.message}` : error.name;
+    let frames = stack?.startsWith(heading) ? stack.slice(heading.length) : stack;
+    // V8 caches the heading; name/message may have changed since. Skip to a source or native frame.
+    if (stack && !stack.startsWith(heading)) {
+      const start = stack.search(/^[ \t]+at .+(?::\d+:\d+\)?|\(native\)|\(<anonymous>\))$/m);
+      frames = start < 0 ? "" : stack.slice(start);
+    }
+    const fields: LogFields = {
+      errorName: error.constructor.name,
+      stack: options.fullErrorStack
+        ? stack
+        : frames
+            ?.split("\n")
+            .filter((line) => /^\s*at /.test(line))
+            .join("\n"),
+    };
+    // Drizzle wraps the driver error; only its short code may cross the logging boundary (ADR-0014).
+    const code = shortErrorCode(error) ?? shortErrorCode(error.cause);
+    if (code !== undefined) fields.errorCode = code;
+    return fields;
   }
-  return { errorMessage: String(error) };
+  return { errorName: typeof error };
 }

@@ -148,12 +148,16 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | sim | Cliente OAuth do Google; o endereço de retorno é `<BETTER_AUTH_URL>/callback/google`. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | API | sim | Cliente OAuth da Microsoft (Entra); o endereço de retorno é `<BETTER_AUTH_URL>/callback/microsoft`. |
+| `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. |
+| `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
 | `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Valkey dos testes. |
 | `POSTGRES_PORT`, `REDIS_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
 
 A API valida as variáveis ao subir. Se faltar uma obrigatória, ela não sobe e a mensagem diz o nome: `Invalid environment: API_DATABASE_URL is required`.
+
+Um valor fora da lista de `NODE_ENV`, como `NODE_ENV=staging`, também impede a partida, mesmo com `LOG_ERROR_STACK_FULL=false`. Por padrão, o log registra só os quadros da pilha, sem a mensagem da exceção; para depuração local, use `NODE_ENV=development LOG_ERROR_STACK_FULL=true`.
 
 ## Imagens de contêiner
 

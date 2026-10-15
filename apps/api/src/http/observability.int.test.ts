@@ -59,6 +59,8 @@ it("an unhandled error becomes a 500 in the error format and is logged with stac
   const requestId = res.headers.get("x-request-id");
   expect(body.requestId).toBe(requestId);
   const logged = deps.logger.lines.find((line) => line.msg === "unhandled error");
-  expect(logged).toMatchObject({ level: "error", requestId, errorMessage: "kaboom" });
-  expect(String(logged?.stack)).toContain("Error: kaboom");
+  expect(logged).toMatchObject({ level: "error", requestId, errorName: "Error" });
+  expect(logged).not.toHaveProperty("errorMessage");
+  expect(String(logged?.stack)).toMatch(/^\s*at /);
+  expect(String(logged?.stack)).not.toContain("kaboom");
 });
