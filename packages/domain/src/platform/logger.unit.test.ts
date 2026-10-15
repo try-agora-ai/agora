@@ -124,3 +124,36 @@ it("preserves safe frames across repeated logs without changing the stack format
   expect(Error.prepareStackTrace).toBe(prepare);
   expect(error.stack).toContain("Error: bad input\n    at ZZCANARY-PRIVATE-CONTENT (x.ts:1:2)");
 });
+
+// fails if: collecting safe frames replaces the previous formatter's result for other stack consumers
+it("keeps the previous formatter's result on the original error", () => {
+  const prepare = Error.prepareStackTrace;
+  const formatter = () => "previous formatter output";
+  try {
+    Error.prepareStackTrace = formatter;
+    const error = new Error("private message");
+
+    const fields = errorFields(error);
+
+    expect(error.stack).toBe("previous formatter output");
+    expect(fields.stack).toContain("logger.unit.test.ts:");
+    expect(fields.stack).not.toContain("previous formatter output");
+    expect(Error.prepareStackTrace).toBe(formatter);
+  } finally {
+    Error.prepareStackTrace = prepare;
+  }
+});
+
+// fails if: a stack getter that formats its cause makes the logger capture another error's frames
+it("omits frames from a cause formatted by the error's stack getter", () => {
+  const cause = new Error("private cause");
+  const error = new Error("private message", { cause });
+  Object.defineProperty(error, "stack", {
+    get() {
+      void cause.stack;
+      return "Error: private message";
+    },
+  });
+
+  expect(errorFields(error)).toEqual({ errorName: "Error", stack: undefined });
+});
