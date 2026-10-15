@@ -62,8 +62,9 @@ it("opens with the name field focused", () => {
   expect(nameField()).toHaveFocus();
 });
 
-// fails if: Esc or Cancel keep the dialog open when something was typed
+// fails if: the X, Esc or Cancel keep the dialog open when something was typed
 it.each([
+  { how: "The X", close: () => fireEvent.click(within(dialog()).getByRole("button", { name: "Close" })) },
   { how: "Esc", close: () => fireEvent.keyDown(dialog(), { key: "Escape" }) },
   { how: "Cancel", close: () => fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" })) },
 ])("$how closes the dialog even with a name typed, and it opens empty again", async ({ close }) => {
@@ -107,6 +108,24 @@ it("while creating, says so and neither Cancel, Esc nor a second submit go throu
   fireEvent.submit(nameField());
   expect(dialog()).toBeVisible();
   expect(created).toEqual(["Launch plan"]);
+
+  resolve(null);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+// fails if: the X closes the dialog, or can be pressed, while the Room is being created (docs/DESIGN.md, "Enviando")
+it("while creating, the X waits for the answer", async () => {
+  const { promise, resolve } = Promise.withResolvers<string | null>();
+  renderDialog(() => promise);
+  type("Launch plan");
+
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Create room" }));
+
+  expect(await screen.findByText("Creating…")).toBeVisible();
+  const x = within(dialog()).getByRole("button", { name: "Close" });
+  expect(x).toBeDisabled();
+  fireEvent.click(x);
+  expect(dialog()).toBeVisible();
 
   resolve(null);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

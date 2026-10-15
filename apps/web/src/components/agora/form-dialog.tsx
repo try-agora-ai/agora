@@ -1,7 +1,9 @@
+import { XIcon } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -29,8 +31,9 @@ type Props = {
 };
 
 /**
- * Figma: Overlay / Dialog (Kind=Form, Size=Small). Esc and Cancel always close; a click outside closes only when
- * nothing was typed (founder's decision, #109). While submitting, nothing closes it, as Cancel is disabled then.
+ * Figma: Overlay / Dialog (Kind=Form, Size=Small). The X, Cancel and Esc always close, except while submitting, when
+ * they wait for the answer so nothing is created twice; a click outside closes only when nothing was typed
+ * (docs/DESIGN.md, "Diálogo, Sheet, popover ou página", #109).
  */
 export function FormDialog({
   open,
@@ -61,7 +64,7 @@ export function FormDialog({
         className="gap-0 rounded-xl border border-border p-6 shadow-[0_6px_24px_rgb(0_0_0/0.08)] ring-0 sm:max-w-110"
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-          <DialogHeader>
+          <DialogHeader className="pr-8">
             <DialogTitle className="text-lg leading-6 font-semibold">{title}</DialogTitle>
             <DialogDescription className="leading-[21px]">{description}</DialogDescription>
           </DialogHeader>
@@ -86,6 +89,13 @@ export function FormDialog({
             </DialogFooter>
           </div>
         </form>
+        {/* Our own X instead of the primitive's, so it can be disabled while submitting, like Cancel. */}
+        <DialogClose asChild>
+          <Button variant="ghost" size="icon-sm" disabled={submitting} className="absolute top-5 right-5">
+            <XIcon />
+            <span className="sr-only">Close</span>
+          </Button>
+        </DialogClose>
       </DialogContent>
     </Dialog>
   );
