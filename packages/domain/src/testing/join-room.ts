@@ -18,3 +18,20 @@ export async function joinRoom(
     [roomId, current.user.id],
   );
 }
+
+/**
+ * Takes a person out of the Room. Removing members is not built yet (it comes with its own issue), so the row is
+ * deleted directly; what the realtime tests need is only that the person is no longer an active member.
+ */
+export async function leaveRoom(
+  deps: Pick<ReturnType<typeof makeTestDeps>, "identity">,
+  session: Headers,
+  roomId: string,
+): Promise<void> {
+  const current = await deps.identity.readSession(session);
+  if (!current) throw new Error("leaveRoom: the session is not signed in");
+  await testWorker().db.$client.query("delete from room_member where room_id = $1 and user_id = $2", [
+    roomId,
+    current.user.id,
+  ]);
+}
