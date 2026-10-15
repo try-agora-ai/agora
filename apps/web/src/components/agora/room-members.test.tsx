@@ -127,10 +127,6 @@ it("Add people lists the workspace's people outside the Room, filters by name or
       stored(1, "member.added", { id: CY_ID, name: "Cy Prado" }),
       stored(2, "member.added", { id: DAN_ID, name: "Dan Reis" }),
     ],
-    [DETAIL]: {
-      status: 200,
-      body: roomWith(...ROOM.members, member(CY_ID, "Cy Prado", "member"), member(DAN_ID, "Dan Reis", "member")),
-    },
   });
   const panel = await openMembers();
 
@@ -163,7 +159,6 @@ it("Make admin promotes the member, and the panel shows them as Admin", async ()
   const api = renderRoom({
     [EVENTS]: EMPTY,
     [memberRoute("PATCH", BEA.id)]: stored(1, "member.promoted", BEA),
-    [DETAIL]: { status: 200, body: roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "admin")) },
   });
   const panel = await openMembers();
 
@@ -204,7 +199,6 @@ it("Remove from Room asks for confirmation, then removes the person", async () =
   const api = renderRoom({
     [EVENTS]: EMPTY,
     [memberRoute("DELETE", BEA.id)]: stored(1, "member.removed", BEA),
-    [DETAIL]: { status: 200, body: roomWith(member(ADA.id, ADA.name, "admin")) },
   });
   const panel = await openMembers();
 
@@ -261,13 +255,7 @@ it("the conversation shows each change of members as a discreet line", async () 
 
 // fails if: a person promoted while the Room is open does not get the admin actions until they reload
 it("a member promoted while the Room is open gets Add people without reloading", async () => {
-  const { live } = renderRoom(
-    {
-      [EVENTS]: EMPTY,
-      [DETAIL]: { status: 200, body: roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "admin")) },
-    },
-    BEA,
-  );
+  const { live } = renderRoom({ [EVENTS]: EMPTY }, BEA);
   const panel = await openMembers();
   await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
   const source = live.latest();
@@ -290,4 +278,41 @@ it("a person removed while the Room is open is told the Room is gone", async () 
   act(() => source.emit("room.ended", { roomId: ROOM_ID, reason: "not_a_member" }));
 
   expect(removed).toEqual([ROOM_ID]);
+});
+
+// fails if: a change of members already in the history the Room opens with does not reach the roles of the panel
+it("a promotion already in the history the Room opens with gives the promoted person Add people", async () => {
+  renderRoom({ [EVENTS]: page([change(1, "member.promoted", ADA.id, BEA)], 1) }, BEA);
+  await screen.findByText("Bea Souza is now an admin");
+
+  const panel = await openMembers();
+
+  expect(rows(panel)).toEqual(["ALAda LovelaceAdmin", "BSBea Souza (you)Admin"]);
+  expect(within(panel).getByRole("button", { name: "Add people" })).toBeEnabled();
+});
+
+// fails if: the roles follow the order in which answers arrive instead of the order of the log
+it("a promotion then a demotion leave the person a member, whatever order the API answers in", async () => {
+  const promotedAnswer = Promise.withResolvers<{ status: number; body: unknown }>();
+  const demotedAnswer = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { live } = renderRoom({ [EVENTS]: EMPTY, [DETAIL]: [promotedAnswer.promise, demotedAnswer.promise] }, BEA);
+  const panel = await openMembers();
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+
+  act(() => source.emit("room.event", { roomId: ROOM_ID, event: change(1, "member.promoted", ADA.id, BEA) }, "1"));
+  act(() => source.emit("room.event", { roomId: ROOM_ID, event: change(2, "member.demoted", ADA.id, BEA) }, "2"));
+  await screen.findByText("Bea Souza is no longer an admin");
+  await act(async () => {
+    demotedAnswer.resolve({ status: 200, body: ROOM });
+    promotedAnswer.resolve({
+      status: 200,
+      body: roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "admin")),
+    });
+    await Promise.resolve();
+  });
+
+  await waitFor(() => expect(rows(panel)).toEqual(["ALAda LovelaceAdmin", "BSBea Souza (you)Member"]));
+  expect(within(panel).queryByRole("button", { name: "Add people" })).toBeNull();
 });

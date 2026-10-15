@@ -16,8 +16,6 @@ type Options = {
   onSignedOut: () => void;
   /** The API refused a message the person wrote: its text and what to fix. */
   onRefused: (text: string, message: string) => void;
-  /** A change of members arrived while the Room is open: who is in it, and with which role, may have changed. */
-  onMembersChanged: () => void;
   /** The person stopped being a member while the Room is open (#14). */
   onEnded: () => void;
 };
@@ -36,16 +34,7 @@ function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
  * tab's realtime connection, kept contiguous by seq; and the messages this person wrote that have no seq yet,
  * sent in order and retried by themselves until the Room stores them, also while another Room is open.
  */
-export function useRoomLog({
-  client,
-  realtime,
-  roomId,
-  failureText,
-  onSignedOut,
-  onRefused,
-  onMembersChanged,
-  onEnded,
-}: Options) {
+export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut, onRefused, onEnded }: Options) {
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
   const [history, setHistory] = useState<History>({ kind: "loading" });
@@ -53,9 +42,10 @@ export function useRoomLog({
   // An older page failed: it waits for "Try again" instead of being asked again on every scroll.
   const [olderFailed, setOlderFailed] = useState(false);
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
+  const syncOfRoom = useRef<ReturnType<typeof createRoomSync> | null>(null);
   // Read through refs, so a new callback from the parent does not reload the Room.
-  const callbacks = useRef({ failureText, onSignedOut, onRefused, onMembersChanged, onEnded });
-  callbacks.current = { failureText, onSignedOut, onRefused, onMembersChanged, onEnded };
+  const callbacks = useRef({ failureText, onSignedOut, onRefused, onEnded });
+  callbacks.current = { failureText, onSignedOut, onRefused, onEnded };
 
   const failureMessage = useCallback((failure: ApiFailure | "not_found") => {
     if (failure === "unauthenticated") {
@@ -84,12 +74,9 @@ export function useRoomLog({
         if (page.failure === "unauthenticated") callbacks.current.onSignedOut();
         return null;
       },
-      // Only what arrives after the history: the members the Room opened with already include older changes.
-      apply: (incoming) => {
-        addEvents(incoming);
-        if (current && incoming.some((event) => event.type !== "message.posted")) callbacks.current.onMembersChanged();
-      },
+      apply: addEvents,
     });
+    syncOfRoom.current = sync;
     // The queue outlives this view: what is still being sent goes on while another Room is open (#13).
     const { queue, close: closeOutbox } = openOutbox(client, roomId, {
       send: async (eventId, text): Promise<SendAttempt> => {
@@ -146,6 +133,7 @@ export function useRoomLog({
       stopListening();
       closeOutbox();
       queueOfRoom.current = null;
+      syncOfRoom.current = null;
     };
   }, [client, realtime, roomId, failureMessage]);
 
@@ -168,10 +156,15 @@ export function useRoomLog({
     queueOfRoom.current?.add(text);
   }, []);
 
+  /** An event the API answered with (a change of members this person made): it joins the log in its seq. */
+  const record = useCallback((event: RoomEvent) => {
+    void syncOfRoom.current?.receive([event]);
+  }, []);
+
   /** "Try again": the messages not sent go again, in order, with the same `eventId`s. */
   const retry = useCallback((eventId: string) => {
     queueOfRoom.current?.retry(eventId);
   }, []);
 
-  return { events, pending, history, hasOlder, loadingOlder, olderFailed, loadOlder, send, retry };
+  return { events, pending, history, hasOlder, loadingOlder, olderFailed, loadOlder, send, retry, record };
 }

@@ -1,6 +1,15 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { ArrowUp, Hash, Users } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -9,11 +18,11 @@ import {
   type ApiFailure,
   addRoomMember,
   changeMemberRole,
-  fetchRoom,
   fetchRoomCandidates,
   removeRoomMember,
 } from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
+import { membersAfter } from "@/lib/room-members.ts";
 import { cn } from "@/lib/utils.ts";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -78,7 +87,6 @@ function composerNote(text: string, refusal: string | null) {
 export function RoomView({ client, realtime, room, workspaceName, user, failureText, onSignedOut, onRemoved }: Props) {
   const [draft, setDraft] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [members, setMembers] = useState(room.members);
   const [showMembers, setShowMembers] = useState(false);
   const [addingPeople, setAddingPeople] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -91,13 +99,6 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
   const signedOutRef = useRef(onSignedOut);
   signedOutRef.current = onSignedOut;
 
-  /** Reads who is in the Room again; a Room the person can no longer read means they are out of it. */
-  const refreshMembers = useCallback(async () => {
-    const result = await fetchRoom(client, room.id);
-    if (result.ok) setMembers(result.value.members);
-    else if (result.failure === "not_found") removedRef.current();
-    else if (result.failure === "unauthenticated") signedOutRef.current();
-  }, [client, room.id]);
   const onEnded = useCallback(() => removedRef.current(), []);
   const onRefused = useCallback((text: string, message: string) => {
     setRefusal(message);
@@ -111,9 +112,9 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
     failureText,
     onSignedOut,
     onRefused,
-    onMembersChanged: refreshMembers,
     onEnded,
   });
+  const members = useMemo(() => membersAfter(room.members, log.events), [room.members, log.events]);
   const note = composerNote(draft, refusal);
   const noteId = useId();
   const conversation = useRef<HTMLElement>(null);
@@ -145,7 +146,10 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
 
   async function addPerson(userId: string): Promise<string | null> {
     const result = await addRoomMember(client, room.id, { eventId: crypto.randomUUID(), userId });
-    if (result.ok) return null;
+    if (result.ok) {
+      log.record(result.value);
+      return null;
+    }
     if (result.failure === "refused") return result.message;
     if (result.failure === "unauthenticated") {
       onSignedOut();
@@ -166,7 +170,7 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
         : await removeRoomMember(client, room.id, member.userId, { eventId });
     if (result.ok) {
       if (action === "leave") onRemoved();
-      else await refreshMembers();
+      else log.record(result.value);
       return null;
     }
     if (result.failure === "refused") return result.message;
@@ -388,7 +392,6 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
         workspaceName={workspaceName}
         loadCandidates={loadCandidates}
         onAdd={addPerson}
-        onAdded={() => void refreshMembers()}
       />
       <ConfirmDialog
         open={confirming !== null}

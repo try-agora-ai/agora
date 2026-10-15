@@ -17,8 +17,6 @@ type Props = {
   loadCandidates: () => Promise<Person[] | string>;
   /** Adds one person; resolves with the message to show when they were not added, or `null`. */
   onAdd: (userId: string) => Promise<string | null>;
-  /** Everyone chosen was added. */
-  onAdded: () => void;
 };
 
 const labelOf = (count: number) => {
@@ -30,7 +28,7 @@ const labelOf = (count: number) => {
  * Figma: Room / Members / Add people and agents (374:21730), on Overlay / Dialog (Kind=Form, Size=Medium). Only
  * the people section for now: adding agents comes with #17.
  */
-export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCandidates, onAdd, onAdded }: Props) {
+export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCandidates, onAdd }: Props) {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
@@ -76,7 +74,6 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
       setChosen((current) => current.filter((id) => id !== userId));
     }
     setSubmitting(false);
-    onAdded();
     close();
   }
 
