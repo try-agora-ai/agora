@@ -10,6 +10,11 @@ const ApiEnv = DatabaseEnv.extend({
   REDIS_URL: z.string().min(1),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
+  LOG_ERROR_STACK_FULL: z.enum(["true", "false"]).default("false"),
+}).refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
+  path: ["LOG_ERROR_STACK_FULL"],
+  message: "Full error stacks require NODE_ENV=development",
 });
 
 const MigrateEnv = DatabaseEnv.extend({
@@ -43,6 +48,7 @@ export function loadConfig(env: Env = process.env) {
     logLevel: parsed.LOG_LEVEL,
     databaseUrl: parsed.API_DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
+    fullErrorStack: parsed.LOG_ERROR_STACK_FULL === "true",
   };
 }
 

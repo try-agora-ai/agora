@@ -90,7 +90,7 @@ it("a client HTTPException keeps its raw message and custom response private", a
   expect(JSON.stringify(body)).not.toContain("private request body");
 });
 
-// fails if: a server HTTPException is treated as a client error, leaks details, or loses its error log
+// fails if: a server HTTPException becomes a client error, loses its error log, or logs private exception text
 it.each([500, 503] as const)("HTTPException(%i) remains a logged 500 internal error", async (status) => {
   const deps = makeTestDeps();
   const app = createApp(deps).get("/server-error", () => {
@@ -112,7 +112,10 @@ it.each([500, 503] as const)("HTTPException(%i) remains a logged 500 internal er
   expect(logged).toMatchObject({
     level: "error",
     requestId: body.requestId,
-    errorMessage: "private server failure",
+    errorName: "HTTPException",
+    path: "/server-error",
   });
-  expect(String(logged?.stack)).toContain("Error: private server failure");
+  expect(logged).not.toHaveProperty("errorMessage");
+  expect(logged?.stack).toMatch(/^\s*at /);
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("private server failure");
 });

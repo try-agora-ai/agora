@@ -1,5 +1,6 @@
 import { type Deps, errorFields } from "@agora/domain";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { factory } from "./http/factory.ts";
 import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
@@ -10,7 +11,7 @@ import { healthRoutes } from "./routes/health.routes.ts";
  * Builds the API. Routes stay chained: the client type (`AppType`) comes from the chain,
  * and a route registered outside it disappears from the web's typed client.
  */
-export function createApp(deps: Deps) {
+export function createApp(deps: Deps, options: { fullErrorStack?: boolean } = {}) {
   return factory
     .createApp()
     .use(requestContext(deps))
@@ -19,7 +20,11 @@ export function createApp(deps: Deps) {
       if (error instanceof HTTPException && error.status >= 400 && error.status < 500) {
         return problem(c, clientErrorProblem(error.status));
       }
-      c.get("logger").error("unhandled error", errorFields(error));
+      const path = routePath(c, -1);
+      c.get("logger").error("unhandled error", {
+        ...errorFields(error, options),
+        path: path === "/*" ? "unmatched" : path,
+      });
       return problem(c, { status: 500, code: "internal_error", title: "Internal server error" });
     })
     .route("/health", healthRoutes(deps))
