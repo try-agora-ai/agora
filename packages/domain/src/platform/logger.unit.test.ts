@@ -77,3 +77,18 @@ it("removes the whole message even when a continuation looks like a frame", () =
 
   expect(errorFields(error)).toEqual({ errorName: "Error", stack: "    at handler (app.ts:1:2)" });
 });
+
+// fails if: changing the name or message after V8 caches the stack lets a message line imitate a frame
+it.each(["name", "message"] as const)("removes private message lines after the cached stack's %s changes", (field) => {
+  const error = new Error("bad input\n    at ZZCANARY-PRIVATE-CONTENT");
+  void error.stack;
+  error[field] = `query failed: ${error[field]}`;
+
+  const fields = errorFields(error);
+
+  expect(JSON.stringify(fields).toLowerCase()).not.toContain("zzcanary-private-content");
+  expect(fields.errorName).toBe("Error");
+  expect(fields.stack).toMatch(/^\s*at /);
+  expect(fields.stack).toContain("logger.unit.test.ts:");
+  expect(fields.stack).not.toContain("bad input");
+});

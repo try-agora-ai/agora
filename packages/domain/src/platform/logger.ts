@@ -54,7 +54,12 @@ export function errorFields(error: unknown, options: { fullErrorStack?: boolean 
     const stack = error.stack;
     // V8 includes the entire message before the frames, even when the message spans multiple lines.
     const heading = error.message ? `${error.name}: ${error.message}` : error.name;
-    const frames = stack?.startsWith(heading) ? stack.slice(heading.length) : stack;
+    let frames = stack?.startsWith(heading) ? stack.slice(heading.length) : stack;
+    // V8 caches the heading; name/message may have changed since. Skip to a source or native frame.
+    if (stack && !stack.startsWith(heading)) {
+      const start = stack.search(/^[ \t]+at .+(?::\d+:\d+\)?|\(native\)|\(<anonymous>\))$/m);
+      frames = start < 0 ? "" : stack.slice(start);
+    }
     const fields: LogFields = {
       errorName: error.constructor.name,
       stack: options.fullErrorStack
