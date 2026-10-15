@@ -109,6 +109,19 @@ it("opening a Room shows its history by seq, own messages on one side and the ot
 });
 
 // fails if: Enter does not send, the message waits for the server to appear, or it is not confirmed by its seq
+// fails if: a change of members in the log, written when a person leaves the workspace (#10), shows as a message
+it("a change of members in the log does not show as a message", async () => {
+  const removed = {
+    ...message(2, ADA.id, ""),
+    type: "member.removed",
+    payload: { userId: BEA_ID, name: "Bea Souza" },
+  };
+  renderRoom({ [EVENTS]: page([message(1, BEA_ID, "The brief is ready."), removed], 2) });
+
+  await screen.findByText("The brief is ready.");
+  expect(messages()).toHaveLength(1);
+});
+
 it("Enter sends the message, which shows at once as sending and is confirmed when its seq arrives", async () => {
   const post = held();
   const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: post.reply });

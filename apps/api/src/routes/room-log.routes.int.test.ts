@@ -61,7 +61,8 @@ const post = (app: App, session: Headers, roomId: string, eventId: string, text:
 const readLog = async (app: App, session: Headers, roomId: string, query = "") =>
   expectJson(await app.request(`/rooms/${roomId}/events${query}`, { headers: session }), 200, RoomEventsResponse);
 
-const textsOf = (page: RoomEventsResponse) => page.events.map((event) => [event.seq, event.payload.text]);
+const textsOf = (page: RoomEventsResponse) =>
+  page.events.map((event) => [event.seq, "text" in event.payload ? event.payload.text : event.type]);
 
 // fails if: two members of the same Room read different messages or a different order
 it("two members of the same Room read the same messages in the same order, with each author", async () => {
@@ -220,7 +221,7 @@ it("a message of 20,000 characters is accepted", async () => {
 
   const event = await expectJson(await post(app, session, room.id, eventIdOf(1), "x".repeat(20_000)), 201, RoomEvent);
 
-  expect(event.payload.text).toHaveLength(20_000);
+  expect("text" in event.payload ? event.payload.text : event.type).toHaveLength(20_000);
 });
 
 // fails if: the event id is not checked at the edge and reaches the database as any string

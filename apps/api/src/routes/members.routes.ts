@@ -13,7 +13,7 @@ import {
   type InviteView,
   listMembers,
   type MemberView,
-  removeMember,
+  removeFromWorkspace,
   setAgentPermission,
 } from "@agora/domain";
 import type { Context } from "hono";
@@ -104,7 +104,7 @@ export const memberRoutes = (deps: Deps) =>
       },
     )
     .delete("/:userId", validate("param", MemberParam), async (c) => {
-      const result = await removeMember({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+      const result = await removeFromWorkspace({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         userId: userIdOf(c.req.valid("param")),
       });
       if (!result.ok) return memberProblem(c, result.error);

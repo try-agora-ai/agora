@@ -80,8 +80,28 @@ const MessagePosted = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/**
+ * A change of the Room's members (#14). `userId` is the person the change is about and `name` their name when it
+ * happened, so the line still reads after they leave the Room; the author is who made the change.
+ */
+const memberChange = <T extends "member.added" | "member.removed" | "member.promoted" | "member.demoted">(type: T) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: z.uuid(),
+    type: z.literal(type),
+    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    payload: z.strictObject({ userId: UserId, name: z.string() }),
+    createdAt: z.iso.datetime(),
+  });
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
-export const RoomEvent = z.discriminatedUnion("type", [MessagePosted]);
+export const RoomEvent = z.discriminatedUnion("type", [
+  MessagePosted,
+  memberChange("member.added"),
+  memberChange("member.removed"),
+  memberChange("member.promoted"),
+  memberChange("member.demoted"),
+]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 
 /** Response of `GET /rooms/:roomId/events`: a page in ascending `seq`, and the Room's last `seq`. */

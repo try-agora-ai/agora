@@ -16,7 +16,6 @@ export {
   listMembers,
   type Me,
   type MemberView,
-  removeMember,
   resendInvite,
   resolveViewer,
   revokeInvite,
@@ -36,6 +35,7 @@ export {
   type RoomEvent,
   type RoomFollow,
   type RoomView,
+  removeFromWorkspace,
 } from "./modules/rooms/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";

@@ -1,6 +1,7 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
@@ -26,17 +27,11 @@ export async function appendEvent(
   let lockWaitMs = 0;
   let outcome: Result<{ event: RoomEvent; resent: boolean }, RoomNotFound>;
   try {
-    outcome = await deps.db.transaction(async (tx) => {
-      const locked = await lockRoom(tx, auth, input.roomId);
-      lockWaitMs = performance.now() - startedAt;
-      if (!locked) return err({ code: "room_not_found" as const });
-      const existing = await findEventByEventId(tx, auth, input.roomId, input.eventId);
-      if (existing) return ok({ event: existing, resent: true });
-      const seq = await incrementLastSeq(tx, auth, input.roomId);
-      const now = deps.clock.now();
-      const event = await insertEvent(tx, auth, { ...input, id: uuidv7(now), seq, createdAt: now });
-      return ok({ event, resent: false });
-    });
+    outcome = await deps.db.transaction((tx) =>
+      appendEventIn(tx, deps, auth, input, () => {
+        lockWaitMs = performance.now() - startedAt;
+      }),
+    );
   } catch (error) {
     deps.logger.error("room event append failed", { ...ids, ...errorFields(error) });
     throw error;
@@ -52,4 +47,26 @@ export async function appendEvent(
   });
   if (!outcome.value.resent) await announceRoomEvent(deps, { roomId: input.roomId, seq: outcome.value.event.seq });
   return outcome;
+}
+
+/**
+ * The same write inside the caller's transaction, for a use case whose change and events commit together. The
+ * Room stays locked until that transaction ends; the caller announces each new event after the commit.
+ */
+export async function appendEventIn(
+  tx: Tx,
+  deps: Pick<Deps, "clock">,
+  auth: AuthContext,
+  input: NewRoomEvent,
+  onLocked?: () => void,
+): Promise<Result<{ event: RoomEvent; resent: boolean }, RoomNotFound>> {
+  const locked = await lockRoom(tx, auth, input.roomId);
+  onLocked?.();
+  if (!locked) return err({ code: "room_not_found" });
+  const existing = await findEventByEventId(tx, auth, input.roomId, input.eventId);
+  if (existing) return ok({ event: existing, resent: true });
+  const seq = await incrementLastSeq(tx, auth, input.roomId);
+  const now = deps.clock.now();
+  const event = await insertEvent(tx, auth, { ...input, id: uuidv7(now), seq, createdAt: now });
+  return ok({ event, resent: false });
 }

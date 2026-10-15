@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { user, workspace, workspaceMember } from "./identity.schema.ts";
 
 type Membership = { workspaceId: string; role: WorkspaceRole };
@@ -58,7 +59,7 @@ export async function findWorkspace(
 }
 
 /** The names of people of the caller's workspace, by user id. A person of another workspace is left out. */
-export async function findPeopleNames(db: Db, auth: AuthContext, userIds: string[]): Promise<Map<string, string>> {
+export async function findPeopleNames(db: Db | Tx, auth: AuthContext, userIds: string[]): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map();
   const rows = await db
     .select({ id: user.id, name: user.name })

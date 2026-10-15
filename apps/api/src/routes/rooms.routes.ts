@@ -41,14 +41,20 @@ const toRoomDto = (room: RoomDetail): RoomResponse => ({
   })),
 });
 
-export const toRoomEventDto = (event: RoomEvent): RoomEventDto => ({
-  seq: event.seq,
-  eventId: event.eventId,
-  type: event.type,
-  author: { type: event.author.type, id: toPublicId("user", event.author.id) },
-  payload: { text: event.payload.text },
-  createdAt: event.createdAt.toISOString(),
-});
+export function toRoomEventDto(event: RoomEvent): RoomEventDto {
+  const base = {
+    seq: event.seq,
+    eventId: event.eventId,
+    author: { type: event.author.type, id: toPublicId("user", event.author.id) },
+    createdAt: event.createdAt.toISOString(),
+  };
+  if (event.type === "message.posted") return { ...base, type: event.type, payload: { text: event.payload.text } };
+  return {
+    ...base,
+    type: event.type,
+    payload: { userId: toPublicId("user", event.payload.userId), name: event.payload.name },
+  };
+}
 
 const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as const;
 

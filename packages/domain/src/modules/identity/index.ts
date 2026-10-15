@@ -9,7 +9,7 @@ export type { InviteView } from "./invite.repo.ts";
 export { invitePerson } from "./invite-person.ts";
 export { listMembers, type MemberView } from "./list-members.ts";
 export { resendInvite, revokeInvite } from "./manage-invite.ts";
-export { removeMember } from "./remove-member.ts";
+export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";
 export { sendEmail } from "./send-email.ts";
 export { setAgentPermission } from "./set-agent-permission.ts";

@@ -1,14 +1,16 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { joinRoom } from "../../testing/join-room.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { createRoom, listRooms } from "../rooms/index.ts";
+import { createRoom, getRoom, listRoomEvents, listRooms, removeFromWorkspace } from "../rooms/index.ts";
 import { listMembers } from "./list-members.ts";
-import { removeMember } from "./remove-member.ts";
 import { resolveViewer } from "./resolve-viewer.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+const alan = { subject: "google-alan", email: "alan@acme.test", name: "Alan" };
+const edsger = { subject: "google-edsger", email: "edsger@acme.test", name: "Edsger" };
 
 const namesIn = async (deps: ReturnType<typeof makeTestDeps>, auth: Parameters<typeof listMembers>[1]) => {
   const result = await listMembers(deps, auth);
@@ -21,7 +23,7 @@ it("a removed member is signed out on the next request and leaves the list of pe
   const owner = await ownerOfNewWorkspace(deps, ada);
   const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
 
-  const result = await removeMember(deps, owner.auth, { userId: member.auth.userId });
+  const result = await removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId });
 
   expect(result).toEqual({ ok: true, value: null });
   expect(await resolveViewer(deps, member.headers)).toBeNull();
@@ -45,7 +47,7 @@ it("a member who created a Room can be removed, and leaves the Room with the wor
   const room = await createRoom(deps, member.auth, { name: "Planning" });
   expect(room.ok).toBe(true);
 
-  const result = await removeMember(deps, owner.auth, { userId: member.auth.userId });
+  const result = await removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId });
 
   expect(result).toEqual({ ok: true, value: null });
   expect(await listRooms(deps, member.auth)).toEqual([]);
@@ -56,7 +58,7 @@ it("removing the only Owner is refused with last_owner, and their session keeps 
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
 
-  const result = await removeMember(deps, owner.auth, { userId: owner.auth.userId });
+  const result = await removeFromWorkspace(deps, owner.auth, { userId: owner.auth.userId });
 
   expect(result).toEqual({ ok: false, error: { code: "last_owner" } });
   expect((await resolveViewer(deps, owner.headers))?.auth).toEqual(owner.auth);
@@ -69,10 +71,85 @@ it("a member gets forbidden and an Owner of another workspace gets member_not_fo
   const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
   const outsider = await ownerOfNewWorkspace(deps, linus, "Globex");
 
-  const byMember = await removeMember(deps, member.auth, { userId: owner.auth.userId });
-  const byOutsider = await removeMember(deps, outsider.auth, { userId: member.auth.userId });
+  const byMember = await removeFromWorkspace(deps, member.auth, { userId: owner.auth.userId });
+  const byOutsider = await removeFromWorkspace(deps, outsider.auth, { userId: member.auth.userId });
 
   expect(byMember).toEqual({ ok: false, error: { code: "forbidden" } });
   expect(byOutsider).toEqual({ ok: false, error: { code: "member_not_found" } });
   expect(await namesIn(deps, owner.auth)).toEqual(["Ada", "Grace"]);
+});
+
+/** The Room's members as `name:role` and its log as `type:name:author`, as `reader` sees them. */
+async function roomAsSeenBy(
+  deps: ReturnType<typeof makeTestDeps>,
+  reader: Parameters<typeof getRoom>[1],
+  roomId: string,
+) {
+  const room = await getRoom(deps, reader, roomId);
+  const log = await listRoomEvents(deps, reader, { roomId, limit: 50 });
+  if (!room.ok || !log.ok) return "room_not_found";
+  return {
+    members: room.value.members.map((member) => `${member.name}:${member.role}`),
+    events: log.value.events.map((event) =>
+      event.type === "message.posted" ? event.type : `${event.type}:${event.payload.name}:${event.author.id}`,
+    ),
+  };
+}
+
+// fails if: removing the only admin of a Room from the workspace leaves the Room without an admin, promotes
+// someone other than the oldest member, or the change does not reach the log of the Room
+it("removing the only admin of a Room makes its oldest member admin, with member.removed and member.promoted", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const creator = await personIn(deps, owner.auth.workspaceId, grace, "member");
+  const older = await personIn(deps, owner.auth.workspaceId, alan, "member");
+  const newer = await personIn(deps, owner.auth.workspaceId, edsger, "member");
+  const room = await createRoom(deps, creator.auth, { name: "Planning" });
+  if (!room.ok) throw new Error(room.error.code);
+  await joinRoom(deps, older.headers, room.value.id);
+  await joinRoom(deps, newer.headers, room.value.id);
+
+  const result = await removeFromWorkspace(deps, owner.auth, { userId: creator.auth.userId });
+
+  expect(result).toEqual({ ok: true, value: null });
+  expect(await roomAsSeenBy(deps, newer.auth, room.value.id)).toEqual({
+    members: ["Alan:admin", "Edsger:member"],
+    events: [`member.removed:Grace:${owner.auth.userId}`, `member.promoted:Alan:${owner.auth.userId}`],
+  });
+});
+
+// fails if: a Room left with nobody after the removal has no admin, instead of the Owner who removed the person
+it("removing the only person of a Room makes the Owner who removed them its admin", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
+  const room = await createRoom(deps, member.auth, { name: "Planning" });
+  if (!room.ok) throw new Error(room.error.code);
+
+  const result = await removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId });
+
+  expect(result).toEqual({ ok: true, value: null });
+  expect(await roomAsSeenBy(deps, owner.auth, room.value.id)).toEqual({
+    members: ["Ada:admin"],
+    events: [`member.removed:Grace:${owner.auth.userId}`, `member.promoted:Ada:${owner.auth.userId}`],
+  });
+});
+
+// fails if: the Room's events and new admin are written outside the transaction of the removal, so a removal the
+// database refuses still changes the Room
+it("a removal refused with last_owner leaves the Room's members and log as they were", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
+  const room = await createRoom(deps, owner.auth, { name: "Planning" });
+  if (!room.ok) throw new Error(room.error.code);
+  await joinRoom(deps, member.headers, room.value.id);
+
+  const result = await removeFromWorkspace(deps, owner.auth, { userId: owner.auth.userId });
+
+  expect(result).toEqual({ ok: false, error: { code: "last_owner" } });
+  expect(await roomAsSeenBy(deps, owner.auth, room.value.id)).toEqual({
+    members: ["Ada:admin", "Grace:member"],
+    events: [],
+  });
 });

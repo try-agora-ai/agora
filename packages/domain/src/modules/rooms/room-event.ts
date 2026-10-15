@@ -4,8 +4,12 @@
  */
 export type RoomEventAuthor = { type: "user"; id: string };
 
+/** A change of the Room's members: who it is about, and their name when it happened (#14). */
+export type MemberChangeType = "member.added" | "member.removed" | "member.promoted" | "member.demoted";
+type MemberChange = { type: MemberChangeType; payload: { userId: string; name: string } };
+
 /** The events this code writes. A new type is added here in the pull request that first writes it. */
-type RoomEventBody = { type: "message.posted"; payload: { text: string } };
+type RoomEventBody = { type: "message.posted"; payload: { text: string } } | MemberChange;
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;

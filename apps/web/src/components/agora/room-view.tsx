@@ -125,14 +125,18 @@ export function RoomView({ client, realtime, room, user, failureText, onSignedOu
           </div>
         )}
         {log.loadingOlder && <Skeleton className="h-16 w-[540px] max-w-full shrink-0 rounded-2xl" />}
-        {log.events.map((event) => (
-          <RoomMessage
-            key={event.seq}
-            side={event.author.id === user.id ? "end" : "start"}
-            authorName={names.get(event.author.id) ?? "Unknown person"}
-            text={event.payload.text}
-          />
-        ))}
+        {/* Changes of members are in the log too (#10); their lines on screen come with #14. */}
+        {log.events.map(
+          (event) =>
+            event.type === "message.posted" && (
+              <RoomMessage
+                key={event.seq}
+                side={event.author.id === user.id ? "end" : "start"}
+                authorName={names.get(event.author.id) ?? "Unknown person"}
+                text={event.payload.text}
+              />
+            ),
+        )}
         {log.pending.map((message) => (
           <RoomMessage
             key={message.eventId}
