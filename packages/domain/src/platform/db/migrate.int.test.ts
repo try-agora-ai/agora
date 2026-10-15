@@ -37,6 +37,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0002_rooms.sql",
     "0003_room_event.sql",
     "0004_invites.sql",
+    "0005_soft_delete.sql",
   ]);
   expect(await appliedNames(databaseUrl)).toEqual([
     "0000_init.sql",
@@ -44,6 +45,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0002_rooms.sql",
     "0003_room_event.sql",
     "0004_invites.sql",
+    "0005_soft_delete.sql",
   ]);
 });
 
