@@ -1,0 +1,1029 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "gQUb5",
+      "x": 0,
+      "y": 0,
+      "name": "Auth / Sign in / Default",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "Aaued",
+          "name": "Column",
+          "width": 384,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "n2Kymm",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "O7bJJ",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "FDHkO",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "AVuCM",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "bYD4S",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Continue with Google",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Continue with Google"
+                    }
+                  }
+                },
+                {
+                  "id": "X5VeI",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Continue with Microsoft",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Continue with Microsoft"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "P6aOdz",
+              "name": "Divider",
+              "width": "fill_container",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "jTcCQ",
+                  "name": "Line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$agora:color/border"
+                },
+                {
+                  "type": "text",
+                  "id": "G2SGI",
+                  "name": "Or",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "or",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "type": "frame",
+                  "id": "NtBGF",
+                  "name": "Line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$agora:color/border"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "no4Py",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "alRJc",
+                  "type": "ref",
+                  "ref": "agora:form-field-default",
+                  "name": "Email",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:form-field-default-label": {
+                      "content": "Email"
+                    },
+                    "agora:form-field-default-value": {
+                      "content": "name@company.com",
+                      "fill": "$agora:color/muted-foreground"
+                    },
+                    "agora:form-field-default-message": {
+                      "enabled": false
+                    }
+                  }
+                },
+                {
+                  "id": "W2EhRg",
+                  "type": "ref",
+                  "ref": "agora:button-default",
+                  "name": "Email me a sign-in link",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-leading": {
+                      "enabled": true,
+                      "icon": "mail",
+                      "name": "Icon / Lucide / mail"
+                    },
+                    "agora:button-default-label": {
+                      "content": "Email me a sign-in link"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "dSAJg",
+      "x": 1440,
+      "y": 0,
+      "name": "Auth / Sign in / From an invite",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "gjSUL",
+          "name": "Column",
+          "width": 384,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "YUob6",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "uS8IK",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "C7zlqq",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "id": "POmqu",
+              "type": "ref",
+              "ref": "agora:notice-info",
+              "name": "Invite context",
+              "width": "fill_container",
+              "descendants": {
+                "agora:notice-info-text": {
+                  "content": "Ana Souza invited you to join Acme. Sign in with joao@acme.com to accept."
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "KEkxZ",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "wVgaB",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Continue with Google",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Continue with Google"
+                    }
+                  }
+                },
+                {
+                  "id": "z12Ih",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Continue with Microsoft",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Continue with Microsoft"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "lQaKA",
+              "name": "Divider",
+              "width": "fill_container",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Wodll",
+                  "name": "Line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$agora:color/border"
+                },
+                {
+                  "type": "text",
+                  "id": "V0EhR",
+                  "name": "Or",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "or",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "type": "frame",
+                  "id": "PLbJ5",
+                  "name": "Line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$agora:color/border"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "TsB6C",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "Wixkh",
+                  "type": "ref",
+                  "ref": "agora:form-field-default",
+                  "name": "Email",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:form-field-default-label": {
+                      "content": "Email"
+                    },
+                    "agora:form-field-default-value": {
+                      "content": "name@company.com",
+                      "fill": "$agora:color/muted-foreground"
+                    },
+                    "agora:form-field-default-message": {
+                      "enabled": false
+                    }
+                  }
+                },
+                {
+                  "id": "p1uKS5",
+                  "type": "ref",
+                  "ref": "agora:button-default",
+                  "name": "Email me a sign-in link",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-leading": {
+                      "enabled": true,
+                      "icon": "mail",
+                      "name": "Icon / Lucide / mail"
+                    },
+                    "agora:button-default-label": {
+                      "content": "Email me a sign-in link"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "u9yCzC",
+      "x": 2880,
+      "y": 0,
+      "name": "Auth / Sign in / Email not valid",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "GPMPF",
+          "name": "Column",
+          "width": 384,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "Kd5qI",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "ZkuyU",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "j9x1T3",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "UveO0",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "pV8wq",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Continue with Google",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Continue with Google"
+                    }
+                  }
+                },
+                {
+                  "id": "CGslX",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Continue with Microsoft",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Continue with Microsoft"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "WsZFw",
+              "name": "Divider",
+              "width": "fill_container",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "KGmF2",
+                  "name": "Line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$agora:color/border"
+                },
+                {
+                  "type": "text",
+                  "id": "euu9i",
+                  "name": "Or",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "or",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "type": "frame",
+                  "id": "JwiWE",
+                  "name": "Line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$agora:color/border"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "eJAMR",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "g4LH6W",
+                  "type": "ref",
+                  "ref": "agora:form-field-error",
+                  "name": "Email",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:form-field-error-label": {
+                      "content": "Email"
+                    },
+                    "agora:form-field-error-value": {
+                      "content": "joao@acme",
+                      "fill": "$agora:color/foreground"
+                    },
+                    "agora:form-field-error-message": {
+                      "content": "Enter a full email address, like name@company.com."
+                    }
+                  }
+                },
+                {
+                  "id": "DLVsy",
+                  "type": "ref",
+                  "ref": "agora:button-default",
+                  "name": "Email me a sign-in link",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-leading": {
+                      "enabled": true,
+                      "icon": "mail",
+                      "name": "Icon / Lucide / mail"
+                    },
+                    "agora:button-default-label": {
+                      "content": "Email me a sign-in link"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "f4L71L",
+      "x": 4320,
+      "y": 0,
+      "name": "Auth / Sign in / Sending link",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "a8R6gE",
+          "name": "Column",
+          "width": 384,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "G9fcY",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "MzNuJ",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "MTPIt",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "ghDad",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "F0oRw",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Continue with Google",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Continue with Google"
+                    }
+                  }
+                },
+                {
+                  "id": "T2FxU",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Continue with Microsoft",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Continue with Microsoft"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "P8WPrv",
+              "name": "Divider",
+              "width": "fill_container",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "nC0oh",
+                  "name": "Line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$agora:color/border"
+                },
+                {
+                  "type": "text",
+                  "id": "kPyYj",
+                  "name": "Or",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "or",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "type": "frame",
+                  "id": "IijyG",
+                  "name": "Line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$agora:color/border"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "OPOnc",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "FjhYd",
+                  "type": "ref",
+                  "ref": "agora:form-field-default",
+                  "name": "Email",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:form-field-default-label": {
+                      "content": "Email"
+                    },
+                    "agora:form-field-default-value": {
+                      "content": "joao@acme.com",
+                      "fill": "$agora:color/foreground"
+                    },
+                    "agora:form-field-default-message": {
+                      "enabled": false
+                    }
+                  }
+                },
+                {
+                  "id": "v3WEv3",
+                  "type": "ref",
+                  "ref": "agora:button-default-loading",
+                  "name": "Sending link…",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-loading-label": {
+                      "content": "Sending link…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "vYmPL",
+      "x": 0,
+      "y": 960,
+      "name": "Auth / Sign in / Check your email",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "oZEoc",
+          "name": "Column",
+          "width": 384,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "q2l8b",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "F3AnsO",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "OYG6U",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "mKYw3",
+              "name": "Result",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fKSfQ",
+                  "name": "Icon",
+                  "width": 48,
+                  "height": 48,
+                  "fill": "$agora:color/accent",
+                  "cornerRadius": "$agora:radius/full",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "hyXiM",
+                      "name": "Icon / Lucide / mail-check",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "mail-check",
+                      "library": "lucide",
+                      "fill": "$agora:color/accent-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "sRENq",
+                  "name": "Title",
+                  "fill": "$agora:color/foreground",
+                  "content": "Check your email",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 22,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "TLxNo",
+                  "name": "Body",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "We sent a sign-in link to joao@acme.com. It works once and expires in 5 minutes.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "IHBjn",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "LjQfx",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Use a different email",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Use a different email"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Yby1h",
+              "name": "Resend",
+              "gap": "$agora:spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "Dk2m6",
+                  "name": "Text",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Didn't get it? Check your spam folder, or",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 13
+                },
+                {
+                  "id": "VNPft",
+                  "type": "ref",
+                  "ref": "agora:button-ghost",
+                  "name": "resend the link",
+                  "descendants": {
+                    "agora:button-ghost-label": {
+                      "content": "resend the link"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "YuQPD",
+      "x": 1440,
+      "y": 960,
+      "name": "Auth / Sign in / Link expired",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "zyQyv",
+          "name": "Column",
+          "width": 384,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "lfL7Z",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "IPIva",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "PoIxO",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "HUjac",
+              "name": "Result",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "pdOjv",
+                  "name": "Icon",
+                  "width": 48,
+                  "height": 48,
+                  "fill": "$agora:color/muted",
+                  "cornerRadius": "$agora:radius/full",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "qlWBz",
+                      "name": "Icon / Lucide / hourglass",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "hourglass",
+                      "library": "lucide",
+                      "fill": "$agora:color/muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "WERV0",
+                  "name": "Title",
+                  "fill": "$agora:color/foreground",
+                  "content": "This sign-in link has expired",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 22,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "JESAZ",
+                  "name": "Body",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Sign-in links work once and expire after 5 minutes. Get a new one to continue.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "N2ycuJ",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "t21ow",
+                  "type": "ref",
+                  "ref": "agora:form-field-default",
+                  "name": "Email",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:form-field-default-label": {
+                      "content": "Email"
+                    },
+                    "agora:form-field-default-value": {
+                      "content": "joao@acme.com",
+                      "fill": "$agora:color/foreground"
+                    },
+                    "agora:form-field-default-message": {
+                      "enabled": false
+                    }
+                  }
+                },
+                {
+                  "id": "yQg0p",
+                  "type": "ref",
+                  "ref": "agora:button-default",
+                  "name": "Email me a new link",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-leading": {
+                      "enabled": true,
+                      "icon": "mail",
+                      "name": "Icon / Lucide / mail"
+                    },
+                    "agora:button-default-label": {
+                      "content": "Email me a new link"
+                    }
+                  }
+                },
+                {
+                  "id": "xdwlc",
+                  "type": "ref",
+                  "ref": "agora:button-ghost",
+                  "name": "Back to sign in",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-ghost-label": {
+                      "content": "Back to sign in"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "e06f8730-0ed7-4c24-b97d-b217b8708cee"
+}
