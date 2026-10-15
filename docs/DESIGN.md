@@ -9,7 +9,7 @@ Como o arquivo de design do Ágora é organizado e como pessoas e agentes trabal
 
 ## Cota do MCP
 
-No plano Pro, o MCP da Figma aceita 200 chamadas por dia e 15 por minuto por assento Full, e a cota é compartilhada por todos os agentes que usam o mesmo login. Cada chamada conta, inclusive leitura e carga de skill pelo MCP.
+No plano Professional (o Pro), com assento Full, o MCP da Figma aceita "Up to 200 per day, 10 per minute" chamadas de ferramenta, e a cota é compartilhada por todos os agentes que usam o mesmo login. O limite de 15 por minuto é do plano Organization. Algumas ferramentas são isentas, "including tools that write to Figma files, such as" `add_code_connect_map`, `create_new_file`, `generate_figma_design` e `whoami`; a lista da Figma é de exemplos, não completa. As leituras (`get_design_context`, `get_metadata`, `get_screenshot` e afins) contam. Fonte: [Rate limits and access](https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/), consultada em 2026-10-15; a Figma avisa que pode mudar os limites a qualquer momento.
 
 - Junte o trabalho: um `use_figma` que lê ou muda vários nodes de uma vez, em vez de uma chamada por node; `get_metadata` uma vez para achar os ids, e depois só os nodes que a tarefa usa.
 - Guarde o que leu (contexto, screenshot, ids) e trabalhe sobre essa cópia; leia de novo só para conferir uma mudança.
