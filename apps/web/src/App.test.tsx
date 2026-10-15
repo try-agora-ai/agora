@@ -135,8 +135,10 @@ it("Sign out ends the session on the server and shows the sign-in page", async (
     "/api/rooms": NO_ROOMS,
     "POST /api/auth/sign-out": { status: 200, body: { success: true } },
   });
+  // The button shows before Work's effect asks for the Rooms; on a slow runner the click would otherwise go first.
+  expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();
 
-  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
   expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
   expect(screen.queryByText("Acme")).toBeNull();
