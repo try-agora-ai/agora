@@ -1,0 +1,81 @@
+
+pen.dev CLI - AI-powered design file manipulation
+
+Usage:
+  pen login                 Log in interactively (browser, email + password, or OTP)
+  pen codex-login           Sign in to OpenAI Codex with your ChatGPT account (for --agent codex / gpt-* models)
+  pen codex-logout          Sign out of OpenAI Codex
+  pen status                Check authentication status
+  pen version               Show CLI version
+  pen interactive           Start interactive shell (see: pen interactive --help). Agents should use this mode to design with pen.dev.
+  pen --list-workspaces     List your organizations and workspaces
+  pen --workspace <slug>    Set your current workspace (e.g. alice/designs)
+
+  pen --out <output.pen> --prompt "Create a login page" --model gpt-5.5
+  pen --in <input.pen> --out <output.pen> --prompt "Add a button" --agent codex
+  pen --list-models --agent claude
+  GEMINI_API_KEY=... pen --out <output.pen> --prompt "Create a pricing page" --agent google
+
+Arguments:
+  --in, -i <path>        Input .pen file (optional, starts with empty canvas if omitted)
+  --out, -o <path>       Output .pen file path (required)
+  --prompt, -p <text>    Prompt for the AI agent (required)
+  --prompt-file, -f <path>  Attach a file to send with the prompt (repeatable).
+                          Use for images (png, jpeg, gif, webp) or text files; not for the prompt text itself.
+  --library, -l <path>   Import a .lib.pen library before running the prompt (repeatable).
+                          Accepts a file path, a file:// URI, or a built-in library like pencil:shadcn.lib.pen
+  --agent <type>         Agent to use when --model is omitted: claude, codex, or a Pi provider
+                          such as google, xai, openrouter (default: claude)
+  --model, -m <id>       Model to use; agent is inferred from the model id
+  --effort <level>       Reasoning effort
+  --usage <path>         Write final token usage and cost to JSON at this path
+  --custom, -c           Use custom Claude model config
+  --list-models          List available models and exit
+  --tasks, -t <path>     JSON tasks file for batch operations
+  --repo, -C <path>      Local folder to run the agent in (working directory)
+  --workspace <slug>     Select your current cloud workspace (e.g. alice or alice/designs)
+  --list-workspaces      List your organizations and workspaces, then exit
+  --export, -e <path>     Export an image of the final result
+  --export-scale <n>      Export scale factor (default: 1)
+  --export-type <type>    Export format: png, jpeg, webp, pdf (default: png)
+  --preview-output <path> Path to save the preview PNG (default: ~/.pencil/latest-preview.png)
+  --enable-preview       Save a preview image after each design change
+  --verbose-mcp          Include full MCP tool error details in responses
+  --verbose, -v          Stream model thinking and full tool call input/output
+  --max-failed-calls <n> Abort the run after this many failed tool calls
+  --help, -h             Show this help message
+
+Environment variables:
+  PEN_CLI_KEY           CLI API key for CI/CD (takes precedence over stored session)
+  PEN_AGENT_API_KEY     API key for the selected agent (takes precedence)
+  ANTHROPIC_API_KEY     Anthropic API key for Claude agents
+  PEN_API_BASE          Backend API base URL (default: https://api.pen.dev)
+  PEN_WEB_BASE          Web app origin for browser sign-in (default: https://pen.dev)
+  PEN_CURSOR_HTTP1      Set to 1 to run the Cursor agent over HTTP/1.1
+  DEBUG                 Enable debug logging
+
+Examples:
+  # Log in to pen.dev
+  pen login
+
+  # Sign in to OpenAI Codex (ChatGPT) for the codex agent
+  pen codex-login
+
+  # Create a new design from scratch
+  pen --out my-design.pen --prompt "Create a landing page with hero section" --agent claude
+
+  # Modify an existing design
+  pen --in existing.pen --out modified.pen --prompt "Add a footer with social links" --agent claude
+
+  # Use a specific model
+  pen --out design.pen --prompt "Create a login form" --model claude-opus-4-7
+
+  # Use an agent's default model
+  pen --out design.pen --prompt "Create a login form" --agent claude
+
+  # Use CLI key in CI/CD
+  PEN_CLI_KEY=pencil_cli_... pen --out design.pen --prompt "Create a form" --agent claude
+
+  # Attach reference images (repeat --prompt-file or -f)
+  pen --out design.pen --prompt "Match this style" --prompt-file ./ref.png -f ./sketch.webp --agent claude
+

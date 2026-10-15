@@ -1,0 +1,16 @@
+
+  pen.dev CLI
+  ────────────────────────────────────
+
+  Method       Credentials (stored session)
+  Email        <email>
+  Status       verifying...
+  Status       ● Active
+
+  Account
+  Email        <email>
+  Name         Gabriel
+  Profile      https://pen.dev/<perfil>
+  Workspace    Personal (gabrielmarcolino)
+
+

@@ -1,0 +1,19 @@
+[INFO] Starting pen.dev (headless)...
+[INFO] Ready.
+
+pen.dev Interactive Shell
+File: /home/acer-nitro/work/agora-wt-130/design/spike-pen/room.pen
+Type tool calls like: read_skill({ path: "pen-schema.md" })
+Type save() to save, exit() to quit.
+
+pen > OK
+
+Global variables (e.g. root) carry over to subsequent calls!
+
+## Print output
+Exported /home/acer-nitro/work/agora-wt-130/design/spike-pen/png/screen/THT71.png
+
+
+Saved /home/acer-nitro/work/agora-wt-130/design/spike-pen/room.pen
+
+Goodbye.

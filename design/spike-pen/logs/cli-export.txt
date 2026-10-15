@@ -1,0 +1,8 @@
+[INFO] Agent: claude
+[INFO] Model: claude-opus-5-5
+[INFO] Initializing editor...
+📸 Export saved to: /tmp/pen130/cli-export.png
+
+real	0m2.136s
+user	0m1.898s
+sys	0m0.207s

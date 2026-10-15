@@ -1,0 +1,40 @@
+[INFO] Starting pen.dev (headless)...
+[INFO] Ready.
+
+pen.dev Interactive Shell
+File: /home/acer-nitro/work/agora-wt-130/design/spike-pen/room.pen
+Type tool calls like: read_skill({ path: "pen-schema.md" })
+Type save() to save, exit() to quit.
+
+pen > Imported /home/acer-nitro/work/agora-wt-130/design/spike-pen/agora.lib.pen as 'Q'
+
+{
+  "libraries": [
+    {
+      "id": "Q",
+      "uri": "file:///home/acer-nitro/work/agora-wt-130/design/spike-pen/agora.lib.pen",
+      "status": "ok"
+    }
+  ]
+}
+
+OK
+
+Global variables (e.g. root) carry over to subsequent calls!
+
+## Print output
+Q:button-default Controls / Button / Variant=Default, Size=Default  
+Q:button-outline Controls / Button / Variant=Outline, Size=Default  
+Q:button-ghost Controls / Button / Variant=Ghost, Size=Default  
+Q:button-icon Controls / Button / Variant=Default, Size=Icon  
+Q:message-start-default Conversation / Message bubble / Side=Start, State=Default  
+Q:message-end-default Conversation / Message bubble / Side=End, State=Default  
+Q:message-end-sending Conversation / Message bubble / Side=End, State=Sending  
+Q:message-end-not-sent Conversation / Message bubble / Side=End, State=Not sent  
+Q:composer-empty Room / Composer / State=Empty  
+Q:composer-refused Room / Composer / State=Refused
+
+
+Saved /home/acer-nitro/work/agora-wt-130/design/spike-pen/room.pen
+
+Goodbye.
