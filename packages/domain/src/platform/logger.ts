@@ -1,3 +1,6 @@
+import { findSourceMap } from "node:module";
+import { fileURLToPath } from "node:url";
+
 type LogLevel = "debug" | "info" | "warn" | "error";
 export type LogFields = Record<string, unknown>;
 
@@ -50,6 +53,19 @@ function shortErrorCode(error: unknown): string | undefined {
 
 const capturedFrames = new WeakMap<Error, string>();
 
+function formatStackFrame(site: NodeJS.CallSite): string {
+  const frame = site.toString();
+  if (!process.sourceMapsEnabled) return frame;
+  const fileName = site.getFileName();
+  const line = site.getLineNumber();
+  const column = site.getColumnNumber();
+  if (fileName === null || line === null || column === null) return frame;
+  const origin = findSourceMap(fileName)?.findOrigin(line, column);
+  if (!origin || !("fileName" in origin)) return frame;
+  const source = origin.fileName.startsWith("file:") ? fileURLToPath(origin.fileName) : origin.fileName;
+  return frame.replace(`${fileName}:${line}:${column}`, `${source}:${origin.lineNumber}:${origin.columnNumber}`);
+}
+
 function errorStackFrames(error: Error): string | undefined {
   const cached = capturedFrames.get(error);
   if (cached !== undefined) return cached;
@@ -58,7 +74,7 @@ function errorStackFrames(error: Error): string | undefined {
   try {
     // ADR-0014: formatted stacks cannot distinguish message text from actual frames.
     Error.prepareStackTrace = (target, sites) => {
-      const formattedFrames = sites.map((site) => `    at ${site.toString()}`).join("\n");
+      const formattedFrames = sites.map((site) => `    at ${formatStackFrame(site)}`).join("\n");
       if (target === error) frames = formattedFrames;
       return prepare ? prepare(target, sites) : `${Error.prototype.toString.call(target)}\n${formattedFrames}`;
     };
