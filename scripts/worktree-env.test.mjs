@@ -59,6 +59,11 @@ test("two worktrees get API and web ports that differ from each other and from t
   assert.deepEqual([second.PORT, second.WEB_PORT, second.API_ORIGIN], ["3002", "5175", "http://localhost:3002"]);
 });
 
+// fails if: the login of a worktree sends the browser back to the web port of another checkout
+test("the login address follows the worktree's web port", () => {
+  assert.equal(plan({ name: "agora-wt-a" }).BETTER_AUTH_URL, "http://localhost:5174/api/auth");
+});
+
 // fails if: running the script again moves a worktree whose dev server is already listening on its ports
 test("a second run keeps the ports already assigned, even while they are in use", () => {
   const updates = plan({ current: { ...exampleEnv, PORT: "3007", WEB_PORT: "5180" }, isFree: () => false });
