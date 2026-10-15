@@ -89,8 +89,12 @@ export default function App({
       user={me.user}
       workspace={me.workspace}
       onSignOut={async () => {
-        await signOut(client);
+        const result = await signOut(client);
+        // Only a confirmed sign-out shows the sign-in page; otherwise the session may still be open.
+        if (!result.ok)
+          return result.failure === "unreachable" ? failureText.unreachable : "Could not sign out. Try again.";
         setState({ kind: "signed-out" });
+        return null;
       }}
     />
   );

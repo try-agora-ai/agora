@@ -140,6 +140,27 @@ it("Sign out ends the session on the server and shows the sign-in page", async (
   expect(api.requests).toEqual(["GET /api/me", "POST /api/auth/sign-out"]);
 });
 
+// fails if: a sign-out the API did not confirm shows the sign-in page as if the session had ended
+it.each([
+  {
+    name: "an error from the API",
+    reply: {
+      status: 500,
+      body: { type: "about:blank", title: "Internal server error", status: 500, code: "internal_error" },
+    },
+    message: "Could not sign out. Try again.",
+  },
+  { name: "the API down", reply: new TypeError("Failed to fetch"), message: "Could not reach the API." },
+])("a sign-out that fails with $name keeps the home and says so", async ({ reply, message }) => {
+  renderApp({ "/api/me": SIGNED_IN, "POST /api/auth/sign-out": reply });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(screen.getByRole("heading", { name: "Acme" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+});
+
 // fails if: a session that expires while the page is open leaves the person on a broken screen
 it("a session that expired before creating the workspace leads back to the sign-in page", async () => {
   renderApp({ "/api/me": FIRST_ACCESS, "POST /api/workspaces": UNAUTHENTICATED });
