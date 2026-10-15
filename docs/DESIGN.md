@@ -63,6 +63,16 @@ Os tokens do Figma viram as variáveis CSS da web com o mesmo nome, trocando `/`
 
 A unificação das variáveis e dos estilos atuais para estes nomes é a #86.
 
+## Feature com tela: o design vem antes do código
+
+Decisão do fundador (2026-10-15). Toda feature que cria ou muda uma tela passa por três passos, nesta ordem:
+
+1. **Design no Figma.** Um agente (ou uma pessoa) desenha a tela em `50 / Explorations`, numa seção com o número da issue, usando só componentes de `30 / Components` e variáveis de `Tokens`. Componente que falta é desenhado na mesma seção e marcado como novo.
+2. **Revisão humana.** O fundador comenta no próprio Figma. O agente responde cada comentário com o que mudou e marca como resolvido só o que foi feito. O passo termina quando o fundador escreve o ok na issue de design.
+3. **Código.** Só depois do ok a tela aprovada sobe para `40 / Screens`, o componente novo sobe para `30 / Components`, e a issue de código é liberada. Diferença entre o código e a tela aprovada é defeito, não escolha do agente.
+
+Na quebra em issues, a tela vira uma issue de design (`mode: hitl`, rótulo `needs: design`) que bloqueia a issue de código.
+
 ## Regras
 
 - **Componente nasce em `30 / Components` quando vai para o código.** Até lá, ele vive na exploração que o propôs.

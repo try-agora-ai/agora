@@ -10,6 +10,6 @@ As skills instaladas falam em papéis de triagem. Este arquivo diz que rótulo d
 | `needs-info` | sem rótulo de modo, com um comentário dizendo o que falta | Esperando informação |
 | `wontfix` | fechada com motivo "not planned" | Não será feita |
 
-Os outros rótulos do Ágora continuam: `type: epic` ou `type: issue`, `size: P`, `size: M` ou `size: G`, e `area: <área>`.
+Os outros rótulos do Ágora continuam: `type: epic` ou `type: issue`, `size: P`, `size: M` ou `size: G`, e `area: <área>`. `needs: design` marca a issue de design de uma tela, que precisa do ok do fundador no Figma antes do código (`docs/DESIGN.md`).
 
 **Um épico nunca recebe `mode:`.** Ele não é trabalho que um agente pega: é a spec que as issues filhas implementam. Quando uma skill mandar aplicar `ready-for-agent` à spec, não aplique.
