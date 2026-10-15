@@ -30,6 +30,23 @@ it("a session whose person no longer belongs to its workspace acts in no workspa
   expect(viewer?.auth).toBeNull();
 });
 
+// fails if: the membership found for the session's workspace may belong to someone else in it
+it("a session pointing at a workspace its person never joined acts in no workspace", async () => {
+  const deps = makeTestDeps();
+  const acme = await owner(deps, ada, "Acme");
+  const graceHeaders = await signIn(deps, "google", grace);
+  const graceId = (await resolveViewer(deps, graceHeaders))?.user.id;
+
+  await testWorker().db.$client.query("update session set active_workspace_id = $1 where user_id = $2", [
+    acme.workspace.id,
+    graceId,
+  ]);
+
+  const viewer = await resolveViewer(deps, graceHeaders);
+  expect(viewer?.user.name).toBe("Grace");
+  expect(viewer?.auth).toBeNull();
+});
+
 // fails if: the use case reads a workspace of another person; two workspaces, each sees only its own
 it("each Owner gets their own workspace and workspace_not_found for the other one", async () => {
   const deps = makeTestDeps();
