@@ -1,5 +1,5 @@
 import type { AppType } from "@agora/api/client";
-import { MeResponse, Problem, WorkspaceResponse } from "@agora/contracts";
+import { MeResponse, Problem, RoomListResponse, RoomResponse, WorkspaceResponse } from "@agora/contracts";
 import { hc } from "hono/client";
 
 /** Where the API answers: on the same origin as the web, under /api. */
@@ -38,6 +38,25 @@ async function read<T>(request: () => Promise<Response>, accepted: number, schem
 }
 
 export const fetchMe = (client: ApiClient) => read(() => client.me.$get(), 200, MeResponse);
+
+/** The Rooms the person is a member of, the most recent activity first. */
+export const fetchRooms = (client: ApiClient) => read(() => client.rooms.$get(), 200, RoomListResponse);
+
+/** `not_found`: the Room does not exist, or the person is not a member of it; the API does not say which. */
+export async function fetchRoom(
+  client: ApiClient,
+  roomId: string,
+): Promise<ApiResult<RoomResponse> | { ok: false; failure: "not_found" }> {
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"].$get({ param: { roomId } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  // A 400 is an address that is not a Room id: for the person, the same as a Room that does not exist.
+  if (res.status === 404 || res.status === 400) return { ok: false, failure: "not_found" };
+  return read(async () => res, 200, RoomResponse);
+}
 
 /** A refusal of the API carries the message to show (`detail`, without the field name in front). */
 export type CreateWorkspaceResult = ApiResult<WorkspaceResponse> | { ok: false; failure: "refused"; message: string };
