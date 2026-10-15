@@ -51,6 +51,11 @@ model {
     description 'A outra forma de entrar: conta Microsoft pessoal ou de trabalho. O login roda no nosso backend (ADR-0020).'
   }
 
+  email = externo 'Provedor de email' {
+    technology 'A escolher (#10)'
+    description 'Entrega o link de entrada por email e o convite para o workspace. Fica atrás da porta Mailer; até o fundador escolher, a implementação só registra no log que um email seria enviado, sem destinatário, texto nem token.'
+  }
+
   llm = externo 'Provedores de LLM' {
     technology 'OpenAI no início; outros depois'
     description 'Geração de respostas, tool calls e embeddings. Chamados pelo loop dos agents, pela busca (embedding da consulta) e pela ingestão.'
@@ -160,12 +165,16 @@ model {
         #typescript #v1 #adotado #e1 #entregue
         technology 'Better Auth, plugin organization'
         description '''
-          Login com Google ou Microsoft, sessão em cookie HttpOnly guardada no
-          Postgres, workspace e papel da pessoa nele (Owner ou member). Só três
-          rotas abertas: iniciar o login, retorno do provedor e sair. Toda rota
+          Login com Google, Microsoft ou link por email (magic link), sessão em
+          cookie HttpOnly guardada no Postgres, workspace e papel da pessoa nele
+          (Owner ou member). Só cinco rotas da biblioteca abertas: iniciar o login,
+          retorno do provedor, pedir e abrir o link por email e sair. Toda rota
           autenticada resolve o workspace da sessão, conferido em workspace_member,
           e as consultas filtram por ele. Rate limit do login contado no Valkey.
-          A biblioteca fica atrás da porta IdentityProvider (ADR-0020).
+          Convites, papéis, autorização para criar agents e remoção de pessoas
+          são casos de uso nossos sobre as tabelas do plugin; o banco garante o
+          último Owner (ADR-0023). A biblioteca fica atrás da porta
+          IdentityProvider (ADR-0020) e o email, da porta Mailer.
         '''
         metadata {
           origem 'Better Auth (MIT), adaptador próprio em packages/domain/src/adapters/better-auth'
@@ -624,6 +633,7 @@ model {
   agora.api.identity -> microsoft 'troca o código do retorno pela identidade da pessoa'
   agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces e workspace_member'
   agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
+  agora.api.identity -> email 'link de entrada e convite (porta Mailer)'
   agora.api.gateway -> agora.api.identity 'login, logout, criação do workspace; lê a sessão: pessoa, workspace e papel'
   owner -> agora.web 'conecta fontes, cria Collections e concede acesso'
   owner -> agora.web 'lê todas as Rooms em Manage (acesso registrado) e pode se adicionar a uma Room'
