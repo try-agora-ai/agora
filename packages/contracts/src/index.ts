@@ -12,7 +12,12 @@ export { fromPublicId, toPublicId } from "./ids.ts";
 export { Problem, ProblemCode } from "./problem.ts";
 export {
   CreateRoomBody,
+  PostMessageBody,
   RoomCreatedResponse,
+  RoomEvent,
+  RoomEventsQuery,
+  RoomEventsResponse,
+  RoomEventType,
   RoomListResponse,
   RoomParam,
   RoomResponse,

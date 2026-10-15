@@ -1,5 +1,18 @@
+import { RoomEventType } from "@agora/contracts";
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  check,
+  foreignKey,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { user, workspace, workspaceMember } from "../identity/index.ts";
 
 export const room = pgTable(
@@ -15,6 +28,9 @@ export const room = pgTable(
       .references(() => user.id),
     // Set from deps.clock, not by the database default: the list orders by it and tests control it.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    // ADR-0010: the seq of the Room's last event. appendEvent locks this row and increments it; mode "number"
+    // because pg returns bigint as text, and "10" would sort before "9".
+    lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
   },
   (table) => [
     // The target of room_member's composite foreign key: a member row always sits in its Room's workspace.
@@ -51,5 +67,44 @@ export const roomMember = pgTable(
     check("room_member_role_check", sql`${table.role} in ('admin', 'member')`),
     // Only `active` exists for now (#11); later statuses are added with the issues that need them.
     check("room_member_status_check", sql`${table.status} in ('active')`),
+  ],
+);
+
+// The types come from the contract, so the database and the API never disagree on them.
+const EVENT_TYPES = `(${RoomEventType.options.map((type) => `'${type}'`).join(", ")})`;
+
+/**
+ * The log of the Room. Only appendEvent writes here, and only inserts: a trigger in the migration refuses any
+ * update or delete of an event.
+ */
+export const roomEvent = pgTable(
+  "room_event",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    eventId: uuid("event_id").notNull(),
+    type: text("type").notNull(),
+    authorType: text("author_type").notNull(),
+    // A person's or an agent's id; empty only for an event of the Room itself (author_type = system).
+    authorId: uuid("author_id"),
+    payload: jsonb("payload").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "room_event_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    // ADR-0010: the database, not the code, guarantees one event per seq and per event_id in a Room. The first
+    // also serves the reading of the log by seq.
+    uniqueIndex("room_event_room_id_seq_key").on(table.roomId, table.seq),
+    uniqueIndex("room_event_room_id_event_id_key").on(table.roomId, table.eventId),
+    check("room_event_seq_check", sql`${table.seq} > 0`),
+    check("room_event_type_check", sql`${table.type} in ${sql.raw(EVENT_TYPES)}`),
+    check("room_event_author_type_check", sql`${table.authorType} in ('user', 'agent', 'system')`),
+    check("room_event_author_id_check", sql`(${table.authorType} = 'system') = (${table.authorId} is null)`),
   ],
 );
