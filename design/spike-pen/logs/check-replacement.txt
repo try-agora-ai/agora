@@ -1,0 +1,4 @@
+$ node check-pen.mjs fixtures/replacement.pen
+fixtures/replacement.pen: 1 finding(s)
+  token/no-literal  /Room / Conversation / With messages/Main/Composer/agora:composer-empty-actions/Red  fill=#ff0000
+exit=1

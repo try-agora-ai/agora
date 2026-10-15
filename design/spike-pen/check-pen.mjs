@@ -23,11 +23,18 @@ const TOKEN_PROPERTIES = ["fill", "stroke", "gap", "padding", "cornerRadius"];
 
 const readPen = (file) => JSON.parse(readFileSync(file, "utf8"));
 
+// A descendants entry with `type` replaces the instance child with a whole node tree (pen-schema.md),
+// so it goes through every rule like a child; an entry without `type` only overrides properties.
+const isReplacement = (props) => props.type !== undefined;
+
 function* walk(nodes, path = "") {
   for (const node of nodes ?? []) {
     const here = `${path}/${node.name ?? node.id}`;
     yield [node, here];
     yield* walk(node.children, here);
+    for (const [part, props] of Object.entries(node.descendants ?? {})) {
+      if (isReplacement(props)) yield* walk([{ ...props, name: part }], here);
+    }
   }
 }
 
@@ -46,7 +53,9 @@ function literals(node, prefix) {
     }
   };
   inspect(node);
-  for (const [part, props] of Object.entries(node.descendants ?? {})) inspect(props, part);
+  for (const [part, props] of Object.entries(node.descendants ?? {})) {
+    if (!isReplacement(props)) inspect(props, part);
+  }
   return found;
 }
 
