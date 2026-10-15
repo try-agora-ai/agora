@@ -8,6 +8,7 @@ import {
   dangerouslyJoinThroughInvite,
   type InviteByToken,
   isExpired,
+  isSecondWorkspaceRefusal,
 } from "./invite.repo.ts";
 import { hashInviteToken } from "./invite-token.ts";
 import type { Viewer } from "./resolve-viewer.ts";
@@ -63,13 +64,21 @@ export async function acceptInvite(
   token: string,
 ): Promise<Result<WorkspaceView, InviteRefusal>> {
   const now = deps.clock.now();
-  const outcome = await deps.db.transaction(async (tx): Promise<Result<InviteByToken, InviteRefusal>> => {
-    const found = await dangerouslyFindInviteByTokenHash(tx, hashInviteToken(token), { lock: true });
-    const refusal = refusalFor(found, viewer, now);
-    if (refusal || !found) return err(refusal ?? { code: "invite_not_found" });
-    await dangerouslyJoinThroughInvite(tx, found, viewer.user.id, now);
-    return ok(found);
-  });
+  let outcome: Result<InviteByToken, InviteRefusal>;
+  try {
+    outcome = await deps.db.transaction(async (tx): Promise<Result<InviteByToken, InviteRefusal>> => {
+      const found = await dangerouslyFindInviteByTokenHash(tx, hashInviteToken(token), { lock: true });
+      const refusal = refusalFor(found, viewer, now);
+      if (refusal || !found) return err(refusal ?? { code: "invite_not_found" });
+      await dangerouslyJoinThroughInvite(tx, found, viewer.user.id, now);
+      return ok(found);
+    });
+  } catch (error) {
+    // Two invites of different workspaces accepted at once: each locks only its own invite, so the database
+    // decides, and the one that lost gets the same answer as a person already in a workspace.
+    if (isSecondWorkspaceRefusal(error)) return err({ code: "already_in_workspace" });
+    throw error;
+  }
   if (!outcome.ok) return outcome;
 
   const joined = outcome.value;

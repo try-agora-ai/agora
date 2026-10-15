@@ -287,3 +287,69 @@ it("when the email provider fails, the invite stays pending, emailSent is false 
   );
   expect(deps.logger.lines.filter((line) => line.msg === "invite email sent")).toEqual([]);
 });
+
+/**
+ * Runs `accepts` while another connection holds every invite row, and lets go only once Postgres reports two
+ * backends of this database waiting for a lock: the two acceptances are inside their transactions at the same
+ * time, whatever the scheduler does.
+ */
+async function racingWhileInvitesHeld<T>(accepts: Array<() => Promise<T>>): Promise<T[]> {
+  const holder = await testWorker().db.$client.connect();
+  try {
+    await holder.query("begin");
+    await holder.query("select id from invite for update");
+    const results = Promise.all(accepts.map((accept) => accept()));
+    for (let checks = 0; ; checks += 1) {
+      // Outside the holder's transaction: inside it, pg_stat_activity is read once and kept.
+      const { rows } = await testWorker().db.$client.query(
+        "select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+      );
+      if (rows[0].waiting >= 2) break;
+      if (checks > 1000) throw new Error("the acceptances never waited for a lock");
+    }
+    await holder.query("commit");
+    return await results;
+  } finally {
+    holder.release();
+  }
+}
+
+// fails if: the acceptance does not lock the invite, so the same link used twice at once is not refused as used
+it("the same invite accepted twice at once joins once; the other gets invite_accepted", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const { token } = await invited(deps, owner.auth);
+  const graceViewer = await viewerOf(deps, await signIn(deps, "google", grace));
+
+  const results = await racingWhileInvitesHeld([
+    () => acceptInvite(deps, graceViewer, token),
+    () => acceptInvite(deps, graceViewer, token),
+  ]);
+
+  expect(results.map((result) => (result.ok ? "joined" : result.error.code)).sort()).toEqual([
+    "invite_accepted",
+    "joined",
+  ]);
+  expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true", "Grace:member:false"], invites: [] });
+});
+
+// fails if: two invites of different workspaces accepted at once by the same person end in a database error (a
+// 500) instead of the refusal for a person who already belongs to a workspace (#9)
+it("two invites from two workspaces accepted at once: one joins, the other gets already_in_workspace", async () => {
+  const deps = makeTestDeps();
+  const acme = await ownerOfNewWorkspace(deps, ada);
+  const globex = await ownerOfNewWorkspace(deps, linus, "Globex");
+  const fromAcme = await invited(deps, acme.auth);
+  const fromGlobex = await invited(deps, globex.auth);
+  const graceViewer = await viewerOf(deps, await signIn(deps, "google", grace));
+
+  const results = await racingWhileInvitesHeld([
+    () => acceptInvite(deps, graceViewer, fromAcme.token),
+    () => acceptInvite(deps, graceViewer, fromGlobex.token),
+  ]);
+
+  expect(results.map((result) => (result.ok ? "joined" : result.error.code)).sort()).toEqual([
+    "already_in_workspace",
+    "joined",
+  ]);
+});

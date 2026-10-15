@@ -187,3 +187,17 @@ export async function dangerouslyJoinThroughInvite(
   await tx.insert(workspaceMember).values({ id: uuidv7(now), workspaceId: found.workspaceId, userId, role: "member" });
   await tx.update(invite).set({ status: "accepted" }).where(eq(invite.id, found.id));
 }
+
+// #9: a person belongs to one workspace; the unique index of migration 0001 is what holds it under concurrency.
+const ONE_WORKSPACE_PER_PERSON = "workspace_member_user_id_key";
+
+/** Whether `error` is the database refusing a second workspace for the person: another acceptance won the race. */
+export function isSecondWorkspaceRefusal(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    "constraint" in cause &&
+    cause.constraint === ONE_WORKSPACE_PER_PERSON
+  );
+}
