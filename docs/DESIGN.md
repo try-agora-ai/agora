@@ -39,12 +39,13 @@ As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversat
 
 ### Variáveis
 
-Os tokens do Figma viram as variáveis CSS da web com o mesmo nome, trocando `/` por `-` e tirando o grupo `color`: `color/primary-foreground` no Figma é `--primary-foreground` no CSS. Só há o modo `Light`.
+Os tokens do Figma viram as variáveis CSS da web com o mesmo nome, trocando `/` por `-` e tirando o grupo `color`: `color/primary-foreground` no Figma é `--primary-foreground` e `radius/lg` é `--radius-lg` no CSS. Só há o modo `Light`.
 
 | Variable collection do Figma | Para quê | Forma | Exemplo |
 | --- | --- | --- | --- |
 | `Primitives` | Valores crus; nunca aplicados direto em componente ou tela | `color/<família>/<tom>`, `spacing/<px>`, `radius/<px>` | `color/stone/900`, `spacing/16`, `radius/12` |
 | `Tokens` | O que componentes e telas usam, sempre apontando para um primitivo | `color/<token>` com os nomes do shadcn, mais os do Ágora | `color/background`, `color/sidebar-accent`, `color/agent-tint`, `color/message-own` |
+| `Tokens` (medidas) | Espaçamento e raio que componentes e telas usam, apontando para um primitivo | `spacing/<passo>`, na escala do Tailwind (passo 1 = 4 px); `radius/<tamanho>` com os tamanhos do shadcn (`sm`, `md`, `lg`, `xl`, `full`) | `spacing/4` (16 px, a classe `p-4`), `radius/lg` |
 
 - Um token do shadcn usa o nome do shadcn (`background`, `foreground`, `primary`, `primary-foreground`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `sidebar`, `sidebar-foreground`, `sidebar-accent`, `sidebar-border` e os demais), para o código não precisar de tradução.
 - Um token do Ágora tem nome de papel, não de cor: `agent-tint`, não `blue-light`. Entra nesta página no pull request que o cria.
