@@ -1,7 +1,8 @@
-import { closeDb, createDb, createJsonLogger, createRedis, type Deps, errorFields, systemClock } from "@agora/domain";
+import { createDb, createJsonLogger, createRedis, type Deps, errorFields, systemClock } from "@agora/domain";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
+import { shutdown } from "./shutdown.ts";
 
 function start() {
   const config = loadConfig();
@@ -25,17 +26,21 @@ function start() {
   });
 
   let closing = false;
-  const shutdown = (signal: string) => {
+  const stop = (signal: string) => {
     if (closing) return;
     closing = true;
     logger.info("shutting down", { signal });
-    server.close(async () => {
-      await Promise.allSettled([closeDb(deps.db), deps.redis.close()]);
-      process.exit(0);
-    });
+    // shutdown() logs each failure and resolves with the exit code; the rejection handler covers what it could not foresee.
+    void shutdown(server, deps).then(
+      (code) => process.exit(code),
+      (error: unknown) => {
+        logger.error("shutdown failed", errorFields(error));
+        process.exit(1);
+      },
+    );
   };
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
-  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => stop("SIGTERM"));
+  process.on("SIGINT", () => stop("SIGINT"));
 }
 
 try {
