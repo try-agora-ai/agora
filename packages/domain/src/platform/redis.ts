@@ -10,6 +10,13 @@ export type Redis = {
    * Returns the hits so far in the window and the seconds until it closes.
    */
   countInWindow(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }>;
+  /** Publishes on a Pub/Sub channel (under the prefix). Delivered at most once: a subscriber may miss it. */
+  publish(channel: string, message: string): Promise<void>;
+  /**
+   * Calls `listener` with each message published on `channel` until the returned function is called. Every
+   * subscription of the process shares one connection; after a drop it reconnects and subscribes again.
+   */
+  subscribe(channel: string, listener: (message: string) => void): Promise<() => Promise<void>>;
   close(): Promise<void>;
 };
 
@@ -47,6 +54,30 @@ export function createRedis(options: CreateRedisOptions): Redis {
     client.once("error", () => resolve());
   });
   client.connect().catch((error: Error) => options.onError?.(error));
+  const prefixed = (name: string) => `${options.keyPrefix ?? ""}${name}`;
+
+  // ADR-0005: one subscriber connection per process, shared by every channel; one per client would exhaust Redis.
+  let subscriber: Promise<ReturnType<typeof createRedisClient>> | undefined;
+  const listeners = new Map<string, Set<(message: string) => void>>();
+  // Subscribing and unsubscribing a channel run one after the other, so the server's state follows `listeners`.
+  let changes: Promise<unknown> = Promise.resolve();
+  const inOrder = <T>(change: () => Promise<T>): Promise<T> => {
+    const next = changes.then(change);
+    changes = next.catch(() => undefined);
+    return next;
+  };
+  const connectSubscriber = () => {
+    subscriber ??= (async () => {
+      const connection = client.duplicate();
+      connection.on("error", (error: Error) => options.onError?.(error));
+      await connection.connect();
+      return connection;
+    })();
+    subscriber.catch(() => {
+      subscriber = undefined;
+    });
+    return subscriber;
+  };
 
   return {
     keyPrefix: options.keyPrefix ?? "",
@@ -67,7 +98,37 @@ export function createRedis(options: CreateRedisOptions): Redis {
         .exec();
       return { count: Number(count), secondsLeft: Math.max(Number(secondsLeft), 0) };
     },
+    async publish(channel, message) {
+      await client.publish(prefixed(channel), message);
+    },
+    async subscribe(channel, listener) {
+      const name = prefixed(channel);
+      await inOrder(async () => {
+        const current = listeners.get(name);
+        if (current) {
+          current.add(listener);
+          return;
+        }
+        const connection = await connectSubscriber();
+        const added = new Set([listener]);
+        await connection.subscribe(name, (message) => {
+          for (const each of added) each(message);
+        });
+        listeners.set(name, added);
+      });
+      return () =>
+        inOrder(async () => {
+          const current = listeners.get(name);
+          if (!current?.delete(listener) || current.size > 0) return;
+          listeners.delete(name);
+          const connection = await subscriber;
+          // While reconnecting, the client subscribes again to what it knew; the empty set of listeners drops it.
+          if (connection?.isReady) await connection.unsubscribe(name);
+        });
+    },
     async close() {
+      const connection = await subscriber?.catch(() => undefined);
+      if (connection?.isOpen) connection.destroy();
       if (client.isOpen) client.destroy();
     },
   };

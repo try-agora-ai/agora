@@ -6,6 +6,7 @@ import { createWorkspace, resolveViewer } from "../identity/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
+import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -204,4 +205,34 @@ it("a failed write is logged with room_id and event_id and the error goes up", a
     await client.query("drop function if exists reject_room_event()");
     client.release();
   }
+});
+
+// fails if: an event is announced inside its transaction, a failed transaction is announced, or a resend announces
+// an event again (ADR-0005)
+it("an event is announced only after its commit; a failed transaction and a resend announce nothing", async () => {
+  const deps = makeTestDeps();
+  const { auth, roomId } = await roomOfAda(deps);
+  const heard: Array<{ notice: unknown; storedWhenHeard: boolean }> = [];
+  const leave = await deps.redis.subscribe(roomChannel(roomId), (raw) => {
+    const notice = parseRoomNotice(raw);
+    // Read from another connection as soon as the notice arrives: the event must already be visible.
+    void listRoomEvents(deps, auth, { roomId, limit: 10 }).then((read) => {
+      heard.push({ notice, storedWhenHeard: read.ok && read.value.events.some((event) => event.seq === notice?.seq) });
+    });
+  });
+
+  // An author id that is not a UUID fails the insert after the seq was taken: the transaction rolls back.
+  await expect(
+    appendEvent(deps, auth, { ...message(auth, roomId, 1), author: { type: "user", id: "not-a-uuid" } }),
+  ).rejects.toThrow();
+  await appendEvent(deps, auth, message(auth, roomId, 2));
+  await appendEvent(deps, auth, message(auth, roomId, 2));
+  await appendEvent(deps, auth, message(auth, roomId, 3));
+
+  await expect.poll(() => heard).toHaveLength(2);
+  expect(heard).toEqual([
+    { notice: { roomId, seq: 1 }, storedWhenHeard: true },
+    { notice: { roomId, seq: 2 }, storedWhenHeard: true },
+  ]);
+  await leave();
 });

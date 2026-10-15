@@ -181,3 +181,26 @@ it("countInWindow counts simultaneous hits under the prefix and starts over once
   await expect.poll(() => observer.exists(name("limit:login")), { timeout: 3_000 }).toBe(0);
   expect((await redis.countInWindow("limit:login", 1)).count).toBe(1);
 });
+
+// fails if: our subscription misses messages, leaks between channels, opens a connection per listener, or keeps a
+// channel subscribed after its last listener left
+it("subscribe shares one connection, delivers under the prefix to every listener, and leaving releases the channel", async () => {
+  const { redis } = makeTestDeps();
+  const observer = await connect();
+  const first: string[] = [];
+  const second: string[] = [];
+  const leaveFirst = await redis.subscribe("room:1", (message) => first.push(message));
+  const leaveSecond = await redis.subscribe("room:1", (message) => second.push(message));
+
+  await redis.publish("room:2", "another Room");
+  await redis.publish("room:1", "hello");
+
+  await expect.poll(() => [first, second]).toEqual([["hello"], ["hello"]]);
+  expect(await subscriberCount(observer, name("room:1"))).toBe(1);
+  await leaveFirst();
+  await redis.publish("room:1", "again");
+  await expect.poll(() => second).toEqual(["hello", "again"]);
+  expect(first).toEqual(["hello"]);
+  await leaveSecond();
+  expect(await subscriberCount(observer, name("room:1"))).toBe(0);
+});
