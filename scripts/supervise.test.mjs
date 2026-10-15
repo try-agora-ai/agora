@@ -2,6 +2,9 @@
 // a wrapper that does not forward the signal and a grandchild that is the one actually holding the port.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -170,4 +173,30 @@ test("the end of a watched process terminates every descendant and exits with 0"
 
   expectNoSurvivors(run);
   assert.equal(code, 0);
+});
+
+// fails if: `launcherChain` stops at the `bun run` process, so killing `bun run dev` with -9 is never noticed
+test("launcherChain, under a bun run script shaped like dev, returns the bun run process", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "launcher-chain-"));
+  try {
+    writeFileSync(
+      join(dir, "probe.mjs"),
+      `const { launcherChain } = await import(${JSON.stringify(superviseUrl)}); console.log(JSON.stringify(launcherChain()));`,
+    );
+    // The same shape as the root `dev` script; bun runs it in its own shell, with no `sh -c` in between.
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts: { probe: "true && node probe.mjs" } }));
+
+    const launcher = spawn("bun", ["run", "probe"], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
+    let output = "";
+    launcher.stdout.setEncoding("utf8");
+    launcher.stdout.on("data", (chunk) => {
+      output += chunk;
+    });
+    const code = await new Promise((resolve) => launcher.on("exit", resolve));
+    assert.equal(code, 0);
+
+    assert.deepEqual(JSON.parse(output.trim().split("\n").at(-1)), [launcher.pid]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
