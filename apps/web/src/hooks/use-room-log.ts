@@ -1,9 +1,10 @@
 import type { RoomEvent } from "@agora/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ApiClient, type ApiFailure, fetchRoomEvents, postMessage } from "@/lib/api.ts";
+import { openOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
-import { createSendQueue, type Outgoing, type SendAttempt } from "@/lib/send-queue.ts";
+import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
 
 type History = { kind: "loading" } | { kind: "loaded" } | { kind: "failed"; message: string };
 
@@ -29,14 +30,14 @@ function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
 /**
  * The log of one Room as this browser knows it (#13): the history loaded over HTTP, then every new event over the
  * tab's realtime connection, kept contiguous by seq; and the messages this person wrote that have no seq yet,
- * sent in order and retried by themselves until the Room stores them.
+ * sent in order and retried by themselves until the Room stores them, also while another Room is open.
  */
 export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut, onRefused }: Options) {
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
   const [history, setHistory] = useState<History>({ kind: "loading" });
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const queueOfRoom = useRef<ReturnType<typeof createSendQueue> | null>(null);
+  const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
   // Read through refs, so a new callback from the parent does not reload the Room.
   const callbacks = useRef({ failureText, onSignedOut, onRefused });
   callbacks.current = { failureText, onSignedOut, onRefused };
@@ -70,7 +71,8 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
       },
       apply: addEvents,
     });
-    const queue = createSendQueue({
+    // The queue outlives this view: what is still being sent goes on while another Room is open (#13).
+    const { queue, close: closeOutbox } = openOutbox(client, roomId, {
       send: async (eventId, text): Promise<SendAttempt> => {
         const result = await postMessage(client, roomId, { eventId, text });
         if (result.ok) return { kind: "sent", event: result.value };
@@ -99,6 +101,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     // The connection came back: what waits to be sent goes now instead of at its next attempt.
     const stopListening = realtime.onStatus((status) => {
       if (status === "open") queue.wake();
+      if (status === "offline") queue.connectionLost();
     });
     void fetchRoomEvents(client, roomId).then((result) => {
       if (!current) return;
@@ -122,7 +125,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
       current = false;
       unfollow?.();
       stopListening();
-      queue.dispose();
+      closeOutbox();
       queueOfRoom.current = null;
     };
   }, [client, realtime, roomId, failureMessage]);

@@ -21,7 +21,8 @@ const stored = (eventId: string, text: string, seq: number): RoomEvent => ({
 /** A network the test controls: scripted answers first; then offline, or storing what it receives once online. */
 function network() {
   const calls: Array<{ eventId: string; text: string }> = [];
-  const script: SendAttempt[] = [];
+  // "hang": a request that never answers, like one sent on a connection that died without closing.
+  const script: Array<SendAttempt | "hang"> = [];
   let online = false;
   let seq = 0;
   return {
@@ -29,12 +30,16 @@ function network() {
     willAnswer(...answers: SendAttempt[]) {
       script.push(...answers);
     },
+    willHang() {
+      script.push("hang");
+    },
     online() {
       online = true;
     },
     async send(eventId: string, text: string): Promise<SendAttempt> {
       calls.push({ eventId, text });
       const next = script.shift();
+      if (next === "hang") return new Promise<SendAttempt>(() => undefined);
       if (next) return next;
       if (!online) return { kind: "retry" };
       seq += 1;
@@ -202,5 +207,57 @@ it("a message the API refuses leaves the queue and the next one is sent", async 
 
   expect(refused).toEqual(["Use at most 20,000 characters in a message."]);
   expect(sent.map((event) => event.payload.text)).toEqual(["fine"]);
+  expect(now()).toEqual([]);
+});
+
+// fails if: the 30-second limit depends on the request answering, so a request that hangs keeps the message sending
+it("a request that never answers does not hold the message: after 30 seconds it shows as not sent", async () => {
+  const net = network();
+  const { q, now } = queue(net);
+  net.willHang();
+
+  q.add("Hello Bea");
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect(statuses(now())).toEqual([["Hello Bea", "sending"]]);
+  await vi.advanceTimersByTimeAsync(2_000);
+
+  expect(statuses(now())).toEqual([["Hello Bea", "failed"]]);
+});
+
+// fails if: a request lost with the connection keeps the connection coming back from sending the message again
+it("when the connection comes back, a message whose request was lost with the connection is sent again at once", async () => {
+  const net = network();
+  const { q, sent, now } = queue(net);
+  net.willHang();
+  const eventId = q.add("Hello Bea");
+  await vi.advanceTimersByTimeAsync(0);
+  q.connectionLost();
+  await vi.advanceTimersByTimeAsync(4_000);
+
+  net.online();
+  q.wake();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(net.calls).toEqual([
+    { eventId, text: "Hello Bea" },
+    { eventId, text: "Hello Bea" },
+  ]);
+  expect(sent.map((event) => event.payload.text)).toEqual(["Hello Bea"]);
+  expect(now()).toEqual([]);
+});
+
+// fails if: "Try again" does nothing because the request that gave up is still hanging
+it("Try again after a hanging request gave up sends the message with the same event_id", async () => {
+  const net = network();
+  const { q, sent, now } = queue(net);
+  net.willHang();
+  const eventId = q.add("Hello Bea");
+  await vi.advanceTimersByTimeAsync(31_000);
+
+  net.online();
+  q.retry(eventId);
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(sent.map((event) => [event.eventId, event.payload.text])).toEqual([[eventId, "Hello Bea"]]);
   expect(now()).toEqual([]);
 });

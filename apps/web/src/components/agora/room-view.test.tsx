@@ -42,18 +42,24 @@ afterEach(() => {
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
   const api = fakeApiFetch(routes);
   const live = fakeRealtime();
+  const client = createApiClient({ fetch: api.fetch });
   const signedOut: string[] = [];
-  render(
+  // Keyed by the Room, as Work renders it: opening another Room mounts a new RoomView.
+  const view = (room: typeof ROOM) => (
     <RoomView
-      client={createApiClient({ fetch: api.fetch })}
+      key={room.id}
+      client={client}
       realtime={live.realtime}
-      room={ROOM}
+      room={room}
       user={ADA}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => signedOut.push(ROOM.id)}
-    />,
+      onSignedOut={() => signedOut.push(room.id)}
+    />
   );
-  return { ...api, live, signedOut, sent: () => PostMessageBody.array().parse(api.bodies) };
+  const { rerender } = render(view(ROOM));
+  /** Opens another Room in the same tab. */
+  const open = (room: typeof ROOM) => rerender(view(room));
+  return { ...api, live, signedOut, open, sent: () => PostMessageBody.array().parse(api.bodies) };
 }
 
 /** The connection the Room opened, once the history is on screen, already told by the server that it is ready. */
@@ -183,6 +189,37 @@ it("after 30 seconds of failed attempts the message shows Not sent · Try again,
   const [{ eventId } = { eventId: "" }] = api.sent();
   retry.release({ status: 201, body: { ...message(1, ADA.id, "Hello Bea"), eventId } });
 
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+  expect(textsOnScreen()).toEqual(["Hello Bea"]);
+});
+
+// fails if: opening another Room drops the messages of this one still waiting to be sent
+it("a message not sent yet keeps being sent while another Room is open, and shows again when coming back", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const hiring = { ...ROOM, id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2", name: "Hiring" };
+  const retry = held();
+  const api = renderRoom({
+    [EVENTS]: EMPTY,
+    [`/api/rooms/${hiring.id}/events`]: EMPTY,
+    [MESSAGES]: [new TypeError("Failed to fetch"), retry.reply],
+  });
+  await screen.findByRole("textbox", { name: "Message" });
+  type("Hello Bea");
+  pressEnter();
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+
+  api.open(hiring);
+  await screen.findByRole("textbox", { name: "Message" });
+  expect(screen.queryByText("Sending…")).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  await waitFor(() => expect(api.sent()).toHaveLength(2));
+  api.open(ROOM);
+
+  expect(await screen.findByText("Sending…")).toBeVisible();
+  expect(textsOnScreen()).toEqual(["Hello Bea"]);
+  const [first, again] = api.sent();
+  expect(again).toEqual(first);
+  retry.release({ status: 201, body: { ...message(1, ADA.id, "Hello Bea"), eventId: first?.eventId } });
   await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
   expect(textsOnScreen()).toEqual(["Hello Bea"]);
 });

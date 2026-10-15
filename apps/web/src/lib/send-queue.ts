@@ -30,11 +30,14 @@ const LONGEST_WAIT_MS = 8_000;
 export function createSendQueue({ send, onChange, onSent, onRefused }: Options) {
   let outgoing: Outgoing[] = [];
   let busy = false;
-  let disposed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   // When the message at the head started being tried, and how long the next wait is.
   let headSince = 0;
   let wait = FIRST_WAIT_MS;
+  // The attempt whose reply counts. Resuming starts a new one without waiting for a request that may never answer.
+  let current = 0;
+  // The last attempt that was already on its way when the connection dropped: its request may be lost with it.
+  let lostWith = 0;
 
   const publish = (next: Outgoing[]) => {
     outgoing = next;
@@ -46,14 +49,41 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
     wait = FIRST_WAIT_MS;
   };
 
+  /** The attempt in flight, if any, stops counting: a newer one with the same eventId takes its place. */
+  const supersede = () => {
+    current += 1;
+    busy = false;
+    if (timer) clearTimeout(timer);
+    timer = undefined;
+  };
+
+  /** The reply, or "retry" once the time limit passes: a request that never answers must not hold the message. */
+  function sendWithinLimit(head: Outgoing): Promise<SendAttempt> {
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<SendAttempt>((resolve) => {
+      const left = GIVE_UP_AFTER_MS - (Date.now() - headSince);
+      limit = setTimeout(() => resolve({ kind: "retry" }), Math.max(left, 0));
+    });
+    return Promise.race([send(head.eventId, head.text), timedOut]).finally(() => clearTimeout(limit));
+  }
+
   async function attempt(): Promise<void> {
     timer = undefined;
     const head = outgoing[0];
-    if (busy || disposed || !head || head.status !== "sending") return;
+    if (busy || !head || head.status !== "sending") return;
     busy = true;
-    const result = await send(head.eventId, head.text);
+    current += 1;
+    const mine = current;
+    const result = await sendWithinLimit(head);
+    if (mine !== current) {
+      // Superseded: a newer attempt carries the same eventId. A stored message still leaves the queue.
+      if (result.kind === "sent") {
+        publish(outgoing.filter((message) => message.eventId !== head.eventId));
+        onSent(result.event);
+      }
+      return;
+    }
     busy = false;
-    if (disposed) return;
     // While the request was on its way, the log may have confirmed the message.
     const stillHere = outgoing[0]?.eventId === head.eventId;
     switch (result.kind) {
@@ -95,8 +125,7 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
     if (outgoing.some((message) => message.status === "failed")) {
       publish(outgoing.map((message) => ({ ...message, status: "sending" })));
     }
-    if (timer) clearTimeout(timer);
-    timer = undefined;
+    supersede();
     restartHead();
     void attempt();
   }
@@ -114,11 +143,16 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
     retry(eventId: string) {
       if (outgoing.some((message) => message.eventId === eventId)) resume();
     },
+    /** The connection dropped: a request already on its way may never answer. */
+    connectionLost() {
+      if (busy) lostWith = current;
+    },
     /** The connection came back: try now instead of waiting for the next attempt. */
     wake() {
-      if (outgoing[0]?.status !== "sending" || busy) return;
-      if (timer) clearTimeout(timer);
-      timer = undefined;
+      if (outgoing[0]?.status !== "sending") return;
+      // A request sent after the drop is on a live connection and gets its answer; one sent before is not waited for.
+      if (busy && current > lostWith) return;
+      supersede();
       void attempt();
     },
     /** These messages are in the log of the Room: they stop being sent. */
@@ -128,11 +162,7 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
       const rest = outgoing.filter((message) => !confirmed.has(message.eventId));
       if (rest.length === outgoing.length) return;
       publish(rest);
-      if (head && confirmed.has(head.eventId) && !busy) resume();
-    },
-    dispose() {
-      disposed = true;
-      if (timer) clearTimeout(timer);
+      if (head && confirmed.has(head.eventId)) resume();
     },
   };
 }
