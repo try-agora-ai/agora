@@ -10,15 +10,19 @@ const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const startRequest = (provider: string, ip = "203.0.113.7") =>
   new Request(`http://api.test/auth/sign-in/${provider}`, { headers: { "x-real-ip": ip } });
 
-// fails if: the login does not open a session that reads back as the person the provider described
-it.each(["google", "microsoft"] as const)("signing in with %s opens a session for the person", async (provider) => {
+// fails if: the login does not open a session that reads back as the person the provider described; the fake
+// Microsoft token carries no email_verified claim, as many real accounts, so its address is not taken as confirmed
+it.each([
+  { provider: "google" as const, emailVerified: true },
+  { provider: "microsoft" as const, emailVerified: false },
+])("signing in with $provider opens a session for the person", async ({ provider, emailVerified }) => {
   const deps = makeTestDeps();
 
   const headers = await signIn(deps, provider, ada);
 
   const session = await deps.identity.readSession(headers);
   expect(session).toEqual({
-    user: { id: expect.stringMatching(UUID_V7), name: "Ada Lovelace", email: "ada@example.com" },
+    user: { id: expect.stringMatching(UUID_V7), name: "Ada Lovelace", email: "ada@example.com", emailVerified },
     activeWorkspaceId: null,
   });
   expect(deps.oauth.tokenRequests.map((request) => request.provider)).toEqual([provider]);
@@ -191,8 +195,8 @@ it("a created workspace becomes the session's workspace, and the next login land
   expect((await deps.identity.readSession(later))?.activeWorkspaceId).toBe(workspaceId);
 });
 
-// fails if: the Drizzle tables drift from the models Better Auth reads and writes, beyond what #10 brings
-it("our tables cover every model Better Auth uses, except the invitations and workspace logo of #10", async () => {
+// fails if: the Drizzle tables drift from the models Better Auth reads and writes
+it("our tables cover every model Better Auth uses", async () => {
   const deps = makeTestDeps();
   const auth = createAuth(
     {
@@ -207,17 +211,7 @@ it("our tables cover every model Better Auth uses, except the invitations and wo
 
   const check = auth.api.getSession({ headers: new Headers({ cookie: "agora.session_token=unknown" }) });
 
-  await expect(check).rejects.toThrow(
-    [
-      "Missing tables",
-      "    invitation",
-      "",
-      "  Missing columns",
-      "    workspace.logo",
-      "    workspace.metadata",
-      "",
-    ].join("\n"),
-  );
+  await expect(check).resolves.toBeNull();
 });
 
 // fails if: the login can be hammered from one address, or one address blocks everyone else
@@ -255,4 +249,97 @@ it("the 11th callback in a minute from one address is refused; another address s
 
   expect(refused.headers.get("location")).toBe("/sign-in?error=rate_limited");
   expect(otherAddress.headers.get("location")).not.toBe("/sign-in?error=rate_limited");
+});
+
+const linkRequest = (deps: ReturnType<typeof makeTestDeps>, email: string, ip = "203.0.113.7") =>
+  deps.identity.sendSignInLink(
+    new Request("http://api.test/auth/sign-in/email", { method: "POST", headers: { "x-real-ip": ip } }),
+    { email, returnTo: "/rooms" },
+    deps.logger,
+  );
+
+/** Opens the emailed link as the browser would reach the API: /api/auth/... on the web becomes /auth/... */
+const openLink = (deps: ReturnType<typeof makeTestDeps>, link: string) => {
+  const url = new URL(link);
+  return deps.identity.finishEmailSignIn(
+    new Request(`http://api.test${url.pathname.replace(/^\/api/, "")}${url.search}`),
+    deps.logger,
+  );
+};
+
+// fails if: the email link does not open a session for its address, or the address is not taken as confirmed
+it("the emailed link opens a session for the address, confirmed, and lands on returnTo", async () => {
+  const deps = makeTestDeps();
+
+  expect(await linkRequest(deps, "ada@example.com")).toEqual({ ok: true });
+  const [email] = deps.mailer.sent;
+  expect(email).toEqual({
+    kind: "sign_in_link",
+    to: "ada@example.com",
+    subject: "Your sign-in link for Ágora",
+    text: expect.stringContaining("http://web.test/api/auth/magic-link/verify?token="),
+  });
+  const response = await openLink(deps, deps.mailer.lastLinkTo("ada@example.com"));
+
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe("http://web.test/rooms");
+  const session = await deps.identity.readSession(new Headers({ cookie: cookiesOf(response) }));
+  expect(session?.user).toEqual({
+    id: expect.stringMatching(UUID_V7),
+    name: "ada",
+    email: "ada@example.com",
+    emailVerified: true,
+  });
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({ level: "info", msg: "login succeeded", provider: "email_link" }),
+  );
+});
+
+// fails if: the link works twice, or after it expires
+it("the emailed link works once, and not after it expires", async () => {
+  const deps = makeTestDeps();
+  await linkRequest(deps, "ada@example.com");
+  const used = deps.mailer.lastLinkTo("ada@example.com");
+  await openLink(deps, used);
+  await linkRequest(deps, "grace@example.com");
+  const late = deps.mailer.lastLinkTo("grace@example.com");
+  await testWorker().db.$client.query("update verification set expires_at = now() - interval '1 second'");
+
+  const again = await openLink(deps, used);
+  const expired = await openLink(deps, late);
+
+  for (const response of [again, expired]) {
+    expect(response.headers.get("location")).toBe("http://web.test/sign-in?error=INVALID_TOKEN");
+    expect(cookiesOf(response)).not.toContain("session_token");
+  }
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({ level: "warn", msg: "login failed", provider: "email_link", reason: "INVALID_TOKEN" }),
+  );
+});
+
+// fails if: the link's token is stored as it is or reaches a log line, or the address reaches a log line
+it("the link's token is stored only as a hash, and neither it nor the address reach the logs", async () => {
+  const deps = makeTestDeps();
+  await linkRequest(deps, "ada@example.com");
+  const token = new URL(deps.mailer.lastLinkTo("ada@example.com")).searchParams.get("token") ?? "";
+
+  const { rows } = await testWorker().db.$client.query("select identifier, value from verification");
+
+  expect(token).toMatch(/^[A-Za-z]{32}$/);
+  expect(rows).toHaveLength(1);
+  expect(JSON.stringify(rows)).not.toContain(token);
+  expect(JSON.stringify(deps.logger.lines)).not.toContain(token);
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("ada@example.com");
+});
+
+// fails if: the email links can be requested without limit from one address
+it("the 11th sign-in link in a minute from one address is refused and sends nothing", async () => {
+  const deps = makeTestDeps();
+  for (let attempt = 1; attempt <= 10; attempt += 1) {
+    expect(await linkRequest(deps, `p${attempt}@example.com`)).toEqual({ ok: true });
+  }
+
+  expect(await linkRequest(deps, "p11@example.com")).toEqual({ ok: false, reason: "rate_limited" });
+  expect(await linkRequest(deps, "p12@example.com", "198.51.100.4")).toEqual({ ok: true });
+  expect(deps.mailer.sent.map((email) => email.to)).not.toContain("p11@example.com");
 });

@@ -1,6 +1,15 @@
+export { acceptInvite, type InviteRefusal, viewInvite } from "./accept-invite.ts";
+export { changeMemberRole } from "./change-member-role.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export { getMe, type Me } from "./get-me.ts";
 export { getWorkspace } from "./get-workspace.ts";
 export { dangerouslyFindMembershipOfUser, findPeopleNames, type WorkspaceView } from "./identity.repo.ts";
 export { user, workspace, workspaceMember } from "./identity.schema.ts";
+export type { InviteView } from "./invite.repo.ts";
+export { invitePerson } from "./invite-person.ts";
+export { listMembers, type MemberView } from "./list-members.ts";
+export { resendInvite, revokeInvite } from "./manage-invite.ts";
+export { removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";
+export { sendEmail } from "./send-email.ts";
+export { setAgentPermission } from "./set-agent-permission.ts";

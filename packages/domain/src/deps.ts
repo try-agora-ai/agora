@@ -3,6 +3,7 @@ import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
 import type { IdentityProvider } from "./ports/identity-provider.ts";
+import type { Mailer } from "./ports/mailer.ts";
 
 /** Dependencies passed explicitly to every use case. Nothing arrives through a singleton. */
 export type Deps = {
@@ -11,4 +12,7 @@ export type Deps = {
   clock: Clock;
   logger: Logger;
   identity: IdentityProvider;
+  mailer: Mailer;
+  /** The web's origin (`https://app.example`): the links in emails point to it. */
+  webOrigin: string;
 };

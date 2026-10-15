@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createWorkspace } from "./create-workspace.ts";
@@ -21,9 +22,12 @@ async function owner(deps: ReturnType<typeof makeTestDeps>, account: typeof ada,
 // fails if: the session's workspace is trusted without checking that the person still belongs to it
 it("a session whose person no longer belongs to its workspace acts in no workspace", async () => {
   const deps = makeTestDeps();
-  const { headers } = await owner(deps, ada, "Acme");
+  const { headers, workspace } = await owner(deps, ada, "Acme");
+  // Another Owner stays: the database refuses to leave the workspace without one (ADR-0023).
+  await joinWorkspace(deps, await signIn(deps, "google", grace), workspace.id, "owner");
+  const adaId = (await resolveViewer(deps, headers))?.user.id;
 
-  await testWorker().db.$client.query("delete from workspace_member");
+  await testWorker().db.$client.query("delete from workspace_member where user_id = $1", [adaId]);
 
   const viewer = await resolveViewer(deps, headers);
   expect(viewer?.user.name).toBe("Ada");

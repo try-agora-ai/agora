@@ -31,12 +31,19 @@ it("the real migrations build the database from scratch and record each one in t
 
   const result = await applyMigrations({ databaseUrl });
 
-  expect(result.applied).toEqual(["0000_init.sql", "0001_identity.sql", "0002_rooms.sql", "0003_room_event.sql"]);
+  expect(result.applied).toEqual([
+    "0000_init.sql",
+    "0001_identity.sql",
+    "0002_rooms.sql",
+    "0003_room_event.sql",
+    "0004_invites.sql",
+  ]);
   expect(await appliedNames(databaseUrl)).toEqual([
     "0000_init.sql",
     "0001_identity.sql",
     "0002_rooms.sql",
     "0003_room_event.sql",
+    "0004_invites.sql",
   ]);
 });
 

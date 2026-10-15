@@ -1,15 +1,17 @@
 import { toPublicId } from "@agora/contracts";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { magicLink } from "better-auth/plugins/magic-link";
 import { organization } from "better-auth/plugins/organization";
-import { dangerouslyFindMembershipOfUser } from "../../modules/identity/index.ts";
+import { dangerouslyFindMembershipOfUser, sendEmail } from "../../modules/identity/index.ts";
 import type { Clock } from "../../platform/clock.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import type { Logger } from "../../platform/logger.ts";
 import type { Redis } from "../../platform/redis.ts";
 import type { IdentityProvider, IdentitySession, SignInProvider } from "../../ports/identity-provider.ts";
-import { account, session, user, verification, workspace, workspaceMember } from "../../schema.ts";
+import type { Mailer } from "../../ports/mailer.ts";
+import { account, invite, session, user, verification, workspace, workspaceMember } from "../../schema.ts";
 
 // ADR-0020: the only file that knows Better Auth. The rest of the code sees the IdentityProvider port.
 
@@ -30,6 +32,8 @@ export type BetterAuthIdentityOptions = {
   baseUrl: string;
   google: OAuthClient;
   microsoft: OAuthClient;
+  /** Sends the sign-in link by email. */
+  mailer: Mailer;
 };
 
 /** The web page that shows the sign-in buttons; an `error` parameter tells it the login did not finish. */
@@ -37,6 +41,12 @@ const SIGN_IN_PAGE = "/sign-in";
 
 // Per client IP. The library's default for /sign-in is 3 in 10 seconds; a minute fits a person retrying.
 const LOGIN_RATE_LIMIT = { window: 60, max: 10 };
+
+// The emailed sign-in link works once and for this long; email can take a few minutes to arrive.
+const SIGN_IN_LINK_SECONDS = 10 * 60;
+
+/** How the person signed in, as the login lines say it. */
+type LoginMethod = SignInProvider | "email_link";
 
 /**
  * The Better Auth instance. `validateSchema` is for the test that compares our tables with the models the
@@ -56,7 +66,7 @@ export function createAuth(options: BetterAuthIdentityOptions, { validateSchema 
     },
     database: drizzleAdapter(options.db, {
       provider: "pg",
-      schema: { user, session, account, verification, workspace, workspaceMember },
+      schema: { user, session, account, verification, workspace, workspaceMember, invite },
       transaction: true,
     }),
     socialProviders: {
@@ -70,7 +80,11 @@ export function createAuth(options: BetterAuthIdentityOptions, { validateSchema 
     rateLimit: {
       // The library turns it on only when NODE_ENV is production; the login is limited in every environment.
       enabled: true,
-      customRules: { "/sign-in/*": LOGIN_RATE_LIMIT, "/callback/*": LOGIN_RATE_LIMIT },
+      customRules: {
+        "/sign-in/*": LOGIN_RATE_LIMIT,
+        "/callback/*": LOGIN_RATE_LIMIT,
+        "/magic-link/*": LOGIN_RATE_LIMIT,
+      },
       // Counted in Valkey, shared by every API instance; sessions stay in Postgres.
       customStorage: {
         consume: async (key, rule) => {
@@ -90,8 +104,7 @@ export function createAuth(options: BetterAuthIdentityOptions, { validateSchema 
       // ADR-0013: UUID v7 in the database; the prefix is added at the edge.
       database: {
         generateId: () => uuidv7(options.clock.now()),
-        // The plugin also models invitations and a workspace logo and metadata, which #10 brings. The check
-        // would refuse every request until then; the adapter test runs it and pins the difference instead.
+        // The adapter test runs the check and expects no difference; the API leaves it off, as ADR-0020 decided.
         validateSchema,
       },
       // nginx sets X-Real-IP from the connection; X-Forwarded-For can be written by the client.
@@ -109,14 +122,39 @@ export function createAuth(options: BetterAuthIdentityOptions, { validateSchema 
       },
     },
     plugins: [
+      magicLink({
+        expiresIn: SIGN_IN_LINK_SECONDS,
+        // The verification table keeps the token's hash, not the token.
+        storeToken: "hashed",
+        sendMagicLink: async ({ email, url }) => {
+          await sendEmail(options, {
+            kind: "sign_in_link",
+            to: email,
+            subject: "Your sign-in link for Ágora",
+            text: [
+              "Open this link to sign in to Ágora:",
+              url,
+              "",
+              "The link works once, for 10 minutes. If you did not ask for it, you can ignore this email.",
+            ].join("\n"),
+          });
+        },
+      }),
       organization({
         allowUserToCreateOrganization: true,
         organizationLimit: 1,
         creatorRole: "owner",
-        // Glossary names: organization → workspace, member → workspace_member.
+        // Glossary names: organization → workspace, member → workspace_member, invitation → invite. The writes
+        // to members and invites are our use cases, not the plugin's routes (ADR-0023).
         schema: {
           organization: { modelName: "workspace" },
           member: { modelName: "workspaceMember", fields: { organizationId: "workspaceId" } },
+          invitation: {
+            modelName: "invite",
+            fields: { organizationId: "workspaceId" },
+            // ADR-0023: the link's token, as its SHA-256. Never an input of the library's routes.
+            additionalFields: { tokenHash: { type: "string", required: true, input: false, returned: false } },
+          },
           session: { fields: { activeOrganizationId: "activeWorkspaceId" } },
         },
       }),
@@ -152,14 +190,19 @@ export function createBetterAuthIdentity(options: BetterAuthIdentityOptions): Id
   const auth = createAuth(options);
   const signInPage = (reason: string) => `${SIGN_IN_PAGE}?error=${encodeURIComponent(reason)}`;
   // Ids and the reason only: no token, email or cookie goes to the log. `reason` is what a failure counter groups by.
-  const loginFailed = (log: Logger, provider: SignInProvider, reason: string) =>
+  const loginFailed = (log: Logger, provider: LoginMethod, reason: string) =>
     log.warn("login failed", { provider, reason });
 
   async function readSession(headers: Headers): Promise<IdentitySession | null> {
     const result = await auth.api.getSession({ headers, query: { disableCookieCache: true } });
     if (!result) return null;
     return {
-      user: { id: result.user.id, name: result.user.name, email: result.user.email },
+      user: {
+        id: result.user.id,
+        name: result.user.name,
+        email: result.user.email,
+        emailVerified: result.user.emailVerified,
+      },
       activeWorkspaceId: result.session.activeOrganizationId ?? null,
     };
   }
@@ -221,6 +264,50 @@ export function createBetterAuthIdentity(options: BetterAuthIdentityOptions): Id
           workspaceId: ending.activeWorkspaceId && toPublicId("workspace", ending.activeWorkspaceId),
         });
       }
+      return response;
+    },
+
+    async sendSignInLink(request, { email, returnTo }, log) {
+      const start = forward(request, options.baseUrl, "/sign-in/magic-link", {
+        method: "POST",
+        body: JSON.stringify({
+          email,
+          // Only used when the address has no account yet; the person can change it later.
+          name: email.split("@")[0],
+          callbackURL: returnTo,
+          newUserCallbackURL: returnTo,
+          errorCallbackURL: SIGN_IN_PAGE,
+        }),
+      });
+      start.headers.set("origin", new URL(options.baseUrl).origin);
+      start.headers.set("content-type", "application/json");
+      const response = await auth.handler(start);
+      if (response.status === 429) {
+        loginFailed(log, "email_link", "rate_limited");
+        return { ok: false, reason: "rate_limited" };
+      }
+      if (!response.ok) throw new Error(`The identity provider answered ${response.status} to a sign-in link request`);
+      return { ok: true };
+    },
+
+    async finishEmailSignIn(request, log) {
+      const response = await auth.handler(forward(request, options.baseUrl, "/magic-link/verify", { method: "GET" }));
+      if (response.status === 429) {
+        loginFailed(log, "email_link", "rate_limited");
+        return redirect(signInPage("rate_limited"));
+      }
+      const location = response.headers.get("location") ?? "";
+      const error = new URL(location, options.baseUrl).searchParams.get("error");
+      const signedIn = error === null ? await readSession(new Headers({ cookie: cookieHeader(response) })) : null;
+      if (!signedIn) {
+        loginFailed(log, "email_link", error ?? "no_session");
+        return response;
+      }
+      log.info("login succeeded", {
+        provider: "email_link",
+        userId: toPublicId("user", signedIn.user.id),
+        workspaceId: signedIn.activeWorkspaceId && toPublicId("workspace", signedIn.activeWorkspaceId),
+      });
       return response;
     },
 

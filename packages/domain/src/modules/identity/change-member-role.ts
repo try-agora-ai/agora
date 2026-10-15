@@ -1,0 +1,32 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { canManageMembers } from "../policy/index.ts";
+import { audit } from "./audit.ts";
+import { type MemberView, toMemberView } from "./list-members.ts";
+import { isLastOwnerRefusal, type MemberRecord, updateMemberRole } from "./member.repo.ts";
+
+type ChangeMemberRoleError = { code: "forbidden" } | { code: "member_not_found" } | { code: "last_owner" };
+
+/**
+ * An Owner promotes a member to Owner or demotes an Owner to member, themselves included. The workspace never
+ * stays without an Owner: the database refuses it in the same transaction (ADR-0023). Demoting keeps
+ * `can_manage_agents` as it was.
+ */
+export async function changeMemberRole(
+  deps: Pick<Deps, "db" | "logger" | "clock">,
+  auth: AuthContext,
+  input: { userId: string; role: WorkspaceRole },
+): Promise<Result<MemberView, ChangeMemberRoleError>> {
+  if (!canManageMembers(auth)) return err({ code: "forbidden" });
+  let changed: MemberRecord | undefined;
+  try {
+    changed = await deps.db.transaction((tx) => updateMemberRole(tx, auth, input.userId, input.role));
+  } catch (error) {
+    if (isLastOwnerRefusal(error)) return err({ code: "last_owner" });
+    throw error;
+  }
+  if (!changed) return err({ code: "member_not_found" });
+  audit(deps, auth, "member.role_changed", { userId: input.userId }, { role: input.role });
+  return ok(toMemberView(changed));
+}

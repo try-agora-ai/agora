@@ -1,0 +1,123 @@
+import { and, asc, eq, isNull, or } from "drizzle-orm";
+import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { session, user, workspaceMember } from "./identity.schema.ts";
+
+export type MemberRecord = {
+  userId: string;
+  name: string;
+  email: string;
+  role: WorkspaceRole;
+  canManageAgents: boolean;
+};
+
+const asRole = (role: string): WorkspaceRole => {
+  // The check constraint on workspace_member.role allows only these two.
+  if (role === "owner" || role === "member") return role;
+  throw new Error(`workspace_member.role has an unknown value: ${role}`);
+};
+
+const memberColumns = {
+  userId: workspaceMember.userId,
+  name: user.name,
+  email: user.email,
+  role: workspaceMember.role,
+  canManageAgents: workspaceMember.canManageAgents,
+};
+
+const toRecord = (row: { userId: string; name: string; email: string; role: string; canManageAgents: boolean }) => ({
+  ...row,
+  role: asRole(row.role),
+});
+
+/** The people of the caller's workspace, in the order they joined. */
+export async function listMemberRecords(db: Db, auth: AuthContext): Promise<MemberRecord[]> {
+  const rows = await db
+    .select(memberColumns)
+    .from(workspaceMember)
+    .innerJoin(user, eq(user.id, workspaceMember.userId))
+    .where(inWorkspace(workspaceMember.workspaceId, auth))
+    .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id));
+  return rows.map(toRecord);
+}
+
+async function findMemberRecord(db: Db | Tx, auth: AuthContext, userId: string): Promise<MemberRecord | undefined> {
+  const [row] = await db
+    .select(memberColumns)
+    .from(workspaceMember)
+    .innerJoin(user, eq(user.id, workspaceMember.userId))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId)))
+    .limit(1);
+  return row && toRecord(row);
+}
+
+/** Sets the person's role; `undefined` when they are not in the caller's workspace. */
+export async function updateMemberRole(
+  tx: Tx,
+  auth: AuthContext,
+  userId: string,
+  role: WorkspaceRole,
+): Promise<MemberRecord | undefined> {
+  const [row] = await tx
+    .update(workspaceMember)
+    .set({ role })
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId)))
+    .returning({ userId: workspaceMember.userId });
+  return row && findMemberRecord(tx, auth, row.userId);
+}
+
+/** Sets whether the person may create agents; `undefined` when they are not in the caller's workspace. */
+export async function updateCanManageAgents(
+  db: Db,
+  auth: AuthContext,
+  userId: string,
+  allowed: boolean,
+): Promise<MemberRecord | undefined> {
+  const [row] = await db
+    .update(workspaceMember)
+    .set({ canManageAgents: allowed })
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId)))
+    .returning({ userId: workspaceMember.userId });
+  return row && findMemberRecord(db, auth, row.userId);
+}
+
+/**
+ * Takes the person out of the caller's workspace; `false` when they were not in it. Their Room memberships go
+ * with the row (foreign key with cascade).
+ */
+export async function deleteMember(tx: Tx, auth: AuthContext, userId: string): Promise<boolean> {
+  const rows = await tx
+    .delete(workspaceMember)
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId)))
+    .returning({ userId: workspaceMember.userId });
+  return rows.length > 0;
+}
+
+/**
+ * Ends the person's sessions in the caller's workspace: those pointing at it, and those pointing at none, which
+ * act in the person's only workspace (`resolveViewer`). The login library reads the session from Postgres on
+ * every request (ADR-0020), so the next request of that browser is signed out.
+ */
+export async function deleteSessionsInWorkspace(tx: Tx, auth: AuthContext, userId: string): Promise<void> {
+  await tx
+    .delete(session)
+    .where(
+      and(
+        eq(session.userId, userId),
+        or(eq(session.activeWorkspaceId, auth.workspaceId), isNull(session.activeWorkspaceId)),
+      ),
+    );
+}
+
+// The trigger of migration 0004 raises with this constraint name when a change would leave no Owner.
+const LAST_OWNER_CONSTRAINT = "workspace_member_last_owner";
+
+/** Whether `error` is the database refusing to leave the workspace without an Owner. */
+export function isLastOwnerRefusal(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return (
+    typeof cause === "object" && cause !== null && "constraint" in cause && cause.constraint === LAST_OWNER_CONSTRAINT
+  );
+}

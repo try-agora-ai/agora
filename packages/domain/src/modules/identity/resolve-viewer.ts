@@ -1,10 +1,11 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { IdentitySession } from "../../ports/identity-provider.ts";
 import { dangerouslyFindMembershipOfUser, findMembershipInWorkspace } from "./identity.repo.ts";
 
 /** The signed-in person and, when the session has a workspace they still belong to, who acts in it. */
 export type Viewer = {
-  user: { id: string; name: string; email: string };
+  user: IdentitySession["user"];
   auth: AuthContext | null;
 };
 

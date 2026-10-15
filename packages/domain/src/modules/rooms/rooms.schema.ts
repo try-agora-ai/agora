@@ -55,12 +55,13 @@ export const roomMember = pgTable(
       columns: [table.workspaceId, table.roomId],
       foreignColumns: [room.workspaceId, room.id],
     }).onDelete("cascade"),
-    // Only a person of the Room's workspace can be a member of it.
+    // Only a person of the Room's workspace can be a member of it; removing the person from the workspace takes
+    // them out of its Rooms (#10).
     foreignKey({
       name: "room_member_workspace_member_fk",
       columns: [table.workspaceId, table.userId],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
-    }),
+    }).onDelete("cascade"),
     uniqueIndex("room_member_room_id_user_id_key").on(table.roomId, table.userId),
     // The list of a person's Rooms starts from their memberships.
     index("room_member_workspace_id_user_id_idx").on(table.workspaceId, table.userId),

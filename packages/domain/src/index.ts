@@ -1,15 +1,28 @@
 // Public API of the package. The apps import from here, never from internal files.
 export { createBetterAuthIdentity } from "./adapters/better-auth/better-auth-identity.ts";
+export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export type { Deps } from "./deps.ts";
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
+  acceptInvite,
+  changeMemberRole,
   createWorkspace,
   getMe,
   getWorkspace,
+  type InviteRefusal,
+  type InviteView,
+  invitePerson,
+  listMembers,
   type Me,
+  type MemberView,
+  removeMember,
+  resendInvite,
   resolveViewer,
+  revokeInvite,
+  setAgentPermission,
   type Viewer,
+  viewInvite,
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {

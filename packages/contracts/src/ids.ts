@@ -8,6 +8,7 @@ const PREFIXES = {
   user: "user",
   workspace: "workspace",
   room: "room",
+  invite: "invite",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -29,3 +30,4 @@ const publicIdSchema = (kind: IdKind) =>
 export const UserId = publicIdSchema("user");
 export const WorkspaceId = publicIdSchema("workspace");
 export const RoomId = publicIdSchema("room");
+export const InviteId = publicIdSchema("invite");
