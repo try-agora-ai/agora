@@ -41,7 +41,7 @@ As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversat
 
 Os tokens do Figma viram as variáveis CSS da web com o mesmo nome, trocando `/` por `-` e tirando o grupo `color`: `color/primary-foreground` no Figma é `--primary-foreground` no CSS. Só há o modo `Light`.
 
-| Coleção | Para quê | Forma | Exemplo |
+| Variable collection do Figma | Para quê | Forma | Exemplo |
 | --- | --- | --- | --- |
 | `Primitives` | Valores crus; nunca aplicados direto em componente ou tela | `color/<família>/<tom>`, `spacing/<px>`, `radius/<px>` | `color/stone/900`, `spacing/16`, `radius/12` |
 | `Tokens` | O que componentes e telas usam, sempre apontando para um primitivo | `color/<token>` com os nomes do shadcn, mais os do Ágora | `color/background`, `color/sidebar-accent`, `color/agent-tint`, `color/message-own` |
@@ -70,7 +70,7 @@ A unificação das variáveis e dos estilos atuais para estes nomes é a #86.
 - **Nada em uso é apagado.** O que sai de uso vai para `90 / Archive`. Antes de apagar qualquer componente, confira que ele não tem instâncias.
 - **Antes de reorganizar, salve uma versão no histórico** (`Ctrl+Alt+S`, com o número da issue no nome). A API do Figma não salva versões: um agente pede isso a uma pessoa e espera.
 - **Só componentes e variáveis do próprio arquivo.** Bibliotecas da comunidade (Material, iOS, macOS) não são ligadas ao arquivo.
-- **Cor e medida vêm de variáveis da coleção `Tokens`**, não de valores soltos nem de primitivos. Valor solto num componente é defeito.
+- **Cor e medida vêm de variáveis de `Tokens`**, não de valores soltos nem de primitivos. Valor solto num componente é defeito.
 
 ## Como conferir uma reorganização
 
