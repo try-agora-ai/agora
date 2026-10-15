@@ -251,6 +251,23 @@
       }
     },
     {
+      "includes": ["apps/run-worker/src/workflows/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Temporal": "The ECMAScript Temporal global reads the real clock inside the workflow sandbox, not the replayed one (temporalio/sdk-typescript#2269), so the workflow stops being deterministic. Read the time in an activity, like any other source that can change on replay."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/web/**"],
       "linter": {
         "rules": {
