@@ -104,18 +104,21 @@ it("an unhandled unique violation logs SQLSTATE without the inserted value", asy
   }
 });
 
-// fails if: a Postgres message that repeats an invalid value reaches any log line
-it("an unhandled Postgres conversion error does not log the echoed input", async () => {
+// fails if: Drizzle hides SQLSTATE or its query and cause leak the invalid input into any log line
+it("an unhandled Drizzle conversion error logs SQLSTATE without the echoed input", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps).get("/invalid-number", async (c) => {
-    await deps.db.$client.query("SELECT $1::integer", [canary.toUpperCase()]);
+    await deps.db.execute("SELECT 'ZZCANARY-PRIVATE-CONTENT'::integer");
     return c.json({ ok: true });
   });
 
   const res = await app.request("/invalid-number");
 
   expect((await expectJson(res, 500, Problem)).code).toBe("internal_error");
-  expect(deps.logger.lines.find((line) => line.msg === "unhandled error")).toMatchObject({ errorCode: "22P02" });
+  expect(deps.logger.lines.find((line) => line.msg === "unhandled error")).toMatchObject({
+    errorName: "DrizzleQueryError",
+    errorCode: "22P02",
+  });
   expect(linesContainingCanary(deps.logger.lines)).toEqual([]);
 });
 

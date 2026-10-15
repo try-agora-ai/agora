@@ -43,6 +43,11 @@ export function createJsonLogger(options: JsonLoggerOptions = {}): Logger {
   return build({});
 }
 
+function shortErrorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  return typeof error.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : undefined;
+}
+
 /** ADR-0014: exception messages can contain Room content; keep only stack frames. */
 export function errorFields(error: unknown, options: { fullErrorStack?: boolean } = {}): LogFields {
   if (error instanceof Error) {
@@ -59,9 +64,9 @@ export function errorFields(error: unknown, options: { fullErrorStack?: boolean 
             .filter((line) => /^\s*at /.test(line))
             .join("\n"),
     };
-    if ("code" in error && typeof error.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code)) {
-      fields.errorCode = error.code;
-    }
+    // Drizzle wraps the driver error; only its short code may cross the logging boundary (ADR-0014).
+    const code = shortErrorCode(error) ?? shortErrorCode(error.cause);
+    if (code !== undefined) fields.errorCode = code;
     return fields;
   }
   return { errorName: typeof error };
