@@ -8,6 +8,11 @@ export const ProblemCode = z.enum([
   "unauthorized",
   "payload_too_large",
   "bad_request",
+  // No valid session: the web shows the sign-in page.
+  "unauthenticated",
+  // Signed in, but the session has no workspace yet: the web shows "Create workspace".
+  "workspace_required",
+  "already_in_workspace",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
