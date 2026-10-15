@@ -59,6 +59,8 @@ export function createRedis(options: CreateRedisOptions): Redis {
   // ADR-0005: one subscriber connection per process, shared by every channel; one per client would exhaust Redis.
   let subscriber: Promise<ReturnType<typeof createRedisClient>> | undefined;
   const listeners = new Map<string, Set<(message: string) => void>>();
+  // Channels whose last listener left while the subscriber was down: the client still holds them.
+  const orphaned = new Set<string>();
   // Subscribing and unsubscribing a channel run one after the other, so the server's state follows `listeners`.
   let changes: Promise<unknown> = Promise.resolve();
   const inOrder = <T>(change: () => Promise<T>): Promise<T> => {
@@ -66,11 +68,37 @@ export function createRedis(options: CreateRedisOptions): Redis {
     changes = next.catch(() => undefined);
     return next;
   };
+  const releaseOrphans = (connection: ReturnType<typeof createRedisClient>) =>
+    inOrder(async () => {
+      for (const name of orphaned) {
+        // Subscribed again since: the channel is in use.
+        if (!listeners.has(name)) await connection.unsubscribe(name);
+        orphaned.delete(name);
+      }
+    });
   const connectSubscriber = () => {
     subscriber ??= (async () => {
       const connection = client.duplicate();
       connection.on("error", (error: Error) => options.onError?.(error));
-      await connection.connect();
+      // Each reconnection subscribes again, before "ready", to every channel the client knew; here the ones left
+      // while it was down are dropped on the server too.
+      connection.on("ready", () => {
+        releaseOrphans(connection).catch((error: Error) => options.onError?.(error));
+      });
+      // The first attempt ends in "ready" or in its first error. `connect()` alone would keep reconnecting without
+      // settling, so whoever subscribes (opening /realtime) would wait instead of failing, and `close` with it. Once
+      // connected, a drop reconnects on its own.
+      const firstAttempt = new Promise<void>((resolve, reject) => {
+        connection.once("ready", () => resolve());
+        connection.once("error", reject);
+      });
+      connection.connect().catch(() => undefined);
+      try {
+        await firstAttempt;
+      } catch (error) {
+        connection.destroy();
+        throw error;
+      }
       return connection;
     })();
     subscriber.catch(() => {
@@ -122,8 +150,20 @@ export function createRedis(options: CreateRedisOptions): Redis {
           if (!current?.delete(listener) || current.size > 0) return;
           listeners.delete(name);
           const connection = await subscriber;
-          // While reconnecting, the client subscribes again to what it knew; the empty set of listeners drops it.
-          if (connection?.isReady) await connection.unsubscribe(name);
+          if (!connection) return;
+          // Down, an UNSUBSCRIBE is lost with the socket and the client would subscribe again on reconnecting;
+          // it is sent once the connection is back (`releaseOrphans`).
+          if (!connection.isReady) {
+            orphaned.add(name);
+            return;
+          }
+          try {
+            await connection.unsubscribe(name);
+          } catch (error) {
+            // The drop came while the command was on its way: the same as leaving while down.
+            if (connection.isReady) throw error;
+            orphaned.add(name);
+          }
         });
     },
     async close() {

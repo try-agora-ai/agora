@@ -1,7 +1,8 @@
 import { afterEach, expect, it } from "vitest";
 import { makeTestDeps } from "../testing/deps.ts";
+import { tcpProxy } from "../testing/tcp-proxy.ts";
 import { testWorker } from "../testing/worker.ts";
-import { createRedisClient } from "./redis.ts";
+import { createRedis, createRedisClient } from "./redis.ts";
 
 // ADR-0017: the server is Valkey and the client is still `@redis/client`, which does not promise to work with it.
 // These tests run what the product is about to use against the real server, through our connection options.
@@ -203,4 +204,67 @@ it("subscribe shares one connection, delivers under the prefix to every listener
   expect(first).toEqual(["hello"]);
   await leaveSecond();
   expect(await subscriberCount(observer, name("room:1"))).toBe(0);
+});
+
+/** How `promise` settled within `ms`, or "pending": a hang shows as a failed assertion instead of a test timeout. */
+async function settledWithin(promise: Promise<unknown>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const pending = new Promise<{ status: "pending" }>((resolve) => {
+    timer = setTimeout(() => resolve({ status: "pending" }), ms);
+  });
+  const settled = promise.then(
+    () => ({ status: "fulfilled" }),
+    (error: unknown) => ({ status: "rejected", message: error instanceof Error ? error.message : String(error) }),
+  );
+  const outcome = await Promise.race([settled, pending]);
+  clearTimeout(timer);
+  return outcome;
+}
+
+// fails if: subscribing while Redis is down keeps reconnecting forever, so the caller (opening /realtime) waits
+// instead of getting the error, and close waits with it
+it("subscribing with Redis down fails with the connection error instead of waiting, and close returns", async () => {
+  // Port 1 on localhost: nobody listens, the connection is refused right away.
+  const redis = createRedis({ url: "redis://127.0.0.1:1" });
+
+  const subscribed = await settledWithin(
+    redis.subscribe("room:1", () => undefined),
+    1_000,
+  );
+  const closed = await settledWithin(redis.close(), 1_000);
+
+  expect(subscribed).toEqual({ status: "rejected", message: expect.stringContaining("ECONNREFUSED") });
+  expect(closed).toEqual({ status: "fulfilled" });
+});
+
+// fails if: leaving a channel while the connection is down keeps it on the client, which subscribes to it again when
+// it reconnects, with nobody listening (an orphan subscription on the server)
+it("leaving a channel while the connection is down does not subscribe to it again once the connection is back", async () => {
+  const proxy = await tcpProxy(testWorker().redisUrl);
+  const drops: string[] = [];
+  const redis = createRedis({
+    url: proxy.url,
+    keyPrefix: testWorker().redisPrefix,
+    onError: (error) => drops.push(error.message),
+  });
+  const observer = await connect();
+  try {
+    await redis.ping();
+    const leave = await redis.subscribe("room:1", () => undefined);
+    await redis.subscribe("room:2", () => undefined);
+    expect(await subscriberCount(observer, name("room:1"))).toBe(1);
+
+    await proxy.cut();
+    // The barrier: both connections of `redis`, the commands one and the subscriber, saw the drop.
+    await expect.poll(() => drops.filter((message) => message.includes("closed unexpectedly")).length).toBe(2);
+    await leave();
+    await proxy.resume();
+
+    // The barrier: the channel still followed is back, so the subscriber reconnected and subscribed again.
+    await expect.poll(() => subscriberCount(observer, name("room:2")), { timeout: 5_000 }).toBe(1);
+    await expect.poll(() => subscriberCount(observer, name("room:1"))).toBe(0);
+  } finally {
+    await redis.close();
+    await proxy.close();
+  }
 });
