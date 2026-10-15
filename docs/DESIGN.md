@@ -4,7 +4,7 @@ Como o arquivo de design do Ágora é organizado e como pessoas e agentes trabal
 
 - **Arquivo:** [Ágora — Jornadas e wireframes](https://www.figma.com/design/LbWnGY1tdO9Iy66enamdfS), do time ÁGORA COMPANY.
 - **Sentido:** o Figma é a fonte do design e o código segue o Figma. O código não escreve no Figma.
-- **Acesso de agentes:** pelo MCP remoto da Figma. Carregue a skill `figma-use` antes de qualquer script no arquivo e `figma-design-to-code` antes de ler um componente para implementar.
+- **Acesso de agentes:** pelo MCP remoto da Figma (configuração em [LIBRARIES.md](LIBRARIES.md#figma-na-esteira-de-agentes)). As skills oficiais vêm do próprio MCP (`skill://figma/<nome>/SKILL.md`). Carregue `figma-use` antes de qualquer script no arquivo e `figma-design-to-code` antes de ler um componente para implementar.
 
 ## Páginas
 
@@ -23,6 +23,8 @@ A ordem e os nomes são estes. Página nova só entra mudando esta tabela.
 ## Nomes
 
 Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do produto seguem o [glossário](GLOSSARY.md) (Room, agent, workspace, Collection).
+
+**Marca:** na interface em inglês, o nome é **Agora**, sem acento, inclusive no wordmark e nos textos acessíveis. **Ágora** fica nos textos em português (decisão do fundador, #85, 2026-10-15).
 
 | O quê | Forma | Exemplo |
 | --- | --- | --- |
@@ -68,8 +70,38 @@ A unificação das variáveis e dos estilos atuais para estes nomes é a #86.
 Decisão do fundador (2026-10-15). Toda feature que cria ou muda uma tela passa por três passos, nesta ordem:
 
 1. **Design no Figma.** Um agente (ou uma pessoa) desenha a tela em `50 / Explorations`, numa seção com o número da issue, usando só componentes de `30 / Components` e variáveis de `Tokens`. Componente que falta é desenhado na mesma seção e marcado como novo.
-2. **Revisão humana.** O fundador comenta no próprio Figma. O agente responde cada comentário com o que mudou e marca como resolvido só o que foi feito. O passo termina quando o fundador escreve o ok na issue de design.
+2. **Revisão humana.** O fundador comenta no próprio Figma. O agente responde cada comentário atendido com o que mudou (veja "Ler e responder comentários"), e o fundador marca como resolvido o que confere. O passo termina quando o fundador escreve o ok na issue de design.
 3. **Código.** Só depois do ok a tela aprovada sobe para `40 / Screens`, o componente novo sobe para `30 / Components`, e a issue de código é liberada. Diferença entre o código e a tela aprovada é defeito, não escolha do agente.
+
+### Ler e responder comentários
+
+O MCP oficial não lê nem responde comentários. Use `node scripts/figma-comments.mjs`, que chama a [API REST de comentários](https://developers.figma.com/docs/rest-api/comments-endpoints/). O OAuth do MCP e o token REST são credenciais diferentes.
+
+O fundador guarda seu personal access token, com os escopos `file_comments:read` e `file_comments:write`, em `~/.config/agora/figma-token`, fora do repositório, com permissão `600`. `FIGMA_TOKEN_FILE` troca **o caminho do arquivo**, nunca contém o token. O script lê esse arquivo diretamente: não copie a credencial para `.env`, argumento de comando, prompt, comentário ou log. Não precisa de escopo de leitura do conteúdo do arquivo.
+
+1. Pelo MCP, leia os metadados da seção em revisão, incluindo seus descendentes. Salve em `/tmp/figma-section.json` um recorte com `fileKey`, `sectionId` e `nodeIds` (a seção e todos os descendentes). Um frame também pode ser a raiz do recorte. Confira que o recorte corresponde à issue e ao link em revisão; refaça depois de mover nodes.
+2. Liste os threads abertos. A saída JSON inclui as respostas de cada raiz; comentários resolvidos e de outro recorte ficam fora.
+3. Para cada pedido implementado, escreva em `/tmp/figma-reply.txt` o que mudou e o link do node atualizado. Responda pelo id da **raiz**, não pelo id de uma resposta. O comando relê os comentários e recusa raiz resolvida ou fora do recorte.
+4. O fundador confere a resposta e marca como resolvido **na interface do Figma**. A API REST pública não oferece endpoint de resolução. Apagar um comentário não equivale a resolvê-lo.
+
+Exemplo de recorte (substitua pelos ids lidos no MCP):
+
+```json
+{
+  "fileKey": "LbWnGY1tdO9Iy66enamdfS",
+  "sectionId": "123:456",
+  "nodeIds": ["123:456", "123:457"]
+}
+```
+
+```bash
+node scripts/figma-comments.mjs list LbWnGY1tdO9Iy66enamdfS /tmp/figma-section.json
+node scripts/figma-comments.mjs reply LbWnGY1tdO9Iy66enamdfS /tmp/figma-section.json <root-comment-id> /tmp/figma-reply.txt
+```
+
+Pins sem `node_id` ficam fora por padrão. Se a posição foi conferida na página pelo MCP, o recorte pode trazer `bounds: { "x": 100, "y": 200, "width": 400, "height": 300 }`, em coordenadas absolutas, para incluir esses pins. A API não identifica a página de um pin absoluto: confirme visualmente antes de responder quando houver regiões nas mesmas coordenadas em páginas diferentes. Prefira comentários ancorados em nodes.
+
+O script só usa GET e POST no host oficial, recusa redirects e encerra cada request em 20 segundos. Em 403, confira validade e escopos; em 429, respeite o intervalo indicado pelo Figma antes de tentar de novo. Em falha de POST, confira o thread antes de repetir: a conexão pode ter caído depois da gravação. Não há retry automático. Apague os recortes e os textos de resposta temporários ao terminar; mantenha o token no local do fundador.
 
 Na quebra em issues, a tela vira uma issue de design (`mode: hitl`, rótulo `needs: design`) que bloqueia a issue de código.
 

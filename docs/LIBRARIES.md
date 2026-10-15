@@ -33,3 +33,40 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - LikeC4 https://likec4.dev/llms.txt (skill `likec4-dsl`)
 - GitHub Actions https://docs.github.com/llms.txt
 - Docker https://docs.docker.com/llms.txt
+
+## Figma na esteira de agentes
+
+- MCP remoto oficial e OAuth: https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/
+- Skills oficiais: https://github.com/figma/mcp-server-guide. Não são instaladas no repositório: o MCP as serve como recurso, `skill://figma/<nome>/SKILL.md`, na versão do servidor, e a skill `componentes` diz quando carregar `figma-use`, `figma-design-to-code` e `figma-code-connect`. Lidas em 2026-10-15: nenhuma executa shell ao carregar (sem injeção `!` de comando nem `allowed-tools`); as ferramentas MCP do corpo só são chamadas durante a tarefa.
+- Code Connect: https://developers.figma.com/docs/code-connect/; a skill oficial exige componentes publicados e plano Organization ou Enterprise. Esta issue configura a esteira; o primeiro mapeamento real acompanha o primeiro componente implementado.
+- Comentários: https://developers.figma.com/docs/rest-api/comments-endpoints/; credencial REST, recorte por seção e comandos em [DESIGN.md](DESIGN.md#ler-e-responder-comentários).
+- Decisão: [ADR-0022](adr/0022-figma-como-fonte-do-design.md). Organização, nomes, tokens e aprovação de telas: [DESIGN.md](DESIGN.md).
+
+### Claude Code
+
+O `.mcp.json` versionado já declara `figma` como HTTP remoto. Em um clone novo, abra `claude` na raiz, aceite o servidor do projeto e use `/mcp` → `figma` → autenticar. O navegador abre o OAuth da Figma: entre na conta que tem acesso ao arquivo de `docs/DESIGN.md` e autorize. Reinicie a sessão se as ferramentas não aparecerem. `claude mcp get figma` deve mostrar o URL oficial; `/mcp` confirma a conexão. Não adicione headers com tokens ao JSON.
+
+### Codex
+
+O Codex usa TOML, não lê o `.mcp.json` do Claude Code. Na máquina de cada agente:
+
+```bash
+codex mcp add figma --url https://mcp.figma.com/mcp
+codex mcp login figma
+codex mcp get figma
+```
+
+O primeiro comando grava a configuração pessoal. Para escopo só do projeto, use `.codex/config.toml` em um projeto confiável, com o conteúdo abaixo, e faça o mesmo login. Credenciais OAuth ficam no armazenamento do cliente, fora dos arquivos versionados. Referência: [MCP no Codex](https://developers.openai.com/codex/extend/mcp).
+
+```toml
+[mcp_servers.figma]
+url = "https://mcp.figma.com/mcp"
+```
+
+Depois do login, reabra o agente para carregar o servidor. Em sessão sem navegador, o fundador faz o OAuth em uma sessão com navegador antes da prova; não envie o personal access token de comentários para o MCP.
+
+### Prova de leitura
+
+Nos dois clientes, carregue `figma-design-to-code` e peça `get_design_context` para o mesmo link de componente, com screenshot. Exemplo conferido na #85: [Conversation / Mention chip, Kind=Agent](https://www.figma.com/design/LbWnGY1tdO9Iy66enamdfS?node-id=356-12357), `fileKey=LbWnGY1tdO9Iy66enamdfS`, `nodeId=356:12357`. A resposta contém `@Atlas` em DM Sans Medium 14 px, altura de linha 21 px. Registre o cliente, o id e a saída no pull request. `get_metadata` sozinho não prova o contexto visual do componente.
+
+Por que não instalar as skills oficiais: a cópia de `figma-use` conferida em 2026-10-15 (upstream `f278942`) traz seis U+200D em `references/plugin-api-standalone.d.ts`, que o `check:skills` barra, e a cópia de fornecedor não é editada à mão. O carregamento pelo MCP evita a cópia e acompanha o servidor (ADR-0022).
