@@ -236,3 +236,23 @@ it("the 11th login start in a minute from one address is refused; another addres
   expect(otherAddress.headers.get("location")).toMatch(/^https:\/\/accounts\.google\.com\//);
   expect(deps.logger.lines).toContainEqual(expect.objectContaining({ msg: "login failed", reason: "rate_limited" }));
 });
+
+// fails if: the provider's callback can be hammered from one address, guessing codes or states
+it("the 11th callback in a minute from one address is refused; another address still gets through", async () => {
+  const deps = makeTestDeps();
+  const callback = (ip: string) =>
+    deps.identity.finishSignIn(
+      new Request("http://api.test/auth/callback/google?code=guessed&state=guessed", { headers: { "x-real-ip": ip } }),
+      "google",
+      deps.logger,
+    );
+
+  for (let attempt = 1; attempt <= 10; attempt += 1) {
+    expect((await callback("203.0.113.7")).headers.get("location")).not.toBe("/sign-in?error=rate_limited");
+  }
+  const refused = await callback("203.0.113.7");
+  const otherAddress = await callback("198.51.100.4");
+
+  expect(refused.headers.get("location")).toBe("/sign-in?error=rate_limited");
+  expect(otherAddress.headers.get("location")).not.toBe("/sign-in?error=rate_limited");
+});
