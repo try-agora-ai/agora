@@ -1,5 +1,5 @@
 import type { RoomResponse } from "@agora/contracts";
-import { Ellipsis, UserPlus, Users, XIcon } from "lucide-react";
+import { Ellipsis, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -8,7 +8,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { PersonAvatar } from "./person-avatar.tsx";
+import { MentionOption } from "./mention-option.tsx";
+import { SidePanelHeader } from "./side-panel-header.tsx";
 
 type Member = RoomResponse["members"][number];
 export type MemberAction = "make-admin" | "remove-admin-role" | "remove" | "leave";
@@ -46,23 +47,13 @@ function actionsFor(member: Member, userId: string, isAdmin: boolean): MemberAct
 }
 
 /**
- * The Members panel of a Room: part of the layout, beside the conversation, not an overlay (docs/DESIGN.md). Its
- * header follows Work / Side panel header (Active=Members), and each row Agents / Mention option; the panel itself
- * has no approved screen yet (#123).
+ * The Members panel of a Room: part of the layout, beside the conversation, not an overlay (docs/DESIGN.md). It is
+ * built from Work / Side panel header and Agents / Mention option; the panel itself has no approved screen yet.
  */
 export function RoomMembersPanel({ members, userId, isAdmin, busy, error, onAddPeople, onAction, onClose }: Props) {
   return (
     <aside aria-label="Members" className="flex h-svh w-86 shrink-0 flex-col gap-4 border-l border-border p-4">
-      <header className="flex h-13 shrink-0 items-center gap-2">
-        <p className="flex h-9 items-center gap-2 rounded-lg bg-muted px-2 text-sm leading-[21px]">
-          <Users aria-hidden className="size-[18px]" />
-          Members
-        </p>
-        <span className="flex-1" />
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close members" className="text-foreground">
-          <XIcon className="size-[18px]" />
-        </Button>
-      </header>
+      <SidePanelHeader active="members" onClose={onClose} />
       {isAdmin && (
         <Button variant="outline" onClick={onAddPeople} className="self-start">
           <UserPlus aria-hidden />
@@ -79,14 +70,8 @@ export function RoomMembersPanel({ members, userId, isAdmin, busy, error, onAddP
           const name = member.userId === userId ? `${member.name} (you)` : member.name;
           const actions = actionsFor(member, userId, isAdmin);
           return (
-            <li key={member.userId} aria-label={name} className="flex h-13 items-center gap-3 rounded-lg px-3 py-2">
-              <PersonAvatar name={member.name} />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-sm leading-[21px] font-medium">{name}</span>
-                <span className="text-xs leading-[18px] text-muted-foreground">
-                  {member.role === "admin" ? "Admin" : "Member"}
-                </span>
-              </span>
+            <li key={member.userId} aria-label={name} className="flex items-center gap-2">
+              <MentionOption kind="person" name={name} detail={member.role === "admin" ? "Admin" : "Member"} />
               {actions.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

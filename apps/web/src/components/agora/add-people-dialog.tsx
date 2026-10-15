@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { FormDialog } from "./form-dialog.tsx";
-import { PersonAvatar } from "./person-avatar.tsx";
+import { MentionOption } from "./mention-option.tsx";
 
 type Person = RoomCandidatesResponse["people"][number];
 
@@ -145,13 +145,7 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
                   disabled={submitting}
                   className="sr-only"
                 />
-                <span className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2">
-                  <PersonAvatar name={person.name} />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-sm leading-[21px] font-medium">{person.name}</span>
-                    <span className="truncate text-xs leading-[18px] text-muted-foreground">{person.email}</span>
-                  </span>
-                </span>
+                <MentionOption kind="person" name={person.name} detail={person.email} />
                 <span className="flex size-5 shrink-0 items-center justify-center text-primary" aria-hidden>
                   {selected && <Check className="size-5" />}
                 </span>
