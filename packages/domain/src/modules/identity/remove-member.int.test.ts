@@ -178,8 +178,9 @@ it("removing the only admin of a Room makes its oldest member admin, with member
   });
 });
 
-// fails if: a Room left with nobody after the removal has no admin, instead of the Owner who removed the person
-it("removing the only person of a Room makes the Owner who removed them its admin", async () => {
+// fails if: a Room left with nobody after the removal has no admin, instead of the Owner who removed the person, or
+// the log promotes the Owner without first adding them
+it("removing the only person of a Room adds the Owner who removed them, then makes them its admin", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
@@ -191,7 +192,11 @@ it("removing the only person of a Room makes the Owner who removed them its admi
   expect(result).toEqual({ ok: true, value: null });
   expect(await roomAsSeenBy(deps, owner.auth, room.value.id)).toEqual({
     members: ["Ada:admin"],
-    events: [`member.removed:Grace:${owner.auth.userId}`, `member.promoted:Ada:${owner.auth.userId}`],
+    events: [
+      `member.removed:Grace:${owner.auth.userId}`,
+      `member.added:Ada:${owner.auth.userId}`,
+      `member.promoted:Ada:${owner.auth.userId}`,
+    ],
   });
 });
 

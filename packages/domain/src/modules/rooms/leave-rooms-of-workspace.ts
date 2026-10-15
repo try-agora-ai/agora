@@ -68,6 +68,8 @@ export async function leaveRoomsOfWorkspace(
         status: "active",
         createdAt: now,
       });
+      // The log says the Owner came in before saying they became admin (#10).
+      await record(roomId, "member.added", auth.userId);
       await record(roomId, "member.promoted", auth.userId);
     }
   }
