@@ -57,6 +57,8 @@ bun run verify                                    # o que o CI roda: lint, front
 | `bun run branches:prune` | Apaga as branches locais já mescladas em `development` e os worktrees cuja branch não existe mais no remoto. Nunca toca em `development` nem na `main`. `--dry-run` só mostra. |
 | `bun run arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
 | `bun run test:scripts` | Testes dos scripts de `scripts/`, em `node:test`. |
+| `node scripts/figma-comments.mjs list <file-key> <section.json>` | Lista, em JSON, os threads abertos de comentário do Figma na seção descrita pelo recorte, com as respostas. Lê o token de `~/.config/agora/figma-token` (ou do arquivo em `FIGMA_TOKEN_FILE`) e nunca o imprime. Como montar o recorte está em [`docs/DESIGN.md`](docs/DESIGN.md). |
+| `node scripts/figma-comments.mjs reply <file-key> <section.json> <root-comment-id> <message.txt>` | Responde a um thread aberto da mesma seção com o texto do arquivo. Recusa comentário de outra seção, resposta, thread resolvido e texto vazio, e nunca repete um POST que falhou. |
 | `bun run typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
 | `bun run test` | `bun run test:scripts` e depois o Vitest em todos os pacotes, um por vez. |
 | `bun run build` | Bundle da API (`apps/api/dist`) e build da web (`apps/web/dist`). |
