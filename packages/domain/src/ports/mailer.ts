@@ -13,6 +13,9 @@ export type Email = {
 };
 
 export type Mailer = {
-  /** Resolves once the provider accepted the email; rejects when it did not. */
-  send(email: Email): Promise<void>;
+  /**
+   * `sent` once the provider accepted the email; `not_sent` when there is no provider to send it. Rejects when
+   * the provider refused it.
+   */
+  send(email: Email): Promise<"sent" | "not_sent">;
 };

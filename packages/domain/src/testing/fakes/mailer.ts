@@ -11,11 +11,12 @@ export class FakeMailer implements Mailer {
     return this;
   }
 
-  async send(email: Email): Promise<void> {
+  async send(email: Email): Promise<"sent"> {
     const failure = this.failure;
     this.failure = undefined;
     if (failure) throw failure;
     this.sent.push(email);
+    return "sent";
   }
 
   /** The link in the last email sent to `to`; fails loudly when there is none. */
