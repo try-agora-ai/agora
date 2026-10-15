@@ -34,7 +34,7 @@ export type RoomFollow = {
  * `subscribe(room_id, last_seen_seq?)`: follows the log of a Room for an active member. Without `lastSeenSeq`
  * nothing old is delivered, only what comes after the Room's current seq; with it, everything after it, then live
  * events. Events always come from Postgres; the Redis notice only says that there is something new (ADR-0005).
- * Membership is checked again before every delivery, so a person who leaves the Room stops receiving at once.
+ * Membership is checked again before every page read, so a person who leaves the Room stops receiving at once.
  */
 export async function followRoom(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
@@ -58,17 +58,19 @@ export async function followRoom(
   async function readUntilCurrent(target: RoomFollowSink): Promise<void> {
     do {
       again = false;
-      const allowed = await requireRoomAccess(deps, auth, input.roomId);
-      if (stopped) return;
-      if (!allowed.ok) {
-        stopped = true;
-        deps.logger.info("room subscription ended", { ...ids, reason: "not_a_member" });
-        await target.end(input.roomId, "not_a_member");
-        await leave();
-        return;
-      }
       let count = 0;
       for (;;) {
+        // Before every page, not once per read: a replay spans several pages, and a person removed while it runs
+        // must not receive what comes after the removal.
+        const allowed = await requireRoomAccess(deps, auth, input.roomId);
+        if (stopped) return;
+        if (!allowed.ok) {
+          stopped = true;
+          deps.logger.info("room subscription ended", { ...ids, reason: "not_a_member" });
+          await target.end(input.roomId, "not_a_member");
+          await leave();
+          return;
+        }
         const events = await listEvents(deps.db, auth, { roomId: input.roomId, after: delivered, limit: PAGE });
         if (stopped || events.length === 0) break;
         await target.deliver(input.roomId, events);
