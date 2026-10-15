@@ -13,10 +13,12 @@ export type Redis = {
   /**
    * Puts `member` in the set at `key`, valid until `expiresAtMs`, and keeps the key `keyTtlMs` more. Returns whether
    * the member was not there yet. The expiry of each member is a time of `deps.clock`, read by `readExpiringSet`; the
-   * key's own expiry only cleans up a set nobody writes to anymore.
+   * key's own expiry only cleans up a set nobody writes to anymore. A member sealed by `removeFromExpiringSet` is not
+   * put back, and the answer is `false`.
    */
   addToExpiringSet(key: string, member: string, expiresAtMs: number, keyTtlMs: number): Promise<boolean>;
-  removeFromExpiringSet(key: string, member: string): Promise<void>;
+  /** Takes `member` out of the set at `key`; with `sealMs`, it cannot be put back for that long. */
+  removeFromExpiringSet(key: string, member: string, sealMs?: number): Promise<void>;
   /** The members of the set at `key` still valid at `nowMs`, in no set order; the expired ones are dropped. */
   readExpiringSet(key: string, nowMs: number): Promise<string[]>;
   /** Publishes on a Pub/Sub channel (under the prefix). Delivered at most once: a subscriber may miss it. */
@@ -50,6 +52,16 @@ export function createRedisClient(url: string, options: { reconnect?: boolean } 
     },
   });
 }
+
+const sealOf = (name: string, member: string) => `${name}:sealed:${member}`;
+
+// One script, so the check of the seal and the add cannot be split by a removal that seals in between. The score is
+// the member's expiry, and the key's expiry is set with it, so a set never stays without expiry.
+const ADD_UNLESS_SEALED = `
+if redis.call("EXISTS", KEYS[2]) == 1 then return 0 end
+local added = redis.call("ZADD", KEYS[1], ARGV[1], ARGV[2])
+redis.call("PEXPIRE", KEYS[1], ARGV[3])
+return added`;
 
 /**
  * Connects in the background and reconnects on its own. With Redis down, commands fail right away
@@ -139,16 +151,19 @@ export function createRedis(options: CreateRedisOptions): Redis {
     },
     async addToExpiringSet(key, member, expiresAtMs, keyTtlMs) {
       const name = prefixed(key);
-      // The score is the member's expiry; ZADD and PEXPIRE in one MULTI, so a set never stays without expiry.
-      const [added] = await client
-        .multi()
-        .zAdd(name, { score: expiresAtMs, value: member })
-        .pExpire(name, keyTtlMs)
-        .exec();
+      const added = await client.eval(ADD_UNLESS_SEALED, {
+        keys: [name, sealOf(name, member)],
+        arguments: [String(expiresAtMs), member, String(keyTtlMs)],
+      });
       return Number(added) > 0;
     },
-    async removeFromExpiringSet(key, member) {
-      await client.zRem(prefixed(key), member);
+    async removeFromExpiringSet(key, member, sealMs) {
+      const name = prefixed(key);
+      if (sealMs === undefined) {
+        await client.zRem(name, member);
+        return;
+      }
+      await client.multi().zRem(name, member).set(sealOf(name, member), "1", { PX: sealMs }).exec();
     },
     async readExpiringSet(key, nowMs) {
       const name = prefixed(key);

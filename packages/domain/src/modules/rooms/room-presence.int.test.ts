@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createRedisClient } from "../../platform/redis.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { joinRoom } from "../../testing/join-room.ts";
+import { joinRoom, leaveRoom } from "../../testing/join-room.ts";
 import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
@@ -40,7 +40,7 @@ async function roomWithBea(deps: TestDeps) {
   const beaSession = await signIn(deps, "google", { subject: "google-bea", email: "bea@acme.test", name: "Bea" });
   await joinWorkspace(deps, beaSession, ada.workspaceId, "member");
   await joinRoom(deps, beaSession, room.value.id);
-  return { ada, bea: await authOf(deps, beaSession), roomId: room.value.id };
+  return { ada, bea: await authOf(deps, beaSession), beaSession, roomId: room.value.id };
 }
 
 const STREAM_1 = "0199e5c2-7f3a-7b4c-8d5e-000000000001";
@@ -164,6 +164,27 @@ it("a heartbeat keeps the person present, and without one the presence expires a
   await watcher.stop();
 });
 
+// fails if: a heartbeat that arrives after its connection closed brings back a person with no connection open
+it("a late heartbeat of a closed connection does not make the person present again", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await roomWithBea(deps);
+  const watcher = await open(deps, bea, roomId);
+  const seen = watch(watcher);
+  const tab = await open(deps, ada, roomId, STREAM_1);
+  tab.start(QUIET);
+  await seen.until([ada.userId]);
+  await tab.stop();
+  await seen.until([]);
+
+  expect(await renewPresence(deps, ada, { streamId: STREAM_1, roomIds: [roomId] })).toEqual({
+    ok: true,
+    value: undefined,
+  });
+
+  expect((await readRoomLiveState(deps, roomId)).present).toEqual([]);
+  await watcher.stop();
+});
+
 // fails if: a non-member, or a person of another workspace, can make themself present in a Room
 it("a heartbeat for a Room the person is not a member of is refused and makes nobody present", async () => {
   const deps = makeTestDeps();
@@ -266,6 +287,38 @@ it("a typing signal from a person who is not a member is refused and reaches nob
   expect((await readRoomLiveState(deps, roomId)).typing).toEqual([]);
   expect(await signalTyping(deps, ada, { roomId, typing: true })).toEqual({ ok: true, value: { accepted: true } });
   expect((await readRoomLiveState(deps, roomId)).typing).toEqual([{ type: "user", id: ada.userId }]);
+});
+
+// fails if: a person taken out of the Room still receives who is present or typing in it
+it("a person taken out of the Room receives no presence or typing after it, and the follow ends", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, beaSession, roomId } = await roomWithBea(deps);
+  const ended = Promise.withResolvers<void>();
+  const given: string[] = [];
+  const beaFollow = await open(deps, bea, roomId);
+  beaFollow.start({
+    deliver: async () => undefined,
+    end: async () => ended.resolve(),
+    fail(_roomId, error) {
+      ended.reject(error);
+    },
+    async presence(_roomId, people) {
+      given.push(`presence ${people.join(",")}`);
+      ended.resolve();
+    },
+    async typing(_roomId, authors) {
+      given.push(`typing ${authors.map((author) => author.id).join(",")}`);
+      ended.resolve();
+    },
+  });
+  // Taking a member out writes nothing to the log yet, so only the live state can reach the follow.
+  await leaveRoom(deps, beaSession, roomId);
+
+  expect(await signalTyping(deps, ada, { roomId, typing: true })).toEqual({ ok: true, value: { accepted: true } });
+  await ended.promise;
+
+  expect(given).toEqual([]);
+  await beaFollow.stop();
 });
 
 // fails if: the server accepts typing signals faster than one every 2 seconds per person

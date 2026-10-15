@@ -55,6 +55,8 @@ export async function keepPresent(
 
 /**
  * The stream closed cleanly: its entry goes at once. A failure is logged, not raised: the entry expires by itself.
+ * The entry is sealed for as long as a presence lasts, so a heartbeat of this stream still on its way when it closed
+ * does not bring the person back with no stream open. The client never reuses the id of a closed stream.
  */
 export async function leavePresence(
   deps: LiveDeps,
@@ -62,7 +64,11 @@ export async function leavePresence(
   input: { roomId: string; streamId: string },
 ): Promise<void> {
   try {
-    await deps.redis.removeFromExpiringSet(presenceKey(input.roomId), presenceMember(auth.userId, input.streamId));
+    await deps.redis.removeFromExpiringSet(
+      presenceKey(input.roomId),
+      presenceMember(auth.userId, input.streamId),
+      PRESENCE_TTL_MS,
+    );
     await announceLiveChange(deps, input.roomId);
   } catch (error) {
     deps.logger.warn("room presence leave failed", {
