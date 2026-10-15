@@ -20,7 +20,10 @@ export type IdentityProvider = {
   startSignIn(request: Request, input: { provider: SignInProvider; returnTo: string }, log: Logger): Promise<Response>;
   /** The provider's redirect back: opens the session and answers the redirect to the web. */
   finishSignIn(request: Request, provider: SignInProvider, log: Logger): Promise<Response>;
-  /** Ends the session on the server: the cookie stops working. */
+  /**
+   * Ends the session on the server: the cookie stops working. A refusal answers 403 (a request from an untrusted
+   * origin) or 429 (rate limited) with a body that is not ours; the API answers those in its own format.
+   */
   signOut(request: Request, log: Logger): Promise<Response>;
   /** The session of the request, or `null` without a valid one. */
   readSession(headers: Headers): Promise<IdentitySession | null>;

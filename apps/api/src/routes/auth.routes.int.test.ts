@@ -82,6 +82,48 @@ it("POST /auth/sign-out ends the session: the old cookie gets 401 from GET /me",
   expect((await expectJson(await app.request("/me", { headers: { cookie } }), 401, Problem)).code).toBe("unauthorized");
 });
 
+// fails if: a refusal of the login library reaches the browser in the library's own format (ADR-0011)
+it("POST /auth/sign-out from another origin is refused as a Problem with the requestId", async () => {
+  const app = createApp(makeTestDeps());
+
+  const res = await app.request("/auth/sign-out", {
+    method: "POST",
+    headers: { cookie: "agora.session_token=forged.signature", origin: "https://evil.test" },
+  });
+
+  expect(res.headers.get("content-type")).toBe("application/problem+json");
+  const body = await expectJson(res, 403, Problem);
+  expect(body).toEqual({
+    type: "about:blank",
+    title: "Request from an untrusted origin",
+    status: 403,
+    code: "bad_request",
+    requestId: res.headers.get("x-request-id"),
+  });
+});
+
+// fails if: the library's rate limit reaches the browser in the library's own format (ADR-0011)
+it("the 101st POST /auth/sign-out in ten seconds from one address is refused as a Problem", async () => {
+  const app = createApp(makeTestDeps());
+  const signOut = () =>
+    app.request("/auth/sign-out", {
+      method: "POST",
+      headers: { origin: "http://web.test", "x-real-ip": "203.0.113.7" },
+    });
+
+  for (let attempt = 1; attempt <= 100; attempt += 1) expect((await signOut()).status).toBe(200);
+  const res = await signOut();
+
+  expect(res.headers.get("content-type")).toBe("application/problem+json");
+  expect(await expectJson(res, 429, Problem)).toEqual({
+    type: "about:blank",
+    title: "Too many requests",
+    status: 429,
+    code: "bad_request",
+    requestId: res.headers.get("x-request-id"),
+  });
+});
+
 // fails if: a cancelled login opens a session or does not send the person back to the sign-in page
 it("cancelling at the provider sends the browser to the sign-in page with the reason", async () => {
   const deps = makeTestDeps();

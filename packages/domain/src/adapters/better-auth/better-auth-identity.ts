@@ -85,6 +85,8 @@ export function createAuth(options: BetterAuthIdentityOptions, { validateSchema 
     onAPIError: { errorURL: `${webOrigin}${SIGN_IN_PAGE}` },
     advanced: {
       cookiePrefix: "agora",
+      // The library skips the Origin and CSRF checks when it detects a test run; the tests check what production runs.
+      disableOriginCheck: false,
       // ADR-0013: UUID v7 in the database; the prefix is added at the edge.
       database: {
         generateId: () => uuidv7(options.clock.now()),
