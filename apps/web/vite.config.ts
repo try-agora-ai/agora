@@ -20,7 +20,16 @@ export default defineConfig(({ mode }) => {
       watch: { usePolling: true, interval: 750 },
       // The web always calls the API under /api, on the same origin; in the image nginx does the forwarding.
       proxy: {
-        "/api": { target: apiOrigin, changeOrigin: true, rewrite: (path) => path.replace(/^\/api/, "") },
+        "/api": {
+          target: apiOrigin,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api/, ""),
+          // What nginx does in the image: the client address the login rate limit counts by.
+          configure: (proxy) =>
+            proxy.on("proxyReq", (request, incoming) =>
+              request.setHeader("x-real-ip", incoming.socket.remoteAddress ?? ""),
+            ),
+        },
       },
     },
     test: {

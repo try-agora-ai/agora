@@ -1,87 +1,97 @@
-import type { GreetingResponse, HealthResponse } from "@agora/contracts";
-import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
+import type { MeResponse } from "@agora/contracts";
+import { useCallback, useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type ApiClient, type ApiFailure, type ApiResult, fetchGreeting, fetchHealth } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, createWorkspace, fetchMe, signInUrl, signOut } from "@/lib/api.ts";
+import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
+import { SignIn } from "@/screens/SignIn.tsx";
+import { WorkspaceHome } from "@/screens/WorkspaceHome.tsx";
 
-const failureText: Record<ApiFailure, string> = {
+const failureText: Record<Exclude<ApiFailure, "unauthenticated">, string> = {
   unreachable: "Could not reach the API.",
   unexpected: "The API answered in an unexpected format.",
 };
 
-function useApi<T>(load: () => Promise<ApiResult<T>>): ApiResult<T> | undefined {
-  const [result, setResult] = useState<ApiResult<T>>();
+/** The page the login lands on when it does not finish (the API redirects there with `?error=`). */
+const SIGN_IN_PATH = "/sign-in";
+
+type State =
+  | { kind: "loading" }
+  | { kind: "signed-out" }
+  | { kind: "signed-in"; me: MeResponse }
+  | { kind: "failed"; failure: Exclude<ApiFailure, "unauthenticated"> };
+
+type Props = {
+  client: ApiClient;
+  /** Where the browser is; only tests pass it. */
+  location?: { pathname: string; search: string };
+  /** Leaves the web for the login; only tests pass it. */
+  navigate?: (url: string) => void;
+};
+
+export default function App({
+  client,
+  location = window.location,
+  navigate = (url) => window.location.assign(url),
+}: Props) {
+  const [state, setState] = useState<State>({ kind: "loading" });
+
+  const load = useCallback(async () => {
+    const result = await fetchMe(client);
+    if (result.ok) setState({ kind: "signed-in", me: result.value });
+    else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
+    else setState({ kind: "failed", failure: result.failure });
+  }, [client]);
+
   useEffect(() => {
-    let active = true;
-    // `load` reports failure in its result and never rejects.
-    void load().then((value) => {
-      if (active) setResult(value);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-  return result;
-}
+    void load();
+  }, [load]);
 
-function Dependency({ name, status }: { name: string; status: "up" | "down" }) {
-  return (
-    <li aria-label={name} className="flex items-center justify-between py-2">
-      <span>{name}</span>
-      <Badge variant={status === "up" ? "secondary" : "destructive"}>{status}</Badge>
-    </li>
-  );
-}
+  if (state.kind === "loading") return <Skeleton className="m-6 h-24" />;
+  if (state.kind === "failed") {
+    return (
+      <p role="alert" className="m-6">
+        {failureText[state.failure]}
+      </p>
+    );
+  }
 
-function Health({ result }: { result: ApiResult<HealthResponse> | undefined }) {
-  if (!result) return <Skeleton className="h-16 w-full" />;
-  if (!result.ok) return <p role="alert">{failureText[result.failure]}</p>;
-  const { postgres, redis } = result.value.dependencies;
-  return (
-    <ul>
-      <Dependency name="Postgres" status={postgres} />
-      <Dependency name="Redis" status={redis} />
-    </ul>
-  );
-}
+  if (state.kind === "signed-out") {
+    const onSignInPage = location.pathname === SIGN_IN_PATH;
+    // After the login the person comes back to the page they were opening; from the sign-in page itself, home.
+    const returnTo = onSignInPage ? "/" : `${location.pathname}${location.search}`;
+    const error = onSignInPage ? new URLSearchParams(location.search).get("error") : null;
+    return <SignIn error={error} onSignIn={(provider) => navigate(signInUrl(provider, returnTo))} />;
+  }
 
-function Greeting({ result }: { result: ApiResult<GreetingResponse> | undefined }) {
-  if (!result) return <Skeleton className="h-6 w-48" />;
-  if (!result.ok) return <p role="alert">{failureText[result.failure]}</p>;
-  return (
-    <p>
-      <span className="font-medium">{result.value.message}</span>{" "}
-      <time className="text-muted-foreground" dateTime={result.value.servedAt}>
-        {new Date(result.value.servedAt).toLocaleTimeString()}
-      </time>
-    </p>
-  );
-}
-
-export default function App({ client }: { client: ApiClient }) {
-  const health = useApi(() => fetchHealth(client));
-  const greeting = useApi(() => fetchGreeting(client, "Ágora"));
+  const { me } = state;
+  if (!me.workspace) {
+    return (
+      <CreateWorkspace
+        userName={me.user.name}
+        onCreate={async (name) => {
+          const result = await createWorkspace(client, name);
+          if (result.ok) {
+            await load();
+            return null;
+          }
+          if (result.failure === "unauthenticated") {
+            setState({ kind: "signed-out" });
+            return null;
+          }
+          return result.failure === "refused" ? result.message : failureText[result.failure];
+        }}
+      />
+    );
+  }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6">
-      <header>
-        <h1 className="text-2xl font-semibold">Ágora</h1>
-        <p className="text-muted-foreground">The project skeleton is up. This page talks to the API.</p>
-      </header>
-      <section aria-labelledby="greeting-title" className="flex flex-col gap-2">
-        <h2 id="greeting-title" className="text-sm font-medium text-muted-foreground">
-          Example route
-        </h2>
-        <Greeting result={greeting} />
-      </section>
-      <Separator />
-      <section aria-labelledby="health-title" className="flex flex-col gap-2">
-        <h2 id="health-title" className="text-sm font-medium text-muted-foreground">
-          API dependencies
-        </h2>
-        <Health result={health} />
-      </section>
-    </main>
+    <WorkspaceHome
+      user={me.user}
+      workspace={me.workspace}
+      onSignOut={async () => {
+        await signOut(client);
+        setState({ kind: "signed-out" });
+      }}
+    />
   );
 }
