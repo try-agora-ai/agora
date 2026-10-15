@@ -47,7 +47,7 @@ export async function insertMember(
 
 /** The Room in the caller's workspace and the caller's membership in it (`null` when not a member). */
 export async function findRoomWithMembership(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   roomId: string,
 ): Promise<{ room: RoomView; membership: Membership | null } | undefined> {

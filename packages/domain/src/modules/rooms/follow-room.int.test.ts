@@ -3,12 +3,14 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { joinRoom, leaveRoom } from "../../testing/join-room.ts";
 import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { createWorkspace, resolveViewer } from "../identity/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
 import { followRoom } from "./follow-room.ts";
 import { postMessage } from "./post-message.ts";
 import { removeRoomMember } from "./remove-room-member.ts";
+import { announceRoomEvent } from "./room-channel.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -107,5 +109,86 @@ it("a member removed by an admin stops receiving at once: their follow ends and 
   expect(posted.ok).toBe(true);
 
   expect(delivered).toEqual([]);
+  await follow.value.stop();
+});
+
+// fails if: membership is checked in one read and the log is read in another, so a removal committed between the
+// two lets the removed person receive the removal and what was written after it
+it("a removal committed between the membership check and the read of the log delivers nothing written after it", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await roomWithBea(deps);
+  const posted = await postMessage(deps, ada, { roomId, eventId: eventIdOf(1), text: "Before" });
+  expect(posted.ok).toBe(true);
+  const follow = await followRoom(deps, bea, { roomId, lastSeenSeq: 0 });
+  if (!follow.ok) throw new Error(follow.error.code);
+  const holder = await testWorker().db.$client.connect();
+  const locked = Promise.withResolvers<void>();
+  const delivered: string[] = [];
+  const ended = Promise.withResolvers<string>();
+  follow.value.start({
+    async deliver(_roomId, events) {
+      delivered.push(...events.map((event) => (event.type === "message.posted" ? event.payload.text : event.type)));
+      if (delivered.length > 1) return;
+      // The next read of the log passes its membership check (Bea is still in) and then waits for this lock.
+      await holder.query("begin");
+      await holder.query("lock table room_event in access exclusive mode");
+      locked.resolve();
+    },
+    async end(_roomId, reason) {
+      ended.resolve(reason);
+    },
+    fail(_roomId, error) {
+      ended.reject(error);
+    },
+  });
+
+  try {
+    await locked.promise;
+    await expect
+      .poll(
+        async () =>
+          (
+            await testWorker().db.$client.query<{ n: number }>(
+              `select count(*)::int as n from pg_stat_activity
+               where datname = current_database() and wait_event_type = 'Lock'`,
+            )
+          ).rows[0]?.n,
+        { timeout: 5_000, interval: 10 },
+      )
+      .toBe(1);
+    // While that read waits: Bea is removed and Ada writes again, in one commit. Written directly because the
+    // writers go through appendEvent, which would wait for the same lock.
+    await holder.query(
+      `update room_member set status = 'removed', removed_at = now() where room_id = $1 and user_id = $2`,
+      [roomId, bea.userId],
+    );
+    const insertEvent = `insert into room_event
+        (id, workspace_id, room_id, seq, event_id, type, author_type, author_id, payload, created_at)
+      select gen_random_uuid(), workspace_id, id, $2, $3, $4, 'user', $5, $6::jsonb, now() from room where id = $1`;
+    await holder.query(insertEvent, [
+      roomId,
+      2,
+      eventIdOf(2),
+      "member.removed",
+      ada.userId,
+      JSON.stringify({ userId: bea.userId, name: "Bea" }),
+    ]);
+    await holder.query(insertEvent, [
+      roomId,
+      3,
+      eventIdOf(3),
+      "message.posted",
+      ada.userId,
+      JSON.stringify({ text: "Private after removal" }),
+    ]);
+    await holder.query("update room set last_seq = 3 where id = $1", [roomId]);
+    await holder.query("commit");
+  } finally {
+    holder.release();
+  }
+  await announceRoomEvent(deps, { roomId, seq: 3 });
+
+  expect(await ended.promise).toBe("not_a_member");
+  expect(delivered).toEqual(["Before"]);
   await follow.value.stop();
 });
