@@ -138,6 +138,20 @@ it.each(["/missing/zzcanary-private-content", "/ZZCANARY-PRIVATE-CONTENT?private
   },
 );
 
+// fails if: an error without a matched route logs the wildcard middleware instead of the fixed fallback
+it("an error in the not-found handler uses the fixed unmatched path", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps).notFound(() => {
+    throw new Error(canary);
+  });
+
+  const res = await app.request(`/missing/${canary}`);
+
+  expect((await expectJson(res, 500, Problem)).code).toBe("internal_error");
+  expect(deps.logger.lines).toEqual([expect.objectContaining({ msg: "unhandled error", path: "unmatched" })]);
+  expect(linesContainingCanary(deps.logger.lines)).toEqual([]);
+});
+
 // fails if: health check failures bypass the shared error allowlist
 it("health failures log neither error messages nor private error fields", async () => {
   const deps = makeTestDeps({ db: unreachableDb(), redis: unreachableRedis() });

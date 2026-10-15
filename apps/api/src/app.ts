@@ -16,9 +16,10 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean } = {}
     .use(requestContext(deps))
     .notFound((c) => problem(c, { status: 404, code: "not_found", title: "Not found" }))
     .onError((error, c) => {
+      const path = routePath(c, -1);
       c.get("logger").error("unhandled error", {
         ...errorFields(error, options),
-        path: routePath(c, -1) || "unmatched",
+        path: path === "/*" ? "unmatched" : path,
       });
       return problem(c, { status: 500, code: "internal_error", title: "Internal server error" });
     })

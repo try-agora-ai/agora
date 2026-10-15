@@ -20,7 +20,7 @@ export const requestContext = (deps: Pick<Deps, "logger">) =>
     const path = routePath(c, -1);
     logger.info("request completed", {
       method: c.req.method,
-      path: path && path !== "/*" ? path : "unmatched",
+      path: path === "/*" ? "unmatched" : path,
       status: c.res.status,
       durationMs: Math.round(performance.now() - startedAt),
     });
