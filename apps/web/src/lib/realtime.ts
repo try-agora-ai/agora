@@ -1,4 +1,4 @@
-import { RealtimeRoomEnded, RealtimeRoomEvent, type RoomEvent } from "@agora/contracts";
+import { RealtimeRoomEnded, RealtimeRoomEvent, RealtimeTyping, type RoomEvent } from "@agora/contracts";
 
 /** `offline`: no realtime connection now; it is being reopened on its own. */
 export type RealtimeStatus = "connecting" | "open" | "offline";
@@ -17,12 +17,23 @@ export type RoomFollower = {
   event(event: RoomEvent): void;
   /** The person is no longer an active member: the Room is not followed anymore. */
   ended(): void;
+  /** Who is writing in the Room now, never the person themself; empty when the connection (re)opens (#15). */
+  typing?(authors: RealtimeTyping["typing"]): void;
+};
+
+/** What the tab tells the API besides opening the connection (#15); `lib/api.ts` sends them. */
+type RealtimeSignals = {
+  /** The connection `streamId` is alive: the person stays present in these Rooms. */
+  heartbeat(streamId: string, rooms: string[]): void;
+  typing(roomId: string, typing: boolean): void;
 };
 
 /** Where the realtime endpoint answers, on the same origin as the web (see `lib/api.ts`). */
 const REALTIME_URL = "/api/realtime";
 const FIRST_WAIT_MS = 1_000;
 const LONGEST_WAIT_MS = 30_000;
+// #15: the server keeps a presence 45 s after the last beat.
+const HEARTBEAT_MS = 20_000;
 
 function parse<T>(schema: { safeParse(data: unknown): { success: true; data: T } | { success: false } }, raw: string) {
   try {
@@ -37,13 +48,21 @@ function parse<T>(schema: { safeParse(data: unknown): { success: true; data: T }
  * The tab's one realtime connection (ADR-0005, #13), shared by every Room it follows. When the Rooms change or the
  * connection drops, it opens a new one carrying each Room's position, so the server sends exactly what is missing.
  * It reconnects itself, with growing waits, instead of the browser's fixed retry: the position of each Room is in
- * the address, and the browser would reuse the old one.
+ * the address, and the browser would reuse the old one. With `signals`, each connection counts as the person's presence
+ * in its Rooms (#15): it carries an id of its own and beats while open. Without them, it only watches.
  */
-export function createRealtime({ open = (url: string): EventSourceLike => new EventSource(url) } = {}) {
+export function createRealtime({
+  open = (url: string): EventSourceLike => new EventSource(url),
+  signals,
+}: {
+  open?: (url: string) => EventSourceLike;
+  signals?: RealtimeSignals;
+} = {}) {
   const followers = new Map<string, RoomFollower>();
   const listeners = new Set<(status: RealtimeStatus) => void>();
   let source: EventSourceLike | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let beat: ReturnType<typeof setTimeout> | undefined;
   let wait = FIRST_WAIT_MS;
   let reopenQueued = false;
 
@@ -56,6 +75,15 @@ export function createRealtime({ open = (url: string): EventSourceLike => new Ev
     source = undefined;
     if (retry) clearTimeout(retry);
     retry = undefined;
+    if (beat) clearTimeout(beat);
+    beat = undefined;
+  }
+
+  function beatEvery(streamId: string) {
+    beat = setTimeout(() => {
+      signals?.heartbeat(streamId, [...followers.keys()]);
+      beatEvery(streamId);
+    }, HEARTBEAT_MS);
   }
 
   function connect() {
@@ -66,12 +94,22 @@ export function createRealtime({ open = (url: string): EventSourceLike => new Ev
       const position = follower.position();
       query.append("room", position === undefined ? roomId : `${roomId}:${position}`);
     }
+    // A new id per connection: the clean close of the old one must not take the new one's presence away.
+    const streamId = signals ? crypto.randomUUID() : undefined;
+    if (streamId) query.append("stream", streamId);
     const current = open(`${REALTIME_URL}?${query}`);
     source = current;
     setStatus("connecting");
     current.addEventListener("ready", () => {
       wait = FIRST_WAIT_MS;
       setStatus("open");
+      // The server sends who is typing only when it changes, starting from nobody, as on this new connection.
+      for (const follower of followers.values()) follower.typing?.([]);
+      if (streamId) beatEvery(streamId);
+    });
+    current.addEventListener("room.typing", (message) => {
+      const data = parse(RealtimeTyping, message.data);
+      if (data) followers.get(data.roomId)?.typing?.(data.typing);
     });
     current.addEventListener("room.event", (message) => {
       const data = parse(RealtimeRoomEvent, message.data);
@@ -114,6 +152,10 @@ export function createRealtime({ open = (url: string): EventSourceLike => new Ev
         followers.delete(roomId);
         reopen();
       };
+    },
+    /** `typing(room_id)`: the composer of the Room started or goes on being written (`true`), or was emptied. */
+    typing(roomId: string, typing: boolean): void {
+      signals?.typing(roomId, typing);
     },
     onStatus(listener: (status: RealtimeStatus) => void): () => void {
       listeners.add(listener);

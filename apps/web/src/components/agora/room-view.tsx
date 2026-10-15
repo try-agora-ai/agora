@@ -1,14 +1,25 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { ArrowUp, Hash } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
+import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { cn } from "@/lib/utils.ts";
 import { HistoryLoader } from "./history-loader.tsx";
 import { RoomMessage } from "./room-message.tsx";
+import { TypingLine } from "./typing-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
@@ -58,6 +69,9 @@ function composerNote(text: string, refusal: string | null) {
  */
 export function RoomView({ client, realtime, room, user, failureText, onSignedOut }: Props) {
   const [draft, setDraft] = useState("");
+  const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
+  // Leaving the Room with text in the composer ends the typing at once instead of after it expires.
+  useEffect(() => () => typingSignal.changed(""), [typingSignal]);
   const [refusal, setRefusal] = useState<string | null>(null);
   const onRefused = useCallback((text: string, message: string) => {
     setRefusal(message);
@@ -105,6 +119,7 @@ export function RoomView({ client, realtime, room, user, failureText, onSignedOu
     setRefusal(refused);
     if (refused !== null) return;
     setDraft("");
+    typingSignal.changed("");
     stickToBottom.current = true;
     // Never waits for the network: the message joins the conversation as sending and is retried by itself (#13).
     log.send(text.trim());
@@ -176,6 +191,9 @@ export function RoomView({ client, realtime, room, user, failureText, onSignedOu
         ))}
       </section>
       <div className="flex shrink-0 flex-col gap-2">
+        <TypingLine
+          names={log.typing.map((author) => names.get(author.id) ?? (author.type === "agent" ? "An agent" : "Someone"))}
+        />
         {note !== null && (
           <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-[18px]">
             {note.error !== null ? (
@@ -211,6 +229,7 @@ export function RoomView({ client, realtime, room, user, failureText, onSignedOu
             value={draft}
             onChange={(event) => {
               setDraft(event.target.value);
+              typingSignal.changed(event.target.value);
               // Founder's decision (#111): the warning goes away as soon as the person types.
               setRefusal(null);
             }}

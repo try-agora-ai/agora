@@ -1,4 +1,4 @@
-import type { RoomEvent } from "@agora/contracts";
+import type { RealtimeTyping, RoomEvent } from "@agora/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ApiClient, type ApiFailure, fetchRoomEvents, postMessage } from "@/lib/api.ts";
 import { openOutbox } from "@/lib/outbox.ts";
@@ -35,6 +35,8 @@ function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
 export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut, onRefused }: Options) {
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
+  // Who is writing now, as the realtime connection says (#15).
+  const [typing, setTyping] = useState<RealtimeTyping["typing"]>([]);
   const [history, setHistory] = useState<History>({ kind: "loading" });
   const [loadingOlder, setLoadingOlder] = useState(false);
   // An older page failed: it waits for "Try again" instead of being asked again on every scroll.
@@ -56,6 +58,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     let current = true;
     setEvents([]);
     setPending([]);
+    setTyping([]);
     setHistory({ kind: "loading" });
 
     const addEvents = (incoming: RoomEvent[]) => {
@@ -121,6 +124,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
         event: (event) => void sync.receive([event]),
         // No screen for a person removed while the Room is open yet; it only stops receiving (#13).
         ended: () => undefined,
+        typing: (authors) => current && setTyping(authors),
       });
     });
     return () => {
@@ -156,5 +160,5 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     queueOfRoom.current?.retry(eventId);
   }, []);
 
-  return { events, pending, history, hasOlder, loadingOlder, olderFailed, loadOlder, send, retry };
+  return { events, pending, typing, history, hasOlder, loadingOlder, olderFailed, loadOlder, send, retry };
 }

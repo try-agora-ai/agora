@@ -118,6 +118,19 @@ export async function postMessage(
   return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);
 }
 
+/**
+ * The heartbeat of a realtime connection (#15). Nothing to do when it fails: the next one goes 20 seconds later, and
+ * the presence lasts 45.
+ */
+export async function sendHeartbeat(client: ApiClient, streamId: string, rooms: string[]): Promise<void> {
+  await client.realtime.heartbeat.$post({ json: { streamId, rooms } }).catch(() => undefined);
+}
+
+/** `typing(room_id)` (#15). A lost signal is renewed by the next one, or the state expires on the server. */
+export async function sendTyping(client: ApiClient, roomId: string, typing: boolean): Promise<void> {
+  await client.realtime.typing.$post({ json: { roomId, typing } }).catch(() => undefined);
+}
+
 /** The message of a refusal: the `detail` of the problem, without the field name in front. */
 async function refusal(
   res: Response,
