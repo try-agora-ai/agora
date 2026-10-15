@@ -17,7 +17,7 @@ export type RoomFollower = {
   event(event: RoomEvent): void;
   /** The person is no longer an active member: the Room is not followed anymore. */
   ended(): void;
-  /** Who is writing in the Room now, never the person themself; empty when the connection (re)opens (#15). */
+  /** Who is writing in the Room now, never the person themself; empty as soon as the connection closes (#15). */
   typing?(authors: RealtimeTyping["typing"]): void;
 };
 
@@ -71,6 +71,11 @@ export function createRealtime({
   };
 
   function close() {
+    if (source) {
+      // Who is typing is known only while a connection is open: the server sends it only when it changes, and a new
+      // connection starts from nobody. Shown past the drop, it would stay until the next one gets ready, or forever.
+      for (const follower of followers.values()) follower.typing?.([]);
+    }
     source?.close();
     source = undefined;
     if (retry) clearTimeout(retry);
@@ -103,8 +108,6 @@ export function createRealtime({
     current.addEventListener("ready", () => {
       wait = FIRST_WAIT_MS;
       setStatus("open");
-      // The server sends who is typing only when it changes, starting from nobody, as on this new connection.
-      for (const follower of followers.values()) follower.typing?.([]);
       if (streamId) beatEvery(streamId);
     });
     current.addEventListener("room.typing", (message) => {

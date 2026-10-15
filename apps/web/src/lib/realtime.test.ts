@@ -241,7 +241,25 @@ it("who is typing goes to the follower of its Room, and a new connection starts 
   await vi.advanceTimersByTimeAsync(1_000);
   last().emit("ready", { rooms: [] });
 
-  expect(seen).toEqual({ [ROOM_A]: [[], []], [ROOM_B]: [[], [bea.id], []] });
+  // Cleared once, when the connection dropped; the new one starts from nobody and the server sends only changes.
+  expect(seen).toEqual({ [ROOM_A]: [[]], [ROOM_B]: [[bea.id], []] });
+});
+
+// fails if: someone stays shown as typing while the connection is down and no new one is ready
+it("when the connection drops, nobody is shown typing, even if no new connection gets ready", async () => {
+  const realtime = createRealtime({ open, signals: recordedSignals().signals });
+  const seen: string[][] = [];
+  realtime.follow(ROOM_A, { ...follower(0).handlers, typing: (authors) => seen.push(authors.map((a) => a.id)) });
+  await vi.advanceTimersByTimeAsync(0);
+  last().emit("ready", { rooms: [] });
+  const bea = { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6" };
+  last().emit("room.typing", { roomId: ROOM_A, typing: [bea] });
+
+  last().drop();
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(opened.length).toBeGreaterThan(1);
+  expect(seen.at(-1)).toEqual([]);
 });
 
 // fails if: the typing signal of the composer does not reach the API

@@ -35,7 +35,6 @@ function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
 export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut, onRefused }: Options) {
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
-  // Who is writing now, as the realtime connection says (#15).
   const [typing, setTyping] = useState<RealtimeTyping["typing"]>([]);
   const [history, setHistory] = useState<History>({ kind: "loading" });
   const [loadingOlder, setLoadingOlder] = useState(false);
