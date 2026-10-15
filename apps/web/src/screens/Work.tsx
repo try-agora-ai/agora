@@ -1,10 +1,16 @@
 import type { MeResponse, RoomListResponse, RoomResponse } from "@agora/contracts";
+import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
+import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
+import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
+import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
+import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type ApiClient, type ApiFailure, fetchRoom, fetchRooms } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms } from "@/lib/api.ts";
+import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { roomPath, routeOf } from "@/lib/route.ts";
 
@@ -37,10 +43,14 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
   const [rooms, setRooms] = useState<RoomListResponse["rooms"] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const route = routeOf(path);
   const roomId = route.kind === "room" ? route.roomId : null;
+  // Founder's decision (#108): Work opens the last Room opened, while the person is still a member of it.
+  const lastRoomId = readLastRoom(user.id, workspace.id);
+  const reopen = route.kind === "home" && rooms?.some((listed) => listed.id === lastRoomId) ? lastRoomId : null;
 
   useEffect(() => {
     const onPopState = () => setPath(window.location.pathname);
@@ -49,11 +59,24 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
   }, []);
 
   useEffect(() => {
+    if (reopen === null) return;
+    const next = roomPath(reopen);
+    window.history.replaceState(null, "", next);
+    setPath(next);
+  }, [reopen]);
+
+  useEffect(() => {
     let current = true;
     void fetchRooms(client).then((result) => {
       if (!current) return;
-      if (result.ok) setRooms(result.value.rooms);
-      else if (result.failure === "unauthenticated") onSignedOut();
+      if (result.ok) {
+        const listed = result.value.rooms;
+        // A Room created before this answer arrived is newer than the list: keep it first, as addRoom put it.
+        setRooms((created) => [
+          ...(created ?? []).filter((room) => !listed.some((other) => other.id === room.id)),
+          ...listed,
+        ]);
+      } else if (result.failure === "unauthenticated") onSignedOut();
       else setRoomsError(failureText(result.failure));
     });
     return () => {
@@ -70,15 +93,17 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
     setRoom({ kind: "loading", roomId });
     void fetchRoom(client, roomId).then((result) => {
       if (!current) return;
-      if (result.ok) setRoom({ kind: "loaded", room: result.value });
-      else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
+      if (result.ok) {
+        rememberLastRoom(user.id, workspace.id, result.value.id);
+        setRoom({ kind: "loaded", room: result.value });
+      } else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
       else if (result.failure === "unauthenticated") onSignedOut();
       else setRoom({ kind: "failed", roomId, message: failureText(result.failure) });
     });
     return () => {
       current = false;
     };
-  }, [client, roomId, failureText, onSignedOut]);
+  }, [client, roomId, user.id, workspace.id, failureText, onSignedOut]);
 
   function openRoom(id: string) {
     const next = roomPath(id);
@@ -86,11 +111,34 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
     setPath(next);
   }
 
+  async function addRoom(name: string): Promise<string | null> {
+    const result = await createRoom(client, name);
+    if (result.ok) {
+      // The new Room has the most recent activity, so it goes first, as the API would list it.
+      setRooms((listed) => [result.value, ...(listed ?? []).filter((other) => other.id !== result.value.id)]);
+      openRoom(result.value.id);
+      return null;
+    }
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return "Couldn't create the Room. Try again; your text is kept.";
+  }
+
   async function signOut() {
     setSigningOut(true);
     setSignOutError(await onSignOut());
     setSigningOut(false);
   }
+
+  const notFound = route.kind === "room-not-found" || room?.kind === "not-found";
+  const newRoom = (variant: "default" | "outline") => (
+    <Button variant={variant} onClick={() => setCreatingRoom(true)}>
+      New room
+    </Button>
+  );
 
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
@@ -101,6 +149,7 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
         roomsError={roomsError}
         selectedRoomId={roomId}
         onOpenRoom={openRoom}
+        onNewRoom={() => setCreatingRoom(true)}
         onSignOut={signOut}
         signingOut={signingOut}
         signOutError={signOutError}
@@ -118,15 +167,41 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
             onSignedOut={onSignedOut}
           />
         )}
-        {(route.kind === "room-not-found" || room?.kind === "not-found") && (
-          <p className="p-7 text-muted-foreground">Room not found.</p>
-        )}
-        {room?.kind === "failed" && (
-          <p role="alert" className="p-7">
-            {room.message}
-          </p>
+        {(room === null || notFound || room.kind === "failed") && (
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
+            <WorkHeader title="Work" />
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+              {notFound && (
+                <WorkEmptyState
+                  icon={LockKeyhole}
+                  title="Room not found"
+                  description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
+                />
+              )}
+              {room?.kind === "failed" && <p role="alert">{room.message}</p>}
+              {route.kind === "home" && rooms?.length === 0 && (
+                <WorkEmptyState
+                  icon={MessageSquare}
+                  title="No Rooms yet"
+                  description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
+                >
+                  {newRoom("default")}
+                </WorkEmptyState>
+              )}
+              {route.kind === "home" && rooms !== null && rooms.length > 0 && reopen === null && (
+                <WorkEmptyState
+                  icon={Hash}
+                  title="Choose a Room"
+                  description="Pick a Room from the list to continue, or start a new one."
+                >
+                  {newRoom("outline")}
+                </WorkEmptyState>
+              )}
+            </div>
+          </div>
         )}
       </main>
+      <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
     </SidebarProvider>
   );
 }

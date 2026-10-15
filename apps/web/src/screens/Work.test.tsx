@@ -1,0 +1,169 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import {
+  NO_EVENTS,
+  NO_ROOMS,
+  ROOM_A,
+  ROOM_B,
+  ROOM_NEW,
+  ROOMS,
+  renderApp,
+  roomDetail,
+  SIGNED_IN,
+  sidebar,
+} from "../testing/render-app.tsx";
+
+const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
+
+const expectEmptyRoom = (name: string) => {
+  expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+};
+
+const expectRoomNotFound = (heading: HTMLElement) => {
+  expect(heading).toBeVisible();
+  expect(
+    screen.getByText(
+      "This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+};
+
+// fails if: the Rooms the person is a member of are not listed in Work, in the order the API gives
+it("Work lists the person's Rooms in the sidebar, in the API's order", async () => {
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS });
+
+  const rooms = await screen.findByRole("list", { name: "Rooms" });
+  expect(
+    within(rooms)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["Product launch", `/rooms/${ROOM_A.id}`],
+    ["Design team", `/rooms/${ROOM_B.id}`],
+  ]);
+});
+
+// fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
+it("choosing a Room opens its empty conversation with the name in the header and the composer ready", async () => {
+  const { api } = renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+  });
+
+  fireEvent.click(await screen.findByRole("link", { name: "Design team" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}/events`));
+  expectEmptyRoom("Design team");
+  expect(screen.getByRole("link", { name: "Design team" })).toHaveAttribute("aria-current", "page");
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_B.id}`);
+  expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`);
+});
+
+// fails if: reloading the page at a Room's address does not open the same Room
+it("opening the address of a Room opens that Room", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_A.id}/events`));
+  expectEmptyRoom("Product launch");
+});
+
+// fails if: the address of a Room the person cannot see shows anything about it
+it("the address of a Room the person is not a member of says it was not found", async () => {
+  const hidden = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c9";
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS, [`/api/rooms/${hidden}`]: NOT_FOUND }, `/rooms/${hidden}`);
+
+  expectRoomNotFound(await screen.findByRole("heading", { name: "Room not found" }));
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+});
+
+// fails if: a malformed escape in the address throws while rendering and takes Work down with it
+it.each(["/rooms/%", "/rooms/%E0%A4%A"])("the malformed address %s says the Room was not found", async (path) => {
+  const { api } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS }, path);
+
+  expectRoomNotFound(await screen.findByRole("heading", { name: "Room not found" }));
+  expect(await screen.findByRole("link", { name: "Product launch" })).toBeVisible();
+  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
+});
+// fails if: a person with no Rooms sees a blank Work, or has no way to start one from there
+it("with no Rooms, Work says so in the center and in the sidebar, and New room there opens the dialog", async () => {
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS });
+
+  expect(await screen.findByRole("heading", { level: 2, name: "No Rooms yet" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+  expect(
+    screen.getByText(
+      "Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you.",
+    ),
+  ).toBeVisible();
+  expect(within(sidebar()).getByText("No Rooms yet")).toBeVisible();
+  expect(screen.queryByText("Choose a Room")).toBeNull();
+
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "New room" }));
+
+  expect(await screen.findByRole("dialog", { name: "New room" })).toBeVisible();
+});
+
+// fails if: someone who never opened a Room sees a blank center instead of being asked to choose one
+it("on a first visit with Rooms, Work asks to choose a Room and offers New room", async () => {
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS });
+
+  expect(await screen.findByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
+  expect(screen.getByText("Pick a Room from the list to continue, or start a new one.")).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "New room" }));
+  expect(await screen.findByRole("dialog", { name: "New room" })).toBeVisible();
+});
+
+// fails if: coming back to Work does not reopen the Room the person had open
+it("coming back to Work opens the last Room opened", async () => {
+  const routes = {
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+  };
+  renderApp(routes, `/rooms/${ROOM_B.id}`);
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  cleanup();
+
+  const { api } = renderApp(routes, "/");
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_B.id}`);
+  expect(screen.queryByText("Choose a Room")).toBeNull();
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}/events`));
+});
+
+// fails if: Work tries to reopen a Room the person is no longer a member of
+it("a last Room the person is no longer in is not reopened", async () => {
+  const left = {
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    [`/api/rooms/${ROOM_NEW.id}`]: roomDetail(ROOM_NEW),
+    [`/api/rooms/${ROOM_NEW.id}/events`]: NO_EVENTS,
+  };
+  renderApp(left, `/rooms/${ROOM_NEW.id}`);
+  expect(await screen.findByRole("heading", { level: 1, name: "Launch plan" })).toBeVisible();
+  cleanup();
+
+  const { api } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS }, "/");
+
+  expect(await screen.findByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
+  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
+});
