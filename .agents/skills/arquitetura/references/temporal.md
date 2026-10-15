@@ -10,6 +10,7 @@ Leia ao criar ou alterar um workflow ou uma activity. Os exemplos são ilustrati
 | `import type * as activities from "../activities/index.ts"` | a implementação das activities |
 | tipos e funções puras de `@agora/contracts` | `@agora/domain` (traz `pg` e Redis) |
 | iterar lista ou mapa com ordem estável | estado mutável de módulo, logger da aplicação, leitura de configuração |
+| `sleep` e `condition` para esperar | o global `Temporal` (API de datas do ECMAScript): lê o relógio real, não o do histórico (temporalio/sdk-typescript#2269); o lint barra em `apps/run-worker/src/workflows/` |
 
 O código do workflow é reexecutado a partir do histórico. Tudo o que pode dar resultado diferente numa segunda execução precisa estar numa activity.
 
@@ -44,3 +45,4 @@ Use `patched()` para o trecho alterado e mantenha o caminho antigo até não hav
 - Workflow não exportado em `workflows/index.ts`: o início funciona e a execução nunca anda.
 - Activity não idempotente: um timeout depois do commit e antes da confirmação reexecuta e posta a mensagem duas vezes.
 - `console.log` em activity sai sem correlação; use o logger recebido em `deps`.
+- `node --watch` no worker: no Node 24.18 ou mais novo, o worker cai com "Got completion for unknown requestId" (temporalio/sdk-typescript#2196, aberta). A API usa `--watch` no `dev`; o worker não copia o padrão e é reiniciado à mão.
