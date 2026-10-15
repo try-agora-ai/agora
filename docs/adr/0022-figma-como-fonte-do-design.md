@@ -1,6 +1,6 @@
 # ADR-0022: O Figma é a fonte do design e o Code Connect liga componentes ao código
 
-Status: proposta
+Status: aceita
 Data: 2026-10-15
 Origem: #85 — decisão do fundador registrada na issue em 2026-10-15
 
