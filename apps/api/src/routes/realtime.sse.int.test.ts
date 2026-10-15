@@ -1,74 +1,10 @@
-import {
-  fromPublicId,
-  Problem,
-  RealtimeRoomEnded,
-  RealtimeRoomEvent,
-  RoomCreatedResponse,
-  RoomEvent,
-  WorkspaceResponse,
-} from "@agora/contracts";
-import { joinRoom, joinWorkspace, leaveRoom, makeTestDeps, signIn, unreachableRedis } from "@agora/domain/testing";
+import { fromPublicId, Problem, RealtimeRoomEnded, RealtimeRoomEvent } from "@agora/contracts";
+import { leaveRoom, makeTestDeps, unreachableRedis } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
-import { openSse, type SseFrame } from "../testing/read-sse.ts";
-
-const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
-const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
-const carl = { subject: "google-carl", email: "carl@globex.test", name: "Carl" };
-
-type App = ReturnType<typeof createApp>;
-type TestDeps = ReturnType<typeof makeTestDeps>;
-
-const json = (session: Headers) => ({ ...Object.fromEntries(session), "content-type": "application/json" });
-const eventIdOf = (n: number) => `0199e5c2-7f3a-7b4c-8d5e-${n.toString().padStart(12, "0")}`;
-
-/** Ada's workspace and Room. */
-async function acmeRoom(app: App, deps: TestDeps, account = ada, workspaceName = "Acme") {
-  const session = await signIn(deps, "google", account);
-  const created = await app.request("/workspaces", {
-    method: "POST",
-    headers: json(session),
-    body: JSON.stringify({ name: workspaceName }),
-  });
-  const workspace = await expectJson(created, 201, WorkspaceResponse);
-  return { session, workspace, room: await newRoom(app, session, "Product launch") };
-}
-
-async function newRoom(app: App, session: Headers, name: string) {
-  const res = await app.request("/rooms", { method: "POST", headers: json(session), body: JSON.stringify({ name }) });
-  return expectJson(res, 201, RoomCreatedResponse);
-}
-
-/** Bea, a person of Ada's workspace; in the Room only when `inRoom`. */
-async function beaIn(deps: TestDeps, workspaceId: string, roomId: string, inRoom: boolean) {
-  const session = await signIn(deps, "google", bea);
-  await joinWorkspace(deps, session, fromPublicId("workspace", workspaceId) ?? "", "member");
-  if (inRoom) await joinRoom(deps, session, fromPublicId("room", roomId) ?? "");
-  return session;
-}
-
-async function post(app: App, session: Headers, roomId: string, n: number) {
-  const res = await app.request(`/rooms/${roomId}/messages`, {
-    method: "POST",
-    headers: json(session),
-    body: JSON.stringify({ eventId: eventIdOf(n), text: `message ${n}` }),
-  });
-  return expectJson(res, 201, RoomEvent);
-}
-
-const stream = (app: App, session: Headers, query: string, headers: Record<string, string> = {}) =>
-  app.request(`/realtime?${query}`, { headers: { ...Object.fromEntries(session), ...headers } });
-
-/** `[seq, text]` of each Room event frame, checking that the SSE id is the seq. */
-function seqsAndTexts(frames: SseFrame[]) {
-  return frames.map((frame) => {
-    expect(frame.event).toBe("room.event");
-    const { event } = RealtimeRoomEvent.parse(JSON.parse(frame.data ?? ""));
-    expect(frame.id).toBe(String(event.seq));
-    return [event.seq, event.payload.text];
-  });
-}
+import { openSse } from "../testing/read-sse.ts";
+import { acmeRoom, beaIn, carl, newRoom, post, seqsAndTexts, stream } from "../testing/realtime-scenario.ts";
 
 // fails if: a reconnection with Last-Event-ID loses, repeats or reorders what was written while it was down
 it("reconnecting with Last-Event-ID receives exactly the events written while disconnected, in order, then live ones", async () => {
@@ -331,4 +267,23 @@ it.each([
   const res = await stream(app, session, query);
 
   expect((await expectJson(res, 400, Problem)).code).toBe("validation_failed");
+});
+
+// fails if: with Redis down, opening the stream waits for the subscription forever instead of answering 500
+it("opening the stream while Redis is down answers 500 instead of waiting", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+  const cutOff = createApp(makeTestDeps({ redis: unreachableRedis() }));
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stillWaiting = new Promise<"still waiting">((resolve) => {
+    timer = setTimeout(() => resolve("still waiting"), 1_000);
+  });
+  const res = await Promise.race([stream(cutOff, session, `room=${room.id}`), stillWaiting]);
+  clearTimeout(timer);
+
+  expect(res).toBeInstanceOf(Response);
+  if (res === "still waiting") return;
+  expect((await expectJson(res, 500, Problem)).code).toBe("internal_error");
 });
