@@ -6,6 +6,7 @@ Catálogo das skills deste repositório. Esta pasta é a fonte única; `.claude/
 | --- | --- | --- |
 | `arquitetura` | Criar ou mover módulo, rota, caso de uso, repositório, tabela ou workflow; decidir onde um arquivo mora. | Como testar: veja `testes`. |
 | `testes` | Antes de escrever código de produção ou teste; corrigir bug; teste instável. | Onde o código mora: veja `arquitetura`. |
+| `componentes` | Implementar ou atualizar um componente aprovado no Figma; criar ou mudar um mapeamento do Code Connect. Carrega as skills oficiais da Figma pelo MCP (`skill://figma/...`), que não são instaladas aqui (ADR-0022). | Organização do arquivo e aprovação de telas: `docs/DESIGN.md`. Primitives do shadcn: `shadcn`. |
 
 ## Skills instaladas
 
