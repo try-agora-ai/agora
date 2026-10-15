@@ -266,3 +266,12 @@ it("the address of a Room the person is not a member of says it was not found", 
   expect(await screen.findByText("Room not found.")).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
 });
+
+// fails if: a malformed escape in the address throws while rendering and takes Work down with it
+it.each(["/rooms/%", "/rooms/%E0%A4%A"])("the malformed address %s says the Room was not found", async (path) => {
+  const { api } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS }, path);
+
+  expect(await screen.findByText("Room not found.")).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Product launch" })).toBeVisible();
+  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
+});

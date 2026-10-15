@@ -106,7 +106,9 @@ export function Work({ client, user, workspace, initialPath, failureText, onSign
       <main className="min-w-0 flex-1 bg-background">
         {room?.kind === "loading" && <Skeleton className="m-7 h-13" />}
         {room?.kind === "loaded" && <RoomView room={room.room} />}
-        {room?.kind === "not-found" && <p className="p-7 text-muted-foreground">Room not found.</p>}
+        {(route.kind === "room-not-found" || room?.kind === "not-found") && (
+          <p className="p-7 text-muted-foreground">Room not found.</p>
+        )}
         {room?.kind === "failed" && (
           <p role="alert" className="p-7">
             {room.message}
