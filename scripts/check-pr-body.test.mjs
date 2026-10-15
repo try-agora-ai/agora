@@ -12,7 +12,8 @@ const template = readFileSync(new URL("../.github/pull_request_template.md", imp
 
 const filled = (overrides = {}) => {
   const parts = {
-    criteria: "| Critério | Estado | Prova |\n| --- | --- | --- |\n| A rota responde 200 | Verificado | `pnpm test` |",
+    criteria:
+      "| Critério | Estado | Prova |\n| --- | --- | --- |\n| A rota responde 200 | Verificado | `bun run test` |",
     closing: "Closes #12",
     ...overrides,
   };
@@ -119,7 +120,7 @@ test("a criterion row with an empty proof fails and quotes the criterion", () =>
 });
 
 test("a real proof passes, even when short or starting with ok", () => {
-  for (const proof of ["`pnpm test`", "à mão: abri a tela", "ok no teste `x.test.ts`", "#12"]) {
+  for (const proof of ["`bun run test`", "à mão: abri a tela", "ok no teste `x.test.ts`", "#12"]) {
     const criteria = `| Critério | Estado | Prova |\n| --- | --- | --- |\n| Lista paginada | Verificado | ${proof} |`;
     assert.deepEqual(checkPrBody(filled({ criteria })), [], proof);
   }

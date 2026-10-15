@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SessionStart hook (.claude/settings.json): prepares a Claude Code cloud session to run
-# `pnpm verify` without intervention. Guide: docs/cloud.md
+# `bun run verify` without intervention. Guide: docs/cloud.md
 #
 # Only acts in a cloud session. Claude Code sets CLAUDE_CODE_REMOTE=true on the session VM and
 # never on the machine of someone running locally; outside the cloud this script exits without touching anything.
@@ -71,10 +71,13 @@ as_root() {
   if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi
 }
 
-# 1. Node 24 and pnpm (installed by the environment's setup script; redone here if missing).
-if ! "$NODE_DIR/bin/node" --version 2>/dev/null | grep -q '^v24\.' || [ ! -x "$NODE_DIR/bin/pnpm" ]; then
+# 1. Node 24 and Bun (installed by the environment's setup script; redone here if missing). Bun does not switch to
+# the version of `packageManager` on its own, so a different version also reinstalls it.
+BUN_WANTED="$(sed -n 's/.*"packageManager": *"bun@\([0-9][0-9.]*\).*/\1/p' package.json | head -n 1)"
+if ! "$NODE_DIR/bin/node" --version 2>/dev/null | grep -q '^v24\.' ||
+  [ "$("$NODE_DIR/bin/bun" --version 2>/dev/null || true)" != "$BUN_WANTED" ]; then
   timeout "$(limit 150)" bash scripts/cloud/setup.sh >>"$LOG" 2>&1 ||
-    fail "Node 24 is not in $NODE_DIR and scripts/cloud/setup.sh could not install it" \
+    fail "Node 24 or Bun $BUN_WANTED is not in $NODE_DIR and scripts/cloud/setup.sh could not install it" \
       "run 'bash scripts/cloud/setup.sh' and read the error. If nodejs.org is blocked, use the alternative commented in the script and tell the user to review the environment's network (docs/cloud.md)."
 fi
 export PATH="$NODE_DIR/bin:$PATH"
@@ -84,9 +87,9 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ] && ! grep -qsF "$NODE_DIR/bin" "$CLAUDE_ENV_FIL
 fi
 
 # 2. Dependencies.
-CI=true timeout "$(limit 240)" pnpm install --frozen-lockfile >>"$LOG" 2>&1 ||
-  fail "'pnpm install --frozen-lockfile' did not finish in 4 minutes or failed" \
-    "run 'pnpm install --frozen-lockfile' and read the error. A network error means registry.npmjs.org is not allowed: the environment needs the Trusted network level."
+CI=true timeout "$(limit 240)" bun install --frozen-lockfile >>"$LOG" 2>&1 ||
+  fail "'bun install --frozen-lockfile' did not finish in 4 minutes or failed" \
+    "run 'bun install --frozen-lockfile' and read the error. A network error means registry.npmjs.org is not allowed: the environment needs the Trusted network level."
 
 # 3. Postgres and Valkey. The variables and the compose service keep the name "redis" until the rename (ADR-0017).
 PG_PORT=5432
@@ -109,7 +112,7 @@ start_docker() { # returns 1 instead of failing: the caller decides what the lac
   wait_for 30 docker_up
 }
 
-# The same image and health check as CI and `pnpm infra:up`: the "redis" service of compose.yaml.
+# The same image and health check as CI and `bun run infra:up`: the "redis" service of compose.yaml.
 start_valkey() {
   start_docker || return 1
   REDIS_PORT="$REDIS_PORT" timeout "$(limit 120)" docker compose up -d --wait redis >>"$LOG" 2>&1 && return 0
@@ -199,10 +202,10 @@ else
   KEY_VALUE="Redis $(redis_info redis_version) (STAND-IN for Valkey)"
 fi
 
-NOTE="Postgres is the image's service (CI uses Postgres 18) and Valkey is the 'redis' container of compose.yaml, already up: do not run 'pnpm infra:up' or 'pnpm dev' in this session."
-[ -n "$REDIS_FALLBACK" ] && NOTE="Postgres and Redis are the image's services (CI uses Postgres 18 and Valkey 9.1): do not run 'pnpm infra:up' or 'pnpm dev' in this session."
+NOTE="Postgres is the image's service (CI uses Postgres 18) and Valkey is the 'redis' container of compose.yaml, already up: do not run 'bun run infra:up' or 'bun run dev' in this session."
+[ -n "$REDIS_FALLBACK" ] && NOTE="Postgres and Redis are the image's services (CI uses Postgres 18 and Valkey 9.1): do not run 'bun run infra:up' or 'bun run dev' in this session."
 [ "$INFRA" = compose ] && NOTE="Postgres and Valkey are the compose.yaml containers."
-echo "[agora-cloud] Up in $((SECONDS - STARTED))s: Node $(node --version), pnpm $(pnpm --version), Postgres $PG_VERSION at localhost:$PG_PORT (user $DB_USER, database $DB_NAME), $KEY_VALUE at localhost:$REDIS_PORT, .env written. Ready for 'pnpm verify'. $NOTE"
+echo "[agora-cloud] Up in $((SECONDS - STARTED))s: Node $(node --version), Bun $(bun --version), Postgres $PG_VERSION at localhost:$PG_PORT (user $DB_USER, database $DB_NAME), $KEY_VALUE at localhost:$REDIS_PORT, .env written. Ready for 'bun run verify'. $NOTE"
 if [ -n "$REDIS_FALLBACK" ]; then
   echo "[agora-cloud] WARNING: Valkey could not be started (Docker or Docker Hub unavailable; see $LOG), so this session runs on the image's $KEY_VALUE. CI and production run Valkey 9.1."
   echo "[agora-cloud] What this means: .env carries AGORA_CLOUD_REDIS_FALLBACK=true, and the test that requires Valkey checks that declaration instead. A command newer than Redis 7.0 fails here and passes in CI: do not change code to please this server, and tell the user that the tests ran on the stand-in."

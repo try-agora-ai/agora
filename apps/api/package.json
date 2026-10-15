@@ -12,7 +12,7 @@
     "db:migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "node build.mjs"
+    "build": "bun build src/main.ts src/migrate.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg-native"
   },
   "dependencies": {
     "@agora/contracts": "workspace:*",
@@ -24,7 +24,6 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "esbuild": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

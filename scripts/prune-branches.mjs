@@ -1,4 +1,4 @@
-// Local cleanup of branches and worktrees (ADR-0016): `pnpm branches:prune [--dry-run]`.
+// Local cleanup of branches and worktrees (ADR-0016): `bun run branches:prune [--dry-run]`.
 //
 // - runs `git fetch --prune`, also with `--dry-run`: it only updates what this clone knows about the remote;
 // - removes the worktrees whose branch tracked a remote branch that no longer exists;
@@ -107,7 +107,7 @@ function attempt(args) {
 function main(argv) {
   const unknown = argv.filter((arg) => arg !== "--dry-run");
   if (unknown.length > 0) {
-    console.error(`Unknown argument: ${unknown.join(" ")}. Usage: pnpm branches:prune [--dry-run]`);
+    console.error(`Unknown argument: ${unknown.join(" ")}. Usage: bun run branches:prune [--dry-run]`);
     return 2;
   }
   const dryRun = argv.includes("--dry-run");
@@ -151,7 +151,9 @@ function main(argv) {
   for (const line of plan.kept) console.log(`kept ${line}`);
   if (plan.worktrees.length === 0 && plan.branches.length === 0) console.log("branches:prune: nothing to remove");
   if (failures > 0) {
-    console.error("\nCommit, stash or discard the changes in the worktrees above and run `pnpm branches:prune` again.");
+    console.error(
+      "\nCommit, stash or discard the changes in the worktrees above and run `bun run branches:prune` again.",
+    );
     return 1;
   }
   return 0;

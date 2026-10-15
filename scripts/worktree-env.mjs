@@ -1,5 +1,5 @@
 // Gives a git worktree of this repository its own API and web ports, so several worktrees can run
-// `pnpm dev` side by side. By default the worktree uses the Postgres and Valkey of the main checkout;
+// `bun run dev` side by side. By default the worktree uses the Postgres and Valkey of the main checkout;
 // `--own-infra` gives it containers of its own, and `--remove-infra` deletes them.
 // Run it after `scripts/ensure-env.mjs`; in the main checkout it changes nothing.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -160,7 +160,7 @@ export function infraMode(current, args) {
     // Switching would drop the project name from .env, the only record of containers that would stay behind.
     throw new Error(
       `this worktree has its own infrastructure (${current.COMPOSE_PROJECT_NAME}). ` +
-        "Run `pnpm worktree:remove-infra` first, then `pnpm worktree:env --shared`.",
+        "Run `bun run worktree:remove-infra` first, then `bun run worktree:env --shared`.",
     );
   }
   return false;
@@ -245,7 +245,7 @@ async function main(args) {
     const result = spawnSync("docker", composeArgs, { cwd: worktreeRoot, env, stdio: "inherit" });
     if (result.status !== 0) process.exit(result.status ?? 1);
     writeFileSync(envFile, applyEnvUpdates(readFileSync(envFile, "utf8"), envUpdates));
-    console.log("[worktree-env] own infrastructure removed. Run `pnpm worktree:env` to use the shared one again.");
+    console.log("[worktree-env] own infrastructure removed. Run `bun run worktree:env` to use the shared one again.");
     return;
   }
 
@@ -294,7 +294,7 @@ async function main(args) {
   });
 
   const infra = ownInfra
-    ? `own (${updates.COMPOSE_PROJECT_NAME}, Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT}); start it with \`pnpm infra:up\``
+    ? `own (${updates.COMPOSE_PROJECT_NAME}, Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT}); start it with \`bun run infra:up\``
     : `shared with the main checkout (Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT})`;
   console.log(
     `[worktree-env] API on ${updates.API_ORIGIN}, web on http://localhost:${updates.WEB_PORT}; infrastructure: ${infra}.`,

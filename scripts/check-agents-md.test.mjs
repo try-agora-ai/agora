@@ -53,8 +53,8 @@ test("the AGENTS.md of the repository is within the limits", () => {
   assert.deepEqual(agentsMdProblems(readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8")), []);
 });
 
-test("pnpm verify runs the check", () => {
+test("bun run verify runs the check", () => {
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(scripts["check:agents"], "node scripts/check-agents-md.mjs");
-  assert.match(scripts.verify, /pnpm check:agents/);
+  assert.match(scripts.verify, /bun run check:agents/);
 });

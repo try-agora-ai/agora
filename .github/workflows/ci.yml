@@ -47,36 +47,42 @@ jobs:
       TEST_REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      # Bun installs the dependencies and bundles the API; Node runs everything else (ADR-0019).
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # The steps below are the same as `pnpm verify`, split so that a failure shows up by name.
+          # Bun is the package manager here; the action has no cache to prepare for it.
+          package-manager-cache: false
+      - run: bun install --frozen-lockfile
+      # The steps below are the same as `bun run verify`, split so that a failure shows up by name.
+      - name: Node version
+        run: bun run check:node
       - name: Lint and formatting
-        run: pnpm lint
-      - name: Package boundaries and version catalog
-        run: pnpm check:deps
+        run: bun run lint
+      - name: Package boundaries, version catalog and install scripts
+        run: bun run check:deps
       - name: Domain module boundaries
-        run: pnpm check:boundaries
+        run: bun run check:boundaries
       - name: Dead code (unused files, exports and dependencies)
-        run: pnpm check:unused
+        run: bun run check:unused
       - name: Disabled tests and comment-only catch
-        run: pnpm check:patterns
+        run: bun run check:patterns
       - name: Glossary (fails on a forbidden synonym)
-        run: pnpm check:glossary
+        run: bun run check:glossary
       - name: Skills (hidden characters, and what our skills run at load time)
-        run: pnpm check:skills
+        run: bun run check:skills
       - name: Size of the root AGENTS.md
-        run: pnpm check:agents
+        run: bun run check:agents
       - name: Types
-        run: pnpm typecheck
-      # `pnpm test` runs the tests of `scripts/` first (`pnpm test:scripts`) and then those of the packages.
+        run: bun run typecheck
+      # `bun run test` runs the tests of `scripts/` first (`bun run test:scripts`) and then those of the packages.
       - name: Tests
-        run: pnpm test
+        run: bun run test
       - name: Build
-        run: pnpm build
+        run: bun run build
 
   architecture:
     name: Architecture model
@@ -84,14 +90,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      # No `pnpm install` needed: the script downloads the pinned LikeC4 version with npx.
+      # No `bun install` needed: the script downloads the pinned LikeC4 version with npx.
       - name: Validate the LikeC4 model (syntax and references)
-        run: pnpm arch:validate
+        run: bun run arch:validate
 
   rust:
     name: Rust (fmt, clippy and tests)

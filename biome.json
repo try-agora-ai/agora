@@ -9,7 +9,7 @@
     "includes": [
       "**",
       "!**/dist",
-      "!pnpm-lock.yaml",
+      "!bun.lock",
       "!packages/domain/migrations/meta",
       "!apps/web/public",
       "!apps/web/src/components/ui",

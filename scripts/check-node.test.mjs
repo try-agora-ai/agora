@@ -20,9 +20,9 @@ test(".nvmrc without a number is reported instead of passing silently", () => {
   assert.match(nodeVersionProblem("lts/*", "24.18.0"), /\.nvmrc does not contain/);
 });
 
-test("pnpm verify and pnpm dev check the Node version before anything else", () => {
+test("bun run verify and bun run dev check the Node version before anything else", () => {
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.match(scripts.verify, /^pnpm check:node && /);
-  assert.match(scripts.dev, /^pnpm check:node && /);
+  assert.match(scripts.verify, /^bun run check:node && /);
+  assert.match(scripts.dev, /^bun run check:node && /);
   assert.equal(scripts["check:node"], "node scripts/check-node.mjs");
 });

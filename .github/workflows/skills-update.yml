@@ -30,12 +30,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          package-manager-cache: false
+      - run: bun install --frozen-lockfile
       - name: Update the installed skills
         # A fixed version of the skills CLI: a moving one would change how the update itself behaves.
         run: npx -y skills@1.7.2 update --project --yes
@@ -50,7 +52,7 @@ jobs:
         run: echo "changed=$([ -n "$(git status --porcelain)" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Checks that judge skills
         if: steps.diff.outputs.changed == 'true'
-        run: pnpm lint && pnpm check:skills && pnpm check:glossary && pnpm check:patterns && pnpm check:agents
+        run: bun run lint && bun run check:skills && bun run check:glossary && bun run check:patterns && bun run check:agents
       - name: Open the pull request
         if: steps.diff.outputs.changed == 'true'
         env:

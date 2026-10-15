@@ -1,4 +1,4 @@
-// Tests the `pnpm dev` supervisor with fake processes that imitate `pnpm --filter <package> dev`:
+// Tests the `bun run dev` supervisor with fake processes that imitate `bun run --cwd <package> dev`:
 // a wrapper that does not forward the signal and a grandchild that is the one actually holding the port.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -157,7 +157,7 @@ test("a descendant that ignores SIGTERM is force-killed after the deadline", asy
   assert.equal(code, 0);
 });
 
-// fails if: the death of whoever launched the command (pnpm, which does not forward signals) leaves it all running
+// fails if: the death of whoever launched the command (`bun run`, killed with -9) leaves it all running
 test("the end of a watched process terminates every descendant and exits with 0", async () => {
   const launcher = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
   const launcherExited = new Promise((resolve) => launcher.on("exit", resolve));

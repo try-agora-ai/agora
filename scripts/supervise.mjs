@@ -54,8 +54,9 @@ function isAlive(pid) {
 }
 
 /**
- * Processes that launched this one and do not forward the signal they get: the `sh -c` of the package.json
- * script and, above it, the pnpm ones. Stops climbing at the first that is neither (the caller's shell or agent).
+ * Processes that launched this one and can die without a signal reaching it (`kill -9`): the `sh -c` of the
+ * package.json script and, above it, the `bun run` ones. Stops climbing at the first that is neither (the caller's
+ * shell or agent).
  * @returns {number[]}
  */
 export function launcherChain() {
@@ -67,8 +68,8 @@ export function launcherChain() {
     if (!match) break;
     const [name, firstArg = ""] = match[2].split(" ").map((word) => word.split("/").at(-1));
     const isScriptShell = chain.length === 0 && name === "sh" && firstArg === "-c";
-    const isPnpm = name.startsWith("pnpm") || (name === "node" && firstArg.startsWith("pnpm"));
-    if (!isScriptShell && !isPnpm) break;
+    const isBun = name === "bun";
+    if (!isScriptShell && !isBun) break;
     chain.push(pid);
     pid = Number(match[1]);
   }
@@ -78,8 +79,8 @@ export function launcherChain() {
 /**
  * Starts the commands and only lets this process end after all of their descendants are gone.
  *
- * Each command runs in its own process group, and the whole group gets the signal: managers such as
- * pnpm do not forward the signal to the processes they start, and those are the ones holding the ports.
+ * Each command runs in its own process group, and the whole group gets the signal: package managers do not
+ * always forward the signal to the processes they start, and those are the ones holding the ports.
  *
  * - A command that exits on its own, with any code, takes the others down; the exit code is its code, or 1.
  * - SIGINT, SIGTERM and SIGHUP stop all of them, with exit code 0.

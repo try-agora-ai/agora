@@ -5,7 +5,8 @@
 # Guide: docs/cloud.md
 #
 # What it does: installs Node.js 24 into /opt/node24 (the image only ships 20, 21 and 22) and the
-# pnpm version from the `packageManager` field. It neither reads nor writes any secret.
+# Bun version from the `packageManager` field. Bun installs the dependencies; Node runs everything (ADR-0019).
+# It neither reads nor writes any secret.
 set -euo pipefail
 
 # To update: replace the version and both hashes with the ones from https://nodejs.org/dist/v<version>/SHASUMS256.txt.
@@ -15,18 +16,18 @@ NODE_SHA256_ARM64=724282c3b43aec998aa9527380465b45d229e021b58035f5f4f63095eabfe5
 NODE_MAJOR="${NODE_VERSION%%.*}"
 NODE_DIR="${AGORA_NODE_DIR:-/opt/node24}"
 # Used when there is no package.json in the current directory; keep it equal to `packageManager`.
-PNPM_VERSION_DEFAULT=12.4.1
+BUN_VERSION_DEFAULT=1.4.3
 TMP=""
 trap '[ -z "$TMP" ] || rm -rf "$TMP"' EXIT
 
 log() { echo "[agora-cloud:setup] $*"; }
 
-pnpm_version() {
+bun_version() {
   local found=""
   if [ -f package.json ]; then
-    found="$(sed -n 's/.*"packageManager": *"pnpm@\([0-9][0-9.]*\).*/\1/p' package.json | head -n 1)"
+    found="$(sed -n 's/.*"packageManager": *"bun@\([0-9][0-9.]*\).*/\1/p' package.json | head -n 1)"
   fi
-  echo "${found:-$PNPM_VERSION_DEFAULT}"
+  echo "${found:-$BUN_VERSION_DEFAULT}"
 }
 
 has_node() {
@@ -75,16 +76,17 @@ else
 fi
 export PATH="$NODE_DIR/bin:$PATH"
 
-want="$(pnpm_version)"
-if [ "$(pnpm --version 2>/dev/null || true)" = "$want" ] && [ "$(command -v pnpm)" = "$NODE_DIR/bin/pnpm" ]; then
-  log "pnpm $want is already installed"
+want="$(bun_version)"
+if [ "$(bun --version 2>/dev/null || true)" = "$want" ] && [ "$(command -v bun)" = "$NODE_DIR/bin/bun" ]; then
+  log "Bun $want is already installed"
 else
-  log "installing pnpm $want (registry.npmjs.org)"
-  if ! timeout 45 npm install --global --prefix "$NODE_DIR" --no-fund --no-audit --loglevel=error "pnpm@$want"; then
-    log "FAILED: 'npm install pnpm@$want' failed or took longer than 45 s."
+  # The npm package `bun` brings the binary for this platform as an optional dependency.
+  log "installing Bun $want (registry.npmjs.org)"
+  if ! timeout 45 npm install --global --prefix "$NODE_DIR" --no-fund --no-audit --loglevel=error "bun@$want"; then
+    log "FAILED: 'npm install bun@$want' failed or took longer than 45 s."
     log "Likely cause: registry.npmjs.org is outside the environment's network (the Trusted level allows it) or a transient failure."
     exit 1
   fi
 fi
 
-log "done: Node $(node --version), pnpm $(pnpm --version) in $NODE_DIR/bin"
+log "done: Node $(node --version), Bun $(bun --version) in $NODE_DIR/bin"
