@@ -10,3 +10,10 @@ export {
 } from "./identity.ts";
 export { fromPublicId, toPublicId } from "./ids.ts";
 export { Problem, ProblemCode } from "./problem.ts";
+export {
+  CreateRoomBody,
+  RoomCreatedResponse,
+  RoomListResponse,
+  RoomParam,
+  RoomResponse,
+} from "./rooms.ts";

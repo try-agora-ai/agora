@@ -7,6 +7,7 @@ import { z } from "zod";
 const PREFIXES = {
   user: "user",
   workspace: "workspace",
+  room: "room",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -27,3 +28,4 @@ const publicIdSchema = (kind: IdKind) =>
 
 export const UserId = publicIdSchema("user");
 export const WorkspaceId = publicIdSchema("workspace");
+export const RoomId = publicIdSchema("room");

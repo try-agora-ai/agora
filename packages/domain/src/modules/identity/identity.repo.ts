@@ -1,8 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
-import { workspace, workspaceMember } from "./identity.schema.ts";
+import { user, workspace, workspaceMember } from "./identity.schema.ts";
 
 type Membership = { workspaceId: string; role: WorkspaceRole };
 
@@ -55,4 +55,15 @@ export async function findWorkspace(
     .where(and(inWorkspace(workspace.id, auth), eq(workspace.id, workspaceId)))
     .limit(1);
   return row;
+}
+
+/** The names of people of the caller's workspace, by user id. A person of another workspace is left out. */
+export async function findPeopleNames(db: Db, auth: AuthContext, userIds: string[]): Promise<Map<string, string>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: user.id, name: user.name })
+    .from(workspaceMember)
+    .innerJoin(user, eq(user.id, workspaceMember.userId))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), inArray(workspaceMember.userId, userIds)));
+  return new Map(rows.map((row) => [row.id, row.name]));
 }

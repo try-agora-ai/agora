@@ -1,0 +1,20 @@
+/**
+ * Where in Work the address points: the home, one Room by its public id, or a Room address
+ * whose id cannot be read, which is shown like a Room that does not exist.
+ */
+export type Route = { kind: "home" } | { kind: "room"; roomId: string } | { kind: "room-not-found" };
+
+const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
+
+export function routeOf(pathname: string): Route {
+  const match = ROOM_PATH.exec(pathname);
+  if (!match?.[1]) return { kind: "home" };
+  try {
+    return { kind: "room", roomId: decodeURIComponent(match[1]) };
+  } catch {
+    // A malformed escape such as "%" or "%E0%A4%A" names no Room; it must not take Work down.
+    return { kind: "room-not-found" };
+  }
+}
+
+export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;

@@ -8,6 +8,7 @@ import { authRoutes } from "./routes/auth.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
 import { meRoutes } from "./routes/me.routes.ts";
+import { roomRoutes } from "./routes/rooms.routes.ts";
 import { workspaceRoutes } from "./routes/workspaces.routes.ts";
 
 /**
@@ -34,7 +35,8 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean } = {}
     .route("/example", exampleRoutes(deps))
     .route("/auth", authRoutes(deps))
     .route("/me", meRoutes(deps))
-    .route("/workspaces", workspaceRoutes(deps));
+    .route("/workspaces", workspaceRoutes(deps))
+    .route("/rooms", roomRoutes(deps));
 }
 
 export type AppType = ReturnType<typeof createApp>;

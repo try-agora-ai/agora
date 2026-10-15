@@ -4,12 +4,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type ApiClient, type ApiFailure, createWorkspace, fetchMe, signInUrl, signOut } from "@/lib/api.ts";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
 import { SignIn } from "@/screens/SignIn.tsx";
-import { WorkspaceHome } from "@/screens/WorkspaceHome.tsx";
+import { Work } from "@/screens/Work.tsx";
 
 const failureText: Record<Exclude<ApiFailure, "unauthenticated">, string> = {
   unreachable: "Could not reach the API.",
   unexpected: "The API answered in an unexpected format.",
 };
+const textOf = (failure: Exclude<ApiFailure, "unauthenticated">) => failureText[failure];
 
 /** The page the login lands on when it does not finish (the API redirects there with `?error=`). */
 const SIGN_IN_PATH = "/sign-in";
@@ -34,6 +35,7 @@ export default function App({
   navigate = (url) => window.location.assign(url),
 }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const signedOut = useCallback(() => setState({ kind: "signed-out" }), []);
 
   const load = useCallback(async () => {
     const result = await fetchMe(client);
@@ -85,9 +87,13 @@ export default function App({
   }
 
   return (
-    <WorkspaceHome
+    <Work
+      client={client}
       user={me.user}
       workspace={me.workspace}
+      initialPath={location.pathname}
+      failureText={textOf}
+      onSignedOut={signedOut}
       onSignOut={async () => {
         const result = await signOut(client);
         // Only a confirmed sign-out shows the sign-in page; otherwise the session may still be open.
