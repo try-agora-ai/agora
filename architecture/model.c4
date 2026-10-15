@@ -38,9 +38,17 @@ model {
 
   // ───────────────────────── Sistemas externos ─────────────────────────
 
-  workos = externo 'WorkOS' {
-    technology 'AuthKit'
-    description 'Login das pessoas (Google, Microsoft, link por email) e, depois, SSO e grupos do diretório. Fica atrás de uma interface própria, para migração futura a uma solução open source (DEC-062).'
+  google = externo 'Google' {
+    technology 'OAuth 2.0 / OpenID Connect'
+    description 'Uma das duas formas de entrar no Ágora: a pessoa escolhe a conta Google e volta com a identidade dela. O login roda no nosso backend (ADR-0020).'
+    style {
+      icon tech:google
+    }
+  }
+
+  microsoft = externo 'Microsoft' {
+    technology 'Microsoft Entra ID, OAuth 2.0 / OpenID Connect'
+    description 'A outra forma de entrar: conta Microsoft pessoal ou de trabalho. O login roda no nosso backend (ADR-0020).'
   }
 
   llm = externo 'Provedores de LLM' {
@@ -138,6 +146,22 @@ model {
           membros ativos da Room (suspensos não recebem). Todo HTTP e SSE da web
           passa por aqui.
         '''
+      }
+
+      identity = modulo 'Identity' {
+        #typescript #v1 #adotado #e1 #entregue
+        technology 'Better Auth, plugin organization'
+        description '''
+          Login com Google ou Microsoft, sessão em cookie HttpOnly guardada no
+          Postgres, workspace e papel da pessoa nele (Owner ou member). Só três
+          rotas abertas: iniciar o login, retorno do provedor e sair. Toda rota
+          autenticada resolve o workspace da sessão, conferido em workspace_member,
+          e as consultas filtram por ele. Rate limit do login contado no Valkey.
+          A biblioteca fica atrás da porta IdentityProvider (ADR-0020).
+        '''
+        metadata {
+          origem 'Better Auth (MIT), adaptador próprio em packages/domain/src/adapters/better-auth'
+        }
       }
 
       roomEngine = modulo 'Room Engine' {
@@ -571,8 +595,13 @@ model {
   adminRoom -> agora.web 'adiciona e remove pessoas e agents; declara as permissões da Room'
 
   agora.web -> agora.api.gateway 'HTTP para enviar, SSE para receber'
-  agora.web -> workos 'login na página hospedada, com a marca do Ágora'
-  agora.api.gateway -> workos 'valida a sessão e lê a identidade'
+  agora.web -> google 'a pessoa escolhe a conta (redirecionada pelo login)'
+  agora.web -> microsoft 'a pessoa escolhe a conta (redirecionada pelo login)'
+  agora.api.identity -> google 'troca o código do retorno pela identidade da pessoa'
+  agora.api.identity -> microsoft 'troca o código do retorno pela identidade da pessoa'
+  agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces e workspace_member'
+  agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
+  agora.api.gateway -> agora.api.identity 'login, logout, criação do workspace; lê a sessão: pessoa, workspace e papel'
   owner -> agora.web 'conecta fontes, cria Collections e concede acesso'
   owner -> agora.web 'lê todas as Rooms em Manage (acesso registrado) e pode se adicionar a uma Room'
 

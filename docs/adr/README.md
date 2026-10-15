@@ -38,3 +38,4 @@ O índice é mantido à mão e conferido na revisão do pull request.
 | [0017](0017-valkey-no-lugar-do-redis.md) | Valkey no lugar do Redis, com o mesmo cliente | aceita | 2026-10-11 |
 | [0018](0018-skills-em-ingles-ou-portugues.md) | Skills podem ser escritas em inglês ou em português | aceita | 2026-10-14 |
 | [0019](0019-bun-gerenciador-de-pacotes-e-bundler.md) | Bun como gerenciador de pacotes e bundler; Node continua o runtime | aceita | 2026-10-15 |
+| [0020](0020-better-auth-no-lugar-do-workos.md) | O login roda no nosso backend com o Better Auth, e o workspace é o plugin organization | proposta | 2026-10-15 |
