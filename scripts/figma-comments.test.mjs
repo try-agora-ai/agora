@@ -33,7 +33,13 @@ async function fixture(t) {
     env: { FIGMA_TOKEN_FILE: tokenFile },
     output: (value) => output.push(value),
     fetch: async (url, init) => {
-      requests.push({ url: String(url), method: init.method, headers: init.headers, body: init.body });
+      requests.push({
+        url: String(url),
+        method: init.method,
+        headers: init.headers,
+        body: init.body,
+        redirect: init.redirect,
+      });
       return Response.json({ comments });
     },
   };
@@ -53,7 +59,25 @@ test("lists open threads in the section with their replies and absolute pins", a
   );
   assert.equal(f.requests[0].url, "https://api.figma.com/v1/files/design123/comments");
   assert.equal(f.requests[0].headers["X-Figma-Token"], "test-figma-secret");
+});
+
+// fails if: a token that Figma reflects in a listed comment reaches the output
+test("redacts a credential reflected in a listed comment", async (t) => {
+  const f = await fixture(t);
+  f.comments.find((comment) => comment.id === "reply").message = "Echo test-figma-secret";
+  assert.equal(await f.run(["list", "design123", f.sectionFile], f.options), 0);
   assert.equal(f.output.join("").includes("test-figma-secret"), false);
+  assert.equal(JSON.parse(f.output[0])[0].replies[0].message, "Echo [REDACTED]");
+});
+
+// fails if: the authenticated GET follows a redirect, which would forward the token to another host
+test("refuses redirects on the authenticated listing request", async (t) => {
+  const f = await fixture(t);
+  assert.equal(await f.run(["list", "design123", f.sectionFile], f.options), 0);
+  assert.deepEqual(
+    f.requests.map((request) => [request.method, request.redirect]),
+    [["GET", "error"]],
+  );
 });
 
 // fails if: replying posts a new thread, sends the wrong text, or leaks a token reflected by Figma
