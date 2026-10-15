@@ -1,5 +1,5 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Hash } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -7,6 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { RoomMessage } from "./room-message.tsx";
+import { WorkEmptyState } from "./work-empty-state.tsx";
+import { WorkHeader } from "./work-header.tsx";
 
 type Props = {
   client: ApiClient;
@@ -27,7 +29,10 @@ function refusalOf(text: string): string | null {
   return null;
 }
 
-/** Figma: Journey / 01 / Room ready and Work · current. The header, the conversation by seq and the composer. */
+/**
+ * Figma: Journey / 01 / Room ready, Work · current and Room / Empty / New room. The header, the conversation by seq,
+ * or the start of the Room while it has no messages, and the composer.
+ */
 export function RoomView({ client, room, user, failureText, onSignedOut }: Props) {
   const log = useRoomLog({ client, roomId: room.id, failureText, onSignedOut });
   const [draft, setDraft] = useState("");
@@ -37,6 +42,7 @@ export function RoomView({ client, room, user, failureText, onSignedOut }: Props
   const keepFromBottom = useRef<number | null>(null);
   const stickToBottom = useRef(true);
   const names = new Map(room.members.map((member) => [member.userId, member.name]));
+  const isAdmin = room.members.some((member) => member.userId === user.id && member.role === "admin");
 
   useLayoutEffect(() => {
     const element = conversation.current;
@@ -83,9 +89,7 @@ export function RoomView({ client, room, user, failureText, onSignedOut }: Props
 
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-      <header className="flex h-13 items-center gap-3">
-        <h1 className="flex-1 truncate text-lg leading-[27px] font-semibold">{room.name}</h1>
-      </header>
+      <WorkHeader title={room.name} />
       <section
         ref={conversation}
         role="log"
@@ -95,6 +99,27 @@ export function RoomView({ client, room, user, failureText, onSignedOut }: Props
       >
         {log.history.kind === "loading" && <Skeleton className="h-16 w-[540px] max-w-full rounded-2xl" />}
         {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
+        {log.history.kind === "loaded" && log.events.length === 0 && log.pending.length === 0 && (
+          <div className="flex flex-1 items-center justify-center">
+            <WorkEmptyState
+              icon={Hash}
+              title={`This is the start of ${room.name}`}
+              description="Add people and agents to work together here. Everyone in the Room sees the whole conversation."
+            >
+              {isAdmin && (
+                <>
+                  {/* Adding people and agents comes with #14 and #17; the admin already sees where it will be. */}
+                  <Button variant="outline" disabled>
+                    Add people
+                  </Button>
+                  <Button variant="outline" disabled>
+                    Add agent
+                  </Button>
+                </>
+              )}
+            </WorkEmptyState>
+          </div>
+        )}
         {log.loadingOlder && <Skeleton className="h-16 w-[540px] max-w-full shrink-0 rounded-2xl" />}
         {log.events.map((event) => (
           <RoomMessage
@@ -117,7 +142,7 @@ export function RoomView({ client, room, user, failureText, onSignedOut }: Props
       </section>
       <form
         onSubmit={submit}
-        className="flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4"
+        className="flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring"
       >
         <Textarea
           aria-label="Message"
@@ -126,6 +151,8 @@ export function RoomView({ client, room, user, failureText, onSignedOut }: Props
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
           aria-invalid={refusal !== null}
+          // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write.
+          autoFocus
           className="min-h-0 flex-1 resize-none rounded-none border-0 p-0 text-sm leading-[21px] shadow-none focus-visible:ring-0"
         />
         <div className="flex h-9 items-center justify-end gap-3">
