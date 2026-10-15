@@ -39,6 +39,12 @@ jobs:
       - name: Update the installed skills
         # A fixed version of the skills CLI: a moving one would change how the update itself behaves.
         run: npx -y skills@1.7.2 update --project --yes
+      - name: Keep only the skills and their lock
+        # With no agent tool detected, as in CI, `skills update` also writes a copy to agent/skills/ (#70).
+        # Without -x, git clean keeps ignored files such as node_modules.
+        run: |
+          git restore --source=HEAD --staged --worktree -- . ':(exclude).agents/skills' ':(exclude)skills-lock.json'
+          git clean -fdq -- . ':(exclude).agents/skills'
       - name: Find out whether anything changed
         id: diff
         run: echo "changed=$([ -n "$(git status --porcelain)" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
