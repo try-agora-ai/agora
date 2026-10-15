@@ -1,7 +1,7 @@
 deployment {
   environment production {
-    title 'Production target'
-    description 'ADR-0021: destino aceito em 2026-10-15. Ambiente ainda não provisionado; as peças entram conforme seus épicos.'
+    title 'Destino da produção'
+    description 'ADR-0021: destino proposto em 2026-10-15, aguardando aprovação do fundador no pull request. Ambiente ainda não provisionado; as peças entram conforme seus épicos.'
 
     provider railway {
       title 'Railway'
@@ -37,23 +37,23 @@ deployment {
     }
 
     provider externalKms {
-      title 'External KMS · provider pending'
+      title 'KMS externo · fornecedor pendente'
       kms = instanceOf kms
     }
 
     provider sandbox {
-      title 'External microVM provider · v2'
+      title 'Fornecedor externo de microVM · v2'
       description 'Fornecedor ainda não escolhido; não executa código arbitrário em containers de aplicação no Railway.'
       egress = instanceOf agora.egress
     }
 
     provider monitoring {
-      title 'Observability · provider pending'
+      title 'Observabilidade · fornecedor pendente'
       backend = instanceOf observability
     }
 
     provider externalApis {
-      title 'External APIs'
+      title 'APIs externas'
       google = instanceOf google
       microsoft = instanceOf microsoft
       llm = instanceOf llm

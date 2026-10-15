@@ -1,6 +1,6 @@
 # ADR-0021: A produção roda no Railway, com imagens portáteis
 
-Status: aceita
+Status: proposta
 Data: 2026-10-15
 Origem: decisão do fundador registrada na issue #98.
 
@@ -40,7 +40,7 @@ Produção no Railway, em **US East (Virginia)**. A tabela define o destino das 
 
 ## Consequências
 
-Menos infraestrutura própria, mas limites do proxy, manutenção dos templates e configuração de recuperação continuam sob nossa responsabilidade. A estimativa do fundador é **US$ 150–250/mês**, sem Temporal Cloud e observabilidade; não é cotação, medição nem teto aprovado. O limite de custo para rever a decisão fica a definir pelo fundador. O fornecedor de observabilidade, o Sandbox e o KMS continuam pendentes. Esta issue não cria ambiente, pipeline, HA/PITR nem integrações externas.
+Menos infraestrutura própria, mas limites do proxy, manutenção dos templates e configuração de recuperação continuam sob nossa responsabilidade. A estimativa do fundador é **US$ 150–250/mês**, sem Temporal Cloud e observabilidade; não é cotação, medição nem teto aprovado. O limite de custo para rever a decisão fica a definir pelo fundador. O fornecedor de observabilidade, o Sandbox e o KMS continuam pendentes.
 
 ## Como é conferido
 
