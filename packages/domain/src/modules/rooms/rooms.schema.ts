@@ -48,6 +48,8 @@ export const roomMember = pgTable(
     role: text("role").notNull(),
     status: text("status").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    // ADR-0024: removing or leaving marks the row; it is never deleted. Set exactly when status is `removed`.
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
     foreignKey({
@@ -61,12 +63,15 @@ export const roomMember = pgTable(
       columns: [table.workspaceId, table.userId],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    uniqueIndex("room_member_room_id_user_id_key").on(table.roomId, table.userId),
+    // One active participation per person; the removed ones stay beside it, so a person can come back (ADR-0024).
+    uniqueIndex("room_member_room_id_user_id_active_key")
+      .on(table.roomId, table.userId)
+      .where(sql`${table.status} = 'active'`),
     // The list of a person's Rooms starts from their memberships.
     index("room_member_workspace_id_user_id_idx").on(table.workspaceId, table.userId),
     check("room_member_role_check", sql`${table.role} in ('admin', 'member')`),
-    // Only `active` exists for now (#11); later statuses are added with the issues that need them.
-    check("room_member_status_check", sql`${table.status} in ('active')`),
+    check("room_member_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("room_member_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
 );
 

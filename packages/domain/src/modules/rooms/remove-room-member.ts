@@ -6,7 +6,7 @@ import { canRemoveMember } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { logMemberChange, type MemberChangeRefusal, type MemberChangeResult } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
-import { countAdmins, deleteMember, findMembership } from "./rooms.repo.ts";
+import { countAdmins, findMembership, markMemberRemoved } from "./rooms.repo.ts";
 
 type RemoveRoomMemberError = Extract<
   MemberChangeRefusal,
@@ -14,8 +14,8 @@ type RemoveRoomMemberError = Extract<
 >;
 
 /**
- * "Remove from Room" by an admin, or "Leave Room" by the person themself: the participation ends and
- * `member.removed` records who did it. Once it commits, the person reads nothing more of the Room, and their
+ * "Remove from Room" by an admin, or "Leave Room" by the person themself: the participation is marked removed, not
+ * deleted (ADR-0024), and `member.removed` records who did it. Once it commits, the person reads nothing more of the Room, and their
  * realtime follow ends on the event's notice (`followRoom` checks membership before every read). The last admin
  * cannot go: another member is promoted first.
  */
@@ -50,7 +50,7 @@ export async function removeRoomMember(
       if (target.role === "admin" && (await countAdmins(tx, auth, input.roomId)) <= 1) {
         return err({ code: "last_admin" });
       }
-      await deleteMember(tx, auth, input.roomId, input.userId);
+      await markMemberRemoved(tx, auth, input.roomId, input.userId, deps.clock.now());
       return ok(undefined);
     },
   );

@@ -337,3 +337,35 @@ it("a member leaves the Room: member.removed is in the log, and they no longer s
       .map((line) => line.change),
   ).toEqual(["member.added", "member.added", "member.promoted", "member.demoted", "member.removed", "member.removed"]);
 });
+
+// fails if: removing or leaving deletes the participation instead of marking it removed (ADR-0024), or a removed
+// person cannot be added again
+it("removing and leaving keep the participation recorded as removed, with the date, and the person can come back", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cy, roomId } = await scenario(deps);
+  expect(codeOf(await add(deps, ada, roomId, bea))).toBe("ok");
+  expect(codeOf(await add(deps, ada, roomId, cy))).toBe("ok");
+
+  expect(codeOf(await remove(deps, ada, roomId, bea))).toBe("ok");
+  expect(codeOf(await remove(deps, cy, roomId, cy))).toBe("ok");
+  expect(codeOf(await add(deps, ada, roomId, bea))).toBe("ok");
+
+  expect(await membersSeenBy(deps, ada, roomId)).toEqual(["Ada:admin", "Bea:member"]);
+  expect(codeOf(await listRoomEvents(deps, cy, { roomId, limit: 50 }))).toBe("room_not_found");
+  // The record itself is what ADR-0024 keeps, so the test reads the table: no use case lists past participations.
+  const { rows } = await testWorker().db.$client.query<{ user_id: string; status: string; removed: boolean }>(
+    `select user_id, status, removed_at is not null as removed from room_member
+     where room_id = $1 and user_id <> $2`,
+    [roomId, ada.userId],
+  );
+  const names = new Map([
+    [bea.userId, "Bea"],
+    [cy.userId, "Cy"],
+  ]);
+  // The test clock gives every row the same time, so the order is not part of the expectation.
+  expect(rows.map((row) => `${names.get(row.user_id)}:${row.status}:${row.removed}`).sort()).toEqual([
+    "Bea:active:false",
+    "Bea:removed:true",
+    "Cy:removed:true",
+  ]);
+});

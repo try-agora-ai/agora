@@ -20,7 +20,7 @@ export async function joinRoom(
 }
 
 /**
- * Takes a person out of the Room by deleting the row directly, without the `member.removed` event that
+ * Takes a person out of the Room by marking the row removed directly (ADR-0024), without the `member.removed` event that
  * `removeRoomMember` writes; what the realtime tests need is only that the person is no longer an active member.
  */
 export async function leaveRoom(
@@ -30,8 +30,9 @@ export async function leaveRoom(
 ): Promise<void> {
   const current = await deps.identity.readSession(session);
   if (!current) throw new Error("leaveRoom: the session is not signed in");
-  await testWorker().db.$client.query("delete from room_member where room_id = $1 and user_id = $2", [
-    roomId,
-    current.user.id,
-  ]);
+  await testWorker().db.$client.query(
+    `update room_member set status = 'removed', removed_at = now()
+     where room_id = $1 and user_id = $2 and status = 'active'`,
+    [roomId, current.user.id],
+  );
 }
