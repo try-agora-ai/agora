@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -84,6 +84,24 @@ export async function updateCanManageAgents(
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive))
     .returning({ userId: workspaceMember.userId });
   return row && findMemberRecord(db, auth, row.userId);
+}
+
+/** The Owner of the caller's workspace who joined first, leaving `userId` out; `undefined` when there is none. */
+export async function findOldestOwnerOtherThan(tx: Tx, auth: AuthContext, userId: string): Promise<string | undefined> {
+  const [row] = await tx
+    .select({ userId: workspaceMember.userId })
+    .from(workspaceMember)
+    .where(
+      and(
+        inWorkspace(workspaceMember.workspaceId, auth),
+        eq(workspaceMember.role, "owner"),
+        ne(workspaceMember.userId, userId),
+        isActive,
+      ),
+    )
+    .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id))
+    .limit(1);
+  return row?.userId;
 }
 
 /**

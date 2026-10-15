@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
-import { findPeopleNames } from "../identity/index.ts";
+import { findOldestOwnerOtherThan, findPeopleNames } from "../identity/index.ts";
 import { appendEventIn } from "./append-event.ts";
 import type { RoomNotice } from "./room-channel.ts";
 import type { MemberChangeType } from "./room-event.ts";
@@ -20,7 +20,8 @@ import {
 /**
  * An Owner takes a person out of the workspace (#10): first the person leaves each of their Rooms, with
  * `member.removed`. A Room never stays without an admin (glossary): when they were its only admin, the oldest
- * member left becomes admin, or, in a Room left with nobody, the Owner removing them; with `member.promoted`.
+ * member left becomes admin, with `member.promoted`; a Room left with nobody goes to the Owner removing them, or,
+ * when an Owner removes themselves, to the oldest Owner who stays, with `member.added` and `member.promoted`.
  * Runs in the caller's transaction, so the removal and its events commit together; the Rooms are locked in id
  * order, before the workspace row, so two removals do not deadlock. Returns what to announce after the commit.
  */
@@ -52,26 +53,28 @@ export async function leaveRoomsOfWorkspace(
     await markMemberRemoved(tx, auth, roomId, userId, deps.clock.now());
     if (leaving.role !== "admin" || (await countAdmins(tx, auth, roomId)) > 0) continue;
 
-    // An Owner leaving by themself has nobody to hand an empty Room to: it stays with nobody, pending a decision
-    // on #10.
     const oldest = await findOldestMember(tx, auth, roomId);
     if (oldest) {
       await updateMemberRole(tx, auth, roomId, oldest, "admin");
       await record(roomId, "member.promoted", oldest);
-    } else if (auth.userId !== userId) {
-      const now = deps.clock.now();
-      await insertMember(tx, auth, {
-        id: uuidv7(now),
-        roomId,
-        userId: auth.userId,
-        role: "admin",
-        status: "active",
-        createdAt: now,
-      });
-      // The log says the Owner came in before saying they became admin (#10).
-      await record(roomId, "member.added", auth.userId);
-      await record(roomId, "member.promoted", auth.userId);
+      continue;
     }
+    // An Owner removing themselves hands the Room to the oldest Owner who stays (#10). With no other Owner the
+    // database refuses the removal (ADR-0024) and this transaction rolls back.
+    const heir = auth.userId !== userId ? auth.userId : await findOldestOwnerOtherThan(tx, auth, userId);
+    if (!heir) continue;
+    const now = deps.clock.now();
+    await insertMember(tx, auth, {
+      id: uuidv7(now),
+      roomId,
+      userId: heir,
+      role: "admin",
+      status: "active",
+      createdAt: now,
+    });
+    // The log says the Owner came in before saying they became admin (#10).
+    await record(roomId, "member.added", heir);
+    await record(roomId, "member.promoted", heir);
   }
   return notices;
 }

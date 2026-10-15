@@ -200,6 +200,31 @@ it("removing the only person of a Room adds the Owner who removed them, then mak
   });
 });
 
+// fails if: an Owner who removes themselves leaves a Room of theirs with nobody, or hands it to an Owner other than
+// the oldest who stays
+it("an Owner removing themselves hands a Room they were alone in to the oldest Owner who stays", async () => {
+  const deps = makeTestDeps();
+  const leaving = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, leaving.auth.workspaceId, edsger, "member");
+  const oldest = await personIn(deps, leaving.auth.workspaceId, grace, "owner");
+  await personIn(deps, leaving.auth.workspaceId, alan, "owner");
+  const room = await createRoom(deps, leaving.auth, { name: "Planning" });
+  if (!room.ok) throw new Error(room.error.code);
+
+  const result = await removeFromWorkspace(deps, leaving.auth, { userId: leaving.auth.userId });
+
+  expect(result).toEqual({ ok: true, value: null });
+  expect(await roomAsSeenBy(deps, oldest.auth, room.value.id)).toEqual({
+    members: ["Grace:admin"],
+    events: [
+      `member.removed:Ada:${leaving.auth.userId}`,
+      `member.added:Grace:${leaving.auth.userId}`,
+      `member.promoted:Grace:${leaving.auth.userId}`,
+    ],
+  });
+  expect(await listRooms(deps, member.auth)).toEqual([]);
+});
+
 // fails if: the Room's events and new admin are written outside the transaction of the removal, so a removal the
 // database refuses still changes the Room
 it("a removal refused with last_owner leaves the Room's members and log as they were", async () => {
