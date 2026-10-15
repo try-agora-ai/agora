@@ -50,6 +50,8 @@ export function useRoomLog({
   const [pending, setPending] = useState<Outgoing[]>([]);
   const [history, setHistory] = useState<History>({ kind: "loading" });
   const [loadingOlder, setLoadingOlder] = useState(false);
+  // An older page failed: it waits for "Try again" instead of being asked again on every scroll.
+  const [olderFailed, setOlderFailed] = useState(false);
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
   // Read through refs, so a new callback from the parent does not reload the Room.
   const callbacks = useRef({ failureText, onSignedOut, onRefused, onMembersChanged, onEnded });
@@ -154,9 +156,10 @@ export function useRoomLog({
   const loadOlder = useCallback(async () => {
     if (!hasOlder || loadingOlder || firstSeq === undefined) return;
     setLoadingOlder(true);
+    setOlderFailed(false);
     const result = await fetchRoomEvents(client, roomId, { before: firstSeq });
     if (result.ok) setEvents((shown) => mergeBySeq(shown, result.value.events));
-    else failureMessage(result.failure);
+    else if (failureMessage(result.failure) !== null) setOlderFailed(true);
     setLoadingOlder(false);
   }, [client, roomId, firstSeq, hasOlder, loadingOlder, failureMessage]);
 
@@ -170,5 +173,5 @@ export function useRoomLog({
     queueOfRoom.current?.retry(eventId);
   }, []);
 
-  return { events, pending, history, hasOlder, loadingOlder, loadOlder, send, retry };
+  return { events, pending, history, hasOlder, loadingOlder, olderFailed, loadOlder, send, retry };
 }

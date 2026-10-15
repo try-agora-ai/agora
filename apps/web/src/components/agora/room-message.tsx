@@ -1,5 +1,6 @@
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { useAfter } from "@/hooks/use-after.ts";
 import { initialsOf } from "@/lib/initials.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -8,18 +9,19 @@ type Props = {
   side: "start" | "end";
   authorName: string;
   text: string;
-  /** Only for an own message without a seq yet. */
-  status?: "sending" | "failed";
-  onRetry?: () => void;
+  /** Only for an own message without a seq yet, with when it was written. */
+  delivery?: { status: "sending" | "failed"; writtenAt: number; onRetry: () => void };
 };
 
+// Founder's decision (#111): a quick send shows nothing, so it does not blink; Sending… only after this long.
+const SLOW_SEND_MS = 1_000;
+
 /**
- * Figma: 40 / Screens, Work · current, "Message alignment". Others' messages show the name over a light bubble
- * with the avatar on the left; own messages use the darker bubble with the avatar on the right and the name only
- * for screen readers. The status texts follow Conversation / Message bubble (State=Sending, Not sent); its red border
- * on Not sent and Sending… only after 1 s are not built yet.
+ * Figma: Conversation / Message bubble (380:23278). Others' messages show the name over a light bubble with the
+ * avatar on the left; own messages use the darker bubble with the avatar on the right and the name only for screen
+ * readers. Under an own message without a seq: Sending…, or Not sent · Try again with a red border.
  */
-export function RoomMessage({ side, authorName, text, status, onRetry }: Props) {
+export function RoomMessage({ side, authorName, text, delivery }: Props) {
   const avatar = (
     <Avatar className="after:hidden">
       <AvatarFallback className="bg-secondary text-xs leading-[18px] text-foreground">
@@ -30,12 +32,13 @@ export function RoomMessage({ side, authorName, text, status, onRetry }: Props) 
   return (
     <article data-side={side} className={cn("flex items-start gap-2", side === "end" && "justify-end")}>
       {side === "start" && avatar}
-      <div className={cn("flex max-w-[calc(100%-40px)] flex-col gap-1", side === "end" && "items-end")}>
+      {/* #111: the bubble hugs its text up to 540 px, or 80% of the conversation on narrow screens. */}
+      <div className={cn("flex max-w-[min(540px,80%)] flex-col gap-1", side === "end" && "items-end")}>
         <div
           className={cn(
-            "flex w-[540px] max-w-full flex-col gap-2 rounded-2xl px-[18px] py-3",
+            "flex max-w-full flex-col gap-2 rounded-lg px-5 py-3",
             side === "end" ? "bg-secondary" : "bg-muted",
-            status && "opacity-70",
+            delivery?.status === "failed" && "border border-destructive",
           )}
         >
           <p className={cn("text-[13px] leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
@@ -43,12 +46,14 @@ export function RoomMessage({ side, authorName, text, status, onRetry }: Props) 
             {text}
           </p>
         </div>
-        {status === "sending" && <p className="text-xs text-muted-foreground">Sending…</p>}
-        {status === "failed" && (
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <span>Not sent</span>
-            <span aria-hidden="true">·</span>
-            <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onRetry}>
+        {delivery?.status === "sending" && <Sending writtenAt={delivery.writtenAt} />}
+        {delivery?.status === "failed" && (
+          <p className="flex items-center gap-1.5 text-xs leading-[18px]">
+            <span className="font-medium text-destructive">Not sent</span>
+            <span aria-hidden="true" className="text-muted-foreground">
+              ·
+            </span>
+            <Button variant="link" size="sm" className="h-auto p-0 text-xs font-medium" onClick={delivery.onRetry}>
               Try again
             </Button>
           </p>
@@ -57,4 +62,9 @@ export function RoomMessage({ side, authorName, text, status, onRetry }: Props) 
       {side === "end" && avatar}
     </article>
   );
+}
+
+function Sending({ writtenAt }: { writtenAt: number }) {
+  const slow = useAfter(writtenAt, SLOW_SEND_MS);
+  return slow ? <p className="text-xs leading-[18px] text-muted-foreground">Sending…</p> : null;
 }
