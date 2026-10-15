@@ -9,7 +9,7 @@ Como ler as colunas:
 - **Nome no código** vem das issues publicadas (tabelas, campos e tipos de evento). O produto ainda não tem código: confira o nome aqui antes de criar o primeiro uso. "A definir" quer dizer que nenhuma issue fixou o nome.
 - **Nome na interface** é o texto em inglês que a pessoa vê.
 - **Sinônimos a não usar** tem dois níveis, separados em cada linha da tabela:
-  - **Conferido por máquina:** os que estão `entre crases`. São termos inequívocos, que neste repositório só aparecem como nome errado do conceito. `pnpm check:glossary` procura cada um e falha quando acha.
+  - **Conferido por máquina:** os que estão `entre crases`. São termos inequívocos, que neste repositório só aparecem como nome errado do conceito. `bun run check:glossary` procura cada um e falha quando acha.
   - **Só orientação:** os que vêm depois de "só orientação:", sem crases. São palavras comuns da língua ou do código (por exemplo "execução", "integrante" em "parte integrante", `action` como atributo do HTML), que só não podem servir de nome para o conceito. A máquina não os procura: quem escreve evita, e quem revisa confere.
 
 ## Termos
@@ -51,7 +51,7 @@ Como ler as colunas:
 
 ## Como a checagem funciona
 
-`pnpm check:glossary` (script `scripts/check-glossary.mjs --strict`) procura os sinônimos conferidos por máquina em `AGENTS.md`, `README.md`, `.agents/`, `.github/`, `docs/`, `architecture/` e no código de `apps/`, `packages/` e `rust/`, sem diferenciar maiúsculas. Uma ocorrência faz o comando falhar, e com ele o `pnpm verify` e o CI. Este arquivo fica fora da busca.
+`bun run check:glossary` (script `scripts/check-glossary.mjs --strict`) procura os sinônimos conferidos por máquina em `AGENTS.md`, `README.md`, `.agents/`, `.github/`, `docs/`, `architecture/` e no código de `apps/`, `packages/` e `rust/`, sem diferenciar maiúsculas. Uma ocorrência faz o comando falhar, e com ele o `bun run verify` e o CI. Este arquivo fica fora da busca.
 
 A busca é por palavra inteira. O sinônimo não conta dentro de outra palavra (`salada`), de um identificador (`sala_id`, `salaId`) nem de um composto com hífen (`multi-tenant`).
 

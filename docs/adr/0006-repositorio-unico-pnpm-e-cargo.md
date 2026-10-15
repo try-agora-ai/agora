@@ -1,6 +1,6 @@
 # ADR-0006: Um repositório só, com pnpm workspaces para o TypeScript e um workspace Cargo para o Rust
 
-Status: aceita
+Status: substituída por ADR-0019
 Data: 2026-10-10
 Origem: #6
 

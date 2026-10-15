@@ -33,7 +33,7 @@ Toda issue de trabalho segue este corpo (o mesmo das issues já publicadas):
 ## O que construir
 ## Critérios de aceite
 - [ ] <um por linha; cada um diz o que o mostraria falso e falha no commit de partida>
-- [ ] `pnpm verify` passa.
+- [ ] `bun run verify` passa.
 ## Testes
 ## Observabilidade
 ## Fora do escopo

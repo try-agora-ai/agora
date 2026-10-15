@@ -2,7 +2,7 @@
 name: arquitetura
 description: 'Onde cada pedaço de código do Ágora mora e quem pode importar quem, no backend TypeScript (Hono, Drizzle, Temporal) e nos pacotes compartilhados. Use ao criar ou mover um módulo, rota, caso de uso, repositório, tabela, migration, evento da Room, workflow, activity ou adaptador de terceiro; ao decidir em que pasta um arquivo novo entra; ao revisar dependências entre pacotes; e quando um pedido tocar permissões, isolamento por workspace, transações, o log de eventos da Room ou SSE, mesmo que ninguém diga "arquitetura". Gatilhos: "onde coloco", "criar endpoint", "nova tabela", "novo módulo", "posso importar", "add a route", "new use case", "where does this go". Não cobre como escrever e rodar testes (use `testes`).'
 metadata:
-  revisada-em: "2026-10-11"
+  revisada-em: "2026-10-15"
 ---
 
 # Arquitetura do Ágora
@@ -79,7 +79,7 @@ rust/                      # workspace Cargo: núcleo de dados e cofre de creden
 | `apps/run-worker/activities` | `domain`, `contracts` | `hono` |
 | `apps/web` | `contracts`, `hono/client` (em runtime, para montar o cliente), `import type` de `@agora/api/client` | `domain`, e qualquer valor de `apps/api` |
 
-Essas fronteiras são impostas por ferramenta onde dá: `exports` de cada `package.json`, a regra `noRestrictedImports` do Biome (`biome.json`), `pnpm check:deps` (pacotes e catálogo de versões) e `pnpm check:boundaries` (módulos do domínio), que rodam no CI. A lista de todos os checks está no ADR-0015. Se o lint acusar um import, o caminho é mover o código, não silenciar a regra.
+Essas fronteiras são impostas por ferramenta onde dá: `exports` de cada `package.json`, a regra `noRestrictedImports` do Biome (`biome.json`), `bun run check:deps` (pacotes e catálogo de versões) e `bun run check:boundaries` (módulos do domínio), que rodam no CI. A lista de todos os checks está no ADR-0015. Se o lint acusar um import, o caminho é mover o código, não silenciar a regra.
 
 A web importa só o tipo `AppType`, mas a checagem de tipos dela compila o código-fonte de `api` e de `domain` para resolvê-lo. Por isso `apps/web` tem `@agora/api` em `devDependencies` e os tipos do Node no `tsconfig`, e um erro de tipo no domínio também quebra o `typecheck` da web.
 
@@ -166,7 +166,7 @@ export async function insertEvent(tx: Tx, auth: AuthContext, e: NewRoomEvent & {
 
 ## Regras
 
-- Nada é exportado "para depois". Export sem uso falha no `pnpm check:unused`, inclusive na API pública dos pacotes (`index.ts` de `domain`, `contracts` e `@agora/domain/testing`): o item público nasce no mesmo pull request em que ganha o primeiro uso. Uso em teste conta; uso inventado só para o check passar é achado de revisão.
+- Nada é exportado "para depois". Export sem uso falha no `bun run check:unused`, inclusive na API pública dos pacotes (`index.ts` de `domain`, `contracts` e `@agora/domain/testing`): o item público nasce no mesmo pull request em que ganha o primeiro uso. Uso em teste conta; uso inventado só para o check passar é achado de revisão.
 - O handler faz quatro coisas: lê `auth`, lê a entrada validada, chama um caso de uso e mapeia o resultado. Uma quinta coisa é sinal de regra de negócio no lugar errado, e o worker não vai conseguir reaproveitá-la.
 - A resposta sai de um mapeador (`toXDto`) que monta um objeto literal. Devolver a linha do banco expõe toda coluna nova sem ninguém decidir, e o tipo do cliente confirma o vazamento.
 - Todo repositório recebe `auth` e filtra por `auth.workspaceId` com `inWorkspace`. É a barreira que impede um workspace de ler outro; uma função que cruza workspaces de propósito leva `dangerously` no nome e um comentário com o motivo.
@@ -259,16 +259,16 @@ Ainda sem ADR, por serem detalhes de implementação que nenhuma issue exercitou
 ## Verificação
 
 ```
-pnpm typecheck        # every package; the web compiles against AppType
-pnpm lint             # Biome, with the restricted import rules
-pnpm check:deps       # each package.json against "Quem pode importar quem" and the version catalog
-pnpm check:boundaries # a domain module imports another only through its index.ts
-pnpm check:unused     # knip: files, exports and dependencies nobody uses
-pnpm check:patterns   # disabled tests and a catch that only holds a comment
-pnpm db:migrate       # applies the migrations; running it twice is not an error
+bun run typecheck        # every package; the web compiles against AppType
+bun run lint             # Biome, with the restricted import rules
+bun run check:deps       # each package.json against "Quem pode importar quem", the version catalog and install scripts
+bun run check:boundaries # a domain module imports another only through its index.ts
+bun run check:unused     # knip: files, exports and dependencies nobody uses
+bun run check:patterns   # disabled tests and a catch that only holds a comment
+bun run db:migrate       # applies the migrations; running it twice is not an error
 ```
 
-`pnpm verify` roda todos menos o último, mais os testes e o build. Só prossiga quando passarem sem aviso (`pnpm check:glossary` falha se achar um sinônimo que o glossário manda não usar). Se o pull request muda `architecture/`, rode também `pnpm arch:validate`. Ao criar uma fronteira nova (pacote, pasta com regra de import), acrescente-a em `biome.json` e em `scripts/check-deps.mjs` (ou `scripts/check-boundaries.mjs`) no mesmo pull request, senão ela vale só no papel.
+`bun run verify` roda todos menos o último, mais os testes e o build. Só prossiga quando passarem sem aviso (`bun run check:glossary` falha se achar um sinônimo que o glossário manda não usar). Se o pull request muda `architecture/`, rode também `bun run arch:validate`. Ao criar uma fronteira nova (pacote, pasta com regra de import), acrescente-a em `biome.json` e em `scripts/check-deps.mjs` (ou `scripts/check-boundaries.mjs`) no mesmo pull request, senão ela vale só no papel.
 
 ## Checklist
 

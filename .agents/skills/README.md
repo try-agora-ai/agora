@@ -9,7 +9,7 @@ Catálogo das skills deste repositório. Esta pasta é a fonte única; `.claude/
 
 ## Skills instaladas
 
-Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) (licença em [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)) e dos fornecedores das bibliotecas (cada uma traz a própria licença na pasta), com a versão travada em `skills-lock.json`. Não são editadas à mão e seguem sempre o fornecedor: o workflow "Skills update" roda `npx skills update` toda semana e abre um pull request com o que mudou. Ficam em inglês, como vêm, com os comandos que executam ao carregar (o fundador aceitou o da `shadcn`, `npx shadcn@latest info --json`, em 2026-10-14). O que elas precisam saber do Ágora está em `docs/agents/`, e vale por cima do que sugerem. `pnpm check:skills` confere todas contra caracteres invisíveis e byte NUL.
+Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) (licença em [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)) e dos fornecedores das bibliotecas (cada uma traz a própria licença na pasta), com a versão travada em `skills-lock.json`. Não são editadas à mão e seguem sempre o fornecedor: o workflow "Skills update" roda `npx skills update` toda semana e abre um pull request com o que mudou. Ficam em inglês, como vêm, com os comandos que executam ao carregar (o fundador aceitou o da `shadcn`, `npx shadcn@latest info --json`, em 2026-10-14). O que elas precisam saber do Ágora está em `docs/agents/`, e vale por cima do que sugerem. `bun run check:skills` confere todas contra caracteres invisíveis e byte NUL.
 
 | Skill | Quando usar |
 | --- | --- |

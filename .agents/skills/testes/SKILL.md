@@ -2,7 +2,7 @@
 name: testes
 description: Disciplina de testes do Ágora — que tipo de teste cabe em cada situação, como escrevê-lo contra Postgres e Redis reais e em que ordem trabalhar com o teste antes do código. Use ao escrever ou alterar qualquer teste, ao começar a implementar uma issue, ao corrigir um bug, ao investigar um teste instável ou lento, ao decidir entre unidade, integração, workflow ou fim a fim, e ao criar factories ou fakes. Gatilhos: "escreve o teste", "testa isso", "corrige o bug", "teste falhando", "teste instável", "flaky", "TDD", "write a test", "add tests", "fix failing test", "mock", "factory", "vitest", "playwright". Não cobre onde o código de produção mora nem as fronteiras entre módulos e pacotes (use `arquitetura`).
 metadata:
-  revisada-em: "2026-10-11"
+  revisada-em: "2026-10-15"
 ---
 
 # Testes
@@ -111,8 +111,8 @@ O setup da raiz não é importado por código de pacote. Ele chama `initTestWork
 - **Quando a ordem importa, force-a com uma barreira observável** (o Postgres dizendo que há alguém esperando o lock, uma promessa controlada por um fake). Sem `sleep` e sem repetir até passar.
 - **Tempo e ids vêm das dependências** (`deps.clock`, `deps.ids`). Sem `Date.now()` no código testado e sem timers falsos em teste de integração: eles param os timers do driver do banco e o teste trava.
 - **Nome do teste é uma frase sobre o comportamento:** "a removed member cannot post".
-- **Não existe `.skip`, `.only`, `.todo`, `skipIf`, `runIf`, `fails`, nova tentativa automática nem aumento de timeout para fazer passar.** O lint e o `pnpm check:patterns` barram os seis primeiros; o caso que não deu para escrever vai em "O que não foi feito" na descrição do pull request.
-- **Helper de teste só é exportado quando um teste de outro pacote o usa.** Export sem uso falha no `pnpm check:unused`, inclusive em `@agora/domain/testing`; um relógio fixo ou um logger em memória entram no `index.ts` no pull request do primeiro teste que precisar deles.
+- **Não existe `.skip`, `.only`, `.todo`, `skipIf`, `runIf`, `fails`, nova tentativa automática nem aumento de timeout para fazer passar.** O lint e o `bun run check:patterns` barram os seis primeiros; o caso que não deu para escrever vai em "O que não foi feito" na descrição do pull request.
+- **Helper de teste só é exportado quando um teste de outro pacote o usa.** Export sem uso falha no `bun run check:unused`, inclusive em `@agora/domain/testing`; um relógio fixo ou um logger em memória entram no `index.ts` no pull request do primeiro teste que precisar deles.
 
 ## Esqueletos (ilustrativos)
 
@@ -236,15 +236,15 @@ Um fake presta quando implementa a interface inteira, guarda o que recebeu em ve
 ## Verificação
 
 ```bash
-pnpm infra:up                                    # once; the setup fails with the instruction if it is missing
-pnpm --filter <pacote> test <arquivo>            # during the cycle: only the file of the slice
-pnpm --filter <pacote> test                      # then: the package
-pnpm test                                        # before finishing: everything, one package at a time
-pnpm typecheck && pnpm lint                      # before finishing
-pnpm verify                                      # everything the CI runs, except the images and the architecture model
+bun run infra:up                              # once; the setup fails with the instruction if it is missing
+bun run --filter <pacote> test <arquivo>      # during the cycle: only the file of the slice
+bun run --filter <pacote> test                # then: the package
+bun run test                                  # before finishing: everything, one package at a time
+bun run typecheck && bun run lint             # before finishing
+bun run verify                                # everything the CI runs, except the images and the architecture model
 ```
 
-`<pacote>` é o nome no `package.json`: `@agora/domain`, `@agora/api`, `@agora/web`, `@agora/contracts`. `pnpm --filter` só roda scripts, então `pnpm --filter <pacote> vitest run …` não funciona.
+`<pacote>` é o nome no `package.json`: `@agora/domain`, `@agora/api`, `@agora/web`, `@agora/contracts`. `bun run --filter` só roda scripts, então `bun run --filter <pacote> vitest run …` não funciona. E é sempre `bun run test`: `bun test` é o test runner do Bun, que não roda os nossos testes.
 
 Esperado: zero falhas, zero testes pulados, e o número de testes executados maior que antes. Só encerre quando passar. Se houver falha que já existia antes da sua mudança, relate pelo nome do teste em vez de ignorar ou "consertar" fora do escopo.
 

@@ -7,9 +7,9 @@ Para o agente que divide uma tarefa entre outros agentes, pede a revisão indepe
 Reparta quando as partes não dependem uma da outra: issues diferentes, ou pesquisa e leitura que podem correr ao lado da implementação. Não reparta uma issue só entre dois autores, nem delegue decisão de produto: essa vai ao fundador, como pergunta fechada com recomendação.
 
 - **Um agente, uma issue, um worktree.** Cada autor trabalha num worktree próprio, ao lado do repositório: `git worktree add ../agora-wt-<slug> -b <tipo>/<issue>-<slug> origin/development`. Dois agentes nunca editam o mesmo worktree.
-- **O worktree novo não roda sozinho.** Antes de entregar um worktree a outro agente, deixe-o pronto: Node 24 (`nvm use`), `pnpm install --frozen-lockfile`, `node scripts/ensure-env.mjs`, que cria o `.env`, e `pnpm worktree:env`, que dá ao worktree portas próprias para a API e a web. Sem o `.env`, o `pnpm verify` falha nos testes com `TEST_DATABASE_ADMIN_URL is missing`; sem as portas próprias, o `pnpm dev` de dois worktrees disputa a mesma porta.
-- **A infraestrutura é compartilhada por padrão.** Depois do `pnpm worktree:env`, o worktree usa o Postgres e o Valkey do checkout principal: o `.env` dele aponta para as mesmas portas e para o `compose.yaml` do checkout principal, para o `pnpm infra:up` e o `pnpm dev` não recriarem os containers de quem já os usa. Nesse modo, ninguém roda `pnpm infra:down` de dentro de um worktree.
-- **Infraestrutura própria quando o banco não pode ser dividido.** Os bancos de teste têm nome fixo, e o `global-setup` os apaga antes de cada execução: dois worktrees rodando testes ao mesmo tempo no Postgres compartilhado apagam o banco um do outro. O banco de desenvolvimento também é um só, e uma migration aplicada por um worktree vale para todos. Nesses casos, rode `pnpm worktree:env --own-infra` e `pnpm infra:up`: o worktree ganha Postgres e Valkey num projeto do compose com o nome dele (`agora-wt-<nome>`), em portas livres. `pnpm worktree:remove-infra` apaga os containers e o volume do worktree; rode antes de removê-lo ou para voltar ao compartilhado com `pnpm worktree:env --shared`, que recusa enquanto a infraestrutura própria existir (num worktree compartilhado, a remoção não faz nada).
+- **O worktree novo não roda sozinho.** Antes de entregar um worktree a outro agente, deixe-o pronto: Node 24 (`nvm use`), o Bun de `packageManager`, `bun install --frozen-lockfile`, `node scripts/ensure-env.mjs`, que cria o `.env`, e `bun run worktree:env`, que dá ao worktree portas próprias para a API e a web. Sem o `.env`, o `bun run verify` falha nos testes com `TEST_DATABASE_ADMIN_URL is missing`; sem as portas próprias, o `bun run dev` de dois worktrees disputa a mesma porta.
+- **A infraestrutura é compartilhada por padrão.** Depois do `bun run worktree:env`, o worktree usa o Postgres e o Valkey do checkout principal: o `.env` dele aponta para as mesmas portas e para o `compose.yaml` do checkout principal, para o `bun run infra:up` e o `bun run dev` não recriarem os containers de quem já os usa. Nesse modo, ninguém roda `bun run infra:down` de dentro de um worktree.
+- **Infraestrutura própria quando o banco não pode ser dividido.** Os bancos de teste têm nome fixo, e o `global-setup` os apaga antes de cada execução: dois worktrees rodando testes ao mesmo tempo no Postgres compartilhado apagam o banco um do outro. O banco de desenvolvimento também é um só, e uma migration aplicada por um worktree vale para todos. Nesses casos, rode `bun run worktree:env --own-infra` e `bun run infra:up`: o worktree ganha Postgres e Valkey num projeto do compose com o nome dele (`agora-wt-<nome>`), em portas livres. `bun run worktree:remove-infra` apaga os containers e o volume do worktree; rode antes de removê-lo ou para voltar ao compartilhado com `bun run worktree:env --shared`, que recusa enquanto a infraestrutura própria existir (num worktree compartilhado, a remoção não faz nada).
 - **O pedido ao outro agente se basta.** Ele não vê a sua conversa. Diga a issue, o worktree, o que já foi descartado e o que deve voltar (o pull request aberto, ou a resposta a uma pergunta). Não cole a sua conclusão num pedido de conferência: quem recebe uma hipótese tende a confirmá-la.
 
 ## Trabalho à vista
@@ -38,7 +38,7 @@ Vale para qualquer pedido a outro agente (implementar uma issue, revisar, respon
 | Codex | `codex exec --sandbox workspace-write -c sandbox_workspace_write.network_access=true -C <worktree> -o <arquivo-da-resposta> "<pedido>" < /dev/null` |
 | Claude Code | `claude -p "<pedido>" --permission-mode acceptEdits --allowedTools "Bash,Read,Edit,Grep,Glob" < /dev/null \| tee <arquivo-da-resposta>` |
 
-- **Por que a rede fica ligada no sandbox do Codex.** Sem ela, o sandbox recusa o que o `pnpm verify` precisa: os testes não alcançam o Postgres e o Valkey em `127.0.0.1`, e todo processo filho com saída capturada (`spawnSync` do Node, usado pelos testes de `scripts/`) falha com `EPERM`. A escrita continua limitada ao worktree.
+- **Por que a rede fica ligada no sandbox do Codex.** Sem ela, o sandbox recusa o que o `bun run verify` precisa: os testes não alcançam o Postgres e o Valkey em `127.0.0.1`, e todo processo filho com saída capturada (`spawnSync` do Node, usado pelos testes de `scripts/`) falha com `EPERM`. A escrita continua limitada ao worktree.
 - **O Codex chamando o Claude Code** precisa da mesma opção de rede na própria sessão, senão o `claude -p` não responde.
 - **No `claude -p`, o pedido vem antes das opções:** `--allowedTools` aceita uma lista e engole o que vier depois.
 - A resposta volta no arquivo. Leia o arquivo; não confie no resumo da tela.
@@ -47,7 +47,7 @@ Vale para qualquer pedido a outro agente (implementar uma issue, revisar, respon
 
 Quem escreveu não revisa, e o revisor é de outra ferramenta que o autor: o que o Claude Code escreveu, o Codex revisa; o que o Codex escreveu, o Claude Code revisa. Contexto limpo quer dizer que o revisor recebe o número do pull request e o `REVIEW.md`, e não recebe o resumo, a conversa nem a opinião do autor.
 
-1. O autor abre o pull request com `pnpm check:pr` passando e o CI verde. Com o CI vermelho não há o que revisar.
+1. O autor abre o pull request com `bun run check:pr` passando e o CI verde. Com o CI vermelho não há o que revisar.
 2. Quem reparte cria um worktree só para a revisão, porque o revisor muta o código para testar os testes, e o deixa pronto (seção "Quando repartir"): `git worktree add --detach ../agora-wt-review-<pr> origin/<branch>`.
 3. O revisor é chamado sem interface (seção acima), com este pedido e mais nada: `Revise o pull request #<pr> seguindo docs/REVIEW.md, do começo ao fim. Não corrija nada: devolva os achados no formato pedido lá.` O `codex review --base` não aceita pedido próprio, e o plugin do Codex no Claude Code (`/codex:review`, `/codex:adversarial-review`) roda só em leitura: nenhum dos dois cumpre o `REVIEW.md` inteiro.
 4. O revisor não corrige e não faz commit. Os achados vão para a seção "Revisão independente" da descrição, cada um com o que foi feito.
@@ -61,12 +61,12 @@ Você desfaz o que abriu e não toca no que não abriu. Ao terminar a tarefa, e 
 
 | O que ficou | Como desfazer |
 | --- | --- |
-| Processos que você iniciou (`pnpm dev`, watchers, servidores de teste) | Encerre. `pnpm infra:down` só quem subiu, e só se nenhum outro agente estiver usando |
+| Processos que você iniciou (`bun run dev`, watchers, servidores de teste) | Encerre. `bun run infra:down` só quem subiu, e só se nenhum outro agente estiver usando |
 | Terminais do Orca que você abriu | `orca terminal close --terminal <handle>`, depois de ler o resultado. Nunca feche terminal que não é seu |
 | Chamadas sem interface que ainda rodam | Espere terminar ou encerre o processo; não deixe revisão rodando depois do merge |
 | Mutações da revisão, `console.log`, scripts e arquivos de rascunho | Desfaça. `git status` no worktree mostra só o que é do pull request |
 | Worktree da revisão | `git worktree remove ../agora-wt-review-<pr>` |
-| Worktree e branch de trabalho, depois do merge | `pnpm branches:prune --dry-run`, e sem a opção se o plano estiver certo (ADR-0016) |
+| Worktree e branch de trabalho, depois do merge | `bun run branches:prune --dry-run`, e sem a opção se o plano estiver certo (ADR-0016) |
 | `git stash` que você criou | Aplique ou descarte; não deixe para depois |
 
 Worktree com mudança não salva e branch nunca enviada não são removidos à força: se não for seu, ou se você não souber de quem é, deixe e relate.
