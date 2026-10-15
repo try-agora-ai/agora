@@ -16,7 +16,8 @@ type Props = {
 /**
  * Figma: 40 / Screens, Work · current, "Message alignment". Others' messages show the name over a light bubble
  * with the avatar on the left; own messages use the darker bubble with the avatar on the right and the name only
- * for screen readers. The "sending" and "not sent" lines are not in Figma yet.
+ * for screen readers. The status texts follow Conversation / Message bubble (State=Sending, Not sent); its red border
+ * on Not sent and Sending… only after 1 s are not built yet.
  */
 export function RoomMessage({ side, authorName, text, status, onRetry }: Props) {
   const avatar = (
@@ -45,7 +46,8 @@ export function RoomMessage({ side, authorName, text, status, onRetry }: Props) 
         {status === "sending" && <p className="text-xs text-muted-foreground">Sending…</p>}
         {status === "failed" && (
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            Not sent.
+            <span>Not sent</span>
+            <span aria-hidden="true">·</span>
             <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onRetry}>
               Try again
             </Button>

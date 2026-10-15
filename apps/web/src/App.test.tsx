@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import App from "./App.tsx";
 import { createApiClient } from "./lib/api.ts";
 import { fakeApiFetch } from "./testing/fake-api.ts";
+import { fakeRealtime } from "./testing/fake-event-source.ts";
 
 const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
 const WORKSPACE = { id: "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", name: "Acme", slug: "acme-1a2b3c" };
@@ -21,6 +22,7 @@ function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/") {
   render(
     <App
       client={createApiClient({ fetch: api.fetch })}
+      realtime={fakeRealtime().realtime}
       location={{ pathname: url.pathname, search: url.search }}
       navigate={(to) => visited.push(to)}
     />,

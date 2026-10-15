@@ -1,0 +1,138 @@
+import type { RoomEvent } from "@agora/contracts";
+
+/** What one attempt to send gave. `retry`: the network or the API failed; `stop`: trying again cannot help now. */
+export type SendAttempt =
+  | { kind: "sent"; event: RoomEvent }
+  | { kind: "retry" }
+  | { kind: "refused"; message: string }
+  | { kind: "stop" };
+
+/** A message of this person still without a seq: on its way, or given up on and waiting for "Try again". */
+export type Outgoing = { eventId: string; text: string; status: "sending" | "failed" };
+
+type Options = {
+  send: (eventId: string, text: string) => Promise<SendAttempt>;
+  onChange: (outgoing: Outgoing[]) => void;
+  onSent: (event: RoomEvent) => void;
+  onRefused: (outgoing: Outgoing, message: string) => void;
+};
+
+// #13: a starting point to calibrate. After this long trying the same message, it shows "Not sent · Try again".
+const GIVE_UP_AFTER_MS = 30_000;
+const FIRST_WAIT_MS = 1_000;
+const LONGEST_WAIT_MS = 8_000;
+
+/**
+ * The messages this tab wrote and the Room has not stored yet, sent one at a time in the order they were written
+ * (#13). Every attempt of a message carries the `eventId` of its first one, so the API never stores it twice. It
+ * lives only in the open tab: a reload drops what was not sent.
+ */
+export function createSendQueue({ send, onChange, onSent, onRefused }: Options) {
+  let outgoing: Outgoing[] = [];
+  let busy = false;
+  let disposed = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // When the message at the head started being tried, and how long the next wait is.
+  let headSince = 0;
+  let wait = FIRST_WAIT_MS;
+
+  const publish = (next: Outgoing[]) => {
+    outgoing = next;
+    onChange(outgoing);
+  };
+
+  const restartHead = () => {
+    headSince = Date.now();
+    wait = FIRST_WAIT_MS;
+  };
+
+  async function attempt(): Promise<void> {
+    timer = undefined;
+    const head = outgoing[0];
+    if (busy || disposed || !head || head.status !== "sending") return;
+    busy = true;
+    const result = await send(head.eventId, head.text);
+    busy = false;
+    if (disposed) return;
+    // While the request was on its way, the log may have confirmed the message.
+    const stillHere = outgoing[0]?.eventId === head.eventId;
+    switch (result.kind) {
+      case "sent":
+        if (stillHere) publish(outgoing.slice(1));
+        onSent(result.event);
+        restartHead();
+        return attempt();
+      case "refused":
+        if (stillHere) publish(outgoing.slice(1));
+        onRefused(head, result.message);
+        restartHead();
+        return attempt();
+      case "retry": {
+        if (!stillHere) {
+          restartHead();
+          return attempt();
+        }
+        const left = GIVE_UP_AFTER_MS - (Date.now() - headSince);
+        if (left <= 0) return giveUp();
+        timer = setTimeout(() => void attempt(), Math.min(wait, left));
+        wait = Math.min(wait * 2, LONGEST_WAIT_MS);
+        return;
+      }
+      case "stop":
+        return giveUp();
+      default:
+        return result satisfies never;
+    }
+  }
+
+  /** The head is not sent, and so is everything behind it: sending those first would break the order. */
+  function giveUp() {
+    publish(outgoing.map((message) => ({ ...message, status: "failed" })));
+  }
+
+  /** Every message not sent goes back to sending, in the order it was written, with a new time limit. */
+  function resume() {
+    if (outgoing.some((message) => message.status === "failed")) {
+      publish(outgoing.map((message) => ({ ...message, status: "sending" })));
+    }
+    if (timer) clearTimeout(timer);
+    timer = undefined;
+    restartHead();
+    void attempt();
+  }
+
+  return {
+    /** Queues a message and returns its `eventId`. Writing a new message also resumes the ones not sent before it. */
+    add(text: string): string {
+      const eventId = crypto.randomUUID();
+      const idle = outgoing.length === 0;
+      publish([...outgoing, { eventId, text, status: "sending" }]);
+      if (idle || outgoing.some((message) => message.status === "failed")) resume();
+      return eventId;
+    },
+    /** "Try again": sends again, with the same `eventId`s, every message not sent, in order. */
+    retry(eventId: string) {
+      if (outgoing.some((message) => message.eventId === eventId)) resume();
+    },
+    /** The connection came back: try now instead of waiting for the next attempt. */
+    wake() {
+      if (outgoing[0]?.status !== "sending" || busy) return;
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      void attempt();
+    },
+    /** These messages are in the log of the Room: they stop being sent. */
+    confirm(eventIds: string[]) {
+      const confirmed = new Set(eventIds);
+      const head = outgoing[0];
+      const rest = outgoing.filter((message) => !confirmed.has(message.eventId));
+      if (rest.length === outgoing.length) return;
+      publish(rest);
+      if (head && confirmed.has(head.eventId) && !busy) resume();
+    },
+    dispose() {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+    },
+  };
+}

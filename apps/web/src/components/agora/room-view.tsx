@@ -1,15 +1,18 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { ArrowUp } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import type { Realtime } from "@/lib/realtime.ts";
 import { RoomMessage } from "./room-message.tsx";
 
 type Props = {
   client: ApiClient;
+  /** The tab's realtime connection, shared by the Rooms it opens. */
+  realtime: Realtime;
   room: RoomResponse;
   user: MeResponse["user"];
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
@@ -28,10 +31,15 @@ function refusalOf(text: string): string | null {
 }
 
 /** Figma: Journey / 01 / Room ready and Work · current. The header, the conversation by seq and the composer. */
-export function RoomView({ client, room, user, failureText, onSignedOut }: Props) {
-  const log = useRoomLog({ client, roomId: room.id, failureText, onSignedOut });
+export function RoomView({ client, realtime, room, user, failureText, onSignedOut }: Props) {
   const [draft, setDraft] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
+  const onRefused = useCallback((text: string, message: string) => {
+    setRefusal(message);
+    // Give the text back, unless the person already started another message.
+    setDraft((current) => (current === "" ? text : current));
+  }, []);
+  const log = useRoomLog({ client, realtime, roomId: room.id, failureText, onSignedOut, onRefused });
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom before older messages are added on top, so the reading position does not jump.
   const keepFromBottom = useRef<number | null>(null);
@@ -59,7 +67,7 @@ export function RoomView({ client, room, user, failureText, onSignedOut }: Props
     }
   }
 
-  async function submit(event?: FormEvent) {
+  function submit(event?: FormEvent) {
     event?.preventDefault();
     const text = draft;
     const refused = refusalOf(text);
@@ -67,18 +75,14 @@ export function RoomView({ client, room, user, failureText, onSignedOut }: Props
     if (refused !== null) return;
     setDraft("");
     stickToBottom.current = true;
-    const outcome = await log.send(text.trim());
-    if (outcome) {
-      setRefusal(outcome.refused);
-      // Give the text back, unless the person already started another message.
-      setDraft((current) => (current === "" ? text : current));
-    }
+    // Never waits for the network: the message joins the conversation as sending and is retried by itself (#13).
+    log.send(text.trim());
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    void submit();
+    submit();
   }
 
   return (
