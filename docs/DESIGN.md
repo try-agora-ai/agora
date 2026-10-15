@@ -5,6 +5,15 @@ Como o arquivo de design do Ágora é organizado e como pessoas e agentes trabal
 - **Arquivo:** [Ágora — Jornadas e wireframes](https://www.figma.com/design/LbWnGY1tdO9Iy66enamdfS), do time ÁGORA COMPANY.
 - **Sentido:** o Figma é a fonte do design e o código segue o Figma. O código não escreve no Figma.
 - **Acesso de agentes:** pelo MCP remoto da Figma (configuração em [LIBRARIES.md](LIBRARIES.md#figma-na-esteira-de-agentes)). As skills oficiais vêm do próprio MCP (`skill://figma/<nome>/SKILL.md`). Carregue `figma-use` antes de qualquer script no arquivo e `figma-design-to-code` antes de ler um componente para implementar.
+- **Ligação com o código:** pelo nome do componente (veja "Nomes"); o Code Connect fica suspenso enquanto o time estiver no plano Pro da Figma ([ADR-0023](adr/0023-code-connect-suspenso-no-plano-pro.md)). O fluxo está na skill `componentes`.
+
+## Cota do MCP
+
+No plano Professional (o Pro), com assento Full, o MCP da Figma aceita "Up to 200 per day, 10 per minute" chamadas de ferramenta, e a cota é compartilhada por todos os agentes que usam o mesmo login. O limite de 15 por minuto é do plano Organization. Algumas ferramentas são isentas, "including tools that write to Figma files, such as" `add_code_connect_map`, `create_new_file`, `generate_figma_design` e `whoami`; a lista da Figma é de exemplos, não completa. As leituras (`get_design_context`, `get_metadata`, `get_screenshot` e afins) contam. Fonte: [Rate limits and access](https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/), consultada em 2026-10-15; a Figma avisa que pode mudar os limites a qualquer momento.
+
+- Junte o trabalho: um `use_figma` que lê ou muda vários nodes de uma vez, em vez de uma chamada por node; `get_metadata` uma vez para achar os ids, e depois só os nodes que a tarefa usa.
+- Guarde o que leu (contexto, screenshot, ids) e trabalhe sobre essa cópia; leia de novo só para conferir uma mudança.
+- Recebeu erro de cota: pare as chamadas ao MCP, escreva na issue o que falta ler e siga com o que não depende do Figma.
 
 ## Páginas
 
@@ -38,6 +47,8 @@ Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do pr
 | Item arquivado | `Archive / <motivo> / <nome antigo>` | `Archive / Example / Task / Review launch brief` |
 
 As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay` e `Work`. Área nova entra nesta lista no mesmo pull request.
+
+O nome do componente é também a ligação com o código (ADR-0023): `Conversation / Message bubble` é `MessageBubble`, em `apps/web/src/components/agora/message-bubble.tsx`. Renomear no Figma pede renomear no código no mesmo pull request.
 
 ### Variáveis
 

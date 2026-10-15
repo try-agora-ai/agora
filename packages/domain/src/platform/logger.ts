@@ -1,3 +1,6 @@
+import { findSourceMap } from "node:module";
+import { fileURLToPath } from "node:url";
+
 type LogLevel = "debug" | "info" | "warn" | "error";
 export type LogFields = Record<string, unknown>;
 
@@ -48,26 +51,52 @@ function shortErrorCode(error: unknown): string | undefined {
   return typeof error.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : undefined;
 }
 
+const capturedFrames = new WeakMap<Error, string>();
+
+function formatStackFrame(site: NodeJS.CallSite): string {
+  const frame = site.toString();
+  if (!process.sourceMapsEnabled) return frame;
+  const fileName = site.getFileName();
+  const line = site.getLineNumber();
+  const column = site.getColumnNumber();
+  if (fileName === null || line === null || column === null) return frame;
+  const origin = findSourceMap(fileName)?.findOrigin(line, column);
+  if (!origin || !("fileName" in origin)) return frame;
+  try {
+    const source = origin.fileName.startsWith("file:") ? fileURLToPath(origin.fileName) : origin.fileName;
+    return frame.replace(`${fileName}:${line}:${column}`, `${source}:${origin.lineNumber}:${origin.columnNumber}`);
+  } catch {
+    // ADR-0014: an unsupported source URL must not prevent logging safe frames.
+    return frame;
+  }
+}
+
+function errorStackFrames(error: Error): string | undefined {
+  const cached = capturedFrames.get(error);
+  if (cached !== undefined) return cached;
+  let frames: string | undefined;
+  const prepare = Error.prepareStackTrace;
+  try {
+    // ADR-0014: formatted stacks cannot distinguish message text from actual frames.
+    Error.prepareStackTrace = (target, sites) => {
+      const formattedFrames = sites.map((site) => `    at ${formatStackFrame(site)}`).join("\n");
+      if (target === error) frames = formattedFrames;
+      return prepare ? prepare(target, sites) : `${Error.prototype.toString.call(target)}\n${formattedFrames}`;
+    };
+    void error.stack;
+  } finally {
+    Error.prepareStackTrace = prepare;
+  }
+  if (frames !== undefined) capturedFrames.set(error, frames);
+  return frames;
+}
+
 /** ADR-0014: exception messages can contain Room content; keep only stack frames. */
 export function errorFields(error: unknown, options: { fullErrorStack?: boolean } = {}): LogFields {
   if (error instanceof Error) {
-    const stack = error.stack;
-    // V8 includes the entire message before the frames, even when the message spans multiple lines.
-    const heading = error.message ? `${error.name}: ${error.message}` : error.name;
-    let frames = stack?.startsWith(heading) ? stack.slice(heading.length) : stack;
-    // V8 caches the heading; name/message may have changed since. Skip to a source or native frame.
-    if (stack && !stack.startsWith(heading)) {
-      const start = stack.search(/^[ \t]+at .+(?::\d+:\d+\)?|\(native\)|\(<anonymous>\))$/m);
-      frames = start < 0 ? "" : stack.slice(start);
-    }
     const fields: LogFields = {
       errorName: error.constructor.name,
-      stack: options.fullErrorStack
-        ? stack
-        : frames
-            ?.split("\n")
-            .filter((line) => /^\s*at /.test(line))
-            .join("\n"),
+      stack: options.fullErrorStack ? error.stack : errorStackFrames(error),
     };
     // Drizzle wraps the driver error; only its short code may cross the logging boundary (ADR-0014).
     const code = shortErrorCode(error) ?? shortErrorCode(error.cause);
