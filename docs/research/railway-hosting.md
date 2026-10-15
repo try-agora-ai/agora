@@ -1,0 +1,32 @@
+# Railway para a produção do Ágora
+
+Consulta: **2026-10-15**. Origem: [issue #98](https://github.com/try-agora-ai/agora/issues/98), decisão do fundador. A decisão normativa está no [ADR-0021](../adr/0021-railway-production-hosting.md); esta pesquisa registra as evidências, sem provisionar serviços. As URLs abaixo foram conferidas na documentação oficial e no catálogo do próprio Railway.
+
+## O que cabe na plataforma
+
+| Peça ou capacidade | Evidência e implicação |
+| --- | --- |
+| Web, API, workers e Rust | [Dockerfiles](https://docs.railway.com/builds/dockerfiles) e [imagens de registry](https://docs.railway.com/builds/private-registries) permitem usar imagens próprias; os guias de [Hono](https://docs.railway.com/guides/hono) e [Axum](https://docs.railway.com/guides/axum) mostram esses runtimes. nginx, Node 24 e as imagens Rust são escolhas do Ágora. Workers podem rodar sem domínio público; Temporal Cloud fica externo. |
+| PostgreSQL 18 e HA | [PostgreSQL](https://docs.railway.com/databases/postgresql) e [conversão para HA](https://docs.railway.com/databases/postgresql-ha). A conversão suporta majors 14–18 com imagem oficial e tag major fixa. Usa Patroni, etcd e HAProxy, com primary e réplicas; HA precisa ser habilitada. Failover interrompe conexões existentes: o cliente precisa reconectar. |
+| PITR | [Point-in-Time Recovery](https://docs.railway.com/volumes/point-in-time-recovery) para Postgres simples ou HA: habilitação explícita, WAL e backups por pgBackRest em bucket. Restaura para um novo serviço, com troca posterior dos endereços. Não substitui ensaio de restauração. |
+| Responsabilidade pelos bancos | [Databases](https://docs.railway.com/databases#what-railway-manages): Railway mantém infraestrutura e patches das imagens oficiais; nós habilitamos HA, backups/PITR e pooling, cuidamos de major upgrades, disco, schema e dados. Customizar o template pode sair do [escopo de suporte](https://docs.railway.com/databases#database-support-scope). Não é correto resumir todos os bancos como sem gerenciamento, nem presumir operação integral pelo fornecedor. |
+| Valkey e Qdrant | O [catálogo oficial de bancos](https://docs.railway.com/databases) não os lista entre os templates mantidos pela Railway. Há templates comunitários de [Valkey](https://railway.com/deploy/valkey-db) e [Qdrant](https://railway.com/deploy/qdrant--qdrant-db). Isso prova disponibilidade para self-hosting, sem promessa de HA gerenciada. A versão Valkey 9.1 exigida pelo ADR-0017 precisa ser conferida/fixada na implantação; não se presume a versão do template. |
+| Object Storage | [Storage Buckets](https://docs.railway.com/storage-buckets): privados, compatíveis com S3; presigned URLs ou proxy para servir arquivos. A região é escolhida na criação e não pode ser alterada depois. A [CLI de buckets](https://docs.railway.com/cli/bucket) lista Virginia como `iad`; não confundir com a região de autenticação `auto` do cliente S3. |
+| Rede privada | [Private Networking](https://docs.railway.com/networking/private-networking): comunicação entre serviços isolada por projeto e ambiente, com DNS interno e WireGuard. Disponível em runtime, não durante build. Endereços entram pelas variáveis da implantação; buckets continuam usando endpoint S3. |
+| Ambientes por PR | [Environments](https://docs.railway.com/environments) e [PR Environments](https://docs.railway.com/guides/preview-deployments-with-pr-environments): criação automática quando habilitada e remoção no fechamento/merge. Separar credenciais, bancos e buckets de produção; replicar serviços/variáveis não significa copiar dados de produção. |
+| OpenTelemetry | Um coletor é outra imagem implantável; a decisão de usá-lo vem do ADR-0014, não de dependência de um SDK Railway. A [observabilidade nativa](https://docs.railway.com/observability) não escolhe a ferramenta única que receberá nosso OTLP. Nada de conteúdo das Rooms na telemetria. |
+
+## Limites que afetam o desenho
+
+- **SSE:** [Specs & Limits](https://docs.railway.com/networking/public-networking/specs-and-limits) limita requisições HTTP ativas a 15 minutos e encerra após 5 minutos sem dados; o teto publicado é de 10 mil conexões concorrentes por serviço, não de usuários garantidos. O guia [SSE versus WebSockets](https://docs.railway.com/guides/sse-vs-websockets) orienta heartbeat e reconexão. Para o Ágora, isso exige retomada pelo último `seq`/`Last-Event-ID` da #13; não está implementada nesta entrega.
+- **IP de saída:** [Static Outbound IPs](https://docs.railway.com/networking/static-outbound-ips) não garante exclusividade: IPv4 pode ser compartilhado; mudar de região muda os IPs. Uma allowlist não prova sozinha a identidade do Ágora.
+- **Região:** [Regions](https://docs.railway.com/deployments/regions) lista US East Metal em Virginia (`us-east4-eqdc4a` para serviços; `iad` para buckets). Essa é a escolha do fundador; regiões dos fornecedores externos serão conferidas nas respectivas implantações.
+- **Fora do Railway nesta decisão:** Temporal Cloud, Sandbox (v2) com microVM e KMS para a chave mestra do cofre. A escolha externa é do Ágora, não uma afirmação de que nenhum produto de sandbox possa existir no Railway. Não foi identificado um KMS próprio no catálogo consultado; fornecedor e integração ficam para a issue do cofre. Sandbox e KMS ainda não foram escolhidos.
+
+## Custo e incertezas
+
+A faixa **US$ 150–250/mês**, excluindo Temporal Cloud e observabilidade, é a estimativa inicial registrada pelo fundador na #98. Não há dimensionamento ou benchmark que a transforme em orçamento garantido. HA usa vários serviços, e réplicas, previews e PITR aumentam o consumo; rever a estimativa antes de implantar.
+
+A [tabela de preços](https://docs.railway.com/pricing) consultada informa Pro de US$ 20/mês creditados ao consumo; RAM US$ 10/GB-mês, CPU US$ 20/vCPU-mês, volumes US$ 0,15/GB-mês e egress de serviço US$ 0,05/GB. Não se soma o mínimo Pro novamente quando o uso já o supera. [Buckets](https://docs.railway.com/storage-buckets/billing) cobram US$ 0,015/GB-mês de armazenamento; uploads feitos por um serviço podem contar como egress desse serviço. Tarifas e limites devem ser reconferidos ao implantar.
+
+O **teto mensal que dispara revisão** ainda precisa ser definido pelo fundador. Exigência contratual de região, teto de conexões, custo acima desse limite e créditos de AWS/GCP são os gatilhos do ADR. Sem deploy ou medição de carga nesta issue, não há comprovação de latência, capacidade efetiva, RPO/RTO ou fatura final.

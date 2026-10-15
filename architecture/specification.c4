@@ -3,6 +3,18 @@
 
 specification {
 
+  deploymentNode environment {
+    notation 'Environment'
+  }
+
+  deploymentNode provider {
+    notation 'Hosting provider'
+  }
+
+  deploymentNode region {
+    notation 'Deployment region'
+  }
+
   element pessoa {
     notation 'Pessoa'
     style {

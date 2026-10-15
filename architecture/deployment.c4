@@ -1,0 +1,81 @@
+deployment {
+  environment production {
+    title 'Production target'
+    description 'ADR-0021: destino aceito em 2026-10-15. Ambiente ainda não provisionado; as peças entram conforme seus épicos.'
+
+    provider railway {
+      title 'Railway'
+      region usEast {
+        title 'US East · Virginia'
+        description 'Rede privada por ambiente. HTTPS público para web e API. Buckets acessados pelo endpoint S3.'
+        web = instanceOf agora.web
+        api = instanceOf agora.api
+        runWorker = instanceOf agora.runWorker
+        connectors = instanceOf agora.connectors
+        core = instanceOf agora.core
+        credentials = instanceOf agora.oauth
+        classifier = instanceOf agora.classifier
+        postgres = instanceOf agora.postgres {
+          description 'PostgreSQL 18: habilitar HA e PITR na implantação. Um banco por serviço no mesmo cluster inicialmente (ADR-0004).'
+        }
+        valkey = instanceOf agora.redis {
+          description 'Valkey 9.1, template da comunidade; sem HA gerenciada.'
+        }
+        qdrant = instanceOf agora.qdrant {
+          description 'Template da comunidade; sem HA gerenciada.'
+        }
+        objects = instanceOf agora.blob
+        collector = instanceOf agora.telemetryCollector
+      }
+    }
+
+    provider temporalCloud {
+      title 'Temporal Cloud'
+      description 'Controle durável externo; workers no Railway. Região do serviço externo a conferir na implantação.'
+      temporal = instanceOf temporal
+      upsertQueue = instanceOf agora.upsertQueue
+    }
+
+    provider externalKms {
+      title 'External KMS · provider pending'
+      kms = instanceOf kms
+    }
+
+    provider sandbox {
+      title 'External microVM provider · v2'
+      description 'Fornecedor ainda não escolhido; não executa código arbitrário em containers de aplicação no Railway.'
+      egress = instanceOf agora.egress
+    }
+
+    provider monitoring {
+      title 'Observability · provider pending'
+      backend = instanceOf observability
+    }
+
+    provider externalApis {
+      title 'External APIs'
+      google = instanceOf google
+      microsoft = instanceOf microsoft
+      llm = instanceOf llm
+      notion = instanceOf notion
+      drive = instanceOf drive
+      mcp = instanceOf mcpExterno
+      jev = instanceOf jev
+    }
+  }
+}
+
+views {
+  deployment view production {
+    title '9 · Produção no Railway (destino)'
+    description 'ADR-0021: Railway em US East; Temporal Cloud, KMS e Sandbox externos. Não representa um ambiente já implantado nem replica todos os detalhes internos dos serviços.'
+    include production.railway.usEast.*
+    include production.temporalCloud.*, production.externalKms.*, production.sandbox.*, production.monitoring.*, production.externalApis.*
+    style production.railway {
+      color primary
+    }
+    style production.sandbox {
+      color muted
+    }
+  }
+}

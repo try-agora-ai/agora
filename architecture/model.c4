@@ -98,6 +98,14 @@ model {
     '''
   }
 
+  kms = externo 'External KMS' {
+    description 'Chave mestra do cofre de Connection Credentials fora do Railway; fornecedor a escolher na issue do cofre (ADR-0021).'
+  }
+
+  observability = externo 'Observability backend' {
+    description 'Uma única ferramenta a escolher; recebe telemetria OpenTelemetry sem conteúdo das Rooms (ADR-0014, ADR-0021).'
+  }
+
   // ───────────────────────── Ágora ─────────────────────────
 
   agora = sistema 'Ágora' {
@@ -550,6 +558,12 @@ model {
       }
     }
 
+    telemetryCollector = servico 'OpenTelemetry Collector' {
+      #adotado #v1 #e1
+      technology 'OpenTelemetry, OTLP'
+      description 'Coletor no Railway; exporta telemetria para a ferramenta escolhida, sem texto das mensagens, prompts ou segredos (ADR-0014, ADR-0021). Planejado, ainda não implantado.'
+    }
+
     // ── Dados ──
 
     postgres = armazenamento 'Postgres' {
@@ -584,12 +598,21 @@ model {
 
     blob = armazenamento 'Object Storage' {
       #v1 #adotado #e2
-      technology 'S3 ou GCS'
+      technology 'S3-compatible Railway buckets (ADR-0021)'
       description 'Texto bruto e versões dos documentos, payloads da fila de upsert, arquivos enviados e anexos.'
     }
   }
 
   // ───────────────────────── Relações ─────────────────────────
+
+  agora.oauth -> kms 'protects the master key'
+  agora.api -> agora.telemetryCollector 'OTLP'
+  agora.runWorker -> agora.telemetryCollector 'OTLP'
+  agora.connectors -> agora.telemetryCollector 'OTLP'
+  agora.core -> agora.telemetryCollector 'OTLP'
+  agora.oauth -> agora.telemetryCollector 'OTLP'
+  agora.classifier -> agora.telemetryCollector 'OTLP'
+  agora.telemetryCollector -> observability 'exports telemetry without Room content'
 
   membro -> agora.web 'conversa em Rooms, chats e com o Metis'
   adminRoom -> agora.web 'adiciona e remove pessoas e agents; declara as permissões da Room'
