@@ -1,0 +1,17 @@
+
+Available models for claude:
+
+  claude-fable-5-1   Deepest reasoning, highest cost
+  claude-fable-5     Deepest reasoning, highest cost
+  claude-opus-5-5    Highly capable, moderate cost (default)
+  claude-opus-5      Highly capable, moderate cost
+  claude-opus-4-8    Highly capable, moderate cost
+  claude-opus-4-7    Highly capable, moderate cost
+  claude-opus-4-6    Highly capable, moderate cost
+  claude-sonnet-5-5  Fast, balanced performance
+  claude-sonnet-5    Fast, balanced performance
+  claude-sonnet-4-6  Fast, balanced performance
+  claude-haiku-5-5   Fastest, lowest cost
+  claude-haiku-4-5   Fastest, lowest cost
+
+exit=0

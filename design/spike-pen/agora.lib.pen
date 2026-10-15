@@ -1,0 +1,838 @@
+{
+  "version": "2.21",
+  "variables": {
+    "color/background": {
+      "type": "color",
+      "value": "#ffffff"
+    },
+    "color/foreground": {
+      "type": "color",
+      "value": "#252b28"
+    },
+    "color/card": {
+      "type": "color",
+      "value": "#ffffff"
+    },
+    "color/card-foreground": {
+      "type": "color",
+      "value": "#252b28"
+    },
+    "color/popover": {
+      "type": "color",
+      "value": "#ffffff"
+    },
+    "color/popover-foreground": {
+      "type": "color",
+      "value": "#252b28"
+    },
+    "color/primary": {
+      "type": "color",
+      "value": "#245cff"
+    },
+    "color/primary-foreground": {
+      "type": "color",
+      "value": "#ffffff"
+    },
+    "color/secondary": {
+      "type": "color",
+      "value": "#dcdad2"
+    },
+    "color/secondary-foreground": {
+      "type": "color",
+      "value": "#252b28"
+    },
+    "color/muted": {
+      "type": "color",
+      "value": "#f7f7f4"
+    },
+    "color/muted-foreground": {
+      "type": "color",
+      "value": "#5f6861"
+    },
+    "color/accent": {
+      "type": "color",
+      "value": "#edf2ff"
+    },
+    "color/accent-foreground": {
+      "type": "color",
+      "value": "#245cff"
+    },
+    "color/border": {
+      "type": "color",
+      "value": "#dedfd8"
+    },
+    "color/input": {
+      "type": "color",
+      "value": "#dedfd8"
+    },
+    "color/ring": {
+      "type": "color",
+      "value": "#245cff"
+    },
+    "color/destructive": {
+      "type": "color",
+      "value": "#b42318"
+    },
+    "color/sidebar": {
+      "type": "color",
+      "value": "#202522"
+    },
+    "color/sidebar-foreground": {
+      "type": "color",
+      "value": "#f3eee4"
+    },
+    "color/sidebar-primary": {
+      "type": "color",
+      "value": "#245cff"
+    },
+    "color/sidebar-primary-foreground": {
+      "type": "color",
+      "value": "#ffffff"
+    },
+    "color/sidebar-accent": {
+      "type": "color",
+      "value": "#2d3430"
+    },
+    "color/sidebar-accent-foreground": {
+      "type": "color",
+      "value": "#f3eee4"
+    },
+    "color/sidebar-border": {
+      "type": "color",
+      "value": "#424b45"
+    },
+    "color/sidebar-ring": {
+      "type": "color",
+      "value": "#8ca9ff"
+    },
+    "color/message-own": {
+      "type": "color",
+      "value": "#dcdad2"
+    },
+    "color/agent-tint": {
+      "type": "color",
+      "value": "#edf2ff"
+    },
+    "color/action-hover": {
+      "type": "color",
+      "value": "#1d4bd1"
+    },
+    "radius/sm": {
+      "type": "number",
+      "value": 7.2
+    },
+    "radius/md": {
+      "type": "number",
+      "value": 9.6
+    },
+    "radius/lg": {
+      "type": "number",
+      "value": 12
+    },
+    "radius/xl": {
+      "type": "number",
+      "value": 16.8
+    },
+    "radius/2xl": {
+      "type": "number",
+      "value": 21.6
+    },
+    "radius/full": {
+      "type": "number",
+      "value": 9999
+    },
+    "radius/composer": {
+      "type": "number",
+      "value": 18
+    },
+    "spacing/0.5": {
+      "type": "number",
+      "value": 2
+    },
+    "spacing/1": {
+      "type": "number",
+      "value": 4
+    },
+    "spacing/1.5": {
+      "type": "number",
+      "value": 6
+    },
+    "spacing/2": {
+      "type": "number",
+      "value": 8
+    },
+    "spacing/3": {
+      "type": "number",
+      "value": 12
+    },
+    "spacing/4": {
+      "type": "number",
+      "value": 16
+    },
+    "spacing/4.5": {
+      "type": "number",
+      "value": 18
+    },
+    "spacing/5": {
+      "type": "number",
+      "value": 20
+    },
+    "spacing/6": {
+      "type": "number",
+      "value": 24
+    },
+    "spacing/7": {
+      "type": "number",
+      "value": 28
+    },
+    "spacing/8": {
+      "type": "number",
+      "value": 32
+    },
+    "font/sans": {
+      "type": "string",
+      "value": "DM Sans"
+    }
+  },
+  "children": [
+    {
+      "type": "frame",
+      "id": "button-default",
+      "name": "Controls / Button / Variant=Default, Size=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Button",
+        "variant": {
+          "Variant": "Default",
+          "Size": "Default"
+        }
+      },
+      "height": 40,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/primary",
+      "children": [
+        {
+          "type": "text",
+          "id": "button-default-label",
+          "name": "Label",
+          "content": "Button",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "frame",
+      "id": "button-outline",
+      "name": "Controls / Button / Variant=Outline, Size=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Button",
+        "variant": {
+          "Variant": "Outline",
+          "Size": "Default"
+        }
+      },
+      "height": 40,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "text",
+          "id": "button-outline-label",
+          "name": "Label",
+          "content": "Button",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 680,
+      "y": 0
+    },
+    {
+      "type": "frame",
+      "id": "button-ghost",
+      "name": "Controls / Button / Variant=Ghost, Size=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Button",
+        "variant": {
+          "Variant": "Ghost",
+          "Size": "Default"
+        }
+      },
+      "height": 40,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "text",
+          "id": "button-ghost-label",
+          "name": "Label",
+          "content": "Button",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary"
+        }
+      ],
+      "x": 1360,
+      "y": 0
+    },
+    {
+      "type": "frame",
+      "id": "button-icon",
+      "name": "Controls / Button / Variant=Default, Size=Icon",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Button",
+        "variant": {
+          "Variant": "Default",
+          "Size": "Icon"
+        }
+      },
+      "width": 36,
+      "height": 36,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "button-icon-glyph",
+          "name": "Icon / Lucide / arrow-up",
+          "library": "lucide",
+          "icon": "arrow-up",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/primary-foreground"
+        }
+      ],
+      "x": 2040,
+      "y": 0
+    },
+    {
+      "type": "frame",
+      "id": "message-start-default",
+      "name": "Conversation / Message bubble / Side=Start, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Message bubble",
+        "variant": {
+          "Side": "Start",
+          "State": "Default"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "children": [
+        {
+          "type": "frame",
+          "id": "message-start-default-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "message-start-default-avatar-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "message-start-default-column",
+          "name": "Column",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "frame",
+              "id": "message-start-default-bubble",
+              "name": "Bubble",
+              "width": 540,
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "padding": [
+                "$spacing/3",
+                "$spacing/4.5"
+              ],
+              "cornerRadius": "$radius/2xl",
+              "fill": "$color/muted",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "message-start-default-author",
+                  "name": "Author",
+                  "content": "Ana",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "message-start-default-text",
+                  "name": "Text",
+                  "content": "Message text",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 240
+    },
+    {
+      "type": "frame",
+      "id": "message-end-default",
+      "name": "Conversation / Message bubble / Side=End, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Message bubble",
+        "variant": {
+          "Side": "End",
+          "State": "Default"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "justifyContent": "end",
+      "children": [
+        {
+          "type": "frame",
+          "id": "message-end-default-column",
+          "name": "Column",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "alignItems": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "message-end-default-bubble",
+              "name": "Bubble",
+              "width": 540,
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "padding": [
+                "$spacing/3",
+                "$spacing/4.5"
+              ],
+              "cornerRadius": "$radius/2xl",
+              "fill": "$color/secondary",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "message-end-default-text",
+                  "name": "Text",
+                  "content": "Message text",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "message-end-default-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "message-end-default-avatar-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        }
+      ],
+      "x": 680,
+      "y": 240
+    },
+    {
+      "type": "frame",
+      "id": "message-end-sending",
+      "name": "Conversation / Message bubble / Side=End, State=Sending",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Message bubble",
+        "variant": {
+          "Side": "End",
+          "State": "Sending"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "justifyContent": "end",
+      "children": [
+        {
+          "type": "frame",
+          "id": "message-end-sending-column",
+          "name": "Column",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "alignItems": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "message-end-sending-bubble",
+              "name": "Bubble",
+              "width": 540,
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "padding": [
+                "$spacing/3",
+                "$spacing/4.5"
+              ],
+              "cornerRadius": "$radius/2xl",
+              "fill": "$color/secondary",
+              "opacity": 0.7,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "message-end-sending-text",
+                  "name": "Text",
+                  "content": "Message text",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "message-end-sending-status",
+              "name": "Status",
+              "content": "Sending…",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "message-end-sending-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "message-end-sending-avatar-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        }
+      ],
+      "x": 1360,
+      "y": 240
+    },
+    {
+      "type": "frame",
+      "id": "message-end-not-sent",
+      "name": "Conversation / Message bubble / Side=End, State=Not sent",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Message bubble",
+        "variant": {
+          "Side": "End",
+          "State": "Not sent"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "justifyContent": "end",
+      "children": [
+        {
+          "type": "frame",
+          "id": "message-end-not-sent-column",
+          "name": "Column",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "alignItems": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "message-end-not-sent-bubble",
+              "name": "Bubble",
+              "width": 540,
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "padding": [
+                "$spacing/3",
+                "$spacing/4.5"
+              ],
+              "cornerRadius": "$radius/2xl",
+              "fill": "$color/secondary",
+              "opacity": 0.7,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "message-end-not-sent-text",
+                  "name": "Text",
+                  "content": "Message text",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "message-end-not-sent-status",
+              "name": "Status",
+              "content": "Not sent · Try again",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "message-end-not-sent-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "message-end-not-sent-avatar-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        }
+      ],
+      "x": 2040,
+      "y": 240
+    },
+    {
+      "type": "frame",
+      "id": "composer-empty",
+      "name": "Room / Composer / State=Empty",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Composer",
+        "variant": {
+          "State": "Empty"
+        }
+      },
+      "width": 720,
+      "height": 112,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/composer",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "text",
+          "id": "composer-empty-placeholder",
+          "name": "Placeholder",
+          "content": "Message #general…",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "composer-empty-actions",
+          "name": "Actions",
+          "width": "fill_container",
+          "height": 36,
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "composer-empty-send",
+              "name": "Send",
+              "ref": "button-icon"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 480
+    },
+    {
+      "type": "frame",
+      "id": "composer-refused",
+      "name": "Room / Composer / State=Refused",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Composer",
+        "variant": {
+          "State": "Refused"
+        }
+      },
+      "width": 720,
+      "height": 112,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/composer",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "text",
+          "id": "composer-refused-placeholder",
+          "name": "Placeholder",
+          "content": "Message #general…",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "composer-refused-actions",
+          "name": "Actions",
+          "width": "fill_container",
+          "height": 36,
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "text",
+              "id": "composer-refused-refusal",
+              "name": "Refusal",
+              "content": "This message is too long.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/destructive",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "composer-refused-send",
+              "name": "Send",
+              "ref": "button-icon"
+            }
+          ]
+        }
+      ],
+      "x": 800,
+      "y": 480
+    }
+  ]
+}

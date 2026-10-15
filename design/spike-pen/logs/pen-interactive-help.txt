@@ -1,0 +1,180 @@
+
+pen.dev Interactive Shell - call MCP tools directly on .pen files
+
+Usage:
+  pen interactive --app <name> [--in <file.pen>]     Connect to a running pen.dev app
+  pen interactive --out <file.pen> [--in <file.pen>]  Run in headless mode
+
+Arguments:
+  --app, -a <name>          Name of the running pen.dev app to connect to (e.g. desktop)
+  --in, -i <path>           Input .pen file to open (optional, empty canvas if omitted)
+  --out, -o <path>          Output .pen file path (required in headless mode)
+  --preview-output <path>   Path to save the preview PNG (default: ~/.pencil/latest-preview.png)
+  --enable-preview          Save a preview image after each design change
+  --help, -h                Show this help message
+
+Getting Started:
+  1. Read the pen-dev skill for the .pen schema and execute instructions:
+     pen > read_skill()
+     pen > read_skill({ path: "pen-schema.md" })
+     pen > read_skill({ path: "execute.md" })
+  2. Use get_app_state to understand the current document:
+     pen > get_app_state()
+  3. Use the Get function inside execute to explore the node tree:
+     pen > execute({ input: 'Get((n,c)=>{c.skipChildren();Print(n.id,n.name)})' })                                    # list top-level nodes
+     pen > execute({ input: 'Get(n=>n.reusable&&Print(n.id,n.name))' }) # find components
+  4. Use execute to make changes:
+     pen > execute({ input: 'frame=Insert(document,{type:"frame",width:800,height:600,fill:"#FFF"})' })
+  5. Save your work:
+     pen > save()
+
+Shell Commands:
+  tool_name({ key: value })   Call an MCP tool with JS object arguments
+  tool_name()                 Call an MCP tool with no arguments
+  save()                      Save the document to disk
+  exit()                      Exit the interactive shell
+  import_library({ path })    Import a .lib.pen library
+  remove_library({ id })      Remove an imported library; instances of its components become plain copies
+  list_libraries()            List imported libraries with their id, URI, and status
+
+  Note: file path is automatically injected — you never need to pass it.
+
+Available Tools:
+
+# browser({ action, method?, nodeId?, params?, querySelector?, target?, url? })
+
+## Description
+
+Interact with a real website loaded in the app's integrated browser: open a URL, reproduce a page (or one element) as editable canvas layers, screenshot it, or pull its DOM/screenshot back into the conversation.
+
+Use it to iterate on real designs: import a live page onto the canvas, take inspiration from a site, or close the loop when generating a design — load the generated page, look at it, and refine.
+
+Parameters:
+- action (required):
+  - "load-page": load "url" in the target browser (opening the sidebar if closed and no "nodeId" is given). Returns when the load finishes or fails.
+  - "import-to-canvas": reproduce the target as editable Pencil layers on the canvas. The response reports the imported top-level frame's id for use with the execute tool. Each imported node's "context" field holds the source element's tag, prefixed with its code component name when detected (e.g. "Card - div") — useful for locating the element in the code.
+  - "screenshot-to-canvas": place a screenshot of the target on the canvas as an image.
+  - "return-element": return the target element's DOM and computed styles as text so you can read/reuse it.
+  - "return-screenshot": return a screenshot of the target as an image so you can look at it.
+  - "cdp": send one Chrome DevTools Protocol command ("method" + "params") to the target page and return its result as JSON text (a "Page.captureScreenshot" result comes back as an image). Use it to act inside the page: click, type, scroll, navigate.
+- nodeId: the id of a browser node in the document to drive. When omitted, the tool drives the browser sidebar's own page. Browser nodes are canvas nodes of type "browser"; find their ids with get_app_state or batch_get.
+- target (default "full-page"): what to act on.
+  - "full-page": the whole page.
+  - "selection": the element the user picked with the browser's element picker (errors if none).
+  - "query": the element resolved from "querySelector".
+- querySelector: a CSS selector, required when target is "query".
+- url: an http(s) or file URL, required (and only used) when action is "load-page".
+- method: the CDP method, e.g. "Input.dispatchMouseEvent". Required (and only used) when action is "cdp".
+- params: the CDP command's parameters, e.g. {"expression": "document.title", "returnByValue": true} for Runtime.evaluate. Used only when action is "cdp".
+
+Usage:
+- Call action "load-page" before the other actions so a page is loaded and visible.
+- localhost dev servers usually live-reload: when the page is already loaded, skip "load-page" and check the result directly (e.g. "return-screenshot"); only if your change is not visible, reload with "load-page" and check again.
+- Prefer target "query" or "selection" over "full-page" to keep imports and reads focused.
+- Be careful with "return-element" on "body"/"html" or broad selectors: a whole page's DOM can be huge and overflow the context. Query a specific section (e.g. "header", ".pricing", "#hero"), or use "return-screenshot" to view the whole page cheaply.
+- "return-screenshot" is for you to inspect visually; "screenshot-to-canvas" and "import-to-canvas" put the result in the user's document.
+- Imported pages land as normal canvas nodes. Do NOT think in CSS/HTML afterwards — treat the result as a design and edit it with the execute tool like any other content.
+
+Using CDP
+- A command that starts a navigation (including a click on a link) returns once the load finishes.
+- Only the DOM, Input, Page, Runtime, Emulation, CSS and Accessibility domains are available.
+- Do not send Escape: the editor intercepts it and deselects the node.
+- Check the result with "return-screenshot" or "return-element".
+
+Examples:
+- Reproduce a hero section as editable layers: {action: "load-page", url: "https://example.com"}, then {action: "import-to-canvas", target: "query", querySelector: "header.hero"}.
+- Rebuild a component faithfully: {action: "return-element", target: "query", querySelector: ".pricing-card"} to read its DOM and styles, then {action: "return-screenshot", target: "query", querySelector: ".pricing-card"} to check your own render against it.
+- Close the loop on a locally served generated page: {action: "load-page", url: "http://localhost:3000"}, then {action: "return-screenshot", target: "full-page"}.
+- Open a menu inside the page: locate "button.menu" with DOM.querySelector and DOM.getBoxModel, click its centre with Input.dispatchMouseEvent, then {action: "return-screenshot"}.
+
+
+## Properties
+    - action (load-page | import-to-canvas | screenshot-to-canvas | return-element | return-screenshot | cdp, required) — What to do: load-page, import-to-canvas, screenshot-to-canvas, return-element, return-screenshot, or cdp.
+    - method (string) — A Chrome DevTools Protocol method, e.g. "Input.dispatchMouseEvent". Required when action is "cdp".
+    - nodeId (string) — Id of a browser node in the document to drive. Omit to drive the browser sidebar's own page.
+    - params (object) — The CDP command's parameters for "method", e.g. {"expression": "document.title", "returnByValue": true} for Runtime.evaluate. Used when action is "cdp".
+    - querySelector (string) — A CSS selector executed in the page. Required when target is "query".
+    - target (full-page | selection | query) — What to act on (default full-page).
+    - url (string) — An http(s) or file URL to load. Used when action is "load-page".
+
+# execute({ description?, editId?, edits?, input? })
+
+## Description
+Use get_app_state if you don't have execute documentation
+
+## Properties
+    - description (string) — Shown to the user as the label of this call. Write it first, before `input` or `edits`. A short, specific phrase of 3-8 words starting with an imperative verb that says what this call does to the design, e.g. "Add pricing section with 3 tiers", "Fix header alignment", "Generate hero illustration". No trailing period.
+    - editId (string) — The id of the failed snippet to patch, as printed in that call's failure message. Send it only together with `edits`, and always use a valid editId that is referencing a failed execute call. Never send it alongside `input`.
+    - edits (object[]) — When an execute call fails, ALWAYS retry with this instead of resending the snippet in `input`. Each edit replaces `find` with `replace` in the failed snippet, then the patched snippet re-runs from scratch. Edits apply in order: each `find` must match the snippet as already modified by the preceding edits. Requires `editId`; omit `input` when using it. If the patched snippet fails again, keep fixing it with further `edits` under the same editId - `find` must then match the already-patched snippet.
+    - input (string) — The JavaScript snippet to execute. Required unless `edits` is provided.
+
+# get_app_state()
+
+## Description
+Get info about the current state of the pen.dev app., current user selections and other essential information to get started on a task.
+
+## Properties
+
+# get_style({ name?, params? })
+
+## Description
+Load visual style archetypes for working with .pen files. Styles provide configurable fonts, colors, and imagery. Styles do not save variables, they only provide reference values.
+
+Usage:
+1. get_style(): list available styles
+2. get_style({ name }): load style with no params or get required params when required
+3. get_style({ name, params }): load style
+
+## Properties
+    - name (string) — Style name from the listing
+    - params (object) — Key-value pairs for required params returned in step 2
+
+# read_skill({ path? })
+
+## Description
+Read the pen-dev skill that teaches how to design on the pen.dev canvas.
+
+Usage:
+1. read_skill(): returns the skill's SKILL.md
+2. read_skill({ path }): read a file referenced from SKILL.md (e.g. "execute.md", "guide/web-app.md")
+
+## Properties
+    - path (string) — Relative path of a file referenced from SKILL.md. Omit to read SKILL.md itself.
+
+Examples:
+  # Connect to desktop app
+  pen interactive -a desktop -i design.pen
+
+  # Headless: new file
+  pen interactive -o output.pen
+
+  # Headless: edit existing file
+  pen interactive -i input.pen -o output.pen
+
+Example Session — New empty canvas:
+  pen > read_skill()
+  pen > read_skill({ path: "pen-schema.md" })
+  pen > read_skill({ path: "execute.md" })
+  pen > get_app_state()
+  pen > get_style()
+  pen > get_style({ name: "Aerial Gravitas" })
+  pen > execute({ input: 'hero=Insert(document,{type:"frame",name:"Hero",x:0,y:0,width:1440,height:900,fill:"#0A0A0A",layout:"vertical",clip:true})' })
+  pen > execute({ input: 'heading=Insert("hero",{type:"text",content:"Ship faster.",fontSize:72,fontWeight:"bold",fill:"#FFFFFF"})' })
+  pen > execute({ input: 'TakeScreenshot([hero])' })
+  pen > execute({ input: 'Export([hero], "png", "./exports")' })
+  pen > save()
+
+Example Session — Editing an existing .pen file:
+  pen > read_skill()
+  pen > read_skill({ path: "pen-schema.md" })
+  pen > read_skill({ path: "execute.md" })
+  pen > get_app_state()
+  pen > execute({ input: 'Get((n,c)=>{c.skipChildren();Print(n.id,n.name)})' })
+  pen > execute({ input: 'Get(n=>n.reusable&&Print(n.id,n.name))' })
+  pen > execute({ input: 'Print(Get("frameId", {depth: 3}))' })
+  pen > execute({ input: 'btn=Insert("frameId",{type:"ref",ref:"ButtonComp",width:"fill_container"})\nU(btn+"/label",{content:"Get Started"})' })
+  pen > execute({ input: 'TakeScreenshot(["frameId"])' })
+  pen > execute({ input: 'Export(["frameId"], "png", "./exports")' })
+  pen > save()
+  pen > exit()
+
