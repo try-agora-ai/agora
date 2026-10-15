@@ -40,3 +40,5 @@ Toda issue de trabalho segue este corpo (o mesmo das issues já publicadas):
 ```
 
 Sem caminho de arquivo nem trecho de código no que se espera do comportamento: eles envelhecem. Tipos, nomes de módulos e termos do glossário servem.
+
+**Issue com tela.** O design vem antes do código ([`docs/DESIGN.md`](../DESIGN.md), "Feature com tela"): a quebra cria uma issue de design (`mode: hitl`, `needs: design`), que termina com o ok do fundador no Figma, e a issue de código fica bloqueada por ela.
