@@ -14,6 +14,7 @@ O modelo descreve o produto planejado, não só o que já foi construído: a vis
 | `model.c4` | Pessoas, sistemas externos, serviços, módulos internos, armazenamentos e relações |
 | `views.c4` | Vistas estruturais: visão geral, serviços, detalhe de cada serviço, gate, Rust × TypeScript, origem do código, fases |
 | `flows.c4` | Fluxos passo a passo: 1 @menção; 2 admin da Room adiciona pessoa; 3a conectar e 1º sync; 3b manter atualizado; 3c Collection e grant; 4 background com aprovação; 5 Metis e rascunho; 6 admin da Room altera permissões da Room; 7 membro perde acesso a uma Collection da Room (suspensão); 8 dois agents na mesma mensagem (concorrência) |
+| `deployment.c4` | Vista 9: destino da produção no Railway (US East), Temporal Cloud, KMS e Sandbox externos; proposta no [ADR-0021](../docs/adr/0021-railway-production-hosting.md), aguardando aprovação do fundador no pull request, sem ambiente provisionado |
 
 ## Como validar e gerar o site
 
@@ -58,7 +59,7 @@ As vistas 7.1 a 7.6 mostram a v1 épico a épico: em verde o que o épico constr
 - O que a pessoa vê quando a resposta é segurada e o tempo máximo de espera (DEC-051).
 - Suspensão (fluxo 7): se suspensos contam como membros atuais ao ampliar as permissões (fluxo 6).
 - Contrato de retenção de dados com a OpenAI (DEC-062).
-- Hospedagem e região; Qdrant Cloud em São Paulo; testes do pi numa activity do Temporal e do OpenTelemetry com Hono (DEC-058).
+- Testes do pi numa activity do Temporal e do OpenTelemetry com Hono (DEC-058). Hospedagem, região e destino do Qdrant propostos no [ADR-0021](../docs/adr/0021-railway-production-hosting.md), aguardando aprovação do fundador no pull request; fornecedores de KMS, Sandbox e observabilidade ainda a escolher nas issues que os usam.
 - Desenho da área Manage (DEC-060).
 - Tetos de agents por mensagem, de runs por Room e de fila; tempo máximo de espera entre runs (DEC-055).
 - Discovery aprofundado de agent acionando agent (DEC-055).
