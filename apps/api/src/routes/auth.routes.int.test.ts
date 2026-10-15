@@ -79,9 +79,7 @@ it("POST /auth/sign-out ends the session: the old cookie gets 401 from GET /me",
   const out = await app.request("/auth/sign-out", { method: "POST", headers: { cookie, origin: "http://web.test" } });
 
   expect(out.status).toBe(200);
-  expect((await expectJson(await app.request("/me", { headers: { cookie } }), 401, Problem)).code).toBe(
-    "unauthenticated",
-  );
+  expect((await expectJson(await app.request("/me", { headers: { cookie } }), 401, Problem)).code).toBe("unauthorized");
 });
 
 // fails if: a cancelled login opens a session or does not send the person back to the sign-in page

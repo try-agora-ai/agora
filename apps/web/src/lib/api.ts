@@ -16,7 +16,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
 }
 export type ApiClient = ReturnType<typeof createApiClient>;
 
-/** `unauthenticated`: no valid session (never signed in, expired or signed out); the web shows the sign-in page. */
+/** `unauthenticated`: the API answered 401 (`unauthorized`), no valid session (never signed in, expired or signed out); the web shows the sign-in page. */
 export type ApiFailure = "unreachable" | "unexpected" | "unauthenticated";
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: ApiFailure };
 

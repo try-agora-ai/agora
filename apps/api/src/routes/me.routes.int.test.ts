@@ -21,12 +21,12 @@ const request = (app: ReturnType<typeof createApp>, route: (typeof AUTHENTICATED
   });
 
 // fails if: an authenticated route answers anything but 401 to a request without a session
-it.each(AUTHENTICATED_ROUTES)("$method $path without a session answers 401 unauthenticated", async (route) => {
+it.each(AUTHENTICATED_ROUTES)("$method $path without a session answers 401 unauthorized", async (route) => {
   const app = createApp(makeTestDeps());
 
   const res = await request(app, route);
 
-  expect((await expectJson(res, 401, Problem)).code).toBe("unauthenticated");
+  expect((await expectJson(res, 401, Problem)).code).toBe("unauthorized");
 });
 
 // fails if: a forged or unknown session cookie is taken as a session
@@ -35,5 +35,5 @@ it.each(AUTHENTICATED_ROUTES)("$method $path with an unknown session cookie answ
 
   const res = await request(app, route, "agora.session_token=forged.value");
 
-  expect((await expectJson(res, 401, Problem)).code).toBe("unauthenticated");
+  expect((await expectJson(res, 401, Problem)).code).toBe("unauthorized");
 });

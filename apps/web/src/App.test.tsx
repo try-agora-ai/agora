@@ -8,7 +8,7 @@ const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovel
 const WORKSPACE = { id: "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", name: "Acme", slug: "acme-1a2b3c" };
 const UNAUTHENTICATED = {
   status: 401,
-  body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthenticated" },
+  body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
 };
 const SIGNED_IN = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "owner" } } };
 const FIRST_ACCESS = { status: 200, body: { user: USER, workspace: null } };

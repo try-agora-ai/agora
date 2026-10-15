@@ -13,7 +13,7 @@ type WorkspaceEnv = SessionEnv & { Variables: { auth: AuthContext } };
 export const requireSession = (deps: Pick<Deps, "db" | "identity">) =>
   createMiddleware<SessionEnv>(async (c, next) => {
     const viewer = await resolveViewer(deps, c.req.raw.headers);
-    if (!viewer) return problem(c, { status: 401, code: "unauthenticated", title: "Sign in to continue" });
+    if (!viewer) return problem(c, { status: 401, code: "unauthorized", title: "Sign in to continue" });
     c.set("viewer", viewer);
     await next();
   });

@@ -8,7 +8,7 @@ const TOKEN_ENDPOINTS: Record<string, SignInProvider> = {
   "https://login.microsoftonline.com/common/oauth2/v2.0/token": "microsoft",
 };
 
-// Microsoft's tenant id for personal accounts; the ID token always carries one.
+// The Microsoft directory id that every personal account carries in its ID token (claim `tid`).
 const MICROSOFT_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad";
 
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
