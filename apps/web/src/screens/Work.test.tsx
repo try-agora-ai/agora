@@ -191,3 +191,20 @@ it("a person removed while the Room is open sees Room not found, and the Room le
   expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
   expect(api.requests.filter((call) => call.startsWith("POST"))).toEqual([]);
 });
+
+// fails if: a removal that lands between reading the Room and reading its history leaves the Room open and listed
+it("a person removed before the history loads sees Room not found, and the Room leaves the list", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NOT_FOUND,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+
+  expectRoomNotFound(await screen.findByRole("heading", { level: 2, name: "Room not found" }));
+  expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
+  expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
+});

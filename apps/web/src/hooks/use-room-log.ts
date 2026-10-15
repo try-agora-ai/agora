@@ -112,6 +112,12 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     void fetchRoomEvents(client, roomId).then((result) => {
       if (!current) return;
       if (!result.ok) {
+        // The Room was read a moment ago: a 404 now means the person was removed in between, the same end as a
+        // removal while the Room is open (#14).
+        if (result.failure === "not_found") {
+          callbacks.current.onEnded();
+          return;
+        }
         const message = failureMessage(result.failure);
         if (message !== null) setHistory({ kind: "failed", message });
         return;
