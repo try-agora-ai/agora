@@ -46,6 +46,18 @@ it("reports each required column that is missing", () => {
   ]);
 });
 
+// fails if: the workspace table itself, or a login table that ADR-0020 makes global, is asked for workspace_id
+it("the workspace table and the global login tables need no workspace_id", () => {
+  const tables = Object.fromEntries(
+    ["workspace", "user", "session", "account", "verification"].map((name) => [
+      name,
+      pgTable(name, { id: uuid("id"), createdAt: createdAt() }),
+    ]),
+  );
+
+  expect(schemaConventionProblems(tables)).toEqual([]);
+});
+
 // fails if: a camelCase column or a timestamp without time zone passes
 it("reports a column that is not snake_case and a timestamp without time zone", () => {
   const room = pgTable("room", {

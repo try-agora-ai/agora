@@ -32,6 +32,19 @@ test("manifests inside the boundaries produce no problem", () => {
   assert.deepEqual(findBoundaryProblems(manifests), []);
 });
 
+// fails if: the API or the web depends on Better Auth, which only the domain's adapter may import (ADR-0020)
+test("Better Auth is refused in the API and the web, and allowed in the domain", () => {
+  const problems = findBoundaryProblems({
+    "packages/domain": { dependencies: { "better-auth": "catalog:" } },
+    "apps/api": { dependencies: { "better-auth": "catalog:" } },
+    "apps/web": { dependencies: { "@better-auth/core": "catalog:" } },
+  });
+  assert.deepEqual(
+    problems.map((problem) => problem.split(":")[0]),
+    ["apps/api/package.json", "apps/web/package.json"],
+  );
+});
+
 test("readCatalog reads workspaces.catalog of the root package.json, and nothing else", () => {
   const root = {
     devDependencies: { vitest: "catalog:" },

@@ -22,11 +22,16 @@ export const BOUNDARIES = {
     dependencies: { never: [/^hono$/, /^@hono\//, /^@temporalio\//, /^@agora\/(api|web)$/] },
   },
   "apps/api": {
-    dependencies: { never: [/^drizzle-orm$/, /^pg$/, /^@redis\//, /^redis$/, /^@agora\/web$/] },
+    // ADR-0020: Better Auth is a dependency of packages/domain only, where its adapter lives.
+    dependencies: {
+      never: [/^drizzle-orm$/, /^pg$/, /^@redis\//, /^redis$/, /^@agora\/web$/, /^better-auth$/, /^@better-auth\//],
+    },
   },
   "apps/web": {
     // The API client type is type-only: it belongs in devDependencies.
-    dependencies: { never: [/^@agora\/(domain|api)$/, /^drizzle-orm$/, /^pg$/, /^@redis\//] },
+    dependencies: {
+      never: [/^@agora\/(domain|api)$/, /^drizzle-orm$/, /^pg$/, /^@redis\//, /^better-auth$/, /^@better-auth\//],
+    },
     devDependencies: { never: [/^@agora\/domain$/] },
   },
 };

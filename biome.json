@@ -15,11 +15,15 @@
       "!apps/web/src/components/ui",
       "!apps/web/src/hooks/use-mobile.ts",
       "!apps/web/src/index.css",
+      "!.agents/skills/better-auth-best-practices",
+      "!.agents/skills/better-auth-security-best-practices",
+      "!.agents/skills/create-auth",
       "!.agents/skills/diagnosing-bugs",
       "!.agents/skills/domain-modeling",
       "!.agents/skills/grill-with-docs",
       "!.agents/skills/grilling",
       "!.agents/skills/likec4-dsl",
+      "!.agents/skills/organization-best-practices",
       "!.agents/skills/prototype",
       "!.agents/skills/research",
       "!.agents/skills/retro",
@@ -170,8 +174,41 @@
       "includes": [
         "packages/domain/src/**",
         "!packages/domain/src/platform/redis.ts",
-        "!packages/domain/src/testing/**"
+        "!packages/domain/src/testing/**",
+        "!packages/domain/src/adapters/better-auth/**"
       ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
+                    "message": "packages/domain does not know the transport: no Hono, no Temporal, no apps. Move this code to apps/api or apps/run-worker and pass the domain what it needs."
+                  },
+                  {
+                    "group": ["@redis/*"],
+                    "message": "The Redis client is imported only in platform/redis.ts. Use the Redis interface exported there."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/domain/src/adapters/better-auth/**"],
       "linter": {
         "rules": {
           "style": {
@@ -214,6 +251,10 @@
                   {
                     "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/*"],
                     "message": "apps/api is the transport shell: it reaches the database and Redis only through the public API of @agora/domain. Add a use case there and call it."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
                   }
                 ]
               }
@@ -242,6 +283,10 @@
                   {
                     "group": ["@agora/domain/testing"],
                     "message": "@agora/domain/testing is for test files only. Import from @agora/domain here."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
                   }
                 ]
               }
@@ -283,6 +328,10 @@
                   {
                     "group": ["@agora/domain", "@agora/domain/*", "drizzle-orm", "drizzle-orm/*", "pg", "@redis/*"],
                     "message": "apps/web imports only @agora/contracts and the API client type (import type from @agora/api/client). Call the API instead."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
                   }
                 ]
               }

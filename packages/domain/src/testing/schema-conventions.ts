@@ -4,7 +4,16 @@ import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 // Database naming rules of ADR-0015, checked against the Drizzle schema by `schema.unit.test.ts`.
 
 /** Tables that are not scoped to a workspace by design. Adding one here needs an ADR that says why. */
-const GLOBAL_TABLES: ReadonlySet<string> = new Set();
+const GLOBAL_TABLES: ReadonlySet<string> = new Set([
+  // ADR-0020: the login tables of Better Auth. A person and their sessions exist before any workspace.
+  "user",
+  "session",
+  "account",
+  "verification",
+]);
+
+/** The table whose `id` is the workspace: every other table points to it through `workspace_id`. */
+const WORKSPACE_TABLE = "workspace";
 
 /** Singular words that end in "s" and would otherwise look like a plural. */
 const SINGULAR_ENDING_IN_S: ReadonlySet<string> = new Set(["alias", "canvas", "news"]);
@@ -41,7 +50,7 @@ export function schemaConventionProblems(schemaExports: Record<string, unknown>)
     for (const required of REQUIRED_COLUMNS) {
       if (!columnNames.has(required)) problems.push(`Table "${table}": missing column "${required}". Add it.`);
     }
-    if (!columnNames.has("workspace_id") && !GLOBAL_TABLES.has(table)) {
+    if (!columnNames.has("workspace_id") && !GLOBAL_TABLES.has(table) && table !== WORKSPACE_TABLE) {
       problems.push(
         `Table "${table}": missing column "workspace_id". Every domain table is scoped to a workspace; if this ` +
           "table is global by design, add it to GLOBAL_TABLES in schema-conventions.ts and cite the ADR.",

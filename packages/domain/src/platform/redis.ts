@@ -5,6 +5,11 @@ export type Redis = {
   /** Prefix for keys and Pub/Sub channels (a Pub/Sub channel ignores the database number). */
   readonly keyPrefix: string;
   ping(): Promise<void>;
+  /**
+   * Counts one hit on `key` in a fixed window that opens with the first hit and lasts `windowSeconds`.
+   * Returns the hits so far in the window and the seconds until it closes.
+   */
+  countInWindow(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }>;
   close(): Promise<void>;
 };
 
@@ -49,6 +54,18 @@ export function createRedis(options: CreateRedisOptions): Redis {
       await firstAttempt;
       if (!client.isReady) throw new Error("Redis is not connected");
       await client.ping();
+    },
+    async countInWindow(key, windowSeconds) {
+      const name = `${options.keyPrefix ?? ""}${key}`;
+      // SET NX EX opens the window with its expiry in one command; INCR keeps that expiry. An INCR followed by
+      // EXPIRE would leave a key without expiry if the process stopped between the two, blocking it forever.
+      const [, count, secondsLeft] = await client
+        .multi()
+        .set(name, "0", { condition: "NX", expiration: { type: "EX", value: windowSeconds } })
+        .incr(name)
+        .ttl(name)
+        .exec();
+      return { count: Number(count), secondsLeft: Math.max(Number(secondsLeft), 0) };
     },
     async close() {
       if (client.isOpen) client.destroy();

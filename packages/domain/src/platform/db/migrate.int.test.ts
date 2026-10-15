@@ -26,13 +26,13 @@ const appliedNames = async (databaseUrl: string) =>
   (await query<{ name: string }>(databaseUrl, "select name from agora_migrations order by name")).map((r) => r.name);
 
 // fails if: the repository migrations do not run on an empty database or are not recorded
-it("the real migrations build the database from scratch and record the initial one in the control table", async () => {
+it("the real migrations build the database from scratch and record each one in the control table", async () => {
   const databaseUrl = await createScratchDatabase();
 
   const result = await applyMigrations({ databaseUrl });
 
-  expect(result.applied).toEqual(["0000_init.sql"]);
-  expect(await appliedNames(databaseUrl)).toEqual(["0000_init.sql"]);
+  expect(result.applied).toEqual(["0000_init.sql", "0001_identity.sql"]);
+  expect(await appliedNames(databaseUrl)).toEqual(["0000_init.sql", "0001_identity.sql"]);
 });
 
 // fails if: the second run reapplies a migration already recorded
