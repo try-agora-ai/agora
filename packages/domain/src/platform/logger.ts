@@ -62,8 +62,13 @@ function formatStackFrame(site: NodeJS.CallSite): string {
   if (fileName === null || line === null || column === null) return frame;
   const origin = findSourceMap(fileName)?.findOrigin(line, column);
   if (!origin || !("fileName" in origin)) return frame;
-  const source = origin.fileName.startsWith("file:") ? fileURLToPath(origin.fileName) : origin.fileName;
-  return frame.replace(`${fileName}:${line}:${column}`, `${source}:${origin.lineNumber}:${origin.columnNumber}`);
+  try {
+    const source = origin.fileName.startsWith("file:") ? fileURLToPath(origin.fileName) : origin.fileName;
+    return frame.replace(`${fileName}:${line}:${column}`, `${source}:${origin.lineNumber}:${origin.columnNumber}`);
+  } catch {
+    // ADR-0014: an unsupported source URL must not prevent logging safe frames.
+    return frame;
+  }
 }
 
 function errorStackFrames(error: Error): string | undefined {
