@@ -221,6 +221,66 @@ it("when the seq of a sent message skips ahead, the messages in between are fetc
   expect(api.requests).toContain(`GET ${EVENTS}?after=1`);
 });
 
+// fails if: the gap before a sent message is filled with one page only, leaving the rest of it missing
+it("when more than one page was written in between, every page up to the sent message is fetched", async () => {
+  const post = held();
+  const between = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, n) => message(from + n, BEA_ID, `from Bea ${from + n}`));
+  const api = renderRoom({
+    [EVENTS]: page([message(1, BEA_ID, "first")], 1),
+    [MESSAGES]: post.reply,
+    [`${EVENTS}?after=1`]: page(between(2, 51), 102),
+    [`${EVENTS}?after=51`]: page(between(52, 101), 102),
+  });
+  await screen.findByText("first");
+
+  type("mine");
+  pressEnter();
+  await screen.findByText("Sending…");
+  const [sent] = api.sent();
+  post.release({ status: 201, body: { ...message(102, ADA.id, "mine"), eventId: sent?.eventId } });
+
+  expect(await screen.findByText("from Bea 101")).toBeInTheDocument();
+  expect(messages()).toHaveLength(102);
+  expect(textsOnScreen().slice(49, 53)).toEqual(["from Bea 50", "from Bea 51", "from Bea 52", "from Bea 53"]);
+  expect(textsOnScreen().at(-1)).toBe("mine");
+  expect(api.requests).toEqual([`GET ${EVENTS}`, MESSAGES, `GET ${EVENTS}?after=1`, `GET ${EVENTS}?after=51`]);
+});
+
+// fails if: a message whose reply was lost shows twice, confirmed by the history and still "Not sent."
+it("a failed message that the history brings confirmed is shown once, without the failure", async () => {
+  const secondPost = held();
+  const gap = held();
+  const api = renderRoom({
+    [EVENTS]: page([message(1, BEA_ID, "first")], 1),
+    [MESSAGES]: [new TypeError("Failed to fetch"), secondPost.reply],
+    [`${EVENTS}?after=1`]: gap.reply,
+  });
+  await screen.findByText("first");
+
+  type("lost reply");
+  pressEnter();
+  expect(await screen.findByText("Not sent.")).toBeVisible();
+  type("second");
+  pressEnter();
+  await screen.findByText("Sending…");
+  const [lost, second] = api.sent();
+  secondPost.release({ status: 201, body: { ...message(3, ADA.id, "second"), eventId: second?.eventId } });
+  gap.release(
+    page(
+      [
+        { ...message(2, ADA.id, "lost reply"), eventId: lost?.eventId },
+        { ...message(3, ADA.id, "second"), eventId: second?.eventId },
+      ],
+      3,
+    ),
+  );
+
+  await waitFor(() => expect(textsOnScreen()).toEqual(["first", "lost reply", "second"]));
+  expect(screen.queryByText("Not sent.")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
 // fails if: a session that ended while the Room was open leaves the person on a broken page
 it("a session that ended while opening the Room leads back to the sign-in page", async () => {
   const api = renderRoom({

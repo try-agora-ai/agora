@@ -38,6 +38,9 @@ export function useRoomLog({ client, roomId, failureText, onSignedOut }: Options
   const addEvents = useCallback((incoming: RoomEvent[]) => {
     lastKnownSeq.current = Math.max(lastKnownSeq.current, ...incoming.map((event) => event.seq));
     setEvents((current) => mergeBySeq(current, incoming));
+    // A send whose reply was lost may still have been written: once its eventId is in the log, it is no longer pending.
+    const confirmed = new Set(incoming.map((event) => event.eventId));
+    setPending((current) => current.filter((message) => !confirmed.has(message.eventId)));
   }, []);
 
   const failureMessage = useCallback(
@@ -94,13 +97,15 @@ export function useRoomLog({ client, roomId, failureText, onSignedOut }: Options
       ]);
       const result = await postMessage(client, roomId, { eventId, text });
       if (result.ok) {
-        const known = lastKnownSeq.current;
+        let known = lastKnownSeq.current;
         addEvents([result.value]);
-        setPending((current) => current.filter((message) => message.eventId !== eventId));
-        // Others wrote between what is on screen and this message: fetch them, or the log shows a hole.
-        if (result.value.seq > known + 1) {
+        // Others wrote between what is on screen and this message: fetch them page by page, or the log shows a hole.
+        while (result.value.seq > known + 1) {
           const between = await fetchRoomEvents(client, roomId, { after: known });
-          if (between.ok) addEvents(between.value.events);
+          const reached = between.ok ? between.value.events.at(-1)?.seq : undefined;
+          if (!between.ok || reached === undefined) break;
+          addEvents(between.value.events);
+          known = reached;
         }
         return null;
       }
