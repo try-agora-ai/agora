@@ -10,6 +10,15 @@ export type Redis = {
    * Returns the hits so far in the window and the seconds until it closes.
    */
   countInWindow(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }>;
+  /**
+   * Puts `member` in the set at `key`, valid until `expiresAtMs`, and keeps the key `keyTtlMs` more. Returns whether
+   * the member was not there yet. The expiry of each member is a time of `deps.clock`, read by `readExpiringSet`; the
+   * key's own expiry only cleans up a set nobody writes to anymore.
+   */
+  addToExpiringSet(key: string, member: string, expiresAtMs: number, keyTtlMs: number): Promise<boolean>;
+  removeFromExpiringSet(key: string, member: string): Promise<void>;
+  /** The members of the set at `key` still valid at `nowMs`, in no set order; the expired ones are dropped. */
+  readExpiringSet(key: string, nowMs: number): Promise<string[]>;
   /** Publishes on a Pub/Sub channel (under the prefix). Delivered at most once: a subscriber may miss it. */
   publish(channel: string, message: string): Promise<void>;
   /**
@@ -127,6 +136,28 @@ export function createRedis(options: CreateRedisOptions): Redis {
         .ttl(name)
         .exec();
       return { count: Number(count), secondsLeft: Math.max(Number(secondsLeft), 0) };
+    },
+    async addToExpiringSet(key, member, expiresAtMs, keyTtlMs) {
+      const name = prefixed(key);
+      // The score is the member's expiry; ZADD and PEXPIRE in one MULTI, so a set never stays without expiry.
+      const [added] = await client
+        .multi()
+        .zAdd(name, { score: expiresAtMs, value: member })
+        .pExpire(name, keyTtlMs)
+        .exec();
+      return Number(added) > 0;
+    },
+    async removeFromExpiringSet(key, member) {
+      await client.zRem(prefixed(key), member);
+    },
+    async readExpiringSet(key, nowMs) {
+      const name = prefixed(key);
+      const [, members] = await client
+        .multi()
+        .zRemRangeByScore(name, "-inf", nowMs)
+        .zRangeByScore(name, `(${nowMs}`, "+inf")
+        .exec();
+      return Array.isArray(members) ? members.map(String) : [];
     },
     async publish(channel, message) {
       await client.publish(prefixed(channel), message);

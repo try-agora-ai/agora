@@ -23,6 +23,8 @@ export {
   type RoomEvent,
   type RoomFollow,
   type RoomView,
+  renewPresence,
+  signalTyping,
 } from "./modules/rooms/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";

@@ -1,0 +1,138 @@
+import { MeResponse, Problem, RealtimePresence, RealtimeTyping } from "@agora/contracts";
+import { makeTestDeps } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+import { openSse, type SseFrame } from "../testing/read-sse.ts";
+import { acmeRoom, beaIn, carl, stream } from "../testing/realtime-scenario.ts";
+
+const ADA_TAB = "0199e5c2-7f3a-7b4c-8d5e-00000000000a";
+const BEA_TAB = "0199e5c2-7f3a-7b4c-8d5e-00000000000b";
+
+const json = (session: Headers) => ({ ...Object.fromEntries(session), "content-type": "application/json" });
+
+/** The people of a `room.presence` frame, checking that it is ephemeral (no id) and of the expected Room. */
+function presentIn(frame: SseFrame | undefined, roomId: string): string[] {
+  expect(frame?.event).toBe("room.presence");
+  expect(frame?.id).toBeUndefined();
+  const data = RealtimePresence.parse(JSON.parse(frame?.data ?? ""));
+  expect(data.roomId).toBe(roomId);
+  return data.present;
+}
+
+/** The public id of the person a session belongs to, read from `GET /me`. */
+async function userIdOf(app: ReturnType<typeof createApp>, session: Headers): Promise<string> {
+  const me = await expectJson(await app.request("/me", { headers: session }), 200, MeResponse);
+  return me.user.id;
+}
+
+// fails if: a person who opens the Room does not show as online to the others within 2 seconds, or stays online
+// after closing their last tab
+it("opening the Room makes the person online for the others within 2 seconds, and closing the tab takes them offline", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session: adaSession, workspace, room } = await acmeRoom(app, deps);
+  const beaSession = await beaIn(deps, workspace.id, room.id, true);
+  const [ada, bea] = [await userIdOf(app, adaSession), await userIdOf(app, beaSession)];
+  const beaSse = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
+  const [, own] = await beaSse.events(2);
+  expect(presentIn(own, room.id)).toEqual([bea]);
+
+  const adaSse = openSse(await stream(app, adaSession, `room=${room.id}&stream=${ADA_TAB}`));
+  const [joined] = await beaSse.events(1, 2_000);
+  expect(presentIn(joined, room.id)).toEqual([ada, bea].sort());
+  await adaSse.close();
+  const [left] = await beaSse.events(1, 2_000);
+  expect(presentIn(left, room.id)).toEqual([bea]);
+  await beaSse.close();
+});
+
+// fails if: a network drop (no heartbeat, no clean close) keeps the person online forever
+it("without a heartbeat the person goes offline for the others once the presence expires", async () => {
+  let now = new Date("2026-01-01T00:00:00.000Z").getTime();
+  const deps = makeTestDeps({ clock: { now: () => new Date(now) } });
+  const app = createApp(deps, { realtime: { liveCheckMs: 50 } });
+  const { session: adaSession, workspace, room } = await acmeRoom(app, deps);
+  const beaSession = await beaIn(deps, workspace.id, room.id, true);
+  const bea = await userIdOf(app, beaSession);
+  const beaSse = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
+  await beaSse.events(2);
+  const adaSse = openSse(await stream(app, adaSession, `room=${room.id}&stream=${ADA_TAB}`));
+  await beaSse.events(1);
+
+  // Bea's tab keeps beating; Ada's network is gone, so hers does not.
+  now += 30_000;
+  const beat = await app.request("/realtime/heartbeat", {
+    method: "POST",
+    headers: json(beaSession),
+    body: JSON.stringify({ streamId: BEA_TAB, rooms: [room.id] }),
+  });
+  expect(beat.status).toBe(204);
+  now += 16_000;
+
+  const [expired] = await beaSse.events(1, 2_000);
+  expect(presentIn(expired, room.id)).toEqual([bea]);
+  await adaSse.close();
+  await beaSse.close();
+});
+
+// fails if: the typing signal does not reach the other members, or a non-member's signal is accepted
+it("a member's typing reaches the others as an ephemeral event, and a non-member's typing and heartbeat get 404", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session: adaSession, workspace, room } = await acmeRoom(app, deps);
+  const beaSession = await beaIn(deps, workspace.id, room.id, true);
+  const ada = await userIdOf(app, adaSession);
+  const beaSse = openSse(await stream(app, beaSession, `room=${room.id}`));
+  await beaSse.events(1);
+
+  const typing = await app.request("/realtime/typing", {
+    method: "POST",
+    headers: json(adaSession),
+    body: JSON.stringify({ roomId: room.id, typing: true }),
+  });
+  expect(typing.status).toBe(204);
+  const [frame] = await beaSse.events(1, 2_000);
+  expect(frame?.event).toBe("room.typing");
+  expect(frame?.id).toBeUndefined();
+  expect(RealtimeTyping.parse(JSON.parse(frame?.data ?? ""))).toEqual({
+    roomId: room.id,
+    typing: [{ type: "user", id: ada }],
+  });
+
+  const { session: carlSession } = await acmeRoom(app, deps, carl, "Globex");
+  const refused = await app.request("/realtime/typing", {
+    method: "POST",
+    headers: json(carlSession),
+    body: JSON.stringify({ roomId: room.id, typing: true }),
+  });
+  await expectJson(refused, 404, Problem);
+  const beat = await app.request("/realtime/heartbeat", {
+    method: "POST",
+    headers: json(carlSession),
+    body: JSON.stringify({ streamId: ADA_TAB, rooms: [room.id] }),
+  });
+  await expectJson(beat, 404, Problem);
+  await beaSse.close();
+});
+
+// fails if: the heartbeat or the typing signal can be sent without a session
+it("the heartbeat and the typing signal without a session get 401", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { room } = await acmeRoom(app, deps);
+
+  const beat = await app.request("/realtime/heartbeat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ streamId: ADA_TAB, rooms: [room.id] }),
+  });
+  const typing = await app.request("/realtime/typing", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ roomId: room.id, typing: true }),
+  });
+
+  await expectJson(beat, 401, Problem);
+  await expectJson(typing, 401, Problem);
+});

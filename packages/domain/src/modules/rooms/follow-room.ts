@@ -1,10 +1,12 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { errorFields } from "../../platform/logger.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
+import { keepPresent, leavePresence, type RoomLiveState, readRoomLiveState, roomLiveChannel } from "./room-live.ts";
 import { findLastSeq, listEvents } from "./rooms.repo.ts";
 
 // How many events one read of the log brings; a longer replay takes several reads.
@@ -18,6 +20,13 @@ type RoomFollowSink = {
   end(roomId: string, reason: "not_a_member"): Promise<void>;
   /** Reading the log failed (Postgres down): the connection should close, and the client reconnects from its seq. */
   fail(roomId: string, error: unknown): void;
+  /**
+   * The people present in the Room changed (#15): the whole list, the person included when their stream counts.
+   * Ephemeral, without seq. A sink without it does not show presence.
+   */
+  presence?(roomId: string, people: string[]): Promise<void>;
+  /** Who is typing changed: the whole list, never the person themself. A sink without it does not show it. */
+  typing?(roomId: string, authors: RoomLiveState["typing"]): Promise<void>;
 };
 
 export type RoomFollow = {
@@ -26,7 +35,12 @@ export type RoomFollow = {
   lastSeq: number;
   /** Starts delivering: first what is after the position, then each new event. Notices that came before wait. */
   start(sink: RoomFollowSink): void;
-  /** Stops delivering and leaves the Room's channel. */
+  /**
+   * Reads the live state again and sends what changed. The expiry of presence and typing announces nothing, so the
+   * caller calls it on a timer.
+   */
+  checkLive(): void;
+  /** Stops delivering, leaves the Room's channels and, when the stream counted as presence, the presence. */
   stop(): Promise<void>;
 };
 
@@ -35,11 +49,13 @@ export type RoomFollow = {
  * nothing old is delivered, only what comes after the Room's current seq; with it, everything after it, then live
  * events. Events always come from Postgres; the Redis notice only says that there is something new (ADR-0005).
  * Membership is checked again before every page read, so a person who leaves the Room stops receiving at once.
+ * With `streamId`, the stream counts as the person's presence in the Room while it is open and its heartbeat goes on
+ * (#15). Presence and typing are sent only when they differ from what this follow last sent, starting from nobody.
  */
 export async function followRoom(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input: { roomId: string; lastSeenSeq?: number | undefined },
+  input: { roomId: string; lastSeenSeq?: number | undefined; streamId?: string | undefined },
 ): Promise<Result<RoomFollow, RoomNotFound>> {
   const ids = { roomId: toPublicId("room", input.roomId), userId: toPublicId("user", auth.userId) };
   const access = await requireRoomAccess(deps, auth, input.roomId);
@@ -108,15 +124,75 @@ export async function followRoom(
       });
   }
 
+  // What this follow last sent; the client starts from nobody present and nobody typing.
+  let sentPresent: string[] = [];
+  let sentTyping: RoomLiveState["typing"] = [];
+  let checking = false;
+  let checkAgain = false;
+
+  async function sendLiveChanges(target: RoomFollowSink): Promise<void> {
+    do {
+      checkAgain = false;
+      const state = await readRoomLiveState(deps, input.roomId);
+      const typing = state.typing.filter((author) => author.id !== auth.userId);
+      const presenceChanged = JSON.stringify(state.present) !== JSON.stringify(sentPresent);
+      const typingChanged = JSON.stringify(typing) !== JSON.stringify(sentTyping);
+      if (!presenceChanged && !typingChanged) continue;
+      // Only an active member receives who is in the Room. One who left is ended by the read of the log.
+      const allowed = await requireRoomAccess(deps, auth, input.roomId);
+      if (stopped) return;
+      if (!allowed.ok) {
+        catchUp();
+        return;
+      }
+      if (presenceChanged) {
+        sentPresent = state.present;
+        await target.presence?.(input.roomId, state.present);
+      }
+      if (typingChanged) {
+        sentTyping = typing;
+        await target.typing?.(input.roomId, typing);
+      }
+    } while (checkAgain && !stopped);
+  }
+
+  function checkLive(): void {
+    if (!sink || stopped) return;
+    if (checking) {
+      checkAgain = true;
+      return;
+    }
+    checking = true;
+    const target = sink;
+    sendLiveChanges(target)
+      .catch((error: unknown) => {
+        // Live state is a nicety: Redis being down must not close the stream, which still delivers the log.
+        deps.logger.warn("room live state failed", { ...ids, ...errorFields(error) });
+      })
+      .finally(() => {
+        checking = false;
+      });
+  }
+
   // ADR-0005: subscribe first, then read the position. In the other order, an event committed between the
   // read and the subscription would never be announced to this follow.
   const unsubscribe = await deps.redis.subscribe(roomChannel(input.roomId), (message) => {
     const notice = parseRoomNotice(message);
     if (notice && notice.seq > delivered) catchUp();
   });
+  let unsubscribeLive: () => Promise<void>;
+  try {
+    unsubscribeLive = await deps.redis.subscribe(roomLiveChannel(input.roomId), () => checkLive());
+  } catch (error) {
+    await unsubscribe();
+    throw error;
+  }
   let left: Promise<void> | undefined;
   const leave = () => {
-    left ??= unsubscribe();
+    left ??= (async () => {
+      await Promise.all([unsubscribe(), unsubscribeLive()]);
+      if (input.streamId) await leavePresence(deps, auth, { roomId: input.roomId, streamId: input.streamId });
+    })();
     return left;
   };
   let lastSeq: number;
@@ -127,6 +203,14 @@ export async function followRoom(
     throw error;
   }
   delivered = input.lastSeenSeq ?? lastSeq;
+  if (input.streamId) {
+    try {
+      await keepPresent(deps, auth, { roomId: input.roomId, streamId: input.streamId });
+    } catch (error) {
+      await leave();
+      throw error;
+    }
+  }
   deps.logger.info("room subscription started", { ...ids, lastSeenSeq: input.lastSeenSeq ?? null, lastSeq });
 
   return ok({
@@ -136,7 +220,9 @@ export async function followRoom(
       sink = target;
       // Covers the replay and anything committed between reading `lastSeq` and now.
       catchUp();
+      checkLive();
     },
+    checkLive,
     async stop() {
       if (!stopped) deps.logger.info("room subscription ended", { ...ids, reason: "closed" });
       stopped = true;

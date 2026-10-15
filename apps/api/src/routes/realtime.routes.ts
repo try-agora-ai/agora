@@ -1,13 +1,17 @@
 import {
   fromPublicId,
   RealtimeHeaders,
+  RealtimeHeartbeatBody,
+  type RealtimePresence,
   RealtimeQuery,
   type RealtimeReady,
   type RealtimeRoomEnded,
   type RealtimeRoomEvent,
+  type RealtimeTyping,
+  RealtimeTypingBody,
   toPublicId,
 } from "@agora/contracts";
-import { type Deps, errorFields, followRoom, type RoomFollow } from "@agora/domain";
+import { type Deps, errorFields, followRoom, type RoomFollow, renewPresence, signalTyping } from "@agora/domain";
 import { streamSSE } from "hono/streaming";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
@@ -23,9 +27,17 @@ export type RealtimeOptions = {
    * the client reconnects from its last seq.
    */
   maxStreamMs: number;
+  /** How often the stream looks for presence and typing that expired, which nobody announces (#15). */
+  liveCheckMs: number;
 };
 
-export const defaultRealtimeOptions: RealtimeOptions = { heartbeatMs: 15_000, maxStreamMs: 10 * 60_000 };
+export const defaultRealtimeOptions: RealtimeOptions = {
+  heartbeatMs: 15_000,
+  maxStreamMs: 10 * 60_000,
+  liveCheckMs: 2_000,
+};
+
+const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as const;
 
 /**
  * `GET /realtime`: one SSE connection per tab, following the Rooms in `room` (ADR-0005). Authentication and the
@@ -37,7 +49,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
     .use(requireSession(deps), requireWorkspace)
     .get("/", validate("query", RealtimeQuery), validate("header", RealtimeHeaders), async (c) => {
       const logger = c.get("logger");
-      const subscriptions = c.req.valid("query").room;
+      const { room: subscriptions, stream: streamId } = c.req.valid("query");
       const lastEventId = c.req.valid("header")["last-event-id"];
       const follows: RoomFollow[] = [];
       for (const subscription of subscriptions) {
@@ -47,10 +59,11 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           // The schema already checked the prefix; the conversion cannot fail here.
           roomId: fromPublicId("room", subscription.roomId) ?? "",
           lastSeenSeq,
+          streamId,
         });
         if (!followed.ok) {
           await Promise.all(follows.map((follow) => follow.stop()));
-          return problem(c, { status: 404, code: "not_found", title: "Not found" });
+          return problem(c, NOT_FOUND);
         }
         follows.push(followed.value);
       }
@@ -61,6 +74,9 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         stream.onAbort(() => closed.resolve("client"));
         const heartbeat = setInterval(() => void stream.write(": ping\n\n"), options.heartbeatMs);
         const lifetime = setTimeout(() => closed.resolve("lifetime"), options.maxStreamMs);
+        const liveCheck = setInterval(() => {
+          for (const follow of follows) follow.checkLive();
+        }, options.liveCheckMs);
         let open = follows.length;
         // The source of the open connections metric, with "realtime stream closed".
         logger.info("realtime stream opened", { rooms: follows.length });
@@ -84,6 +100,21 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
                 open -= 1;
                 if (open === 0) closed.resolve("ended");
               },
+              // Ephemeral (ADR-0005): no `id`, so the client's last seen seq does not move.
+              async presence(roomId, people) {
+                const data: RealtimePresence = {
+                  roomId: toPublicId("room", roomId),
+                  present: people.map((userId) => toPublicId("user", userId)),
+                };
+                await stream.writeSSE({ event: "room.presence", data: JSON.stringify(data) });
+              },
+              async typing(roomId, authors) {
+                const data: RealtimeTyping = {
+                  roomId: toPublicId("room", roomId),
+                  typing: authors.map((author) => ({ type: author.type, id: toPublicId("user", author.id) })),
+                };
+                await stream.writeSSE({ event: "room.typing", data: JSON.stringify(data) });
+              },
               fail(_roomId, error) {
                 logger.error("realtime stream failed", errorFields(error));
                 closed.resolve("failed");
@@ -97,9 +128,31 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         } finally {
           clearInterval(heartbeat);
           clearTimeout(lifetime);
+          clearInterval(liveCheck);
           await Promise.all(follows.map((follow) => follow.stop())).catch((error: unknown) => {
             logger.warn("realtime unsubscribe failed", errorFields(error));
           });
         }
       });
+    })
+    // The heartbeat of a stream opened with `stream` (#15): the client sends it every 20 seconds.
+    .post("/heartbeat", validate("json", RealtimeHeartbeatBody), async (c) => {
+      const { streamId, rooms } = c.req.valid("json");
+      const result = await renewPresence({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        streamId,
+        // The schema already checked the prefix; the conversion cannot fail here.
+        roomIds: rooms.map((roomId) => fromPublicId("room", roomId) ?? ""),
+      });
+      if (!result.ok) return problem(c, NOT_FOUND);
+      return c.body(null, 204);
+    })
+    // `typing(room_id)` (#15). A signal over the rate limit is dropped, and the answer is the same.
+    .post("/typing", validate("json", RealtimeTypingBody), async (c) => {
+      const { roomId, typing } = c.req.valid("json");
+      const result = await signalTyping({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", roomId) ?? "",
+        typing,
+      });
+      if (!result.ok) return problem(c, NOT_FOUND);
+      return c.body(null, 204);
     });
