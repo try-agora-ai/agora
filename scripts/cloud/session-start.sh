@@ -29,13 +29,17 @@ STARTED=$SECONDS
 # Claude Code cancels the hook at 600 s and discards the output. Every external command runs with
 # a timeout, and their sum stops here: that way there is always time left to print the failure.
 DEADLINE=$((STARTED + 570))
-: >"$LOG"
+# Bound retained history across sessions; keep one previous log so rotation does not hide a fallback's cause.
+if [ -f "$LOG" ] && [ "$(wc -c <"$LOG")" -ge 1048576 ]; then
+  mv -f "$LOG" "$LOG.previous"
+fi
+printf '\n[agora-cloud] Session started at %s\n' "$(date -u +%FT%TZ)" >>"$LOG"
 
 fail() { # fail <what failed> <what the agent should do>
   echo "[agora-cloud] FAILED: $1"
   echo "[agora-cloud] What to do: $2"
   echo "[agora-cloud] The environment is NOT ready: tell the user before starting any task."
-  echo "[agora-cloud] Full log: $LOG. After fixing, run again: bash scripts/cloud/session-start.sh"
+  echo "[agora-cloud] Full log: $LOG (previous rotation: $LOG.previous). After fixing, run again: bash scripts/cloud/session-start.sh"
   [ "$HOOK_MODE" = 1 ] && exit 0
   exit 1
 }
@@ -207,6 +211,6 @@ NOTE="Postgres is the image's service (CI uses Postgres 18) and Valkey is the 'r
 [ "$INFRA" = compose ] && NOTE="Postgres and Valkey are the compose.yaml containers."
 echo "[agora-cloud] Up in $((SECONDS - STARTED))s: Node $(node --version), Bun $(bun --version), Postgres $PG_VERSION at localhost:$PG_PORT (user $DB_USER, database $DB_NAME), $KEY_VALUE at localhost:$REDIS_PORT, .env written. Ready for 'bun run verify'. $NOTE"
 if [ -n "$REDIS_FALLBACK" ]; then
-  echo "[agora-cloud] WARNING: Valkey could not be started (Docker or Docker Hub unavailable; see $LOG), so this session runs on the image's $KEY_VALUE. CI and production run Valkey 9.1."
+  echo "[agora-cloud] WARNING: Valkey could not be started (Docker or Docker Hub unavailable; see $LOG and $LOG.previous), so this session runs on the image's $KEY_VALUE. CI and production run Valkey 9.1."
   echo "[agora-cloud] What this means: .env carries AGORA_CLOUD_REDIS_FALLBACK=true, and the test that requires Valkey checks that declaration instead. A command newer than Redis 7.0 fails here and passes in CI: do not change code to please this server, and tell the user that the tests ran on the stand-in."
 fi

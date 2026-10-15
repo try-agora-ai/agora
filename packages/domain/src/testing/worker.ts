@@ -1,6 +1,6 @@
-import { createClient } from "@redis/client";
 import pg from "pg";
 import { closeDb, createDb, type Db } from "../platform/db/create-db.ts";
+import { createRedisClient } from "../platform/redis.ts";
 
 /** What the integration setup (`tests/setup.integration.ts`) hands to each Vitest worker. */
 export type TestWorkerContext = {
@@ -72,8 +72,8 @@ export async function resetTestWorker(): Promise<void> {
 }
 
 async function deleteRedisKeys(url: string, prefix: string): Promise<void> {
-  // maintNotifications: the same reason as in platform/redis.ts (ADR-0017).
-  const client = createClient({ url, maintNotifications: "disabled", socket: { reconnectStrategy: false } });
+  // Cleanup must fail if the server is down, rather than retrying after the test hook has ended.
+  const client = createRedisClient(url, { reconnect: false });
   client.on("error", () => undefined);
   await client.connect();
   try {
