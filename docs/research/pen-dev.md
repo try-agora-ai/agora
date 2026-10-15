@@ -15,11 +15,11 @@ Dá para levar o design inteiro só com agentes, sem abrir o app e sem gastar a 
 | 1 | `pen --help`, `pen interactive --help`, `pen status`, `--list-models`, `--tasks` | CLI com dois modos: agente (`--prompt`) e shell de ferramentas MCP (`interactive`), com app ou headless | `logs/pen-help.txt`, `logs/pen-interactive-help.txt`, `logs/tasks-probe.txt` |
 | 2 | Biblioteca gerada por script, sem o app | `agora.lib.pen` com 48 variáveis e 10 componentes; o editor abre, renderiza e regrava sem perda | `build-lib.mjs`, `agora.lib.pen`, `png/lib/`, `logs/lib-open.txt`, `logs/lib-resave-diff.txt` |
 | 3 | Tela da Room desenhada por agente (eu, pelo shell headless) | `room.pen` só com instâncias da biblioteca e variáveis `$agora:`; PNG exportado | `room.pen`, `png/room.png`, `logs/screen-*.txt` |
-| 3b | Mesma biblioteca, agente do próprio CLI (`--prompt`, Haiku) | Fez uma variação da tela em 58 s, por US$ 0,019, e passou no check | `png/agent-refused.png`, `logs/agent-run.txt` |
+| 3b | Mesma biblioteca, agente do próprio CLI (`--prompt`, Haiku) | Fez uma variação da tela (2 execuções: 53,6 s e 39,3 s, US$ 0,019 e US$ 0,011); a da 2ª está versionada e passa no check | `agent-refused.pen`, `png/agent-refused.png`, `logs/agent-run.txt`, `logs/agent-run-2.txt`, `logs/check-agent-refused.txt` |
 | 4 | Exportar HTML + Tailwind | Valores iguais aos do `RoomMessage`, mas tudo literal: perde tokens e componentes | Trecho na seção 4; o arquivo não foi versionado (seção 4) |
 | 5 | Figma | Não há exportação; estimativa de custo abaixo; nenhuma chamada ao MCP da Figma | — |
 | 6 | Revisão do fundador | PNG e `.pen` no pull request funcionam; comentários do pen.dev não são alcançáveis por agente | — |
-| 7 | Check de `.pen` | `check-pen.mjs` passa na tela e acusa as 4 violações plantadas | `check-pen.mjs`, `fixtures/violations.pen`, `logs/check-*.txt` |
+| 7 | Check de `.pen` | `check-pen.mjs` passa na tela e acusa as 4 violações plantadas e a cor literal dentro de um replacement | `check-pen.mjs`, `fixtures/`, `logs/check-*.txt`, `scripts/check-pen.test.mjs` |
 
 Todos os caminhos da tabela são relativos a `design/spike-pen/`.
 
@@ -78,7 +78,7 @@ Dois tropeços que entram na skill, se o fluxo for adotado:
 - `import_library` dá um apelido aleatório à biblioteca (`"imports": { "Q": "agora.lib.pen" }`). Troquei para `agora` no JSON antes de desenhar; o check depende desse nome.
 - O id de um filho dentro de uma instância de biblioteca leva o apelido: `gGD2k/agora:button-outline-label`, não `gGD2k/button-outline-label`. Com o id sem apelido, `Insert(..., { descendants })` **descarta o override sem aviso** (os textos ficaram "Message text"); `Update(inst + "/agora:" + id, …)` funciona.
 
-O agente do próprio CLI também funcionou: com `--model claude-haiku-5-5`, copiou a tela e trocou o compositor por `State=Refused` (`png/agent-refused.png`), sem valor literal, e o check passou.
+O agente do próprio CLI também funcionou: com `--model claude-haiku-5-5`, copiou a tela e trocou o compositor por `State=Refused`. A primeira execução (`logs/agent-run.txt`) não deixou o `.pen` no repositório; refiz com o mesmo prompt, gravando em `agent-refused.pen` (`logs/agent-run-2.txt`). O resultado é uma instância `agora:composer-refused`, sem variável própria e sem valor literal, o check passa (`logs/check-agent-refused.txt`) e o PNG exportado saiu idêntico byte a byte ao da primeira execução. O resumo do agente diz que mudou `room.pen`; não mudou (o `git status` só mostrou o arquivo novo).
 
 ## 4. Saída para o código
 
@@ -89,7 +89,7 @@ O agente do próprio CLI também funcionou: com `--model claude-haiku-5-5`, copi
   class="box-border w-[540px] h-fit shrink-0 flex flex-col gap-[8px] p-[12px_18px] justify-start items-start bg-[#f7f7f4] rounded-[21.6px]">
 ```
 
-O `RoomMessage` faz `w-[540px] flex-col gap-2 rounded-2xl px-[18px] py-3 bg-muted`. Os valores conferem, mas o HTML perde o que o agente de código precisa: os tokens viram cor fixa (`bg-[#f7f7f4]`, nenhum `var(--…)` no arquivo), as instâncias viram `div` soltas (só sobra `data-pencil-name`) e as variantes somem. Serve como referência visual, não como código. O arquivo (23 KB) não foi versionado: o `bun run lint` barra o SVG dos ícones sem `title` (`lint/a11y/noSvgWithoutTitle`), e arquivo gerado não se corrige à mão; para refazer, rode `Export(["THT71"], "html-tailwind", "<caminho>")` com `pen interactive -i design/spike-pen/room.pen`.
+O `RoomMessage` faz `w-[540px] flex-col gap-2 rounded-2xl px-[18px] py-3 bg-muted`. Os valores conferem, mas o HTML perde o que o agente de código precisa: os tokens viram cor fixa (`bg-[#f7f7f4]`, nenhum `var(--…)` no arquivo), as instâncias viram `div` soltas (só sobra `data-pencil-name`) e as variantes somem. Serve como referência visual, não como código. O arquivo (23 KB) não foi versionado: o `bun run lint` barra o SVG dos ícones sem `title` (`lint/a11y/noSvgWithoutTitle`), e arquivo gerado não se corrige à mão; para refazer, rode `Export(["THT71"], "html-tailwind", "<pasta>")` com `pen interactive -i design/spike-pen/room.pen -o <cópia>.pen`; o modo headless exige o `-o` ([pen.dev CLI](https://docs.pen.dev/for-developers/pen-cli)), e sem ele o comando sai com código 1 (`--out (-o) is required in headless mode`).
 
 **O `.pen` ajuda o agente de código?** Sim, mais que o HTML e sem a cota da Figma: é um arquivo no repositório que o agente lê sem ferramenta especial, com o nome do componente e da variante (`agora:message-end-sending` → `Conversation / Message bubble`, `Side=End, State=Sending`), o token de cada valor (`$agora:color/muted`) e o texto. É a mesma ligação por nome do ADR-0023, sem chamada externa. Achado de passagem: o `docs/DESIGN.md` diz que `Conversation / Message bubble` é `MessageBubble` em `message-bubble.tsx`, mas o código tem `RoomMessage` em `room-message.tsx`.
 
@@ -108,7 +108,7 @@ A alternativa é o Figma deixar de ser o lugar de revisão das telas novas (seç
 
 [`check-pen.mjs`](../../design/spike-pen/check-pen.mjs) segue as regras da Zoppy (`scripts/check/rules/no-literal.ts` e `variant-listed.ts` em `~/work/zoppy/design-system`) lendo o JSON direto:
 
-- `token/no-literal`: `fill`, `stroke`, `gap`, `padding` e `cornerRadius` vêm de `$agora:` na tela (e de `$` na biblioteca), também nos overrides de instância; zero vale como ausência.
+- `token/no-literal`: `fill`, `stroke`, `gap`, `padding` e `cornerRadius` vêm de `$agora:` na tela (e de `$` na biblioteca), também nos overrides de instância e dentro dos nós que substituem um filho da instância (replacement: entrada de `descendants` com `type`, que passa por todas as regras como um filho comum); zero vale como ausência.
 - `component/variant-listed`: a variante declarada numa instância existe na biblioteca; na biblioteca, todas as variantes de um componente têm os mesmos eixos.
 - `component/from-library`: a tela não define componente próprio e só referencia componentes `agora`.
 - `component/name` e `component/area`: o nome é `Área / Componente / Eixo=Valor` e a área é uma das de `docs/DESIGN.md`.
@@ -123,7 +123,12 @@ fixtures/violations.pen: 5 finding(s)
   token/no-literal  /Room / Conversation / With messages/Main/Conversation/Message / Atlas  agora:message-start-default-bubble.fill=#edf2ff
   token/no-literal  /Room / Conversation / With messages/Main/My button  padding=10
   component/from-library  /Room / Conversation / With messages/Main/My button  component defined in the screen
+$ node design/spike-pen/check-pen.mjs design/spike-pen/fixtures/replacement.pen
+fixtures/replacement.pen: 1 finding(s)
+  token/no-literal  /Room / Conversation / With messages/Main/Composer/agora:composer-empty-actions/Red  fill=#ff0000
 ```
+
+`fixtures/replacement.pen` foi feita pelo shell headless (`Replace("T4VUHM/agora:composer-empty-actions", { type: "frame", … fill: "#ff0000" })`, `logs/fixture-replacement.txt`): o editor aceita e renderiza a cor literal. A primeira versão do check só olhava as propriedades das entradas de `descendants` e deixava passar esse caso (achado da revisão do pull request). `scripts/check-pen.test.mjs`, no `bun run verify`, cobre a tela limpa, essa fixture e um replacement com `ref` de fora da biblioteca e componente próprio.
 
 Fica de fora, como na Zoppy: tipografia (o `.pen` não tem estilo de texto; tamanho e peso são literais) e medidas que não são espaçamento nem raio (largura, altura, opacidade).
 
@@ -132,7 +137,7 @@ Fica de fora, como na Zoppy: tipografia (o `.pen` não tem estilo de texto; tama
 | Recurso | Uso neste spike |
 | --- | --- |
 | Dias de design com agente do pen.dev (Free: 5 por mês) | Tudo foi feito em 2026-10-15, então no máximo **1 dia**. O CLI não mostra o saldo; pela regra de preços, o shell headless guiado por mim e o `--prompt` contam como agente. |
-| Agente do CLI | 1 execução: US$ 0,0192, 6 turnos, 53,6 s, com Haiku pelo login do Claude (`logs/agent-run.txt`) |
+| Agente do CLI | 2 execuções, com Haiku pelo login do Claude: US$ 0,0192, 6 turnos, 53,6 s (`logs/agent-run.txt`); US$ 0,0109, 8 turnos, 39,3 s (`logs/agent-run-2.txt`), ainda em 2026-10-15 |
 | Gerações de imagem do pen.dev (Free: 25 por mês) | 0 |
 | MCP `pencil` do app | 4 chamadas: 2 `get_app_state`, 1 `read_skill` (recusada: "A file needs to be open in the editor"), 1 `execute` só de leitura |
 | MCP da Figma | 0 |
