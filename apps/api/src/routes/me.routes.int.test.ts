@@ -11,6 +11,9 @@ const AUTHENTICATED_ROUTES = [
   { method: "GET", path: "/me" },
   { method: "POST", path: "/workspaces", body: { name: "Acme" } },
   { method: "GET", path: `/workspaces/${WORKSPACE_ID}` },
+  { method: "POST", path: "/rooms", body: { name: "General" } },
+  { method: "GET", path: "/rooms" },
+  { method: "GET", path: "/rooms/room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4" },
 ];
 
 const request = (app: ReturnType<typeof createApp>, route: (typeof AUTHENTICATED_ROUTES)[number], cookie?: string) =>

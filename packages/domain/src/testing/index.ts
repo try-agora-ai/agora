@@ -4,6 +4,7 @@ export {
   unreachableDb,
   unreachableRedis,
 } from "./deps.ts";
+export { joinWorkspace } from "./join-workspace.ts";
 export { cookiesOf, signIn } from "./sign-in.ts";
 export {
   closeTestWorker,
