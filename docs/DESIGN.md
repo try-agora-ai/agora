@@ -37,7 +37,7 @@ Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do pr
 | Exploração ou revisão | `<assunto> · <versão ou data>` | `Library / v0.23 component review` |
 | Item arquivado | `Archive / <motivo> / <nome antigo>` | `Archive / Example / Task / Review launch brief` |
 
-As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis` e `Work`. Área nova entra nesta lista no mesmo pull request.
+As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay` e `Work`. Área nova entra nesta lista no mesmo pull request.
 
 ### Variáveis
 
@@ -104,6 +104,44 @@ Pins sem `node_id` ficam fora por padrão. Se a posição foi conferida na pági
 O script só usa GET e POST no host oficial, recusa redirects e encerra cada request em 20 segundos. Em 403, confira validade e escopos; em 429, respeite o intervalo indicado pelo Figma antes de tentar de novo. Em falha de POST, confira o thread antes de repetir: a conexão pode ter caído depois da gravação. Não há retry automático. Apague os recortes e os textos de resposta temporários ao terminar; mantenha o token no local do fundador.
 
 Na quebra em issues, a tela vira uma issue de design (`mode: hitl`, rótulo `needs: design`) que bloqueia a issue de código.
+
+## Diálogo, Sheet, popover ou página
+
+Decisão do fundador (#109, 2026-10-15). O componente é [`Overlay / Dialog`](https://www.figma.com/design/LbWnGY1tdO9Iy66enamdfS?node-id=380-23027) (`380:23027`), com Kind=Form|Alert, Size=Small|Medium|Large e State=Default|Submitting|Submit error; o corpo troca pelo `Overlay / Dialog body slot` (`380:22889`). A anatomia (cabeçalho, corpo, rodapé) está no próprio componente.
+
+| Quando | Use | Exemplos no Agora |
+| --- | --- | --- |
+| Tarefa curta que precisa de resposta antes de seguir e cabe numa vista. Bloqueia a página. | `Overlay / Dialog`, Kind=Form | New room, Add people and agents, renomear |
+| Ação destrutiva ou difícil de desfazer | `Overlay / Dialog`, Kind=Alert | Arquivar agent, remover membro, sair da Room |
+| Conteúdo que complementa a página e pede mais espaço ou leitura ao lado | `Sheet`, pela direita, 400 ou 560 de largura | Detalhes do agent, configurações da Room |
+| Escolha pequena presa ao elemento que a abriu, sem bloquear a página | Popover; fecha ao escolher ou no clique fora | Seletor de menção, menu do workspace, filtros |
+| Trabalho longo, em vários passos ou de alto risco, ou que precisa do conteúdo que o modal esconderia | Página inteira | Agent com muitas configurações |
+
+Os painéis Members, Context e Metis fazem parte do layout: não são sobreposições.
+
+**Tamanhos.** Small, 440: um ou dois campos, e todo Alert. Medium, 560: formulário curto ou lista com busca. Large, 720: lista com detalhes ou formulário em seções; maior que isso vira página. A altura vai até 85% da viewport, e só o corpo rola. Em tela estreita, a largura é a viewport menos 16 de cada lado. A ação principal nomeia o resultado ("Create room", "Add 3 members"), nunca "OK".
+
+**Fechar.** O X, o Cancel e o Esc sempre fecham, exceto durante o envio (veja "Enviando"). O clique fora fecha um Form só se nada foi digitado; com texto, não faz nada. Um Alert nunca fecha no clique fora. Uma sobreposição por vez: um diálogo não abre outro; use um passo dentro dele ou um `Sheet`.
+
+**Foco e teclado.** Ao abrir, o foco vai para o primeiro campo; num Alert, para o Cancel. Tab e Shift+Tab ficam dentro do diálogo e a página atrás fica inerte. Enter num campo roda a ação principal quando ela está habilitada. Ao fechar, o foco volta para o que abriu o diálogo; depois de criar algo, vai para a coisa nova (o compositor da Room nova).
+
+**Erro e carregamento.**
+- Erro de campo: embaixo do campo (`Controls / Form field`, State=Error), mostrado no envio e atualizado enquanto se digita. O texto fica, e o foco vai ao primeiro campo com erro.
+- Enviando (State=Submitting): a ação principal mostra Loading; o X, o Cancel e o Esc esperam a resposta, para nada ser criado duas vezes.
+- Erro da requisição (State=Submit error): o diálogo fica aberto com tudo o que foi digitado, a nota do rodapé diz o que falhou e a ação principal fica disponível para tentar de novo.
+- Sucesso: o diálogo fecha e o resultado aparece na tela. Sem toast quando o resultado já está visível.
+
+**Ação destrutiva (Kind=Alert).** O título é uma pergunta que nomeia o objeto ("Remove Atlas from this Room?"), a descrição dá a consequência, e a ação principal é Destructive, com o verbo ("Remove").
+
+### Exemplo: criar uma Room
+
+Jornada A, escolhida pelo fundador: a criação pede só o nome, e pessoas e agents entram depois, dentro da Room. Telas em [`Screens / Room creation`](https://www.figma.com/design/LbWnGY1tdO9Iy66enamdfS?node-id=391-25068) (`391:25068`).
+
+1. O "+" ao lado de Rooms abre New room: um diálogo Form, Small, com um campo Name. O componente `Room / New room dialog` ainda não usa `Overlay / Dialog` como base; a reconstrução é a #118 (`Room / Create / New room · name typed`, `374:21345`). Sem descrição na criação. A ação é "Create room", e só o nome pode falhar.
+2. A Room criada abre com o compositor ativo e com foco; quem criou é admin e vê "Add people" e "Add agent" (`Room / Empty / New room`, `375:17977`, da #108).
+3. Adicionar abre o diálogo de membros: Form, Medium, com todos os agents do workspace e busca (`Room / Members / Add people and agents`, `374:21730`). É o mesmo diálogo que o admin usa depois, a qualquer momento.
+
+A Room é vista só pelos membros. "Create your first Room", nos estados vazios de Work, abre o mesmo New room.
 
 ## Regras
 
