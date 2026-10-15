@@ -1,6 +1,6 @@
 # ADR-0020: O login roda no nosso backend com o Better Auth, e o workspace é o plugin organization
 
-Status: proposta
+Status: aceita
 Data: 2026-10-15
 Origem: #9 (decisão do fundador de 2026-10-15, registrada na issue)
 
