@@ -67,8 +67,14 @@ export function Work({ client, user, workspace, initialPath, failureText, onSign
     let current = true;
     void fetchRooms(client).then((result) => {
       if (!current) return;
-      if (result.ok) setRooms(result.value.rooms);
-      else if (result.failure === "unauthenticated") onSignedOut();
+      if (result.ok) {
+        const listed = result.value.rooms;
+        // A Room created before this answer arrived is newer than the list: keep it first, as addRoom put it.
+        setRooms((created) => [
+          ...(created ?? []).filter((room) => !listed.some((other) => other.id === room.id)),
+          ...listed,
+        ]);
+      } else if (result.failure === "unauthenticated") onSignedOut();
       else setRoomsError(failureText(result.failure));
     });
     return () => {

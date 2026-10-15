@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import {
   NO_EVENTS,
@@ -124,4 +124,33 @@ it("a name the API refuses shows the API's message in the dialog and keeps the n
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Use at most 80 characters for the Room name.");
   expect(nameField()).toHaveValue("Launch plan");
+});
+
+// fails if: a list of Rooms that answers after the creation drops the Room just created from the sidebar
+it("a Room created while the list is still loading stays in the sidebar when the older list arrives", async () => {
+  const { promise: list, resolve: answerList } = Promise.withResolvers<typeof NO_ROOMS>();
+  renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": list,
+    "POST /api/rooms": { status: 201, body: ROOM_NEW },
+    [`/api/rooms/${ROOM_NEW.id}`]: roomDetail(ROOM_NEW),
+    [`/api/rooms/${ROOM_NEW.id}/events`]: NO_EVENTS,
+  });
+  fireEvent.click(
+    await within(await screen.findByRole("navigation", { name: "Sidebar" })).findByRole("button", { name: "New room" }),
+  );
+  const dialog = await screen.findByRole("dialog", { name: "New room" });
+  fireEvent.change(nameField(), { target: { value: "Launch plan" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create room" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Launch plan" })).toBeVisible();
+
+  await act(async () => {
+    answerList(NO_ROOMS);
+    // One task, so the fake fetch, the contract check and the state update of the older list all run first.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  const rooms = within(screen.getByRole("list", { name: "Rooms" }));
+  expect(rooms.queryAllByRole("link").map((link) => link.textContent)).toEqual(["Launch plan"]);
+  expect(within(sidebar()).queryByText("No Rooms yet")).toBeNull();
 });
