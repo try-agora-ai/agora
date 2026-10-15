@@ -7,8 +7,11 @@ export type SendAttempt =
   | { kind: "refused"; message: string }
   | { kind: "stop" };
 
-/** A message of this person still without a seq: on its way, or given up on and waiting for "Try again". */
-export type Outgoing = { eventId: string; text: string; status: "sending" | "failed" };
+/**
+ * A message of this person still without a seq: on its way, or given up on and waiting for "Try again". `writtenAt`
+ * is when it was written, so the page can tell a slow send from a quick one.
+ */
+export type Outgoing = { eventId: string; text: string; status: "sending" | "failed"; writtenAt: number };
 
 type Options = {
   send: (eventId: string, text: string) => Promise<SendAttempt>;
@@ -139,7 +142,7 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
     add(text: string): string {
       const eventId = crypto.randomUUID();
       const idle = outgoing.length === 0;
-      publish([...outgoing, { eventId, text, status: "sending" }]);
+      publish([...outgoing, { eventId, text, status: "sending", writtenAt: Date.now() }]);
       if (idle || outgoing.some((message) => message.status === "failed")) resume();
       return eventId;
     },

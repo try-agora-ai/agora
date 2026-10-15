@@ -108,8 +108,10 @@ it("opening a Room shows its history by seq, own messages on one side and the ot
   expect(within(mine).getByText("AL")).toBeVisible();
 });
 
-// fails if: Enter does not send, the message waits for the server to appear, or it is not confirmed by its seq
-it("Enter sends the message, which shows at once as sending and is confirmed when its seq arrives", async () => {
+// fails if: Enter does not send, the message waits for the server to appear, a quick send blinks Sending…, or it is
+// not confirmed by its seq
+it("Enter sends the message, which shows at once, says Sending… only after one second and is confirmed when its seq arrives", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
   const post = held();
   const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: post.reply });
   await screen.findByRole("textbox", { name: "Message" });
@@ -117,9 +119,12 @@ it("Enter sends the message, which shows at once as sending and is confirmed whe
   type("Hello Bea");
   pressEnter();
 
-  expect(await screen.findByText("Sending…")).toBeVisible();
   expect(textsOnScreen()).toEqual(["Hello Bea"]);
   expect(composer()).toHaveValue("");
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+  expect(screen.queryByText("Sending…")).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(screen.getByText("Sending…")).toBeVisible();
   const [sent] = api.sent();
   expect(sent?.text).toBe("Hello Bea");
   expect(sent?.eventId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -241,9 +246,9 @@ it("three messages written without connection are sent in the order they were wr
     type(text);
     pressEnter();
   }
-  expect(await screen.findAllByText("Sending…")).toHaveLength(3);
   expect(composer()).toHaveValue("");
   await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(screen.getAllByText("Sending…")).toHaveLength(3);
   const reopened = await connected(api.live);
   expect(reopened).not.toBe(source);
   for (const [n, text] of ["one", "two", "three"].entries()) {
@@ -284,7 +289,7 @@ it("a message written without connection whose request never answers is sent aga
 it.each([
   { name: "empty", text: "", alert: "Write a message before sending it." },
   { name: "only spaces", text: "   \n ", alert: "Write a message before sending it." },
-  { name: "over 20,000 characters", text: "x".repeat(20_001), alert: "Use at most 20,000 characters in a message." },
+  { name: "over 20,000 characters", text: "x".repeat(20_001), alert: "This message is too long. Shorten it to send." },
 ])(
   "a message that is $name is refused on the page with a clear message, and the text is kept",
   async ({ text, alert }) => {
@@ -350,7 +355,7 @@ it("when the seq of a sent message skips ahead, the messages in between are fetc
 
   type("mine");
   pressEnter();
-  await screen.findByText("Sending…");
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
   const [sent] = api.sent();
   post.release({ status: 201, body: { ...message(3, ADA.id, "mine"), eventId: sent?.eventId } });
 
@@ -374,7 +379,7 @@ it("when more than one page was written in between, every page up to the sent me
 
   type("mine");
   pressEnter();
-  await screen.findByText("Sending…");
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
   const [sent] = api.sent();
   post.release({ status: 201, body: { ...message(102, ADA.id, "mine"), eventId: sent?.eventId } });
 
@@ -501,4 +506,109 @@ it("a Room with messages does not show its start", async () => {
 
   await screen.findByText("The brief is ready.");
   expect(screen.queryByText("This is the start of Product launch")).toBeNull();
+});
+
+// fails if: a quick load blinks the skeleton, a slow one shows nothing, or the composer waits for the history
+it("opening a Room shows the message skeleton only after one second, with the composer ready to write", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const history = held();
+  renderRoom({ [EVENTS]: history.reply });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(screen.getByRole("status", { name: "Loading messages" })).toBeInTheDocument();
+  type("Hello Bea");
+  expect(composer()).toHaveValue("Hello Bea");
+
+  history.release(page([message(1, BEA_ID, "first")], 1));
+  expect(await screen.findByText("first")).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull();
+});
+
+// fails if: loading older messages shows nothing, or the line stays after they arrive
+it("while older messages load, a line at the top says Loading earlier messages…", async () => {
+  const older = held();
+  renderRoom({
+    [EVENTS]: page([message(3, BEA_ID, "third")], 3),
+    [`${EVENTS}?before=3`]: older.reply,
+  });
+  await screen.findByText("third");
+
+  fireEvent.scroll(screen.getByRole("log", { name: "Conversation" }), { target: { scrollTop: 0 } });
+
+  expect(await screen.findByRole("status")).toHaveTextContent("Loading earlier messages…");
+  older.release(page([message(1, BEA_ID, "first"), message(2, ADA.id, "second")], 3));
+  expect(await screen.findByText("first")).toBeVisible();
+  expect(screen.queryByText("Loading earlier messages…")).toBeNull();
+  expect(textsOnScreen()).toEqual(["first", "second", "third"]);
+});
+
+// fails if: older messages that fail to load leave no trace, or Try again does not fetch them again
+it("older messages that fail to load show Couldn’t load earlier messages. with Try again, which loads them", async () => {
+  const api = renderRoom({
+    [EVENTS]: page([message(3, BEA_ID, "third")], 3),
+    [`${EVENTS}?before=3`]: [
+      new TypeError("Failed to fetch"),
+      page([message(1, BEA_ID, "first"), message(2, ADA.id, "second")], 3),
+    ],
+  });
+  await screen.findByText("third");
+  const conversation = screen.getByRole("log", { name: "Conversation" });
+
+  fireEvent.scroll(conversation, { target: { scrollTop: 0 } });
+
+  expect(await screen.findByText("Couldn’t load earlier messages.")).toBeVisible();
+  fireEvent.scroll(conversation, { target: { scrollTop: 0 } });
+  expect(api.requests.filter((call) => call === `GET ${EVENTS}?before=3`)).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("first")).toBeVisible();
+  expect(screen.queryByText("Couldn’t load earlier messages.")).toBeNull();
+  expect(textsOnScreen()).toEqual(["first", "second", "third"]);
+});
+
+// fails if: the counter shows too early, too late, or the near limit note reads as an error
+it.each([
+  { length: 18_999, note: null, counter: null },
+  { length: 19_000, note: "Messages can have up to 20,000 characters.", counter: "19,000 / 20,000" },
+  { length: 20_000, note: "Messages can have up to 20,000 characters.", counter: "20,000 / 20,000" },
+])("a message of $length characters shows the limit note $counter", async ({ length, note, counter }) => {
+  renderRoom({ [EVENTS]: EMPTY });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  type("x".repeat(length));
+
+  if (note === null) expect(screen.queryByText(/\/ 20,000$/)).toBeNull();
+  else {
+    expect(screen.getByText(note)).toBeVisible();
+    expect(screen.getByText(counter ?? "")).toBeVisible();
+  }
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(composer()).toHaveAttribute("aria-invalid", "false");
+});
+
+// fails if: a message over the limit is only flagged after pressing Enter, or the counter is missing
+it("a message over 20,000 characters is flagged while typing, with the counter, and is described to screen readers", async () => {
+  renderRoom({ [EVENTS]: EMPTY });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  type("x".repeat(21_204));
+
+  expect(screen.getByRole("alert")).toHaveTextContent("This message is too long. Shorten it to send.");
+  expect(screen.getByText("21,204 / 20,000")).toBeVisible();
+  expect(composer()).toHaveAttribute("aria-invalid", "true");
+  expect(composer()).toHaveAccessibleDescription(/This message is too long\. Shorten it to send\./);
+});
+
+// fails if: the empty message warning stays on screen after the person starts writing
+it("the empty message warning goes away as soon as the person types", async () => {
+  renderRoom({ [EVENTS]: EMPTY });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  pressEnter();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Write a message before sending it.");
+  type("H");
+
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(composer()).toHaveAttribute("aria-invalid", "false");
 });
