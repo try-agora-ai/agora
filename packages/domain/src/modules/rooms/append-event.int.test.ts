@@ -212,27 +212,44 @@ it("a failed write is logged with room_id and event_id and the error goes up", a
 it("an event is announced only after its commit; a failed transaction and a resend announce nothing", async () => {
   const deps = makeTestDeps();
   const { auth, roomId } = await roomOfAda(deps);
-  const heard: Array<{ notice: unknown; storedWhenHeard: boolean }> = [];
-  const leave = await deps.redis.subscribe(roomChannel(roomId), (raw) => {
-    const notice = parseRoomNotice(raw);
-    // Read from another connection as soon as the notice arrives: the event must already be visible.
-    void listRoomEvents(deps, auth, { roomId, limit: 10 }).then((read) => {
-      heard.push({ notice, storedWhenHeard: read.ok && read.value.events.some((event) => event.seq === notice?.seq) });
-    });
-  });
+  const announced: Array<{ notice: unknown; storedWhenPublished: boolean }> = [];
+  // The barrier: the publish waits for a read from another connection, so the transaction cannot commit in the
+  // meantime. Announced inside the transaction, the event is not visible yet; announced after, it is.
+  const probed = {
+    ...deps,
+    redis: {
+      ...deps.redis,
+      async publish(channel: string, message: string) {
+        const notice = parseRoomNotice(message);
+        const read = await listRoomEvents(deps, auth, { roomId, limit: 10 });
+        announced.push({
+          notice,
+          storedWhenPublished: read.ok && read.value.events.some((event) => event.seq === notice?.seq),
+        });
+        await deps.redis.publish(channel, message);
+      },
+    },
+  };
+  const heard: unknown[] = [];
+  const leave = await deps.redis.subscribe(roomChannel(roomId), (raw) => heard.push(parseRoomNotice(raw)));
 
   // An author id that is not a UUID fails the insert after the seq was taken: the transaction rolls back.
   await expect(
-    appendEvent(deps, auth, { ...message(auth, roomId, 1), author: { type: "user", id: "not-a-uuid" } }),
+    appendEvent(probed, auth, { ...message(auth, roomId, 1), author: { type: "user", id: "not-a-uuid" } }),
   ).rejects.toThrow();
-  await appendEvent(deps, auth, message(auth, roomId, 2));
-  await appendEvent(deps, auth, message(auth, roomId, 2));
-  await appendEvent(deps, auth, message(auth, roomId, 3));
+  await appendEvent(probed, auth, message(auth, roomId, 2));
+  await appendEvent(probed, auth, message(auth, roomId, 2));
+  await appendEvent(probed, auth, message(auth, roomId, 3));
 
-  await expect.poll(() => heard).toHaveLength(2);
-  expect(heard).toEqual([
-    { notice: { roomId, seq: 1 }, storedWhenHeard: true },
-    { notice: { roomId, seq: 2 }, storedWhenHeard: true },
+  expect(announced).toEqual([
+    { notice: { roomId, seq: 1 }, storedWhenPublished: true },
+    { notice: { roomId, seq: 2 }, storedWhenPublished: true },
   ]);
+  await expect
+    .poll(() => heard)
+    .toEqual([
+      { roomId, seq: 1 },
+      { roomId, seq: 2 },
+    ]);
   await leave();
 });
