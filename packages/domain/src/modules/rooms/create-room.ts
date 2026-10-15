@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { canJoin } from "../policy/index.ts";
 import { insertMember, insertRoom, type RoomView } from "./rooms.repo.ts";
 
 const MAX_NAME_LENGTH = 80;
@@ -21,6 +22,11 @@ export async function createRoom(
   const name = input.name.trim();
   if (name === "") return err({ code: "room_name_required" });
   if (name.length > MAX_NAME_LENGTH) return err({ code: "room_name_too_long" });
+
+  // Every entry into a Room goes through canJoin (#14), the creator's too: a new Room has nothing yet that could
+  // refuse them, but a rule added there later covers this path without anyone remembering it.
+  const entry = canJoin({ workspaceId: auth.workspaceId, membership: null }, { workspaceId: auth.workspaceId });
+  if (!entry.allowed) throw new Error(`The creator of a Room cannot join it: ${entry.reason}`);
 
   const now = deps.clock.now();
   const created = await deps.db.transaction(async (tx) => {

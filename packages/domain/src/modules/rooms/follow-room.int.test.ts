@@ -7,6 +7,8 @@ import { createWorkspace, resolveViewer } from "../identity/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
 import { followRoom } from "./follow-room.ts";
+import { postMessage } from "./post-message.ts";
+import { removeRoomMember } from "./remove-room-member.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -75,5 +77,35 @@ it("a member removed during a long replay receives nothing after the page in whi
 
   expect(await ended.promise).toBe("not_a_member");
   expect(delivered).toEqual(Array.from({ length: 200 }, (_, i) => i + 1));
+  await follow.value.stop();
+});
+
+// fails if: removing a member does not end their follow, so the next event of the Room still reaches them
+it("a member removed by an admin stops receiving at once: their follow ends and the next message is not delivered", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await roomWithBea(deps);
+  const follow = await followRoom(deps, bea, { roomId });
+  if (!follow.ok) throw new Error(follow.error.code);
+  const delivered: string[] = [];
+  const ended = Promise.withResolvers<string>();
+  follow.value.start({
+    async deliver(_roomId, events) {
+      delivered.push(...events.map((event) => event.type));
+    },
+    async end(_roomId, reason) {
+      ended.resolve(reason);
+    },
+    fail(_roomId, error) {
+      ended.reject(error);
+    },
+  });
+
+  const removed = await removeRoomMember(deps, ada, { roomId, eventId: eventIdOf(1), userId: bea.userId });
+  expect(removed.ok).toBe(true);
+  expect(await ended.promise).toBe("not_a_member");
+  const posted = await postMessage(deps, ada, { roomId, eventId: eventIdOf(2), text: "after Bea left" });
+  expect(posted.ok).toBe(true);
+
+  expect(delivered).toEqual([]);
   await follow.value.stop();
 });

@@ -2,8 +2,8 @@ import type { makeTestDeps } from "./deps.ts";
 import { testWorker } from "./worker.ts";
 
 /**
- * Puts a signed-in person of the Room's workspace in the Room as an active member. Adding members is not built
- * yet, so the row is written directly.
+ * Puts a signed-in person of the Room's workspace in the Room as an active member, writing the row directly: a
+ * shortcut for tests about something else, without the `member.added` event that `addRoomMember` writes.
  */
 export async function joinRoom(
   deps: Pick<ReturnType<typeof makeTestDeps>, "identity">,
@@ -20,8 +20,8 @@ export async function joinRoom(
 }
 
 /**
- * Takes a person out of the Room. Removing members is not built yet (it comes with its own issue), so the row is
- * deleted directly; what the realtime tests need is only that the person is no longer an active member.
+ * Takes a person out of the Room by deleting the row directly, without the `member.removed` event that
+ * `removeRoomMember` writes; what the realtime tests need is only that the person is no longer an active member.
  */
 export async function leaveRoom(
   deps: Pick<ReturnType<typeof makeTestDeps>, "identity">,

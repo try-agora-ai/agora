@@ -1,0 +1,59 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { err, ok } from "../../platform/result.ts";
+import { findPeopleNames } from "../identity/index.ts";
+import { canRemoveMember } from "../policy/index.ts";
+import { appendEvent } from "./append-event.ts";
+import { logMemberChange, type MemberChangeRefusal, type MemberChangeResult } from "./member-change.ts";
+import { requireRoomAccess } from "./require-room-access.ts";
+import { countAdmins, deleteMember, findMembership } from "./rooms.repo.ts";
+
+type RemoveRoomMemberError = Extract<
+  MemberChangeRefusal,
+  { code: "room_not_found" | "not_room_admin" | "member_not_found" | "last_admin" }
+>;
+
+/**
+ * "Remove from Room" by an admin, or "Leave Room" by the person themself: the participation ends and
+ * `member.removed` records who did it. Once it commits, the person reads nothing more of the Room, and their
+ * realtime follow ends on the event's notice (`followRoom` checks membership before every read). The last admin
+ * cannot go: another member is promoted first.
+ */
+export async function removeRoomMember(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  auth: AuthContext,
+  input: { roomId: string; eventId: string; userId: string },
+): Promise<MemberChangeResult<RemoveRoomMemberError>> {
+  const change = { roomId: input.roomId, userId: input.userId, type: "member.removed" as const };
+  const access = await requireRoomAccess(deps, auth, input.roomId);
+  if (!access.ok) return access;
+  const name = (await findPeopleNames(deps.db, auth, [input.userId])).get(input.userId);
+
+  const outcome = await appendEvent<RemoveRoomMemberError>(
+    deps,
+    auth,
+    {
+      roomId: input.roomId,
+      eventId: input.eventId,
+      type: "member.removed",
+      author: { type: "user", id: auth.userId },
+      payload: { userId: input.userId, name: name ?? "" },
+    },
+    async (tx) => {
+      const actor = await findMembership(tx, auth, input.roomId, auth.userId);
+      if (!canRemoveMember(auth, { membership: actor }, { userId: input.userId })) {
+        return err({ code: "not_room_admin" });
+      }
+      const target = await findMembership(tx, auth, input.roomId, input.userId);
+      if (!target) return err({ code: "member_not_found" });
+      // Under the Room's lock: two admins leaving at once cannot both count the other one.
+      if (target.role === "admin" && (await countAdmins(tx, auth, input.roomId)) <= 1) {
+        return err({ code: "last_admin" });
+      }
+      await deleteMember(tx, auth, input.roomId, input.userId);
+      return ok(undefined);
+    },
+  );
+  logMemberChange(deps, auth, change, outcome);
+  return outcome;
+}

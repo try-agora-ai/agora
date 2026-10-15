@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { RoomEvent, RoomEventAuthor } from "./room-event.ts";
+import type { MemberChangeType, RoomEvent, RoomEventAuthor } from "./room-event.ts";
 import { room, roomEvent, roomMember } from "./rooms.schema.ts";
 
 export type RoomRole = "admin" | "member";
@@ -105,6 +105,62 @@ export async function listMembers(
   return rows.map((row) => ({ userId: row.userId, role: asRole(row.role) }));
 }
 
+/** A person's membership in the Room, read in the transaction that holds the Room's lock. */
+export async function findMembership(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userId: string,
+): Promise<Membership | null> {
+  const [row] = await tx
+    .select({ role: roomMember.role, status: roomMember.status })
+    .from(roomMember)
+    .where(
+      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.userId, userId)),
+    );
+  return row ? { role: asRole(row.role), status: asStatus(row.status) } : null;
+}
+
+/** How many active admins the Room has. Only meaningful under the Room's lock, where nobody else changes it. */
+export async function countAdmins(tx: Tx, auth: AuthContext, roomId: string): Promise<number> {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(roomMember)
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.roomId, roomId),
+        eq(roomMember.role, "admin"),
+        eq(roomMember.status, "active"),
+      ),
+    );
+  return row?.count ?? 0;
+}
+
+export async function updateMemberRole(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userId: string,
+  role: RoomRole,
+): Promise<void> {
+  await tx
+    .update(roomMember)
+    .set({ role })
+    .where(
+      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.userId, userId)),
+    );
+}
+
+/** Ends the participation: the row goes, and the `member.removed` event is what keeps the history (#14). */
+export async function deleteMember(tx: Tx, auth: AuthContext, roomId: string, userId: string): Promise<void> {
+  await tx
+    .delete(roomMember)
+    .where(
+      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.userId, userId)),
+    );
+}
+
 /** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
 export async function lockRoom(tx: Tx, auth: AuthContext, roomId: string): Promise<boolean> {
   const rows = await tx
@@ -161,13 +217,29 @@ function authorOf(row: EventRow): RoomEventAuthor {
   throw new Error(`room_event has an author this code does not read yet: ${row.authorType}`);
 }
 
+const MEMBER_CHANGES: ReadonlySet<string> = new Set<MemberChangeType>([
+  "member.added",
+  "member.removed",
+  "member.promoted",
+  "member.demoted",
+]);
+const isMemberChange = (type: string): type is MemberChangeType => MEMBER_CHANGES.has(type);
+
 function toRoomEvent(row: EventRow): RoomEvent {
   const base = { seq: row.seq, eventId: row.eventId, author: authorOf(row), createdAt: row.createdAt };
+  const { payload } = row;
+  const field = (name: string): unknown =>
+    typeof payload === "object" && payload !== null ? Object.getOwnPropertyDescriptor(payload, name)?.value : undefined;
   if (row.type === "message.posted") {
-    const { payload } = row;
-    const text = typeof payload === "object" && payload !== null && "text" in payload ? payload.text : undefined;
+    const text = field("text");
     if (typeof text !== "string") throw new Error("A message.posted event has no text");
     return { ...base, type: "message.posted", payload: { text } };
+  }
+  if (isMemberChange(row.type)) {
+    const userId = field("userId");
+    const name = field("name");
+    if (typeof userId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no person`);
+    return { ...base, type: row.type, payload: { userId, name } };
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);

@@ -1,13 +1,25 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
-import { ArrowUp, Hash } from "lucide-react";
+import { ArrowUp, Hash, Users } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
-import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  addRoomMember,
+  changeMemberRole,
+  fetchRoom,
+  fetchRoomCandidates,
+  removeRoomMember,
+} from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
+import { AddPeopleDialog } from "./add-people-dialog.tsx";
+import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { type MemberAction, RoomMembersPanel } from "./room-members-panel.tsx";
 import { RoomMessage } from "./room-message.tsx";
+import { RoomSystemLine } from "./room-system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
@@ -16,10 +28,17 @@ type Props = {
   /** The tab's realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
   room: RoomResponse;
+  workspaceName: string;
   user: MeResponse["user"];
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
+  /** The person is no longer a member: they left, or were removed while the Room was open (#14). */
+  onRemoved: () => void;
 };
+
+type Member = RoomResponse["members"][number];
+/** A destructive change waiting for the person to confirm it. */
+type Confirming = { action: "remove" | "leave"; member: Member };
 
 // The same limit as the API's; checked here too so the person learns it without losing the text.
 const MAX_MESSAGE_LENGTH = 20_000;
@@ -36,21 +55,126 @@ function refusalOf(text: string): string | null {
  * Figma: Journey / 01 / Room ready, Work · current and Room / Empty / New room. The header, the conversation by seq,
  * or the start of the Room while it has no messages, and the composer.
  */
-export function RoomView({ client, realtime, room, user, failureText, onSignedOut }: Props) {
+export function RoomView({ client, realtime, room, workspaceName, user, failureText, onSignedOut, onRemoved }: Props) {
   const [draft, setDraft] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [members, setMembers] = useState(room.members);
+  const [showMembers, setShowMembers] = useState(false);
+  const [addingPeople, setAddingPeople] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [memberError, setMemberError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  // Read through refs, so a new callback from the parent does not reload the Room.
+  const removedRef = useRef(onRemoved);
+  removedRef.current = onRemoved;
+  const signedOutRef = useRef(onSignedOut);
+  signedOutRef.current = onSignedOut;
+
+  /** Reads who is in the Room again; a Room the person can no longer read means they are out of it. */
+  const refreshMembers = useCallback(async () => {
+    const result = await fetchRoom(client, room.id);
+    if (result.ok) setMembers(result.value.members);
+    else if (result.failure === "not_found") removedRef.current();
+    else if (result.failure === "unauthenticated") signedOutRef.current();
+  }, [client, room.id]);
+  const onEnded = useCallback(() => removedRef.current(), []);
   const onRefused = useCallback((text: string, message: string) => {
     setRefusal(message);
     // Give the text back, unless the person already started another message.
     setDraft((current) => (current === "" ? text : current));
   }, []);
-  const log = useRoomLog({ client, realtime, roomId: room.id, failureText, onSignedOut, onRefused });
+  const log = useRoomLog({
+    client,
+    realtime,
+    roomId: room.id,
+    failureText,
+    onSignedOut,
+    onRefused,
+    onMembersChanged: refreshMembers,
+    onEnded,
+  });
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom before older messages are added on top, so the reading position does not jump.
   const keepFromBottom = useRef<number | null>(null);
   const stickToBottom = useRef(true);
-  const names = new Map(room.members.map((member) => [member.userId, member.name]));
-  const isAdmin = room.members.some((member) => member.userId === user.id && member.role === "admin");
+  const names = new Map(members.map((member) => [member.userId, member.name]));
+  // Who left keeps a name in the lines that mention them: the name recorded by each change of members.
+  for (const event of log.events) {
+    if (event.type !== "message.posted" && !names.has(event.payload.userId)) {
+      names.set(event.payload.userId, event.payload.name);
+    }
+  }
+  const isAdmin = members.some((member) => member.userId === user.id && member.role === "admin");
+
+  const failureOf = (failure: Exclude<ApiFailure, "unauthenticated"> | "not_found") =>
+    failure === "not_found" ? "Room not found." : failureText(failure);
+
+  const loadCandidates = useCallback(async () => {
+    const result = await fetchRoomCandidates(client, room.id);
+    if (result.ok) return result.value.people;
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      signedOutRef.current();
+      return "Your session ended.";
+    }
+    return failureText(result.failure);
+  }, [client, room.id, failureText]);
+
+  async function addPerson(userId: string): Promise<string | null> {
+    const result = await addRoomMember(client, room.id, { eventId: crypto.randomUUID(), userId });
+    if (result.ok) return null;
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return failureOf(result.failure);
+  }
+
+  /** Runs a change of members; resolves with what to show when it was refused, or `null`. */
+  async function runAction(action: MemberAction, member: Member): Promise<string | null> {
+    const eventId = crypto.randomUUID();
+    const result =
+      action === "make-admin" || action === "remove-admin-role"
+        ? await changeMemberRole(client, room.id, member.userId, {
+            eventId,
+            role: action === "make-admin" ? "admin" : "member",
+          })
+        : await removeRoomMember(client, room.id, member.userId, { eventId });
+    if (result.ok) {
+      if (action === "leave") onRemoved();
+      else await refreshMembers();
+      return null;
+    }
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return failureOf(result.failure);
+  }
+
+  async function onMemberAction(action: MemberAction, member: Member) {
+    setMemberError(null);
+    if (action === "remove" || action === "leave") {
+      setConfirmError(null);
+      setConfirming({ action, member });
+      return;
+    }
+    setBusy(member.userId);
+    setMemberError(await runAction(action, member));
+    setBusy(null);
+  }
+
+  async function confirm() {
+    if (!confirming) return;
+    setBusy(confirming.member.userId);
+    const failure = await runAction(confirming.action, confirming.member);
+    setBusy(null);
+    if (failure === null) setConfirming(null);
+    else setConfirmError(failure);
+  }
 
   useLayoutEffect(() => {
     const element = conversation.current;
@@ -92,84 +216,140 @@ export function RoomView({ client, realtime, room, user, failureText, onSignedOu
   }
 
   return (
-    <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-      <WorkHeader title={room.name} />
-      <section
-        ref={conversation}
-        role="log"
-        aria-label="Conversation"
-        onScroll={onScroll}
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto"
-      >
-        {log.history.kind === "loading" && <Skeleton className="h-16 w-[540px] max-w-full rounded-2xl" />}
-        {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
-        {log.history.kind === "loaded" && log.events.length === 0 && log.pending.length === 0 && (
-          <div className="flex flex-1 items-center justify-center">
-            <WorkEmptyState
-              icon={Hash}
-              title={`This is the start of ${room.name}`}
-              description="Add people and agents to work together here. Everyone in the Room sees the whole conversation."
-            >
-              {isAdmin && (
-                <>
-                  {/* Adding people and agents comes with #14 and #17; the admin already sees where it will be. */}
-                  <Button variant="outline" disabled>
-                    Add people
-                  </Button>
-                  <Button variant="outline" disabled>
-                    Add agent
-                  </Button>
-                </>
-              )}
-            </WorkEmptyState>
-          </div>
-        )}
-        {log.loadingOlder && <Skeleton className="h-16 w-[540px] max-w-full shrink-0 rounded-2xl" />}
-        {log.events.map((event) => (
-          <RoomMessage
-            key={event.seq}
-            side={event.author.id === user.id ? "end" : "start"}
-            authorName={names.get(event.author.id) ?? "Unknown person"}
-            text={event.payload.text}
-          />
-        ))}
-        {log.pending.map((message) => (
-          <RoomMessage
-            key={message.eventId}
-            side="end"
-            authorName={user.name}
-            text={message.text}
-            status={message.status}
-            onRetry={() => log.retry(message.eventId)}
-          />
-        ))}
-      </section>
-      <form
-        onSubmit={submit}
-        className="flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring"
-      >
-        <Textarea
-          aria-label="Message"
-          placeholder={`Message ${room.name}…`}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-          aria-invalid={refusal !== null}
-          // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write.
-          autoFocus
-          className="min-h-0 flex-1 resize-none rounded-none border-0 p-0 text-sm leading-[21px] shadow-none focus-visible:ring-0"
-        />
-        <div className="flex h-9 items-center justify-end gap-3">
-          {refusal !== null && (
-            <p role="alert" className="flex-1 text-xs text-destructive">
-              {refusal}
-            </p>
-          )}
-          <Button type="submit" size="icon" className="size-9 rounded-[10px]" aria-label="Send message">
-            <ArrowUp className="size-5" />
+    <div className="flex h-svh">
+      <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
+        <WorkHeader title={room.name}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-9"
+            aria-label="Members"
+            aria-expanded={showMembers}
+            onClick={() => setShowMembers((shown) => !shown)}
+          >
+            <Users className="size-5" />
           </Button>
-        </div>
-      </form>
+        </WorkHeader>
+        <section
+          ref={conversation}
+          role="log"
+          aria-label="Conversation"
+          onScroll={onScroll}
+          className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto"
+        >
+          {log.history.kind === "loading" && <Skeleton className="h-16 w-[540px] max-w-full rounded-2xl" />}
+          {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
+          {log.history.kind === "loaded" && log.events.length === 0 && log.pending.length === 0 && (
+            <div className="flex flex-1 items-center justify-center">
+              <WorkEmptyState
+                icon={Hash}
+                title={`This is the start of ${room.name}`}
+                description="Add people and agents to work together here. Everyone in the Room sees the whole conversation."
+              >
+                {isAdmin && (
+                  <>
+                    <Button variant="outline" onClick={() => setAddingPeople(true)}>
+                      Add people
+                    </Button>
+                    {/* Adding agents comes with #17; the admin already sees where it will be. */}
+                    <Button variant="outline" disabled>
+                      Add agent
+                    </Button>
+                  </>
+                )}
+              </WorkEmptyState>
+            </div>
+          )}
+          {log.loadingOlder && <Skeleton className="h-16 w-[540px] max-w-full shrink-0 rounded-2xl" />}
+          {log.events.map((event) =>
+            event.type === "message.posted" ? (
+              <RoomMessage
+                key={event.seq}
+                side={event.author.id === user.id ? "end" : "start"}
+                authorName={names.get(event.author.id) ?? "Unknown person"}
+                text={event.payload.text}
+              />
+            ) : (
+              <RoomSystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
+            ),
+          )}
+          {log.pending.map((message) => (
+            <RoomMessage
+              key={message.eventId}
+              side="end"
+              authorName={user.name}
+              text={message.text}
+              status={message.status}
+              onRetry={() => log.retry(message.eventId)}
+            />
+          ))}
+        </section>
+        <form
+          onSubmit={submit}
+          className="flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring"
+        >
+          <Textarea
+            aria-label="Message"
+            placeholder={`Message ${room.name}…`}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={onKeyDown}
+            aria-invalid={refusal !== null}
+            // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write.
+            autoFocus
+            className="min-h-0 flex-1 resize-none rounded-none border-0 p-0 text-sm leading-[21px] shadow-none focus-visible:ring-0"
+          />
+          <div className="flex h-9 items-center justify-end gap-3">
+            {refusal !== null && (
+              <p role="alert" className="flex-1 text-xs text-destructive">
+                {refusal}
+              </p>
+            )}
+            <Button type="submit" size="icon" className="size-9 rounded-[10px]" aria-label="Send message">
+              <ArrowUp className="size-5" />
+            </Button>
+          </div>
+        </form>
+      </div>
+      {showMembers && (
+        <RoomMembersPanel
+          members={members}
+          userId={user.id}
+          isAdmin={isAdmin}
+          busy={busy}
+          error={memberError}
+          onAddPeople={() => setAddingPeople(true)}
+          onAction={onMemberAction}
+          onClose={() => setShowMembers(false)}
+        />
+      )}
+      <AddPeopleDialog
+        open={addingPeople}
+        onClose={() => setAddingPeople(false)}
+        roomName={room.name}
+        workspaceName={workspaceName}
+        loadCandidates={loadCandidates}
+        onAdd={addPerson}
+        onAdded={() => void refreshMembers()}
+      />
+      <ConfirmDialog
+        open={confirming !== null}
+        onClose={() => setConfirming(null)}
+        title={
+          confirming?.action === "leave"
+            ? `Leave ${room.name}?`
+            : `Remove ${confirming?.member.name ?? ""} from this Room?`
+        }
+        description={
+          confirming?.action === "leave"
+            ? "You stop seeing this Room and its history. An admin can add you again."
+            : `${confirming?.member.name ?? ""} stops seeing ${room.name} and its history. Messages already posted stay.`
+        }
+        confirmLabel={confirming?.action === "leave" ? "Leave" : "Remove"}
+        onConfirm={() => void confirm()}
+        submitting={busy !== null && confirming !== null}
+        submitError={confirmError}
+      />
     </div>
   );
 }

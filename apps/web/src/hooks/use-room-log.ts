@@ -16,6 +16,10 @@ type Options = {
   onSignedOut: () => void;
   /** The API refused a message the person wrote: its text and what to fix. */
   onRefused: (text: string, message: string) => void;
+  /** A change of members arrived while the Room is open: who is in it, and with which role, may have changed. */
+  onMembersChanged: () => void;
+  /** The person stopped being a member while the Room is open (#14). */
+  onEnded: () => void;
 };
 
 const NOT_FOUND_TEXT = "Room not found.";
@@ -32,15 +36,24 @@ function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
  * tab's realtime connection, kept contiguous by seq; and the messages this person wrote that have no seq yet,
  * sent in order and retried by themselves until the Room stores them, also while another Room is open.
  */
-export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut, onRefused }: Options) {
+export function useRoomLog({
+  client,
+  realtime,
+  roomId,
+  failureText,
+  onSignedOut,
+  onRefused,
+  onMembersChanged,
+  onEnded,
+}: Options) {
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
   const [history, setHistory] = useState<History>({ kind: "loading" });
   const [loadingOlder, setLoadingOlder] = useState(false);
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
   // Read through refs, so a new callback from the parent does not reload the Room.
-  const callbacks = useRef({ failureText, onSignedOut, onRefused });
-  callbacks.current = { failureText, onSignedOut, onRefused };
+  const callbacks = useRef({ failureText, onSignedOut, onRefused, onMembersChanged, onEnded });
+  callbacks.current = { failureText, onSignedOut, onRefused, onMembersChanged, onEnded };
 
   const failureMessage = useCallback((failure: ApiFailure | "not_found") => {
     if (failure === "unauthenticated") {
@@ -69,7 +82,11 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
         if (page.failure === "unauthenticated") callbacks.current.onSignedOut();
         return null;
       },
-      apply: addEvents,
+      // Only what arrives after the history: the members the Room opened with already include older changes.
+      apply: (incoming) => {
+        addEvents(incoming);
+        if (current && incoming.some((event) => event.type !== "message.posted")) callbacks.current.onMembersChanged();
+      },
     });
     // The queue outlives this view: what is still being sent goes on while another Room is open (#13).
     const { queue, close: closeOutbox } = openOutbox(client, roomId, {
@@ -117,8 +134,8 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
       unfollow = realtime.follow(roomId, {
         position: () => sync.position(),
         event: (event) => void sync.receive([event]),
-        // No screen for a person removed while the Room is open yet; it only stops receiving (#13).
-        ended: () => undefined,
+        // Founder's decision (#14): a person removed while the Room is open sees "Room not found".
+        ended: () => current && callbacks.current.onEnded(),
       });
     });
     return () => {
