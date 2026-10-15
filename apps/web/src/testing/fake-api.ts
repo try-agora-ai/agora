@@ -2,10 +2,10 @@ type Reply = { status: number; body: unknown } | Error;
 
 /**
  * The API faked at the network edge: a `fetch` that answers by method and path (`"POST /api/workspaces"`; a bare
- * path means GET). A list of replies is answered in order, one per call. The typed client and the contract
- * validation run for real on top of it.
+ * path means GET). A list of replies is answered in order, one per call; a promise holds the answer until the
+ * test resolves it. The typed client and the contract validation run for real on top of it.
  */
-export function fakeApiFetch(routes: Record<string, Reply | Reply[]>) {
+export function fakeApiFetch(routes: Record<string, Reply | Promise<Reply> | Array<Reply | Promise<Reply>>>) {
   const requests: string[] = [];
   const bodies: unknown[] = [];
   const fetchFn: typeof fetch = async (input, init) => {
@@ -15,7 +15,7 @@ export function fakeApiFetch(routes: Record<string, Reply | Reply[]>) {
     requests.push(call);
     if (request.method !== "GET") bodies.push(await request.json().catch(() => undefined));
     const scripted = routes[call] ?? (request.method === "GET" ? routes[`${url.pathname}${url.search}`] : undefined);
-    const reply = Array.isArray(scripted) ? scripted.shift() : scripted;
+    const reply = await (Array.isArray(scripted) ? scripted.shift() : scripted);
     if (reply === undefined) throw new Error(`fakeApiFetch: unscripted call to ${call}. Add it to the routes.`);
     if (reply instanceof Error) throw reply;
     return new Response(JSON.stringify(reply.body), {

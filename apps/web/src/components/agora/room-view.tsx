@@ -1,32 +1,144 @@
-import type { RoomResponse } from "@agora/contracts";
+import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { ArrowUp } from "lucide-react";
+import { type FormEvent, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { useRoomLog } from "@/hooks/use-room-log.ts";
+import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import { RoomMessage } from "./room-message.tsx";
 
-/**
- * Figma: Journey / 01 / Room ready, without messages. The composer (Conversation / Composer) stays disabled
- * until sending messages is built.
- */
-export function RoomView({ room }: { room: RoomResponse }) {
+type Props = {
+  client: ApiClient;
+  room: RoomResponse;
+  user: MeResponse["user"];
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+};
+
+// The same limit as the API's; checked here too so the person learns it without losing the text.
+const MAX_MESSAGE_LENGTH = 20_000;
+// How close to the top the conversation must be scrolled to fetch older messages.
+const LOAD_OLDER_THRESHOLD_PX = 48;
+
+function refusalOf(text: string): string | null {
+  if (text.trim() === "") return "Write a message before sending it.";
+  if (text.trim().length > MAX_MESSAGE_LENGTH) return "Use at most 20,000 characters in a message.";
+  return null;
+}
+
+/** Figma: Journey / 01 / Room ready and Work · current. The header, the conversation by seq and the composer. */
+export function RoomView({ client, room, user, failureText, onSignedOut }: Props) {
+  const log = useRoomLog({ client, roomId: room.id, failureText, onSignedOut });
+  const [draft, setDraft] = useState("");
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const conversation = useRef<HTMLElement>(null);
+  // Distance from the bottom before older messages are added on top, so the reading position does not jump.
+  const keepFromBottom = useRef<number | null>(null);
+  const stickToBottom = useRef(true);
+  const names = new Map(room.members.map((member) => [member.userId, member.name]));
+
+  useLayoutEffect(() => {
+    const element = conversation.current;
+    if (!element) return;
+    if (keepFromBottom.current !== null) {
+      element.scrollTop = element.scrollHeight - keepFromBottom.current;
+      keepFromBottom.current = null;
+    } else if (stickToBottom.current) {
+      element.scrollTop = element.scrollHeight;
+    }
+  });
+
+  function onScroll() {
+    const element = conversation.current;
+    if (!element) return;
+    stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < LOAD_OLDER_THRESHOLD_PX;
+    if (element.scrollTop <= LOAD_OLDER_THRESHOLD_PX && log.hasOlder && !log.loadingOlder) {
+      keepFromBottom.current = element.scrollHeight - element.scrollTop;
+      void log.loadOlder();
+    }
+  }
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
+    const text = draft;
+    const refused = refusalOf(text);
+    setRefusal(refused);
+    if (refused !== null) return;
+    setDraft("");
+    stickToBottom.current = true;
+    const outcome = await log.send(text.trim());
+    if (outcome) {
+      setRefusal(outcome.refused);
+      // Give the text back, unless the person already started another message.
+      setDraft((current) => (current === "" ? text : current));
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    void submit();
+  }
+
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
       <header className="flex h-13 items-center gap-3">
         <h1 className="flex-1 truncate text-lg leading-[27px] font-semibold">{room.name}</h1>
       </header>
-      <section aria-label="Conversation" className="flex-1" />
-      <div className="flex h-28 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4">
+      <section
+        ref={conversation}
+        role="log"
+        aria-label="Conversation"
+        onScroll={onScroll}
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto"
+      >
+        {log.history.kind === "loading" && <Skeleton className="h-16 w-[540px] max-w-full rounded-2xl" />}
+        {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
+        {log.loadingOlder && <Skeleton className="h-16 w-[540px] max-w-full shrink-0 rounded-2xl" />}
+        {log.events.map((event) => (
+          <RoomMessage
+            key={event.seq}
+            side={event.author.id === user.id ? "end" : "start"}
+            authorName={names.get(event.author.id) ?? "Unknown person"}
+            text={event.payload.text}
+          />
+        ))}
+        {log.pending.map((message) => (
+          <RoomMessage
+            key={message.eventId}
+            side="end"
+            authorName={user.name}
+            text={message.text}
+            status={message.status}
+            onRetry={() => log.retry(message.eventId)}
+          />
+        ))}
+      </section>
+      <form
+        onSubmit={submit}
+        className="flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4"
+      >
         <Textarea
           aria-label="Message"
           placeholder={`Message ${room.name}…`}
-          disabled
-          className="min-h-0 flex-1 resize-none rounded-none border-0 p-0 text-sm leading-[21px] shadow-none focus-visible:ring-0 disabled:bg-transparent"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onKeyDown}
+          aria-invalid={refusal !== null}
+          className="min-h-0 flex-1 resize-none rounded-none border-0 p-0 text-sm leading-[21px] shadow-none focus-visible:ring-0"
         />
-        <div className="flex h-9 items-center justify-end">
-          <Button size="icon" className="size-9 rounded-[10px]" aria-label="Send message" disabled>
+        <div className="flex h-9 items-center justify-end gap-3">
+          {refusal !== null && (
+            <p role="alert" className="flex-1 text-xs text-destructive">
+              {refusal}
+            </p>
+          )}
+          <Button type="submit" size="icon" className="size-9 rounded-[10px]" aria-label="Send message">
             <ArrowUp className="size-5" />
           </Button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

@@ -1,9 +1,10 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { room, roomMember } from "./rooms.schema.ts";
+import type { RoomEvent, RoomEventAuthor } from "./room-event.ts";
+import { room, roomEvent, roomMember } from "./rooms.schema.ts";
 
 export type RoomRole = "admin" | "member";
 type RoomMemberStatus = "active";
@@ -102,4 +103,137 @@ export async function listMembers(
     )
     .orderBy(asc(roomMember.createdAt), asc(roomMember.id));
   return rows.map((row) => ({ userId: row.userId, role: asRole(row.role) }));
+}
+
+/** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
+export async function lockRoom(tx: Tx, auth: AuthContext, roomId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: room.id })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .for("update");
+  return rows.length > 0;
+}
+
+/** Increments the Room's counter and returns the new value: the seq of the event about to be inserted. */
+export async function incrementLastSeq(tx: Tx, auth: AuthContext, roomId: string): Promise<number> {
+  const [row] = await tx
+    .update(room)
+    .set({ lastSeq: sql`${room.lastSeq} + 1` })
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .returning({ lastSeq: room.lastSeq });
+  if (!row) throw new Error("incrementLastSeq: the locked Room row was not found");
+  return row.lastSeq;
+}
+
+export async function findLastSeq(db: Db | Tx, auth: AuthContext, roomId: string): Promise<number> {
+  const [row] = await db
+    .select({ lastSeq: room.lastSeq })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
+  if (!row) throw new Error("findLastSeq: the Room was not found");
+  return row.lastSeq;
+}
+
+const eventColumns = {
+  seq: roomEvent.seq,
+  eventId: roomEvent.eventId,
+  type: roomEvent.type,
+  authorType: roomEvent.authorType,
+  authorId: roomEvent.authorId,
+  payload: roomEvent.payload,
+  createdAt: roomEvent.createdAt,
+};
+
+type EventRow = {
+  seq: number;
+  eventId: string;
+  type: string;
+  authorType: string;
+  authorId: string | null;
+  payload: unknown;
+  createdAt: Date;
+};
+
+function authorOf(row: EventRow): RoomEventAuthor {
+  if (row.authorType === "user" && row.authorId) return { type: "user", id: row.authorId };
+  // `agent` and `system` have no writer yet; each arrives with the issue that writes it.
+  throw new Error(`room_event has an author this code does not read yet: ${row.authorType}`);
+}
+
+function toRoomEvent(row: EventRow): RoomEvent {
+  const base = { seq: row.seq, eventId: row.eventId, author: authorOf(row), createdAt: row.createdAt };
+  if (row.type === "message.posted") {
+    const { payload } = row;
+    const text = typeof payload === "object" && payload !== null && "text" in payload ? payload.text : undefined;
+    if (typeof text !== "string") throw new Error("A message.posted event has no text");
+    return { ...base, type: "message.posted", payload: { text } };
+  }
+  // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
+  throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
+}
+
+export async function findEventByEventId(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  eventId: string,
+): Promise<RoomEvent | undefined> {
+  const [row] = await tx
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId), eq(roomEvent.eventId, eventId)));
+  return row ? toRoomEvent(row) : undefined;
+}
+
+/** Only appendEvent calls it, after locking the Room and taking the seq from its counter (ADR-0010). */
+export async function insertEvent(
+  tx: Tx,
+  auth: AuthContext,
+  event: Omit<RoomEvent, "createdAt"> & { id: string; roomId: string; createdAt: Date },
+): Promise<RoomEvent> {
+  const [row] = await tx
+    .insert(roomEvent)
+    .values({
+      id: event.id,
+      workspaceId: auth.workspaceId,
+      roomId: event.roomId,
+      seq: event.seq,
+      eventId: event.eventId,
+      type: event.type,
+      authorType: event.author.type,
+      authorId: event.author.id,
+      payload: event.payload,
+      createdAt: event.createdAt,
+    })
+    .returning(eventColumns);
+  if (!row) throw new Error("insert into room_event returned no row");
+  return toRoomEvent(row);
+}
+
+/**
+ * A page of the log, always in ascending seq. With `before`, the `limit` events right before it (scrolling up
+ * through the history); otherwise the `limit` events after `after`, or the most recent ones when neither is given.
+ */
+export async function listEvents(
+  db: Db | Tx,
+  auth: AuthContext,
+  page: { roomId: string; after?: number | undefined; before?: number | undefined; limit: number },
+): Promise<RoomEvent[]> {
+  const fromTheEnd = page.after === undefined;
+  const rows = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, page.roomId),
+        page.after === undefined ? undefined : gt(roomEvent.seq, page.after),
+        page.before === undefined ? undefined : lt(roomEvent.seq, page.before),
+      ),
+    )
+    .orderBy(fromTheEnd ? desc(roomEvent.seq) : asc(roomEvent.seq))
+    .limit(page.limit);
+  const events = rows.map(toRoomEvent);
+  return fromTheEnd ? events.reverse() : events;
 }

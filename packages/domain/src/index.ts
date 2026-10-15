@@ -12,7 +12,16 @@ export {
   type Viewer,
   type WorkspaceView,
 } from "./modules/identity/index.ts";
-export { createRoom, getRoom, listRooms, type RoomDetail, type RoomView } from "./modules/rooms/index.ts";
+export {
+  createRoom,
+  getRoom,
+  listRoomEvents,
+  listRooms,
+  postMessage,
+  type RoomDetail,
+  type RoomEvent,
+  type RoomView,
+} from "./modules/rooms/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";
 export { closeDb, createDb } from "./platform/db/create-db.ts";

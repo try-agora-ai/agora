@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 export type RoomAccessFacts = {
   membership: RoomMembershipFact | null;
 };
-type RoomMembershipFact = { role: "admin" | "member"; status: "active" };
+export type RoomMembershipFact = { role: "admin" | "member"; status: "active" };
 
 /**
  * Whether the person reads the Room: only an active member does. Being Owner of the workspace does not count

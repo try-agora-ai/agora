@@ -32,9 +32,12 @@ Cada evento de uma Room recebe um `seq`: inteiro crescente e sem buracos, que de
 
 ## Como é conferido
 
-- **Ainda não implementado.** Não existem as tabelas `room` e `room_event` nem a função `appendEvent`. Entram com a issue #12.
-- Quando entrar: o teste de integração da issue #12 grava em paralelo na mesma Room e exige `seq` de 1 a N, sem repetição e sem buraco; outro prova a idempotência por `event_id`. As constraints de unicidade ficam na migration.
-- "Só `appendEvent` grava": revisão, até haver uma regra de lint que barre o import da tabela fora do módulo.
+- Implementado na issue #12: tabela `room_event`, coluna `room.last_seq` e `appendEvent` em `packages/domain/src/modules/rooms/append-event.ts`.
+- `append-event.int.test.ts` grava 50 eventos em paralelo na mesma Room e exige `seq` de 1 a 50, sem repetição e sem buraco; outros casos provam a idempotência por `event_id` (em sequência e com 10 envios simultâneos do mesmo `event_id`) e que duas Rooms contam o `seq` em separado. `room-log.routes.int.test.ts` repete a concorrência pela API.
+- A migration `0003_room_event.sql` cria as constraints de unicidade de (`room_id`, `seq`) e (`room_id`, `event_id`) e um trigger que recusa `UPDATE` e `DELETE` em `room_event`, para que nenhum caminho, nem manual, altere ou apague um evento.
+- "Só `appendEvent` grava": `only-append-event-writes.unit.test.ts` varre o código e falha se outro arquivo inserir em `room_event`, chamar `insertEvent` ou escrever `update`, `delete` ou `truncate` na tabela.
+- `seq` e `last_seq` são `bigint` lidos em modo numérico; o teste de paginação passa de dez eventos.
+- A latência do append e a espera pelo lock saem no log `room event appended` (`durationMs`, `lockWaitMs`), que é a fonte dessas métricas.
 
 ## Quando rever
 
