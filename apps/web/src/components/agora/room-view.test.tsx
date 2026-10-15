@@ -34,14 +34,14 @@ const invalid = (detail: string) => ({
   body: { type: "about:blank", title: "Invalid request", status: 400, code: "validation_failed", detail },
 });
 
-function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA = ADA) {
   const api = fakeApiFetch(routes);
   const signedOut: string[] = [];
   render(
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
       room={ROOM}
-      user={ADA}
+      user={user}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => signedOut.push(ROOM.id)}
     />,
@@ -288,4 +288,37 @@ it("a session that ended while opening the Room leads back to the sign-in page",
   });
 
   await waitFor(() => expect(api.signedOut).toEqual([ROOM.id]));
+});
+
+const BEA = { id: BEA_ID, name: "Bea Souza", email: "bea@example.com" };
+
+// fails if: a Room without messages shows a blank conversation, or the composer is not ready to write
+it("a Room without messages shows its start, with the composer focused, and the admin sees Add people and Add agent", async () => {
+  renderRoom({ [EVENTS]: EMPTY });
+
+  expect(await screen.findByRole("heading", { level: 2, name: "This is the start of Product launch" })).toBeVisible();
+  expect(
+    screen.getByText("Add people and agents to work together here. Everyone in the Room sees the whole conversation."),
+  ).toBeVisible();
+  expect(composer()).toHaveFocus();
+  expect(composer()).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Add people" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Add agent" })).toBeVisible();
+});
+
+// fails if: a member who is not an admin is offered to add people or agents
+it("a member who is not an admin sees the start of the Room without Add people or Add agent", async () => {
+  renderRoom({ [EVENTS]: EMPTY }, BEA);
+
+  expect(await screen.findByRole("heading", { level: 2, name: "This is the start of Product launch" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Add people" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add agent" })).toBeNull();
+});
+
+// fails if: the start of the Room stays on screen once there are messages
+it("a Room with messages does not show its start", async () => {
+  renderRoom({ [EVENTS]: page([message(1, BEA_ID, "The brief is ready.")], 1) });
+
+  await screen.findByText("The brief is ready.");
+  expect(screen.queryByText("This is the start of Product launch")).toBeNull();
 });

@@ -2,6 +2,7 @@ import type { AppType } from "@agora/api/client";
 import {
   MeResponse,
   Problem,
+  RoomCreatedResponse,
   RoomEvent,
   RoomEventsResponse,
   RoomListResponse,
@@ -49,6 +50,21 @@ export const fetchMe = (client: ApiClient) => read(() => client.me.$get(), 200, 
 
 /** The Rooms the person is a member of, the most recent activity first. */
 export const fetchRooms = (client: ApiClient) => read(() => client.rooms.$get(), 200, RoomListResponse);
+
+/** Creates a Room with the person as its admin. A refusal carries the message to show. */
+export async function createRoom(
+  client: ApiClient,
+  name: string,
+): Promise<ApiResult<RoomCreatedResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.rooms.$post({ json: { name } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 400) return refusal(res);
+  return read(async () => res, 201, RoomCreatedResponse);
+}
 
 /** `not_found`: the Room does not exist, or the person is not a member of it; the API does not say which. */
 export async function fetchRoom(

@@ -1,32 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import App from "./App.tsx";
-import { createApiClient } from "./lib/api.ts";
-import { fakeApiFetch } from "./testing/fake-api.ts";
+import { NO_ROOMS, renderApp, SIGNED_IN, USER, WORKSPACE } from "./testing/render-app.tsx";
 
-const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
-const WORKSPACE = { id: "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", name: "Acme", slug: "acme-1a2b3c" };
 const UNAUTHENTICATED = {
   status: 401,
   body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
 };
-const SIGNED_IN = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "owner" } } };
-const NO_ROOMS = { status: 200, body: { rooms: [] } };
 const FIRST_ACCESS = { status: 200, body: { user: USER, workspace: null } };
-
-function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/") {
-  const api = fakeApiFetch(routes);
-  const visited: string[] = [];
-  const url = new URL(path, "http://web.test");
-  render(
-    <App
-      client={createApiClient({ fetch: api.fetch })}
-      location={{ pathname: url.pathname, search: url.search }}
-      navigate={(to) => visited.push(to)}
-    />,
-  );
-  return { api, visited };
-}
 
 const noCredentialFields = () => {
   expect(document.querySelectorAll('input[type="password"], input[type="email"]')).toHaveLength(0);
@@ -37,7 +17,7 @@ const noCredentialFields = () => {
 it("without a session shows the sign-in page with Google and Microsoft, and asks for no email or password", async () => {
   renderApp({ "/api/me": UNAUTHENTICATED });
 
-  expect(await screen.findByRole("heading", { name: "Ágora" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Agora" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Continue with Microsoft" })).toBeVisible();
   expect(screen.queryAllByRole("textbox")).toHaveLength(0);
@@ -191,98 +171,4 @@ it("a response outside the contract is treated as an error, not displayed", asyn
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("The API answered in an unexpected format.")).toBeVisible();
   expect(screen.queryByText("not the contract")).toBeNull();
-});
-
-const ROOM_A = {
-  id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
-  name: "Product launch",
-  createdAt: "2026-10-02T10:00:00.000Z",
-};
-const ROOM_B = {
-  id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2",
-  name: "Design team",
-  createdAt: "2026-10-01T10:00:00.000Z",
-};
-const ROOMS = { status: 200, body: { rooms: [ROOM_A, ROOM_B] } };
-const roomDetail = (room: typeof ROOM_A) => ({
-  status: 200,
-  body: { ...room, members: [{ userId: USER.id, name: USER.name, role: "admin" }] },
-});
-const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
-const NO_EVENTS = { status: 200, body: { events: [], lastSeq: 0 } };
-
-const expectEmptyRoom = (name: string) => {
-  expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
-  expect(screen.queryAllByRole("article")).toHaveLength(0);
-  expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
-};
-
-// fails if: the Rooms the person is a member of are not listed in Work, in the order the API gives
-it("Work lists the person's Rooms in the sidebar, in the API's order", async () => {
-  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS });
-
-  const rooms = await screen.findByRole("list", { name: "Rooms" });
-  expect(
-    within(rooms)
-      .getAllByRole("link")
-      .map((link) => [link.textContent, link.getAttribute("href")]),
-  ).toEqual([
-    ["Product launch", `/rooms/${ROOM_A.id}`],
-    ["Design team", `/rooms/${ROOM_B.id}`],
-  ]);
-});
-
-// fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
-it("choosing a Room opens its empty conversation with the name in the header and the composer ready", async () => {
-  const { api } = renderApp({
-    "/api/me": SIGNED_IN,
-    "/api/rooms": ROOMS,
-    [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
-    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
-  });
-
-  fireEvent.click(await screen.findByRole("link", { name: "Design team" }));
-
-  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
-  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}/events`));
-  expectEmptyRoom("Design team");
-  expect(screen.getByRole("link", { name: "Design team" })).toHaveAttribute("aria-current", "page");
-  expect(window.location.pathname).toBe(`/rooms/${ROOM_B.id}`);
-  expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`);
-});
-
-// fails if: reloading the page at a Room's address does not open the same Room
-it("opening the address of a Room opens that Room", async () => {
-  const { api } = renderApp(
-    {
-      "/api/me": SIGNED_IN,
-      "/api/rooms": ROOMS,
-      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
-      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
-    },
-    `/rooms/${ROOM_A.id}`,
-  );
-
-  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
-  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_A.id}/events`));
-  expectEmptyRoom("Product launch");
-});
-
-// fails if: the address of a Room the person cannot see shows anything about it
-it("the address of a Room the person is not a member of says it was not found", async () => {
-  const hidden = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c9";
-  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS, [`/api/rooms/${hidden}`]: NOT_FOUND }, `/rooms/${hidden}`);
-
-  expect(await screen.findByText("Room not found.")).toBeVisible();
-  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
-});
-
-// fails if: a malformed escape in the address throws while rendering and takes Work down with it
-it.each(["/rooms/%", "/rooms/%E0%A4%A"])("the malformed address %s says the Room was not found", async (path) => {
-  const { api } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS }, path);
-
-  expect(await screen.findByText("Room not found.")).toBeVisible();
-  expect(await screen.findByRole("link", { name: "Product launch" })).toBeVisible();
-  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
 });

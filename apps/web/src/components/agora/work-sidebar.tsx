@@ -1,5 +1,5 @@
 import type { MeResponse, RoomListResponse } from "@agora/contracts";
-import { Hash, Library, PanelsTopLeft, Settings2 } from "lucide-react";
+import { Hash, Library, PanelsTopLeft, Plus, Settings2 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,12 +26,16 @@ type Props = {
   roomsError: string | null;
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
+  onNewRoom: () => void;
   onSignOut: () => void;
   signingOut: boolean;
   signOutError: string | null;
 };
 
-/** Figma: Navigation / AppSidebar (Area=Work, State=Expanded) with Navigation / Item for each Room. */
+/**
+ * Figma: Navigation / AppSidebar (Area=Work, State=Expanded, Rooms=Some|Empty) with Navigation / Item for each Room
+ * and the "+" that opens New room.
+ */
 export function WorkSidebar({
   user,
   workspace,
@@ -39,6 +43,7 @@ export function WorkSidebar({
   roomsError,
   selectedRoomId,
   onOpenRoom,
+  onNewRoom,
   onSignOut,
   signingOut,
   signOutError,
@@ -51,7 +56,12 @@ export function WorkSidebar({
   };
 
   return (
-    <Sidebar collapsible="none" className="h-svh w-68 gap-4 border-r border-sidebar-border p-4">
+    <Sidebar
+      collapsible="none"
+      role="navigation"
+      aria-label="Sidebar"
+      className="h-svh w-68 gap-4 border-r border-sidebar-border p-4"
+    >
       <SidebarHeader className="gap-4 p-0">
         <p className="font-[Instrument_Serif] text-[38px] leading-11">Agora</p>
         <div className="flex gap-1">
@@ -97,15 +107,31 @@ export function WorkSidebar({
       </SidebarHeader>
       <SidebarContent className="gap-1">
         <SidebarGroup className="gap-1 p-0">
-          <SidebarGroupLabel id="rooms-label" className="h-auto px-0 text-xs font-normal text-sidebar-foreground">
-            Rooms
-          </SidebarGroupLabel>
+          <div className="flex items-center">
+            <SidebarGroupLabel
+              id="rooms-label"
+              className="h-auto flex-1 px-0 text-xs leading-[18px] font-normal text-sidebar-foreground"
+            >
+              Rooms
+            </SidebarGroupLabel>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg:not([class*='size-'])]:size-6"
+              aria-label="New room"
+              onClick={onNewRoom}
+            >
+              <Plus />
+            </Button>
+          </div>
           {roomsError !== null && (
             <p role="alert" className="text-xs">
               {roomsError}
             </p>
           )}
           {rooms === null && roomsError === null && <Skeleton className="h-9 bg-sidebar-accent" />}
+          {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}
+          {rooms?.length === 0 && <p className="text-xs leading-[18px] text-sidebar-foreground/64">No Rooms yet</p>}
           {rooms !== null && (
             <SidebarMenu aria-labelledby="rooms-label" className="gap-1">
               {rooms.map((room) => {
