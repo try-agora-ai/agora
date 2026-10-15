@@ -33,7 +33,25 @@ it("uses the defaults when only the required variables are set", () => {
     logLevel: "info",
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
     redisUrl: "redis://cache.internal:6379",
+    fullErrorStack: false,
   });
+});
+
+// fails if: full error messages can be enabled outside an explicitly selected development environment
+it("full error stacks require both development and the explicit flag", () => {
+  expect(loadConfig({ ...valid, NODE_ENV: "development" }).fullErrorStack).toBe(false);
+  expect(loadConfig({ ...valid, NODE_ENV: "development", LOG_ERROR_STACK_FULL: "false" }).fullErrorStack).toBe(false);
+  expect(loadConfig({ ...valid, NODE_ENV: "development", LOG_ERROR_STACK_FULL: "true" }).fullErrorStack).toBe(true);
+  expect(() => loadConfig({ ...valid, LOG_ERROR_STACK_FULL: "true" })).toThrow("LOG_ERROR_STACK_FULL");
+  expect(() => loadConfig({ ...valid, NODE_ENV: "production", LOG_ERROR_STACK_FULL: "true" })).toThrow(
+    "LOG_ERROR_STACK_FULL",
+  );
+  expect(() => loadConfig({ ...valid, NODE_ENV: "test", LOG_ERROR_STACK_FULL: "true" })).toThrow(
+    "LOG_ERROR_STACK_FULL",
+  );
+  expect(() => loadConfig({ ...valid, NODE_ENV: "development", LOG_ERROR_STACK_FULL: "yes" })).toThrow(
+    "LOG_ERROR_STACK_FULL",
+  );
 });
 
 it("reads PORT and LOG_LEVEL from the environment", () => {

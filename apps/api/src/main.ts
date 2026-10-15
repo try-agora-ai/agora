@@ -7,21 +7,22 @@ import { shutdown } from "./shutdown.ts";
 function start() {
   const config = loadConfig();
   const logger = createJsonLogger({ level: config.logLevel });
+  const errorOptions = { fullErrorStack: config.fullErrorStack };
 
   const deps: Deps = {
     db: createDb({
       url: config.databaseUrl,
-      onPoolError: (error) => logger.error("postgres pool error", errorFields(error)),
+      onPoolError: (error) => logger.error("postgres pool error", errorFields(error, errorOptions)),
     }),
     redis: createRedis({
       url: config.redisUrl,
-      onError: (error) => logger.warn("redis connection error", errorFields(error)),
+      onError: (error) => logger.warn("redis connection error", errorFields(error, errorOptions)),
     }),
     clock: systemClock,
     logger,
   };
 
-  const server = serve({ fetch: createApp(deps).fetch, port: config.port }, (info) => {
+  const server = serve({ fetch: createApp(deps, errorOptions).fetch, port: config.port }, (info) => {
     logger.info("api listening", { port: info.port });
   });
 

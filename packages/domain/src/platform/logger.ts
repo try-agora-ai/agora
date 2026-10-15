@@ -43,10 +43,26 @@ export function createJsonLogger(options: JsonLoggerOptions = {}): Logger {
   return build({});
 }
 
-/** Safe fields for logging an error: name, message and stack. */
-export function errorFields(error: unknown): LogFields {
+/** ADR-0014: exception messages can contain Room content; keep only stack frames. */
+export function errorFields(error: unknown, options: { fullErrorStack?: boolean } = {}): LogFields {
   if (error instanceof Error) {
-    return { errorName: error.name, errorMessage: error.message, stack: error.stack };
+    const stack = error.stack;
+    // V8 includes the entire message before the frames, even when the message spans multiple lines.
+    const heading = error.message ? `${error.name}: ${error.message}` : error.name;
+    const frames = stack?.startsWith(heading) ? stack.slice(heading.length) : stack;
+    const fields: LogFields = {
+      errorName: error.constructor.name,
+      stack: options.fullErrorStack
+        ? stack
+        : frames
+            ?.split("\n")
+            .filter((line) => /^\s*at /.test(line))
+            .join("\n"),
+    };
+    if ("code" in error && typeof error.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code)) {
+      fields.errorCode = error.code;
+    }
+    return fields;
   }
-  return { errorMessage: String(error) };
+  return { errorName: typeof error };
 }
