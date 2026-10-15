@@ -121,7 +121,7 @@ Os painéis Members, Context e Metis fazem parte do layout: não são sobreposi�
 
 **Tamanhos.** Small, 440: um ou dois campos, e todo Alert. Medium, 560: formulário curto ou lista com busca. Large, 720: lista com detalhes ou formulário em seções; maior que isso vira página. A altura vai até 85% da viewport, e só o corpo rola. Em tela estreita, a largura é a viewport menos 16 de cada lado. A ação principal nomeia o resultado ("Create room", "Add 3 members"), nunca "OK".
 
-**Fechar.** O X, o Cancel e o Esc sempre fecham. O clique fora fecha um Form só se nada foi digitado; com texto, não faz nada. Um Alert nunca fecha no clique fora. Uma sobreposição por vez: um diálogo não abre outro; use um passo dentro dele ou um `Sheet`.
+**Fechar.** O X, o Cancel e o Esc sempre fecham, exceto durante o envio (veja "Enviando"). O clique fora fecha um Form só se nada foi digitado; com texto, não faz nada. Um Alert nunca fecha no clique fora. Uma sobreposição por vez: um diálogo não abre outro; use um passo dentro dele ou um `Sheet`.
 
 **Foco e teclado.** Ao abrir, o foco vai para o primeiro campo; num Alert, para o Cancel. Tab e Shift+Tab ficam dentro do diálogo e a página atrás fica inerte. Enter num campo roda a ação principal quando ela está habilitada. Ao fechar, o foco volta para o que abriu o diálogo; depois de criar algo, vai para a coisa nova (o compositor da Room nova).
 
@@ -137,7 +137,7 @@ Os painéis Members, Context e Metis fazem parte do layout: não são sobreposi�
 
 Jornada A, escolhida pelo fundador: a criação pede só o nome, e pessoas e agents entram depois, dentro da Room. Telas em [`Screens / Room creation`](https://www.figma.com/design/LbWnGY1tdO9Iy66enamdfS?node-id=391-25068) (`391:25068`).
 
-1. O "+" ao lado de Rooms abre New room: `Overlay / Dialog`, Form, Small, com um campo Name (`Room / Create / New room · name typed`, `374:21345`). Sem descrição na criação. A ação é "Create room", e só o nome pode falhar.
+1. O "+" ao lado de Rooms abre New room: um diálogo Form, Small, com um campo Name. O componente `Room / New room dialog` ainda não usa `Overlay / Dialog` como base; a reconstrução é a #118 (`Room / Create / New room · name typed`, `374:21345`). Sem descrição na criação. A ação é "Create room", e só o nome pode falhar.
 2. A Room criada abre com o compositor ativo e com foco; quem criou é admin e vê "Add people" e "Add agent" (`Room / Empty / New room`, `375:17977`, da #108).
 3. Adicionar abre o diálogo de membros: Form, Medium, com todos os agents do workspace e busca (`Room / Members / Add people and agents`, `374:21730`). É o mesmo diálogo que o admin usa depois, a qualquer momento.
 
