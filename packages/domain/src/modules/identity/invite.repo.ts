@@ -68,7 +68,13 @@ export async function isEmailOfMember(db: Db | Tx, auth: AuthContext, email: str
     .select({ userId: workspaceMember.userId })
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
-    .where(and(inWorkspace(workspaceMember.workspaceId, auth), sql`lower(${user.email}) = ${email}`))
+    .where(
+      and(
+        inWorkspace(workspaceMember.workspaceId, auth),
+        eq(workspaceMember.status, "active"),
+        sql`lower(${user.email}) = ${email}`,
+      ),
+    )
     .limit(1);
   return row !== undefined;
 }
@@ -175,17 +181,30 @@ export async function dangerouslyFindInviteByTokenHash(
 
 /**
  * The person joins the invite's workspace as a member and the invite becomes accepted, in the caller's
- * transaction. Crosses workspaces on purpose: the person is not in it until this commits.
+ * transaction; `false`, changing nothing, when they are already in it. Crosses workspaces on purpose: the person
+ * is not in it until this commits.
  */
 export async function dangerouslyJoinThroughInvite(
   tx: Tx,
   found: Pick<InviteByToken, "id" | "workspaceId">,
   userId: string,
   now: Date,
-): Promise<void> {
+): Promise<boolean> {
   // created_at from the database, as for the Owner the login library writes: Members lists people by it.
-  await tx.insert(workspaceMember).values({ id: uuidv7(now), workspaceId: found.workspaceId, userId, role: "member" });
+  const joined = await tx
+    .insert(workspaceMember)
+    .values({ id: uuidv7(now), workspaceId: found.workspaceId, userId, role: "member" })
+    // A person removed from this workspace comes back in their kept row (it is what room_member points to), as a
+    // member who joins now. Their removal stays in the audit log and in their removed Room memberships.
+    .onConflictDoUpdate({
+      target: [workspaceMember.workspaceId, workspaceMember.userId],
+      set: { role: "member", canManageAgents: false, status: "active", removedAt: null, createdAt: sql`now()` },
+      setWhere: eq(workspaceMember.status, "removed"),
+    })
+    .returning({ id: workspaceMember.id });
+  if (joined.length === 0) return false;
   await tx.update(invite).set({ status: "accepted" }).where(eq(invite.id, found.id));
+  return true;
 }
 
 // #9: a person belongs to one workspace; the unique index of migration 0001 is what holds it under concurrency.

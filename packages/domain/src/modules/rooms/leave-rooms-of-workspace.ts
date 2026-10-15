@@ -8,12 +8,12 @@ import type { RoomNotice } from "./room-channel.ts";
 import type { MemberChangeType } from "./room-event.ts";
 import {
   countAdmins,
-  deleteMember,
   findMembership,
   findOldestMember,
   insertMember,
   listRoomIdsOfPerson,
   lockRoom,
+  markMemberRemoved,
   updateMemberRole,
 } from "./rooms.repo.ts";
 
@@ -49,7 +49,7 @@ export async function leaveRoomsOfWorkspace(
     const leaving = await findMembership(tx, auth, roomId, userId);
     if (!leaving) continue;
     await record(roomId, "member.removed", userId);
-    await deleteMember(tx, auth, roomId, userId);
+    await markMemberRemoved(tx, auth, roomId, userId, deps.clock.now());
     if (leaving.role !== "admin" || (await countAdmins(tx, auth, roomId)) > 0) continue;
 
     // An Owner leaving by themself has nobody to hand an empty Room to: it stays with nobody, pending a decision

@@ -4,14 +4,15 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canManageMembers } from "../policy/index.ts";
 import { audit } from "./audit.ts";
-import { deleteMember, deleteSessionsInWorkspace, isLastOwnerRefusal } from "./member.repo.ts";
+import { deleteSessionsInWorkspace, isLastOwnerRefusal, markMemberRemoved } from "./member.repo.ts";
 
 export type RemoveMemberError = { code: "forbidden" } | { code: "member_not_found" } | { code: "last_owner" };
 
 /**
  * An Owner takes a person out of the workspace, themselves included. In one transaction `leaveRooms` takes the
  * person out of their Rooms (the rooms module, which depends on this one, passes it), then the person leaves the
- * workspace and their sessions in it end; the database refuses it when it would leave no Owner (ADR-0024).
+ * workspace, their row kept and marked removed (the soft-delete ADR of PR #135), and their sessions in it end;
+ * the database refuses it when it would leave no Owner (ADR-0024).
  */
 export async function removeMember<T>(
   deps: Pick<Deps, "db" | "logger" | "clock">,
@@ -24,7 +25,7 @@ export async function removeMember<T>(
   try {
     removed = await deps.db.transaction(async (tx) => {
       const left = await leaveRooms(tx);
-      if (!(await deleteMember(tx, auth, input.userId))) return undefined;
+      if (!(await markMemberRemoved(tx, auth, input.userId, deps.clock.now()))) return undefined;
       await deleteSessionsInWorkspace(tx, auth, input.userId);
       return { left };
     });

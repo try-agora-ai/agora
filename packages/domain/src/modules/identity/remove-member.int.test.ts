@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { joinRoom } from "../../testing/join-room.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { createRoom, getRoom, listRoomEvents, listRooms, removeFromWorkspace } from "../rooms/index.ts";
 import { listMembers } from "./list-members.ts";
 import { resolveViewer } from "./resolve-viewer.ts";
@@ -39,6 +40,52 @@ it("a removed member is signed out on the next request and leaves the list of pe
   );
 });
 
+/**
+ * How the person's memberships are stored. No use case reads a removed person (every read takes the active
+ * ones), so the test reads the tables.
+ */
+async function storedMemberships(userId: string) {
+  const read = async (table: "workspace_member" | "room_member") =>
+    (await testWorker().db.$client.query(`select status, removed_at from ${table} where user_id = $1`, [userId])).rows;
+  return { workspace: await read("workspace_member"), rooms: await read("room_member") };
+}
+
+// fails if: removing a person deletes their workspace membership or their Room memberships instead of marking
+// them removed, with the date
+it("a removed person's memberships stay, marked removed with the date", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
+  const room = await createRoom(deps, owner.auth, { name: "Planning" });
+  if (!room.ok) throw new Error(room.error.code);
+  await joinRoom(deps, member.headers, room.value.id);
+
+  const result = await removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId });
+
+  expect(result).toEqual({ ok: true, value: null });
+  const removedAt = new Date("2026-01-01T00:00:00.000Z");
+  expect(await storedMemberships(member.auth.userId)).toEqual({
+    workspace: [{ status: "removed", removed_at: removedAt }],
+    rooms: [{ status: "removed", removed_at: removedAt }],
+  });
+  expect(await roomAsSeenBy(deps, owner.auth, room.value.id)).toEqual({
+    members: ["Ada:admin"],
+    events: [`member.removed:Grace:${owner.auth.userId}`],
+  });
+});
+
+// fails if: removing someone already removed succeeds again
+it("removing a person who was already removed gets member_not_found", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
+  await removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId });
+
+  const again = await removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId });
+
+  expect(again).toEqual({ ok: false, error: { code: "member_not_found" } });
+});
+
 // fails if: the database refuses to remove a person who belongs to a Room of the workspace
 it("a member who created a Room can be removed, and leaves the Room with the workspace", async () => {
   const deps = makeTestDeps();
@@ -62,6 +109,19 @@ it("removing the only Owner is refused with last_owner, and their session keeps 
 
   expect(result).toEqual({ ok: false, error: { code: "last_owner" } });
   expect((await resolveViewer(deps, owner.headers))?.auth).toEqual(owner.auth);
+});
+
+// fails if: an Owner marked removed still counts as an Owner, so the last active one can leave
+it("after another Owner is removed, the remaining Owner removing themselves is refused with last_owner", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const other = await personIn(deps, owner.auth.workspaceId, grace, "owner");
+  expect(await removeFromWorkspace(deps, owner.auth, { userId: other.auth.userId })).toEqual({ ok: true, value: null });
+
+  const result = await removeFromWorkspace(deps, owner.auth, { userId: owner.auth.userId });
+
+  expect(result).toEqual({ ok: false, error: { code: "last_owner" } });
+  expect(await namesIn(deps, owner.auth)).toEqual(["Ada"]);
 });
 
 // fails if: a member removes someone, or an Owner of another workspace reaches a person of this one

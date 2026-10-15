@@ -27,6 +27,9 @@ const memberColumns = {
   canManageAgents: workspaceMember.canManageAgents,
 };
 
+// Soft delete (the ADR of PR #135): a removed person keeps the row, and no read or change reaches it.
+const isActive = eq(workspaceMember.status, "active");
+
 const toRecord = (row: { userId: string; name: string; email: string; role: string; canManageAgents: boolean }) => ({
   ...row,
   role: asRole(row.role),
@@ -38,7 +41,7 @@ export async function listMemberRecords(db: Db, auth: AuthContext): Promise<Memb
     .select(memberColumns)
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
-    .where(inWorkspace(workspaceMember.workspaceId, auth))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), isActive))
     .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id));
   return rows.map(toRecord);
 }
@@ -48,7 +51,7 @@ async function findMemberRecord(db: Db | Tx, auth: AuthContext, userId: string):
     .select(memberColumns)
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
-    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId)))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive))
     .limit(1);
   return row && toRecord(row);
 }
@@ -63,7 +66,7 @@ export async function updateMemberRole(
   const [row] = await tx
     .update(workspaceMember)
     .set({ role })
-    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId)))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive))
     .returning({ userId: workspaceMember.userId });
   return row && findMemberRecord(tx, auth, row.userId);
 }
@@ -78,19 +81,20 @@ export async function updateCanManageAgents(
   const [row] = await db
     .update(workspaceMember)
     .set({ canManageAgents: allowed })
-    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId)))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive))
     .returning({ userId: workspaceMember.userId });
   return row && findMemberRecord(db, auth, row.userId);
 }
 
 /**
- * Takes the person out of the caller's workspace; `false` when they were not in it. Their Room memberships go
- * with the row (foreign key with cascade).
+ * Takes the person out of the caller's workspace, keeping the row marked removed; `false` when they were not in it.
+ * Their Room memberships are marked by the rooms module, in the same transaction.
  */
-export async function deleteMember(tx: Tx, auth: AuthContext, userId: string): Promise<boolean> {
+export async function markMemberRemoved(tx: Tx, auth: AuthContext, userId: string, now: Date): Promise<boolean> {
   const rows = await tx
-    .delete(workspaceMember)
-    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId)))
+    .update(workspaceMember)
+    .set({ status: "removed", removedAt: now })
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive))
     .returning({ userId: workspaceMember.userId });
   return rows.length > 0;
 }

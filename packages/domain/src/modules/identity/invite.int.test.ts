@@ -1,10 +1,13 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { removeFromWorkspace } from "../rooms/index.ts";
 import { acceptInvite, viewInvite } from "./accept-invite.ts";
+import { createWorkspace } from "./create-workspace.ts";
 import { invitePerson } from "./invite-person.ts";
 import { listMembers } from "./list-members.ts";
 import { resendInvite, revokeInvite } from "./manage-invite.ts";
@@ -183,6 +186,62 @@ it("a person who already has a workspace cannot join another one", async () => {
   const result = await acceptInvite(deps, await viewerOf(deps, other.headers), token);
 
   expect(result).toEqual({ ok: false, error: { code: "already_in_workspace" } });
+});
+
+// fails if: the kept row of a removed person makes inviting them back, or their joining, fail
+it("a person removed from the workspace can be invited again and joins back as a member", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, grace, "owner");
+  await removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId });
+
+  const invitedBack = await invitePerson(deps, owner.auth, { email: grace.email });
+  expect(invitedBack.ok).toBe(true);
+  const headers = await signIn(deps, "google", grace);
+  const joined = await acceptInvite(deps, await viewerOf(deps, headers), tokenSentTo(deps, grace.email));
+
+  expect(joined.ok).toBe(true);
+  expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true", "Grace:member:false"], invites: [] });
+});
+
+// fails if: a person who joined the workspace after opening the invite uses it again, joining nothing and leaving
+// the invite accepted
+it("a person who joined the workspace since opening the invite gets already_in_workspace; the invite stays pending", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const { token } = await invited(deps, owner.auth);
+  const headers = await signIn(deps, "google", grace);
+  const openedBeforeJoining = await viewerOf(deps, headers);
+  await joinWorkspace(deps, headers, owner.auth.workspaceId, "member");
+
+  const result = await acceptInvite(deps, openedBeforeJoining, token);
+
+  expect(result).toEqual({ ok: false, error: { code: "already_in_workspace" } });
+  expect(await people(deps, owner.auth)).toEqual({
+    members: ["Ada:owner:true", "Grace:member:false"],
+    invites: ["grace@acme.test:pending"],
+  });
+});
+
+// fails if: the workspace a person was removed from still counts as theirs, so they cannot create one
+it("a person removed from a workspace can create one of their own", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
+  await removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId });
+  const headers = await signIn(deps, "google", grace);
+
+  const creating = createWorkspace(deps, await viewerOf(deps, headers), headers, { name: "Grace Labs" });
+
+  await expect(creating).resolves.toEqual({
+    ok: true,
+    value: { id: expect.any(String), name: "Grace Labs", slug: expect.any(String) },
+  });
+  expect((await viewerOf(deps, headers)).auth).toEqual({
+    userId: member.auth.userId,
+    workspaceId: expect.not.stringMatching(owner.auth.workspaceId),
+    role: "owner",
+  });
 });
 
 // fails if: inviting a person of the workspace creates an invite, or inviting again creates a second invite

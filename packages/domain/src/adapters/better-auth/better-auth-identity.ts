@@ -114,7 +114,7 @@ export function createAuth(options: BetterAuthIdentityOptions, { validateSchema 
         },
       },
     },
-    plugins: [magicLinkPlugin(options), workspacePlugin()],
+    plugins: [magicLinkPlugin(options), workspacePlugin(options)],
   });
 }
 

@@ -70,7 +70,10 @@ export async function acceptInvite(
       const found = await dangerouslyFindInviteByTokenHash(tx, hashInviteToken(token), { lock: true });
       const refusal = refusalFor(found, viewer, now);
       if (refusal || !found) return err(refusal ?? { code: "invite_not_found" });
-      await dangerouslyJoinThroughInvite(tx, found, viewer.user.id, now);
+      // Already in this workspace since the refusal above was read: the same answer, and the invite stays pending.
+      if (!(await dangerouslyJoinThroughInvite(tx, found, viewer.user.id, now))) {
+        return err({ code: "already_in_workspace" });
+      }
       return ok(found);
     });
   } catch (error) {

@@ -43,13 +43,22 @@ export const workspaceMember = pgTable(
     /** An Owner allowed this member to create agents. An Owner always can, whatever this says (#10). */
     canManageAgents: boolean("can_manage_agents").notNull().default(false),
     createdAt: createdAt(),
+    // Soft delete (the ADR of PR #135): removing a person from the workspace keeps the row, marked `removed`
+    // with the date, and every read takes only `active` rows. The login library inserts without a status.
+    status: text("status").notNull().default("active"),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
+    // Also the target of room_member's foreign key, so it covers removed rows: a person who comes back to the
+    // workspace gets their row back instead of a second one.
     uniqueIndex("workspace_member_workspace_id_user_id_key").on(table.workspaceId, table.userId),
-    // A person belongs to one workspace until belonging to several is built (out of scope in #9).
-    uniqueIndex("workspace_member_user_id_key").on(table.userId),
+    // A person belongs to one workspace until belonging to several is built (out of scope in #9); a workspace
+    // they were removed from does not count.
+    uniqueIndex("workspace_member_user_id_key").on(table.userId).where(sql`${table.status} = 'active'`),
     // The plugin's `admin` role is not used: the workspace has Owners and members only.
     check("workspace_member_role_check", sql`${table.role} in ('owner', 'member')`),
+    check("workspace_member_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("workspace_member_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
 );
 

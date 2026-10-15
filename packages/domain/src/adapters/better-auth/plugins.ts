@@ -1,6 +1,7 @@
 import { magicLink } from "better-auth/plugins/magic-link";
 import { organization } from "better-auth/plugins/organization";
-import { sendEmail } from "../../modules/identity/index.ts";
+import { dangerouslyFindMembershipOfUser, sendEmail } from "../../modules/identity/index.ts";
+import type { Db } from "../../platform/db/create-db.ts";
 import type { Logger } from "../../platform/logger.ts";
 import type { Mailer } from "../../ports/mailer.ts";
 
@@ -29,10 +30,12 @@ export const magicLinkPlugin = (options: { mailer: Mailer; logger: Logger }) =>
   });
 
 /** The workspace, its members and invites, under the glossary's names. */
-export const workspacePlugin = () =>
+export const workspacePlugin = (options: { db: Db }) =>
   organization({
     allowUserToCreateOrganization: true,
-    organizationLimit: 1,
+    // One workspace per person (#9), counting only the one they are in: the library counts every workspace_member
+    // row, the removed ones too (soft delete, the ADR of PR #135).
+    organizationLimit: async (user) => (await dangerouslyFindMembershipOfUser(options.db, user.id)) !== undefined,
     creatorRole: "owner",
     // Glossary names: organization → workspace, member → workspace_member, invitation → invite. The writes
     // to members and invites are our use cases, not the plugin's routes (ADR-0024).

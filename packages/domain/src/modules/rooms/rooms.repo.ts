@@ -65,6 +65,7 @@ export async function findRoomWithMembership(
         eq(roomMember.roomId, room.id),
         inWorkspace(roomMember.workspaceId, auth),
         eq(roomMember.userId, auth.userId),
+        eq(roomMember.status, "active"),
       ),
     )
     .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
@@ -105,7 +106,7 @@ export async function listMembers(
   return rows.map((row) => ({ userId: row.userId, role: asRole(row.role) }));
 }
 
-/** A person's membership in the Room, read in the transaction that holds the Room's lock. */
+/** A person's active membership in the Room, read in the transaction that holds the Room's lock. */
 export async function findMembership(
   tx: Tx,
   auth: AuthContext,
@@ -116,7 +117,12 @@ export async function findMembership(
     .select({ role: roomMember.role, status: roomMember.status })
     .from(roomMember)
     .where(
-      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.userId, userId)),
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.roomId, roomId),
+        eq(roomMember.userId, userId),
+        eq(roomMember.status, "active"),
+      ),
     );
   return row ? { role: asRole(row.role), status: asStatus(row.status) } : null;
 }
@@ -148,25 +154,44 @@ export async function updateMemberRole(
     .update(roomMember)
     .set({ role })
     .where(
-      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.userId, userId)),
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.roomId, roomId),
+        eq(roomMember.userId, userId),
+        eq(roomMember.status, "active"),
+      ),
     );
 }
 
-/** Ends the participation: the row goes, and the `member.removed` event is what keeps the history (#14). */
-export async function deleteMember(tx: Tx, auth: AuthContext, roomId: string, userId: string): Promise<void> {
+/** Ends the participation: the row stays, marked removed with the date (the soft-delete ADR of PR #135). */
+export async function markMemberRemoved(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userId: string,
+  now: Date,
+): Promise<void> {
   await tx
-    .delete(roomMember)
+    .update(roomMember)
+    .set({ status: "removed", removedAt: now })
     .where(
-      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.userId, userId)),
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.roomId, roomId),
+        eq(roomMember.userId, userId),
+        eq(roomMember.status, "active"),
+      ),
     );
 }
 
-/** The Rooms the person is a member of, by id: the order a removal locks them in, so two never deadlock. */
+/** The Rooms the person is an active member of, by id: the order a removal locks them in, so two never deadlock. */
 export async function listRoomIdsOfPerson(tx: Tx, auth: AuthContext, userId: string): Promise<string[]> {
   const rows = await tx
     .select({ roomId: roomMember.roomId })
     .from(roomMember)
-    .where(and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.userId, userId)))
+    .where(
+      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.userId, userId), eq(roomMember.status, "active")),
+    )
     .orderBy(asc(roomMember.roomId));
   return rows.map((row) => row.roomId);
 }
