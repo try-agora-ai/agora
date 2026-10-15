@@ -48,6 +48,7 @@ Menos infraestrutura própria, mas limites do proxy, manutenção dos templates 
 - `scripts/smoke-images.sh`, no job **Container images** do CI, confere as imagens atuais de API e web fora do Railway, só com variáveis de ambiente. Workers e Rust ainda não têm imagens; a mesma prova será necessária quando existirem.
 - Nenhuma dependência ou configuração Railway no código: **só revisão**, incluindo busca em `apps/`, `packages/`, `rust/` e `scripts/`; não há novo check permanente nesta issue documental.
 - `bun run verify` confere as verificações existentes. O ambiente de produção e o pipeline entram em issue própria ao fim do épico 1, conforme #98.
+- Limites do SSE: a #13 entregou o batimento a cada 15 segundos e o encerramento do stream pelo próprio servidor aos 10 minutos, antes do corte de 15 minutos do proxy; o cliente reconecta com o último `seq`. `realtime.sse.int.test.ts` confere os dois com tempos curtos.
 
 ## Quando rever
 
