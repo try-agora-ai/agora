@@ -316,3 +316,27 @@ it("a promotion then a demotion leave the person a member, whatever order the AP
   await waitFor(() => expect(rows(panel)).toEqual(["ALAda LovelaceAdmin", "BSBea Souza (you)Member"]));
   expect(within(panel).queryByRole("button", { name: "Add people" })).toBeNull();
 });
+
+// fails if: trying again sends another eventId, so an add whose answer was lost after the commit cannot be recovered
+it("trying again after a lost answer sends the same eventId, and the stored add closes the dialog", async () => {
+  const CY = { id: CY_ID, name: "Cy Prado" };
+  const api = renderRoom({
+    [EVENTS]: EMPTY,
+    [CANDIDATES]: { status: 200, body: { people: [{ userId: CY_ID, name: CY.name, email: "cy@example.com" }] } },
+    // The first add was stored, but its answer never arrived; the retry finds the stored event (200).
+    [MEMBERS]: [new Error("connection lost"), { status: 200, body: change(1, "member.added", ADA.id, CY) }],
+  });
+  const panel = await openMembers();
+  fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add people" });
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Cy Prado/ }));
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add people" })).toBeNull());
+  const [first, second] = AddRoomMemberBody.array().parse(api.bodies);
+  expect(second?.eventId).toBe(first?.eventId);
+  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoMember"]);
+});

@@ -98,6 +98,8 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
   removedRef.current = onRemoved;
   const signedOutRef = useRef(onSignedOut);
   signedOutRef.current = onSignedOut;
+  // The eventId of each change of members whose last attempt got no definite answer, by action and person.
+  const uncertain = useRef(new Map<string, string>());
 
   const onEnded = useCallback(() => removedRef.current(), []);
   const onRefused = useCallback((text: string, message: string) => {
@@ -144,8 +146,26 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
     return failureText(result.failure);
   }, [client, room.id, failureText]);
 
+  /**
+   * Sends a change of members with the `eventId` of its earlier attempt, if that one ended without a definite
+   * answer: the change may have been stored, and the same `eventId` gets the stored event back instead of a refusal.
+   * A definite answer, stored or refused, frees the id; the next attempt is a new change.
+   */
+  async function attempt<T extends { ok: true } | { ok: false; failure: string }>(
+    key: string,
+    send: (eventId: string) => Promise<T>,
+  ): Promise<T> {
+    const eventId = uncertain.current.get(key) ?? crypto.randomUUID();
+    uncertain.current.set(key, eventId);
+    const result = await send(eventId);
+    if (result.ok || (result.failure !== "unreachable" && result.failure !== "unexpected")) {
+      uncertain.current.delete(key);
+    }
+    return result;
+  }
+
   async function addPerson(userId: string): Promise<string | null> {
-    const result = await addRoomMember(client, room.id, { eventId: crypto.randomUUID(), userId });
+    const result = await attempt(`add:${userId}`, (eventId) => addRoomMember(client, room.id, { eventId, userId }));
     if (result.ok) {
       log.record(result.value);
       return null;
@@ -160,14 +180,14 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
 
   /** Runs a change of members; resolves with what to show when it was refused, or `null`. */
   async function runAction(action: MemberAction, member: Member): Promise<string | null> {
-    const eventId = crypto.randomUUID();
-    const result =
+    const result = await attempt(`${action}:${member.userId}`, (eventId) =>
       action === "make-admin" || action === "remove-admin-role"
-        ? await changeMemberRole(client, room.id, member.userId, {
+        ? changeMemberRole(client, room.id, member.userId, {
             eventId,
             role: action === "make-admin" ? "admin" : "member",
           })
-        : await removeRoomMember(client, room.id, member.userId, { eventId });
+        : removeRoomMember(client, room.id, member.userId, { eventId }),
+    );
     if (result.ok) {
       if (action === "leave") onRemoved();
       else log.record(result.value);
