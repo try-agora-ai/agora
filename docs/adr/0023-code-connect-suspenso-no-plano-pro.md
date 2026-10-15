@@ -1,6 +1,6 @@
 # ADR-0023: O Code Connect fica suspenso no plano Pro, e o nome liga o componente do Figma ao do código
 
-Status: proposta
+Status: aceita
 Data: 2026-10-15
 Origem: #124 — decisão do fundador registrada na issue em 2026-10-15
 Substitui: ADR-0022, só o item de Code Connect (o resto do ADR-0022 continua valendo)
