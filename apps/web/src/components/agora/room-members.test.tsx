@@ -84,24 +84,34 @@ function openActions(panel: HTMLElement, name: string): string[] {
 }
 const choose = (item: string | RegExp) => fireEvent.click(screen.getByRole("menuitem", { name: item }));
 
-// fails if: the panel misses a member or a role, or an admin does not see the actions of an admin
-it("an admin sees the members with their roles, Add people, and the admin actions on each row", async () => {
-  const cy = member(CY_ID, "Cy Prado", "admin");
-  renderRoom(
-    { [EVENTS]: EMPTY },
-    ADA,
-    roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "member"), cy),
-  );
+const TWO_ADMINS = roomWith(
+  member(ADA.id, ADA.name, "admin"),
+  member(BEA.id, BEA.name, "member"),
+  member(CY_ID, "Cy Prado", "admin"),
+);
+
+// fails if: the panel misses a member or a role, or an admin does not get Add people
+it("an admin sees the members with their roles and Add people", async () => {
+  renderRoom({ [EVENTS]: EMPTY }, ADA, TWO_ADMINS);
 
   const panel = await openMembers();
 
   expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoAdmin"]);
   expect(within(panel).getByRole("button", { name: "Add people" })).toBeEnabled();
-  expect(openActions(panel, "Bea Souza")).toEqual(["Make admin", "Remove from Room"]);
-  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-  expect(openActions(panel, "Cy Prado")).toEqual(["Remove admin role", "Remove from Room"]);
-  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-  expect(openActions(panel, "Ada Lovelace (you)")).toEqual(["Remove admin role", "Leave Room"]);
+});
+
+// fails if: an admin does not see the actions of an admin on a member, on another admin or on their own row
+// One menu per case: the three in one test took over 2.5 s with the machine under load (#187).
+it.each([
+  { row: "a member's", name: "Bea Souza", actions: ["Make admin", "Remove from Room"] },
+  { row: "another admin's", name: "Cy Prado", actions: ["Remove admin role", "Remove from Room"] },
+  { row: "their own", name: "Ada Lovelace (you)", actions: ["Remove admin role", "Leave Room"] },
+])("an admin sees the admin actions on $row row", async ({ name, actions }) => {
+  renderRoom({ [EVENTS]: EMPTY }, ADA, TWO_ADMINS);
+
+  const panel = await openMembers();
+
+  expect(openActions(panel, name)).toEqual(actions);
 });
 
 // fails if: a member sees Add people or any admin action, or cannot leave
