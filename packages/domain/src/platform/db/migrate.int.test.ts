@@ -1,8 +1,8 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { createScratchDatabase, missingDatabase } from "../../testing/index.ts";
 import { tcpProxy } from "../../testing/tcp-proxy.ts";
 import { testWorker } from "../../testing/worker.ts";
@@ -10,6 +10,7 @@ import { applyMigrations, ensureDatabase, MissingDatabaseError } from "./migrate
 
 function migrationsDir(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "agora-migrations-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
   return dir;
 }
@@ -63,7 +64,53 @@ it("running twice neither fails nor reapplies anything", async () => {
   expect(await appliedNames(databaseUrl)).toEqual(["0000_things.sql"]);
 });
 
-// fails if: the files are applied out of name order
+// fails if: the advisory lock is gone and simultaneous appliers apply the same file twice
+it("six simultaneous appliers on an empty database all succeed and record each file once", async () => {
+  const databaseUrl = await createScratchDatabase();
+  const dir = migrationsDir({
+    "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);",
+    "0001_add_label.sql": "ALTER TABLE things ADD COLUMN label text;",
+    "0002_add_note.sql": "ALTER TABLE things ADD COLUMN note text;",
+  });
+
+  const results = await Promise.all(
+    Array.from({ length: 6 }, () => applyMigrations({ databaseUrl, migrationsDir: dir })),
+  );
+
+  expect(results.flatMap((r) => r.applied).sort()).toEqual([
+    "0000_things.sql",
+    "0001_add_label.sql",
+    "0002_add_note.sql",
+  ]);
+  expect(await appliedNames(databaseUrl)).toEqual(["0000_things.sql", "0001_add_label.sql", "0002_add_note.sql"]);
+});
+
+// fails if: the order comes from the file system instead of the names
+it("applies in name order files created in another order, each depending on the one before", async () => {
+  const databaseUrl = await createScratchDatabase();
+  // Each file renames the column the one before it created: any other order fails.
+  const files: Record<string, string> = {};
+  for (const step of [5, 2, 7, 0, 3, 6, 1, 4]) {
+    files[`000${step}_step.sql`] =
+      step === 0 ? "CREATE TABLE chain (c0 integer);" : `ALTER TABLE chain RENAME COLUMN c${step - 1} TO c${step};`;
+  }
+  const dir = migrationsDir(files);
+
+  const result = await applyMigrations({ databaseUrl, migrationsDir: dir });
+
+  expect(result.applied).toEqual([
+    "0000_step.sql",
+    "0001_step.sql",
+    "0002_step.sql",
+    "0003_step.sql",
+    "0004_step.sql",
+    "0005_step.sql",
+    "0006_step.sql",
+    "0007_step.sql",
+  ]);
+});
+
+// fails if: the next run applies anything but the file added since the last one
 it("applies in name order and, on the next run, only the new file", async () => {
   const databaseUrl = await createScratchDatabase();
   const dir = migrationsDir({

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { opendirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -35,9 +35,7 @@ type ApplyMigrationsOptions = {
  */
 export async function applyMigrations(options: ApplyMigrationsOptions): Promise<{ applied: string[] }> {
   const dir = options.migrationsDir ?? defaultMigrationsDir;
-  const files = readdirSync(dir)
-    .filter((name) => name.endsWith(".sql"))
-    .sort();
+  const files = sqlFiles(dir);
 
   const client = new pg.Client({ connectionString: options.databaseUrl });
   try {
@@ -85,6 +83,23 @@ export async function applyMigrations(options: ApplyMigrationsOptions): Promise<
   } finally {
     await client.end(); // ending the session releases the advisory lock
   }
+}
+
+/**
+ * The `.sql` files of `dir`, in name order. Listed with opendir, which yields the file system's order (hash order on
+ * ext4): readdirSync happens to sort on Unix, and then a missing sort would go unnoticed until another platform.
+ */
+function sqlFiles(dir: string): string[] {
+  const names: string[] = [];
+  const handle = opendirSync(dir);
+  try {
+    for (let entry = handle.readSync(); entry !== null; entry = handle.readSync()) {
+      if (entry.name.endsWith(".sql")) names.push(entry.name);
+    }
+  } finally {
+    handle.closeSync();
+  }
+  return names.sort();
 }
 
 async function applyFile(client: pg.Client, name: string, content: string, checksum: string): Promise<void> {
