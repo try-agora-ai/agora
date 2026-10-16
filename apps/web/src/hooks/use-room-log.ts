@@ -28,6 +28,8 @@ type Options = {
 };
 
 const NOT_FOUND_TEXT = "Room not found.";
+// How long a quoted request the API did not answer waits before it is fetched again (#19).
+const QUOTE_RETRY_MS = 5_000;
 
 /** Adds events to a list kept in ascending seq, once each: the order is the Room's, never the browser's clock. */
 function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
@@ -53,6 +55,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
   // #19: requests that replies quote and that are older than the loaded history, fetched one by one.
   const [quoted, setQuoted] = useState<ReadonlyMap<number, RoomEvent>>(new Map());
   const askedQuoted = useRef(new Set<number>());
+  const quoteRetries = useRef(new Set<ReturnType<typeof setTimeout>>());
   const eventsRef = useRef(events);
   eventsRef.current = events;
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
@@ -77,6 +80,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     setPresent([]);
     setQuoted(new Map());
     askedQuoted.current = new Set();
+    const retries = quoteRetries.current;
     setHistory({ kind: "loading" });
 
     const addEvents = (incoming: RoomEvent[]) => {
@@ -162,6 +166,8 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
       closeOutbox();
       queueOfRoom.current = null;
       syncOfRoom.current = null;
+      for (const timer of retries) clearTimeout(timer);
+      retries.clear();
     };
   }, [client, realtime, roomId, failureMessage]);
 
@@ -184,11 +190,27 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     async (seq: number) => {
       if (askedQuoted.current.has(seq)) return;
       askedQuoted.current.add(seq);
+      const asked = askedQuoted.current;
       const result = await fetchRoomEvents(client, roomId, { after: seq - 1, limit: 1 });
-      const event = result.ok ? result.value.events.find((candidate) => candidate.seq === seq) : undefined;
-      if (event) setQuoted((known) => new Map(known).set(seq, event));
-      // A failure leaves the quote without its request; the next render of the reply asks again.
-      else askedQuoted.current.delete(seq);
+      // Another Room opened meanwhile: this answer is not its.
+      if (asked !== askedQuoted.current) return;
+      if (result.ok) {
+        const event = result.value.events.find((candidate) => candidate.seq === seq);
+        if (event) setQuoted((known) => new Map(known).set(seq, event));
+        return;
+      }
+      if (result.failure === "unauthenticated") {
+        callbacks.current.onSignedOut();
+        return;
+      }
+      // Nothing re-renders the reply when only its quote failed: the request is fetched again by itself.
+      if (result.failure !== "unreachable" && result.failure !== "unexpected") return;
+      const timer = setTimeout(() => {
+        quoteRetries.current.delete(timer);
+        asked.delete(seq);
+        void fetchQuoted(seq);
+      }, QUOTE_RETRY_MS);
+      quoteRetries.current.add(timer);
     },
     [client, roomId],
   );

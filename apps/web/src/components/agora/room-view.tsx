@@ -311,9 +311,10 @@ export function RoomView({
   }, [highlighted]);
 
   // #19: the agents writing, one line for the Room. Pinned above the composer while the conversation is scrolled up.
+  // Counted by agent, not by name: an archived Atlas still working and the new Atlas are two.
   const writingAgents = [
-    ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => agentName(author.id))),
-  ];
+    ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => author.id)),
+  ].map(agentName);
   const [atBottom, setAtBottom] = useState(true);
 
   function onScroll() {

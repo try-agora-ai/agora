@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -13,6 +13,7 @@ const BEA_ID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const IRIS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
 const NOVA = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3";
+const FORMER_ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d4";
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ROOM = {
   id: ROOM_ID,
@@ -26,6 +27,7 @@ const ROOM = {
     { agentId: ATLAS, name: "Atlas", archived: false },
     { agentId: IRIS, name: "Iris", archived: false },
     { agentId: NOVA, name: "Nova", archived: false },
+    { agentId: FORMER_ATLAS, name: "Atlas", archived: true },
   ],
 };
 const EVENTS = `/api/rooms/${ROOM_ID}/events`;
@@ -57,6 +59,9 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = function (this: Element) {
     scrolledTo.push(this);
   };
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
@@ -118,6 +123,50 @@ it("one line after the conversation names the agents writing, apart from the peo
   working(source, []);
 
   expect(workingLine()).toBeNull();
+});
+
+// fails if: two agents with the same name, an archived Atlas still working and the new Atlas, count as one
+it("two agents with the same name working are two in the line", async () => {
+  const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+
+  working(source, [
+    ["agent", FORMER_ATLAS],
+    ["agent", ATLAS],
+  ]);
+
+  expect(workingLine()).toHaveTextContent("Atlas and Atlas are writing…");
+});
+
+// fails if: the line does not move above the composer when the conversation is scrolled up, or does not come back
+// after the last message at the bottom
+it("scrolled up, the line is pinned above the composer; back at the bottom, it follows the last message", async () => {
+  const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+  const log = screen.getByRole("log", { name: "Conversation" });
+  // jsdom lays nothing out: a conversation 1000 px tall seen through 400 px.
+  let scrollTop = 600;
+  Object.defineProperty(log, "scrollHeight", { configurable: true, value: 1_000 });
+  Object.defineProperty(log, "clientHeight", { configurable: true, value: 400 });
+  Object.defineProperty(log, "scrollTop", {
+    configurable: true,
+    get: () => scrollTop,
+    set: (value: number) => {
+      scrollTop = value;
+    },
+  });
+  working(source, [["agent", ATLAS]]);
+
+  scrollTop = 200;
+  fireEvent.scroll(log);
+
+  expect(workingLine()).toHaveAttribute("data-placement", "pinned");
+  expect(within(log).queryByRole("status", { name: "Agents working" })).toBeNull();
+  scrollTop = 600;
+  fireEvent.scroll(log);
+  expect(within(log).getByRole("status", { name: "Agents working" })).toHaveAttribute("data-placement", "inline");
 });
 
 // fails if: the composer is blocked while an agent works, or a message sent meanwhile does not go
@@ -221,4 +270,23 @@ it("a quote whose request is not loaded yet is fetched, and clicking it loads th
   );
   await waitFor(() => expect(scrolledTo).toEqual([request]));
   expect(request).toHaveAttribute("data-highlighted", "true");
+});
+
+// fails if: a request that could not be fetched once leaves the reply without its quote for good
+it("a request that failed to load is fetched again, and the quote shows", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const recent = Array.from({ length: 49 }, (_, i) => message(i + 51, BEA_ID, `recent ${i + 51}`));
+  const { live, api } = renderRoom({
+    [EVENTS]: page([...recent, reply(100, ATLAS, "Friday.", 1)], 100),
+    [`${EVENTS}?after=0&limit=1`]: [new TypeError("lost"), page([message(1, ADA.id, "@Atlas sum it up")], 100)],
+  });
+  await connected(live);
+  await screen.findByText("Friday.");
+  await waitFor(() => expect(api.requests).toContain(`GET ${EVENTS}?after=0&limit=1`));
+
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+  const quote = await screen.findByRole("button", { name: /^Go to the request of Ada Lovelace/ });
+  expect(quote).toHaveTextContent("@Atlas sum it up");
+  expect(api.requests.filter((call) => call === `GET ${EVENTS}?after=0&limit=1`)).toHaveLength(2);
 });
