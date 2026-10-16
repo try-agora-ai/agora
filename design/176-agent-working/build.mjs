@@ -41,9 +41,9 @@ const s=fr(p,"Sidebar",{width:272,height:"fill_container",fill:C("sidebar"),layo
 tx(s,"Wordmark","Agora",38,"400","sidebar-foreground",{fontFamily:"Instrument Serif"});
 const g=fr(s,"Rooms",{width:"fill_container",layout:"vertical",gap:S(1)});
 tx(g,"Label","Rooms",12,"400","sidebar-foreground",{opacity:0.64});
-for(const n of ROOMS){const on=n===ROOMS[0],busy=(cfg.working||[]).includes(n);
-// #176 proposal: the sidebar Room as a library component, with the working dots.
-if(cfg.working){const id="room-item-"+(on?"selected":"default")+(busy?"-working":"-plain");ref(g,"Room item / "+n,id,{[id+"-name"]:{content:n}},{width:"fill_container"});continue}
+for(const n of ROOMS){const on=n===ROOMS[0],busy=(cfg.working||[]).includes(n),at=(cfg.mentioned||[]).includes(n);
+// #176 proposal: the sidebar Room as a library component, with the working dots and, beside them, an unread mention.
+if(cfg.working){const id="room-item-"+(on?"selected":"default")+"-"+([at&&"mentioned",busy&&"working"].filter(Boolean).join("-")||"plain");ref(g,"Room item / "+n,id,{[id+"-name"]:{content:n}},{width:"fill_container"});continue}
 const it=fr(g,"Room item / "+n,{width:"fill_container",height:36,gap:S(2),padding:S(2),alignItems:"center",cornerRadius:R("lg"),...(on?{fill:C("sidebar-accent")}:{})});
 ic(it,"hash",18,"sidebar-foreground");tx(it,"Name",n,13,on?"500":"400","sidebar-foreground")}
 fr(s,"Spacer",{width:"fill_container",height:"fill_container"});
@@ -259,7 +259,11 @@ const PENDING = " · pending founder approval";
 const proposalScreens = [
   [
     `Room / Sidebar / Agent working${PENDING}`,
-    screen({ working: ["Product launch", "Design team"], log: [TODAY, BRIEF, ASK, lineOf("working-line-one-inline")] }),
+    screen({
+      working: ["Product launch", "Design team"],
+      mentioned: ["General", "Design team"],
+      log: [TODAY, BRIEF, ASK, lineOf("working-line-one-inline")],
+    }),
   ],
   [
     `Room / Members / People and agents${PENDING}`,

@@ -2383,14 +2383,17 @@ const agentLines = [
 
 // A Room in the sidebar's list: Selected is the Room open; Mentioned=Yes puts the "@" of a mention not seen yet.
 // #176 (proposal, founder's acceptance pending): Working=Yes puts the working dots after the name while an agent has a
-// run in that Room, in the sidebar's own colour so they read on the dark surface.
+// run in that Room, in the sidebar's own colour so they read on the dark surface. With both, the dots come first and
+// the "@" keeps the right edge it has alone: the mention asks for the person, the dots only report.
 const roomItems = ["Default", "Selected"].flatMap((state) =>
   [
     ["No", "No"],
     ["Yes", "No"],
     ["No", "Yes"],
+    ["Yes", "Yes"],
   ].map(([mentioned, working]) => {
-    const kind = working === "Yes" ? "working" : mentioned === "Yes" ? "mentioned" : "plain";
+    const kind =
+      [mentioned === "Yes" && "mentioned", working === "Yes" && "working"].filter(Boolean).join("-") || "plain";
     const id = `room-item-${state}-${kind}`.toLowerCase();
     return component(
       id,
@@ -2420,7 +2423,6 @@ const roomItems = ["Default", "Selected"].flatMap((state) =>
               width: "fill_container",
             },
           ),
-          ...(mentioned === "Yes" ? [text(`${id}-mention`, "Mention", "@", 13, "600", "$color/sidebar-primary")] : []),
           ...(working === "Yes"
             ? [
                 {
@@ -2434,6 +2436,7 @@ const roomItems = ["Default", "Selected"].flatMap((state) =>
                 },
               ]
             : []),
+          ...(mentioned === "Yes" ? [text(`${id}-mention`, "Mention", "@", 13, "600", "$color/sidebar-primary")] : []),
         ],
       },
     );

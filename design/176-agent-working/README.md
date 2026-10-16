@@ -118,19 +118,19 @@ Nada disto está nas telas da #103 nem da #111. Cada tela leva no nome "· pendi
 
 | Tela | O que propõe |
 | --- | --- |
-| ![](png/room-sidebar-agent-working-pending-founder-approval.png) `Room / Sidebar / Agent working` | O ponto de agent trabalhando na lista da sidebar, que o protótipo tem. São os mesmos três pontos da linha de trabalho, depois do nome, na cor da sidebar, enquanto algum agent tem um run naquela Room. Aqui aparecem na Room aberta e em "Design team" |
+| ![](png/room-sidebar-agent-working-pending-founder-approval.png) `Room / Sidebar / Agent working` | O ponto de agent trabalhando na lista da sidebar, que o protótipo tem. São os mesmos três pontos da linha de trabalho, depois do nome, na cor da sidebar, enquanto algum agent tem um run naquela Room. Uma Room fechada pode ter uma menção não lida enquanto um agent trabalha: os pontos vêm antes e o "@" fica na borda direita, onde está quando aparece sozinho, porque a menção pede a pessoa e os pontos só informam. Aqui os pontos aparecem na Room aberta e em "Design team", o "@" em "General" e os dois juntos em "Design team" |
 | ![](png/room-members-people-and-agents-pending-founder-approval.png) `Room / Members / People and agents` | O resumo "3 people · 1 agent" (o agent arquivado não conta) sob o cabeçalho do painel Members e as seções People e Agents (#17). Cada agent tem o avatar de agent, o nome com o badge "Agent", a descrição e o menu. Um agent arquivado leva também a marca "Archived". "Add agent" fica no título da seção, só para admins |
 | ![](png/room-members-no-agents-yet-pending-founder-approval.png) `Room / Members / No agents yet` | A seção Agents vazia, com o texto da #17: "No agents yet. Add one to make it available to mention." |
 
 | Componente novo (proposta) | Variantes | Para quê |
 | --- | --- | --- |
-| `Navigation / Room item` | `Working=Yes` (eixo novo no conjunto da #17), com `State=Default\|Selected` | A Room da sidebar com os pontos; ids `room-item-default-working` e `room-item-selected-working` |
+| `Navigation / Room item` | `Working=Yes` (eixo novo no conjunto da #17), com `State=Default\|Selected` e `Mentioned=No\|Yes`: as 8 combinações dos três eixos existem | A Room da sidebar com os pontos; ids `room-item-default-working` e `room-item-selected-working`, e, com a menção, `room-item-default-mentioned-working` e `room-item-selected-mentioned-working` |
 | `Room / Agent row` | `Detail=Description` (eixo novo no conjunto da #17), com `State=Default\|Active` | O agent no painel Members com a descrição do catálogo; ids `agent-row-default-description` e `agent-row-active-description` |
 | `Controls / Badge` | `Variant=Agent` (novo valor) | O badge "Agent" da #16 como variante própria |
 
 **Junto com a #17.** O #164 (#17) entrou na `development` com `Navigation / Room item` (`Mentioned=No|Yes`), `Room / Agent row` (uma linha, sem descrição) e `Agents / Agent badge`. Para não haver dois conjuntos com o mesmo nome nem ids repetidos, as propostas daqui viraram eixos novos dos conjuntos da #17: `Working` no Room item e `Detail` no Agent row. As variantes da #17 ganharam `Working=No` e `Detail=None`, sem mudar ids nem desenho, como o eixo `Actor` do balão. O selo Archived da proposta é o `agent-badge-archived` da #17.
 
-**O badge "Agent".** O `Actor=Agent` aprovado já traz o badge, ao lado do nome, dentro do balão. Ele não foi redesenhado: virou a variante `Controls / Badge`, `Variant=Agent`, com o mesmo aspecto, e o balão passou a usá-la. A proposta é usá-la onde quer que um agent apareça, como pede a #16. Aqui ela aparece no painel Members. A #17 desenhou outro selo "Agent" (`Agents / Agent badge`, em `color/secondary`), que é o do código hoje e, como diz o README da #17, quase some dentro da própria mensagem. Qual dos dois fica é decisão do fundador.
+**O badge "Agent".** O `Actor=Agent` aprovado já traz o badge, ao lado do nome, dentro do balão. Ele não foi redesenhado: virou a variante `Controls / Badge`, `Variant=Agent`, com o mesmo aspecto, e o balão passou a usá-la. A proposta é usá-la onde quer que um agent apareça, como pede a #16. Aqui ela aparece no painel Members. A #17 desenhou outro selo "Agent" (`Agents / Agent badge`, em `color/secondary`), que é o do código hoje e, como diz o README da #17, quase some dentro da própria mensagem. O orquestrador decidiu no pull request #182: vale o da #111, e o da #17 passa a segui-lo quando o código for ajustado (#19 ou #179).
 
 ### Perguntas para o fundador
 
@@ -140,4 +140,4 @@ O orquestrador deu uma resposta padrão a cada pergunta, no pull request #182, p
 2. O resumo "n people · n agents" conta os agents arquivados? **Padrão: não.** A tela mostra "3 people · 1 agent", com Nova arquivado.
 3. A segunda linha do agent no painel é a descrição do catálogo ou quem o adicionou? **Padrão: a descrição do catálogo** (`Detail=Description`).
 4. `Active=Members` ganha a aba Activity inativa, como no Figma? **Padrão: sim, por consistência.** Fica para um pull request próprio, porque muda as telas da #138.
-5. Qual selo "Agent" fica: o da #111 (`Controls / Badge`, `Variant=Agent`) ou o da #17 (`Agents / Agent badge`)?
+5. Qual selo "Agent" fica: o da #111 (`Controls / Badge`, `Variant=Agent`) ou o da #17 (`Agents / Agent badge`)? **Decidido pelo orquestrador: o da #111.** O da #17 passa a segui-lo quando o código for ajustado (#19 ou #179).
