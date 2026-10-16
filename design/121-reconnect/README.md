@@ -1,20 +1,22 @@
 # #121 · Faixa de reconexão
 
-Design da [issue #121](https://github.com/try-agora-ai/agora/issues/121), no fluxo do pen.dev: arquivos `.pen` feitos pelo CLI sem interface (`pen interactive -o`), só com instâncias de `design/spike-pen/agora.lib.pen` e variáveis `$agora:`, revisados pelos PNG no pull request. O fluxo e as armadilhas estão em [`docs/research/pen-dev.md`](../../docs/research/pen-dev.md). Substitui a exploração `#121 · Reconnecting` do Figma, com as decisões do fundador de 2026-10-15 (comentário da issue).
+Design da [issue #121](https://github.com/try-agora-ai/agora/issues/121), no fluxo do pen.dev: arquivos `.pen` feitos pelo CLI sem interface (`pen interactive -o`), só com instâncias de `design/spike-pen/agora.lib.pen` e variáveis `$agora:`, revisados pelos PNG no pull request (ADR-0028). O fluxo e as armadilhas estão em [`docs/research/pen-dev.md`](../../docs/research/pen-dev.md). Substitui a exploração `#121 · Reconnecting` do Figma, com as decisões do fundador de 2026-10-15 (comentário da issue).
 
 | Arquivo | Telas |
 | --- | --- |
-| `room.pen` | Room conectada (referência), Connecting, Reconnecting, Still reconnecting, Reconnected e Offline |
+| `room.pen` | Room conectada (referência), Connecting, Reconnecting, Still reconnecting, Reconnected e Offline; Still reconnecting com o painel Members aberto (#138) a 1440 e a 1280; Still reconnecting e Offline numa tela de 320 px |
 | `areas.pen` | A faixa fora da Room: Work sem Room aberta, Library e Manage → Members |
-| `states.pen` | Os quatro estados do componente, com quando cada um aparece e sai |
+| `states.pen` | Os quatro estados do componente nos dois arranjos e em quatro larguras (960, 720, 607 e 288 px), com quando cada um aparece e sai |
 
-Os PNG ficam em `png/<tela>.png` (escala 1), e os do componente novo em `png/components/`.
+Os PNG ficam em `png/<tela>.png` (escala 1), e os do componente novo em `png/components/` (um por estado e arranjo).
 
 ## Componente novo (proposta)
 
-`Feedback / Connection banner`, em `build-lib.mjs`, com `State=Connecting|Reconnecting|Still reconnecting|Offline`. Só acrescenta componentes à biblioteca; nenhum existente muda.
+`Feedback / Connection banner`, em `build-lib.mjs`, com `State=Connecting|Reconnecting|Still reconnecting|Offline` e `Layout=Inline|Stacked`. Só acrescenta componentes à biblioteca; nenhum existente muda.
 
-- Altura fixa de 44 nos quatro estados, para a página não pular quando o estado muda.
+- **Layout=Inline**, com a faixa a partir de 720 px de largura: uma linha, com título, detalhe e "Try now" à direita. Nessa largura todo detalhe cabe numa linha, e a faixa tem 44 de altura nos quatro estados, para a página não pular quando o estado muda.
+- **Layout=Stacked**, abaixo de 720 px: o título em cima, o detalhe embaixo e "Try now" sob o texto, alinhado com ele. É o que vale na Room a 1280 com o painel Members aberto (607 px) e numa tela de 320 px (288 px).
+- Nos dois, o detalhe quebra em vez de encurtar: ele nunca passa por baixo de "Try now" nem da borda, e a faixa cresce para caber. Quem escolhe o arranjo é o código, pela largura da faixa (container query), não pela da janela.
 - O texto é fixo por estado, sem propriedade de texto: quem escolhe o estado é o código.
 - Connecting e Reconnecting levam os três pontos de `Conversation / Working dots`; Still reconnecting, `circle-alert`; Offline, `wifi-off`.
 - "Try now" é `Controls / Button`, `Variant=Ghost`, só em Still reconnecting.
@@ -54,6 +56,7 @@ $ node design/spike-pen/check-pen.mjs design/121-reconnect/*.pen
 
 ## Limites conhecidos
 
+- O app ainda não tem leiaute para tela estreita: a tela de 320 px mostra só a coluna da Room, sem a barra lateral, para provar que a faixa cabe.
 - Library ainda não existe no código: a tela só mostra onde a faixa fica, sem desenhar o conteúdo da área.
 - Hoje o cliente só abre a conexão de tempo real enquanto segue uma Room (`connect()` não abre nada sem Rooms seguidas). Fora da Room, a faixa depende de a #122 manter a conexão aberta em toda a plataforma, ou de mostrar só o Offline do navegador; está nas perguntas.
 - Tipografia e larguras são literais, como na biblioteca (o check não as cobre).

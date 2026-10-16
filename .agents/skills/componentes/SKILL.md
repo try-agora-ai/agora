@@ -1,19 +1,19 @@
 ---
 name: componentes
-description: 'Como um componente aprovado no Figma vira componente do Ágora: ler pelo MCP da Figma, mapear variantes e tokens, nomear como no Figma, compor sobre o shadcn e testar. Use ao receber um link do Figma para implementar ou atualizar um componente. O fluxo de design e aprovação de telas está em docs/DESIGN.md; primitives do shadcn ficam com a skill `shadcn`.'
+description: 'Como um componente aprovado no pen.dev vira componente do Ágora: ler o `.pen` e o PNG do repositório, mapear variantes e tokens, nomear como na biblioteca, compor sobre o shadcn e testar. Use ao implementar ou atualizar um componente desenhado em `design/`. O fluxo de design, aprovação e sincronização com o Figma está em docs/DESIGN.md; primitives do shadcn ficam com a skill `shadcn`.'
 metadata:
   revisada-em: "2026-10-15"
 ---
 
 # Componentes
 
-O componente aprovado no Figma é a referência, e o código segue o Figma (ADR-0022). O nome liga os dois: o Code Connect está suspenso no plano Pro (ADR-0023). Arquivo, páginas, nomes, tokens, modo `Light`, marca e o fluxo de aprovação estão em `docs/DESIGN.md`: leia antes de começar, e é de lá que vêm os valores. A configuração do MCP está em `docs/LIBRARIES.md`, seção "Figma na esteira de agentes".
+O componente aprovado no pen.dev é a referência, e o código segue o `.pen` do repositório (ADR-0028). O nome liga os dois: o Code Connect está suspenso no plano Pro (ADR-0023). O Figma é a documentação viva do que já está em produção; não o leia para decidir o que construir. Nomes, tokens, modo `Light`, marca e o fluxo de aprovação estão em `docs/DESIGN.md`: leia antes de começar, e é de lá que vêm os valores. A configuração do MCP da Figma, usado só na sincronização, está em `docs/LIBRARIES.md`, seção "Figma na esteira de agentes".
 
 **Marca.** Na interface, que é em inglês, o nome é **Agora**, sem acento, inclusive no wordmark e em `aria-label`. **Ágora** só em texto em português (decisão do fundador, `docs/DESIGN.md`, "Nomes").
 
 ## Skills oficiais da Figma, pelo MCP
 
-As skills oficiais não estão instaladas no repositório (ADR-0022): o MCP da Figma as serve como recurso, na versão do servidor. Leia o recurso inteiro antes da primeira ferramenta que ele cobre; se o cliente já tem o plugin da Figma com a mesma skill, use a do plugin.
+Só para a sincronização com o Figma (`docs/DESIGN.md`, "Feature com tela", passo 4) ou para consultar uma tela que já está em produção. As skills oficiais não estão instaladas no repositório (ADR-0022): o MCP da Figma as serve como recurso, na versão do servidor. Leia o recurso inteiro antes da primeira ferramenta que ele cobre; se o cliente já tem o plugin da Figma com a mesma skill, use a do plugin.
 
 | Antes de | Carregue |
 | --- | --- |
@@ -24,12 +24,12 @@ Onde uma skill oficial divergir do Ágora (escrever no Figma, criar arquivo, tok
 
 ## Do link ao pull request
 
-1. **Confirme a entrada.** Leia a issue, `apps/web/AGENTS.md` e o ok do fundador na issue de design que a bloqueava. Extraia `fileKey` e `nodeId` do link (`node-id=356-12357` vira `356:12357`). Sem o ok, ou com uma regra de produto em aberto, registre a pendência na issue e pare: o gate é o ok, não um comentário respondido.
-2. **Leia o componente.** `get_design_context` com screenshot, para o conjunto e para cada variante pedida. Resposta grande demais: `get_metadata` e depois os nodes filhos. Termine com contexto e screenshot de cada estado da issue. A cota do MCP é curta e compartilhada (`docs/DESIGN.md`, "Cota do MCP"): leia uma vez e trabalhe sobre o que salvou.
-3. **Mapeie pelo nome (ADR-0023).** `Área / Componente` vira `apps/web/src/components/agora/<componente>.tsx` com o componente em PascalCase (`Conversation / Message bubble` → `message-bubble.tsx`, `MessageBubble`); cada `Propriedade=Valor` vira a prop de mesmo nome em camelCase; cada cor e medida, o token CSS, pela regra de nomes de `docs/DESIGN.md` ("Variáveis"). Procure antes um componente do Ágora que já cubra o caso. O HTML que o MCP devolve é referência visual, não código a colar. Token, estado ou ícone que falta no Figma vira pergunta na issue de design, em vez de valor solto.
+1. **Confirme a entrada.** Leia a issue, `apps/web/AGENTS.md`, o README da pasta de design (`design/<issue>-<assunto>/`) e o ok do fundador no pull request de design. Sem o ok, ou com uma regra de produto em aberto, registre a pendência na issue e pare: o gate é o ok, não um comentário respondido.
+2. **Leia o componente.** No repositório, sem MCP: a definição em `design/spike-pen/build-lib.mjs` (ou o nó em `agora.lib.pen`), com o nome em `metadata.component`, as variantes em `metadata.variant` e os tokens nos valores `$…`; o PNG de cada estado em `png/components/` e as telas que o usam em `png/`. Termine com a variante e o PNG de cada estado da issue.
+3. **Mapeie pelo nome (ADR-0023).** O `Área / Componente` da biblioteca vira `apps/web/src/components/agora/<componente>.tsx` com o componente em PascalCase (`Conversation / Message bubble` → `message-bubble.tsx`, `MessageBubble`); cada `Propriedade=Valor` vira a prop de mesmo nome em camelCase; cada cor e medida, o token CSS, pela regra de nomes de `docs/DESIGN.md` ("Variáveis"). Procure antes um componente do Ágora que já cubra o caso. O HTML que o pen.dev exporta é referência visual, não código a colar. Token, estado ou ícone que falta no `.pen` vira pergunta na issue de design, em vez de valor solto.
 4. **Teste e componha.** Carregue `testes` e `shadcn`. Um teste de comportamento, visto falhar pela asserção; depois o componente, composto sobre as primitives em `apps/web/src/components/ui`, que é código gerado e não muda à mão. Termine com cada estado, o teclado e os erros da issue cobertos.
-5. **Confira a fidelidade.** Rode o app (`bun run dev`) e compare com a screenshot aprovada, estado por estado, nas larguras da issue. Diferença é defeito: corrija no escopo ou relate no pull request.
-6. **Entregue.** Pull request para `development` no modelo do repositório, com o link do node, as screenshots (Figma e app) e a saída do teste vermelho e verde: o link e as screenshots são a prova da ligação (ADR-0023). Comentários do fundador no Figma: script e recorte de `docs/DESIGN.md`, "Ler e responder comentários".
+5. **Confira a fidelidade.** Rode o app (`bun run dev`) e compare com o PNG aprovado, estado por estado, nas larguras da issue. Diferença é defeito: corrija no escopo ou relate no pull request.
+6. **Entregue.** Pull request para `development` no modelo do repositório, com o caminho do `.pen` e do PNG, a captura do app ao lado do PNG e a saída do teste vermelho e verde: o caminho e as imagens são a prova da ligação (ADR-0023). A sincronização com o Figma vem depois da validação no staging (`docs/DESIGN.md`, "Feature com tela", passo 4).
 
 ## Armadilhas
 
@@ -40,10 +40,9 @@ Onde uma skill oficial divergir do Ágora (escrever no Figma, criar arquivo, tok
 
 ## Checklist
 
-- [ ] Ok do fundador na issue de design conferido.
-- [ ] Skill oficial lida pelo MCP antes de cada ferramenta da tabela.
-- [ ] Cada estado da issue lido com `get_design_context` e screenshot.
+- [ ] Ok do fundador no pull request de design conferido.
+- [ ] Cada estado da issue lido no `.pen` (variante e tokens) e no PNG.
 - [ ] Toda cor e medida vem de token; nenhum valor solto; "Agora" na interface.
 - [ ] Nada mudou em `apps/web/src/components/ui`.
 - [ ] Teste visto vermelho pela asserção e depois verde; `bun run verify` passa.
-- [ ] Arquivo, componente e props com os nomes do Figma; link do node no pull request.
+- [ ] Arquivo, componente e props com os nomes da biblioteca; caminho do `.pen` e do PNG no pull request.
