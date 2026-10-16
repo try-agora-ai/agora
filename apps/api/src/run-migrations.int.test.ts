@@ -1,6 +1,9 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { closeDb, createDb } from "@agora/domain";
-import { makeTestDeps, missingDatabase } from "@agora/domain/testing";
-import { expect, it } from "vitest";
+import { createScratchDatabase, makeTestDeps, missingDatabase } from "@agora/domain/testing";
+import { expect, it, onTestFinished } from "vitest";
 import { runMigrations } from "./run-migrations.ts";
 
 /** A database of this worker that does not exist yet, and a way to see whether it was created. */
@@ -58,4 +61,26 @@ it("five simultaneous runs with --create-database create the database once and m
     expect(logger.lines.filter((line) => Array.isArray(line.applied) && line.applied.length > 0)).toHaveLength(1);
     expect(await databases()).toEqual([name]);
   });
+});
+
+// fails if: a MIGRATIONS_DIR without migrations exits 0, or the log does not say which folder was searched
+it("a MIGRATIONS_DIR without .sql files exits 1 and names the folder", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "agora-migrations-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const { logger } = makeTestDeps();
+
+  const code = await runMigrations(
+    logger,
+    { API_DATABASE_URL: await createScratchDatabase(), MIGRATIONS_DIR: dir },
+    [],
+  );
+
+  expect(code).toBe(1);
+  expect(logger.lines).toMatchObject([
+    {
+      level: "error",
+      msg: "migrations refused to run",
+      reason: `No .sql migration files in ${dir}. Point MIGRATIONS_DIR at the folder with the migrations.`,
+    },
+  ]);
 });
