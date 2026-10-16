@@ -1,0 +1,223 @@
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { RoomListResponse, toPublicId } from "@agora/contracts";
+import { applyMigrations, closeDb, createDb } from "@agora/domain";
+import { cookiesOf, createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
+import { afterEach, expect, inject, it } from "vitest";
+import { expectJson } from "./testing/expect-json.ts";
+import { startOtlpReceiver } from "./testing/otlp-receiver.ts";
+
+// Provided by tests/global-setup.ts, which this package's type check does not include.
+declare module "vitest" {
+  export interface ProvidedContext {
+    redisUrl: string;
+  }
+}
+
+const API_DIR = fileURLToPath(new URL("..", import.meta.url));
+// makeTestDeps() replaces the global fetch with the OAuth fake; these requests go to a real process.
+const fetch = globalThis.fetch;
+
+// Each test starts a database and an API process, and stops it after the export: seconds, not the default 5.
+const PROCESS_TIMEOUT_MS = 20_000;
+
+// SpanKind in OTLP: 2 is SERVER, 3 is CLIENT.
+const SERVER = 2;
+const CLIENT = 3;
+
+const stops: Array<() => Promise<unknown>> = [];
+afterEach(async () => {
+  await Promise.all(stops.splice(0).map((stop) => stop()));
+});
+
+/** A port nothing listens on: the configuration refuses PORT=0. */
+async function freePort(): Promise<number> {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  if (address === null || typeof address === "string") throw new Error("no TCP port");
+  return address.port;
+}
+
+/**
+ * The API as its image runs it: a process started with `node --import` of the telemetry entry, on a migrated
+ * database of its own, exporting to a fake OTLP receiver. `stop()` sends SIGTERM and resolves once it exited, after
+ * the telemetry sent what it had queued.
+ */
+async function apiWithTelemetry(env: Record<string, string> = {}) {
+  const receiver = await startOtlpReceiver();
+  const databaseUrl = await createScratchDatabase();
+  await applyMigrations({ databaseUrl });
+  const child: ChildProcessWithoutNullStreams = spawn(
+    process.execPath,
+    ["--import", "./src/instrument.ts", "src/main.ts"],
+    {
+      cwd: API_DIR,
+      env: {
+        API_DATABASE_URL: databaseUrl,
+        REDIS_URL: inject("redisUrl"),
+        HOST: "127.0.0.1",
+        PORT: String(await freePort()),
+        NODE_ENV: "development",
+        DEV_SIGN_IN: "true",
+        BETTER_AUTH_SECRET: "a-secret-of-at-least-thirty-two-characters",
+        BETTER_AUTH_URL: "http://127.0.0.1/api/auth",
+        GOOGLE_CLIENT_ID: "unused",
+        GOOGLE_CLIENT_SECRET: "unused",
+        MICROSOFT_CLIENT_ID: "unused",
+        MICROSOFT_CLIENT_SECRET: "unused",
+        OTEL_EXPORTER_OTLP_ENDPOINT: receiver.endpoint,
+        OTEL_EXPORTER_OTLP_HEADERS: "authorization=Basic dGVzdDp0ZXN0",
+        OTEL_SERVICE_NAME: "agora-api-test",
+        ...env,
+      },
+    },
+  );
+  const stdout: Array<Record<string, unknown>> = [];
+  const listening = Promise.withResolvers<number>();
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    const parsed: Record<string, unknown> = JSON.parse(line);
+    stdout.push(parsed);
+    if (parsed.msg === "api listening") listening.resolve(Number(parsed.port));
+  });
+  const stderr: string[] = [];
+  child.stderr.on("data", (chunk) => stderr.push(String(chunk)));
+  const exited = once(child, "exit").then(([code]) => code);
+  void exited.then(() =>
+    listening.reject(new Error(`the API exited before listening: ${JSON.stringify(stdout)} ${stderr.join("")}`)),
+  );
+  let stopped = false;
+  const stop = async () => {
+    if (!stopped) {
+      stopped = true;
+      child.kill("SIGTERM");
+    }
+    const code = await exited;
+    await receiver.close();
+    return code;
+  };
+  stops.push(stop);
+  const port = await listening.promise;
+  return { url: `http://127.0.0.1:${port}`, databaseUrl, receiver, stdout, stderr, stop };
+}
+
+// fails if: a request leaves no server span named by its route, or its log line is not tied to the same trace
+it(
+  "a request exports a server span named by its route, a Postgres span and its log line in the same trace",
+  async () => {
+    const api = await apiWithTelemetry();
+
+    const res = await fetch(`${api.url}/health`);
+    expect(res.status).toBe(200);
+    expect(await api.stop()).toBe(0);
+
+    const server = api.receiver.spans.filter((span) => span.kind === SERVER);
+    expect(server).toHaveLength(1);
+    expect(server[0]).toMatchObject({
+      service: "agora-api-test",
+      name: "GET /health",
+      attributes: { "http.request.method": "GET", "http.route": "/health", "http.response.status_code": 200 },
+    });
+    expect(server[0]?.durationNanos).toBeGreaterThan(0);
+    const traceId = server[0]?.traceId;
+    expect(traceId).toMatch(/^[0-9a-f]{32}$/);
+    const queries = api.receiver.spans.filter((span) => span.kind === CLIENT && span.traceId === traceId);
+    expect(queries.map((span) => [span.name, span.attributes["db.system.name"]])).toContainEqual([
+      "SELECT",
+      "postgresql",
+    ]);
+    const line = api.stdout.find((entry) => entry.msg === "request completed");
+    expect(line).toMatchObject({ path: "/health", status: 200, trace_id: traceId, span_id: server[0]?.spanId });
+    expect(api.receiver.logs.find((log) => log.body === "request completed")).toMatchObject({
+      service: "agora-api-test",
+      severity: "INFO",
+      traceId,
+      spanId: server[0]?.spanId,
+      attributes: { path: "/health", status: 200, requestId: line?.requestId },
+    });
+    // The credential of OTEL_EXPORTER_OTLP_HEADERS reaches the receiver.
+    expect(api.receiver.raw.every((request) => request.headers.authorization === "Basic dGVzdDp0ZXN0")).toBe(true);
+  },
+  PROCESS_TIMEOUT_MS,
+);
+
+const message = "zzcanary-message-text";
+const name = "Zzcanary Person Name";
+const email = "zzcanary-email@acme.test";
+const ip = "203.0.113.77";
+
+/** The canaries found in what the receiver got, raw and decoded, and in the standard output; in any case. */
+function canariesIn(api: {
+  receiver: { raw: Array<{ body: Buffer }>; spans: unknown[]; logs: unknown[] };
+  stdout: unknown[];
+}) {
+  const everything = [
+    ...api.receiver.raw.map((request) => request.body.toString("latin1")),
+    JSON.stringify(api.receiver.spans),
+    JSON.stringify(api.receiver.logs),
+    JSON.stringify(api.stdout),
+  ]
+    .join("\n")
+    .toLowerCase();
+  return [message, name, email, ip, "zzcanary"].filter((canary) => everything.includes(canary.toLowerCase()));
+}
+
+// fails if: any exported span or log, or any line of the standard output, carries the text of a Room message, the
+// name or the email of a person, or their IP
+it(
+  "no exported span or log carries a message, a name, an email or an IP",
+  async () => {
+    const api = await apiWithTelemetry();
+    const deps = makeTestDeps({ db: createDb({ url: api.databaseUrl }) }, { directSignIn: true });
+    const person = await deps.identity.directSignIn?.createPerson({ name, email });
+    await closeDb(deps.db);
+    if (person === undefined) throw new Error("the development identity offers no direct sign-in");
+    const client = { "x-forwarded-for": ip, "x-real-ip": ip, "user-agent": `${name} ${email}` };
+
+    const signedIn = await fetch(`${api.url}/auth/sign-in-as/${toPublicId("user", person.userId)}?returnTo=/`, {
+      headers: client,
+      redirect: "manual",
+    });
+    const session = { ...client, cookie: cookiesOf(signedIn), "content-type": "application/json" };
+    const workspace = await fetch(`${api.url}/workspaces`, {
+      method: "POST",
+      headers: session,
+      body: JSON.stringify({ name: "Acme" }),
+    });
+    expect(workspace.status).toBe(201);
+    const rooms = await expectJson(await fetch(`${api.url}/rooms`, { headers: session }), 200, RoomListResponse);
+    const roomId = rooms.rooms[0]?.id ?? "";
+    const posted = await fetch(`${api.url}/rooms/${roomId}/messages?note=${message}`, {
+      method: "POST",
+      headers: session,
+      body: JSON.stringify({ eventId: crypto.randomUUID(), text: message }),
+    });
+    expect(posted.status).toBe(201);
+    const read = await fetch(`${api.url}/rooms/${roomId}/events`, { headers: session });
+    expect(await read.text()).toContain(message);
+    const missing = await fetch(`${api.url}/rooms/${message}?q=${encodeURIComponent(email)}`, { headers: session });
+    expect(missing.status).toBe(400);
+    expect(await api.stop()).toBe(0);
+
+    expect(api.receiver.spans.map((span) => span.name)).toContain("POST /rooms/:roomId/messages");
+    expect(api.receiver.logs.length).toBeGreaterThan(0);
+    expect(canariesIn(api)).toEqual([]);
+    const keys = api.receiver.spans.flatMap((span) => Object.keys(span.attributes));
+    expect(keys.filter((key) => /^(client|network\.peer|user_agent|url)\./.test(key))).toEqual([]);
+  },
+  PROCESS_TIMEOUT_MS,
+);
+
+// fails if: the canary search misses a canary in a different case or only in the raw body
+it("the canary search finds a canary in any case, anywhere the receiver or the output got it", () => {
+  const found = canariesIn({
+    receiver: { raw: [{ body: Buffer.from(`\n\u0005${message.toUpperCase()}`) }], spans: [], logs: [] },
+    stdout: [{ msg: "x", detail: ip }],
+  });
+
+  expect(found).toEqual([message, ip, "zzcanary"]);
+});

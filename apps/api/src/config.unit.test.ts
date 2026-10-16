@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ConfigError, loadConfig, loadMigrateConfig } from "./config.ts";
+import { ConfigError, loadConfig, loadMigrateConfig, loadTelemetryConfig } from "./config.ts";
 
 const valid = {
   API_DATABASE_URL: "postgres://user:pass@db.internal:5432/agora_api",
@@ -159,4 +159,15 @@ it("reads the shutdown deadline from the environment", () => {
 
 it.each(["0", "-1", "1.5", "abc", "2147483648"])("rejects shutdown deadline %s", (value) => {
   expect(() => loadConfig({ ...valid, SHUTDOWN_TIMEOUT_MS: value })).toThrow("SHUTDOWN_TIMEOUT_MS");
+});
+
+// fails if: the API exports telemetry without an OTLP endpoint (development and tests), or ignores the switch-off
+it.each([
+  { env: {}, enabled: false },
+  { env: { OTEL_EXPORTER_OTLP_ENDPOINT: "" }, enabled: false },
+  { env: { OTEL_SERVICE_NAME: "agora-api" }, enabled: false },
+  { env: { OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example.com/otlp" }, enabled: true },
+  { env: { OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example.com/otlp", OTEL_SDK_DISABLED: "true" }, enabled: false },
+])("telemetry is on only with an OTLP endpoint: $env", ({ env, enabled }) => {
+  expect(loadTelemetryConfig(env)).toEqual({ enabled });
 });

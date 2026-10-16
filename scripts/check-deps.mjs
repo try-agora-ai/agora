@@ -19,18 +19,39 @@ export const BOUNDARIES = {
     dependencies: { only: [/^zod$/] },
   },
   "packages/domain": {
-    dependencies: { never: [/^hono$/, /^@hono\//, /^@temporalio\//, /^@agora\/(api|web)$/] },
+    dependencies: { never: [/^hono$/, /^@hono\//, /^@temporalio\//, /^@agora\/(api|web)$/, /^@opentelemetry\//] },
+  },
+  // ADR-0032: the only package that imports OpenTelemetry, and it imports nothing else.
+  "packages/telemetry": {
+    dependencies: { only: [/^@opentelemetry\//] },
   },
   "apps/api": {
     // ADR-0020: Better Auth is a dependency of packages/domain only, where its adapter lives.
     dependencies: {
-      never: [/^drizzle-orm$/, /^pg$/, /^@redis\//, /^redis$/, /^@agora\/web$/, /^better-auth$/, /^@better-auth\//],
+      never: [
+        /^drizzle-orm$/,
+        /^pg$/,
+        /^@redis\//,
+        /^redis$/,
+        /^@agora\/web$/,
+        /^better-auth$/,
+        /^@better-auth\//,
+        /^@opentelemetry\//,
+      ],
     },
   },
   "apps/web": {
     // The API client type is type-only: it belongs in devDependencies.
     dependencies: {
-      never: [/^@agora\/(domain|api)$/, /^drizzle-orm$/, /^pg$/, /^@redis\//, /^better-auth$/, /^@better-auth\//],
+      never: [
+        /^@agora\/(domain|api|telemetry)$/,
+        /^drizzle-orm$/,
+        /^pg$/,
+        /^@redis\//,
+        /^better-auth$/,
+        /^@better-auth\//,
+        /^@opentelemetry\//,
+      ],
     },
     devDependencies: { never: [/^@agora\/domain$/] },
   },

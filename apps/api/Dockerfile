@@ -14,11 +14,15 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/domain/package.json packages/domain/
+COPY packages/telemetry/package.json packages/telemetry/
 RUN bun install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY packages packages
 COPY apps/api apps/api
+COPY scripts/copy-package-closure.mjs scripts/
 RUN bun run --cwd apps/api build
+# ADR-0032: pg stays out of the bundle, so the pg instrumentation can patch it as it loads; it runs from node_modules.
+RUN node scripts/copy-package-closure.mjs packages/domain apps/api/runtime pg
 
 FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f
 ENV NODE_ENV=production
@@ -26,7 +30,9 @@ ENV NODE_ENV=production
 ENV MIGRATIONS_DIR=/app/migrations
 WORKDIR /app
 COPY --from=build /repo/apps/api/dist ./dist
+COPY --from=build /repo/apps/api/runtime/node_modules ./node_modules
 COPY --from=build /repo/packages/domain/migrations ./migrations
 USER node
 EXPOSE 3000
-CMD ["node", "--enable-source-maps", "dist/main.mjs"]
+# The telemetry entry loads first (ADR-0032); without OTEL_EXPORTER_OTLP_ENDPOINT it starts nothing.
+CMD ["node", "--enable-source-maps", "--import", "./dist/instrument.mjs", "dist/main.mjs"]

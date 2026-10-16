@@ -14,6 +14,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/domain/package.json packages/domain/
+COPY packages/telemetry/package.json packages/telemetry/
 RUN bun install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY packages packages

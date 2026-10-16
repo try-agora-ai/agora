@@ -1,0 +1,78 @@
+/**
+ * ADR-0014: the only file that writes the name of a span attribute, of a span or of a trace field in the logs. The
+ * OpenTelemetry conventions still rename attributes between versions, and the instrumentations that emit them are
+ * 0.x packages; when a name changes, it changes here.
+ *
+ * The lists below are what may leave the process. Adding a name to them is a privacy decision: it needs review.
+ */
+
+export const ATTR_HTTP_REQUEST_METHOD = "http.request.method";
+export const ATTR_HTTP_ROUTE = "http.route";
+export const ATTR_HTTP_RESPONSE_STATUS_CODE = "http.response.status_code";
+export const ATTR_ERROR_TYPE = "error.type";
+export const ATTR_DB_OPERATION_NAME = "db.operation.name";
+export const ATTR_DB_COLLECTION_NAME = "db.collection.name";
+/** Emitted by the pg instrumentation and never exported: it is read only to find the operation and the table. */
+export const ATTR_DB_QUERY_TEXT = "db.query.text";
+
+/** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
+export const LOG_TRACE_ID = "trace_id";
+export const LOG_SPAN_ID = "span_id";
+
+export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
+  ATTR_HTTP_REQUEST_METHOD,
+  ATTR_HTTP_ROUTE,
+  ATTR_HTTP_RESPONSE_STATUS_CODE,
+  ATTR_ERROR_TYPE,
+  // What the database did, never the SQL text nor its parameters.
+  "db.system.name",
+  "db.namespace",
+  ATTR_DB_OPERATION_NAME,
+  ATTR_DB_COLLECTION_NAME,
+  // Where a call went: host and port, never a path nor a query string.
+  "server.address",
+  "server.port",
+]);
+
+/** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */
+export const ALLOWED_EVENT = "exception";
+export const ALLOWED_EVENT_ATTRIBUTES: ReadonlySet<string> = new Set(["exception.type"]);
+
+/** HTTP methods as the convention names them; any other method is recorded as `_OTHER`. */
+export const HTTP_METHODS: ReadonlySet<string> = new Set([
+  "CONNECT",
+  "DELETE",
+  "GET",
+  "HEAD",
+  "OPTIONS",
+  "PATCH",
+  "POST",
+  "PUT",
+  "TRACE",
+]);
+export const HTTP_METHOD_OTHER = "_OTHER";
+
+/** SQL operations that may name a span; anything else becomes `QUERY`. */
+export const SQL_OPERATIONS: ReadonlySet<string> = new Set([
+  "SELECT",
+  "INSERT",
+  "UPDATE",
+  "DELETE",
+  "WITH",
+  "BEGIN",
+  "COMMIT",
+  "ROLLBACK",
+  "SAVEPOINT",
+  "RELEASE",
+  "SET",
+  "LOCK",
+]);
+export const SQL_OPERATION_OTHER = "QUERY";
+
+/** Names of spans the pg instrumentation opens around a connection; they carry no data. */
+export const PG_CONNECTION_SPANS: ReadonlySet<string> = new Set(["pg.connect", "pg-pool.connect"]);
+/** The prefix of the pg instrumentation's query spans, which this package renames `<operation> <table>`. */
+export const PG_QUERY_SPAN_PREFIX = "pg.query";
+
+/** The name a span gets when its own name is not one of the known shapes. */
+export const UNKNOWN_SPAN_NAME = "span";

@@ -1,0 +1,150 @@
+import { isSpanContextValid, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { type AnyValue, logs, SeverityNumber } from "@opentelemetry/api-logs";
+import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
+import { PgInstrumentation } from "@opentelemetry/instrumentation-pg";
+import { detectResources, envDetector, resourceFromAttributes } from "@opentelemetry/resources";
+import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
+import { BatchSpanProcessor, NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
+import {
+  ATTR_ERROR_TYPE,
+  ATTR_HTTP_REQUEST_METHOD,
+  ATTR_HTTP_RESPONSE_STATUS_CODE,
+  ATTR_HTTP_ROUTE,
+  HTTP_METHOD_OTHER,
+  HTTP_METHODS,
+  LOG_SPAN_ID,
+  LOG_TRACE_ID,
+} from "./names.ts";
+import { safeSpanExporter } from "./safe-span-exporter.ts";
+
+type Started = { shutdown(): Promise<unknown> };
+
+declare global {
+  // The entry loaded by `node --import` and the program are bundled apart, each with its own copy of this module; the
+  // handle lives on the global object so the program's copy finds what the entry started.
+  var agoraTelemetry: Started | undefined;
+}
+
+/**
+ * Starts the OpenTelemetry SDK: traces and logs to OTLP/HTTP (ADR-0032), Postgres through the official pg
+ * instrumentation. The exporters read their address and credentials from the standard variables
+ * (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`); the resource reads `OTEL_SERVICE_NAME` and
+ * `OTEL_RESOURCE_ATTRIBUTES`, and takes `serviceName` when they do not name the service. Call it before the program
+ * loads pg: the instrumentation patches the module as it loads.
+ */
+export function startTelemetry(options: { serviceName: string }): void {
+  if (globalThis.agoraTelemetry !== undefined) return;
+  // Only the variables: the host, process and OS detectors would record the machine name and the command line.
+  const resource = resourceFromAttributes({ "service.name": options.serviceName }).merge(
+    detectResources({ detectors: [envDetector] }),
+  );
+  const tracerProvider = new NodeTracerProvider({
+    resource,
+    spanProcessors: [new BatchSpanProcessor(safeSpanExporter(new OTLPTraceExporter()))],
+  });
+  tracerProvider.register();
+  // Log records come only from our logger, whose fields are already the ones a log line may carry.
+  const loggerProvider = new LoggerProvider({
+    resource,
+    processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
+  });
+  logs.setGlobalLoggerProvider(loggerProvider);
+  // Only queries made inside a request: background work does not open traces of its own. Never
+  // `enhancedDatabaseReporting`, which records the parameters.
+  new PgInstrumentation({ requireParentSpan: true });
+  globalThis.agoraTelemetry = { shutdown: () => Promise.all([tracerProvider.shutdown(), loggerProvider.shutdown()]) };
+}
+
+/**
+ * Sends what is queued and stops, giving up after `timeoutMs`: an exporter that is down or slow must not delay a
+ * restart nor make it end as a failure. Resolves at once when the telemetry never started.
+ */
+export async function shutdownTelemetry(timeoutMs: number): Promise<void> {
+  const started = globalThis.agoraTelemetry;
+  if (started === undefined) return;
+  const deadline = Promise.withResolvers<void>();
+  const timer = setTimeout(deadline.resolve, timeoutMs);
+  timer.unref();
+  await Promise.race([
+    started.shutdown().then(
+      () => undefined,
+      () => undefined,
+    ),
+    deadline.promise,
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** The trace and span a log line is written in, or nothing outside a trace and when the telemetry is off. */
+export function traceFields(): Record<string, string> {
+  const context = trace.getActiveSpan()?.spanContext();
+  if (context === undefined || !isSpanContextValid(context)) return {};
+  return { [LOG_TRACE_ID]: context.traceId, [LOG_SPAN_ID]: context.spanId };
+}
+
+const SEVERITY = {
+  debug: SeverityNumber.DEBUG,
+  info: SeverityNumber.INFO,
+  warn: SeverityNumber.WARN,
+  error: SeverityNumber.ERROR,
+} as const;
+
+function toAnyValue(value: unknown): AnyValue {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+  return JSON.stringify(value) ?? null;
+}
+
+/** Sends a record of our logger as an OTLP log record, in the trace it was written in. A no-op when off. */
+export function exportLog(record: {
+  level: keyof typeof SEVERITY;
+  time: Date;
+  msg: string;
+  fields: Record<string, unknown>;
+}): void {
+  logs.getLogger("agora").emit({
+    timestamp: record.time,
+    severityNumber: SEVERITY[record.level],
+    severityText: record.level.toUpperCase(),
+    body: record.msg,
+    attributes: Object.fromEntries(
+      Object.entries(record.fields)
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) => [key, toAnyValue(value)]),
+    ),
+  });
+}
+
+/**
+ * Runs `handle` inside the server span of a request. The span is named by the route pattern, never the path with
+ * ids, which only `result` knows once the request is handled; without a route (404) it keeps only the method.
+ */
+export async function traceRequest(
+  method: string,
+  handle: () => Promise<void>,
+  result: () => { route: string | undefined; status: number },
+): Promise<void> {
+  const knownMethod = HTTP_METHODS.has(method) ? method : HTTP_METHOD_OTHER;
+  const tracer = trace.getTracer("@agora/telemetry");
+  await tracer.startActiveSpan(
+    knownMethod,
+    { kind: SpanKind.SERVER, attributes: { [ATTR_HTTP_REQUEST_METHOD]: knownMethod } },
+    async (span) => {
+      try {
+        await handle();
+      } finally {
+        const { route, status } = result();
+        if (route !== undefined) {
+          span.updateName(`${knownMethod} ${route}`);
+          span.setAttribute(ATTR_HTTP_ROUTE, route);
+        }
+        span.setAttribute(ATTR_HTTP_RESPONSE_STATUS_CODE, status);
+        // The convention marks a server span as failed only for 5xx: a 4xx is the client's.
+        if (status >= 500) {
+          span.setAttribute(ATTR_ERROR_TYPE, String(status));
+          span.setStatus({ code: SpanStatusCode.ERROR });
+        }
+        span.end();
+      }
+    },
+  );
+}
