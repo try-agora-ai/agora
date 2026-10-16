@@ -251,6 +251,37 @@ test("a <details> or a fence written as inline code does not hide what follows",
   assert.deepEqual(checkPrBody(body), []);
 });
 
+// fails if: a table indented by four spaces, which GitHub shows as an indented code block, counts as the criteria
+test("a table or a <details> inside an indented code block does not count", () => {
+  const indented = filled({
+    criteria: "    | Critério | Estado | Prova |\n    | --- | --- | --- |\n    | A | Verificado | x |",
+  });
+  const errors = checkPrBody(indented);
+  assert.equal(errors.length, 1, errors.join("; "));
+  assert.match(errors[0], /at least one row/);
+
+  const body = filled().replace("## O que mudou\n\nTexto.", "## O que mudou\n\nTexto.\n\n    <details>");
+  assert.deepEqual(checkPrBody(body), []);
+});
+
+// fails if: inline code delimited by three backticks at the start of a line opens a fence and hides what follows
+test("inline code with three backticks at the start of a line does not open a code block", () => {
+  const body = filled().replace("## O que mudou\n\nTexto.", "## O que mudou\n\n```bun run dev``` sobe tudo.");
+  assert.deepEqual(checkPrBody(body), []);
+});
+
+// fails if: an escaped <details>, shown as text, folds the rest away, or a closing tag with a space is not seen
+test("an escaped <details> folds nothing, and </details > with a space closes it", () => {
+  const escaped = filled().replace("## O que mudou\n\nTexto.", "## O que mudou\n\nA tag \\<details> dobra a saída.");
+  assert.deepEqual(checkPrBody(escaped), []);
+
+  const spaced = filled().replace(
+    "## O que mudou\n\nTexto.",
+    "## O que mudou\n\n<details>\n<summary>Saída</summary>\n\nok\n\n</details >",
+  );
+  assert.deepEqual(checkPrBody(spaced), []);
+});
+
 // fails if: a second "## Critérios de aceite" goes unnoticed and only the first one is read
 test("a required section that appears twice fails", () => {
   const body = filled().replace("## O que não foi feito", "## Critérios de aceite\n\nMais.\n\n## O que não foi feito");

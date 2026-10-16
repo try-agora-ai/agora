@@ -40,7 +40,16 @@ const CLOSING_LIKE = /^((closes|fixes|resolves):? +\S*#\d+|sem issue associada:)
 const NO_ISSUE_LINE = /^sem issue associada: *(.*)$/im;
 const HAS_TEXT = /[\p{L}\p{N}]/u;
 const HAS_LETTER = /\p{L}/u;
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+// A backtick fence has no backtick after it: "```code```" at the start of a line is inline code (GFM, 4.5).
+const FENCE_OPEN = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;
+/**
+ * Four columns of indentation: an indented code block, or the continuation of a paragraph. Neither is a title,
+ * a table row nor a tag that folds the description.
+ */
+const INDENTED = /^(?: {4}| {0,3}\t)/;
+// A tag escaped with a backslash is text; a closing tag may have spaces before its ">" (GFM, 6.6).
+const DETAILS_OPEN = /(?<!\\)<details(?=[\s/>]|$)/gi;
+const DETAILS_CLOSE = /(?<!\\)<\/details\s*>/gi;
 
 const normalize = (text) => text.trim().toLowerCase();
 const cellsOf = (line) =>
@@ -56,6 +65,9 @@ const lineOf = (text, index) => text.slice(0, index).split("\n").length;
 /**
  * Whether each line is part of the description's structure: outside code blocks and outside `<details>`.
  * A title or a table there is shown as code or folded away, so it is not a section nor the criteria table.
+ *
+ * This is a hand-written reader of the GFM subset the template uses, with no Markdown parser in the lockfile:
+ * it does not follow lists, block quotes, link reference definitions nor HTML blocks other than `<details>`.
  */
 function structuralLines(lines) {
   let fence;
@@ -71,10 +83,11 @@ function structuralLines(lines) {
       fence = open[1];
       return false;
     }
+    if (INDENTED.test(line)) return false;
     // A tag inside inline code is shown as text: `<details>` in a sentence folds nothing.
     const html = line.replace(/(`+)[^`][\s\S]*?\1/g, "");
-    const opened = (html.match(/<details\b/gi) ?? []).length;
-    const closed = (html.match(/<\/details>/gi) ?? []).length;
+    const opened = (html.match(DETAILS_OPEN) ?? []).length;
+    const closed = (html.match(DETAILS_CLOSE) ?? []).length;
     const outside = details === 0 && opened === 0;
     details = Math.max(0, details + opened - closed);
     return outside;

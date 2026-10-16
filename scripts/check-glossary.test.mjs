@@ -222,6 +222,31 @@ test("the plural and identifiers in camelCase, snake_case and kebab-case are cau
   }
 });
 
+// fails if: a synonym of several words is only caught with spaces between them, so its identifiers go unnoticed
+test("a synonym of several words is caught as an identifier in camelCase, snake_case and kebab-case", () => {
+  const entries = realGlossary();
+  const cases = [
+    ["const data_source_view = 1;", "data source view"],
+    ["const dataSourceView = 1;", "data source view"],
+    ["export const DATA_SOURCE_VIEWS = [];", "data source view"],
+    ['<div class="data-source-view">', "data source view"],
+    ["const adminDoWorkspace = owner;", "admin do workspace"],
+    ["const espaco_de_trabalho = 1;", "espaço de trabalho"],
+    ["function getEspacoDeTrabalho() {}", "espaço de trabalho"],
+  ];
+  for (const [line, word] of cases) {
+    assert.deepEqual(
+      findForbidden(line, entries).map((hit) => hit.word),
+      [word],
+      line,
+    );
+  }
+  // The words still have to be whole: run together without a boundary, they are another identifier.
+  for (const line of ["datasourceview", "admindoworkspace", "espacodetrabalho"]) {
+    assert.deepEqual(findForbidden(line, entries), [], line);
+  }
+});
+
 test("a word that only starts or ends like a synonym is still not caught", () => {
   const entries = realGlossary();
   for (const line of ["SALADA", "Salada", "assalariado", "multi-tenant", "MULTITENANT", "salão", "tenantless"]) {

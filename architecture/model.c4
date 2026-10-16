@@ -385,7 +385,7 @@ model {
 
       retrievalTools = modulo 'Retrieval Tools' {
         #typescript #v1 #proprio #gate #e2
-        description 'Tools internas de busca e navegação na Library (search, list, find, cat, include), chamadas pelo agent quando ele decide buscar. Recebem a credencial do run pelo Tool Gateway, resolvem as Collections permitidas em recortes (data source + parents) a cada busca, como a Dust faz com o DataSourceView em cada chamada de tool, e sempre passam esse filtro ao Core. Resultados voltam com origem e referência de citação.'
+        description 'Tools internas de busca e navegação na Library (search, list, find, cat, include), chamadas pelo agent quando ele decide buscar. Recebem a credencial do run pelo Tool Gateway, resolvem as Collections permitidas em recortes (data source + parents) a cada busca, como a Dust faz com o DataSourceView em cada chamada de tool, e sempre passam esse filtro ao Core. Resultados voltam com origem e referência de citação.' // glossary-ignore: DataSourceView é o nome do tipo na Dust, não um nome nosso
         metadata {
           inspiracao 'Tools internas de retrieval da Dust (search, data_sources_file_system, include_data); diferença: credencial da Room, não de quem chamou'
         }

@@ -120,9 +120,13 @@ function wordPattern(word) {
 const BEFORE = "(?:(?<![\\p{L}\\p{N}_]|[\\p{L}\\p{N}]-)|(?<=_)|(?<=[\\p{Ll}\\p{N}])(?=\\p{Lu}))";
 const AFTER = "(?:(?![\\p{L}\\p{N}])|(?<=\\p{Ll})(?=\\p{Lu}))";
 
+// Between the words of a synonym of several words, shown with `foo bar`: spaces in prose, or the joint of an
+// identifier made from it (`foo_bar`, `FOO_BAR`, `foo-bar`, `fooBar`).
+const BETWEEN = "(?:\\s+|[_-]|(?<=\\p{Ll})(?=\\p{Lu}))";
+
 /** The pattern of a forbidden synonym, matched against text without accents. */
 const synonymPattern = (synonym) =>
-  new RegExp(`${BEFORE}${fold(synonym).trim().split(/\s+/).map(wordPattern).join("\\s+")}${AFTER}`, "u");
+  new RegExp(`${BEFORE}${fold(synonym).trim().split(/\s+/).map(wordPattern).join(BETWEEN)}${AFTER}`, "u");
 
 const IGNORE = /glossary-ignore(?::(.*))?/i;
 const COMMENT_END = /(-->|\*\/\}?)\s*$/;
