@@ -6,7 +6,7 @@ import { validate } from "../http/validate.ts";
 
 /**
  * The login. Only these five routes reach the identity provider: everything else under /auth answers 404,
- * including the routes the library would expose on its own (ADR-0020, ADR-0024).
+ * including the routes the library would expose on its own (ADR-0020, ADR-0026).
  */
 export const authRoutes = (deps: Deps) =>
   factory

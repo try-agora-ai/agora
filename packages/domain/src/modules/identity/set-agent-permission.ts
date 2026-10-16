@@ -1,7 +1,7 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { canManageMembers } from "../policy/index.ts";
+import { canManageWorkspace } from "../policy/index.ts";
 import { audit } from "./audit.ts";
 import { type MemberView, toMemberView } from "./list-members.ts";
 import { updateCanManageAgents } from "./member.repo.ts";
@@ -17,7 +17,7 @@ export async function setAgentPermission(
   auth: AuthContext,
   input: { userId: string; allowed: boolean },
 ): Promise<Result<MemberView, SetAgentPermissionError>> {
-  if (!canManageMembers(auth)) return err({ code: "forbidden" });
+  if (!canManageWorkspace(auth)) return err({ code: "forbidden" });
   const changed = await updateCanManageAgents(deps.db, auth, input.userId, input.allowed);
   if (!changed) return err({ code: "member_not_found" });
   audit(deps, auth, input.allowed ? "member.agents_allowed" : "member.agents_disallowed", { userId: input.userId });

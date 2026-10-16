@@ -259,7 +259,7 @@ it("inviting a person of the workspace is refused; inviting a pending email agai
   const member = await invitePerson(deps, owner.auth, { email: "GRACE@acme.test" });
   const again = await invitePerson(later, owner.auth, { email: "new@acme.test" });
 
-  expect(member).toEqual({ ok: false, error: { code: "already_member" } });
+  expect(member).toEqual({ ok: false, error: { code: "already_a_member" } });
   expect(again.ok && again.value.resent).toBe(true);
   expect(again.ok && again.value.invite.id).toBe(first.invite.id);
   expect(again.ok && again.value.invite.expiresAt).toEqual(new Date("2026-01-11T00:00:00.000Z"));

@@ -23,7 +23,7 @@ async function owner(deps: ReturnType<typeof makeTestDeps>, account: typeof ada,
 it("a session whose person no longer belongs to its workspace acts in no workspace", async () => {
   const deps = makeTestDeps();
   const { headers, workspace } = await owner(deps, ada, "Acme");
-  // Another Owner stays: the database refuses to leave the workspace without one (ADR-0024).
+  // Another Owner stays: the database refuses to leave the workspace without one (ADR-0026).
   await joinWorkspace(deps, await signIn(deps, "google", grace), workspace.id, "owner");
   const adaId = (await resolveViewer(deps, headers))?.user.id;
 

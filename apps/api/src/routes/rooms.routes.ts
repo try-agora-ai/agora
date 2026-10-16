@@ -1,29 +1,38 @@
 import {
+  AddRoomMemberBody,
+  ChangeRoomMemberRoleBody,
   CreateRoomBody,
   fromPublicId,
   PostMessageBody,
+  RemoveRoomMemberBody,
+  type RoomCandidatesResponse,
   type RoomCreatedResponse,
   type RoomEvent as RoomEventDto,
   RoomEventsQuery,
   type RoomEventsResponse,
+  RoomMemberParam,
   RoomParam,
   type RoomResponse,
   toPublicId,
 } from "@agora/contracts";
 import {
+  addRoomMember,
+  changeMemberRole,
   createRoom,
   type Deps,
   getRoom,
+  listRoomCandidates,
   listRoomEvents,
   listRooms,
   postMessage,
   type RoomDetail,
   type RoomEvent,
   type RoomView,
+  removeRoomMember,
 } from "@agora/domain";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
-import { problem } from "../http/problem.ts";
+import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 
 const toRoomSummaryDto = (room: RoomView): RoomCreatedResponse => ({
@@ -61,6 +70,53 @@ const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as cons
 const assertNever = (value: never): never => {
   throw new Error(`Unhandled error code: ${JSON.stringify(value)}`);
 };
+
+type MemberChangeError = Exclude<
+  Awaited<ReturnType<typeof addRoomMember> | ReturnType<typeof changeMemberRole> | ReturnType<typeof removeRoomMember>>,
+  { ok: true }
+>["error"];
+
+function memberChangeProblem(error: MemberChangeError): ProblemInput<404 | 403 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    case "person_not_found":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This person is not in your workspace." };
+    case "member_not_found":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This person is not in the Room." };
+    case "not_room_admin":
+      return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can do this." };
+    case "already_a_member":
+      return {
+        status: 409,
+        code: "already_a_member",
+        title: "Already a member",
+        detail: "This person is already in the Room.",
+      };
+    case "role_unchanged":
+      return {
+        status: 409,
+        code: "role_unchanged",
+        title: "Role unchanged",
+        detail: "The person already has this role.",
+      };
+    case "last_admin":
+      return {
+        status: 409,
+        code: "last_admin",
+        title: "Last admin",
+        detail: "A Room always keeps an admin. Make another member an admin first.",
+      };
+    default:
+      return assertNever(error);
+  }
+}
+
+/** The public ids of a member route, already checked by the schema: the conversion cannot fail here. */
+const memberIds = (param: { roomId: string; userId: string }) => ({
+  roomId: fromPublicId("room", param.roomId) ?? "",
+  userId: fromPublicId("user", param.userId) ?? "",
+});
 
 export const roomRoutes = (deps: Deps) =>
   factory
@@ -144,4 +200,53 @@ export const roomRoutes = (deps: Deps) =>
         lastSeq: result.value.lastSeq,
       };
       return c.json(page, 200);
-    });
+    })
+    .get("/:roomId/candidates", validate("param", RoomParam), async (c) => {
+      const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
+      const result = await listRoomCandidates({ ...deps, logger: c.get("logger") }, c.get("auth"), roomId);
+      if (!result.ok) return problem(c, memberChangeProblem(result.error));
+      const body: RoomCandidatesResponse = {
+        people: result.value.map((person) => ({
+          userId: toPublicId("user", person.id),
+          name: person.name,
+          email: person.email,
+        })),
+      };
+      return c.json(body, 200);
+    })
+    .post("/:roomId/members", validate("param", RoomParam), validate("json", AddRoomMemberBody), async (c) => {
+      const body = c.req.valid("json");
+      const result = await addRoomMember({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+        eventId: body.eventId,
+        userId: fromPublicId("user", body.userId) ?? "",
+      });
+      if (!result.ok) return problem(c, memberChangeProblem(result.error));
+      return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
+    })
+    .patch(
+      "/:roomId/members/:userId",
+      validate("param", RoomMemberParam),
+      validate("json", ChangeRoomMemberRoleBody),
+      async (c) => {
+        const result = await changeMemberRole({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          ...memberIds(c.req.valid("param")),
+          ...c.req.valid("json"),
+        });
+        if (!result.ok) return problem(c, memberChangeProblem(result.error));
+        return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
+      },
+    )
+    .delete(
+      "/:roomId/members/:userId",
+      validate("param", RoomMemberParam),
+      validate("json", RemoveRoomMemberBody),
+      async (c) => {
+        const result = await removeRoomMember({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          ...memberIds(c.req.valid("param")),
+          ...c.req.valid("json"),
+        });
+        if (!result.ok) return problem(c, memberChangeProblem(result.error));
+        return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
+      },
+    );

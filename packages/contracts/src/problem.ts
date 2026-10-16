@@ -11,11 +11,15 @@ export const ProblemCode = z.enum([
   // Signed in, but the session has no workspace yet: the web shows "Create workspace".
   "workspace_required",
   "already_in_workspace",
-  // Only Owners manage the people of the workspace (#10).
+  // Only Owners manage the people of the workspace (#10), and only admins of a Room manage its members (#14).
   "forbidden",
   // The change would leave the workspace without an Owner.
   "last_owner",
-  "already_member",
+  // #14: the change would leave the Room without an admin; another member must be promoted first.
+  "last_admin",
+  // The person is already in the workspace (an invite) or in the Room (adding them).
+  "already_a_member",
+  "role_unchanged",
   "invite_not_pending",
   // The invite link cannot be used, and why: the web shows a message for each.
   "invite_email_mismatch",

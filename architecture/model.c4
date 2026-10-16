@@ -177,7 +177,7 @@ model {
           e as consultas filtram por ele. Rate limit do login contado no Valkey.
           Convites, papéis, autorização para criar agents e remoção de pessoas
           são casos de uso nossos sobre as tabelas do plugin; o banco garante o
-          último Owner (ADR-0024). A biblioteca fica atrás da porta
+          último Owner (ADR-0026). A biblioteca fica atrás da porta
           IdentityProvider (ADR-0020) e o email, da porta Mailer.
         '''
         metadata {

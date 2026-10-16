@@ -1,5 +1,5 @@
 {
-  "id": "e6bf87e4-a3ff-41bb-9852-d8a23fe8686c",
+  "id": "d9777e19-7dc0-488a-b1be-9417190391cf",
   "prevId": "1f89af7c-13ae-49a0-8396-172477e63812",
   "version": "7",
   "dialect": "postgresql",
@@ -146,145 +146,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.invite": {
-      "name": "invite",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "inviter_id": {
-          "name": "inviter_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "invite_workspace_id_email_pending_key": {
-          "name": "invite_workspace_id_email_pending_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "email",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"invite\".\"status\" = 'pending'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "invite_workspace_id_workspace_id_fk": {
-          "name": "invite_workspace_id_workspace_id_fk",
-          "tableFrom": "invite",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "invite_inviter_id_user_id_fk": {
-          "name": "invite_inviter_id_user_id_fk",
-          "tableFrom": "invite",
-          "tableTo": "user",
-          "columnsFrom": [
-            "inviter_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "invite_token_hash_unique": {
-          "name": "invite_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "invite_role_check": {
-          "name": "invite_role_check",
-          "value": "\"invite\".\"role\" in ('member')"
-        },
-        "invite_status_check": {
-          "name": "invite_status_check",
-          "value": "\"invite\".\"status\" in ('pending', 'accepted', 'revoked')"
-        },
-        "invite_email_check": {
-          "name": "invite_email_check",
-          "value": "\"invite\".\"email\" = lower(\"invite\".\"email\")"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.session": {
@@ -562,18 +423,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "logo": {
-          "name": "logo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "metadata": {
-          "name": "metadata",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -625,13 +474,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "can_manage_agents": {
-          "name": "can_manage_agents",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -998,11 +840,17 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
-        "room_member_room_id_user_id_key": {
-          "name": "room_member_room_id_user_id_key",
+        "room_member_room_id_user_id_active_key": {
+          "name": "room_member_room_id_user_id_active_key",
           "columns": [
             {
               "expression": "room_id",
@@ -1018,6 +866,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"room_member\".\"status\" = 'active'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1072,7 +921,7 @@
             "workspace_id",
             "user_id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -1086,7 +935,11 @@
         },
         "room_member_status_check": {
           "name": "room_member_status_check",
-          "value": "\"room_member\".\"status\" in ('active')"
+          "value": "\"room_member\".\"status\" in ('active', 'removed')"
+        },
+        "room_member_removed_at_check": {
+          "name": "room_member_removed_at_check",
+          "value": "(\"room_member\".\"status\" = 'removed') = (\"room_member\".\"removed_at\" is not null)"
         }
       },
       "isRLSEnabled": false

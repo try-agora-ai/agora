@@ -250,7 +250,7 @@ it("inviting a person of the workspace answers 409; inviting a pending email aga
   const again = await send(app, owner.session, "POST", "/invites", { email: "NEW@acme.test" });
   const invalid = await send(app, owner.session, "POST", "/invites", { email: "not-an-email" });
 
-  expect((await expectJson(member, 409, Problem)).code).toBe("already_member");
+  expect((await expectJson(member, 409, Problem)).code).toBe("already_a_member");
   const renewed = await expectJson(again, 200, InviteSentResponse);
   expect({ id: renewed.invite.id, resent: renewed.resent }).toEqual({ id: first.invite.id, resent: true });
   expect((await expectJson(invalid, 400, Problem)).code).toBe("validation_failed");

@@ -42,4 +42,5 @@ O índice é mantido à mão e conferido na revisão do pull request.
 | [0021](0021-railway-production-hosting.md) | A produção roda no Railway, com imagens portáteis | proposta | 2026-10-15 |
 | [0022](0022-figma-como-fonte-do-design.md) | O Figma é a fonte do design e o Code Connect liga componentes ao código | aceita; Code Connect suspenso (ADR-0023) | 2026-10-15 |
 | [0023](0023-code-connect-suspenso-no-plano-pro.md) | O Code Connect fica suspenso no plano Pro, e o nome liga o componente do Figma ao do código | aceita | 2026-10-15 |
-| [0024](0024-convites-e-papeis-escritos-pelo-dominio.md) | Convites e papéis do workspace são casos de uso nossos sobre as tabelas do plugin, e o banco garante o último Owner | proposta | 2026-10-15 |
+| [0024](0024-exclusao-logica-em-todo-dado-de-produto.md) | Dado de produto nunca é apagado do Postgres: a remoção marca a linha e as leituras filtram as ativas | aceita | 2026-10-15 |
+| [0026](0026-convites-e-papeis-escritos-pelo-dominio.md) | Convites e papéis do workspace são casos de uso nossos sobre as tabelas do plugin, e o banco garante o último Owner | proposta | 2026-10-15 |

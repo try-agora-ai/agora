@@ -1,9 +1,16 @@
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { RoomAccessFacts } from "./can-read-room.ts";
+
+/** Whether the person adds people, promotes and demotes in the Room: only its active admins do (#14). */
+export function canManageMembers(_actor: AuthContext, facts: RoomAccessFacts): boolean {
+  return facts.membership?.status === "active" && facts.membership.role === "admin";
+}
 
 /**
- * Whether the person manages the people of the workspace: sees them, invites, resends and revokes invites,
- * promotes, demotes, removes and allows creating agents. Only an Owner does (#10).
+ * Whether the person takes someone out of the Room: an admin removes anyone; any active member leaves by
+ * removing themself. Whether the Room keeps an admin is checked apart, under the Room's lock.
  */
-export function canManageMembers(actor: AuthContext): boolean {
-  return actor.role === "owner";
+export function canRemoveMember(actor: AuthContext, facts: RoomAccessFacts, target: { userId: string }): boolean {
+  if (facts.membership?.status !== "active") return false;
+  return facts.membership.role === "admin" || target.userId === actor.userId;
 }

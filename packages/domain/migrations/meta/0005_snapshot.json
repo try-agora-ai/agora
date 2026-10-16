@@ -1,6 +1,6 @@
 {
-  "id": "87d983b7-9d0e-4d4c-81fe-a3ed0bb8f12f",
-  "prevId": "e6bf87e4-a3ff-41bb-9852-d8a23fe8686c",
+  "id": "6e87e17b-4b9b-41cd-a9ce-dcb2df7cbe06",
+  "prevId": "d9777e19-7dc0-488a-b1be-9417190391cf",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1029,8 +1029,8 @@
         }
       },
       "indexes": {
-        "room_member_room_id_user_id_key": {
-          "name": "room_member_room_id_user_id_key",
+        "room_member_room_id_user_id_active_key": {
+          "name": "room_member_room_id_user_id_active_key",
           "columns": [
             {
               "expression": "room_id",
@@ -1101,7 +1101,7 @@
             "workspace_id",
             "user_id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },

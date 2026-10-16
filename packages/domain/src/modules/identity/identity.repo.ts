@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -7,7 +7,7 @@ import { user, workspace, workspaceMember } from "./identity.schema.ts";
 
 type Membership = { workspaceId: string; role: WorkspaceRole };
 
-// Soft delete (the ADR of PR #135): a person removed from a workspace is no longer in it.
+// Soft delete (ADR-0024): a person removed from a workspace is no longer in it.
 const isActive = eq(workspaceMember.status, "active");
 
 const asRole = (role: string): WorkspaceRole => {
@@ -70,4 +70,16 @@ export async function findPeopleNames(db: Db | Tx, auth: AuthContext, userIds: s
     .innerJoin(user, eq(user.id, workspaceMember.userId))
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), inArray(workspaceMember.userId, userIds), isActive));
   return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+export type Person = { id: string; name: string; email: string };
+
+/** Every person of the caller's workspace, by name. */
+export async function listPeople(db: Db, auth: AuthContext): Promise<Person[]> {
+  return db
+    .select({ id: user.id, name: user.name, email: user.email })
+    .from(workspaceMember)
+    .innerJoin(user, eq(user.id, workspaceMember.userId))
+    .where(inWorkspace(workspaceMember.workspaceId, auth))
+    .orderBy(asc(user.name), asc(user.id));
 }

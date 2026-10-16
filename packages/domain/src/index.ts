@@ -6,7 +6,7 @@ export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
   acceptInvite,
-  changeMemberRole,
+  changeWorkspaceRole,
   createWorkspace,
   getMe,
   getWorkspace,
@@ -25,9 +25,12 @@ export {
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {
+  addRoomMember,
+  changeMemberRole,
   createRoom,
   followRoom,
   getRoom,
+  listRoomCandidates,
   listRoomEvents,
   listRooms,
   postMessage,
@@ -36,6 +39,7 @@ export {
   type RoomFollow,
   type RoomView,
   removeFromWorkspace,
+  removeRoomMember,
 } from "./modules/rooms/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";

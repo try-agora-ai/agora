@@ -33,15 +33,15 @@
     {
       "idx": 4,
       "version": "7",
-      "when": 1792104617235,
-      "tag": "0004_invites",
+      "when": 1792107775442,
+      "tag": "0004_room_member_soft_delete",
       "breakpoints": true
     },
     {
       "idx": 5,
       "version": "7",
-      "when": 1792108128474,
-      "tag": "0005_soft_delete",
+      "when": 1792114971856,
+      "tag": "0005_invites",
       "breakpoints": true
     }
   ]

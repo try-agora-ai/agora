@@ -48,7 +48,7 @@ export const roomMember = pgTable(
     role: text("role").notNull(),
     status: text("status").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-    // Soft delete (the ADR of PR #135): a person leaving the Room keeps the row, marked `removed` with the date.
+    // ADR-0024: removing or leaving marks the row; it is never deleted. Set exactly when status is `removed`.
     removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
@@ -57,21 +57,19 @@ export const roomMember = pgTable(
       columns: [table.workspaceId, table.roomId],
       foreignColumns: [room.workspaceId, room.id],
     }).onDelete("cascade"),
-    // Only a person of the Room's workspace can be a member of it; removing the person from the workspace takes
-    // them out of its Rooms (#10).
+    // Only a person of the Room's workspace can be a member of it.
     foreignKey({
       name: "room_member_workspace_member_fk",
       columns: [table.workspaceId, table.userId],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
-    }).onDelete("cascade"),
-    // One active membership per person; the removed ones stay beside it as the record of who was in the Room.
-    uniqueIndex("room_member_room_id_user_id_key")
+    }),
+    // One active participation per person; the removed ones stay beside it, so a person can come back (ADR-0024).
+    uniqueIndex("room_member_room_id_user_id_active_key")
       .on(table.roomId, table.userId)
       .where(sql`${table.status} = 'active'`),
     // The list of a person's Rooms starts from their memberships.
     index("room_member_workspace_id_user_id_idx").on(table.workspaceId, table.userId),
     check("room_member_role_check", sql`${table.role} in ('admin', 'member')`),
-    // `removed` is the soft delete; later statuses are added with the issues that need them.
     check("room_member_status_check", sql`${table.status} in ('active', 'removed')`),
     check("room_member_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],

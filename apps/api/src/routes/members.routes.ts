@@ -8,7 +8,7 @@ import {
   toPublicId,
 } from "@agora/contracts";
 import {
-  changeMemberRole,
+  changeWorkspaceRole,
   type Deps,
   type InviteView,
   listMembers,
@@ -83,7 +83,7 @@ export const memberRoutes = (deps: Deps) =>
       return c.json(body, 200);
     })
     .put("/:userId/role", validate("param", MemberParam), validate("json", ChangeRoleBody), async (c) => {
-      const result = await changeMemberRole({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+      const result = await changeWorkspaceRole({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         userId: userIdOf(c.req.valid("param")),
         role: c.req.valid("json").role,
       });

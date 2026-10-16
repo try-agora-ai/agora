@@ -43,7 +43,7 @@ export const workspaceMember = pgTable(
     /** An Owner allowed this member to create agents. An Owner always can, whatever this says (#10). */
     canManageAgents: boolean("can_manage_agents").notNull().default(false),
     createdAt: createdAt(),
-    // Soft delete (the ADR of PR #135): removing a person from the workspace keeps the row, marked `removed`
+    // Soft delete (ADR-0024): removing a person from the workspace keeps the row, marked `removed`
     // with the date, and every read takes only `active` rows. The login library inserts without a status.
     status: text("status").notNull().default("active"),
     removedAt: timestamp("removed_at", { withTimezone: true }),
@@ -64,7 +64,7 @@ export const workspaceMember = pgTable(
 
 /**
  * An invitation of an email to the workspace: the plugin's `invitation` model, renamed. The rules are ours
- * (ADR-0024): the link carries a random token stored only as its SHA-256, and `expired` is derived from
+ * (ADR-0026): the link carries a random token stored only as its SHA-256, and `expired` is derived from
  * `expires_at` instead of stored.
  */
 export const invite = pgTable(

@@ -110,3 +110,23 @@ export const RoomEventsResponse = z.strictObject({
   lastSeq: z.number().int().min(0),
 });
 export type RoomEventsResponse = z.infer<typeof RoomEventsResponse>;
+
+/** Body of `POST /rooms/:roomId/members`: an admin adds a person of the workspace. `eventId` as in a message. */
+export const AddRoomMemberBody = z.strictObject({ eventId: z.uuid(), userId: UserId });
+export type AddRoomMemberBody = z.infer<typeof AddRoomMemberBody>;
+
+export const RoomMemberParam = z.strictObject({ roomId: RoomId, userId: UserId });
+
+/** Body of `PATCH /rooms/:roomId/members/:userId`: "Make admin" (`admin`) or "Remove admin role" (`member`). */
+export const ChangeRoomMemberRoleBody = z.strictObject({ eventId: z.uuid(), role: RoomRole });
+export type ChangeRoomMemberRoleBody = z.infer<typeof ChangeRoomMemberRoleBody>;
+
+/** Body of `DELETE /rooms/:roomId/members/:userId`: "Remove from Room", or "Leave Room" for oneself. */
+export const RemoveRoomMemberBody = z.strictObject({ eventId: z.uuid() });
+export type RemoveRoomMemberBody = z.infer<typeof RemoveRoomMemberBody>;
+
+/** Response of `GET /rooms/:roomId/candidates`: the people of the workspace not in the Room, for an admin. */
+export const RoomCandidatesResponse = z.strictObject({
+  people: z.array(z.strictObject({ userId: UserId, name: z.string(), email: z.string() })),
+});
+export type RoomCandidatesResponse = z.infer<typeof RoomCandidatesResponse>;

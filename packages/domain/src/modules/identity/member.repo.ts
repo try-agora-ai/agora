@@ -27,7 +27,7 @@ const memberColumns = {
   canManageAgents: workspaceMember.canManageAgents,
 };
 
-// Soft delete (the ADR of PR #135): a removed person keeps the row, and no read or change reaches it.
+// Soft delete (ADR-0024): a removed person keeps the row, and no read or change reaches it.
 const isActive = eq(workspaceMember.status, "active");
 
 const toRecord = (row: { userId: string; name: string; email: string; role: string; canManageAgents: boolean }) => ({
@@ -119,12 +119,14 @@ export async function markMemberRemoved(tx: Tx, auth: AuthContext, userId: strin
 
 /**
  * Ends the person's sessions in the caller's workspace: those pointing at it, and those pointing at none, which
- * act in the person's only workspace (`resolveViewer`). The login library reads the session from Postgres on
- * every request (ADR-0020), so the next request of that browser is signed out.
+ * act in the person's only workspace (`resolveViewer`). They are marked expired, not deleted (ADR-0024): the login
+ * library refuses an expired session on the next request, reading it from Postgres every time (ADR-0020), and
+ * deletes it itself.
  */
-export async function deleteSessionsInWorkspace(tx: Tx, auth: AuthContext, userId: string): Promise<void> {
+export async function expireSessionsInWorkspace(tx: Tx, auth: AuthContext, userId: string, now: Date): Promise<void> {
   await tx
-    .delete(session)
+    .update(session)
+    .set({ expiresAt: now })
     .where(
       and(
         eq(session.userId, userId),
@@ -133,7 +135,7 @@ export async function deleteSessionsInWorkspace(tx: Tx, auth: AuthContext, userI
     );
 }
 
-// The trigger of migration 0004 raises with this constraint name when a change would leave no Owner.
+// The trigger of migration 0005 raises with this constraint name when a change would leave no Owner.
 const LAST_OWNER_CONSTRAINT = "workspace_member_last_owner";
 
 /** Whether `error` is the database refusing to leave the workspace without an Owner. */

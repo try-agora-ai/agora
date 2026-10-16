@@ -122,10 +122,10 @@ export const inviteRoutes = (deps: Deps) =>
         switch (result.error.code) {
           case "forbidden":
             return forbidden(c);
-          case "already_member":
+          case "already_a_member":
             return problem(c, {
               status: 409,
-              code: "already_member",
+              code: "already_a_member",
               title: "This person is already in the workspace",
             });
           default:

@@ -34,18 +34,18 @@ export const workspacePlugin = (options: { db: Db }) =>
   organization({
     allowUserToCreateOrganization: true,
     // One workspace per person (#9), counting only the one they are in: the library counts every workspace_member
-    // row, the removed ones too (soft delete, the ADR of PR #135).
+    // row, the removed ones too (soft delete, ADR-0024).
     organizationLimit: async (user) => (await dangerouslyFindMembershipOfUser(options.db, user.id)) !== undefined,
     creatorRole: "owner",
     // Glossary names: organization → workspace, member → workspace_member, invitation → invite. The writes
-    // to members and invites are our use cases, not the plugin's routes (ADR-0024).
+    // to members and invites are our use cases, not the plugin's routes (ADR-0026).
     schema: {
       organization: { modelName: "workspace" },
       member: { modelName: "workspaceMember", fields: { organizationId: "workspaceId" } },
       invitation: {
         modelName: "invite",
         fields: { organizationId: "workspaceId" },
-        // ADR-0024: the link's token, as its SHA-256. Never an input of the library's routes.
+        // ADR-0026: the link's token, as its SHA-256. Never an input of the library's routes.
         additionalFields: { tokenHash: { type: "string", required: true, input: false, returned: false } },
       },
       session: { fields: { activeOrganizationId: "activeWorkspaceId" } },

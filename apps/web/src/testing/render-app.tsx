@@ -37,18 +37,22 @@ export const NO_EVENTS = { status: 200, body: { events: [], lastSeq: 0 } };
 
 export const sidebar = () => screen.getByRole("navigation", { name: "Sidebar" });
 
-/** The whole app at `path`, with the API faked at the network edge; `visited` collects full-page navigations. */
+/**
+ * The whole app at `path`, with the API faked at the network edge; `visited` collects full-page navigations and
+ * `live` is the tab's realtime connection.
+ */
 export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/") {
   const api = fakeApiFetch(routes);
   const visited: string[] = [];
+  const live = fakeRealtime();
   const url = new URL(path, "http://web.test");
   render(
     <App
       client={createApiClient({ fetch: api.fetch })}
-      realtime={fakeRealtime().realtime}
+      realtime={live.realtime}
       location={{ pathname: url.pathname, search: url.search }}
       navigate={(to) => visited.push(to)}
     />,
   );
-  return { api, visited };
+  return { api, visited, live };
 }

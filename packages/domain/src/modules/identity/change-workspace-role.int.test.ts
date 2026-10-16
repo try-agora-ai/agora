@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { changeMemberRole } from "./change-member-role.ts";
+import { changeWorkspaceRole } from "./change-workspace-role.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
@@ -13,10 +13,10 @@ it("demoting the only Owner is refused with last_owner, and they stay Owner", as
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
 
-  const result = await changeMemberRole(deps, owner.auth, { userId: owner.auth.userId, role: "member" });
+  const result = await changeWorkspaceRole(deps, owner.auth, { userId: owner.auth.userId, role: "member" });
 
   expect(result).toEqual({ ok: false, error: { code: "last_owner" } });
-  const again = await changeMemberRole(deps, owner.auth, { userId: owner.auth.userId, role: "owner" });
+  const again = await changeWorkspaceRole(deps, owner.auth, { userId: owner.auth.userId, role: "owner" });
   expect(again.ok && again.value.role).toBe("owner");
 });
 
@@ -55,8 +55,8 @@ it("in 20 workspaces, the two Owners demoting each other at the same time leave 
 
   const results = await Promise.all(
     pairs.flatMap(([first, second]) => [
-      changeMemberRole(deps, first, { userId: second.userId, role: "member" }),
-      changeMemberRole(deps, second, { userId: first.userId, role: "member" }),
+      changeWorkspaceRole(deps, first, { userId: second.userId, role: "member" }),
+      changeWorkspaceRole(deps, second, { userId: first.userId, role: "member" }),
     ]),
   );
 
@@ -70,9 +70,9 @@ it("an Owner promotes a member, who can then demote the first Owner", async () =
   const owner = await ownerOfNewWorkspace(deps, ada);
   const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
 
-  const promoted = await changeMemberRole(deps, owner.auth, { userId: member.auth.userId, role: "owner" });
+  const promoted = await changeWorkspaceRole(deps, owner.auth, { userId: member.auth.userId, role: "owner" });
   const asOwner = { ...member.auth, role: "owner" as const };
-  const demoted = await changeMemberRole(deps, asOwner, { userId: owner.auth.userId, role: "member" });
+  const demoted = await changeWorkspaceRole(deps, asOwner, { userId: owner.auth.userId, role: "member" });
 
   expect(promoted.ok && promoted.value.role).toBe("owner");
   expect(demoted.ok && demoted.value.role).toBe("member");

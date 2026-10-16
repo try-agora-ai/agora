@@ -8,7 +8,7 @@ import { invite, user, workspace, workspaceMember } from "./identity.schema.ts";
 
 type StoredStatus = "pending" | "accepted" | "revoked";
 
-/** An invite as stored; `expired` is not a stored status (ADR-0024), see `statusAt`. */
+/** An invite as stored; `expired` is not a stored status (ADR-0026), see `statusAt`. */
 export type InviteRecord = { id: string; email: string; status: StoredStatus; expiresAt: Date; inviterName: string };
 
 /** An open invite as Members shows it. */
@@ -207,7 +207,7 @@ export async function dangerouslyJoinThroughInvite(
   return true;
 }
 
-// #9: a person belongs to one workspace; the unique index of migration 0001 is what holds it under concurrency.
+// #9: a person belongs to one workspace; the unique index on the active rows of workspace_member (migration 0005) is what holds it under concurrency.
 const ONE_WORKSPACE_PER_PERSON = "workspace_member_user_id_key";
 
 /** Whether `error` is the database refusing a second workspace for the person: another acceptance won the race. */

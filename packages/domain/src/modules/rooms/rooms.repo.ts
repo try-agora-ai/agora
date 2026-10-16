@@ -7,6 +7,7 @@ import type { MemberChangeType, RoomEvent, RoomEventAuthor } from "./room-event.
 import { room, roomEvent, roomMember } from "./rooms.schema.ts";
 
 export type RoomRole = "admin" | "member";
+// Every read below takes only `active` rows; a `removed` row is the record of a past participation (ADR-0024).
 type RoomMemberStatus = "active";
 
 export type RoomView = { id: string; name: string; createdAt: Date };
@@ -46,7 +47,7 @@ export async function insertMember(
 
 /** The Room in the caller's workspace and the caller's membership in it (`null` when not a member). */
 export async function findRoomWithMembership(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   roomId: string,
 ): Promise<{ room: RoomView; membership: Membership | null } | undefined> {
@@ -106,6 +107,14 @@ export async function listMembers(
   return rows.map((row) => ({ userId: row.userId, role: asRole(row.role) }));
 }
 
+const activeMember = (auth: AuthContext, roomId: string, userId: string) =>
+  and(
+    inWorkspace(roomMember.workspaceId, auth),
+    eq(roomMember.roomId, roomId),
+    eq(roomMember.userId, userId),
+    eq(roomMember.status, "active"),
+  );
+
 /** A person's active membership in the Room, read in the transaction that holds the Room's lock. */
 export async function findMembership(
   tx: Tx,
@@ -116,14 +125,7 @@ export async function findMembership(
   const [row] = await tx
     .select({ role: roomMember.role, status: roomMember.status })
     .from(roomMember)
-    .where(
-      and(
-        inWorkspace(roomMember.workspaceId, auth),
-        eq(roomMember.roomId, roomId),
-        eq(roomMember.userId, userId),
-        eq(roomMember.status, "active"),
-      ),
-    );
+    .where(activeMember(auth, roomId, userId));
   return row ? { role: asRole(row.role), status: asStatus(row.status) } : null;
 }
 
@@ -153,35 +155,21 @@ export async function updateMemberRole(
   await tx
     .update(roomMember)
     .set({ role })
-    .where(
-      and(
-        inWorkspace(roomMember.workspaceId, auth),
-        eq(roomMember.roomId, roomId),
-        eq(roomMember.userId, userId),
-        eq(roomMember.status, "active"),
-      ),
-    );
+    .where(activeMember(auth, roomId, userId));
 }
 
-/** Ends the participation: the row stays, marked removed with the date (the soft-delete ADR of PR #135). */
+/** Ends the participation by marking the row, never deleting it (ADR-0024); `member.removed` tells the Room. */
 export async function markMemberRemoved(
   tx: Tx,
   auth: AuthContext,
   roomId: string,
   userId: string,
-  now: Date,
+  removedAt: Date,
 ): Promise<void> {
   await tx
     .update(roomMember)
-    .set({ status: "removed", removedAt: now })
-    .where(
-      and(
-        inWorkspace(roomMember.workspaceId, auth),
-        eq(roomMember.roomId, roomId),
-        eq(roomMember.userId, userId),
-        eq(roomMember.status, "active"),
-      ),
-    );
+    .set({ status: "removed", removedAt })
+    .where(activeMember(auth, roomId, userId));
 }
 
 /** The Rooms the person is an active member of, by id: the order a removal locks them in, so two never deadlock. */

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { changeMemberRole } from "./change-member-role.ts";
+import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { listMembers } from "./list-members.ts";
 import { setAgentPermission } from "./set-agent-permission.ts";
 
@@ -56,10 +56,10 @@ it("demoting an Owner keeps can_manage_agents as it was", async () => {
   const allowedOne = await personIn(deps, owner.auth.workspaceId, grace, "member");
   const plainOne = await personIn(deps, owner.auth.workspaceId, { ...linus, email: "linus@acme.test" }, "owner");
   await setAgentPermission(deps, owner.auth, { userId: allowedOne.auth.userId, allowed: true });
-  await changeMemberRole(deps, owner.auth, { userId: allowedOne.auth.userId, role: "owner" });
+  await changeWorkspaceRole(deps, owner.auth, { userId: allowedOne.auth.userId, role: "owner" });
 
-  await changeMemberRole(deps, owner.auth, { userId: allowedOne.auth.userId, role: "member" });
-  await changeMemberRole(deps, owner.auth, { userId: plainOne.auth.userId, role: "member" });
+  await changeWorkspaceRole(deps, owner.auth, { userId: allowedOne.auth.userId, role: "member" });
+  await changeWorkspaceRole(deps, owner.auth, { userId: plainOne.auth.userId, role: "member" });
 
   expect(await canCreate(deps, owner.auth)).toEqual({ Ada: true, Grace: true, Linus: false });
 });

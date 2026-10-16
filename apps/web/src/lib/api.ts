@@ -2,6 +2,7 @@ import type { AppType } from "@agora/api/client";
 import {
   MeResponse,
   Problem,
+  RoomCandidatesResponse,
   RoomCreatedResponse,
   RoomEvent,
   RoomEventsResponse,
@@ -117,6 +118,64 @@ export async function postMessage(
   if (res.status === 400) return refusal(res);
   return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);
 }
+
+/** A change of members the API refused (403, 404 or 409), with the message to show. */
+type MemberChangeResult =
+  | ApiResult<RoomEvent>
+  | { ok: false; failure: "refused"; message: string }
+  | { ok: false; failure: "not_found" };
+
+async function memberChange(request: () => Promise<Response>): Promise<MemberChangeResult> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 403 || res.status === 409) return refusal(res);
+  if (res.status === 404) {
+    // A 404 without a detail is the Room itself; with one, the person the change is about.
+    const problem = Problem.safeParse(
+      await res
+        .clone()
+        .json()
+        .catch(() => undefined),
+    );
+    return problem.success && problem.data.detail ? refusal(res) : { ok: false, failure: "not_found" };
+  }
+  return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);
+}
+
+/** "Add people": the people of the workspace who are not in the Room, for an admin. */
+export async function fetchRoomCandidates(
+  client: ApiClient,
+  roomId: string,
+): Promise<ApiResult<RoomCandidatesResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"].candidates.$get({ param: { roomId } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 403 || res.status === 404) return refusal(res);
+  return read(async () => res, 200, RoomCandidatesResponse);
+}
+
+/** An admin adds a person of the workspace to the Room. */
+export const addRoomMember = (client: ApiClient, roomId: string, body: { eventId: string; userId: string }) =>
+  memberChange(() => client.rooms[":roomId"].members.$post({ param: { roomId }, json: body }));
+
+/** "Make admin" (`admin`) or "Remove admin role" (`member`). */
+export const changeMemberRole = (
+  client: ApiClient,
+  roomId: string,
+  userId: string,
+  body: { eventId: string; role: "admin" | "member" },
+) => memberChange(() => client.rooms[":roomId"].members[":userId"].$patch({ param: { roomId, userId }, json: body }));
+
+/** "Remove from Room", or "Leave Room" when `userId` is the person's own. */
+export const removeRoomMember = (client: ApiClient, roomId: string, userId: string, body: { eventId: string }) =>
+  memberChange(() => client.rooms[":roomId"].members[":userId"].$delete({ param: { roomId, userId }, json: body }));
 
 /** The message of a refusal: the `detail` of the problem, without the field name in front. */
 async function refusal(

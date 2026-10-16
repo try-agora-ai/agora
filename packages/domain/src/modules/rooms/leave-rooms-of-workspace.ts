@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { findOldestOwnerOtherThan, findPeopleNames } from "../identity/index.ts";
+import { canJoin } from "../policy/index.ts";
 import { appendEventIn } from "./append-event.ts";
 import type { RoomNotice } from "./room-channel.ts";
 import type { MemberChangeType } from "./room-event.ts";
@@ -60,9 +61,16 @@ export async function leaveRoomsOfWorkspace(
       continue;
     }
     // An Owner removing themselves hands the Room to the oldest Owner who stays (#10). With no other Owner the
-    // database refuses the removal (ADR-0024) and this transaction rolls back.
+    // database refuses the removal (ADR-0026) and this transaction rolls back.
     const heir = auth.userId !== userId ? auth.userId : await findOldestOwnerOtherThan(tx, auth, userId);
     if (!heir) continue;
+    // Every entry goes through canJoin (#14). Today an active Owner of the workspace always may enter a Room left
+    // with nobody; a later entry rule that refuses them must decide who keeps the Room, so it fails loudly here.
+    const entry = canJoin(
+      { workspaceId: auth.workspaceId, membership: await findMembership(tx, auth, roomId, heir) },
+      { workspaceId: auth.workspaceId },
+    );
+    if (!entry.allowed) throw new Error(`the Owner who keeps a Room left with nobody cannot enter it: ${entry.reason}`);
     const now = deps.clock.now();
     await insertMember(tx, auth, {
       id: uuidv7(now),

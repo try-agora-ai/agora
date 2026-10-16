@@ -1,0 +1,6 @@
+fixtures/violations.pen: 5 finding(s)
+  token/no-literal  /Room / Conversation / With messages/Sidebar  fill=#202522
+  component/variant-listed  /Room / Conversation / With messages/Main/Conversation/Message / Ana  Side=Middle, expected Start | End
+  token/no-literal  /Room / Conversation / With messages/Main/Conversation/Message / Atlas  agora:message-start-default-bubble.fill=#edf2ff
+  token/no-literal  /Room / Conversation / With messages/Main/My button  padding=10
+  component/from-library  /Room / Conversation / With messages/Main/My button  component defined in the screen

@@ -25,14 +25,19 @@ export {
 export { Problem, ProblemCode } from "./problem.ts";
 export { RealtimeHeaders, RealtimeQuery, RealtimeReady, RealtimeRoomEnded, RealtimeRoomEvent } from "./realtime.ts";
 export {
+  AddRoomMemberBody,
+  ChangeRoomMemberRoleBody,
   CreateRoomBody,
   PostMessageBody,
+  RemoveRoomMemberBody,
+  RoomCandidatesResponse,
   RoomCreatedResponse,
   RoomEvent,
   RoomEventsQuery,
   RoomEventsResponse,
   RoomEventType,
   RoomListResponse,
+  RoomMemberParam,
   RoomParam,
   RoomResponse,
 } from "./rooms.ts";

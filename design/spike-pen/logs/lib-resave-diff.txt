@@ -1,0 +1,20 @@
+175d174
+<      "alignItems": "start",
+194d192
+<          "fontWeight": "400",
+252d249
+<          "fontWeight": "400",
+333d329
+<          "fontWeight": "400",
+361d356
+<        "fontWeight": "400",
+425d419
+<          "fontWeight": "400",
+453d446
+<        "fontWeight": "400",
+512d504
+<      "fontWeight": "400",
+566d557
+<      "fontWeight": "400",
+579d569
+<        "fontWeight": "400",
