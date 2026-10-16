@@ -1,0 +1,36 @@
+$ pen interactive -i room.pen -o fixtures/replacement.pen  # input below, then "agora" import pointed to ../agora.lib.pen
+execute({ description: "Replace composer actions with a red rectangle", input: 'id=Replace("T4VUHM/agora:composer-empty-actions",{type:"frame",name:"Actions",children:[{type:"rectangle",name:"Red",width:24,height:24,fill:"#ff0000"}]})\nPrint(id)' })
+save()
+exit()
+---
+[INFO] Starting pen.dev (headless)...
+[INFO] Ready.
+
+pen.dev Interactive Shell
+File: .scratch/replacement.pen
+Type tool calls like: read_skill({ path: "pen-schema.md" })
+Type save() to save, exit() to quit.
+
+pen > OK
+
+Global variables (e.g. id) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Actions": "UYZ2u" (= id)
+```
+
+## Print output
+UYZ2u
+
+## issues detected:
+- Node 'agora:composer-empty-actions' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
+
+
+Review these issues and attempt to resolve them in subsequent calls.
+
+
+Saved .scratch/replacement.pen
+
+Goodbye.

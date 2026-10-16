@@ -31,13 +31,15 @@ it("the real migrations build the database from scratch and record each one in t
 
   const result = await applyMigrations({ databaseUrl });
 
-  expect(result.applied).toEqual(["0000_init.sql", "0001_identity.sql", "0002_rooms.sql", "0003_room_event.sql"]);
-  expect(await appliedNames(databaseUrl)).toEqual([
+  const all = [
     "0000_init.sql",
     "0001_identity.sql",
     "0002_rooms.sql",
     "0003_room_event.sql",
-  ]);
+    "0004_room_member_soft_delete.sql",
+  ];
+  expect(result.applied).toEqual(all);
+  expect(await appliedNames(databaseUrl)).toEqual(all);
 });
 
 // fails if: the second run reapplies a migration already recorded

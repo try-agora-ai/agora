@@ -13,9 +13,12 @@ export {
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {
+  addRoomMember,
+  changeMemberRole,
   createRoom,
   followRoom,
   getRoom,
+  listRoomCandidates,
   listRoomEvents,
   listRooms,
   postMessage,
@@ -23,6 +26,7 @@ export {
   type RoomEvent,
   type RoomFollow,
   type RoomView,
+  removeRoomMember,
   renewPresence,
   signalTyping,
 } from "./modules/rooms/index.ts";

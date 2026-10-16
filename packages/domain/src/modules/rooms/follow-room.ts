@@ -77,18 +77,27 @@ export async function followRoom(
       let count = 0;
       for (;;) {
         // Before every page, not once per read: a replay spans several pages, and a person removed while it runs
-        // must not receive what comes after the removal.
-        const allowed = await requireRoomAccess(deps, auth, input.roomId);
+        // must not receive what comes after the removal. The check and the page share one snapshot: a removal
+        // commits together with its `member.removed`, so a page read while the person is still a member holds
+        // nothing written after the removal. In two reads, a removal committed between them would leak.
+        const page = await deps.db.transaction(
+          async (tx) => {
+            const allowed = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
+            if (!allowed.ok) return null;
+            return listEvents(tx, auth, { roomId: input.roomId, after: delivered, limit: PAGE });
+          },
+          { isolationLevel: "repeatable read", accessMode: "read only" },
+        );
         if (stopped) return;
-        if (!allowed.ok) {
+        if (page === null) {
           stopped = true;
           deps.logger.info("room subscription ended", { ...ids, reason: "not_a_member" });
           await target.end(input.roomId, "not_a_member");
           await leave();
           return;
         }
-        const events = await listEvents(deps.db, auth, { roomId: input.roomId, after: delivered, limit: PAGE });
-        if (stopped || events.length === 0) break;
+        const events = page;
+        if (events.length === 0) break;
         await target.deliver(input.roomId, events);
         delivered = events.at(-1)?.seq ?? delivered;
         count += events.length;

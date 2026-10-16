@@ -1,6 +1,8 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canReadRoom } from "../policy/index.ts";
 import { findRoomWithMembership, type Membership, type RoomView } from "./rooms.repo.ts";
@@ -13,7 +15,7 @@ export type RoomNotFound = { code: "room_not_found" };
  * person may not act in all read the same, so its existence is not revealed.
  */
 export async function requireRoomAccess(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: { db: Db | Tx; logger: Deps["logger"] },
   auth: AuthContext,
   roomId: string,
   can: typeof canReadRoom = canReadRoom,

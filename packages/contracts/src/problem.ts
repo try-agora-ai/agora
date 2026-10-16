@@ -11,6 +11,12 @@ export const ProblemCode = z.enum([
   // Signed in, but the session has no workspace yet: the web shows "Create workspace".
   "workspace_required",
   "already_in_workspace",
+  // A member of the Room asked for something only its admins do.
+  "forbidden",
+  // #14: the change would leave the Room without an admin; another member must be promoted first.
+  "last_admin",
+  "already_a_member",
+  "role_unchanged",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

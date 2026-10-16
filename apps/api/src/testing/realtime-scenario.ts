@@ -60,6 +60,6 @@ export function seqsAndTexts(frames: SseFrame[]) {
     expect(frame.event).toBe("room.event");
     const { event } = RealtimeRoomEvent.parse(JSON.parse(frame.data ?? ""));
     expect(frame.id).toBe(String(event.seq));
-    return [event.seq, event.payload.text];
+    return [event.seq, "text" in event.payload ? event.payload.text : event.type];
   });
 }

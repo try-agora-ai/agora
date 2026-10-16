@@ -34,9 +34,11 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
       room={ROOM}
+      workspaceName="Acme"
       user={ADA}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
+      onRemoved={() => undefined}
     />,
   );
   return live;

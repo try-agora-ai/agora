@@ -1,0 +1,154 @@
+import type { MeResponse, RoomEvent, RoomResponse } from "@agora/contracts";
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { MemberAction } from "@/components/agora/room-members-panel.tsx";
+import {
+  type ApiClient,
+  type ApiFailure,
+  addRoomMember,
+  changeMemberRole,
+  fetchRoomCandidates,
+  removeRoomMember,
+} from "@/lib/api.ts";
+import { membersAfter } from "@/lib/room-members.ts";
+
+type Member = RoomResponse["members"][number];
+/** A destructive change waiting for the person to confirm it. */
+type Confirming = { action: "remove" | "leave"; member: Member };
+
+type Options = {
+  client: ApiClient;
+  room: RoomResponse;
+  user: MeResponse["user"];
+  /** The Room's log as this tab knows it, and how an event the API answered with joins it. */
+  log: { events: RoomEvent[]; record: (event: RoomEvent) => void };
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  /** The person left the Room. */
+  onLeft: () => void;
+};
+
+/**
+ * Who is in the Room and the changes an admin, or a member leaving, makes to it (#14): the members follow the log
+ * in seq order, each change answers with its event, and a change left without an answer is tried again with the
+ * same `eventId`.
+ */
+export function useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft }: Options) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [memberError, setMemberError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  // The eventId of each change of members whose last attempt got no definite answer, by action and person.
+  const uncertain = useRef(new Map<string, string>());
+  // Read through a ref, so a new callback from the parent does not reload the candidates.
+  const signedOutRef = useRef(onSignedOut);
+  signedOutRef.current = onSignedOut;
+
+  const members = useMemo(() => membersAfter(room.members, log.events), [room.members, log.events]);
+  const isAdmin = members.some((member) => member.userId === user.id && member.role === "admin");
+
+  const failureOf = (failure: Exclude<ApiFailure, "unauthenticated"> | "not_found") =>
+    failure === "not_found" ? "Room not found." : failureText(failure);
+
+  const loadCandidates = useCallback(async () => {
+    const result = await fetchRoomCandidates(client, room.id);
+    if (result.ok) return result.value.people;
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      signedOutRef.current();
+      return "Your session ended.";
+    }
+    return failureText(result.failure);
+  }, [client, room.id, failureText]);
+
+  /**
+   * Sends a change of members with the `eventId` of its earlier attempt, if that one ended without a definite
+   * answer: the change may have been stored, and the same `eventId` gets the stored event back instead of a refusal.
+   * A definite answer, stored or refused, frees the id; the next attempt is a new change.
+   */
+  async function attempt<T extends { ok: true } | { ok: false; failure: string }>(
+    key: string,
+    send: (eventId: string) => Promise<T>,
+  ): Promise<T> {
+    const eventId = uncertain.current.get(key) ?? crypto.randomUUID();
+    uncertain.current.set(key, eventId);
+    const result = await send(eventId);
+    if (result.ok || (result.failure !== "unreachable" && result.failure !== "unexpected")) {
+      uncertain.current.delete(key);
+    }
+    return result;
+  }
+
+  /** Adds one person; resolves with what to show when they were not added, or `null`. */
+  async function addPerson(userId: string): Promise<string | null> {
+    const result = await attempt(`add:${userId}`, (eventId) => addRoomMember(client, room.id, { eventId, userId }));
+    if (result.ok) {
+      log.record(result.value);
+      return null;
+    }
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return failureOf(result.failure);
+  }
+
+  /** Runs a change of members; resolves with what to show when it was refused, or `null`. */
+  async function runAction(action: MemberAction, member: Member): Promise<string | null> {
+    const result = await attempt(`${action}:${member.userId}`, (eventId) =>
+      action === "make-admin" || action === "remove-admin-role"
+        ? changeMemberRole(client, room.id, member.userId, {
+            eventId,
+            role: action === "make-admin" ? "admin" : "member",
+          })
+        : removeRoomMember(client, room.id, member.userId, { eventId }),
+    );
+    if (result.ok) {
+      if (action === "leave") onLeft();
+      else log.record(result.value);
+      return null;
+    }
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return failureOf(result.failure);
+  }
+
+  /** An action chosen in the panel: removing and leaving wait for a confirmation, the others run at once. */
+  async function act(action: MemberAction, member: Member) {
+    setMemberError(null);
+    if (action === "remove" || action === "leave") {
+      setConfirmError(null);
+      setConfirming({ action, member });
+      return;
+    }
+    setBusy(member.userId);
+    setMemberError(await runAction(action, member));
+    setBusy(null);
+  }
+
+  async function confirm() {
+    if (!confirming) return;
+    setBusy(confirming.member.userId);
+    const failure = await runAction(confirming.action, confirming.member);
+    setBusy(null);
+    if (failure === null) setConfirming(null);
+    else setConfirmError(failure);
+  }
+
+  return {
+    members,
+    isAdmin,
+    busy,
+    memberError,
+    confirming,
+    confirmError,
+    loadCandidates,
+    addPerson,
+    act,
+    confirm,
+    cancelConfirm: () => setConfirming(null),
+  };
+}
