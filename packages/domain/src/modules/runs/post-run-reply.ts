@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { findAgentVersionById } from "../agents/index.ts";
 import { appendEvent, stopAgentWriting } from "../rooms/index.ts";
 import { checkBeforePost } from "./check-before-post.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
@@ -12,6 +13,18 @@ import { findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 type PostDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 type PostRunReplyError = { code: "run_not_found" } | { code: "run_not_in_state" };
 
+/** Where a posted run goes: done with its whole reply (#19), or cancelled with the text it had written (#37). */
+const ENDINGS = {
+  finished: { status: "done", outcome: "posted" },
+  cancelled: { status: "cancelled", outcome: "partial_posted" },
+} as const;
+
+/**
+ * #37 decision: the fixed notice after the text of a cancelled run, always in English, whatever the conversation's
+ * language, in the same message, so whoever reads the Room, and the agent's next run, know the reply is not whole.
+ */
+const stoppedNotice = (agentName: string) => `${agentName} was stopped before finishing.`;
+
 /**
  * #19, items 3 to 5: the reply held in the run enters the Room. It goes through `checkBeforePost`, the only way an
  * agent's reply is posted, then becomes one `message.posted` of the agent pointing at the request (`replyToSeq`), at
@@ -19,18 +32,24 @@ type PostRunReplyError = { code: "run_not_found" } | { code: "run_not_in_state" 
  * the event id comes from the run's id, so a repeated post (a retried activity, a worker that died after the commit)
  * writes nothing again and answers `resent`. When the person who asked can no longer read the Room, or the agent
  * left it, the run ends without posting and says why (orchestrator's decision on #19). Ends the agent's writing.
+ *
+ * #37: `cancelled` posts the text a cancelled run had written, followed by the fixed notice, by the same path, and
+ * the run ends cancelled with `partial_posted`.
  */
 export async function postRunReply(
   deps: PostDeps,
   auth: AuthContext,
-  input: { runId: string; text: string },
+  input: { runId: string; text: string; cancelled?: boolean },
 ): Promise<Result<Ended, PostRunReplyError>> {
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
   if (run.status === "queued") return err({ code: "run_not_in_state" });
+  const ending = ENDINGS[input.cancelled === true ? "cancelled" : "finished"];
   let resent = true;
   if (run.status === "working") {
-    if (checkBeforePost(run, { text: input.text }) === "hold") return endRun(deps, auth, run, "held");
+    const text =
+      input.cancelled === true ? `${input.text}\n\n${stoppedNotice(await agentNameOf(deps, auth, run))}` : input.text;
+    if (checkBeforePost(run, { text }) === "hold") return endRun(deps, auth, run, "held");
     const posted = await appendEvent<PostRunReplyError | { code: "requester_lost_access" | "agent_not_in_room" }>(
       deps,
       auth,
@@ -40,7 +59,7 @@ export async function postRunReply(
         type: "message.posted",
         author: { type: "agent", id: run.agentId },
         // No mentions: an agent's message calls no agent (epic #1).
-        payload: { text: input.text, replyToSeq: run.triggerSeq },
+        payload: { text, replyToSeq: run.triggerSeq },
       },
       {
         // Under the Room's lock: a person removed or an agent taken out at the same time is either still there for
@@ -50,9 +69,9 @@ export async function postRunReply(
           const moved = await transitionRun(tx, auth, {
             runId: run.id,
             from: "working",
-            to: "done",
+            to: ending.status,
             at: deps.clock.now(),
-            outcome: "posted",
+            outcome: ending.outcome,
           });
           return moved ? ok(undefined) : err({ code: "run_not_in_state" });
         },
@@ -64,7 +83,7 @@ export async function postRunReply(
         case "requester_lost_access":
         case "agent_not_in_room":
           return endRun(deps, auth, run, posted.error.code);
-        // Another post of the same run moved it first: it is done, as read below.
+        // Another post of the same run, or another step, moved it first: it finished, as read below.
         case "run_not_in_state":
           break;
         // The Room is never deleted (ADR-0024), the run points at it, and the event id is the run's own.
@@ -77,10 +96,11 @@ export async function postRunReply(
       }
     }
   }
-  const done = await findRun(deps.db, auth, run.id);
-  if (done?.status !== "done" || done.outcome === null) throw new Error("A posted run is not done");
-  if (done.outcome !== "posted") return ok({ outcome: done.outcome, resent: true });
-  await recordDone(deps, auth, run);
+  const finished = await findRun(deps.db, auth, run.id);
+  if (finished === undefined || finished.outcome === null) throw new Error("A posted run is not finished");
+  if (finished.outcome !== ending.outcome) return ok({ outcome: finished.outcome, resent: true });
+  await recordEnd(deps, auth, run, ending.status);
+  if (ending.status === "cancelled") return ok({ outcome: ending.outcome, resent });
   if (resent) {
     // The source of the counter of repeated posts absorbed by the idempotency (#19, observability).
     deps.logger.info("run reply post repeated", { runId: toPublicId("run", run.id) });
@@ -96,32 +116,49 @@ export async function postRunReply(
   return ok({ outcome: "posted", resent });
 }
 
+/** The agent's name in the version the run used, as the Room knew it when it was asked. */
+async function agentNameOf(deps: PostDeps, auth: AuthContext, run: RunRecord): Promise<string> {
+  const version = await findAgentVersionById(deps.db, auth, run.agentVersionId);
+  // The run's version is in the same workspace by a foreign key, and versions are never deleted.
+  if (!version) throw new Error("The agent version of a run was not found");
+  return version.name;
+}
+
 /**
- * The `run.state_changed` done of a run whose reply was posted: the run's row moved with the message, and this is
- * the event every reader sees, written once whoever repeats it.
+ * The `run.state_changed` of a run whose reply was posted, done or cancelled (#37): the run's row moved with the
+ * message, and this is the event every reader sees, written once whoever repeats it.
  */
-async function recordDone(deps: PostDeps, auth: AuthContext, run: RunRecord): Promise<void> {
+async function recordEnd(
+  deps: PostDeps,
+  auth: AuthContext,
+  run: RunRecord,
+  status: (typeof ENDINGS)[keyof typeof ENDINGS]["status"],
+): Promise<void> {
+  const base = { runId: run.id, agentId: run.agentId, triggerSeq: run.triggerSeq };
   const written = await appendEvent(
     deps,
     auth,
     {
       roomId: run.roomId,
-      eventId: stateEventId(run.id, "done"),
+      eventId: stateEventId(run.id, status),
       type: "run.state_changed",
       author: { type: "system" },
-      payload: { runId: run.id, agentId: run.agentId, status: "done", triggerSeq: run.triggerSeq },
+      payload:
+        status === "done"
+          ? { ...base, status }
+          : { ...base, status, reason: "partial_posted", requestedBy: run.requestedBy },
     },
     // The system records a change already made (ADR-0030).
     { authorize: async () => ok(undefined) },
   );
-  if (!written.ok) throw new Error(`A run's done state could not be written: ${written.error.code}`);
+  if (!written.ok) throw new Error(`A run's ${status} state could not be written: ${written.error.code}`);
   if (!written.value.resent) {
     deps.logger.info("run state changed", {
       runId: toPublicId("run", run.id),
       roomId: toPublicId("room", run.roomId),
       agentId: toPublicId("agent", run.agentId),
-      status: "done",
-      outcome: "posted",
+      status,
+      outcome: ENDINGS[status === "done" ? "finished" : "cancelled"].outcome,
     });
   }
   await stopAgentWriting(deps, { roomId: run.roomId, agentId: run.agentId, runId: run.id });

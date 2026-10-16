@@ -3,14 +3,25 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { isRunFailure, isRunLimit, type RunFailure, type RunLimit, type RunStatus } from "../rooms/index.ts";
+import {
+  isRunCancellation,
+  isRunFailure,
+  isRunLimit,
+  type RunCancellation,
+  type RunFailure,
+  type RunLimit,
+  type RunStatus,
+} from "../rooms/index.ts";
 import { run } from "./runs.schema.ts";
 
 /** How a done run ended (#19): its reply posted, or why the reply did not enter the Room. */
 export type DoneOutcome = "posted" | "requester_lost_access" | "agent_not_in_room" | "held";
 
-/** How a finished run ended: done (#19), stopped at a limit or failed (#20). Each value belongs to one status. */
-export type RunOutcome = DoneOutcome | RunLimit | RunFailure;
+/**
+ * How a finished run ended: done (#19), stopped at a limit or failed (#20), cancelled (#37). Each value belongs to one
+ * status.
+ */
+export type RunOutcome = DoneOutcome | RunLimit | RunFailure | RunCancellation;
 
 /** A run as the code reads it. */
 export type RunRecord = {
@@ -47,7 +58,8 @@ const asStatus = (status: string): RunStatus => {
     status === "working" ||
     status === "done" ||
     status === "limit_reached" ||
-    status === "failed"
+    status === "failed" ||
+    status === "cancelled"
   ) {
     return status;
   }
@@ -63,7 +75,8 @@ const asOutcome = (outcome: string | null): RunOutcome | null => {
     outcome === "agent_not_in_room" ||
     outcome === "held" ||
     isRunLimit(outcome) ||
-    isRunFailure(outcome)
+    isRunFailure(outcome) ||
+    isRunCancellation(outcome)
   ) {
     return outcome;
   }
@@ -114,7 +127,13 @@ export async function transitionRun(
   auth: AuthContext,
   change:
     | { runId: string; from: RunStatus; to: "queued" | "working"; at: Date }
-    | { runId: string; from: RunStatus; to: "done" | "limit_reached" | "failed"; at: Date; outcome: RunOutcome },
+    | {
+        runId: string;
+        from: RunStatus;
+        to: "done" | "limit_reached" | "failed" | "cancelled";
+        at: Date;
+        outcome: RunOutcome;
+      },
 ): Promise<boolean> {
   const stamp =
     "outcome" in change
@@ -161,25 +180,29 @@ export async function dangerouslyFindRunsAcrossWorkspaces(
 /** A run that stopped or failed and whose Room line nobody dismissed yet (#20). */
 export type UndismissedRun = Pick<RunRecord, "id" | "agentId" | "triggerSeq" | "requestedBy" | "status" | "outcome">;
 
-/** The runs of the Room that stopped or failed and that nobody dismissed, in the order they were asked for. */
+/**
+ * The runs that have a line in the Room: stopped at a limit or failed (#20), or cancelled before writing anything
+ * (#37). A cancelled run that posted its partial text has the notice in its message, and no line.
+ */
+const hasRoomLine = () =>
+  or(
+    inArray(run.status, ["limit_reached", "failed"]),
+    and(eq(run.status, "cancelled"), eq(run.outcome, "nothing_posted")),
+  );
+
+/** The runs of the Room with a line that nobody dismissed, in the order they were asked for. */
 export async function findUndismissedRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<UndismissedRun[]> {
   const rows = await db
     .select(runColumns)
     .from(run)
-    .where(
-      and(
-        inWorkspace(run.workspaceId, auth),
-        eq(run.roomId, roomId),
-        inArray(run.status, ["limit_reached", "failed"]),
-        isNull(run.dismissedAt),
-      ),
-    )
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), hasRoomLine(), isNull(run.dismissedAt)))
     .orderBy(asc(run.createdAt), asc(run.id));
   return rows.map(toRecord);
 }
 
 /**
- * Dismisses the Room line of a run of `roomId` that stopped or failed (#20); false when it is not one, or someone
+ * Dismisses the Room line of a run of `roomId` that stopped, failed or was cancelled without text (#20, #37); false
+ * when it is not one, or someone
  * dismissed it already. A transition, so `UPDATE … WHERE … RETURNING` (skill `arquitetura`).
  */
 export async function markRunDismissed(
@@ -195,7 +218,7 @@ export async function markRunDismissed(
         inWorkspace(run.workspaceId, auth),
         eq(run.roomId, change.roomId),
         eq(run.id, change.runId),
-        inArray(run.status, ["limit_reached", "failed"]),
+        hasRoomLine(),
         isNull(run.dismissedAt),
       ),
     )

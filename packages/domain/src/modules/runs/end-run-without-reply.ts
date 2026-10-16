@@ -1,7 +1,7 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { isRunFailure, isRunLimit, type RunFailure, type RunLimit } from "../rooms/index.ts";
+import { isRunCancellation, isRunFailure, isRunLimit, type RunFailure, type RunLimit } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { findRun, type RunOutcome, type RunRecord } from "./runs.repo.ts";
 
@@ -12,13 +12,17 @@ export type Ended = { outcome: RunOutcome; resent: boolean };
 
 /**
  * The run ends without posting, and says why: done, when whoever asked lost the Room or the agent left it (#19);
- * limit_reached or failed, with the limit or the failure (#20). The reason is recorded in the run, never its content.
+ * limit_reached or failed, with the limit or the failure (#20); cancelled before it wrote anything (#37). The reason
+ * is recorded in the run, never its content.
  * Ends the agent's writing. Repeating it answers how the run ended, `resent`.
  */
 export async function endRunWithoutReply(
   deps: EndDeps,
   auth: AuthContext,
-  input: { runId: string; outcome: "requester_lost_access" | "agent_not_in_room" | RunLimit | RunFailure },
+  input: {
+    runId: string;
+    outcome: "requester_lost_access" | "agent_not_in_room" | RunLimit | RunFailure | "nothing_posted";
+  },
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
@@ -30,7 +34,7 @@ export async function endRun(
   deps: EndDeps,
   auth: AuthContext,
   run: RunRecord,
-  outcome: Exclude<RunOutcome, "posted">,
+  outcome: Exclude<RunOutcome, "posted" | "partial_posted">,
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
   const ended = await changeRunState(
     deps,
@@ -39,7 +43,9 @@ export async function endRun(
       ? { runId: run.id, status: "limit_reached", outcome }
       : isRunFailure(outcome)
         ? { runId: run.id, status: "failed", outcome }
-        : { runId: run.id, status: "done", outcome },
+        : isRunCancellation(outcome)
+          ? { runId: run.id, status: "cancelled", outcome }
+          : { runId: run.id, status: "done", outcome },
   );
   if (!ended.ok && ended.error.code === "run_not_found") return err(ended.error);
   const finished = await findRun(deps.db, auth, run.id);

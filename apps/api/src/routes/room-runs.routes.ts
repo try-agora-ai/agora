@@ -20,13 +20,21 @@ const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentio
     triggerSeq: run.triggerSeq,
     requestedBy: toPublicId("user", run.requestedBy),
   };
-  return run.status === "limit_reached"
-    ? { ...ids, status: run.status, reason: run.reason }
-    : { ...ids, status: run.status, reason: run.reason };
+  switch (run.status) {
+    case "limit_reached":
+      return { ...ids, status: run.status, reason: run.reason };
+    case "failed":
+      return { ...ids, status: run.status, reason: run.reason };
+    case "cancelled":
+      return { ...ids, status: run.status, reason: run.reason };
+    default:
+      throw new Error(`A run needing attention this code does not know: ${JSON.stringify(run satisfies never)}`);
+  }
 };
 
 /**
- * The runs of a Room that stopped at a limit or failed (#20): the ones whose line the Room still shows, and the
+ * The runs of a Room that stopped at a limit or failed (#20), or were cancelled with nothing written (#37): the ones
+ * whose line the Room still shows, and the
  * dismissal of that line. Mounted only by `roomRoutes`, behind its session and workspace check.
  */
 export const roomRunRoutes = (deps: Deps) =>

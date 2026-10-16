@@ -5,6 +5,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import {
   type AgentChangeType,
+  isRunCancellation,
   isRunFailure,
   isRunLimit,
   type MemberChangeType,
@@ -455,7 +456,12 @@ function mentionSpansOf(value: unknown): MentionSpan[] {
 }
 
 const isRunStatus = (status: unknown): status is RunStatus =>
-  status === "queued" || status === "working" || status === "done" || status === "limit_reached" || status === "failed";
+  status === "queued" ||
+  status === "working" ||
+  status === "done" ||
+  status === "limit_reached" ||
+  status === "failed" ||
+  status === "cancelled";
 
 function toRoomEvent(row: EventRow): RoomEvent {
   const base = { seq: row.seq, eventId: row.eventId, author: authorOf(row), createdAt: row.createdAt };
@@ -509,10 +515,10 @@ function toRoomEvent(row: EventRow): RoomEvent {
       throw new Error("A run.state_changed event has no run");
     }
     const run = { runId, agentId, triggerSeq };
-    if (status !== "limit_reached" && status !== "failed") {
+    if (status !== "limit_reached" && status !== "failed" && status !== "cancelled") {
       return { ...base, type: "run.state_changed", payload: { ...run, status } };
     }
-    // #20: a run that stopped or failed says why, and who asked for it.
+    // #20, #37: a run that stopped, failed or was cancelled says why, and who asked for it.
     const reason = field("reason");
     const requestedBy = field("requestedBy");
     if (typeof requestedBy !== "string") throw new Error(`A ${status} run.state_changed event has no requester`);
@@ -520,6 +526,9 @@ function toRoomEvent(row: EventRow): RoomEvent {
       return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
     }
     if (status === "failed" && isRunFailure(reason)) {
+      return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
+    }
+    if (status === "cancelled" && isRunCancellation(reason)) {
       return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
     }
     throw new Error(`A ${status} run.state_changed event has no reason it knows`);

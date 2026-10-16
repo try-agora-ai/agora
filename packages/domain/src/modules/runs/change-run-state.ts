@@ -5,6 +5,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import {
   appendEvent,
   type RoomEvent,
+  type RunCancellation,
   type RunFailure,
   type RunLimit,
   startAgentWriting,
@@ -20,7 +21,8 @@ type RunChange =
   | { runId: string; status: "working" }
   | { runId: string; status: "done"; outcome: Exclude<DoneOutcome, "posted"> }
   | { runId: string; status: "limit_reached"; outcome: RunLimit }
-  | { runId: string; status: "failed"; outcome: RunFailure };
+  | { runId: string; status: "failed"; outcome: RunFailure }
+  | { runId: string; status: "cancelled"; outcome: RunCancellation };
 
 /** The event of the run's new state. A run that stopped or failed says why, and who asked for it (#20). */
 function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type: "run.state_changed" }>["payload"] {
@@ -33,6 +35,8 @@ function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type
       return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
     case "failed":
       return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
+    case "cancelled":
+      return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
     default:
       throw new Error(`A change of run state this code does not know: ${JSON.stringify(change satisfies never)}`);
   }
@@ -42,8 +46,8 @@ function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type
  * The run starts working or finishes (#18, item 4): the row and `run.state_changed` change in one transaction, under
  * the Room's lock. Repeating a change that already happened (a retried activity) writes nothing and answers
  * `resent`; a change out of order (done before working) is refused. `outcome` says how the run ended (#19); a run
- * ends done, or limit_reached or failed, which post nothing (#20). A run whose reply was posted is moved by
- * `postRunReply`, with its message, before it comes here.
+ * ends done, or limit_reached or failed, which post nothing (#20), or cancelled with nothing written (#37). A run
+ * whose reply, whole or partial, was posted is moved by `postRunReply`, with its message, before it comes here.
  */
 export async function changeRunState(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
