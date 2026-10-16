@@ -65,3 +65,17 @@ O aviso do painel usa `Feedback / Notice` (Variant=Info) com o ícone trocado pa
 - O filtro por Owner aberto não foi desenhado: é o mesmo popover do filtro por Room, com as Owners.
 - Sem paginação no Access log e sem busca em All rooms; a tela mostra seis Rooms e seis aberturas.
 - Como na #138, o ponto de presença usa `color/primary`, e tipografia e larguras são literais.
+
+## Implementado
+
+As capturas do app (`implemented/`, 1440×900, dados de exemplo de `bun run dev` com `DEV_SIGN_IN=true`, entrando como a Owner Ana Lima) ficam ao lado dos PNG aprovados, como pede o ADR-0028:
+
+| Captura | PNG do desenho | Componente |
+| --- | --- | --- |
+| `implemented/manage-all-rooms-rooms.png` | `png/manage-all-rooms-rooms.png` | `Room / Room row`, `Controls / Tab` → `all-rooms.tsx` |
+| `implemented/manage-all-rooms-access-log.png` | `png/manage-all-rooms-access-log.png` | `Room / Access log row`, `Controls / Select` → `all-rooms.tsx` |
+| `implemented/room-read-only-owner-reading.png` | `png/room-read-only-owner-reading.png` | `Room / Read-only bar` → `read-only-bar.tsx` |
+| `implemented/room-read-only-members-panel.png` | `png/room-read-only-members-panel.png` | `Feedback / Notice` (Info) → `notice.tsx` |
+| `implemented/room-read-only-joined.png` | `png/room-read-only-joined.png` | `Conversation / System line` (Added) → `system-line.tsx` |
+
+Em Manage, o item "Members" do desenho não aparece: a tela Members é da #127 (pull request #156, ainda aberto).
