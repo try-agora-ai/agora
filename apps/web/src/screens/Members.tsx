@@ -331,7 +331,7 @@ export function Members({ client, user, workspace, failureText, onSignedOut, onS
         signOutError={signOutError}
       />
       <main className="min-w-0 flex-1 bg-background">
-        <div className="mx-auto flex max-w-240 flex-col gap-8 px-12 pt-10 pb-12">
+        <div className="flex flex-col gap-8 px-12 pt-10 pb-12">
           <header className="flex items-start gap-4">
             <div className="flex flex-1 flex-col gap-1">
               <h1 className="text-2xl leading-9 font-semibold">Members</h1>

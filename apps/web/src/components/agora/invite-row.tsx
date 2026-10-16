@@ -29,7 +29,7 @@ export function InviteRow({ email, sent, expiresIn, busy, menu }: Props) {
           <Mail aria-hidden className="size-4 text-muted-foreground" />
         </span>
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-sm leading-[21px] font-medium">{email}</span>
+          <span className="truncate text-sm leading-[21px]">{email}</span>
           <span className="truncate text-[13px] leading-5 text-muted-foreground">{sent}</span>
         </span>
       </span>

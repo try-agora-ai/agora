@@ -91,7 +91,7 @@ export function SignIn({ error, onSignIn, onEmailLink, notice }: Props) {
 
   if (step.kind === "sent") {
     return (
-      <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-8 p-6">
+      <main className="mx-auto flex min-h-screen max-w-108 flex-col justify-center gap-8 p-6">
         {brand}
         <div className="flex flex-col gap-2 text-center">
           <StateIcon tone="accent">
@@ -161,7 +161,7 @@ export function SignIn({ error, onSignIn, onEmailLink, notice }: Props) {
 
   if (step.kind === "expired") {
     return (
-      <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-8 p-6">
+      <main className="mx-auto flex min-h-screen max-w-108 flex-col justify-center gap-8 p-6">
         {brand}
         <div className="flex flex-col gap-2 text-center">
           <StateIcon tone="muted">
@@ -182,7 +182,7 @@ export function SignIn({ error, onSignIn, onEmailLink, notice }: Props) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-8 p-6">
+    <main className="mx-auto flex min-h-screen max-w-108 flex-col justify-center gap-8 p-6">
       {brand}
       {notice !== undefined && <Notice variant="info">{notice}</Notice>}
       {failure !== null && <Notice>{failure}</Notice>}
