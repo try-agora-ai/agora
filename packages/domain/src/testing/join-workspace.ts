@@ -3,8 +3,8 @@ import type { makeTestDeps } from "./deps.ts";
 import { testWorker } from "./worker.ts";
 
 /**
- * Puts a signed-in person in a workspace with a role. Inviting people is not built yet, so the row is written
- * directly; the session then acts in that workspace (`resolveViewer` finds the membership).
+ * Puts a signed-in person in a workspace with a role, writing the row directly: a test about something else needs
+ * neither the invite nor its email; the session then acts in that workspace (`resolveViewer` finds the membership).
  */
 export async function joinWorkspace(
   deps: Pick<ReturnType<typeof makeTestDeps>, "identity">,

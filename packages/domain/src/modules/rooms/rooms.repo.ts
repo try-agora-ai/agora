@@ -172,6 +172,31 @@ export async function markMemberRemoved(
     .where(activeMember(auth, roomId, userId));
 }
 
+/** The Rooms the person is an active member of, by id: the order a removal locks them in, so two never deadlock. */
+export async function listRoomIdsOfPerson(tx: Tx, auth: AuthContext, userId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ roomId: roomMember.roomId })
+    .from(roomMember)
+    .where(
+      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.userId, userId), eq(roomMember.status, "active")),
+    )
+    .orderBy(asc(roomMember.roomId));
+  return rows.map((row) => row.roomId);
+}
+
+/** The member who joined the Room first, if anyone is left in it. */
+export async function findOldestMember(tx: Tx, auth: AuthContext, roomId: string): Promise<string | undefined> {
+  const [row] = await tx
+    .select({ userId: roomMember.userId })
+    .from(roomMember)
+    .where(
+      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.status, "active")),
+    )
+    .orderBy(asc(roomMember.createdAt), asc(roomMember.id))
+    .limit(1);
+  return row?.userId;
+}
+
 /** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
 export async function lockRoom(tx: Tx, auth: AuthContext, roomId: string): Promise<boolean> {
   const rows = await tx
