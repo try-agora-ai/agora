@@ -111,7 +111,7 @@ test("SQL built by concatenation or by interpolating a value is reported with th
   const cases = [
     `await db.execute(\`select * from room where name = '\${name}'\`);`,
     'await client.query("select * from room where id = " + id);',
-    "await client.query('delete from run where id = ' + runId, []);",
+    "await client.query('select status from run where id = ' + runId, []);",
     `await tx.execute(sql.raw(\`select \${column} from run\`));`,
     "const where = sql.raw(filter);",
     `await pool.query(\`update run set status = \${"'done'"}\`);`,
