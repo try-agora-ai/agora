@@ -204,6 +204,10 @@
     "font/sans": {
       "type": "string",
       "value": "DM Sans"
+    },
+    "font/serif": {
+      "type": "string",
+      "value": "Instrument Serif"
     }
   },
   "children": [
@@ -7980,6 +7984,200 @@
       ],
       "x": 0,
       "y": 8800
+    },
+    {
+      "type": "frame",
+      "id": "wordmark-ivory",
+      "name": "Brand / Wordmark / Color=Ivory",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Brand / Wordmark",
+        "variant": {
+          "Color": "Ivory"
+        }
+      },
+      "layout": "horizontal",
+      "children": [
+        {
+          "type": "text",
+          "id": "wordmark-ivory-text",
+          "name": "Agora",
+          "content": "Agora",
+          "fontFamily": "$font/serif",
+          "fontSize": 38,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.02
+        }
+      ],
+      "x": 0,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "wordmark-ink",
+      "name": "Brand / Wordmark / Color=Ink",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Brand / Wordmark",
+        "variant": {
+          "Color": "Ink"
+        }
+      },
+      "layout": "horizontal",
+      "children": [
+        {
+          "type": "text",
+          "id": "wordmark-ink-text",
+          "name": "Agora",
+          "content": "Agora",
+          "fontFamily": "$font/serif",
+          "fontSize": 38,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "lineHeight": 1.02
+        }
+      ],
+      "x": 680,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "scene-side",
+      "name": "Brand / Scene / Layout=Side",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Brand / Scene",
+        "variant": {
+          "Layout": "Side"
+        }
+      },
+      "width": 640,
+      "height": 800,
+      "clip": true,
+      "layout": "vertical",
+      "justifyContent": "space_between",
+      "alignItems": "start",
+      "padding": "$spacing/12",
+      "fill": {
+        "type": "image",
+        "url": "../../apps/web/src/assets/brand/agora-landscape.webp",
+        "mode": "cover"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "scene-side-shade",
+          "name": "Shade",
+          "layoutPosition": "absolute",
+          "x": 0,
+          "y": 0,
+          "width": 640,
+          "height": 800,
+          "fill": "$color/sidebar",
+          "opacity": 0.35
+        },
+        {
+          "type": "ref",
+          "id": "scene-side-wordmark",
+          "name": "Wordmark",
+          "ref": "wordmark-ivory",
+          "descendants": {
+            "wordmark-ivory-text": {
+              "fontSize": 48
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "scene-side-line",
+          "name": "Brand line",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "text",
+              "id": "scene-side-title",
+              "name": "Title",
+              "content": "Great work.\nShared intelligence.",
+              "fontFamily": "$font/serif",
+              "fontSize": 44,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.1
+            },
+            {
+              "type": "text",
+              "id": "scene-side-caption",
+              "name": "Caption",
+              "content": "People and agents, working together.",
+              "fontFamily": "$font/sans",
+              "fontSize": 16,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.45
+            }
+          ]
+        }
+      ],
+      "x": 1360,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "scene-top",
+      "name": "Brand / Scene / Layout=Top",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Brand / Scene",
+        "variant": {
+          "Layout": "Top"
+        }
+      },
+      "width": 390,
+      "height": 184,
+      "clip": true,
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "padding": "$spacing/6",
+      "fill": {
+        "type": "image",
+        "url": "../../apps/web/src/assets/brand/agora-landscape.webp",
+        "mode": "cover"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "scene-top-shade",
+          "name": "Shade",
+          "layoutPosition": "absolute",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 184,
+          "fill": "$color/sidebar",
+          "opacity": 0.35
+        },
+        {
+          "type": "ref",
+          "id": "scene-top-wordmark",
+          "name": "Wordmark",
+          "ref": "wordmark-ivory",
+          "descendants": {
+            "wordmark-ivory-text": {
+              "fontSize": 56
+            }
+          }
+        }
+      ],
+      "x": 2080,
+      "y": 9200
     }
   ]
 }
