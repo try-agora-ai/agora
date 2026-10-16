@@ -189,3 +189,34 @@ it("opening another Room while reconnecting starts the count over, as a first co
   await act(() => vi.advanceTimersByTimeAsync(5_000));
   expect(banner()).toHaveTextContent("Connecting…");
 });
+
+const MANAGE = {
+  "/api/me": SIGNED_IN,
+  "/api/rooms": ROOMS,
+  "/api/members": { status: 200, body: { members: [], invites: [] } },
+  "/api/rooms/all": { status: 200, body: { rooms: [] } },
+};
+
+/** The band right under the header of the page, as design/121-reconnect/areas.pen puts it. */
+const bandUnderHeader = (title: string) =>
+  screen.getByRole("heading", { level: 1, name: title }).closest("header")?.nextElementSibling;
+
+// fails if: Manage → Members or All rooms says nothing when the browser goes offline, or puts the band elsewhere than
+// under the header
+it.each([
+  ["/manage/members", "Members"],
+  ["/manage/rooms", "All rooms"],
+])("offline, %s shows the band under the header, and back online it goes", async (path, title) => {
+  renderApp(MANAGE, path);
+  expect(await screen.findByRole("heading", { level: 1, name: title })).toBeVisible();
+  expect(banner()).toBeNull();
+
+  browserGoes("offline");
+
+  expect(banner()).toHaveTextContent(
+    "You're offline. Check your internet connection. Messages will be sent when you're back online.",
+  );
+  expect(bandUnderHeader(title)).toContainElement(banner());
+  browserGoes("online");
+  expect(banner()).toBeNull();
+});

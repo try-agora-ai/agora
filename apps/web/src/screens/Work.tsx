@@ -4,7 +4,9 @@ import { type CSSProperties, useCallback, useEffect, useRef, useState } from "re
 import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
+import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
+import { SkipLink } from "@/components/agora/skip-link.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
@@ -296,6 +298,8 @@ export function Work({
 
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
+      {/* Before the sidebar, so it is the first Tab; only with a Room open is there a conversation to skip to. */}
+      {room?.kind === "loaded" && <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>}
       <WorkSidebar
         area="work"
         onOpenManage={onOpenManage}

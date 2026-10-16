@@ -63,6 +63,7 @@ Os tokens do Figma viram as variáveis CSS da web com o mesmo nome, trocando `/`
 - Um token do shadcn usa o nome do shadcn (`background`, `foreground`, `primary`, `primary-foreground`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `sidebar`, `sidebar-foreground`, `sidebar-accent`, `sidebar-border` e os demais), para o código não precisar de tradução.
 - Um token do Ágora tem nome de papel, não de cor: `agent-tint`, não `blue-light`. Entra nesta página no pull request que o cria.
 - Toda variável tem escopo definido (cor de preenchimento, de texto, de borda, espaçamento, raio), para aparecer só onde faz sentido.
+- Uma cor com opacidade do Tailwind (`ring-ring/50`) vira, na biblioteca do pen.dev, uma variável derivada do token, `color/<token>-<opacidade>` (`color/ring-50`), porque o pen.dev só aceita opacidade no hex. Ela não tem variável CSS própria: o código continua com a classe do Tailwind.
 
 ### Estilos de texto
 

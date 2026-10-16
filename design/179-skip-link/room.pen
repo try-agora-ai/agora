@@ -1,0 +1,498 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "obwxm",
+      "x": 0,
+      "y": 0,
+      "name": "Work / Room / Skip link focused",
+      "clip": true,
+      "width": 1280,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "R8jjZj",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1280,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "iUlma",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "eAYAe",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "SQyJK",
+                  "name": "Areas",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "yHIa5",
+                      "name": "Work",
+                      "height": 40,
+                      "fill": "$agora:color/secondary",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": [
+                        0,
+                        "$agora:spacing/3"
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "IPpeR",
+                          "name": "Icon / Lucide / panels-top-left",
+                          "width": 20,
+                          "height": 20,
+                          "icon": "panels-top-left",
+                          "library": "lucide",
+                          "fill": "$agora:color/foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Eskkm",
+                          "name": "Label",
+                          "fill": "$agora:color/foreground",
+                          "content": "Work",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Xxw5U",
+                      "name": "Library",
+                      "width": 40,
+                      "height": 40,
+                      "cornerRadius": "$agora:radius/lg",
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "gMXjY",
+                          "name": "Icon / Lucide / library",
+                          "width": 20,
+                          "height": 20,
+                          "icon": "library",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ieIoO",
+                      "name": "Manage",
+                      "width": 40,
+                      "height": 40,
+                      "cornerRadius": "$agora:radius/lg",
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "xT0G6",
+                          "name": "Icon / Lucide / settings-2",
+                          "width": 20,
+                          "height": 20,
+                          "icon": "settings-2",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "laK4q",
+                  "name": "Workspace",
+                  "width": "fill_container",
+                  "height": 44,
+                  "fill": "$agora:color/sidebar-accent",
+                  "cornerRadius": "$agora:radius/lg",
+                  "stroke": "$agora:color/sidebar-border",
+                  "strokeWidth": 1,
+                  "gap": "$agora:spacing/2",
+                  "padding": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "vGQQV",
+                      "name": "Mark",
+                      "width": 24,
+                      "height": 24,
+                      "fill": "$agora:color/secondary",
+                      "cornerRadius": "$agora:radius/md",
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rkmut",
+                          "name": "Initials",
+                          "fill": "$agora:color/foreground",
+                          "content": "AC",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "B95bul",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Acme",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "vHeON",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "s5qzj",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "I52j3",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "OYypm",
+                          "name": "Icon / Lucide / hash",
+                          "width": 20,
+                          "height": 20,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "C7OZK",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "general",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "gurtk",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-primary",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "mPOfY",
+                          "name": "Icon / Lucide / hash",
+                          "width": 20,
+                          "height": 20,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-primary-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "z31ROc",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-primary-foreground",
+                          "content": "launch-plan",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "PSrd8",
+                      "name": "Item / design-review",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "jAfEL",
+                          "name": "Icon / Lucide / hash",
+                          "width": 20,
+                          "height": 20,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "vT7wQ",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "design-review",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "IWpoI",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "x7CDv",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "u0GxeO",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Avatar",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "AS"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "aPVCM",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Ana Souza",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nvbLe",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "V7DaB",
+              "name": "Main",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Z1E05",
+                  "name": "Work / Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "UBr6J",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "launch-plan",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "q4w0D",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "KDEhb",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "tLxhu",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Maya Costa",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "MC"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Maya Costa"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The landing page copy is in the doc. Can someone check the pricing section?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "bi3hk",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "On it. I'll leave comments there before lunch."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "AS"
+                        }
+                      }
+                    },
+                    {
+                      "id": "T569HT",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Bruno Lima",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "BL"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Bruno Lima"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "I moved the launch to Thursday so design has one more day."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "g8smK",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "i98ub",
+          "type": "ref",
+          "ref": "agora:skip-link-focused",
+          "name": "Skip link",
+          "x": 12,
+          "y": 12
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "a1e5132d-2837-4710-acb7-93a1cabc8582"
+}

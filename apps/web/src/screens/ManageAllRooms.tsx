@@ -1,12 +1,17 @@
 import type { MeResponse } from "@agora/contracts";
 import { type CSSProperties, useState } from "react";
 import { AllRooms } from "@/components/agora/all-rooms.tsx";
+import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
 import { SidebarProvider } from "@/components/ui/sidebar";
+import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import type { Realtime } from "@/lib/realtime.ts";
 
 type Props = {
   client: ApiClient;
+  /** Only for the connection band (#121): Manage follows no Room, so it shows the browser being offline. */
+  realtime: Realtime;
   user: MeResponse["user"];
   workspace: NonNullable<MeResponse["workspace"]>;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
@@ -29,6 +34,7 @@ const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sideba
  */
 export function ManageAllRooms({
   client,
+  realtime,
   user,
   workspace,
   failureText,
@@ -39,6 +45,7 @@ export function ManageAllRooms({
   onOpenMembers,
   onOpenRoom,
 }: Props) {
+  const connection = useConnectionBanner(realtime);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
@@ -71,6 +78,7 @@ export function ManageAllRooms({
           failureText={failureText}
           onSignedOut={onSignedOut}
           onOpenRoom={onOpenRoom}
+          banner={connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
         />
       </main>
     </SidebarProvider>
