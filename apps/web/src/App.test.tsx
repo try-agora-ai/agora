@@ -1,5 +1,5 @@
-import { fireEvent, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, USER, WORKSPACE } from "./testing/render-app.tsx";
 
 const UNAUTHENTICATED = {
@@ -173,4 +173,68 @@ it("a response outside the contract is treated as an error, not displayed", asyn
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("The API answered in an unexpected format.")).toBeVisible();
   expect(screen.queryByText("not the contract")).toBeNull();
+});
+
+const PEOPLE = {
+  status: 200,
+  body: {
+    people: [
+      { id: USER.id, name: "Ana Lima", email: "ana@acme.test", workspaceName: "Acme" },
+      {
+        id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9",
+        name: "Carla Dias",
+        email: "carla@globex.test",
+        workspaceName: "Globex",
+      },
+    ],
+  },
+};
+
+// fails if: a development build does not offer the sample people, or signing in as one loses the page being opened
+it("in development, Sign in as… lists the people and signs in as the one chosen", async () => {
+  vi.stubEnv("DEV", true);
+  vi.stubEnv("PROD", false);
+  const { visited } = renderApp({ "/api/me": UNAUTHENTICATED, "/api/auth/people": PEOPLE }, "/rooms/42");
+
+  const list = await screen.findByRole("region", { name: "Sign in as…" });
+  expect(
+    within(list)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Ana LimaAcme · ana@acme.test", "Carla DiasGlobex · carla@globex.test"]);
+  fireEvent.click(within(list).getByRole("button", { name: /Carla Dias/ }));
+
+  expect(visited).toEqual(["/api/auth/sign-in-as/user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9?returnTo=%2Frooms%2F42"]);
+  expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+// fails if: Sign in as… shows up where the API does not offer it, as in production
+it("Sign in as… does not appear when the API answers 404", async () => {
+  vi.stubEnv("DEV", true);
+  vi.stubEnv("PROD", false);
+  renderApp(
+    {
+      "/api/me": UNAUTHENTICATED,
+      "/api/auth/people": {
+        status: 404,
+        body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
+      },
+    },
+    "/",
+  );
+
+  expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Sign in as…" })).toBeNull());
+});
+
+// fails if: a production build asks the API for people to sign in as
+it("a production build never asks for the people one can sign in as", async () => {
+  // The build condition itself, as `vite build` sets it, and not a flag the test hands to the app.
+  vi.stubEnv("DEV", false);
+  vi.stubEnv("PROD", true);
+  const { api } = renderApp({ "/api/me": UNAUTHENTICATED, "/api/auth/people": PEOPLE });
+
+  expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(api.requests).toEqual(["GET /api/me"]);
+  expect(screen.queryByRole("region", { name: "Sign in as…" })).toBeNull();
 });

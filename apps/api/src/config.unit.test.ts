@@ -74,6 +74,7 @@ it("uses the defaults when only the required variables are set", () => {
       microsoft: { clientId: "microsoft-id", clientSecret: "microsoft-secret" },
     },
     fullErrorStack: false,
+    devSignIn: false,
   });
 });
 
@@ -120,6 +121,25 @@ it("the migrations command only requires the database URL", () => {
     migrationsDir: undefined,
   });
   expect(() => loadMigrateConfig({})).toThrow("API_DATABASE_URL");
+});
+
+// fails if: the sign-in without a provider can be turned on in production, or with NODE_ENV left to its default
+it.each([
+  { name: "NODE_ENV=production", env: { NODE_ENV: "production" } },
+  { name: "NODE_ENV unset, which means production", env: {} },
+  { name: "NODE_ENV=test", env: { NODE_ENV: "test" } },
+])("refuses to start with DEV_SIGN_IN=true and $name", ({ env }) => {
+  expect(() => loadConfig({ ...valid, ...env, DEV_SIGN_IN: "true" })).toThrow(ConfigError);
+  expect(() => loadConfig({ ...valid, ...env, DEV_SIGN_IN: "true" })).toThrow("DEV_SIGN_IN");
+});
+
+// fails if: the sign-in without a provider is on by default, or cannot be turned on in development
+it("turns the sign-in without a provider on only with DEV_SIGN_IN=true and NODE_ENV=development", () => {
+  expect(loadConfig(valid).devSignIn).toBe(false);
+  expect(loadConfig({ ...valid, NODE_ENV: "development" }).devSignIn).toBe(false);
+  expect(loadConfig({ ...valid, NODE_ENV: "development", DEV_SIGN_IN: "false" }).devSignIn).toBe(false);
+  expect(loadConfig({ ...valid, NODE_ENV: "development", DEV_SIGN_IN: "true" }).devSignIn).toBe(true);
+  expect(() => loadConfig({ ...valid, NODE_ENV: "development", DEV_SIGN_IN: "yes" })).toThrow("DEV_SIGN_IN");
 });
 
 // fails if: operators cannot bound shutdown or Node silently clamps an invalid timer

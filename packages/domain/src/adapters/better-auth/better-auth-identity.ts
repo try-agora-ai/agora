@@ -1,5 +1,5 @@
 import { toPublicId } from "@agora/contracts";
-import { betterAuth } from "better-auth";
+import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { dangerouslyFindMembershipOfUser } from "../../modules/identity/index.ts";
 import type { Clock } from "../../platform/clock.ts";
@@ -43,9 +43,13 @@ const LOGIN_RATE_LIMIT = { window: 60, max: 10 };
 
 /**
  * The Better Auth instance. `validateSchema` is for the test that compares our tables with the models the
- * library expects; the running API leaves it off (see `advanced.database`).
+ * library expects; the running API leaves it off (see `advanced.database`). `plugins` adds to ours: only the
+ * development identity passes one.
  */
-export function createAuth(options: BetterAuthIdentityOptions, { validateSchema = false } = {}) {
+export function createAuth(
+  options: BetterAuthIdentityOptions,
+  { validateSchema = false, plugins = [] }: { validateSchema?: boolean; plugins?: BetterAuthPlugin[] } = {},
+) {
   const webOrigin = new URL(options.baseUrl).origin;
   return betterAuth({
     appName: "Ágora",
@@ -114,15 +118,21 @@ export function createAuth(options: BetterAuthIdentityOptions, { validateSchema 
         },
       },
     },
-    plugins: [magicLinkPlugin(options), workspacePlugin(options)],
+    plugins: [magicLinkPlugin(options), workspacePlugin(options), ...plugins],
   });
 }
 
 const isUrlBody = (body: unknown): body is { url: string } =>
   typeof body === "object" && body !== null && "url" in body && typeof body.url === "string";
 
+export type Auth = ReturnType<typeof createAuth>;
+
 export function createBetterAuthIdentity(options: BetterAuthIdentityOptions): IdentityProvider {
-  const auth = createAuth(options);
+  return identityOver(createAuth(options), options);
+}
+
+/** The port over a Better Auth instance: the one of production, or the one the development identity extends. */
+export function identityOver(auth: Auth, options: BetterAuthIdentityOptions): IdentityProvider {
   async function readSession(headers: Headers): Promise<IdentitySession | null> {
     const result = await auth.api.getSession({ headers, query: { disableCookieCache: true } });
     if (!result) return null;

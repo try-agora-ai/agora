@@ -1,4 +1,4 @@
-import { EmailSignInBody } from "@agora/contracts";
+import { EmailSignInBody, type SignInPeopleResponse } from "@agora/contracts";
 import { Hourglass, Mail, MailCheck } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Notice } from "@/components/agora/notice.tsx";
@@ -32,6 +32,9 @@ type Props = {
   onEmailLink: (email: string) => Promise<EmailLinkOutcome>;
   /** Pen.dev "From an invite": why the person is asked to sign in. */
   notice?: string;
+  /** People one can sign in as without a provider; only a local API offers any (#133). */
+  people: SignInPeopleResponse["people"];
+  onSignInAs: (userId: string) => void;
 };
 
 type Step = { kind: "form" } | { kind: "expired" } | { kind: "sent"; email: string };
@@ -55,7 +58,7 @@ function StateIcon({ children, tone }: { children: ReactNode; tone: "accent" | "
  * pen.dev: Auth / Sign in (`sign-in.pen`). Google, Microsoft, or a link emailed to the address (#10). The email
  * field asks only where to send the link: there is no password.
  */
-export function SignIn({ error, onSignIn, onEmailLink, notice }: Props) {
+export function SignIn({ error, onSignIn, onEmailLink, notice, people, onSignInAs }: Props) {
   const fieldId = useId();
   const [step, setStep] = useState<Step>(error === EXPIRED_LINK ? { kind: "expired" } : { kind: "form" });
   const [email, setEmail] = useState("");
@@ -200,6 +203,26 @@ export function SignIn({ error, onSignIn, onEmailLink, notice }: Props) {
         <span className="h-px flex-1 bg-border" />
       </div>
       {emailForm("Email me a sign-in link")}
+      {people.length > 0 && (
+        <section aria-labelledby="sign-in-as" className="flex flex-col gap-2 border-t pt-6">
+          <h2 id="sign-in-as" className="text-sm text-muted-foreground">
+            Sign in as…
+          </h2>
+          {people.map((person) => (
+            <Button
+              key={person.id}
+              variant="ghost"
+              className="h-auto flex-col items-start gap-0 py-2"
+              onClick={() => onSignInAs(person.id)}
+            >
+              <span>{person.name}</span>
+              <span className="text-xs text-muted-foreground">
+                {person.workspaceName ?? "No workspace"} · {person.email}
+              </span>
+            </Button>
+          ))}
+        </section>
+      )}
     </main>
   );
 }
