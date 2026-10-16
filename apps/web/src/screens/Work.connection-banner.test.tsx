@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { fakeRealtime } from "../testing/fake-event-source.ts";
-import { NO_EVENTS, ROOM_A, ROOMS, renderApp, roomDetail, SIGNED_IN } from "../testing/render-app.tsx";
+import { NO_EVENTS, ROOM_A, ROOM_B, ROOMS, renderApp, roomDetail, SIGNED_IN } from "../testing/render-app.tsx";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -16,6 +16,8 @@ const IN_ROOM_A = {
   [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
   [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
   [`/api/rooms/${GONE_ROOM_ID}`]: NOT_FOUND,
+  [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+  [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
 };
 
 const banner = () => screen.queryByRole("status", { name: "Connection" });
@@ -168,4 +170,22 @@ it("back online with no error from the connection, it reopens at once and shows 
   expect(banner()).toHaveTextContent("Reconnecting…");
   ready(live);
   expect(banner()).toBeNull();
+});
+
+// fails if: the count of a drop carries over to the connection of another Room, so the band skips its first 5 s and
+// says Still reconnecting about a connection that has not had the chance to open
+it("opening another Room while reconnecting starts the count over, as a first connection", async () => {
+  const live = await openRoomA();
+  act(() => live.latest().drop());
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(banner()).toHaveTextContent("Still reconnecting…");
+  const before = live.opened.length;
+
+  act(() => screen.getByRole("link", { name: "Design team" }).click());
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(before));
+  expect(banner()).toBeNull();
+
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(banner()).toHaveTextContent("Connecting…");
 });

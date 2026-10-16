@@ -48,7 +48,8 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
-  // Here, not in the Room: the time since the drop goes on when another Room opens.
+  // Here, not in the Room: outside one the band still shows the browser being offline. Another Room opens a new
+  // connection, so the count of a drop starts over with it, as when the page opens (#121, Connecting).
   const connection = useConnectionBanner(realtime);
   const route = routeOf(path);
   const roomId = route.kind === "room" ? route.roomId : null;
