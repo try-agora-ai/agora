@@ -101,10 +101,11 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     name: "Product launch",
     createdAt: "2026-01-01T00:00:00.000Z",
   });
-  expect(list).toEqual({ rooms: [created] });
+  expect(list).toEqual({ rooms: [{ ...created, mentioned: false }] });
   expect(opened).toEqual({
     ...created,
     members: [{ userId: expect.stringMatching(/^user_/), name: "Ada", role: "admin" }],
+    agents: [],
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({
