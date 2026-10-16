@@ -3,17 +3,14 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { appendEvent, stopAgentWriting } from "../rooms/index.ts";
-import { changeRunState } from "./change-run-state.ts";
 import { checkBeforePost } from "./check-before-post.ts";
+import { type Ended, endRun } from "./end-run-without-reply.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
-import { findRun, type RunOutcome, type RunRecord, transitionRun } from "./runs.repo.ts";
+import { findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 
 type PostDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 type PostRunReplyError = { code: "run_not_found" } | { code: "run_not_in_state" };
-
-/** The run is done: what it ended with, and whether an earlier call had already ended it. */
-type Posted = { outcome: RunOutcome; resent: boolean };
 
 /**
  * #19, items 3 to 5: the reply held in the run enters the Room. It goes through `checkBeforePost`, the only way an
@@ -27,7 +24,7 @@ export async function postRunReply(
   deps: PostDeps,
   auth: AuthContext,
   input: { runId: string; text: string },
-): Promise<Result<Posted, PostRunReplyError>> {
+): Promise<Result<Ended, PostRunReplyError>> {
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
   if (run.status === "queued") return err({ code: "run_not_in_state" });
@@ -128,31 +125,4 @@ async function recordDone(deps: PostDeps, auth: AuthContext, run: RunRecord): Pr
     });
   }
   await stopAgentWriting(deps, { roomId: run.roomId, agentId: run.agentId, runId: run.id });
-}
-
-/**
- * The run ends without posting, and says why (#19): the reason is recorded in the run, never its content. Ends the
- * agent's writing. Repeating it answers how the run ended, `resent`.
- */
-export async function endRunWithoutReply(
-  deps: PostDeps,
-  auth: AuthContext,
-  input: { runId: string; outcome: "requester_lost_access" | "agent_not_in_room" },
-): Promise<Result<Posted, PostRunReplyError>> {
-  const run = await findRun(deps.db, auth, input.runId);
-  if (!run) return err({ code: "run_not_found" });
-  return endRun(deps, auth, run, input.outcome);
-}
-
-async function endRun(
-  deps: PostDeps,
-  auth: AuthContext,
-  run: RunRecord,
-  outcome: Exclude<RunOutcome, "posted">,
-): Promise<Result<Posted, PostRunReplyError>> {
-  const ended = await changeRunState(deps, auth, { runId: run.id, status: "done", outcome });
-  if (!ended.ok && ended.error.code === "run_not_found") return err(ended.error);
-  const done = await findRun(deps.db, auth, run.id);
-  if (done?.status !== "done" || done.outcome === null) throw new Error("An ended run is not done");
-  return ok({ outcome: done.outcome, resent: !ended.ok || done.outcome !== outcome });
 }
