@@ -3,6 +3,7 @@ import { type FormEvent, type KeyboardEvent, type Ref, useId, useImperativeHandl
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils.ts";
+import { TypingLine } from "./typing-line.tsx";
 
 /** What the Room does with the composer from outside: give back a message the API refused. */
 export type RoomComposerHandle = { giveBack: (text: string, message: string) => void };
@@ -11,6 +12,10 @@ type Props = {
   roomName: string;
   /** A message ready to send, already trimmed. */
   onSend: (text: string) => void;
+  /** Every change of the text being written, including the empty composer after a send (#15). */
+  onDraftChange: (text: string) => void;
+  /** The names of who else is writing in the Room now (#15). */
+  typingNames: string[];
   ref?: Ref<RoomComposerHandle>;
 };
 
@@ -43,7 +48,7 @@ function composerNote(text: string, refusal: string | null) {
 }
 
 /** Figma: Conversation / Composer. The message being written, what to fix in it, and the send button. */
-export function RoomComposer({ roomName, onSend, ref }: Props) {
+export function RoomComposer({ roomName, onSend, onDraftChange, typingNames, ref }: Props) {
   const [draft, setDraft] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
   const note = composerNote(draft, refusal);
@@ -68,6 +73,7 @@ export function RoomComposer({ roomName, onSend, ref }: Props) {
     setRefusal(refused);
     if (refused !== null) return;
     setDraft("");
+    onDraftChange("");
     onSend(text.trim());
   }
 
@@ -79,6 +85,7 @@ export function RoomComposer({ roomName, onSend, ref }: Props) {
 
   return (
     <div className="flex shrink-0 flex-col gap-2">
+      <TypingLine names={typingNames} />
       {note !== null && (
         <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-[18px]">
           {note.error !== null ? (
@@ -111,6 +118,7 @@ export function RoomComposer({ roomName, onSend, ref }: Props) {
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value);
+            onDraftChange(event.target.value);
             // Founder's decision (#111): the warning goes away as soon as the person types.
             setRefusal(null);
           }}

@@ -1,4 +1,4 @@
-# ADR-0026: Em desenvolvimento, a pessoa entra sem OAuth por um adaptador de identidade próprio, que a produção recusa
+# ADR-0027: Em desenvolvimento, a pessoa entra sem OAuth por um adaptador de identidade próprio, que a produção recusa
 
 Status: proposta
 Data: 2026-10-15

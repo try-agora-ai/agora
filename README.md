@@ -30,7 +30,7 @@ Para ver as telas sem cadastrar clientes OAuth, suba assim:
 NODE_ENV=development DEV_SIGN_IN=true bun run dev
 ```
 
-Além dos passos acima, o comando grava os dados de exemplo (`bun run db:seed`, uma vez só): dois workspaces, Acme e Globex, cada um com uma Owner ou um Owner e um member, e Rooms com mensagens. A página de entrada ganha "Sign in as…" com essas pessoas; um clique entra como ela e leva à página inicial do workspace dela. Entrar como Ana (Acme) e abrir o endereço de uma Room de Globex responde "Room not found": é o isolamento entre workspaces. A API loga um aviso ao subir assim, e recusa subir com `DEV_SIGN_IN=true` em qualquer `NODE_ENV` que não seja `development` ([ADR-0026](docs/adr/0026-entrada-sem-provedor-so-em-desenvolvimento.md)).
+Além dos passos acima, o comando grava os dados de exemplo (`bun run db:seed`; rodar de novo completa o que uma execução interrompida deixou e não duplica nada): dois workspaces, Acme e Globex, cada um com uma Owner ou um Owner e um member, e Rooms com mensagens. A página de entrada ganha "Sign in as…" com essas pessoas; um clique entra como ela e leva à página inicial do workspace dela. Entrar como Ana (Acme) e abrir o endereço de uma Room de Globex responde "Room not found": é o isolamento entre workspaces. A API loga um aviso ao subir assim, e recusa subir com `DEV_SIGN_IN=true` em qualquer `NODE_ENV` que não seja `development` ([ADR-0027](docs/adr/0027-entrada-sem-provedor-so-em-desenvolvimento.md)).
 
 `Ctrl+C` encerra a API e a web, e `kill` no `bun run dev` também: nenhuma das duas fica para trás segurando a porta. Se uma delas cai, a outra é encerrada e o comando sai com erro. Postgres e Valkey continuam no ar; `bun run infra:down` derruba os dois.
 
@@ -162,7 +162,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | API | sim | Cliente OAuth da Microsoft (Entra); o endereço de retorno é `<BETTER_AUTH_URL>/callback/microsoft`. |
 | `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
-| `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0026). |
+| `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
 | `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Valkey dos testes. |
