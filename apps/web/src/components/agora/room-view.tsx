@@ -36,7 +36,7 @@ type Props = {
   onSignedOut: () => void;
   /** The person is no longer a member: they left, or were removed while the Room was open (#14). */
   onRemoved: () => void;
-  /** An Owner who read the Room joined it (#21): it now belongs in their Rooms. */
+  /** An Owner who read the Room joined it (#21), here or in another tab: it now belongs in their Rooms. */
   onJoined?: () => void;
   /** The Room has a new name, renamed here or by someone else while it was open (#115). */
   onRenamed?: (name: string) => void;
@@ -85,6 +85,8 @@ export function RoomView({
   removedRef.current = onRemoved;
   const renamedRef = useRef(onRenamed);
   renamedRef.current = onRenamed;
+  const joinedRef = useRef(onJoined);
+  joinedRef.current = onJoined;
   // Leaving, the stream ending and the removal read in the log can all tell the same exit: the parent hears it once.
   const reportedRemoved = useRef(false);
   const removed = useCallback(() => {
@@ -127,10 +129,12 @@ export function RoomView({
   // the log, so joining, leaving or being removed switches it without reloading.
   const readOnly = !people.members.some((member) => member.userId === user.id);
   // An Owner removed by an admin keeps reading, so their stream does not end (#21): the removal read in the log is
-  // what takes the Room out of their Work sidebar.
+  // what takes the Room out of their Work sidebar. The entry read in the log is what puts it there, whether this tab
+  // joined or another one did.
   const wasMember = useRef(!readOnly);
   useEffect(() => {
     if (wasMember.current && readOnly) removed();
+    if (!wasMember.current && !readOnly) joinedRef.current?.();
     wasMember.current = !readOnly;
   }, [readOnly, removed]);
   const [joining, setJoining] = useState<"default" | "joining" | "failed">("default");
@@ -145,7 +149,6 @@ export function RoomView({
       joinEventId.current = null;
       log.record(result.value);
       setJoining("default");
-      onJoined?.();
       return;
     }
     if (result.failure === "unauthenticated") {

@@ -89,7 +89,8 @@ export function Work({
   // "the highest seq wins".
   const clock = useRef(0);
   const known = useRef(new Map<string, { mentioned: boolean; at: number | null }>());
-  const created = useRef(new Map<string, number>());
+  // When each Room joined the list in this tab, created here or joined (#21), locally or heard live.
+  const added = useRef(new Map<string, number>());
   /** The list the API answered for a request made at `askedAt`, with the changes it could not know yet. */
   const fromList = useCallback(
     (listed: RoomListResponse["rooms"], askedAt: number, shown: RoomListResponse["rooms"]) => {
@@ -98,11 +99,11 @@ export function Work({
         const fact = known.current.get(other.id);
         return fact && after(fact.at) ? { ...other, mentioned: fact.mentioned } : other;
       });
-      // A Room created since is newer than the list: it stays first, as addRoom put it.
-      const createdSince = shown.filter(
-        (other) => after(created.current.get(other.id)) && !fresh.some((listedRoom) => listedRoom.id === other.id),
+      // A Room created or joined since is newer than the list: it stays first, as it was put there.
+      const addedSince = shown.filter(
+        (other) => after(added.current.get(other.id)) && !fresh.some((listedRoom) => listedRoom.id === other.id),
       );
-      return [...createdSince, ...fresh];
+      return [...addedSince, ...fresh];
     },
     [],
   );
@@ -221,7 +222,7 @@ export function Work({
   async function addRoom(name: string): Promise<string | null> {
     const result = await createRoom(client, name);
     if (result.ok) {
-      created.current.set(result.value.id, ++clock.current);
+      added.current.set(result.value.id, ++clock.current);
       // The new Room has the most recent activity, so it goes first, as the API would list it.
       setRooms((listed) => [
         { ...result.value, mentioned: false },
@@ -254,8 +255,12 @@ export function Work({
     );
   }
 
-  /** An Owner joined the Room they were reading (#21): it joins their Rooms, first, as one just created. */
+  /**
+   * An Owner joined the Room they were reading (#21), here or in another tab: it joins their Rooms, first, as one just
+   * created, and a list asked before does not take it out.
+   */
   function joinedRoom(joined: RoomResponse) {
+    added.current.set(joined.id, ++clock.current);
     // Nobody could mention them before they joined (#17): the Room comes without the "@".
     const listed = { id: joined.id, name: joined.name, createdAt: joined.createdAt, mentioned: false };
     setRooms((current) => [listed, ...(current ?? []).filter((other) => other.id !== joined.id)]);
