@@ -2088,6 +2088,370 @@
     },
     {
       "type": "frame",
+      "id": "connection-banner-connecting",
+      "name": "Feedback / Connection banner / State=Connecting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Connection banner",
+        "variant": {
+          "State": "Connecting"
+        }
+      },
+      "width": 960,
+      "height": 44,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/2",
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "connection-banner-connecting-dots",
+          "name": "Working dots",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "connection-banner-connecting-dot-1",
+              "name": "Dot",
+              "width": 5,
+              "height": 5,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 1
+            },
+            {
+              "type": "frame",
+              "id": "connection-banner-connecting-dot-2",
+              "name": "Dot",
+              "width": 5,
+              "height": 5,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.6
+            },
+            {
+              "type": "frame",
+              "id": "connection-banner-connecting-dot-3",
+              "name": "Dot",
+              "width": 5,
+              "height": 5,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.3
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-banner-connecting-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-banner-connecting-title",
+              "name": "Title",
+              "content": "Connecting…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "connection-banner-connecting-detail",
+              "name": "Detail",
+              "content": "Messages you send will go out once Agora is connected.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        }
+      ],
+      "x": 2128,
+      "y": 2000
+    },
+    {
+      "type": "frame",
+      "id": "connection-banner-reconnecting",
+      "name": "Feedback / Connection banner / State=Reconnecting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Connection banner",
+        "variant": {
+          "State": "Reconnecting"
+        }
+      },
+      "width": 960,
+      "height": 44,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/2",
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "connection-banner-reconnecting-dots",
+          "name": "Working dots",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "connection-banner-reconnecting-dot-1",
+              "name": "Dot",
+              "width": 5,
+              "height": 5,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 1
+            },
+            {
+              "type": "frame",
+              "id": "connection-banner-reconnecting-dot-2",
+              "name": "Dot",
+              "width": 5,
+              "height": 5,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.6
+            },
+            {
+              "type": "frame",
+              "id": "connection-banner-reconnecting-dot-3",
+              "name": "Dot",
+              "width": 5,
+              "height": 5,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.3
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-banner-reconnecting-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-banner-reconnecting-title",
+              "name": "Title",
+              "content": "Reconnecting…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "connection-banner-reconnecting-detail",
+              "name": "Detail",
+              "content": "Messages you send will go out when the connection is back.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        }
+      ],
+      "x": 3168,
+      "y": 2000
+    },
+    {
+      "type": "frame",
+      "id": "connection-banner-still-reconnecting",
+      "name": "Feedback / Connection banner / State=Still reconnecting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Connection banner",
+        "variant": {
+          "State": "Still reconnecting"
+        }
+      },
+      "width": 960,
+      "height": 44,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/2",
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/secondary",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "connection-banner-still-reconnecting-icon",
+          "name": "Icon / Lucide / circle-alert",
+          "library": "lucide",
+          "icon": "circle-alert",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "frame",
+          "id": "connection-banner-still-reconnecting-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-banner-still-reconnecting-title",
+              "name": "Title",
+              "content": "Still reconnecting…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "connection-banner-still-reconnecting-detail",
+              "name": "Detail",
+              "content": "New messages may be delayed. Yours are saved and will be sent.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "connection-banner-still-reconnecting-try",
+          "name": "Try now",
+          "ref": "button-ghost",
+          "height": 32,
+          "descendants": {
+            "button-ghost-label": {
+              "content": "Try now"
+            }
+          }
+        }
+      ],
+      "x": 4208,
+      "y": 2000
+    },
+    {
+      "type": "frame",
+      "id": "connection-banner-offline",
+      "name": "Feedback / Connection banner / State=Offline",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Connection banner",
+        "variant": {
+          "State": "Offline"
+        }
+      },
+      "width": 960,
+      "height": 44,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/2",
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "connection-banner-offline-icon",
+          "name": "Icon / Lucide / wifi-off",
+          "library": "lucide",
+          "icon": "wifi-off",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "frame",
+          "id": "connection-banner-offline-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-banner-offline-title",
+              "name": "Title",
+              "content": "You're offline.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "connection-banner-offline-detail",
+              "name": "Detail",
+              "content": "Check your internet connection. Messages will be sent when you're back online.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        }
+      ],
+      "x": 5248,
+      "y": 2000
+    },
+    {
+      "type": "frame",
       "id": "dialog-form-small-default",
       "name": "Overlay / Dialog / Kind=Form, Size=Small, State=Default",
       "reusable": true,

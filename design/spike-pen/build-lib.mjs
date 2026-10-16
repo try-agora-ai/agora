@@ -684,6 +684,104 @@ const dialogs = [
   }),
 );
 
+// #121: the band under the header while the realtime connection is down (apps/web/src/lib/realtime.ts). Same height
+// in every state, so the page does not jump when the state changes; the text is fixed per state, since the code picks
+// the state. No warning token exists in the CSS, so Still reconnecting stands out with secondary, not amber.
+const bannerLook = {
+  Connecting: {
+    fill: "$color/muted",
+    title: "Connecting…",
+    detail: "Messages you send will go out once Agora is connected.",
+  },
+  Reconnecting: {
+    fill: "$color/muted",
+    title: "Reconnecting…",
+    detail: "Messages you send will go out when the connection is back.",
+  },
+  "Still reconnecting": {
+    fill: "$color/secondary",
+    glyph: "circle-alert",
+    title: "Still reconnecting…",
+    detail: "New messages may be delayed. Yours are saved and will be sent.",
+  },
+  Offline: {
+    fill: "$color/muted",
+    glyph: "wifi-off",
+    title: "You're offline.",
+    detail: "Check your internet connection. Messages will be sent when you're back online.",
+  },
+};
+const connectionBanners = Object.entries(bannerLook).map(([state, look]) => {
+  const id = `connection-banner-${state.toLowerCase().replace(" ", "-")}`;
+  return component(
+    id,
+    "Feedback",
+    "Connection banner",
+    { State: state },
+    {
+      width: 960,
+      height: 44,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: [0, "$spacing/2", 0, "$spacing/4"],
+      alignItems: "center",
+      cornerRadius: "$radius/lg",
+      fill: look.fill,
+      stroke: "$color/border",
+      strokeWidth: 1,
+      children: [
+        // While a connection is being opened, the dots of Conversation / Working dots say "working on it".
+        look.glyph
+          ? icon(`${id}-icon`, look.glyph, 16, "$color/foreground")
+          : {
+              type: "frame",
+              id: `${id}-dots`,
+              name: "Working dots",
+              layout: "horizontal",
+              gap: "$spacing/1",
+              alignItems: "center",
+              children: [1, 0.6, 0.3].map((opacity, i) => ({
+                type: "frame",
+                id: `${id}-dot-${i + 1}`,
+                name: "Dot",
+                width: 5,
+                height: 5,
+                cornerRadius: "$radius/full",
+                fill: "$color/muted-foreground",
+                opacity,
+              })),
+            },
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "horizontal",
+          gap: "$spacing/1.5",
+          alignItems: "center",
+          children: [
+            text(`${id}-title`, "Title", look.title, 13, "500", "$color/foreground"),
+            text(`${id}-detail`, "Detail", look.detail, 13, "400", "$color/muted-foreground"),
+          ],
+        },
+        // Try now only once reconnecting takes long (founder, #121): it opens a connection now and resets the wait.
+        ...(state === "Still reconnecting"
+          ? [
+              {
+                type: "ref",
+                id: `${id}-try`,
+                name: "Try now",
+                ref: "button-ghost",
+                height: 32,
+                descendants: { "button-ghost-label": { content: "Try now" } },
+              },
+            ]
+          : []),
+      ],
+    },
+  );
+});
+
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
@@ -691,7 +789,7 @@ const rows = [
   rowsOfPeople.slice(0, 2),
   rowsOfPeople.slice(2),
   menuItems,
-  [...fields, ...notices],
+  [...fields, ...notices, ...connectionBanners],
   dialogs.slice(0, 6),
   dialogs.slice(6),
   bubbles,

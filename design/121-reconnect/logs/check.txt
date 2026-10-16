@@ -1,0 +1,3 @@
+areas.pen: ok
+room.pen: ok
+states.pen: ok
