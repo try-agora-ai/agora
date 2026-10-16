@@ -58,8 +58,9 @@ export function makeTestDeps(overrides: Partial<Omit<Deps, "mailer">> = {}, { di
   // A pool of the test's own, ended with it (#175): the server can still be reading for a stream the test already
   // closed, and that read, run during the next test's TRUNCATE, deadlocks with it. Ending the pool waits for the
   // queries in flight and refuses any later one, so the cleanup never meets the work of a test that ended.
+  // A test that ends it itself (the API shutdown) has already refused the later queries, so it is not ended twice.
   const db = overrides.db ?? createDb({ url: worker.databaseUrl });
-  if (!overrides.db) closers.push(() => closeDb(db));
+  if (!overrides.db) closers.push(async () => (db.$client.ending ? undefined : closeDb(db)));
   const redis = overrides.redis ?? createRedis({ url: worker.redisUrl, keyPrefix: worker.redisPrefix });
   if (!overrides.redis) closers.push(() => redis.close());
   const oauth = new FakeOAuthProviders();

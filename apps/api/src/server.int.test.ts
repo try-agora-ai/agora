@@ -1,8 +1,8 @@
 import { once } from "node:events";
 import { get } from "node:http";
 import { connect, type Server } from "node:net";
-import { createDb, type Deps } from "@agora/domain";
-import { createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
+import type { Deps } from "@agora/domain";
+import { makeTestDeps } from "@agora/domain/testing";
 import { afterEach, expect, it } from "vitest";
 import { type Env, loadConfig } from "./config.ts";
 import { startServer } from "./server.ts";
@@ -37,11 +37,14 @@ async function listening(extra: Env = {}, deps: Deps = makeTestDeps(), signals =
   return address.port;
 }
 
-/** The shutdown closes Postgres, so these tests get their own database instead of the worker's. */
+/**
+ * The shutdown ends Postgres: the test's own pool, with an idle connection for it to close. Not a database of its own
+ * (#175): DROP DATABASE waits for a forced checkpoint, which under load outlasted the test's time limit.
+ */
 async function shutdownDeps() {
-  const db = createDb({ url: await createScratchDatabase() });
-  await db.$client.query("select 1");
-  return makeTestDeps({ db });
+  const deps = makeTestDeps();
+  await deps.db.$client.query("select 1");
+  return deps;
 }
 
 /** The exit code, or "unbounded" when the process would still be running a second later. */

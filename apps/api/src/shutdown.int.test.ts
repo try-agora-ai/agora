@@ -1,8 +1,8 @@
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import { connect } from "node:net";
-import { closeDb, createDb } from "@agora/domain";
-import { createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
+import { closeDb } from "@agora/domain";
+import { makeTestDeps } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createShutdown, exitOnSignals } from "./shutdown.ts";
 import { fakeProcess } from "./testing/fake-process.ts";
@@ -13,10 +13,14 @@ async function listeningServer() {
   return server;
 }
 
-async function connectedDb() {
-  const db = createDb({ url: await createScratchDatabase() });
-  await db.$client.query("select 1");
-  return db;
+/**
+ * Postgres and Valkey connected, as in production, for the shutdown to close. Postgres is the test's own pool, not a
+ * database of its own (#175): DROP DATABASE waits for a forced checkpoint, which under load outlasted the time limit.
+ */
+async function connectedDeps() {
+  const deps = makeTestDeps();
+  await Promise.all([deps.db.$client.query("select 1"), deps.redis.ping()]);
+  return deps;
 }
 
 // Stands in for the Node timer: the test sees each requested delay and decides when the deadline passes.
@@ -49,29 +53,28 @@ async function isSettled(promise: Promise<unknown>) {
 // fails if: a clean shutdown leaves something open or exits with a non-zero code
 it("closes the server, Postgres and Redis and returns exit code 0", async () => {
   const server = await listeningServer();
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
 
   const code = await createShutdown(server, deps)();
 
   expect(code).toBe(0);
   expect(server.listening).toBe(false);
   expect(deps.db.$client.ended).toBe(true);
-  await expect(deps.redis.ping()).rejects.toThrow("The client is closed");
+  await expect(deps.redis.ping()).rejects.toThrow("Redis is not connected");
   expect(deps.logger.lines.filter((line) => line.level === "error")).toEqual([]);
 });
 
 // fails if: a failure while closing is swallowed, unlogged, or still exits with code 0
 it("logs a failure to close Postgres, still closes Redis and returns exit code 1", async () => {
   const server = await listeningServer();
-  const db = await connectedDb();
-  await closeDb(db); // a second end() on the same pool rejects
-  const deps = makeTestDeps({ db });
+  const deps = await connectedDeps();
+  await closeDb(deps.db); // a second end() on the same pool rejects
 
   const code = await createShutdown(server, deps)();
 
   expect(code).toBe(1);
   expect(server.listening).toBe(false);
-  await expect(deps.redis.ping()).rejects.toThrow("The client is closed");
+  await expect(deps.redis.ping()).rejects.toThrow("Redis is not connected");
   expect(deps.logger.lines).toEqual([
     expect.objectContaining({ level: "error", msg: "shutdown failed", dependency: "postgres" }),
   ]);
@@ -80,13 +83,13 @@ it("logs a failure to close Postgres, still closes Redis and returns exit code 1
 // fails if: an HTTP server that cannot be closed goes unnoticed
 it("logs a failure to close the HTTP server, still closes the connections and returns exit code 1", async () => {
   const server = createServer(); // never listening: close() reports ERR_SERVER_NOT_RUNNING
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
 
   const code = await createShutdown(server, deps)();
 
   expect(code).toBe(1);
   expect(deps.db.$client.ended).toBe(true);
-  await expect(deps.redis.ping()).rejects.toThrow("The client is closed");
+  await expect(deps.redis.ping()).rejects.toThrow("Redis is not connected");
   expect(deps.logger.lines).toEqual([
     expect.objectContaining({ level: "error", msg: "shutdown failed", dependency: "http server" }),
   ]);
@@ -97,7 +100,7 @@ it("closes an idle TCP connection without waiting for the shutdown deadline", as
   const server = await listeningServer();
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("Expected a TCP listener");
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
   const stop = createShutdown(server, deps);
   const accepted = once(server, "connection");
   const socket = connect(address.port, "127.0.0.1");
@@ -120,7 +123,7 @@ it("closes an idle TCP connection without waiting for the shutdown deadline", as
 // fails if: stopping HTTP cuts off a request or closes its dependencies before it finishes
 it("lets an in-flight request finish before closing its dependencies", async () => {
   const server = await listeningServer();
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
   const stop = createShutdown(server, deps);
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("Expected a TCP listener");
@@ -151,7 +154,7 @@ it("lets an in-flight request finish before closing its dependencies", async () 
 // fails if: a request that never responds prevents the shutdown deadline, the deadline is not the configured one, or the open connection is hidden
 it("returns exit code 1 and logs the connection count when a request outlives the configured deadline", async () => {
   const server = await listeningServer();
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
   const timer = fakeTimer();
   const stop = createShutdown(server, deps, 200, timer.start);
   const address = server.address();
@@ -180,7 +183,7 @@ it("returns exit code 1 and logs the connection count when a request outlives th
 // fails if: the default Node timer waits longer than the configured deadline
 it("ends the shutdown within the configured deadline on the real clock", async () => {
   const server = await listeningServer();
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
   const held = await deps.db.$client.connect();
   const start = performance.now();
   const closing = createShutdown(server, deps, 200)();
@@ -200,7 +203,7 @@ it("ends the shutdown within the configured deadline on the real clock", async (
 // fails if: the deadline only covers HTTP and a checked-out Postgres connection stalls pool.end()
 it("bounds Postgres cleanup with the same deadline after HTTP has closed", async () => {
   const server = await listeningServer();
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
   const held = await deps.db.$client.connect();
   const timer = fakeTimer();
   const serverClosed = once(server, "close");
@@ -223,7 +226,7 @@ it("bounds Postgres cleanup with the same deadline after HTTP has closed", async
 // fails if: Valkey cleanup is left outside the deadline after HTTP and Postgres have finished
 it("bounds a Valkey client that never finishes closing", async () => {
   const server = await listeningServer();
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
   const release = Promise.withResolvers<void>();
   const redis = { ...deps.redis, close: () => release.promise };
   const timer = fakeTimer();
@@ -246,7 +249,7 @@ it("bounds a Valkey client that never finishes closing", async () => {
 // fails if: finishing one response destroys a socket with another pipelined request still running
 it("preserves every in-flight request sharing one HTTP connection", async () => {
   const server = await listeningServer();
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
   const stop = createShutdown(server, deps);
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("Expected a TCP listener");
@@ -287,7 +290,7 @@ it.each(["SIGTERM", "SIGINT"] satisfies NodeJS.Signals[])(
   "exits with code 0 after a clean shutdown on %s",
   async (signal) => {
     const server = await listeningServer();
-    const deps = makeTestDeps({ db: await connectedDb() });
+    const deps = await connectedDeps();
     const target = fakeProcess();
     exitOnSignals(createShutdown(server, deps), deps.logger, target);
 
@@ -305,7 +308,7 @@ it.each(["SIGTERM", "SIGINT"] satisfies NodeJS.Signals[])(
 // fails if: a second signal restarts the deadline, exits before it, or exits twice
 it("keeps the first deadline when a second SIGTERM arrives during the shutdown", async () => {
   const server = await listeningServer();
-  const deps = makeTestDeps({ db: await connectedDb() });
+  const deps = await connectedDeps();
   const timer = fakeTimer();
   const stop = createShutdown(server, deps, 200, timer.start);
   const address = server.address();

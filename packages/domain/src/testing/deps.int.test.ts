@@ -28,3 +28,12 @@ it("closing a test's resources waits for the queries its dependencies still run,
     cause: { message: "Cannot use a pool after calling end on the pool" },
   });
 });
+
+// fails if: a test that ends its dependencies' pool itself, as the API shutdown does, makes the cleanup reject with a
+// second end() and needs a database of its own to avoid it
+it("closing a test's resources accepts a pool the test already ended", async () => {
+  const deps = makeTestDeps();
+  await deps.db.$client.end();
+
+  await expect(closeTestResources()).resolves.toBeUndefined();
+});
