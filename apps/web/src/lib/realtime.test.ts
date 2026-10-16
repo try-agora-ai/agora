@@ -173,6 +173,63 @@ it("when the last Room stops being followed, the connection closes and is not re
   expect(last().closed).toBe(true);
 });
 
+// fails if: the status keeps saying offline or connecting once no Room is followed, so the band would stay (#122)
+it("when the last Room stops being followed, the status says idle, even in the middle of reconnecting", async () => {
+  const realtime = createRealtime({ open });
+  const statuses: RealtimeStatus[] = [];
+  realtime.onStatus((status) => statuses.push(status));
+  const stop = realtime.follow(ROOM_A, follower(0).handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  last().drop();
+
+  stop();
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(statuses).toEqual(["connecting", "offline", "idle"]);
+  expect(opened).toHaveLength(1);
+});
+
+// fails if: Try now waits for the next attempt, keeps the grown wait, or reopens a connection that is open
+it("retryNow opens a connection at once and starts the waits over, and does nothing while open or idle", async () => {
+  const realtime = createRealtime({ open });
+  expect(realtime.retryNow()).toBe(false);
+  realtime.follow(ROOM_A, follower(0).handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  last().drop();
+  await vi.advanceTimersByTimeAsync(1_000);
+  last().drop();
+  await vi.advanceTimersByTimeAsync(2_000);
+  last().drop();
+  expect(opened).toHaveLength(3);
+
+  expect(realtime.retryNow()).toBe(true);
+  expect(opened).toHaveLength(4);
+  last().drop();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(opened).toHaveLength(5);
+
+  last().emit("ready", { rooms: [] });
+  expect(realtime.retryNow()).toBe(false);
+  expect(opened).toHaveLength(5);
+});
+
+// fails if: back online, a connection still taken as open is kept, though it may have died without an error (#122)
+it("reconnectNow opens a new connection even while one is open, and does nothing with no Room followed", async () => {
+  const realtime = createRealtime({ open });
+  const statuses: RealtimeStatus[] = [];
+  realtime.onStatus((status) => statuses.push(status));
+  expect(realtime.reconnectNow()).toBe(false);
+  realtime.follow(ROOM_A, follower(0).handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  last().emit("ready", { rooms: [] });
+
+  expect(realtime.reconnectNow()).toBe(true);
+
+  expect(opened).toHaveLength(2);
+  expect(opened[0]?.closed).toBe(true);
+  expect(statuses).toEqual(["connecting", "open", "connecting"]);
+});
+
 const streamOf = (source: FakeEventSource) => new URL(source.url, "http://web.test").searchParams.get("stream");
 
 /**
