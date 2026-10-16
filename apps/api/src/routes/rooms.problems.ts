@@ -1,0 +1,150 @@
+import type {
+  addRoomAgent,
+  addRoomMember,
+  changeMemberRole,
+  joinRoom,
+  removeRoomAgent,
+  removeRoomMember,
+  renameRoom,
+} from "@agora/domain";
+import type { ProblemInput } from "../http/problem.ts";
+
+export const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as const;
+// #162: says neither who wrote the stored event nor what it is.
+export const EVENT_ID_CONFLICT = {
+  status: 409,
+  code: "event_id_conflict",
+  title: "Event id already used",
+  detail: "This eventId was already used in the Room. Send the change with a new eventId.",
+} as const;
+
+export const assertNever = (value: never): never => {
+  throw new Error(`Unhandled error code: ${JSON.stringify(value)}`);
+};
+
+type MemberChangeError = Exclude<
+  Awaited<
+    | ReturnType<typeof addRoomMember>
+    | ReturnType<typeof changeMemberRole>
+    | ReturnType<typeof removeRoomMember>
+    | ReturnType<typeof joinRoom>
+  >,
+  { ok: true }
+>["error"];
+
+export function memberChangeProblem(error: MemberChangeError): ProblemInput<404 | 403 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    case "person_not_found":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This person is not in your workspace." };
+    case "member_not_found":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This person is not in the Room." };
+    case "not_room_admin":
+      return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can do this." };
+    case "not_owner":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only workspace Owners can join a Room on their own. Ask an admin of the Room to add you.",
+      };
+    case "already_a_member":
+      return {
+        status: 409,
+        code: "already_a_member",
+        title: "Already a member",
+        detail: "This person is already in the Room.",
+      };
+    case "role_unchanged":
+      return {
+        status: 409,
+        code: "role_unchanged",
+        title: "Role unchanged",
+        detail: "The person already has this role.",
+      };
+    case "last_admin":
+      return {
+        status: 409,
+        code: "last_admin",
+        title: "Last admin",
+        detail: "A Room always keeps an admin. Make another member an admin first.",
+      };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}
+
+type RoomAgentError = Exclude<
+  Awaited<ReturnType<typeof addRoomAgent> | ReturnType<typeof removeRoomAgent>>,
+  { ok: true }
+>["error"];
+
+export function roomAgentProblem(error: RoomAgentError): ProblemInput<404 | 403 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    case "agent_not_found":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This agent is not in your workspace." };
+    case "agent_not_in_room":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This agent is not in the Room." };
+    case "not_room_admin":
+      return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can do this." };
+    case "agent_archived":
+      return {
+        status: 409,
+        code: "agent_archived",
+        title: "Agent archived",
+        detail: "This agent is archived. Restore it in Library before adding it.",
+      };
+    case "agent_already_in_room":
+      return {
+        status: 409,
+        code: "already_a_member",
+        title: "Already in the Room",
+        detail: "This agent is already in the Room.",
+      };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}
+
+type RenameRoomError = Exclude<Awaited<ReturnType<typeof renameRoom>>, { ok: true }>["error"];
+
+export function renameRoomProblem(error: RenameRoomError): ProblemInput<400 | 403 | 404 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    case "not_room_admin":
+      return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can rename it." };
+    case "room_name_required":
+      return {
+        status: 400,
+        code: "validation_failed",
+        title: "Invalid request",
+        detail: "name: Enter a name for the Room.",
+      };
+    case "room_name_too_long":
+      return {
+        status: 400,
+        code: "validation_failed",
+        title: "Invalid request",
+        detail: "name: Use at most 80 characters for the Room name.",
+      };
+    case "room_name_unchanged":
+      return {
+        status: 409,
+        code: "room_name_unchanged",
+        title: "Name unchanged",
+        detail: "The Room already has this name.",
+      };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}

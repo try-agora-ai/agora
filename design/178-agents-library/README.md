@@ -29,7 +29,7 @@ $ node design/spike-pen/check-pen.mjs design/178-agents-library/*.pen
 2. **Ações na linha e no perfil.** Na aba Workspace, a linha termina no menu "…" (Edit, Archive), o mesmo padrão de Manage → Members e do painel Members; no Archived, termina em "Restore", a única ação, visível em vez de escondida num menu de um item. O perfil repete as ações no rodapé (Archive e Edit; Restore quando arquivado), porque é onde a pessoa está quando decide. Quem não gerencia o agent não vê menu, Restore nem rodapé; a API decide de novo.
 3. **Vazio de busca com "Clear search".** O texto diz o que foi buscado ("No agent's name or description has “budget”.") e a ação devolve a lista inteira. "New agent" fica no cabeçalho, sempre à vista para quem pode criar; repeti-lo no vazio sugeriria criar um agent com o nome buscado, o que o formulário não faz.
 4. **Agent só do workspace** (resposta do fundador à pergunta 5): o formulário não tem "Only me" nem campo de disponibilidade.
-5. **Arquivar diz as Rooms afetadas.** A descrição nomeia as Rooms em que a pessoa está e conta as outras ("It stops answering mentions in launch-plan, research and 2 other Rooms you're not in."), e muda quando o agent não está em nenhuma Room. O texto é o mesmo que o pull request da #17 (#164) monta a partir de `GET /agents/:agentId/rooms`.
+5. **Arquivar diz as Rooms afetadas.** A descrição nomeia as Rooms em que a pessoa está e conta as outras ("It stops answering mentions in launch-plan, research and 2 other Rooms you're not in."), e muda quando o agent não está em nenhuma Room. O texto é o que a #17 (#164) monta a partir de `GET /agents/:agentId/rooms`.
 
 ## Componentes novos (proposta)
 
@@ -40,7 +40,7 @@ Entraram no fim de `build-lib.mjs`, sem mudar nem renomear nenhum componente exi
 | `Agents / Agent catalog row` | `Kind=Workspace\|Archived`, `State=Default\|Active` (`agent-catalog-row-workspace-default`, `-workspace-active`, `-archived-default`) | Um agent do catálogo: avatar (`-avatar`), nome (`-name`) com o `Controls / Badge` "Agent" (`-badge`), descrição (`-description`), modelo (`-model-text`) e, no fim, o menu (`-menu`) ou "Restore" (`-restore`); a tela os desliga para quem não gerencia o agent. Active é a linha com o menu aberto |
 | `Agents / Agent profile` | `Kind=Workspace\|Archived` (`agent-profile-workspace`, `-archived`) | O perfil no Sheet: cabeçalho (avatar, nome, badge "Agent", badge "Archived" no arquivado, descrição, fechar), os fatos (`-model-value`, `-version-value`, `-created-value`, `-edited-value`) e o rodapé (`-footer`) com Archive e Edit, ou Restore |
 
-O badge "Agent" usa `Controls / Badge` (Variant=Secondary). O `Agents / Agent badge` próprio entra com o pull request da #17 (#164); quando ele chegar à `development`, as linhas e o perfil passam a usá-lo.
+As linhas e o perfil usam o `Agents / Agent badge` da #17 (Kind=Agent, e Kind=Archived no perfil arquivado).
 
 ## Limites conhecidos
 
@@ -72,6 +72,5 @@ As capturas do app (`implemented/`, 1440 × 900, `NODE_ENV=development DEV_SIGN_
 
 Diferenças conhecidas entre as capturas e o desenho:
 
-- **Arquivar ainda não nomeia as Rooms.** A `development` não tem a leitura das Rooms de um agent: ela chega com o pull request da #17 (#164), que já monta o texto desenhado. Este pull request não toca na confirmação para não brigar com aquele; a captura mostra o texto geral ("…in the Rooms it is in…").
-- O badge "Agent" do código é o da #16 (raio `md`, 11 px), não o `Controls / Badge` do desenho; o `Agents / Agent badge` da #164 resolve os dois.
-- Os nomes das Rooms e das pessoas nas capturas são os dados de exemplo do `db:seed`, não os do desenho.
+- Os nomes das Rooms, das pessoas e das versões nas capturas são os dados de exemplo do `db:seed` e os agents criados para a captura, não os do desenho; por isso a confirmação de arquivamento nomeia "Launch plan and Weekly sync" sem "other Rooms you're not in".
+- O fechar do perfil aparece com o anel de foco: o Sheet põe o foco nele ao abrir, como manda o `docs/DESIGN.md` ("Foco e teclado").

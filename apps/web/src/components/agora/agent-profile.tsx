@@ -6,7 +6,6 @@ import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetClose, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { AgentBadge } from "./agent-badge.tsx";
-import { Badge } from "./badge.tsx";
 import { PersonAvatar } from "./person-avatar.tsx";
 
 type Props = {
@@ -44,7 +43,7 @@ export function AgentProfile({ agent, onClose, onEdit, onArchive, onRestore }: P
                   <div className="flex items-center gap-2">
                     <SheetTitle className="truncate text-lg leading-6 font-semibold">{agent.name}</SheetTitle>
                     <AgentBadge />
-                    {agent.archived && <Badge variant="outline">Archived</Badge>}
+                    {agent.archived && <AgentBadge kind="archived" />}
                   </div>
                   <SheetDescription className="text-sm leading-[21px]">
                     {agent.description === "" ? "No description." : agent.description}

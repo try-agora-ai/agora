@@ -1,13 +1,13 @@
 import type { RoomEvent } from "@agora/contracts";
-import type { ApiClient } from "./api.ts";
+import type { ApiClient, MessageMentions, RefusedMention } from "./api.ts";
 import { createSendQueue, type Outgoing, type SendAttempt } from "./send-queue.ts";
 
 /** What the open Room does with its queue: how to send, and where to show what happens. */
 type OutboxView = {
-  send: (eventId: string, text: string) => Promise<SendAttempt>;
+  send: (eventId: string, text: string, mentions?: MessageMentions) => Promise<SendAttempt>;
   onChange: (outgoing: Outgoing[]) => void;
   onSent: (event: RoomEvent) => void;
-  onRefused: (outgoing: Outgoing, message: string) => void;
+  onRefused: (outgoing: Outgoing, message: string, mention?: RefusedMention) => void;
 };
 
 type Outbox = ReturnType<typeof createOutbox>;
@@ -21,7 +21,7 @@ function createOutbox(first: OutboxView) {
   let outgoing: Outgoing[] = [];
   const queue = createSendQueue({
     // While the Room is closed, it keeps sending with how the last open view sent.
-    send: (eventId, text) => view.send(eventId, text),
+    send: (eventId, text, mentions) => view.send(eventId, text, mentions),
     onChange: (next) => {
       outgoing = next;
       if (shown) view.onChange(next);
@@ -29,8 +29,8 @@ function createOutbox(first: OutboxView) {
     onSent: (event) => {
       if (shown) view.onSent(event);
     },
-    onRefused: (message, reason) => {
-      if (shown) view.onRefused(message, reason);
+    onRefused: (message, reason, mention) => {
+      if (shown) view.onRefused(message, reason, mention);
     },
   });
   return {

@@ -3,7 +3,7 @@
   "children": [
     {
       "type": "frame",
-      "id": "h9HNYa",
+      "id": "j7Gb2",
       "x": 0,
       "y": 0,
       "name": "Library / Agents / Workspace",
@@ -15,7 +15,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "hSAmd",
+          "id": "IdZzF",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -25,7 +25,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "q0wxb",
+              "id": "uhp8W",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -36,7 +36,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "U1Af54",
+                  "id": "rwCUM",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -45,13 +45,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "Ikzx5",
+                  "id": "HVO0O",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "bLS3Z",
+                      "id": "uJPQ9",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -61,7 +61,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "vnSPU",
+                          "id": "s6qkqn",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -73,7 +73,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "A9g4Y0",
+                      "id": "eRqb3",
                       "name": "Library",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -87,7 +87,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "a2tEOo",
+                          "id": "WZ44x",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -97,7 +97,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "qFRR9",
+                          "id": "aXZ49",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Library",
@@ -109,7 +109,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "QhDBx",
+                      "id": "nCV7i",
                       "name": "Manage",
                       "width": 40,
                       "height": 40,
@@ -119,7 +119,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "DCvQL",
+                          "id": "ebh8q",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -133,7 +133,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "HLMSW",
+                  "id": "NWeGg",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -147,7 +147,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "t2wxt",
+                      "id": "ck9rK",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -158,7 +158,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "D1Di5",
+                          "id": "LGr5t",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -170,7 +170,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "Q42wzi",
+                      "id": "Z7Ix6",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -182,7 +182,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "f2Oace",
+                  "id": "etoFv",
                   "name": "Rooms",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -190,7 +190,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "c2QzmJ",
+                      "id": "weWQ6",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -200,7 +200,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "yh91I",
+                      "id": "u0B1g",
                       "name": "Room item / general",
                       "width": "fill_container",
                       "height": 36,
@@ -211,7 +211,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "FD3fN",
+                          "id": "HrWzQ",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -221,7 +221,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "kPV3u",
+                          "id": "agnJR",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "general",
@@ -232,7 +232,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "ws1K2",
+                      "id": "miBV2",
                       "name": "Room item / launch-plan",
                       "width": "fill_container",
                       "height": 36,
@@ -243,7 +243,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "J36nYm",
+                          "id": "thPfL",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -253,7 +253,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "pyhKC",
+                          "id": "kKRCh",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "launch-plan",
@@ -264,7 +264,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "YthgF",
+                      "id": "CHRgl",
                       "name": "Room item / research",
                       "width": "fill_container",
                       "height": 36,
@@ -275,7 +275,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "Zj5yj",
+                          "id": "TPGWq",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -285,7 +285,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "xL3Sx",
+                          "id": "SO1SW",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "research",
@@ -298,21 +298,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "n0tDz",
+                  "id": "Xouzp",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "IrLo5",
+                  "id": "dOMGE",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "CHaOC",
+                      "id": "pQ1Ba",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -324,7 +324,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "r2RmyT",
+                      "id": "u7zzE",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -336,7 +336,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "NWIcV",
+                      "id": "df3kY",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -350,7 +350,7 @@
             },
             {
               "type": "frame",
-              "id": "u9dVRA",
+              "id": "Gcjrs",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -365,7 +365,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sLCsk",
+                  "id": "hIwcU",
                   "name": "Work / Header",
                   "width": "fill_container",
                   "height": 52,
@@ -374,7 +374,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "msy1g",
+                      "id": "XNSAb",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "textGrowth": "fixed-width",
@@ -385,7 +385,7 @@
                       "fontWeight": "600"
                     },
                     {
-                      "id": "NODQ0",
+                      "id": "DGvs2",
                       "type": "ref",
                       "ref": "agora:button-default",
                       "name": "New agent",
@@ -404,7 +404,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "X15ReJ",
+                  "id": "X3C2f",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/3",
@@ -412,14 +412,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "xs2v5",
+                      "id": "M9Ymu",
                       "name": "Tabs",
                       "fill": "$agora:color/muted",
                       "cornerRadius": "$agora:radius/lg",
                       "padding": "$agora:spacing/1",
                       "children": [
                         {
-                          "id": "JkLMj",
+                          "id": "jSKwv",
                           "type": "ref",
                           "ref": "agora:tab-active",
                           "name": "Workspace",
@@ -430,7 +430,7 @@
                           }
                         },
                         {
-                          "id": "MyGZ7",
+                          "id": "NTM58",
                           "type": "ref",
                           "ref": "agora:tab-default",
                           "name": "Archived",
@@ -444,14 +444,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "GiJVC",
+                      "id": "V1q2Y",
                       "name": "Spacer",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "frame",
-                      "id": "QCKaJ",
+                      "id": "CcZ1f",
                       "name": "Search agents",
                       "width": 256,
                       "height": 36,
@@ -468,7 +468,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "k03iB",
+                          "id": "mUxl6",
                           "name": "Icon / Lucide / search",
                           "width": 16,
                           "height": 16,
@@ -478,7 +478,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "nSbE4",
+                          "id": "MPxcA",
                           "name": "Value",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -493,7 +493,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "iOnpa",
+                  "id": "f5pPRM",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -503,7 +503,7 @@
                   "padding": "$agora:spacing/1",
                   "children": [
                     {
-                      "id": "dXWp9",
+                      "id": "OpzjU",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Análise de Mercado",
@@ -524,7 +524,7 @@
                       }
                     },
                     {
-                      "id": "Qq6SC",
+                      "id": "ZDwV4",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Atlas",
@@ -545,7 +545,7 @@
                       }
                     },
                     {
-                      "id": "VbfR8",
+                      "id": "VCCXq",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Editor",
@@ -566,7 +566,7 @@
                       }
                     },
                     {
-                      "id": "W7l6Ja",
+                      "id": "ME6dS",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Scout",
@@ -587,7 +587,7 @@
                       }
                     },
                     {
-                      "id": "vzEQX",
+                      "id": "OJsps",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Tradutor",
@@ -617,7 +617,7 @@
     },
     {
       "type": "frame",
-      "id": "b1GkI",
+      "id": "VULUN",
       "x": 1600,
       "y": 0,
       "name": "Library / Agents / Row menu",
@@ -629,7 +629,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "WRGHW",
+          "id": "YZ5FA",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -639,7 +639,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "ZRPr7",
+              "id": "v30hJ",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -650,7 +650,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "rVeay",
+                  "id": "sP0Tk",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -659,13 +659,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sIkml",
+                  "id": "Sz3PX",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "udFE3",
+                      "id": "PGnqL",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -675,7 +675,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "aZwiO",
+                          "id": "QDtfL",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -687,7 +687,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "MiYcn",
+                      "id": "jrnQd",
                       "name": "Library",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -701,7 +701,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "Wbenb",
+                          "id": "WTcha",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -711,7 +711,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "y4jpnr",
+                          "id": "kD8jY",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Library",
@@ -723,7 +723,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "MxzFo",
+                      "id": "IOvUY",
                       "name": "Manage",
                       "width": 40,
                       "height": 40,
@@ -733,7 +733,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "xS5eA",
+                          "id": "Wi9P6",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -747,7 +747,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "PhYrB",
+                  "id": "xKEYf",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -761,7 +761,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "MqvZm",
+                      "id": "osGJV",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -772,7 +772,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "BLvug",
+                          "id": "DcBwQ",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -784,7 +784,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "W93vD",
+                      "id": "csCmW",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -796,7 +796,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "atMMW",
+                  "id": "oDVzj",
                   "name": "Rooms",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -804,7 +804,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "EWoTV",
+                      "id": "qF1oS",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -814,7 +814,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "j3uzdw",
+                      "id": "oKt9U",
                       "name": "Room item / general",
                       "width": "fill_container",
                       "height": 36,
@@ -825,7 +825,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "c6AJ9u",
+                          "id": "VgnUo",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -835,7 +835,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "YyyZJ",
+                          "id": "g9fHC",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "general",
@@ -846,7 +846,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "g9soK",
+                      "id": "wMhWX",
                       "name": "Room item / launch-plan",
                       "width": "fill_container",
                       "height": 36,
@@ -857,7 +857,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "VubBf",
+                          "id": "c9RNA9",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -867,7 +867,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "m1oUa",
+                          "id": "rKVJA",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "launch-plan",
@@ -878,7 +878,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "m5p0ke",
+                      "id": "nPRNM",
                       "name": "Room item / research",
                       "width": "fill_container",
                       "height": 36,
@@ -889,7 +889,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "e5xGkV",
+                          "id": "qh4Is",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -899,7 +899,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "FmnDE",
+                          "id": "n9r58T",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "research",
@@ -912,21 +912,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "NvjKY",
+                  "id": "PdmZ3",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "RFEz9",
+                  "id": "Fndt9",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "GXGjn",
+                      "id": "O7gES",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -938,7 +938,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "x6tbmD",
+                      "id": "vpR1C",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -950,7 +950,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "td55Z",
+                      "id": "vjMEt",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -964,7 +964,7 @@
             },
             {
               "type": "frame",
-              "id": "NZO6w",
+              "id": "ed1yD",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -979,7 +979,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "G9YXpP",
+                  "id": "i4JSeM",
                   "name": "Work / Header",
                   "width": "fill_container",
                   "height": 52,
@@ -988,7 +988,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "ysBNP",
+                      "id": "AYtpq",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "textGrowth": "fixed-width",
@@ -999,7 +999,7 @@
                       "fontWeight": "600"
                     },
                     {
-                      "id": "wSYAi",
+                      "id": "yVAve",
                       "type": "ref",
                       "ref": "agora:button-default",
                       "name": "New agent",
@@ -1018,7 +1018,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "Aza5S",
+                  "id": "IEpbM",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/3",
@@ -1026,14 +1026,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "BTJ8M",
+                      "id": "KSiCr",
                       "name": "Tabs",
                       "fill": "$agora:color/muted",
                       "cornerRadius": "$agora:radius/lg",
                       "padding": "$agora:spacing/1",
                       "children": [
                         {
-                          "id": "DWKcG",
+                          "id": "d4gIu",
                           "type": "ref",
                           "ref": "agora:tab-active",
                           "name": "Workspace",
@@ -1044,7 +1044,7 @@
                           }
                         },
                         {
-                          "id": "FvlCb",
+                          "id": "SHPVp",
                           "type": "ref",
                           "ref": "agora:tab-default",
                           "name": "Archived",
@@ -1058,14 +1058,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "KZ7tn",
+                      "id": "SdSSh",
                       "name": "Spacer",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "frame",
-                      "id": "P49d4o",
+                      "id": "J17ON",
                       "name": "Search agents",
                       "width": 256,
                       "height": 36,
@@ -1082,7 +1082,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "SSy8J",
+                          "id": "GoD07",
                           "name": "Icon / Lucide / search",
                           "width": 16,
                           "height": 16,
@@ -1092,7 +1092,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Rb3Qv",
+                          "id": "jr6IQ",
                           "name": "Value",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1107,7 +1107,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "T7jkK8",
+                  "id": "Z605RG",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -1117,7 +1117,7 @@
                   "padding": "$agora:spacing/1",
                   "children": [
                     {
-                      "id": "A0kwt",
+                      "id": "B3BOq",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Análise de Mercado",
@@ -1138,7 +1138,7 @@
                       }
                     },
                     {
-                      "id": "KjWu4",
+                      "id": "KhEVw",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-active",
                       "name": "Atlas",
@@ -1159,7 +1159,7 @@
                       }
                     },
                     {
-                      "id": "pdVTc",
+                      "id": "ukf8U",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Editor",
@@ -1180,7 +1180,7 @@
                       }
                     },
                     {
-                      "id": "r9GIj",
+                      "id": "McnE2",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Scout",
@@ -1201,7 +1201,7 @@
                       }
                     },
                     {
-                      "id": "rrYRk",
+                      "id": "ANNCl",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Tradutor",
@@ -1229,9 +1229,9 @@
         },
         {
           "type": "frame",
-          "id": "b5SNfp",
+          "id": "RJx2l",
           "x": 1116,
-          "y": 268,
+          "y": 264,
           "name": "Menu",
           "width": 280,
           "fill": "$agora:color/popover",
@@ -1243,7 +1243,7 @@
           "padding": "$agora:spacing/1",
           "children": [
             {
-              "id": "ARM7P",
+              "id": "pOJji",
               "type": "ref",
               "ref": "agora:menu-item-default-default",
               "name": "Edit",
@@ -1260,14 +1260,14 @@
             },
             {
               "type": "frame",
-              "id": "zQDac",
+              "id": "PpqH0",
               "name": "Separator",
               "width": "fill_container",
               "height": 1,
               "fill": "$agora:color/border"
             },
             {
-              "id": "t5V3n",
+              "id": "g3SCut",
               "type": "ref",
               "ref": "agora:menu-item-destructive-default",
               "name": "Archive",
@@ -1288,7 +1288,7 @@
     },
     {
       "type": "frame",
-      "id": "Om9Q0",
+      "id": "mCuCd",
       "x": 3200,
       "y": 0,
       "name": "Library / Agents / Member view",
@@ -1300,7 +1300,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "YyYmZ",
+          "id": "X4YKI",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -1310,7 +1310,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "IAd7a",
+              "id": "rr3Ql",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -1321,7 +1321,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "rWyvk",
+                  "id": "HnDSk",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -1330,13 +1330,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "juDoi",
+                  "id": "C1LpXv",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "bgHPf",
+                      "id": "uO0wE",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -1346,7 +1346,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "q2UHHS",
+                          "id": "yDkBY",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -1358,7 +1358,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "zE1sa",
+                      "id": "rqyEI",
                       "name": "Library",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -1372,7 +1372,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "LqCjr",
+                          "id": "Cscn2",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -1382,7 +1382,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "dJksg",
+                          "id": "t1MQR6",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Library",
@@ -1394,7 +1394,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "nOQIc",
+                      "id": "cEjeb",
                       "name": "Manage",
                       "width": 40,
                       "height": 40,
@@ -1404,7 +1404,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "y09Wp",
+                          "id": "PSyrf",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -1418,7 +1418,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "b4Q5wC",
+                  "id": "H6RW3J",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -1432,7 +1432,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "hchrt",
+                      "id": "xSfPB",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -1443,7 +1443,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "pMs5Q",
+                          "id": "AnRlo",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -1455,7 +1455,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "VNyNy",
+                      "id": "xIykh",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -1467,7 +1467,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "zwyfy",
+                  "id": "BjHCH",
                   "name": "Rooms",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -1475,7 +1475,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "VqJ6H",
+                      "id": "DQjBJ",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -1485,7 +1485,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "D9ljIW",
+                      "id": "zmnlX",
                       "name": "Room item / general",
                       "width": "fill_container",
                       "height": 36,
@@ -1496,7 +1496,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "FUlnR",
+                          "id": "lkBN1",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -1506,7 +1506,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "OWOfm",
+                          "id": "jNx6H",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "general",
@@ -1517,7 +1517,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "cFBve",
+                      "id": "v3DpxT",
                       "name": "Room item / launch-plan",
                       "width": "fill_container",
                       "height": 36,
@@ -1528,7 +1528,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "gOno4",
+                          "id": "Ut2Lm",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -1538,7 +1538,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "g4H2P",
+                          "id": "V0GWT",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "launch-plan",
@@ -1549,7 +1549,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "S0D02a",
+                      "id": "U7XDV",
                       "name": "Room item / research",
                       "width": "fill_container",
                       "height": 36,
@@ -1560,7 +1560,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "T04Kwp",
+                          "id": "Slc0J",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -1570,7 +1570,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "EOdu0",
+                          "id": "G0c80",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "research",
@@ -1583,21 +1583,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "qwshY",
+                  "id": "TZhqX",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "SR6uc",
+                  "id": "uW3UA",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "Z1u5dS",
+                      "id": "f52Hz",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -1609,7 +1609,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "McMxM",
+                      "id": "UyFDw",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -1621,7 +1621,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "m3YKa",
+                      "id": "xCD4q",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -1635,7 +1635,7 @@
             },
             {
               "type": "frame",
-              "id": "BtEZh",
+              "id": "SFtUN",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -1650,7 +1650,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "mEsPk",
+                  "id": "ECSbT",
                   "name": "Work / Header",
                   "width": "fill_container",
                   "height": 52,
@@ -1659,7 +1659,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "DeJWi",
+                      "id": "kjXTL",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "textGrowth": "fixed-width",
@@ -1673,7 +1673,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "uBVCU",
+                  "id": "xmeSq",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/3",
@@ -1681,14 +1681,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "gWoZ4",
+                      "id": "O9njo",
                       "name": "Tabs",
                       "fill": "$agora:color/muted",
                       "cornerRadius": "$agora:radius/lg",
                       "padding": "$agora:spacing/1",
                       "children": [
                         {
-                          "id": "T5jc9",
+                          "id": "i5VQOj",
                           "type": "ref",
                           "ref": "agora:tab-active",
                           "name": "Workspace",
@@ -1699,7 +1699,7 @@
                           }
                         },
                         {
-                          "id": "xeCgZ",
+                          "id": "xdvyM",
                           "type": "ref",
                           "ref": "agora:tab-default",
                           "name": "Archived",
@@ -1713,14 +1713,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "eRXjd",
+                      "id": "bX2wR",
                       "name": "Spacer",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "frame",
-                      "id": "exPdc",
+                      "id": "LSzrc",
                       "name": "Search agents",
                       "width": 256,
                       "height": 36,
@@ -1737,7 +1737,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "dssFQ",
+                          "id": "ba75b",
                           "name": "Icon / Lucide / search",
                           "width": 16,
                           "height": 16,
@@ -1747,7 +1747,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "kztIc",
+                          "id": "uRWBn",
                           "name": "Value",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1762,7 +1762,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sF2c1",
+                  "id": "yhO6R",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -1772,7 +1772,7 @@
                   "padding": "$agora:spacing/1",
                   "children": [
                     {
-                      "id": "tYvLz",
+                      "id": "GfCyl",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Análise de Mercado",
@@ -1796,7 +1796,7 @@
                       }
                     },
                     {
-                      "id": "jPecT",
+                      "id": "vxhOO",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Atlas",
@@ -1820,7 +1820,7 @@
                       }
                     },
                     {
-                      "id": "T4Nt4",
+                      "id": "IA6sS",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Editor",
@@ -1844,7 +1844,7 @@
                       }
                     },
                     {
-                      "id": "TXOCc",
+                      "id": "LOhbH",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Scout",
@@ -1868,7 +1868,7 @@
                       }
                     },
                     {
-                      "id": "i0cv7l",
+                      "id": "VDBoU",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Tradutor",
@@ -1901,7 +1901,7 @@
     },
     {
       "type": "frame",
-      "id": "PHsMj",
+      "id": "L7zEiA",
       "x": 4800,
       "y": 0,
       "name": "Library / Agents / Archived",
@@ -1913,7 +1913,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "XgZbT",
+          "id": "fEEo5",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -1923,7 +1923,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "res4e",
+              "id": "wzdyY",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -1934,7 +1934,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "yWcFb",
+                  "id": "YV0ih",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -1943,13 +1943,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "ZG2YT",
+                  "id": "dDZxF",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "nbm84",
+                      "id": "ri2Dd",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -1959,7 +1959,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "x92vd",
+                          "id": "W2BnT",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -1971,7 +1971,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "jwtkz",
+                      "id": "eYSH7",
                       "name": "Library",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -1985,7 +1985,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "BfO4m",
+                          "id": "dU5ap",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -1995,7 +1995,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "dhNCQ",
+                          "id": "dV2MF",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Library",
@@ -2007,7 +2007,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "o0cYCH",
+                      "id": "u0gCJq",
                       "name": "Manage",
                       "width": 40,
                       "height": 40,
@@ -2017,7 +2017,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "l9EZh",
+                          "id": "iJ3hd",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -2031,7 +2031,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "HuBPa",
+                  "id": "DtGSJ",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -2045,7 +2045,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "hlpjy",
+                      "id": "j9Aur",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -2056,7 +2056,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "BgWDV",
+                          "id": "Xh2nG",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -2068,7 +2068,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "t1oye5",
+                      "id": "laerq",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -2080,7 +2080,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "eUed3",
+                  "id": "wpL9E",
                   "name": "Rooms",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -2088,7 +2088,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "aqjaN",
+                      "id": "YoRb3",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -2098,7 +2098,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "tKv7K",
+                      "id": "sJIps",
                       "name": "Room item / general",
                       "width": "fill_container",
                       "height": 36,
@@ -2109,7 +2109,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "x2dyN6",
+                          "id": "z8k4Md",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -2119,7 +2119,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "NEU05",
+                          "id": "Q7Sj7u",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "general",
@@ -2130,7 +2130,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "X97SYP",
+                      "id": "QimiS",
                       "name": "Room item / launch-plan",
                       "width": "fill_container",
                       "height": 36,
@@ -2141,7 +2141,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "Jesjq",
+                          "id": "SIic2",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -2151,7 +2151,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "CHDU9",
+                          "id": "tjRfY",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "launch-plan",
@@ -2162,7 +2162,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "zpDk2",
+                      "id": "XyBd7",
                       "name": "Room item / research",
                       "width": "fill_container",
                       "height": 36,
@@ -2173,7 +2173,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "ktRUr",
+                          "id": "acY2y",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -2183,7 +2183,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "BVyfV",
+                          "id": "w8lRPN",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "research",
@@ -2196,21 +2196,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "V0QR4o",
+                  "id": "zccKZ",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "fHey8",
+                  "id": "YYTek",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "hnRpn",
+                      "id": "MNV5Y",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -2222,7 +2222,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "JDnKB",
+                      "id": "d4Dt1R",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -2234,7 +2234,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "GgBUQ",
+                      "id": "YwxBh",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -2248,7 +2248,7 @@
             },
             {
               "type": "frame",
-              "id": "Gfgoz",
+              "id": "soVyP",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -2263,7 +2263,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "Xky75",
+                  "id": "FXL4s",
                   "name": "Work / Header",
                   "width": "fill_container",
                   "height": 52,
@@ -2272,7 +2272,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "K7NJsv",
+                      "id": "QyAkx",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "textGrowth": "fixed-width",
@@ -2283,7 +2283,7 @@
                       "fontWeight": "600"
                     },
                     {
-                      "id": "PXmxz",
+                      "id": "h3j86x",
                       "type": "ref",
                       "ref": "agora:button-default",
                       "name": "New agent",
@@ -2302,7 +2302,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "x9njkU",
+                  "id": "H7YP0",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/3",
@@ -2310,14 +2310,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "d09OD",
+                      "id": "CU98b",
                       "name": "Tabs",
                       "fill": "$agora:color/muted",
                       "cornerRadius": "$agora:radius/lg",
                       "padding": "$agora:spacing/1",
                       "children": [
                         {
-                          "id": "q1y6F",
+                          "id": "v8WYT5",
                           "type": "ref",
                           "ref": "agora:tab-default",
                           "name": "Workspace",
@@ -2328,7 +2328,7 @@
                           }
                         },
                         {
-                          "id": "a3Ba9",
+                          "id": "LPLhI",
                           "type": "ref",
                           "ref": "agora:tab-active",
                           "name": "Archived",
@@ -2342,14 +2342,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "UiQ80",
+                      "id": "DHdkW",
                       "name": "Spacer",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "frame",
-                      "id": "UaSET",
+                      "id": "S5Sie",
                       "name": "Search agents",
                       "width": 256,
                       "height": 36,
@@ -2366,7 +2366,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "Z7lsvt",
+                          "id": "i7klW",
                           "name": "Icon / Lucide / search",
                           "width": 16,
                           "height": 16,
@@ -2376,7 +2376,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Lq2N4",
+                          "id": "DjkJ1",
                           "name": "Value",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -2391,7 +2391,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "qvZ1k",
+                  "id": "VV5NE",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -2401,7 +2401,7 @@
                   "padding": "$agora:spacing/1",
                   "children": [
                     {
-                      "id": "WXQSe",
+                      "id": "NuZAv",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-archived-default",
                       "name": "Atlas",
@@ -2422,7 +2422,7 @@
                       }
                     },
                     {
-                      "id": "Z7eN3",
+                      "id": "gaKrg",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-archived-default",
                       "name": "Briefing",
@@ -2452,7 +2452,7 @@
     },
     {
       "type": "frame",
-      "id": "MCYVq",
+      "id": "N2VQkr",
       "x": 0,
       "y": 1060,
       "name": "Library / Agents / Search",
@@ -2464,7 +2464,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "OXRSi",
+          "id": "g0GRsO",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -2474,7 +2474,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "QcSTD",
+              "id": "Vg5Gx",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -2485,7 +2485,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "W97q6J",
+                  "id": "SxxmJ",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -2494,13 +2494,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "Kja7r",
+                  "id": "ume9C",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "PU5U5",
+                      "id": "TJAl8",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -2510,7 +2510,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "B3T5nW",
+                          "id": "XWzvt",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -2522,7 +2522,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "PdRZq",
+                      "id": "zcfa6",
                       "name": "Library",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -2536,7 +2536,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "B5b6V",
+                          "id": "shxEW",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -2546,7 +2546,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "peER9",
+                          "id": "NVfIW",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Library",
@@ -2558,7 +2558,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "IBOLa",
+                      "id": "f95qgx",
                       "name": "Manage",
                       "width": 40,
                       "height": 40,
@@ -2568,7 +2568,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "edS63",
+                          "id": "q0EaRK",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -2582,7 +2582,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "MaYhR",
+                  "id": "ozR0W",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -2596,7 +2596,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "YBC0W",
+                      "id": "sR2Ls",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -2607,7 +2607,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "GlxlO",
+                          "id": "FijzJ",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -2619,7 +2619,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "KYDrI",
+                      "id": "EwooB",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -2631,7 +2631,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "y6BkvN",
+                  "id": "w7jGuy",
                   "name": "Rooms",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -2639,7 +2639,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "JeT3l",
+                      "id": "vwdI2",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -2649,7 +2649,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "qpxTg",
+                      "id": "IwC8d",
                       "name": "Room item / general",
                       "width": "fill_container",
                       "height": 36,
@@ -2660,7 +2660,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "atmyz",
+                          "id": "NO7md",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -2670,7 +2670,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Cbncu",
+                          "id": "kXx1E",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "general",
@@ -2681,7 +2681,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Q2oBO",
+                      "id": "cwzNj",
                       "name": "Room item / launch-plan",
                       "width": "fill_container",
                       "height": 36,
@@ -2692,7 +2692,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "F3aWz",
+                          "id": "a0NgL",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -2702,7 +2702,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "U35in",
+                          "id": "NS9gt",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "launch-plan",
@@ -2713,7 +2713,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "e2frRr",
+                      "id": "K6o3Rg",
                       "name": "Room item / research",
                       "width": "fill_container",
                       "height": 36,
@@ -2724,7 +2724,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "i6oOd5",
+                          "id": "CuSda",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -2734,7 +2734,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "NUcMh",
+                          "id": "V8Uh5",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "research",
@@ -2747,21 +2747,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "PH8zf",
+                  "id": "l6esw",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "xTzu5",
+                  "id": "k19NBs",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "clIlS",
+                      "id": "r3vgf",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -2773,7 +2773,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "XxR5m",
+                      "id": "e4KDpi",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -2785,7 +2785,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "m6wZ6O",
+                      "id": "OdqJ7",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -2799,7 +2799,7 @@
             },
             {
               "type": "frame",
-              "id": "K9PBxe",
+              "id": "kraUL",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -2814,7 +2814,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "ySPCM",
+                  "id": "EWOVb",
                   "name": "Work / Header",
                   "width": "fill_container",
                   "height": 52,
@@ -2823,7 +2823,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "f7gvKn",
+                      "id": "VW7nF",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "textGrowth": "fixed-width",
@@ -2834,7 +2834,7 @@
                       "fontWeight": "600"
                     },
                     {
-                      "id": "zOQQi",
+                      "id": "ku0Ae",
                       "type": "ref",
                       "ref": "agora:button-default",
                       "name": "New agent",
@@ -2853,7 +2853,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "u2oJO",
+                  "id": "N4ZWbg",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/3",
@@ -2861,14 +2861,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "yZdTO",
+                      "id": "tltxm",
                       "name": "Tabs",
                       "fill": "$agora:color/muted",
                       "cornerRadius": "$agora:radius/lg",
                       "padding": "$agora:spacing/1",
                       "children": [
                         {
-                          "id": "K1zzdu",
+                          "id": "iScvO",
                           "type": "ref",
                           "ref": "agora:tab-active",
                           "name": "Workspace",
@@ -2879,7 +2879,7 @@
                           }
                         },
                         {
-                          "id": "unbmC",
+                          "id": "xRBj5",
                           "type": "ref",
                           "ref": "agora:tab-default",
                           "name": "Archived",
@@ -2893,14 +2893,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "wuI0G",
+                      "id": "xox6B",
                       "name": "Spacer",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "frame",
-                      "id": "UoFVW",
+                      "id": "lf3zA",
                       "name": "Search agents",
                       "width": 256,
                       "height": 36,
@@ -2917,7 +2917,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "nMtNK",
+                          "id": "IBkCt",
                           "name": "Icon / Lucide / search",
                           "width": 16,
                           "height": 16,
@@ -2927,7 +2927,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "PuvnJ",
+                          "id": "aNAg9",
                           "name": "Value",
                           "fill": "$agora:color/foreground",
                           "textGrowth": "fixed-width",
@@ -2942,7 +2942,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "WoJBi",
+                  "id": "H2Lewp",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -2952,7 +2952,7 @@
                   "padding": "$agora:spacing/1",
                   "children": [
                     {
-                      "id": "e8GvAz",
+                      "id": "Z7Dmv9",
                       "type": "ref",
                       "ref": "agora:agent-catalog-row-workspace-default",
                       "name": "Scout",
@@ -2982,7 +2982,7 @@
     },
     {
       "type": "frame",
-      "id": "PIJk4",
+      "id": "OeCsc",
       "x": 1600,
       "y": 1060,
       "name": "Library / Agents / No matching agents",
@@ -2994,7 +2994,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "KOdnd",
+          "id": "UvcUv",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -3004,7 +3004,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "lCkrY",
+              "id": "gVzYX",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -3015,7 +3015,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "nCxyq",
+                  "id": "sqyMY",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -3024,13 +3024,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "Q1Gml8",
+                  "id": "S904y0",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "DpDth",
+                      "id": "xBCx6",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -3040,7 +3040,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "fRNpT",
+                          "id": "lNj5E",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -3052,7 +3052,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "b7AU2",
+                      "id": "P2q3J",
                       "name": "Library",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -3066,7 +3066,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "czExZ",
+                          "id": "bmzca",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -3076,7 +3076,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "N96uw",
+                          "id": "reK7X",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Library",
@@ -3088,7 +3088,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Kt0xC",
+                      "id": "bwDeA",
                       "name": "Manage",
                       "width": 40,
                       "height": 40,
@@ -3098,7 +3098,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "ZoTa0",
+                          "id": "nDk3L",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -3112,7 +3112,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "vRtu6",
+                  "id": "a241VL",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -3126,7 +3126,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "FF2WB",
+                      "id": "bYciG",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -3137,7 +3137,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "H27YF8",
+                          "id": "JeLJR",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -3149,7 +3149,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "h94jgm",
+                      "id": "Ov6ob",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -3161,7 +3161,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "ug4W3",
+                  "id": "zHjKe",
                   "name": "Rooms",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -3169,7 +3169,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "xQgcx",
+                      "id": "UGi2p",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -3179,7 +3179,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "B7bgu",
+                      "id": "gDK2W",
                       "name": "Room item / general",
                       "width": "fill_container",
                       "height": 36,
@@ -3190,7 +3190,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "kfEZi",
+                          "id": "GmaL4",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -3200,7 +3200,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "dUGWQ",
+                          "id": "JHsBk",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "general",
@@ -3211,7 +3211,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Ykivw",
+                      "id": "FvB4K",
                       "name": "Room item / launch-plan",
                       "width": "fill_container",
                       "height": 36,
@@ -3222,7 +3222,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "VzfcJ",
+                          "id": "w5evYz",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -3232,7 +3232,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "L49XEP",
+                          "id": "Oi7t0",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "launch-plan",
@@ -3243,7 +3243,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "p07DDp",
+                      "id": "Em0vN",
                       "name": "Room item / research",
                       "width": "fill_container",
                       "height": 36,
@@ -3254,7 +3254,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "T8dwGO",
+                          "id": "hKiVI",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -3264,7 +3264,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "MmE7k",
+                          "id": "MjSgT",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "research",
@@ -3277,21 +3277,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "ca3Ur",
+                  "id": "Snwp2",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "rh4cZ",
+                  "id": "skNAO",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "cumtc",
+                      "id": "GRTMp",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -3303,7 +3303,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "jkRPj",
+                      "id": "eWlRl",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -3315,7 +3315,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "gHAyC",
+                      "id": "mjKy6",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -3329,7 +3329,7 @@
             },
             {
               "type": "frame",
-              "id": "pQkfT",
+              "id": "dgoxg",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -3344,7 +3344,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "EY9AI",
+                  "id": "iAy64",
                   "name": "Work / Header",
                   "width": "fill_container",
                   "height": 52,
@@ -3353,7 +3353,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "AF42g",
+                      "id": "Atxw5",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "textGrowth": "fixed-width",
@@ -3364,7 +3364,7 @@
                       "fontWeight": "600"
                     },
                     {
-                      "id": "yuYaw",
+                      "id": "rWUdm",
                       "type": "ref",
                       "ref": "agora:button-default",
                       "name": "New agent",
@@ -3383,7 +3383,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "pmBuX",
+                  "id": "PLNCd",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/3",
@@ -3391,14 +3391,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "wk2P5",
+                      "id": "V02Fj",
                       "name": "Tabs",
                       "fill": "$agora:color/muted",
                       "cornerRadius": "$agora:radius/lg",
                       "padding": "$agora:spacing/1",
                       "children": [
                         {
-                          "id": "Y8SOr",
+                          "id": "qh8Qs",
                           "type": "ref",
                           "ref": "agora:tab-active",
                           "name": "Workspace",
@@ -3409,7 +3409,7 @@
                           }
                         },
                         {
-                          "id": "WMl67",
+                          "id": "GxF4h",
                           "type": "ref",
                           "ref": "agora:tab-default",
                           "name": "Archived",
@@ -3423,14 +3423,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "HyF3h",
+                      "id": "AEyEC",
                       "name": "Spacer",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "frame",
-                      "id": "U0K88z",
+                      "id": "vlnuD",
                       "name": "Search agents",
                       "width": 256,
                       "height": 36,
@@ -3447,7 +3447,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "v5a3k3",
+                          "id": "CV9ak",
                           "name": "Icon / Lucide / search",
                           "width": 16,
                           "height": 16,
@@ -3457,7 +3457,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "vkHEw",
+                          "id": "hkR84",
                           "name": "Value",
                           "fill": "$agora:color/foreground",
                           "textGrowth": "fixed-width",
@@ -3472,7 +3472,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "YQzbd",
+                  "id": "WNvWZ",
                   "name": "Empty",
                   "width": "fill_container",
                   "height": "fill_container",
@@ -3483,7 +3483,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "zeG7e",
+                      "id": "qoDOP",
                       "name": "Icon",
                       "width": 48,
                       "height": 48,
@@ -3494,7 +3494,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "V32Zw",
+                          "id": "y28oi",
                           "name": "Icon / Lucide / search",
                           "width": 24,
                           "height": 24,
@@ -3506,7 +3506,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "LxgjZ",
+                      "id": "nJ3a9",
                       "name": "Texts",
                       "width": 400,
                       "layout": "vertical",
@@ -3515,7 +3515,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "RztpV",
+                          "id": "pYnKy",
                           "name": "Title",
                           "fill": "$agora:color/foreground",
                           "content": "No matching agents",
@@ -3525,7 +3525,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "OXheN",
+                          "id": "EgyW6",
                           "name": "Body",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3539,7 +3539,7 @@
                       ]
                     },
                     {
-                      "id": "ayNuz",
+                      "id": "R9bdFZ",
                       "type": "ref",
                       "ref": "agora:button-outline",
                       "name": "Clear search",
@@ -3559,7 +3559,7 @@
     },
     {
       "type": "frame",
-      "id": "NJpHu",
+      "id": "HQnOk",
       "x": 3200,
       "y": 1060,
       "name": "Library / Agents / No agents yet",
@@ -3571,7 +3571,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "P5AMm",
+          "id": "paLMi",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -3581,7 +3581,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "CBC2O",
+              "id": "e7E1Nh",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -3592,7 +3592,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "MMZ71",
+                  "id": "zAq31",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -3601,13 +3601,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "J6JXaU",
+                  "id": "q8wHe",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "dJHLc",
+                      "id": "z7mXx",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -3617,7 +3617,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "odFSJ",
+                          "id": "G9LM9",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -3629,7 +3629,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "uKBM8",
+                      "id": "z7uLgx",
                       "name": "Library",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -3643,7 +3643,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "zAf8l",
+                          "id": "plShZ",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -3653,7 +3653,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "iEIl6",
+                          "id": "JJqFt",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Library",
@@ -3665,7 +3665,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "i56j0U",
+                      "id": "nuQKx",
                       "name": "Manage",
                       "width": 40,
                       "height": 40,
@@ -3675,7 +3675,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "x3PC9J",
+                          "id": "S9nZfY",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -3689,7 +3689,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "iqVJA",
+                  "id": "F9ZL4",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -3703,7 +3703,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "DTfdX",
+                      "id": "bHEDv",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -3714,7 +3714,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "o3R00",
+                          "id": "dSPgp",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -3726,7 +3726,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "LBuE9",
+                      "id": "uGCCC",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -3738,7 +3738,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "BgdGq",
+                  "id": "t03zL",
                   "name": "Rooms",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -3746,7 +3746,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "QoFUn",
+                      "id": "z0b7u",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -3756,7 +3756,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Ktwe1",
+                      "id": "duhZ9",
                       "name": "Room item / general",
                       "width": "fill_container",
                       "height": 36,
@@ -3767,7 +3767,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "XwPip",
+                          "id": "W4EGm6",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -3777,7 +3777,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "jEK61",
+                          "id": "lXONB",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "general",
@@ -3788,7 +3788,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Aw9mb",
+                      "id": "G7ms1t",
                       "name": "Room item / launch-plan",
                       "width": "fill_container",
                       "height": 36,
@@ -3799,7 +3799,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "S6vrOa",
+                          "id": "j5HWe8",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -3809,7 +3809,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "EUgSH",
+                          "id": "wsXwd",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "launch-plan",
@@ -3820,7 +3820,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "WJ8Ps",
+                      "id": "SBptE",
                       "name": "Room item / research",
                       "width": "fill_container",
                       "height": 36,
@@ -3831,7 +3831,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "dUPM1",
+                          "id": "Z9NgfK",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -3841,7 +3841,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "ZB3Y7",
+                          "id": "r2Oblu",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "research",
@@ -3854,21 +3854,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "FTUaA",
+                  "id": "JXJ0e",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "FDYQq",
+                  "id": "Esusj",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "f1ItwH",
+                      "id": "OuvJj",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -3880,7 +3880,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "jraQJ",
+                      "id": "Th9iD",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -3892,7 +3892,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "A8vLoH",
+                      "id": "IIOUv",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -3906,7 +3906,7 @@
             },
             {
               "type": "frame",
-              "id": "beUGx",
+              "id": "PeRuP",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -3921,7 +3921,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "AgnHn",
+                  "id": "c8KLD",
                   "name": "Work / Header",
                   "width": "fill_container",
                   "height": 52,
@@ -3930,7 +3930,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "v4pViJ",
+                      "id": "qScv4",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "textGrowth": "fixed-width",
@@ -3941,7 +3941,7 @@
                       "fontWeight": "600"
                     },
                     {
-                      "id": "B7dF8U",
+                      "id": "mzIHw",
                       "type": "ref",
                       "ref": "agora:button-default",
                       "name": "New agent",
@@ -3960,7 +3960,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "DzkcO",
+                  "id": "GnNqI",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/3",
@@ -3968,14 +3968,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "TbLK2",
+                      "id": "EJDm5",
                       "name": "Tabs",
                       "fill": "$agora:color/muted",
                       "cornerRadius": "$agora:radius/lg",
                       "padding": "$agora:spacing/1",
                       "children": [
                         {
-                          "id": "XdewU",
+                          "id": "gFoLp",
                           "type": "ref",
                           "ref": "agora:tab-active",
                           "name": "Workspace",
@@ -3986,7 +3986,7 @@
                           }
                         },
                         {
-                          "id": "pZBXJ",
+                          "id": "u2BVI",
                           "type": "ref",
                           "ref": "agora:tab-default",
                           "name": "Archived",
@@ -4000,14 +4000,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "MF955",
+                      "id": "vnn5e",
                       "name": "Spacer",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "frame",
-                      "id": "b9B74w",
+                      "id": "xcrAo",
                       "name": "Search agents",
                       "width": 256,
                       "height": 36,
@@ -4024,7 +4024,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "jkOed",
+                          "id": "MKpyU",
                           "name": "Icon / Lucide / search",
                           "width": 16,
                           "height": 16,
@@ -4034,7 +4034,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "nrqkt",
+                          "id": "rDR9M",
                           "name": "Value",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4049,7 +4049,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "Ah3up",
+                  "id": "tqPQz",
                   "name": "Empty",
                   "width": "fill_container",
                   "height": "fill_container",
@@ -4060,7 +4060,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "QToWI",
+                      "id": "mozFe",
                       "name": "Icon",
                       "width": 48,
                       "height": 48,
@@ -4071,7 +4071,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "S22sm8",
+                          "id": "r6YB4d",
                           "name": "Icon / Lucide / bot",
                           "width": 24,
                           "height": 24,
@@ -4083,7 +4083,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "KjNNv",
+                      "id": "PexuY",
                       "name": "Texts",
                       "width": 400,
                       "layout": "vertical",
@@ -4092,7 +4092,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "x4YHH",
+                          "id": "X3wTgs",
                           "name": "Title",
                           "fill": "$agora:color/foreground",
                           "content": "No agents yet",
@@ -4102,7 +4102,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "rY2jy",
+                          "id": "xvK2d",
                           "name": "Body",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4125,7 +4125,7 @@
     },
     {
       "type": "frame",
-      "id": "AotZ9",
+      "id": "zZwVR",
       "x": 4800,
       "y": 1060,
       "name": "Library / Agents / No agents yet · Member view",
@@ -4137,7 +4137,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "gcEtu",
+          "id": "HN8AN",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -4147,7 +4147,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "n7avln",
+              "id": "OPYhb",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -4158,7 +4158,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "hzGrc",
+                  "id": "jw7tT",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -4167,13 +4167,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "PMGu5",
+                  "id": "GZsk3",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "DCF8r",
+                      "id": "gaOMQ",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -4183,7 +4183,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "uSMiW",
+                          "id": "KzrbS",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -4195,7 +4195,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "p4U48O",
+                      "id": "OZtcx",
                       "name": "Library",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -4209,7 +4209,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "rgd3J",
+                          "id": "CnCuP",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -4219,7 +4219,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "nkSgX",
+                          "id": "Ty1Gw",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Library",
@@ -4231,7 +4231,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "VWml3",
+                      "id": "fBlv4",
                       "name": "Manage",
                       "width": 40,
                       "height": 40,
@@ -4241,7 +4241,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "CrmH8",
+                          "id": "t45uX",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -4255,7 +4255,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "I95FTu",
+                  "id": "h0cFP",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -4269,7 +4269,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "YT4pb",
+                      "id": "f6d0Hn",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -4280,7 +4280,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "ArjF6",
+                          "id": "L7D1A",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -4292,7 +4292,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "eolGg",
+                      "id": "ypHsa",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -4304,7 +4304,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "S40WB",
+                  "id": "DuQnl",
                   "name": "Rooms",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -4312,7 +4312,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "t6vkGb",
+                      "id": "WvmD1",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -4322,7 +4322,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "iO9On",
+                      "id": "XRo8w",
                       "name": "Room item / general",
                       "width": "fill_container",
                       "height": 36,
@@ -4333,7 +4333,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "vUePf",
+                          "id": "ycY5U",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -4343,7 +4343,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "pOPf9",
+                          "id": "NMoW4",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "general",
@@ -4354,7 +4354,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "v9m1Rw",
+                      "id": "owMIB",
                       "name": "Room item / launch-plan",
                       "width": "fill_container",
                       "height": 36,
@@ -4365,7 +4365,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "s28cPJ",
+                          "id": "zOjfZ",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -4375,7 +4375,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "SSpso",
+                          "id": "SDD8p",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "launch-plan",
@@ -4386,7 +4386,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "p3plg",
+                      "id": "fSBDY",
                       "name": "Room item / research",
                       "width": "fill_container",
                       "height": 36,
@@ -4397,7 +4397,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "fZSqo",
+                          "id": "iZQlP",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -4407,7 +4407,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "AXkke",
+                          "id": "WekkB",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "research",
@@ -4420,21 +4420,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "frb5h",
+                  "id": "Gjb5M",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "SjFhE",
+                  "id": "WbqH9",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "gDXpc",
+                      "id": "I5MK6",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -4446,7 +4446,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "UlHCE",
+                      "id": "p3wVt",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -4458,7 +4458,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "YjGs0",
+                      "id": "Hbg8a",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -4472,7 +4472,7 @@
             },
             {
               "type": "frame",
-              "id": "S4Lul",
+              "id": "i0ZbE",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -4487,7 +4487,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "i4OSBh",
+                  "id": "W0frzu",
                   "name": "Work / Header",
                   "width": "fill_container",
                   "height": 52,
@@ -4496,7 +4496,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "OcrK9",
+                      "id": "RAhM9",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "textGrowth": "fixed-width",
@@ -4510,7 +4510,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "S5N4bM",
+                  "id": "zagnz",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/3",
@@ -4518,14 +4518,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "m0U0Ui",
+                      "id": "bqRAJ",
                       "name": "Tabs",
                       "fill": "$agora:color/muted",
                       "cornerRadius": "$agora:radius/lg",
                       "padding": "$agora:spacing/1",
                       "children": [
                         {
-                          "id": "PJ2ny",
+                          "id": "aPMZI",
                           "type": "ref",
                           "ref": "agora:tab-active",
                           "name": "Workspace",
@@ -4536,7 +4536,7 @@
                           }
                         },
                         {
-                          "id": "c9aKVP",
+                          "id": "SraUk",
                           "type": "ref",
                           "ref": "agora:tab-default",
                           "name": "Archived",
@@ -4550,14 +4550,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Y4Rq4",
+                      "id": "U5OzN",
                       "name": "Spacer",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "frame",
-                      "id": "QgwLd",
+                      "id": "L1gJ9K",
                       "name": "Search agents",
                       "width": 256,
                       "height": 36,
@@ -4574,7 +4574,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "jEpuW",
+                          "id": "m4eXAk",
                           "name": "Icon / Lucide / search",
                           "width": 16,
                           "height": 16,
@@ -4584,7 +4584,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "hiteG",
+                          "id": "ytdzl",
                           "name": "Value",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4599,7 +4599,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "GONmC",
+                  "id": "x3Co5",
                   "name": "Empty",
                   "width": "fill_container",
                   "height": "fill_container",
@@ -4610,7 +4610,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "jLz9y",
+                      "id": "vbZqj",
                       "name": "Icon",
                       "width": 48,
                       "height": 48,
@@ -4621,7 +4621,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "vPfO3",
+                          "id": "meVNO",
                           "name": "Icon / Lucide / bot",
                           "width": 24,
                           "height": 24,
@@ -4633,7 +4633,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Rmzgx",
+                      "id": "ZqmLK",
                       "name": "Texts",
                       "width": 400,
                       "layout": "vertical",
@@ -4642,7 +4642,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "Rxj6O",
+                          "id": "PFjkK",
                           "name": "Title",
                           "fill": "$agora:color/foreground",
                           "content": "No agents yet",
@@ -4652,7 +4652,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "QRqWF",
+                          "id": "t0bndF",
                           "name": "Body",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4675,7 +4675,7 @@
     },
     {
       "type": "frame",
-      "id": "A10s4",
+      "id": "CMgYX",
       "x": 0,
       "y": 2120,
       "name": "Library / Agents / No archived agents",
@@ -4687,7 +4687,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "pXp6j",
+          "id": "m0e2A",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -4697,7 +4697,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "SrGCJ",
+              "id": "PjHyR",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -4708,7 +4708,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "zDDHw",
+                  "id": "UPELp",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -4717,13 +4717,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "l0Qj8",
+                  "id": "G4XCxR",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "V3dqAj",
+                      "id": "Xkw9s",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -4733,7 +4733,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "uI38m",
+                          "id": "H1U4TF",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -4745,7 +4745,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "S0qi1x",
+                      "id": "Kx2Q3",
                       "name": "Library",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -4759,7 +4759,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "C3Fej",
+                          "id": "iF6s9",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -4769,7 +4769,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "SUsBN",
+                          "id": "IwrJv",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Library",
@@ -4781,7 +4781,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "JsiQw",
+                      "id": "ehyIJ",
                       "name": "Manage",
                       "width": 40,
                       "height": 40,
@@ -4791,7 +4791,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "gadkI",
+                          "id": "k2Otw",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -4805,7 +4805,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "mnuJ5",
+                  "id": "Sdj9M",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -4819,7 +4819,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "u2qHw",
+                      "id": "uaE7S",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -4830,7 +4830,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "SjAZm",
+                          "id": "DSHCg",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -4842,7 +4842,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "HrVZc",
+                      "id": "VSn62",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -4854,7 +4854,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "MN0sG",
+                  "id": "fxQMn",
                   "name": "Rooms",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -4862,7 +4862,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "ND8XP",
+                      "id": "BHlRQ",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -4872,7 +4872,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "DZAop",
+                      "id": "Dl3wh",
                       "name": "Room item / general",
                       "width": "fill_container",
                       "height": 36,
@@ -4883,7 +4883,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "U67ojI",
+                          "id": "TvCmu",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -4893,7 +4893,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "CtqX8",
+                          "id": "dUwhh",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "general",
@@ -4904,7 +4904,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "wFB9W",
+                      "id": "BkPoX",
                       "name": "Room item / launch-plan",
                       "width": "fill_container",
                       "height": 36,
@@ -4915,7 +4915,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "SBNpZ",
+                          "id": "n5PJF5",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -4925,7 +4925,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "r5c5B",
+                          "id": "n5E0gE",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "launch-plan",
@@ -4936,7 +4936,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "G4OVUr",
+                      "id": "DPEFy",
                       "name": "Room item / research",
                       "width": "fill_container",
                       "height": 36,
@@ -4947,7 +4947,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "HM5DI",
+                          "id": "Fo1RY",
                           "name": "Icon / Lucide / hash",
                           "width": 18,
                           "height": 18,
@@ -4957,7 +4957,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Ejt0b",
+                          "id": "wVfwy",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "research",
@@ -4970,21 +4970,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "ChvbY",
+                  "id": "gntKq",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "qjQYC",
+                  "id": "LOCFr",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "l1fZQs",
+                      "id": "hh6z7",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -4996,7 +4996,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "kMSE1",
+                      "id": "K77EPF",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -5008,7 +5008,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "JI95h",
+                      "id": "KJDk9",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -5022,7 +5022,7 @@
             },
             {
               "type": "frame",
-              "id": "GjDLo",
+              "id": "DJndU",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -5037,7 +5037,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "lU8XE",
+                  "id": "iM4Hl",
                   "name": "Work / Header",
                   "width": "fill_container",
                   "height": 52,
@@ -5046,7 +5046,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "C4SZyB",
+                      "id": "l4PM1F",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "textGrowth": "fixed-width",
@@ -5057,7 +5057,7 @@
                       "fontWeight": "600"
                     },
                     {
-                      "id": "H4puNY",
+                      "id": "ev98T",
                       "type": "ref",
                       "ref": "agora:button-default",
                       "name": "New agent",
@@ -5076,7 +5076,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "U9Kng",
+                  "id": "vqefe",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/3",
@@ -5084,14 +5084,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "h5RVu",
+                      "id": "e4io3",
                       "name": "Tabs",
                       "fill": "$agora:color/muted",
                       "cornerRadius": "$agora:radius/lg",
                       "padding": "$agora:spacing/1",
                       "children": [
                         {
-                          "id": "HNzCP",
+                          "id": "ls6C6",
                           "type": "ref",
                           "ref": "agora:tab-default",
                           "name": "Workspace",
@@ -5102,7 +5102,7 @@
                           }
                         },
                         {
-                          "id": "pY5Yi",
+                          "id": "HBEmU",
                           "type": "ref",
                           "ref": "agora:tab-active",
                           "name": "Archived",
@@ -5116,14 +5116,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "R8Nvk",
+                      "id": "SCI8A",
                       "name": "Spacer",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "frame",
-                      "id": "pNMhu",
+                      "id": "iMknp",
                       "name": "Search agents",
                       "width": 256,
                       "height": 36,
@@ -5140,7 +5140,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "Dl8UE",
+                          "id": "Gjhmb",
                           "name": "Icon / Lucide / search",
                           "width": 16,
                           "height": 16,
@@ -5150,7 +5150,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "A3dyT",
+                          "id": "MFs3x",
                           "name": "Value",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5165,7 +5165,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "n5lqVX",
+                  "id": "BPQbi",
                   "name": "Empty",
                   "width": "fill_container",
                   "height": "fill_container",
@@ -5176,7 +5176,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "qOXGT",
+                      "id": "RWD5Y",
                       "name": "Icon",
                       "width": 48,
                       "height": 48,
@@ -5187,7 +5187,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "zqM4S",
+                          "id": "w0Xbg",
                           "name": "Icon / Lucide / archive",
                           "width": 24,
                           "height": 24,
@@ -5199,7 +5199,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "IUjPY",
+                      "id": "OvZA2",
                       "name": "Texts",
                       "width": 400,
                       "layout": "vertical",
@@ -5208,7 +5208,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "LxkEn",
+                          "id": "ZWutH",
                           "name": "Title",
                           "fill": "$agora:color/foreground",
                           "content": "No archived agents",
@@ -5218,7 +5218,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "R0VRE",
+                          "id": "eJN1S",
                           "name": "Body",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5243,5 +5243,5 @@
   "imports": {
     "agora": "../spike-pen/agora.lib.pen"
   },
-  "fileToken": "ad02f85c-3dea-404e-b9c3-16aedaeec943"
+  "fileToken": "ae2aeb3f-53a3-4af7-aa2a-a513e8f831c5"
 }
