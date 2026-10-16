@@ -162,8 +162,9 @@ model {
           Presença e "digitando" são efêmeros: só no Valkey, com expiração, e saem
           sem id (room.presence, room.typing); o heartbeat e o sinal de typing chegam
           por POST /realtime/heartbeat e /realtime/typing. Fan-out e retomada por seq só para
-          membros ativos da Room (suspensos não recebem). Todo HTTP e SSE da web
-          passa por aqui.
+          membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
+          ser membro, que não entra na presença nem no "digitando" e é cortado assim
+          que perde o cargo (#21). Todo HTTP e SSE da web passa por aqui.
         '''
       }
 
@@ -202,6 +203,10 @@ model {
           resposta de agent e de rascunho do Metis publicado pela pessoa é
           condicional à versão das permissões (compare-and-set).
           Publica no Redis só após o commit.
+          O Owner lê toda Room do workspace sem ser membro; cada abertura grava
+          owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
+          janela de leitura, e "Join Room" o põe na Room pelo mesmo canJoin, com
+          member.added de autoria dele (#21, ADR-0030).
         '''
         metadata {
           inspiracao 'Modelo de eventos do Matrix e vocabulário de Pods da Dust'

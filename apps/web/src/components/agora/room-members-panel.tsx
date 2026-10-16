@@ -52,8 +52,8 @@ function itemsFor(member: Member, userId: string, isAdmin: boolean, onlyAdmin: b
 
 /**
  * The Members panel of a Room (pen.dev, #138: Room / Members): part of the layout, beside the conversation, not an
- * overlay (docs/DESIGN.md). Work / Side panel header, Add people for an admin, the failure of a change of role in a
- * Feedback / Notice, and a Room / Member row per person.
+ * overlay (docs/DESIGN.md). Work / Side panel header, the notice that Owners can read the Room (#21), Add people for an
+ * admin, the failure of a change of role in a Feedback / Notice, and a Room / Member row per person.
  */
 export function RoomMembersPanel({
   roomName,
@@ -71,6 +71,10 @@ export function RoomMembersPanel({
   return (
     <aside aria-label="Members" className="flex h-svh w-86 shrink-0 flex-col gap-4 border-l border-border p-4">
       <SidePanelHeader active="members" onClose={onClose} />
+      {/* #21: every member knows the access exists; never who opened the Room, nor when. */}
+      <Notice variant="info" label="Room access">
+        Workspace Owners can read this conversation.
+      </Notice>
       {isAdmin && (
         <Button variant="outline" onClick={onAddPeople} className="self-start">
           <UserPlus aria-hidden />
