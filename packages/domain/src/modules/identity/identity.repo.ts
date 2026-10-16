@@ -88,13 +88,14 @@ type PersonInWorkspace = { id: string; name: string; email: string; workspaceNam
 
 /**
  * Every person and the workspace they belong to, across workspaces on purpose: only the sign-in without a
- * provider reads it, on a local machine, to list who one can sign in as (#133).
+ * provider reads it, on a local machine, to list who one can sign in as (#133). A person removed from their
+ * workspace is listed without one (ADR-0024).
  */
 export async function dangerouslyListPeople(db: Db): Promise<PersonInWorkspace[]> {
   return db
     .select({ id: user.id, name: user.name, email: user.email, workspaceName: workspace.name })
     .from(user)
-    .leftJoin(workspaceMember, eq(workspaceMember.userId, user.id))
+    .leftJoin(workspaceMember, and(eq(workspaceMember.userId, user.id), isActive))
     .leftJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
     .orderBy(sql`${workspace.name} asc nulls last`, asc(user.name));
 }

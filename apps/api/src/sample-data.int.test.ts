@@ -120,6 +120,93 @@ it("seeding again changes nothing", async () => {
   expect(await sampleRoomsOf(app)).toEqual(SAMPLE_ROOMS);
 });
 
+/** The id of the sample person with `email`, as the sign-in page lists it. */
+async function idOf(app: ReturnType<typeof createApp>, email: string) {
+  const { people } = await expectJson(await app.request("/auth/people"), 200, SignInPeopleResponse);
+  return people.find((person) => person.email === email)?.id;
+}
+
+/** `by` sends `method` to `path` from Members, as the web does. */
+async function asPerson(app: ReturnType<typeof createApp>, by: string, method: string, path: string, body?: unknown) {
+  const { cookie } = await signInAs(app, by);
+  return app.request(path, {
+    method,
+    headers: { cookie, "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+async function peopleIn(app: ReturnType<typeof createApp>) {
+  const { people } = await expectJson(await app.request("/auth/people"), 200, SignInPeopleResponse);
+  return people.map(({ email, workspaceName }) => ({ email, workspaceName }));
+}
+
+// fails if: the sign-in page still shows a person removed from the workspace in it (ADR-0024)
+it("a person removed from their workspace is listed without one", async () => {
+  const { app } = await seeded();
+
+  const removed = await asPerson(app, "ana@acme.test", "DELETE", `/members/${await idOf(app, "bruno@acme.test")}`);
+
+  expect(removed.status).toBe(204);
+  expect(await peopleIn(app)).toEqual([
+    { email: "ana@acme.test", workspaceName: "Acme" },
+    { email: "carla@globex.test", workspaceName: "Globex" },
+    { email: "davi@globex.test", workspaceName: "Globex" },
+    { email: "bruno@acme.test", workspaceName: null },
+  ]);
+});
+
+// fails if: removing a sample member from Members breaks the next `bun run dev`, or leaves them out for good
+it("seeding again puts a removed member back in the sample workspace with their Rooms", async () => {
+  const { deps, app } = await seeded();
+  await asPerson(app, "ana@acme.test", "DELETE", `/members/${await idOf(app, "bruno@acme.test")}`);
+
+  await seedSampleData(deps);
+
+  expect(await peopleIn(app)).toEqual([
+    { email: "ana@acme.test", workspaceName: "Acme" },
+    { email: "bruno@acme.test", workspaceName: "Acme" },
+    { email: "carla@globex.test", workspaceName: "Globex" },
+    { email: "davi@globex.test", workspaceName: "Globex" },
+  ]);
+  const bruno = await expectJson(
+    await app.request("/me", { headers: await signInAs(app, "bruno@acme.test") }),
+    200,
+    MeResponse,
+  );
+  expect(bruno.workspace).toMatchObject({ name: "Acme", role: "member" });
+  expect(await roomsWithMessages(app, "bruno@acme.test")).toEqual([["Design review", 3]]);
+});
+
+// fails if: removing the sample Owner, after promoting the member, makes the next seed create a second Acme
+it("seeding again puts a removed Owner back in the sample workspace as its Owner", async () => {
+  const { deps, app } = await seeded();
+  const bruno = await idOf(app, "bruno@acme.test");
+  const promoted = await asPerson(app, "ana@acme.test", "PUT", `/members/${bruno}/role`, { role: "owner" });
+  expect(promoted.status).toBe(200);
+  const removed = await asPerson(app, "bruno@acme.test", "DELETE", `/members/${await idOf(app, "ana@acme.test")}`);
+  expect(removed.status).toBe(204);
+
+  await seedSampleData(deps);
+
+  const ana = await expectJson(
+    await app.request("/me", { headers: await signInAs(app, "ana@acme.test") }),
+    200,
+    MeResponse,
+  );
+  const brunoMe = await expectJson(
+    await app.request("/me", { headers: await signInAs(app, "bruno@acme.test") }),
+    200,
+    MeResponse,
+  );
+  expect(ana.workspace).toMatchObject({ name: "Acme", role: "owner" });
+  expect(ana.workspace?.id).toBe(brunoMe.workspace?.id);
+  expect(await roomsWithMessages(app, "ana@acme.test")).toEqual([
+    ["Launch plan", 3],
+    ["Weekly sync", 3],
+  ]);
+});
+
 // fails if: the sample data can be written by the API of production
 it("refuses to seed without the sign-in without a provider", async () => {
   const deps = makeTestDeps();

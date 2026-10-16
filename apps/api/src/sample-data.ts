@@ -131,6 +131,14 @@ export async function seedSampleData(deps: Deps): Promise<void> {
     const viewer = await resolveViewer(deps, ownerSession);
     if (!viewer) throw new Error("The session of the sample Owner was not read back");
     let workspaceId = viewer.auth?.workspaceId;
+    const member = await personWith(sample.member);
+    if (!workspaceId && member.hasWorkspace) {
+      // The Owner was removed from the sample workspace, after promoting the member: these are development data,
+      // so the Owner comes back to it as on the first run instead of founding a second one.
+      workspaceId = (await resolveViewer(deps, await signIn(member.userId)))?.auth?.workspaceId;
+      if (!workspaceId) throw new Error("The session of the sample member was not read back");
+      await direct.addToWorkspace({ userId: owner.userId, workspaceId, role: "owner" });
+    }
     if (!workspaceId) {
       const workspace = await createWorkspace(deps, viewer, ownerSession, { name: sample.name });
       if (!workspace.ok) throw new Error(`The sample workspace was refused: ${workspace.error.code}`);
@@ -138,7 +146,7 @@ export async function seedSampleData(deps: Deps): Promise<void> {
     }
     await fill(ownerSession, sample.owner);
 
-    const member = await personWith(sample.member);
+    // A member removed from the sample workspace comes back to it as on the first run (development data).
     if (!member.hasWorkspace) {
       await direct.addToWorkspace({ userId: member.userId, workspaceId, role: "member" });
     }

@@ -1,7 +1,7 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
-import { dangerouslyListPeople } from "../../modules/identity/index.ts";
+import { dangerouslyListPeople, dangerouslyRestoreMember } from "../../modules/identity/index.ts";
 import type { IdentityProvider } from "../../ports/identity-provider.ts";
 import { type BetterAuthIdentityOptions, createAuth, identityOver } from "./better-auth-identity.ts";
 import { redirect } from "./login.ts";
@@ -69,6 +69,8 @@ export function createDevIdentity(options: BetterAuthIdentityOptions): IdentityP
       },
 
       async addToWorkspace({ userId, workspaceId, role }) {
+        // A person removed from this workspace keeps their row (ADR-0024), which the library would refuse to insert again.
+        if (await dangerouslyRestoreMember(options.db, { userId, workspaceId, role })) return;
         await auth.api.addMember({ body: { userId, organizationId: workspaceId, role } });
       },
     },
