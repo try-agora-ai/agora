@@ -276,6 +276,26 @@ it("while a removal is on its way, the alert says so and its buttons wait", asyn
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 });
 
+// fails if: on a second try the error of the first attempt stays in place of the message that the removal is on its way
+it("trying a removal again after a failure replaces the error with the removal on its way", async () => {
+  const answer = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderRoom({ [EVENTS]: EMPTY, [memberRoute("DELETE", BEA.id)]: [new Error("connection lost"), answer.promise] });
+  const panel = await openMembers();
+  openActions(panel, "Bea Souza");
+  choose("Remove from Room");
+  const alert = await screen.findByRole("alertdialog", { name: "Remove Bea Souza from Product launch?" });
+  fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
+  expect(await within(alert).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+
+  fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
+
+  expect(await within(alert).findByRole("status")).toHaveTextContent("Removing Bea Souza…");
+  expect(within(alert).queryByRole("alert")).toBeNull();
+  expect(within(alert).getByRole("button", { name: "Removing…" })).toBeDisabled();
+  await act(async () => answer.resolve(stored(1, "member.removed", BEA)));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+});
+
 // fails if: leaving the Room keeps it open for the person who left
 it("Leave Room, once confirmed, takes the person out and closes the Room for them", async () => {
   const api = renderRoom({ [EVENTS]: EMPTY, [memberRoute("DELETE", BEA.id)]: stored(1, "member.removed", BEA) }, BEA);
