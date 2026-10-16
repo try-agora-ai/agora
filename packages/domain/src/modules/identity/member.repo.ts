@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -138,6 +138,29 @@ export async function markMemberRemoved(tx: Tx, auth: AuthContext, userId: strin
     .update(workspaceMember)
     .set({ status: "removed", removedAt: now })
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive))
+    .returning({ userId: workspaceMember.userId });
+  return rows.length > 0;
+}
+
+/**
+ * Puts a person removed from `workspaceId` back in it, in their kept row (room_member points to it), with `role`;
+ * `false`, changing nothing, when they were not removed from it. Crosses workspaces on purpose: only the sample data
+ * of a local machine calls it (#133), for a sample person someone removed from Members.
+ */
+export async function dangerouslyRestoreMember(
+  db: Db,
+  input: { userId: string; workspaceId: string; role: WorkspaceRole },
+): Promise<boolean> {
+  const rows = await db
+    .update(workspaceMember)
+    .set({ role: input.role, canManageAgents: false, status: "active", removedAt: null, createdAt: sql`now()` })
+    .where(
+      and(
+        eq(workspaceMember.workspaceId, input.workspaceId),
+        eq(workspaceMember.userId, input.userId),
+        eq(workspaceMember.status, "removed"),
+      ),
+    )
     .returning({ userId: workspaceMember.userId });
   return rows.length > 0;
 }

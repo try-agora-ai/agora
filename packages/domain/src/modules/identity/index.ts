@@ -5,6 +5,7 @@ export { getMe, type Me } from "./get-me.ts";
 export { getWorkspace } from "./get-workspace.ts";
 export {
   dangerouslyFindMembershipOfUser,
+  dangerouslyListPeople,
   findPeopleNames,
   listPeople,
   type Person,
@@ -15,7 +16,7 @@ export type { InviteView } from "./invite.repo.ts";
 export { invitePerson } from "./invite-person.ts";
 export { listMembers, type MemberView } from "./list-members.ts";
 export { resendInvite, revokeInvite } from "./manage-invite.ts";
-export { findOldestOwnerOtherThan, holdActiveMembership } from "./member.repo.ts";
+export { dangerouslyRestoreMember, findOldestOwnerOtherThan, holdActiveMembership } from "./member.repo.ts";
 export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";
 export { sendEmail } from "./send-email.ts";

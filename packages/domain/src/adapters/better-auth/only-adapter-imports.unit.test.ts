@@ -31,3 +31,24 @@ it("only adapters/better-auth imports Better Auth (ADR-0020)", () => {
 
   expect(outside).toEqual([]);
 });
+
+const DEV_IDENTITY = /\bcreateDevIdentity\b|dev-identity\.ts/;
+
+// The places that build the dependencies: the API and the tests choose the identity; nothing else may.
+const CHOOSE_THE_IDENTITY = [
+  "apps/api/src/deps.ts",
+  "packages/domain/src/index.ts",
+  "packages/domain/src/testing/deps.ts",
+];
+
+// fails if: a module, a route or the web knows the identity is the one for development, instead of only using
+// what the port offers (#133)
+it("only the adapter and the places that build the dependencies know the development identity", () => {
+  const knowing = ["apps", "packages", "scripts", "tests"]
+    .flatMap((dir) => sourceFiles(join(ROOT, dir)))
+    .filter((path) => DEV_IDENTITY.test(readFileSync(path, "utf8")))
+    .map((path) => relative(ROOT, path).split(sep).join("/"))
+    .filter((path) => !path.startsWith(ADAPTER) && !CHOOSE_THE_IDENTITY.includes(path));
+
+  expect(knowing).toEqual([]);
+});

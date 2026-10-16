@@ -23,10 +23,18 @@ const ApiEnv = DatabaseEnv.extend({
   MICROSOFT_CLIENT_SECRET: z.string().min(1),
   NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
   LOG_ERROR_STACK_FULL: z.enum(["true", "false"]).default("false"),
-}).refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
-  path: ["LOG_ERROR_STACK_FULL"],
-  message: "Full error stacks require NODE_ENV=development",
-});
+  /** Signing in as a sample person without Google or Microsoft (#133). Never in production: see the refinement. */
+  DEV_SIGN_IN: z.enum(["true", "false"]).default("false"),
+})
+  .refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
+    path: ["LOG_ERROR_STACK_FULL"],
+    message: "Full error stacks require NODE_ENV=development",
+  })
+  // NODE_ENV defaults to production, so an image or a server that forgets it refuses too.
+  .refine((env) => env.DEV_SIGN_IN !== "true" || env.NODE_ENV === "development", {
+    path: ["DEV_SIGN_IN"],
+    message: "Signing in without a provider requires NODE_ENV=development; it never runs in production",
+  });
 
 const MigrateEnv = DatabaseEnv.extend({
   /** Only the container image sets it: there the migrations do not sit next to the source code. */
@@ -68,6 +76,7 @@ export function loadConfig(env: Env = process.env) {
       microsoft: { clientId: parsed.MICROSOFT_CLIENT_ID, clientSecret: parsed.MICROSOFT_CLIENT_SECRET },
     },
     fullErrorStack: parsed.LOG_ERROR_STACK_FULL === "true",
+    devSignIn: parsed.DEV_SIGN_IN === "true",
   };
 }
 
