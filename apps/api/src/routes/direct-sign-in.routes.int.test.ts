@@ -54,10 +54,16 @@ it("signing in as a person who does not exist answers 404", async () => {
 });
 
 // fails if: the sign-in can send the browser to another site afterwards
-it("refuses a returnTo that is not a path of the web", async () => {
+it.each([
+  { name: "a protocol-relative address", returnTo: "//evil.example" },
+  { name: "a backslash address", returnTo: "/\\evil.example" },
+  { name: "a tab between the slashes", returnTo: "/\t/evil.example" },
+  { name: "a newline between the slashes", returnTo: "/\n/evil.example" },
+  { name: "a scheme without slashes", returnTo: "https:evil.example" },
+])("refuses a returnTo with $name", async ({ returnTo }) => {
   const { app, ana } = await withAna();
 
-  const response = await app.request(`/auth/sign-in-as/${ana}?returnTo=${encodeURIComponent("//evil.example")}`);
+  const response = await app.request(`/auth/sign-in-as/${ana}?returnTo=${encodeURIComponent(returnTo)}`);
 
   await expectJson(response, 400, Problem);
 });

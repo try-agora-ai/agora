@@ -3,14 +3,27 @@ import { UserId, WorkspaceId } from "./ids.ts";
 
 export const SignInParam = z.strictObject({ provider: z.enum(["google", "microsoft"]) });
 
-/** Where the web goes back to after the login: a path of the web itself, never another site (`//host`). */
+/**
+ * Where the web goes back to after the login: a path of the web itself, never another site. A browser drops tabs
+ * and newlines and reads `\` as `/`, so `/\t/host` and `/\host` become `//host`: neither control characters nor
+ * backslashes get through, wherever they are.
+ */
 export const SignInQuery = z.strictObject({
   returnTo: z
     .string()
     .max(2000)
-    .regex(/^\/(?![/\\])/, { error: "returnTo must be a path of the web, starting with a single /" })
+    .refine(isPathOfTheWeb, { error: "returnTo must be a path of the web, starting with a single /" })
     .optional(),
 });
+
+function isPathOfTheWeb(value: string) {
+  if (!value.startsWith("/") || value.startsWith("//")) return false;
+  for (const char of value) {
+    const code = char.charCodeAt(0);
+    if (char === "\\" || code < 0x20 || code === 0x7f) return false;
+  }
+  return true;
+}
 
 /** `GET /auth/sign-in-as/:userId`: signing in as a person without a provider, where the API offers it. */
 export const SignInAsParam = z.strictObject({ userId: UserId });
