@@ -1,5 +1,5 @@
 import type { MeResponse, RoomListResponse } from "@agora/contracts";
-import { Hash, Library, MessagesSquare, PanelsTopLeft, Plus, Settings2, Users } from "lucide-react";
+import { Activity, Hash, Library, MessagesSquare, PanelsTopLeft, Plus, Settings2, Users } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { initialsOf } from "@/lib/initials.ts";
-import { ALL_ROOMS_PATH, MEMBERS_PATH, roomPath } from "@/lib/route.ts";
+import { ALL_ROOMS_PATH, MEMBERS_PATH, RUNS_PATH, roomPath } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 
 type Common = {
@@ -46,10 +46,11 @@ type WorkArea = {
 
 type ManageArea = {
   area: "manage";
-  /** The page of Manage open: Members (#127) or All rooms (#21). */
-  page: "members" | "all-rooms";
+  /** The page of Manage open: Members (#127), All rooms (#21) or Runs (#22). */
+  page: "members" | "all-rooms" | "runs";
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
+  onOpenRuns: () => void;
 };
 
 type Props = Common & (WorkArea | ManageArea);
@@ -167,6 +168,18 @@ export function WorkSidebar(props: Props) {
                   >
                     <MessagesSquare aria-hidden />
                     <span>All rooms</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={props.page === "runs"} className={NAV_ITEM}>
+                  <a
+                    href={RUNS_PATH}
+                    aria-current={props.page === "runs" ? "page" : undefined}
+                    onClick={inPage(props.onOpenRuns)}
+                  >
+                    <Activity aria-hidden />
+                    <span>Runs</span>
                   </a>
                 </SidebarMenuButton>
               </SidebarMenuItem>
