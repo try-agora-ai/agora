@@ -213,6 +213,23 @@ it("retryNow opens a connection at once and starts the waits over, and does noth
   expect(opened).toHaveLength(5);
 });
 
+// fails if: back online, a connection still taken as open is kept, though it may have died without an error (#122)
+it("reconnectNow opens a new connection even while one is open, and does nothing with no Room followed", async () => {
+  const realtime = createRealtime({ open });
+  const statuses: RealtimeStatus[] = [];
+  realtime.onStatus((status) => statuses.push(status));
+  expect(realtime.reconnectNow()).toBe(false);
+  realtime.follow(ROOM_A, follower(0).handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  last().emit("ready", { rooms: [] });
+
+  expect(realtime.reconnectNow()).toBe(true);
+
+  expect(opened).toHaveLength(2);
+  expect(opened[0]?.closed).toBe(true);
+  expect(statuses).toEqual(["connecting", "open", "connecting"]);
+});
+
 const streamOf = (source: FakeEventSource) => new URL(source.url, "http://web.test").searchParams.get("stream");
 
 /**

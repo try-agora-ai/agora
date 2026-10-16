@@ -198,6 +198,16 @@ export function createRealtime({
       connect();
       return true;
     },
+    /**
+     * Like `retryNow`, but also replaces a connection taken as open: back on the network, the old one may have died
+     * without an error (#122). `false`: no Room followed.
+     */
+    reconnectNow(): boolean {
+      if (followers.size === 0) return false;
+      wait = FIRST_WAIT_MS;
+      connect();
+      return true;
+    },
     onStatus(listener: (status: RealtimeStatus) => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);

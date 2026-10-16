@@ -5,6 +5,9 @@ import type { Realtime, RealtimeStatus } from "@/lib/realtime.ts";
 // #121: a drop shorter than this shows nothing; past the second, the band offers Try now.
 const SHOW_AFTER_MS = 5_000;
 const STILL_AFTER_MS = 20_000;
+// An attempt from Try now or the network coming back that neither gets ready nor fails gives the band back to the time
+// since the drop, so Try now is offered again.
+const TRYING_FOR_MS = 10_000;
 
 /**
  * Which state of the connection band to show, or `null` for none (design/121-reconnect/README.md, "Estados"). It
@@ -53,6 +56,12 @@ export function useConnectionBanner(realtime: Realtime): {
     };
   }, [realtime]);
 
+  useEffect(() => {
+    if (!trying) return;
+    const timer = setTimeout(() => setTrying(false), TRYING_FOR_MS);
+    return () => clearTimeout(timer);
+  }, [trying]);
+
   const tryNow = useCallback(() => {
     if (realtime.retryNow()) setTrying(true);
   }, [realtime]);
@@ -61,8 +70,9 @@ export function useConnectionBanner(realtime: Realtime): {
     const goOffline = () => setOnline(false);
     const goOnline = () => {
       setOnline(true);
-      // The network is back: no reason to wait for the next attempt.
-      tryNow();
+      // The network is back: no reason to wait for the next attempt, and a connection still taken as open is only
+      // trusted again once the server says ready.
+      if (realtime.reconnectNow()) setTrying(true);
     };
     window.addEventListener("offline", goOffline);
     window.addEventListener("online", goOnline);
@@ -70,7 +80,7 @@ export function useConnectionBanner(realtime: Realtime): {
       window.removeEventListener("offline", goOffline);
       window.removeEventListener("online", goOnline);
     };
-  }, [tryNow]);
+  }, [realtime]);
 
   return { state: stateOf(), tryNow };
 

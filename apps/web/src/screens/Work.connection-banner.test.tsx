@@ -135,3 +135,37 @@ it("outside a Room, only Offline shows, and leaving a Room while reconnecting ta
   browserGoes("online");
   expect(banner()).toBeNull();
 });
+
+// fails if: an attempt from Try now that never gets ready nor fails keeps saying Reconnecting and hides Try now
+it("a Try now attempt that hangs goes back to Still reconnecting with Try now after 10 s", async () => {
+  const live = await openRoomA();
+  act(() => live.latest().drop());
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+
+  act(() => screen.getByRole("button", { name: "Try now" }).click());
+  await act(() => vi.advanceTimersByTimeAsync(9_900));
+  expect(banner()).toHaveTextContent("Reconnecting…");
+
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(banner()).toHaveTextContent("Still reconnecting…");
+  const before = live.opened.length;
+  act(() => screen.getByRole("button", { name: "Try now" }).click());
+  expect(live.opened.length).toBe(before + 1);
+  ready(live);
+  expect(banner()).toBeNull();
+});
+
+// fails if: back online with the old connection still taken as open, nothing reopens and the band goes before the
+// server confirms
+it("back online with no error from the connection, it reopens at once and shows Reconnecting until ready", async () => {
+  const live = await openRoomA();
+  const before = live.opened.length;
+
+  browserGoes("offline");
+  browserGoes("online");
+
+  expect(live.opened.length).toBe(before + 1);
+  expect(banner()).toHaveTextContent("Reconnecting…");
+  ready(live);
+  expect(banner()).toBeNull();
+});
