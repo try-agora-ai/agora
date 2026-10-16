@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RoomId } from "./ids.ts";
+import { AgentId, RoomId, UserId } from "./ids.ts";
 import { RoomEvent } from "./rooms.ts";
 
 const MAX_ROOMS_PER_CONNECTION = 20;
@@ -19,8 +19,13 @@ const RoomSubscription = z
     return seq === undefined ? { roomId } : { roomId, lastSeenSeq: Number(seq) };
   });
 
-/** Query of `GET /realtime`: one `room` per Room the tab follows, each Room once. */
+/**
+ * Query of `GET /realtime`: one `room` per Room the tab follows, each Room once. `stream` is an id the browser draws
+ * for this connection: with it, the connection counts as the person's presence in the Rooms while its heartbeat goes
+ * on (#15); without it, the connection only watches.
+ */
 export const RealtimeQuery = z.strictObject({
+  stream: z.uuid().optional(),
   room: z
     .union([RoomSubscription.transform((one) => [one]), z.array(RoomSubscription)])
     .refine((rooms) => rooms.length <= MAX_ROOMS_PER_CONNECTION, {
@@ -50,3 +55,35 @@ export type RealtimeRoomEvent = z.infer<typeof RealtimeRoomEvent>;
 /** `event: room.ended`: the person stopped being an active member, and the stream sends nothing more of the Room. */
 export const RealtimeRoomEnded = z.strictObject({ roomId: RoomId, reason: z.enum(["not_a_member"]) });
 export type RealtimeRoomEnded = z.infer<typeof RealtimeRoomEnded>;
+
+/**
+ * `event: room.presence`, without `id` (ephemeral, #15): the people present in the Room now, the whole list, sent
+ * when it changes. Only people: an agent is never present. The client starts from nobody.
+ */
+export const RealtimePresence = z.strictObject({ roomId: RoomId, present: z.array(UserId) });
+export type RealtimePresence = z.infer<typeof RealtimePresence>;
+
+/** Who is writing. Only people send it for now; an agent writing comes from its run, with the same line on screen. */
+const TypingAuthor = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("user"), id: UserId }),
+  z.strictObject({ type: z.literal("agent"), id: AgentId }),
+]);
+
+/**
+ * `event: room.typing`, without `id` (ephemeral, #15): who is writing in the Room now, never the person who receives
+ * it, the whole list, sent when it changes. The client starts from nobody.
+ */
+export const RealtimeTyping = z.strictObject({ roomId: RoomId, typing: z.array(TypingAuthor) });
+export type RealtimeTyping = z.infer<typeof RealtimeTyping>;
+
+/** `POST /realtime/heartbeat`: the connection `streamId` is alive and keeps the person present in these Rooms. */
+export const RealtimeHeartbeatBody = z.strictObject({
+  streamId: z.uuid(),
+  rooms: z.array(RoomId).min(1).max(MAX_ROOMS_PER_CONNECTION),
+});
+
+/**
+ * `POST /realtime/typing`: `typing(room_id)`. `true` while the person writes, repeated at most every 2 seconds;
+ * `false` when they send or empty the composer. Only that the person writes travels, never what.
+ */
+export const RealtimeTypingBody = z.strictObject({ roomId: RoomId, typing: z.boolean() });

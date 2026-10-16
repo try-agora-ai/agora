@@ -10,7 +10,17 @@ export {
 } from "./identity.ts";
 export { fromPublicId, toPublicId } from "./ids.ts";
 export { Problem, ProblemCode } from "./problem.ts";
-export { RealtimeHeaders, RealtimeQuery, RealtimeReady, RealtimeRoomEnded, RealtimeRoomEvent } from "./realtime.ts";
+export {
+  RealtimeHeaders,
+  RealtimeHeartbeatBody,
+  RealtimePresence,
+  RealtimeQuery,
+  RealtimeReady,
+  RealtimeRoomEnded,
+  RealtimeRoomEvent,
+  RealtimeTyping,
+  RealtimeTypingBody,
+} from "./realtime.ts";
 export {
   AddRoomMemberBody,
   ChangeRoomMemberRoleBody,
