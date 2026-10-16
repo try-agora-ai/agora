@@ -52,11 +52,13 @@ O nginx resolve o nome de um `proxy_pass` uma vez só, ao subir. Depois de um re
 
 ## Valkey
 
-Não há template oficial. O serviço `valkey` usa a imagem `valkey/valkey:9.1`, um volume montado em `/data` e este Start Command, que exige senha, grava em disco e escuta em IPv4 e IPv6:
+Não há template oficial. O serviço `valkey` usa a imagem `valkey/valkey:9.1`, um volume montado em `/data` e este Start Command, que exige senha e grava em disco:
 
 ```sh
-/bin/sh -c "exec docker-entrypoint.sh valkey-server --requirepass ${VALKEY_PASSWORD} --appendonly yes --dir /data --bind * -::*"
+/bin/sh -c 'exec docker-entrypoint.sh valkey-server --requirepass "$VALKEY_PASSWORD" --appendonly yes --dir /data'
 ```
+
+Não acrescente `--bind`. Sem arquivo de configuração, o Valkey já escuta em IPv4 e IPv6, que é o que a rede privada precisa. E um `--bind * -::*` sem aspas dentro do `sh -c` é expandido pelo shell: o `*` vira a lista de arquivos do diretório atual, que é `/data`. No primeiro início o diretório está vazio e tudo funciona; depois que o Valkey cria o `appendonlydir`, o reinício seguinte tenta escutar em `appendonlydir:6379` e o serviço encerra com código 1. As aspas simples em volta do comando deixam a senha para o `sh` de dentro do contêiner expandir, entre aspas duplas.
 
 ## Dormir
 
