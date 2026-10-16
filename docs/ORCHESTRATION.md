@@ -10,7 +10,16 @@ Reparta quando as partes não dependem uma da outra: issues diferentes, ou pesqu
 - **O worktree novo não roda sozinho.** Antes de entregar um worktree a outro agente, deixe-o pronto: Node 24 (`nvm use`), o Bun de `packageManager`, `bun install --frozen-lockfile`, `node scripts/ensure-env.mjs`, que cria o `.env`, e `bun run worktree:env`, que dá ao worktree portas próprias para a API e a web. Sem o `.env`, o `bun run verify` falha nos testes com `TEST_DATABASE_ADMIN_URL is missing`; sem as portas próprias, o `bun run dev` de dois worktrees disputa a mesma porta.
 - **A infraestrutura é compartilhada por padrão.** Depois do `bun run worktree:env`, o worktree usa o Postgres e o Valkey do checkout principal: o `.env` dele aponta para as mesmas portas e para o `compose.yaml` do checkout principal, para o `bun run infra:up` e o `bun run dev` não recriarem os containers de quem já os usa. Nesse modo, ninguém roda `bun run infra:down` de dentro de um worktree.
 - **Infraestrutura própria quando o banco não pode ser dividido.** Os bancos de teste têm nome fixo, e o `global-setup` os apaga antes de cada execução: dois worktrees rodando testes ao mesmo tempo no Postgres compartilhado apagam o banco um do outro. O banco de desenvolvimento também é um só, e uma migration aplicada por um worktree vale para todos. Nesses casos, rode `bun run worktree:env --own-infra` e `bun run infra:up`: o worktree ganha Postgres e Valkey num projeto do compose com o nome dele (`agora-wt-<nome>`), em portas livres. `bun run worktree:remove-infra` apaga os containers e o volume do worktree; rode antes de removê-lo ou para voltar ao compartilhado com `bun run worktree:env --shared`, que recusa enquanto a infraestrutura própria existir (num worktree compartilhado, a remoção não faz nada).
-- **O pedido ao outro agente se basta.** Ele não vê a sua conversa. Diga a issue, o worktree, o que já foi descartado e o que deve voltar (o pull request aberto, ou a resposta a uma pergunta). Não cole a sua conclusão num pedido de conferência: quem recebe uma hipótese tende a confirmá-la.
+- **O pedido ao outro agente se basta.** Ele não vê a sua conversa. Diga a issue, o worktree, o que já foi descartado e o que deve voltar (o pull request aberto, ou a resposta a uma pergunta), e cole as regras da seção "Regras que vão em todo pedido". Não cole a sua conclusão num pedido de conferência: quem recebe uma hipótese tende a confirmá-la.
+
+## Espaço em disco
+
+Todos os agentes dividem o mesmo disco, e o `/tmp` fica nele. Com o disco cheio, nenhum comando grava a saída: a revisão em andamento morre com o arquivo de resposta vazio, e o agente sem espaço tende a "liberar" apagando o que é dos outros.
+
+- **Piso de 15 GB livres.** Confira com `df -h / /tmp` antes de abrir um worktree com infraestrutura própria e depois de cada merge. Abaixo do piso, não abra worktree novo: limpe primeiro.
+- **Limpe a cada merge**, como manda a seção "Limpeza": o worktree, a branch e o projeto do compose do pull request que entrou (`bun run worktree:remove-infra` antes de remover o worktree). Isso basta na maioria das vezes.
+- **Com o disco cheio:** pare de abrir agentes, limpe só o que é seu (worktrees de pull requests já entregues, os projetos do compose deles, os seus arquivos de `mktemp`) e relate ao fundador quanto ficou livre. Cache de build e imagens do Docker são de todos os projetos da máquina: apagá-los é decisão do fundador.
+- **Depois do disco cheio**, procure as respostas que vieram vazias (`test -s <arquivo-da-resposta>` falha) e chame de novo, com o mesmo pedido, cada agente cujo arquivo ficou vazio. Resposta vazia não é aprovação nem entrega.
 
 ## Trabalho à vista
 
@@ -42,6 +51,22 @@ Vale para qualquer pedido a outro agente (implementar uma issue, revisar, respon
 - **O Codex chamando o Claude Code** precisa da mesma opção de rede na própria sessão, senão o `claude -p` não responde.
 - **No `claude -p`, o pedido vem antes das opções:** `--allowedTools` aceita uma lista e engole o que vier depois.
 - A resposta volta no arquivo. Leia o arquivo; não confie no resumo da tela.
+- O arquivo da resposta é criado com `mktemp`, pelo mesmo motivo da primeira regra abaixo.
+
+### Regras que vão em todo pedido
+
+O agente sem interface não pergunta e roda ao lado de outros na mesma máquina. Cole este bloco no pedido, seja ao autor, seja ao revisor:
+
+```text
+Arquivo temporário só com `mktemp`: outros agentes usam o mesmo /tmp ao mesmo tempo.
+No commit, adicione os arquivos pelo caminho (`git add <caminhos>`): o worktree tem arquivos locais que não são seus, como `.codex/`.
+No Docker, mexa só no projeto do compose do seu worktree. `docker system|image|builder|volume prune` e a remoção de recursos de outro projeto apagam o trabalho de todos.
+O histórico publicado fica como está: corrija com um commit novo, e envie com `git push` simples.
+Espere o CI em primeiro plano (`gh pr checks <pr> --watch`), porque você termina quando responder: na resposta, o estado do CI é o final, e nada fica rodando em segundo plano.
+Se o disco encher, pare e diga na resposta; não libere espaço apagando o que não criou.
+```
+
+Os incidentes por trás de cada linha: dois autores usaram o mesmo `/tmp/m.bak` e um restaurou o arquivo do outro; `git add -A` versionou a `.codex/` do fundador; um `docker builder prune` apagou 17 GB de cache de todos os projetos; um `filter-branch` com `push --force` reescreveu uma branch publicada; um autor respondeu antes do CI terminar.
 
 ## Revisão independente
 
@@ -55,6 +80,13 @@ Quem escreveu não revisa, e o revisor é de outra ferramenta que o autor: o que
 6. São no máximo duas rodadas. Achado que continua aberto depois da segunda, ou sobre o qual autor e revisor discordam, vai para "Precisa da sua decisão".
 7. Se a outra ferramenta não responde (cota esgotada, serviço fora do ar, login vencido), a revisão é feita pela mesma ferramenta do autor, em outra sessão, sem interface, com o pedido do passo 3 e mais nada. A seção "Revisão independente" diz que o revisor foi da mesma ferramenta e cola o erro que a outra devolveu; a resposta final avisa o fundador. Ferramenta que responde, ainda que devagar, não conta como indisponível.
 
+## Antes do merge
+
+- **O que mudou depois da revisão é conferido.** Se um merge com `development` mudou código do pull request depois da última rodada (conflito resolvido, chamador novo de uma função alterada), chame o revisor de novo só para esse intervalo: `Conferência do merge no pull request #<pr>, seguindo docs/REVIEW.md. Confira só o que mudou entre <commit da última rodada> e <commit do merge>: diga se o merge trouxe defeito novo.` Essa conferência não reabre as duas rodadas: achado bloqueante que ela trouxer volta ao autor e, se ficar aberto, vai para "Precisa da sua decisão". Merge sem mudança de código (só arquivos que o pull request não toca) dispensa a conferência.
+- **Número repetido de migration ou de ADR.** Quando dois pull requests abertos criam o mesmo número, quem entra por último renumera, depois de trazer a `development`:
+  - Migration: volte `packages/domain/migrations` ao estado da `development` (`git checkout origin/development -- packages/domain/migrations` e `git rm` do seu arquivo `.sql`) e gere de novo com `bun run db:generate`. A pasta `meta` sai do gerador, nunca da mão.
+  - ADR: renomeie o arquivo para o próximo número livre e troque o número em todo lugar que o cita (`git grep -n <número>` acha o `ADR-<número>` e os links para o arquivo).
+
 ## Limpeza
 
 Você desfaz o que abriu e não toca no que não abriu. Ao terminar a tarefa, e antes de dizer que terminou:
@@ -65,6 +97,7 @@ Você desfaz o que abriu e não toca no que não abriu. Ao terminar a tarefa, e 
 | Terminais do Orca que você abriu | `orca terminal close --terminal <handle>`, depois de ler o resultado. Nunca feche terminal que não é seu |
 | Chamadas sem interface que ainda rodam | Espere terminar ou encerre o processo; não deixe revisão rodando depois do merge |
 | Mutações da revisão, `console.log`, scripts e arquivos de rascunho | Desfaça. `git status` no worktree mostra só o que é do pull request |
+| A `.codex/` de um worktree, antes de removê-lo | Se existir, guarde: `mkdir -p ~/.config/agora && cp -a <worktree>/.codex ~/.config/agora/codex-backup-<worktree>`. Ela às vezes tem um `config.toml` que não existe no checkout principal, e a remoção do worktree a apaga (também no `branches:prune`) |
 | Worktree da revisão | `git worktree remove ../agora-wt-review-<pr>` |
 | Worktree e branch de trabalho, depois do merge | `bun run branches:prune --dry-run`, e sem a opção se o plano estiver certo (ADR-0016) |
 | `git stash` que você criou | Aplique ou descarte; não deixe para depois |
