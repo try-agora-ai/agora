@@ -34,11 +34,11 @@ async function announceLiveChange(deps: LiveDeps, roomId: string): Promise<void>
 }
 
 /**
- * Marks a stream of the person as alive in the Room until the presence expires. Called when the stream opens and at
- * every heartbeat; the change is announced only when the entry was not there (a new stream, or Redis lost it).
- * The caller has already checked that the person is an active member.
+ * Marks a stream of the person as alive in the Room until the presence expires. Called only when the stream opens:
+ * the heartbeat renews this entry and never creates it (ADR-0025). The caller has already checked that the person is
+ * an active member.
  */
-export async function keepPresent(
+export async function enterPresence(
   deps: LiveDeps,
   auth: AuthContext,
   input: { roomId: string; streamId: string },
@@ -55,8 +55,7 @@ export async function keepPresent(
 
 /**
  * The stream closed cleanly: its entry goes at once. A failure is logged, not raised: the entry expires by itself.
- * The entry is sealed for as long as a presence lasts, so a heartbeat of this stream still on its way when it closed
- * does not bring the person back with no stream open. The client never reuses the id of a closed stream.
+ * A heartbeat of this stream still on its way finds no entry and renews nothing (ADR-0025).
  */
 export async function leavePresence(
   deps: LiveDeps,
@@ -64,11 +63,7 @@ export async function leavePresence(
   input: { roomId: string; streamId: string },
 ): Promise<void> {
   try {
-    await deps.redis.removeFromExpiringSet(
-      presenceKey(input.roomId),
-      presenceMember(auth.userId, input.streamId),
-      PRESENCE_TTL_MS,
-    );
+    await deps.redis.removeFromExpiringSet(presenceKey(input.roomId), presenceMember(auth.userId, input.streamId));
     await announceLiveChange(deps, input.roomId);
   } catch (error) {
     deps.logger.warn("room presence leave failed", {
@@ -92,21 +87,36 @@ export async function readRoomLiveState(deps: LiveDeps, roomId: string): Promise
   return { present, typing: typing.sort().map((id) => ({ type: "user", id })) };
 }
 
+/** The heartbeat's stream has no valid entry in a Room: it closed, or its presence expired or was lost. */
+type StreamNotFound = { code: "stream_not_found" };
+
 /**
  * The heartbeat of a stream: keeps the person present in each of its Rooms for another `PRESENCE_TTL_MS`. The
- * person must be an active member of every Room, or nothing is renewed, as when the stream opened. A Room whose
- * presence Redis lost (a restart) gets it back, and the others see it at once.
+ * person must be an active member of every Room, or nothing is renewed, as when the stream opened.
+ * ADR-0025: it only renews entries still valid, never creates one. A Room where the stream has none (it closed, its
+ * entry expired because heartbeats were late, or Redis lost it) answers `stream_not_found`, and the client opens a
+ * new stream, whose opening makes the person present again.
  */
 export async function renewPresence(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
   input: { streamId: string; roomIds: string[] },
-): Promise<Result<void, RoomNotFound>> {
+): Promise<Result<void, RoomNotFound | StreamNotFound>> {
   for (const roomId of input.roomIds) {
     const access = await requireRoomAccess(deps, auth, roomId);
     if (!access.ok) return err(access.error);
   }
-  await Promise.all(input.roomIds.map((roomId) => keepPresent(deps, auth, { roomId, streamId: input.streamId })));
+  const nowMs = deps.clock.now().getTime();
+  const renewed = await Promise.all(
+    input.roomIds.map((roomId) =>
+      deps.redis.renewInExpiringSet(presenceKey(roomId), presenceMember(auth.userId, input.streamId), {
+        nowMs,
+        expiresAtMs: nowMs + PRESENCE_TTL_MS,
+        keyTtlMs: PRESENCE_TTL_MS,
+      }),
+    ),
+  );
+  if (renewed.includes(false)) return err({ code: "stream_not_found" });
   return ok(undefined);
 }
 

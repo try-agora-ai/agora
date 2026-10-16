@@ -6,7 +6,7 @@ import { ok, type Result } from "../../platform/result.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
-import { keepPresent, leavePresence, type RoomLiveState, readRoomLiveState, roomLiveChannel } from "./room-live.ts";
+import { enterPresence, leavePresence, type RoomLiveState, readRoomLiveState, roomLiveChannel } from "./room-live.ts";
 import { findLastSeq, listEvents } from "./rooms.repo.ts";
 
 // How many events one read of the log brings; a longer replay takes several reads.
@@ -214,7 +214,7 @@ export async function followRoom(
   delivered = input.lastSeenSeq ?? lastSeq;
   if (input.streamId) {
     try {
-      await keepPresent(deps, auth, { roomId: input.roomId, streamId: input.streamId });
+      await enterPresence(deps, auth, { roomId: input.roomId, streamId: input.streamId });
     } catch (error) {
       await leave();
       throw error;

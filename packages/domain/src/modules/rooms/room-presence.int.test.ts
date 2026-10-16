@@ -21,6 +21,19 @@ async function forgetLiveState(roomId: string) {
   client.destroy();
 }
 
+/**
+ * What the Valkey's own clock does to the presence of a Room once enough time passes: every key of it with an expiry
+ * is gone, the set and anything kept beside it. `deps.clock` does not move the Valkey's time, so the test drops them.
+ */
+async function lapseServerExpiries(roomId: string) {
+  const { redisUrl, redisPrefix } = testWorker();
+  const client = createRedisClient(redisUrl, { reconnect: false });
+  await client.connect();
+  const keys = await client.keys(`${redisPrefix}presence:${roomId}*`);
+  if (keys.length > 0) await client.del(keys);
+  client.destroy();
+}
+
 async function authOf(deps: TestDeps, session: Headers) {
   const auth = (await resolveViewer(deps, session))?.auth;
   if (!auth) throw new Error("the person must act in a workspace");
@@ -177,11 +190,34 @@ it("a late heartbeat of a closed connection does not make the person present aga
   await seen.until([]);
 
   expect(await renewPresence(deps, ada, { streamId: STREAM_1, roomIds: [roomId] })).toEqual({
-    ok: true,
-    value: undefined,
+    ok: false,
+    error: { code: "stream_not_found" },
   });
 
   expect((await readRoomLiveState(deps, roomId)).present).toEqual([]);
+  await watcher.stop();
+});
+
+// fails if: a heartbeat of a closed connection brings the person back once any guard against late heartbeats has
+// lapsed (#137, 2nd review: a seal of 45 s let the renewal through after it)
+it("a heartbeat of a closed connection never makes the person present again, however long after the close", async () => {
+  const clock = movableClock("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock });
+  const { ada, bea, roomId } = await roomWithBea(deps);
+  const watcher = await open(deps, bea, roomId);
+  const seen = watch(watcher);
+  const tab = await open(deps, ada, roomId, STREAM_1);
+  tab.start(QUIET);
+  await seen.until([ada.userId]);
+  await tab.stop();
+  await seen.until([]);
+
+  clock.advance(10 * 60_000);
+  await lapseServerExpiries(roomId);
+  const renewed = await renewPresence(deps, ada, { streamId: STREAM_1, roomIds: [roomId] });
+
+  expect((await readRoomLiveState(deps, roomId)).present).toEqual([]);
+  expect(renewed).toEqual({ ok: false, error: { code: "stream_not_found" } });
   await watcher.stop();
 });
 
@@ -212,8 +248,9 @@ it("a heartbeat for a Room the person is not a member of is refused and makes no
   expect((await readRoomLiveState(deps, otherRoom.value.id)).present).toEqual([]);
 });
 
-// fails if: after Redis loses the presence (a restart), the next heartbeat does not bring it back to the others
-it("when Redis loses the presence, the next heartbeat brings it back to the other members", async () => {
+// fails if: after Redis loses the presence (a restart), a heartbeat recreates it, or reopening the stream does not
+// bring the person back to the others
+it("when Redis loses the presence, the heartbeat answers that the stream is unknown and reopening brings it back", async () => {
   const deps = makeTestDeps();
   const { ada, bea, roomId } = await roomWithBea(deps);
   const watcher = await open(deps, bea, roomId);
@@ -226,13 +263,46 @@ it("when Redis loses the presence, the next heartbeat brings it back to the othe
   watcher.checkLive();
   await seen.until([]);
   expect(await renewPresence(deps, ada, { streamId: STREAM_1, roomIds: [roomId] })).toEqual({
-    ok: true,
-    value: undefined,
+    ok: false,
+    error: { code: "stream_not_found" },
   });
+  expect((await readRoomLiveState(deps, roomId)).present).toEqual([]);
+  // What the client does on that answer: it closes the stream and opens a new one, with a new id.
+  await tab.stop();
+  const reopened = await open(deps, ada, roomId, STREAM_2);
+  reopened.start(QUIET);
   await seen.until([ada.userId]);
 
   expect(seen.lists).toEqual([[ada.userId], [], [ada.userId]]);
+  await reopened.stop();
+  await watcher.stop();
+});
+
+// fails if: a heartbeat late past the expiry of a live connection quietly makes it present again, instead of telling
+// the client to reopen the stream
+it("a heartbeat that comes after the presence expired answers that the stream is unknown, and reopening brings the person back", async () => {
+  const clock = movableClock("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock });
+  const { ada, bea, roomId } = await roomWithBea(deps);
+  const watcher = await open(deps, bea, roomId);
+  const seen = watch(watcher);
+  const tab = await open(deps, ada, roomId, STREAM_1);
+  tab.start(QUIET);
+  await seen.until([ada.userId]);
+
+  clock.advance(46_000);
+  const renewed = await renewPresence(deps, ada, { streamId: STREAM_1, roomIds: [roomId] });
+
+  expect((await readRoomLiveState(deps, roomId)).present).toEqual([]);
+  expect(renewed).toEqual({ ok: false, error: { code: "stream_not_found" } });
+  watcher.checkLive();
+  await seen.until([]);
   await tab.stop();
+  const reopened = await open(deps, ada, roomId, STREAM_2);
+  reopened.start(QUIET);
+  await seen.until([ada.userId]);
+  expect(seen.lists).toEqual([[ada.userId], [], [ada.userId]]);
+  await reopened.stop();
   await watcher.stop();
 });
 
