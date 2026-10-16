@@ -1,0 +1,388 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "Q7ZMw2",
+      "x": 0,
+      "y": 0,
+      "name": "Feedback / Connection banner · States",
+      "clip": true,
+      "width": 1040,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/8",
+      "padding": "$agora:spacing/10",
+      "children": [
+        {
+          "type": "frame",
+          "id": "C38FAM",
+          "name": "Connecting",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$agora:spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "U6wFB",
+              "name": "Label",
+              "width": "fill_container",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "VNamL",
+                  "name": "State",
+                  "fill": "$agora:color/foreground",
+                  "content": "State=Connecting",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "id": "tULOE",
+              "type": "ref",
+              "ref": "agora:connection-banner-connecting-inline",
+              "name": "Layout=Inline",
+              "width": "fill_container"
+            },
+            {
+              "id": "Z9FgH",
+              "type": "ref",
+              "ref": "agora:connection-banner-connecting-inline",
+              "name": "Layout=Inline · 720",
+              "width": 720
+            },
+            {
+              "type": "frame",
+              "id": "ZBoei",
+              "name": "Stacked",
+              "width": "fill_container",
+              "gap": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "M0OESO",
+                  "type": "ref",
+                  "ref": "agora:connection-banner-connecting-stacked",
+                  "name": "Layout=Stacked · 288",
+                  "width": 288
+                },
+                {
+                  "id": "GTtKt",
+                  "type": "ref",
+                  "ref": "agora:connection-banner-connecting-stacked",
+                  "name": "Layout=Stacked · 607",
+                  "width": 607
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "isxqx",
+              "name": "Comes",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Appears 5 s after the page opens if the first connection is not ready yet.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 13
+            },
+            {
+              "type": "text",
+              "id": "bDVbn",
+              "name": "Goes",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Leaves when the connection opens.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 13
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "xhabD",
+          "name": "Reconnecting",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$agora:spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "GHwWY",
+              "name": "Label",
+              "width": "fill_container",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "C2LF1v",
+                  "name": "State",
+                  "fill": "$agora:color/foreground",
+                  "content": "State=Reconnecting",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "id": "xA5HR",
+              "type": "ref",
+              "ref": "agora:connection-banner-reconnecting-inline",
+              "name": "Layout=Inline",
+              "width": "fill_container"
+            },
+            {
+              "id": "Bq0bD",
+              "type": "ref",
+              "ref": "agora:connection-banner-reconnecting-inline",
+              "name": "Layout=Inline · 720",
+              "width": 720
+            },
+            {
+              "type": "frame",
+              "id": "P5nSY",
+              "name": "Stacked",
+              "width": "fill_container",
+              "gap": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "W0O4G0",
+                  "type": "ref",
+                  "ref": "agora:connection-banner-reconnecting-stacked",
+                  "name": "Layout=Stacked · 288",
+                  "width": 288
+                },
+                {
+                  "id": "iJyYi",
+                  "type": "ref",
+                  "ref": "agora:connection-banner-reconnecting-stacked",
+                  "name": "Layout=Stacked · 607",
+                  "width": 607
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "hyjM7",
+              "name": "Comes",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Appears 5 s after the connection drops, or right away when the browser says it is back online, or while Try now runs.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 13
+            },
+            {
+              "type": "text",
+              "id": "zPN5y",
+              "name": "Goes",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Leaves when the connection opens; turns into Still reconnecting 20 s after the drop.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 13
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "JwTAk",
+          "name": "Still reconnecting",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$agora:spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "hx06C",
+              "name": "Label",
+              "width": "fill_container",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "WTisV",
+                  "name": "State",
+                  "fill": "$agora:color/foreground",
+                  "content": "State=Still reconnecting",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "id": "G4e10Z",
+              "type": "ref",
+              "ref": "agora:connection-banner-still-reconnecting-inline",
+              "name": "Layout=Inline",
+              "width": "fill_container"
+            },
+            {
+              "id": "QR2As",
+              "type": "ref",
+              "ref": "agora:connection-banner-still-reconnecting-inline",
+              "name": "Layout=Inline · 720",
+              "width": 720
+            },
+            {
+              "type": "frame",
+              "id": "nGvbJ",
+              "name": "Stacked",
+              "width": "fill_container",
+              "gap": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "mswWw",
+                  "type": "ref",
+                  "ref": "agora:connection-banner-still-reconnecting-stacked",
+                  "name": "Layout=Stacked · 288",
+                  "width": 288
+                },
+                {
+                  "id": "r7b8jF",
+                  "type": "ref",
+                  "ref": "agora:connection-banner-still-reconnecting-stacked",
+                  "name": "Layout=Stacked · 607",
+                  "width": 607
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "mNocT",
+              "name": "Comes",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Appears 20 s after the drop, or 20 s after the page opens without a connection. Try now opens a connection now and resets the wait between tries.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 13
+            },
+            {
+              "type": "text",
+              "id": "MEaL4",
+              "name": "Goes",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Leaves when the connection opens. No toast: the sent messages show it.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 13
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "oApcF",
+          "name": "Offline",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$agora:spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "PjnRs",
+              "name": "Label",
+              "width": "fill_container",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sRzsS",
+                  "name": "State",
+                  "fill": "$agora:color/foreground",
+                  "content": "State=Offline",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "id": "odtLg",
+              "type": "ref",
+              "ref": "agora:connection-banner-offline-inline",
+              "name": "Layout=Inline",
+              "width": "fill_container"
+            },
+            {
+              "id": "GRlY1",
+              "type": "ref",
+              "ref": "agora:connection-banner-offline-inline",
+              "name": "Layout=Inline · 720",
+              "width": 720
+            },
+            {
+              "type": "frame",
+              "id": "O7sNY",
+              "name": "Stacked",
+              "width": "fill_container",
+              "gap": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "cz92X",
+                  "type": "ref",
+                  "ref": "agora:connection-banner-offline-stacked",
+                  "name": "Layout=Stacked · 288",
+                  "width": 288
+                },
+                {
+                  "id": "jLG2V",
+                  "type": "ref",
+                  "ref": "agora:connection-banner-offline-stacked",
+                  "name": "Layout=Stacked · 607",
+                  "width": 607
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "v7qVY7",
+              "name": "Comes",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Appears right away on the browser's offline event, whatever the timers say. Only a hint: the composer stays enabled.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 13
+            },
+            {
+              "type": "text",
+              "id": "hNWhE",
+              "name": "Goes",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Leaves on the online event, turning into Reconnecting until the connection opens.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 13
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "30ec6df6-5675-40ae-9bcb-4e5711480418"
+}

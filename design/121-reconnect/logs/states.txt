@@ -1,0 +1,70 @@
+[INFO] Starting pen.dev (headless)...
+[INFO] Ready.
+
+pen.dev Interactive Shell
+File: /home/acer-nitro/work/agora-wt-121/design/121-reconnect/states.pen
+Type tool calls like: read_skill({ path: "pen-schema.md" })
+Type save() to save, exit() to quit.
+
+pen > OK
+
+Global variables (e.g. screen) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Feedback / Connection banner · States": "Q7ZMw2" (= screen)
+"Connecting": "C38FAM"
+"Label": "U6wFB"
+"State": "VNamL"
+"Layout=Inline": "tULOE"
+"Layout=Inline · 720": "Z9FgH"
+"Stacked": "ZBoei"
+"Layout=Stacked · 288": "M0OESO"
+"Layout=Stacked · 607": "GTtKt"
+"Comes": "isxqx"
+"Goes": "bDVbn"
+"Reconnecting": "xhabD"
+"Label": "GHwWY"
+"State": "C2LF1v"
+"Layout=Inline": "xA5HR"
+"Layout=Inline · 720": "Bq0bD"
+"Stacked": "P5nSY"
+"Layout=Stacked · 288": "W0O4G0"
+"Layout=Stacked · 607": "iJyYi"
+"Comes": "hyjM7"
+"Goes": "zPN5y"
+"Still reconnecting": "JwTAk"
+"Label": "hx06C"
+"State": "WTisV"
+"Layout=Inline": "G4e10Z"
+"Layout=Inline · 720": "QR2As"
+"Stacked": "nGvbJ"
+"Layout=Stacked · 288": "mswWw"
+"Layout=Stacked · 607": "r7b8jF"
+"Comes": "mNocT"
+"Goes": "MEaL4"
+"Offline": "oApcF"
+"Label": "PjnRs"
+"State": "sRzsS"
+"Layout=Inline": "odtLg"
+"Layout=Inline · 720": "GRlY1"
+"Stacked": "O7sNY"
+"Layout=Stacked · 288": "cz92X"
+"Layout=Stacked · 607": "jLG2V"
+"Comes": "v7qVY7"
+"Goes": "hNWhE"
+```
+
+
+OK
+
+Global variables (e.g. ids) carry over to subsequent calls!
+
+## Print output
+Exported /tmp/pen-states-hRziCS/Q7ZMw2.png
+
+
+Saved /home/acer-nitro/work/agora-wt-121/design/121-reconnect/states.pen
+
+Goodbye.
