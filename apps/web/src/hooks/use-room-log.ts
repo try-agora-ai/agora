@@ -1,4 +1,4 @@
-import type { RealtimeTyping, RoomEvent } from "@agora/contracts";
+import type { RealtimePresence, RealtimeTyping, RoomEvent } from "@agora/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ApiClient, type ApiFailure, fetchRoomEvents, postMessage } from "@/lib/api.ts";
 import { openOutbox } from "@/lib/outbox.ts";
@@ -38,6 +38,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
   const [typing, setTyping] = useState<RealtimeTyping["typing"]>([]);
+  const [present, setPresent] = useState<RealtimePresence["present"]>([]);
   const [history, setHistory] = useState<History>({ kind: "loading" });
   const [loadingOlder, setLoadingOlder] = useState(false);
   // An older page failed: it waits for "Try again" instead of being asked again on every scroll.
@@ -61,6 +62,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     setEvents([]);
     setPending([]);
     setTyping([]);
+    setPresent([]);
     setHistory({ kind: "loading" });
 
     const addEvents = (incoming: RoomEvent[]) => {
@@ -134,6 +136,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
         // Founder's decision (#14): a person removed while the Room is open sees "Room not found".
         ended: () => current && callbacks.current.onEnded(),
         typing: (authors) => current && setTyping(authors),
+        presence: (people) => current && setPresent(people),
       });
     });
     return () => {
@@ -175,5 +178,18 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     queueOfRoom.current?.retry(eventId);
   }, []);
 
-  return { events, pending, typing, history, hasOlder, loadingOlder, olderFailed, loadOlder, send, retry, record };
+  return {
+    events,
+    pending,
+    typing,
+    present,
+    history,
+    hasOlder,
+    loadingOlder,
+    olderFailed,
+    loadOlder,
+    send,
+    retry,
+    record,
+  };
 }
