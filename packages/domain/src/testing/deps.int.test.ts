@@ -1,0 +1,30 @@
+import { sql } from "drizzle-orm";
+import { expect, it } from "vitest";
+import { closeTestResources, makeTestDeps } from "./deps.ts";
+import { startAndWait } from "./locks.ts";
+import { testWorker } from "./worker.ts";
+
+// fails if: a query the test's dependencies still run once the test ends goes on into the next test's cleanup, where
+// it deadlocks with the TRUNCATE (#175), or a query they start after the test ends still reaches the database
+it("closing a test's resources waits for the queries its dependencies still run, and refuses new ones", async () => {
+  const deps = makeTestDeps();
+  const holder = await testWorker().db.$client.connect();
+  const order: string[] = [];
+  try {
+    await holder.query("begin");
+    await holder.query("lock table room in access exclusive mode");
+    const { pending } = await startAndWait(1, () => deps.db.execute(sql`select count(*) from room`));
+    const query = pending.then(() => order.push("query"));
+    const closing = closeTestResources().then(() => order.push("closed"));
+    await holder.query("commit");
+    await Promise.all([query, closing]);
+  } finally {
+    holder.release();
+  }
+
+  expect(order).toEqual(["query", "closed"]);
+  // Drizzle wraps the pool's refusal.
+  await expect(deps.db.execute(sql`select 1`)).rejects.toMatchObject({
+    cause: { message: "Cannot use a pool after calling end on the pool" },
+  });
+});

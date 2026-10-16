@@ -55,6 +55,11 @@ export function testIdentity(
  */
 export function makeTestDeps(overrides: Partial<Omit<Deps, "mailer">> = {}, { directSignIn = false } = {}): TestDeps {
   const worker = testWorker();
+  // A pool of the test's own, ended with it (#175): the server can still be reading for a stream the test already
+  // closed, and that read, run during the next test's TRUNCATE, deadlocks with it. Ending the pool waits for the
+  // queries in flight and refuses any later one, so the cleanup never meets the work of a test that ended.
+  const db = overrides.db ?? createDb({ url: worker.databaseUrl });
+  if (!overrides.db) closers.push(() => closeDb(db));
   const redis = overrides.redis ?? createRedis({ url: worker.redisUrl, keyPrefix: worker.redisPrefix });
   if (!overrides.redis) closers.push(() => redis.close());
   const oauth = new FakeOAuthProviders();
@@ -63,7 +68,6 @@ export function makeTestDeps(overrides: Partial<Omit<Deps, "mailer">> = {}, { di
   const logger = memoryLogger();
   const mailer = new FakeMailer();
   const base = {
-    db: worker.db,
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
     ownerOpeningWindowMs: 30 * 60_000,
@@ -74,6 +78,7 @@ export function makeTestDeps(overrides: Partial<Omit<Deps, "mailer">> = {}, { di
       ]),
     ],
     ...overrides,
+    db,
     redis,
     mailer,
   };
