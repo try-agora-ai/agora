@@ -142,3 +142,24 @@ it.each([
   expect((await expectJson(res, status, Problem)).code).toBe(code);
   expect(await renamesSeenBy(app, ada, roomId)).toEqual({ name: "General", listed: "General", renames: [] });
 });
+
+// fails if: a resend answers before the permission check, handing a message of the Room to someone who left it
+it("a person who left the Room gets 404 for a rename with the eventId of one of its messages, never the message", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId } = await scenario(app, deps);
+  const eventId = nextEventId();
+  await expectJson(
+    await send(app, bea, "POST", `/rooms/${roomId}/messages`, { eventId, text: "secret plan" }),
+    201,
+    RoomEvent,
+  );
+  const me = await expectJson(await app.request("/me", { headers: bea }), 200, MeResponse);
+  const left = await send(app, bea, "DELETE", `/rooms/${roomId}/members/${me.user.id}`, { eventId: nextEventId() });
+  await expectJson(left, 201, RoomEvent);
+
+  const res = await send(app, bea, "PATCH", `/rooms/${roomId}`, { eventId, name: "Bea's Room" });
+
+  expect((await expectJson(res, 404, Problem)).code).toBe("not_found");
+  expect(await renamesSeenBy(app, ada, roomId)).toEqual({ name: "General", listed: "General", renames: [] });
+});

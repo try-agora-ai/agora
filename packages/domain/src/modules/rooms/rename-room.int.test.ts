@@ -6,6 +6,8 @@ import { addRoomMember } from "./add-room-member.ts";
 import { getRoom } from "./get-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 import { listRooms } from "./list-rooms.ts";
+import { postMessage } from "./post-message.ts";
+import { removeRoomMember } from "./remove-room-member.ts";
 import { renameRoom } from "./rename-room.ts";
 
 // Renaming a Room (#115, item 4): its admin renames it, the default Room included, and the Room's log says so.
@@ -128,4 +130,33 @@ it("renaming a Room to the name it already has is refused", async () => {
 
   expect(renamed).toEqual({ ok: false, error: { code: "room_name_unchanged" } });
   expect(await renamesSeenBy(deps, ada, roomId)).toEqual({ name: "General", listed: "General", renames: [] });
+});
+
+// fails if: a resend of an eventId the Room has answers before checking that the person may still rename it
+it("a person who left the Room gets not found for a rename with the eventId of one of its messages", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await scenario(deps);
+  const eventId = nextEventId();
+  const posted = await postMessage(deps, bea, { roomId, eventId, text: "secret plan" });
+  if (!posted.ok) throw new Error(posted.error.code);
+  const left = await removeRoomMember(deps, bea, { roomId, eventId: nextEventId(), userId: bea.userId });
+  if (!left.ok) throw new Error(left.error.code);
+
+  const renamed = await renameRoom(deps, bea, { roomId, eventId, name: "Bea's Room" });
+
+  expect(renamed).toEqual({ ok: false, error: { code: "room_not_found" } });
+  expect(await renamesSeenBy(deps, ada, roomId)).toEqual({ name: "General", listed: "General", renames: [] });
+});
+
+// fails if: a resend of an eventId the Room has answers before checking that the person is an admin
+it("a member who is not an admin gets not_room_admin for a rename with the eventId of a message", async () => {
+  const deps = makeTestDeps();
+  const { bea, roomId } = await scenario(deps);
+  const eventId = nextEventId();
+  const posted = await postMessage(deps, bea, { roomId, eventId, text: "hello" });
+  if (!posted.ok) throw new Error(posted.error.code);
+
+  const renamed = await renameRoom(deps, bea, { roomId, eventId, name: "Bea's Room" });
+
+  expect(renamed).toEqual({ ok: false, error: { code: "not_room_admin" } });
 });
