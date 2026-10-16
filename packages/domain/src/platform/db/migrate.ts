@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { opendirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -24,6 +24,11 @@ export class MissingDatabaseError extends Error {
   }
 }
 
+/** The migrations folder and the control table disagree in a way that only whoever operates can resolve. */
+export class MigrationRefusedError extends Error {
+  override name = "MigrationRefusedError";
+}
+
 type ApplyMigrationsOptions = {
   databaseUrl: string;
   migrationsDir?: string;
@@ -35,9 +40,7 @@ type ApplyMigrationsOptions = {
  */
 export async function applyMigrations(options: ApplyMigrationsOptions): Promise<{ applied: string[] }> {
   const dir = options.migrationsDir ?? defaultMigrationsDir;
-  const files = readdirSync(dir)
-    .filter((name) => name.endsWith(".sql"))
-    .sort();
+  const files = sqlFiles(dir);
 
   const client = new pg.Client({ connectionString: options.databaseUrl });
   try {
@@ -62,16 +65,7 @@ export async function applyMigrations(options: ApplyMigrationsOptions): Promise<
     const known = new Map(rows.map((row) => [row.name, row.checksum]));
 
     const applied: string[] = [];
-    for (const name of files) {
-      const content = readFileSync(join(dir, name), "utf8");
-      const checksum = createHash("sha256").update(content).digest("hex");
-      const previous = known.get(name);
-      if (previous !== undefined) {
-        if (previous !== checksum) {
-          throw new Error(`Migration ${name} was changed after being applied. Add a new file instead.`);
-        }
-        continue;
-      }
+    for (const { name, content, checksum } of pendingMigrations(dir, files, known)) {
       try {
         await applyFile(client, name, content, checksum);
       } catch (error) {
@@ -85,6 +79,73 @@ export async function applyMigrations(options: ApplyMigrationsOptions): Promise<
   } finally {
     await client.end(); // ending the session releases the advisory lock
   }
+}
+
+type Migration = { name: string; content: string; checksum: string };
+
+/**
+ * The files still to apply. Every disagreement between the folder and the control table is refused before the first
+ * file runs, so a refused run applies nothing.
+ */
+function pendingMigrations(dir: string, files: string[], known: Map<string, string>): Migration[] {
+  const pending: Migration[] = [];
+  for (const name of files) {
+    const content = readFileSync(join(dir, name), "utf8");
+    const checksum = createHash("sha256").update(content).digest("hex");
+    const previous = known.get(name);
+    if (previous === undefined) {
+      pending.push({ name, content, checksum });
+    } else if (previous !== checksum) {
+      throw new MigrationRefusedError(`Migration ${name} was changed after being applied. Add a new file instead.`);
+    }
+  }
+
+  const onDisk = new Set(files);
+  const missing = [...known.keys()].sort().find((name) => !onDisk.has(name));
+  if (missing !== undefined) {
+    throw new MigrationRefusedError(
+      `Migration ${missing} is recorded in ${CONTROL_TABLE} but is not in ${dir}. Restore the file: an applied migration is never deleted.`,
+    );
+  }
+
+  // Two pull requests that each add a migration: the one merged second may carry the lower number.
+  const lastApplied = [...known.keys()].sort().at(-1);
+  if (lastApplied !== undefined) {
+    const late = pending.find((migration) => migration.name < lastApplied);
+    if (late !== undefined) {
+      throw new MigrationRefusedError(
+        `Migration ${late.name} is pending but sorts before ${lastApplied}, which is already applied. Rename it so it sorts after ${lastApplied}.`,
+      );
+    }
+  }
+  return pending;
+}
+
+/**
+ * The `.sql` files of `dir`, in name order. Listed with opendir, which yields the file system's order (hash order on
+ * ext4): readdirSync happens to sort on Unix, and then a missing sort would go unnoticed until another platform.
+ */
+function sqlFiles(dir: string): string[] {
+  const names: string[] = [];
+  try {
+    const handle = opendirSync(dir);
+    try {
+      for (let entry = handle.readSync(); entry !== null; entry = handle.readSync()) {
+        if (entry.name.endsWith(".sql")) names.push(entry.name);
+      }
+    } finally {
+      handle.closeSync();
+    }
+  } catch (error) {
+    if (!hasCode(error, "ENOENT", "ENOTDIR")) throw error;
+  }
+  // A wrong MIGRATIONS_DIR would otherwise end in success, with nothing applied.
+  if (names.length === 0) {
+    throw new MigrationRefusedError(
+      `No .sql migration files in ${dir}. Point MIGRATIONS_DIR at the folder with the migrations.`,
+    );
+  }
+  return names.sort();
 }
 
 async function applyFile(client: pg.Client, name: string, content: string, checksum: string): Promise<void> {
