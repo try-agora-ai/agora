@@ -2,6 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
+import { ok } from "../../platform/result.ts";
 import { findOldestOwnerOtherThan, findPeopleNames } from "../identity/index.ts";
 import { canJoin } from "../policy/index.ts";
 import { appendEventIn } from "./append-event.ts";
@@ -36,13 +37,21 @@ export async function leaveRoomsOfWorkspace(
   const notices: RoomNotice[] = [];
   const record = async (roomId: string, type: MemberChangeType, subject: string) => {
     const name = (await findPeopleNames(tx, auth, [subject])).get(subject) ?? "";
-    const appended = await appendEventIn(tx, deps, auth, {
-      roomId,
-      eventId: uuidv7(deps.clock.now()),
-      type,
-      author: { type: "user", id: auth.userId },
-      payload: { userId: subject, name },
-    });
+    const appended = await appendEventIn(
+      tx,
+      deps,
+      auth,
+      {
+        roomId,
+        eventId: uuidv7(deps.clock.now()),
+        type,
+        author: { type: "user", id: auth.userId },
+        payload: { userId: subject, name },
+      },
+      // removeMember already decided, under the workspace's lock, that the caller may take the person out; the
+      // eventId is new, so there is no stored event to give back.
+      { authorize: async () => ok(undefined) },
+    );
     if (!appended.ok) throw new Error("a Room locked by this transaction is gone");
     notices.push({ roomId, seq: appended.value.event.seq });
   };

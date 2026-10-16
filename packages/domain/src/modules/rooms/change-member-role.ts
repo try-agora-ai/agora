@@ -4,13 +4,26 @@ import { err, ok } from "../../platform/result.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { canManageMembers } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
-import { logMemberChange, type MemberChangeRefusal, type MemberChangeResult } from "./member-change.ts";
+import {
+  authorizeMemberChange,
+  logMemberChange,
+  type MemberChangeRefusal,
+  type MemberChangeResult,
+} from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { countAdmins, findMembership, type RoomRole, updateMemberRole } from "./rooms.repo.ts";
 
 type ChangeMemberRoleError = Extract<
   MemberChangeRefusal,
-  { code: "room_not_found" | "not_room_admin" | "member_not_found" | "role_unchanged" | "last_admin" }
+  {
+    code:
+      | "room_not_found"
+      | "not_room_admin"
+      | "member_not_found"
+      | "role_unchanged"
+      | "last_admin"
+      | "event_id_conflict";
+  }
 >;
 
 /**
@@ -39,17 +52,18 @@ export async function changeMemberRole(
       author: { type: "user", id: auth.userId },
       payload: { userId: input.userId, name: name ?? "" },
     },
-    async (tx) => {
-      const actor = await findMembership(tx, auth, input.roomId, auth.userId);
-      if (!canManageMembers(auth, { membership: actor })) return err({ code: "not_room_admin" });
-      const target = await findMembership(tx, auth, input.roomId, input.userId);
-      if (!target) return err({ code: "member_not_found" });
-      if (target.role === input.role) return err({ code: "role_unchanged" });
-      if (input.role === "member" && (await countAdmins(tx, auth, input.roomId)) <= 1) {
-        return err({ code: "last_admin" });
-      }
-      await updateMemberRole(tx, auth, input.roomId, input.userId, input.role);
-      return ok(undefined);
+    {
+      authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) => canManageMembers(auth, facts)),
+      change: async (tx) => {
+        const target = await findMembership(tx, auth, input.roomId, input.userId);
+        if (!target) return err({ code: "member_not_found" });
+        if (target.role === input.role) return err({ code: "role_unchanged" });
+        if (input.role === "member" && (await countAdmins(tx, auth, input.roomId)) <= 1) {
+          return err({ code: "last_admin" });
+        }
+        await updateMemberRole(tx, auth, input.roomId, input.userId, input.role);
+        return ok(undefined);
+      },
     },
   );
   logMemberChange(deps, auth, change, outcome);

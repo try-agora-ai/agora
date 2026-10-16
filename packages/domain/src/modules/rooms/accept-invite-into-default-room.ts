@@ -46,6 +46,8 @@ async function enterDefaultRoom(
       payload: { userId: auth.userId, name },
     },
     {
+      // Entry was decided by canJoin above; the eventId is new, so there is no resend to answer (#162).
+      authorize: async () => ok(undefined),
       change: async (changing) => {
         await insertMember(changing, auth, {
           id: uuidv7(now),

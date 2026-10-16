@@ -228,3 +228,56 @@ it("promote, demote and remove write their events; the removed person gets 404 f
   const list = await expectJson(await app.request("/rooms", { headers: b.session }), 200, RoomListResponse);
   expect(list.rooms).toEqual([]);
 });
+
+// fails if: a member route answers a resent eventId of another type of event, or of another person, with that event
+// (#162)
+it("a resent eventId of a message by a member route is a 409 without the event, and a removed person gets 404", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: a, bea: b, cy: c, roomId } = await scenario(app, deps);
+  await expectJson(await addMember(app, a.session, roomId, b.userId), 201, RoomEvent);
+  const secret = nextEventId();
+  await expectJson(
+    await app.request(`/rooms/${roomId}/messages`, {
+      method: "POST",
+      headers: json(a.session),
+      body: JSON.stringify({ eventId: secret, text: "Launch on Monday" }),
+    }),
+    201,
+    RoomEvent,
+  );
+  const leave = (session: Headers, userId: string) =>
+    app.request(`/rooms/${roomId}/members/${userId}`, {
+      method: "DELETE",
+      headers: json(session),
+      body: JSON.stringify({ eventId: secret }),
+    });
+  const promote = (session: Headers) =>
+    app.request(`/rooms/${roomId}/members/${c.userId}`, {
+      method: "PATCH",
+      headers: json(session),
+      body: JSON.stringify({ eventId: secret, role: "admin" }),
+    });
+
+  const conflicts = [await addMember(app, a.session, roomId, c.userId, secret), await leave(b.session, b.userId)];
+  for (const res of conflicts) {
+    const body = await res.text();
+    expect(body).not.toContain("Launch on Monday");
+    expect(res.status).toBe(409);
+    expect(Problem.parse(JSON.parse(body)).code).toBe("event_id_conflict");
+  }
+  await expectJson(await removeMember(app, a.session, roomId, b.userId), 201, RoomEvent);
+  for (const res of [
+    await addMember(app, b.session, roomId, c.userId, secret),
+    await promote(b.session),
+    await leave(b.session, b.userId),
+  ]) {
+    expect((await expectJson(res, 404, Problem)).code).toBe("not_found");
+  }
+  const log = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: a.session }),
+    200,
+    RoomEventsResponse,
+  );
+  expect(log.events.map((event) => event.type)).toEqual(["member.added", "message.posted", "member.removed"]);
+});
