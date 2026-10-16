@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Builds the `api` and `web` images and checks that they start with environment variables only,
-# against a throwaway Postgres and Valkey on their own network. Runs in CI and on your machine.
+# Builds the `api`, `web` and `run-worker` images and checks that they start with environment variables only,
+# against a throwaway Postgres, Valkey and Temporal development server on their own network. Runs in CI and on your
+# machine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 id="agora-smoke-$$"
 env_probe_dir=""
 cleanup() {
-  docker rm -f "$id-web" "$id-api" "$id-holder" "$id-postgres" "$id-redis" >/dev/null 2>&1 || true
+  docker rm -f "$id-web" "$id-api" "$id-holder" "$id-postgres" "$id-redis" "$id-worker" "$id-temporal" \
+    "$id-openai" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
-  docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" >/dev/null 2>&1 || true
+  docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" >/dev/null 2>&1 || true
   if [ -n "$env_probe_dir" ]; then rm -rf -- "$env_probe_dir"; fi
 }
 trap cleanup EXIT
@@ -29,11 +31,13 @@ fi
 
 docker build -f apps/api/Dockerfile -t "agora-api:$id" .
 docker build -f apps/web/Dockerfile -t "agora-web:$id" .
+docker build -f apps/run-worker/Dockerfile -t "agora-run-worker:$id" .
 
 # Resolve from the tracked Compose file so dependency updates also reach this smoke test.
 infra_images=$(docker compose --file compose.yaml config --images)
 postgres_image=$(echo "$infra_images" | grep '^postgres:')
 valkey_image=$(echo "$infra_images" | grep '^valkey/valkey:')
+temporal_image=$(echo "$infra_images" | grep '^temporalio/temporal:')
 
 docker network create "$id" >/dev/null
 docker run -d --name "$id-postgres" --network "$id" --network-alias postgres \
@@ -149,6 +153,65 @@ for name in X-Content-Type-Options X-Frame-Options Referrer-Policy; do
     { echo "/api/health through the web must carry $name exactly once" >&2; exit 1; }
 done
 
+echo "== run-worker: refuses to start without a required variable"
+if output=$(docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
+  "agora-run-worker:$id" 2>&1); then
+  echo "the run worker started without OPENAI_API_KEY; make it fail at startup when the variable is missing" >&2; exit 1
+fi
+echo "$output" | grep -q "OPENAI_API_KEY" ||
+  { echo "the startup error must name OPENAI_API_KEY; got: $output" >&2; exit 1; }
+
+# fails if: the worker image does not start on node:24-slim, cannot load Temporal's native binary or the bundled
+# workflows, or does not take a run from queued to done against Temporal's development server (#18)
+echo "== run-worker: up, and a run's workflow concluded against Temporal's development server"
+docker run -d --name "$id-temporal" --network "$id" --network-alias temporal "$temporal_image" \
+  server start-dev --ip 0.0.0.0 >/dev/null
+# The model is faked: the image speaks to it as to OpenAI, through OPENAI_BASE_URL.
+docker run -d --name "$id-openai" --network "$id" --network-alias openai \
+  -v "$PWD/scripts/smoke-fake-openai.mjs:/smoke/fake-openai.mjs:ro" --entrypoint node \
+  "$(grep -m1 '^FROM node:24-slim' apps/run-worker/Dockerfile | awk '{print $2}')" /smoke/fake-openai.mjs >/dev/null
+wait_for "temporal" docker exec "$id-temporal" temporal operator cluster health --address 127.0.0.1:7233
+docker run -d --name "$id-worker" --network "$id" \
+  -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 -e TEMPORAL_ADDRESS=temporal:7233 \
+  -e OPENAI_API_KEY=smoke-key-not-real -e OPENAI_BASE_URL=http://openai:8080/v1 "agora-run-worker:$id" >/dev/null
+wait_for "the run worker" sh -c "docker logs '$id-worker' 2>&1 | grep -q 'run worker started'"
+
+# A workspace with an agent, a message that mentions it and its run, queued: what the API writes before it launches.
+ids=(
+  0199e5c2-0000-7000-8000-000000000001 # person
+  0199e5c2-0000-7000-8000-000000000002 # workspace
+  0199e5c2-0000-7000-8000-000000000003 # Room
+  0199e5c2-0000-7000-8000-000000000004 # agent
+  0199e5c2-0000-7000-8000-000000000005 # agent version
+  0199e5c2-0000-7000-8000-000000000006 # run
+)
+docker exec -i "$id-postgres" psql -v ON_ERROR_STOP=1 -q -U agora -d agora_api >/dev/null <<SQL
+begin;
+insert into "user" (id, name, email) values ('${ids[0]}', 'Smoke', 'smoke@example.com');
+insert into workspace (id, name, slug) values ('${ids[1]}', 'Smoke', 'smoke');
+insert into workspace_member (id, workspace_id, user_id, role) values (gen_random_uuid(), '${ids[1]}', '${ids[0]}', 'owner');
+insert into room (id, workspace_id, name, created_by, created_at, last_seq) values ('${ids[2]}', '${ids[1]}', 'General', '${ids[0]}', now(), 1);
+insert into agent (id, workspace_id, name, current_version_id, created_by, created_at, status)
+  values ('${ids[3]}', '${ids[1]}', 'Atlas', '${ids[4]}', '${ids[0]}', now(), 'active');
+insert into agent_version (id, workspace_id, agent_id, number, name, description, instructions, model, created_by, created_at)
+  values ('${ids[4]}', '${ids[1]}', '${ids[3]}', 1, 'Atlas', '', 'Answer with one word.', 'gpt-4.1-nano', '${ids[0]}', now());
+insert into room_event (id, workspace_id, room_id, seq, event_id, type, author_type, author_id, payload, created_at)
+  values (gen_random_uuid(), '${ids[1]}', '${ids[2]}', 1, gen_random_uuid(), 'message.posted', 'user', '${ids[0]}', '{"text": "@Atlas ping"}', now());
+insert into run (id, workspace_id, room_id, agent_id, agent_version_id, trigger_seq, requested_by, status, created_at)
+  values ('${ids[5]}', '${ids[1]}', '${ids[2]}', '${ids[3]}', '${ids[4]}', 1, '${ids[0]}', 'queued', now());
+commit;
+SQL
+request="{\"runId\":\"${ids[5]}\",\"agentId\":\"${ids[3]}\",\"workspaceId\":\"${ids[1]}\",\"requestedBy\":\"${ids[0]}\",\"role\":\"owner\"}"
+result=$(docker exec "$id-temporal" temporal workflow execute --address 127.0.0.1:7233 --type agentRunWorkflow \
+  --task-queue agent-runs --workflow-id "run_${ids[5]}" --input "$request" --output json 2>&1) ||
+  { echo "the run's workflow did not conclude; got: $result" >&2; docker logs "$id-worker" >&2; exit 1; }
+echo "$result" | grep -q '"pong"' ||
+  { echo "the run's workflow did not return the model's reply; got: $result" >&2; exit 1; }
+states=$(docker exec "$id-postgres" psql -U agora -d agora_api -tA -c \
+  "select string_agg(payload->>'status', ',' order by seq) from room_event where type = 'run.state_changed'")
+[ "$states" = "working,done" ] ||
+  { echo "the Room's log must have the run working, then done; got: $states" >&2; exit 1; }
+
 echo "== api: 503 with Redis down"
 docker stop "$id-redis" >/dev/null
 response=$(curl -s -w '\n%{http_code}' "$api/health")
@@ -156,4 +219,4 @@ echo "$response"
 [ "$(echo "$response" | tail -n1)" = "503" ] && echo "$response" | grep -q '"redis":"down"' ||
   { echo "expected /health to return 503 naming Redis as down; fix the health check" >&2; exit 1; }
 
-echo "api and web images start with environment variables only"
+echo "api, web and run-worker images start with environment variables only"

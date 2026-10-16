@@ -8,19 +8,19 @@
     "start": "node --enable-source-maps dist/main.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "node build.ts"
+    "build": "node bundle-workflows.ts && bun build src/main.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@temporalio/*' --external=pg-native"
   },
   "dependencies": {
     "@agora/contracts": "workspace:*",
     "@agora/domain": "workspace:*",
     "@temporalio/activity": "catalog:",
+    "@temporalio/client": "catalog:",
     "@temporalio/common": "catalog:",
     "@temporalio/worker": "catalog:",
     "@temporalio/workflow": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@temporalio/client": "catalog:",
     "@temporalio/testing": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
