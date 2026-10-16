@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { addRoomMember } from "./add-room-member.ts";
+import { changeMemberRole } from "./change-member-role.ts";
 import { getRoom } from "./get-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 import { listRooms } from "./list-rooms.ts";
@@ -159,4 +161,32 @@ it("a member who is not an admin gets not_room_admin for a rename with the event
   const renamed = await renameRoom(deps, bea, { roomId, eventId, name: "Bea's Room" });
 
   expect(renamed).toEqual({ ok: false, error: { code: "not_room_admin" } });
+});
+
+// fails if: who may rename is read before the Room's lock, so an admin removed while the rename waits still renames
+it("an admin removed while their rename waits for the Room's lock gets not found, and the name stays", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await scenario(deps);
+  const promoted = await changeMemberRole(deps, ada, {
+    roomId,
+    eventId: nextEventId(),
+    userId: bea.userId,
+    role: "admin",
+  });
+  if (!promoted.ok) throw new Error(promoted.error.code);
+
+  // Postgres hands the Room's row over in the order of arrival: the removal commits before the rename reads anything.
+  const [removing, renaming] = await holdingRoom(roomId, async () => {
+    const { pending: removing } = await startAndWait(1, () =>
+      removeRoomMember(deps, ada, { roomId, eventId: nextEventId(), userId: bea.userId }),
+    );
+    const { pending: renaming } = await startAndWait(2, () =>
+      renameRoom(deps, bea, { roomId, eventId: nextEventId(), name: "Bea's Room" }),
+    );
+    return [removing, renaming];
+  });
+
+  expect((await removing).ok).toBe(true);
+  expect(await renaming).toEqual({ ok: false, error: { code: "room_not_found" } });
+  expect(await renamesSeenBy(deps, ada, roomId)).toEqual({ name: "General", listed: "General", renames: [] });
 });
