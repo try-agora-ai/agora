@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { canSeeAllRooms } from "../policy/index.ts";
-import { listOwnerOpenings } from "./rooms.repo.ts";
+import { listOwnerOpenings } from "./audit.repo.ts";
 
 // The most recent entries the tab shows; older ones wait for the general audit panel (out of #21).
 const LIMIT = 200;

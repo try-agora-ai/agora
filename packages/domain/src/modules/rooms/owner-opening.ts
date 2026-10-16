@@ -4,8 +4,8 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { ok, type Result } from "../../platform/result.ts";
+import { findLastOwnerOpening, insertOwnerOpening } from "./audit.repo.ts";
 import { type RoomAccess, type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
-import { findLastOwnerOpening, insertOwnerOpening } from "./rooms.repo.ts";
 
 /**
  * Whether an opening repeats the last one recorded: it came less than `windowMs` after it. Reconnecting, reloading the
