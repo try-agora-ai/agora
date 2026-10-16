@@ -1,0 +1,738 @@
+[INFO] Starting pen.dev (headless)...
+[INFO] Ready.
+
+pen.dev Interactive Shell
+File: /home/acer-nitro/work/agora-wt-138/design/members-panel/members-panel.pen
+Type tool calls like: read_skill({ path: "pen-schema.md" })
+Type save() to save, exit() to quit.
+
+pen > OK
+
+Global variables (e.g. screen) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Admin view": "l2KPz" (= screen)
+"Page": "cpggs"
+"Sidebar": "YerOc"
+"Wordmark": "TZs54"
+"Rooms": "hAUEF"
+"Label": "yD5BX"
+"Room item / general": "H9UsY"
+"Icon / Lucide / hash": "DuHLk"
+"Name": "OxojB"
+"Room item / launch-plan": "PgRxR"
+"Icon / Lucide / hash": "w9U0Ih"
+"Name": "tw9SO"
+"Room item / research": "WTjQN"
+"Icon / Lucide / hash": "kNNML"
+"Name": "Xsg2g"
+"Spacer": "zFcuN"
+"Footer": "p9Ztr"
+"Ana Souza": "UwfXa"
+"Name": "g6fgJZ"
+"Sign out": "VITt9"
+"Room": "sCdW0"
+"Header": "JdIer"
+"Title": "nhC12"
+"Online": "vRQXH"
+"Bruno Lima": "K2RqA"
+"Carla Dias": "vutCi"
+"Members": "E0G64"
+"Conversation": "rWWOG"
+"System line / added": "dsYqg"
+"Message / Bruno Lima": "oqCsX"
+"Message / Ana Souza": "dO1DH"
+"System line / promoted": "d05ZME"
+"Message / Carla Dias": "zrRq4"
+"Typing line": "kpCg4"
+"Composer": "drZBz"
+"Separator": "pp5TH"
+"Members panel": "t3D73"
+"Side panel header": "M1pDG"
+"Add people": "GYC8R"
+"Members": "a2MnD"
+"Ana Souza": "VrKE9"
+"Bruno Lima": "O249ox"
+"Carla Dias": "Vu0B7"
+"Diego Rocha": "WpL77"
+"Elisa Prado": "Av080"
+```
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Menu of a member": "LTfD6" (= screen)
+"Page": "KcKTA"
+"Sidebar": "S09OGC"
+"Wordmark": "FVnoV"
+"Rooms": "TNQDG"
+"Label": "jGIZp"
+"Room item / general": "JZSjl"
+"Icon / Lucide / hash": "bYIJO"
+"Name": "APP8U"
+"Room item / launch-plan": "pjfCf"
+"Icon / Lucide / hash": "kNfqq"
+"Name": "g62B5K"
+"Room item / research": "jGXAZ"
+"Icon / Lucide / hash": "Sni8p"
+"Name": "y0D8nX"
+"Spacer": "Gv0X9"
+"Footer": "ZIpM2"
+"Ana Souza": "AtQqX"
+"Name": "hSwBr"
+"Sign out": "l0RSB"
+"Room": "TE7gA"
+"Header": "pDkdD"
+"Title": "K0Jts1"
+"Online": "J8hBJ"
+"Bruno Lima": "w263m"
+"Carla Dias": "cIzJa"
+"Members": "GOZia"
+"Conversation": "a66Eq"
+"System line / added": "Jvflb"
+"Message / Bruno Lima": "jRAbh"
+"Message / Ana Souza": "jwPCD"
+"System line / promoted": "U5zCgJ"
+"Message / Carla Dias": "mBUCV"
+"Typing line": "v1BhH"
+"Composer": "A56oQw"
+"Separator": "EeUMD"
+"Members panel": "ETTPG"
+"Side panel header": "zlnYP"
+"Add people": "xHM1v"
+"Members": "r3ME4Z"
+"Ana Souza": "odE3W"
+"Bruno Lima": "eqel0"
+"Carla Dias": "p1KnB4"
+"Diego Rocha": "XLwht"
+"Elisa Prado": "W1zGvH"
+"Menu": "qIgKH"
+"Make admin": "zA9Qx"
+"Separator": "Bn4rn"
+"Remove from Room": "GYwx3"
+```
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Menu of an admin": "j3CZpN" (= screen)
+"Page": "MwutI"
+"Sidebar": "v0OJPE"
+"Wordmark": "HIShp"
+"Rooms": "AOHhB"
+"Label": "rUXoW"
+"Room item / general": "NJUb3"
+"Icon / Lucide / hash": "UY7ic"
+"Name": "vkRRp"
+"Room item / launch-plan": "EDFcL"
+"Icon / Lucide / hash": "o6y3tG"
+"Name": "AZJyw"
+"Room item / research": "URBXu"
+"Icon / Lucide / hash": "UOYrm"
+"Name": "QwtK0"
+"Spacer": "gQJmc"
+"Footer": "X4MHdx"
+"Ana Souza": "B5jo0"
+"Name": "NlIPH"
+"Sign out": "hRPHx"
+"Room": "jt4JM"
+"Header": "f1ips"
+"Title": "KvhR0"
+"Online": "HTb0Q"
+"Bruno Lima": "HenFb"
+"Carla Dias": "eMNwB"
+"Members": "icbMQ"
+"Conversation": "K48bgs"
+"System line / added": "M84LR3"
+"Message / Bruno Lima": "UzjTJ"
+"Message / Ana Souza": "cT2DU"
+"System line / promoted": "KMlPF"
+"Message / Carla Dias": "l966Ou"
+"Typing line": "p0BO8"
+"Composer": "K0Jor1"
+"Separator": "N0wms2"
+"Members panel": "og9Sj"
+"Side panel header": "C5RoyE"
+"Add people": "oouj7"
+"Members": "Q2zC8Y"
+"Ana Souza": "A7OJRW"
+"Bruno Lima": "obcNC"
+"Carla Dias": "KDp4e"
+"Diego Rocha": "MFMFL"
+"Elisa Prado": "UJmTu"
+"Menu": "M2Bg08"
+"Remove admin role": "tCram"
+"Separator": "lg54D"
+"Remove from Room": "fCB2c"
+```
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Own menu of an admin": "GYQrR" (= screen)
+"Page": "l9pYq"
+"Sidebar": "Tqktx"
+"Wordmark": "P5Oj6"
+"Rooms": "T1mCp"
+"Label": "Y3HUGJ"
+"Room item / general": "YD7Az"
+"Icon / Lucide / hash": "po7Rs"
+"Name": "eXIxu"
+"Room item / launch-plan": "C5btox"
+"Icon / Lucide / hash": "MSojB"
+"Name": "AFOah"
+"Room item / research": "d3Oz3N"
+"Icon / Lucide / hash": "MEtgJ"
+"Name": "Ig3kZ"
+"Spacer": "uvgfD"
+"Footer": "nXk8W"
+"Ana Souza": "V8nkK"
+"Name": "K5Vev1"
+"Sign out": "s4oXX"
+"Room": "YzZV0"
+"Header": "hUhyt"
+"Title": "kiEVY"
+"Online": "l97Ui"
+"Bruno Lima": "fqbHx"
+"Carla Dias": "d5MYdg"
+"Members": "yN9kD"
+"Conversation": "pgLmk"
+"System line / added": "hSeL1"
+"Message / Bruno Lima": "iM7Uq"
+"Message / Ana Souza": "f4lK8m"
+"System line / promoted": "Javit"
+"Message / Carla Dias": "UR1j3"
+"Typing line": "XbZKH"
+"Composer": "pRNDJ"
+"Separator": "DMKue"
+"Members panel": "mLJnM"
+"Side panel header": "r5MU9G"
+"Add people": "ndiPE"
+"Members": "zoRCm"
+"Ana Souza": "uXrYG"
+"Bruno Lima": "KPBTr"
+"Carla Dias": "piHJ2"
+"Diego Rocha": "JHfLu"
+"Elisa Prado": "MI0x9"
+"Menu": "y52bE"
+"Remove admin role": "Ivqtf"
+"Separator": "ztk6T"
+"Leave Room": "JJMJN"
+```
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Last admin": "Fy6cP" (= screen)
+"Page": "BncGr"
+"Sidebar": "YOtAr"
+"Wordmark": "b4puP"
+"Rooms": "AXLLA"
+"Label": "AL2SQ"
+"Room item / general": "Jbsp0"
+"Icon / Lucide / hash": "V4hwV"
+"Name": "aTVAY"
+"Room item / launch-plan": "jLLYv"
+"Icon / Lucide / hash": "q7f9no"
+"Name": "JCGKd"
+"Room item / research": "ySvUt"
+"Icon / Lucide / hash": "V33jyk"
+"Name": "PGZDQ"
+"Spacer": "cCTs6"
+"Footer": "pH5he"
+"Ana Souza": "dOFZD"
+"Name": "y2bFaC"
+"Sign out": "i87Bxu"
+"Room": "XAeGl"
+"Header": "i0oprU"
+"Title": "YTgTr"
+"Online": "i5QGl"
+"Bruno Lima": "jr7X8"
+"Carla Dias": "PFV92"
+"Members": "d2UsV3"
+"Conversation": "LhYxZ"
+"System line / added": "lff9c"
+"Message / Bruno Lima": "GD4S4"
+"Message / Ana Souza": "z63mA"
+"System line / promoted": "OsHin"
+"Message / Carla Dias": "ifPyT"
+"Typing line": "HKAW3"
+"Composer": "MHIBZ"
+"Separator": "A1y6d"
+"Members panel": "IAAlm"
+"Side panel header": "klegF"
+"Add people": "esUsd"
+"Members": "W8uDR9"
+"Ana Souza": "EjdfZ"
+"Bruno Lima": "jcl9o"
+"Carla Dias": "i90PG1"
+"Diego Rocha": "Tym05"
+"Elisa Prado": "babwS"
+"Menu": "I5XTT"
+"Remove admin role": "CQCn2"
+"Separator": "hnb9b"
+"Leave Room": "yGGuo"
+```
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Member view": "Pys6s" (= screen)
+"Page": "R75Ek4"
+"Sidebar": "n49XX"
+"Wordmark": "ZPvsX"
+"Rooms": "UMqtq"
+"Label": "eGHFO"
+"Room item / general": "fVBhO"
+"Icon / Lucide / hash": "O083G9"
+"Name": "JoB0f"
+"Room item / launch-plan": "lnDNb"
+"Icon / Lucide / hash": "fRPIm"
+"Name": "dQWvz"
+"Room item / research": "Ywnvq"
+"Icon / Lucide / hash": "SA15r"
+"Name": "buh4A"
+"Spacer": "DLNG1"
+"Footer": "V1L70U"
+"Diego Rocha": "NbfTu"
+"Name": "MP5ti"
+"Sign out": "UjV6Q"
+"Room": "K0QbQ"
+"Header": "UABmZ"
+"Title": "a4JGaW"
+"Online": "ArGo6"
+"Ana Souza": "gtipE"
+"Bruno Lima": "pJh6M"
+"Carla Dias": "Cpx7G"
+"Members": "yppIy"
+"Conversation": "BwbZM"
+"System line / added": "LjhPd"
+"Message / Bruno Lima": "Da4uq"
+"Message / Ana Souza": "Rnc7h"
+"System line / promoted": "fIj92"
+"Message / Carla Dias": "x9XZC"
+"Composer": "XhxeG"
+"Separator": "mSEyD"
+"Members panel": "Fiyp5"
+"Side panel header": "e3l5T"
+"Members": "WxZAR"
+"Ana Souza": "jehAJ"
+"Bruno Lima": "yQW3F"
+"Carla Dias": "SPTm7"
+"Diego Rocha": "CiBqY"
+"Elisa Prado": "BLgSb"
+```
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Own menu of a member": "El5W5" (= screen)
+"Page": "FO0ka"
+"Sidebar": "zIjA3"
+"Wordmark": "DOGnt"
+"Rooms": "tN3UJ"
+"Label": "QwoyV"
+"Room item / general": "Npw9Y"
+"Icon / Lucide / hash": "Z4UX91"
+"Name": "CFRj1"
+"Room item / launch-plan": "yAzxZ"
+"Icon / Lucide / hash": "T4qd0l"
+"Name": "DEdL1"
+"Room item / research": "X1jRx"
+"Icon / Lucide / hash": "f9RJos"
+"Name": "aTov1"
+"Spacer": "Y88fi"
+"Footer": "QxDHO"
+"Diego Rocha": "IKixh"
+"Name": "CUy9S"
+"Sign out": "umNDd"
+"Room": "S3GdKK"
+"Header": "jj5RN"
+"Title": "iYtVC"
+"Online": "hIMKA"
+"Ana Souza": "wH3OK"
+"Bruno Lima": "WovXw"
+"Carla Dias": "eDoof"
+"Members": "S1yt42"
+"Conversation": "lJ4sJ"
+"System line / added": "gEnMT"
+"Message / Bruno Lima": "vQ24D"
+"Message / Ana Souza": "jTlLV"
+"System line / promoted": "ypfsu"
+"Message / Carla Dias": "F8zKi"
+"Composer": "yo2qt"
+"Separator": "OektU"
+"Members panel": "OnN1l"
+"Side panel header": "yXUyb"
+"Members": "C435S2"
+"Ana Souza": "a43ymR"
+"Bruno Lima": "SITqg"
+"Carla Dias": "QFBoE"
+"Diego Rocha": "g10fNJ"
+"Elisa Prado": "zfzjr"
+"Menu": "CpOf6"
+"Leave Room": "bTK02"
+```
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Remove from Room": "IRoBP" (= screen)
+"Page": "t4bVV"
+"Sidebar": "ndVSY"
+"Wordmark": "Xe0dz"
+"Rooms": "wRbN2"
+"Label": "ILPT9"
+"Room item / general": "EwhNJ"
+"Icon / Lucide / hash": "SvT7y"
+"Name": "HPdwk"
+"Room item / launch-plan": "W43vGT"
+"Icon / Lucide / hash": "kMWOZ"
+"Name": "X3sZ8"
+"Room item / research": "Yt7ht"
+"Icon / Lucide / hash": "Wvqyq"
+"Name": "Zab9w"
+"Spacer": "uG5Em"
+"Footer": "T3j18R"
+"Ana Souza": "Z3yffd"
+"Name": "xWBo9"
+"Sign out": "P5Kfga"
+"Room": "x4PjaM"
+"Header": "zd8m1"
+"Title": "Af46m"
+"Online": "kUQ8Y"
+"Bruno Lima": "hMyP7"
+"Carla Dias": "s7O5gh"
+"Members": "XJbO6"
+"Conversation": "cN53l"
+"System line / added": "tF2N1"
+"Message / Bruno Lima": "L6xUW"
+"Message / Ana Souza": "qxx1X"
+"System line / promoted": "RPiQH"
+"Message / Carla Dias": "U3CifL"
+"Typing line": "swCpp"
+"Composer": "L7OSI"
+"Separator": "fA7pb"
+"Members panel": "KBvnB"
+"Side panel header": "TcT1x"
+"Add people": "g16RaU"
+"Members": "z2Db1"
+"Ana Souza": "ehrVu"
+"Bruno Lima": "oIWMw"
+"Carla Dias": "Q094P"
+"Diego Rocha": "La6Xi"
+"Elisa Prado": "UWCDs"
+"Scrim": "bp3eI"
+"Dialog": "CEchu"
+```
+
+## issues detected:
+- Node 'agora:dialog-alert-small-default-body' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
+
+
+Review these issues and attempt to resolve them in subsequent calls.
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Removing": "rx3tF" (= screen)
+"Page": "Y1hVb"
+"Sidebar": "RsHzR"
+"Wordmark": "cIMZR"
+"Rooms": "iYITj"
+"Label": "kWDcn"
+"Room item / general": "mtNtB"
+"Icon / Lucide / hash": "w9maX"
+"Name": "t5vfQ0"
+"Room item / launch-plan": "gNuSO"
+"Icon / Lucide / hash": "P9PeNM"
+"Name": "EDbR3"
+"Room item / research": "DJwnI"
+"Icon / Lucide / hash": "cml8d"
+"Name": "NduRf"
+"Spacer": "W8Ry3"
+"Footer": "F0BTln"
+"Ana Souza": "ms4Rt"
+"Name": "QyfxJ"
+"Sign out": "paopG"
+"Room": "j5oiQk"
+"Header": "u4O4U"
+"Title": "vph6I"
+"Online": "h9Sudc"
+"Bruno Lima": "koCjx"
+"Carla Dias": "EOJWg"
+"Members": "o5AJd"
+"Conversation": "YXxpc"
+"System line / added": "QE7VL"
+"Message / Bruno Lima": "eZEib"
+"Message / Ana Souza": "rFGNb"
+"System line / promoted": "Tkyuq"
+"Message / Carla Dias": "caBnK"
+"Typing line": "c2aDhp"
+"Composer": "yeF8D"
+"Separator": "NO51y"
+"Members panel": "Zb6z3"
+"Side panel header": "uHx9n"
+"Add people": "TFCNX"
+"Members": "HPcoe"
+"Ana Souza": "Vch8o"
+"Bruno Lima": "IrmeY"
+"Carla Dias": "c6rGrb"
+"Diego Rocha": "JxWvx"
+"Elisa Prado": "EoKkg"
+"Scrim": "afNHw"
+"Dialog": "F65QS"
+```
+
+## issues detected:
+- Node 'agora:dialog-alert-small-submitting-body' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
+
+
+Review these issues and attempt to resolve them in subsequent calls.
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Leave Room": "pDMdG" (= screen)
+"Page": "pOueg"
+"Sidebar": "cI2Ie"
+"Wordmark": "P14yU"
+"Rooms": "ZzBX4"
+"Label": "qLvDx"
+"Room item / general": "UEy6C"
+"Icon / Lucide / hash": "LlpFW"
+"Name": "cElu1"
+"Room item / launch-plan": "b6Qa1"
+"Icon / Lucide / hash": "uzjlJ"
+"Name": "jwfmi"
+"Room item / research": "JNa6I"
+"Icon / Lucide / hash": "lpGpa"
+"Name": "CePOB"
+"Spacer": "WColA"
+"Footer": "V1Rmd"
+"Diego Rocha": "r9TwdP"
+"Name": "lu5LK"
+"Sign out": "DP9Qh"
+"Room": "r0QDJ"
+"Header": "WC6vn"
+"Title": "F34hc"
+"Online": "OAzEZ"
+"Ana Souza": "LTS7d"
+"Bruno Lima": "QQFge"
+"Carla Dias": "oXJxP"
+"Members": "Hj541"
+"Conversation": "nmZrq"
+"System line / added": "zo1y4"
+"Message / Bruno Lima": "u7C4rd"
+"Message / Ana Souza": "nanJw"
+"System line / promoted": "rwSfr"
+"Message / Carla Dias": "by048"
+"Composer": "ecWK9"
+"Separator": "w4ciot"
+"Members panel": "pszU6"
+"Side panel header": "JVr4S"
+"Members": "C6wYw"
+"Ana Souza": "pLuxH"
+"Bruno Lima": "v9cq5"
+"Carla Dias": "NJXfM"
+"Diego Rocha": "SvkjY"
+"Elisa Prado": "KMgPQ"
+"Scrim": "T7MLrz"
+"Dialog": "Jm0Kt"
+```
+
+## issues detected:
+- Node 'agora:dialog-alert-small-default-body' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
+
+
+Review these issues and attempt to resolve them in subsequent calls.
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Leave refused": "ds5oo" (= screen)
+"Page": "N3D6S"
+"Sidebar": "OcmB2"
+"Wordmark": "Jlnvu"
+"Rooms": "w2JiW"
+"Label": "W5mjUr"
+"Room item / general": "XPo9Z"
+"Icon / Lucide / hash": "rPjrH"
+"Name": "PkvTc"
+"Room item / launch-plan": "AvR5d"
+"Icon / Lucide / hash": "nAP05"
+"Name": "ffEl7"
+"Room item / research": "Zfc0M"
+"Icon / Lucide / hash": "yWFZ1"
+"Name": "VJ4Yb"
+"Spacer": "ZCM6o"
+"Footer": "Bg5ns"
+"Ana Souza": "bxEI4"
+"Name": "gZZgY"
+"Sign out": "veATx"
+"Room": "MeLPM"
+"Header": "F0cc22"
+"Title": "XmkT9"
+"Online": "YZC1E"
+"Bruno Lima": "nHaSd"
+"Carla Dias": "YW0EV"
+"Members": "TkfL7"
+"Conversation": "kxZkU"
+"System line / added": "aC6zD"
+"Message / Bruno Lima": "CTQzl"
+"Message / Ana Souza": "yImWF"
+"System line / promoted": "ZClIm"
+"Message / Carla Dias": "xaTNv"
+"Typing line": "lZV5n"
+"Composer": "SsvNV"
+"Separator": "TAsPU"
+"Members panel": "CFul3"
+"Side panel header": "AdTkr"
+"Add people": "yBxr0"
+"Members": "HPbpJ"
+"Ana Souza": "h8lmi"
+"Bruno Lima": "ID4cU"
+"Carla Dias": "z6afHj"
+"Diego Rocha": "FpYVe"
+"Elisa Prado": "Hlg3g"
+"Scrim": "zmBxX"
+"Dialog": "DU20v"
+```
+
+## issues detected:
+- Node 'agora:dialog-alert-small-submit-error-body' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
+
+
+Review these issues and attempt to resolve them in subsequent calls.
+
+
+OK
+
+Global variables (e.g. rows) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Members / Role change failed": "PgVYr" (= screen)
+"Page": "XYsI7"
+"Sidebar": "a63icI"
+"Wordmark": "X6UhS"
+"Rooms": "D2gBj"
+"Label": "DMh8a"
+"Room item / general": "LXyrs"
+"Icon / Lucide / hash": "WiXho"
+"Name": "xQ8Br"
+"Room item / launch-plan": "u2IjO"
+"Icon / Lucide / hash": "z0f6C"
+"Name": "muh0A"
+"Room item / research": "p6Iw1"
+"Icon / Lucide / hash": "vFsbn"
+"Name": "o8jOR2"
+"Spacer": "eXHPA"
+"Footer": "c7PABg"
+"Ana Souza": "MgfMS"
+"Name": "wzCzz"
+"Sign out": "JiTCA"
+"Room": "Z9NuYf"
+"Header": "H81gM"
+"Title": "avcGe"
+"Online": "c0hAU"
+"Bruno Lima": "I6BTyX"
+"Carla Dias": "h50g9B"
+"Members": "TKFlQ"
+"Conversation": "pfnoD"
+"System line / added": "SFFPU"
+"Message / Bruno Lima": "c03LP"
+"Message / Ana Souza": "e40p9"
+"System line / promoted": "iqw3e"
+"Message / Carla Dias": "ngEMF"
+"Typing line": "xRlET"
+"Composer": "C3MLh"
+"Separator": "uvYqv"
+"Members panel": "WrVbY"
+"Side panel header": "sV6zN"
+"Add people": "VVbiL"
+"Error": "KXSg5"
+"Members": "tEaKU"
+"Ana Souza": "d2te2z"
+"Bruno Lima": "Uh9T8"
+"Carla Dias": "ZOFTm"
+"Diego Rocha": "b8kUpP"
+"Elisa Prado": "QkABW"
+```
+
+
+OK
+
+Global variables (e.g. ids) carry over to subsequent calls!
+
+## Print output
+Exported /tmp/pen-members-panel-1MWuLG/l2KPz.png  
+Exported /tmp/pen-members-panel-1MWuLG/LTfD6.png  
+Exported /tmp/pen-members-panel-1MWuLG/j3CZpN.png  
+Exported /tmp/pen-members-panel-1MWuLG/GYQrR.png  
+Exported /tmp/pen-members-panel-1MWuLG/Fy6cP.png  
+Exported /tmp/pen-members-panel-1MWuLG/Pys6s.png  
+Exported /tmp/pen-members-panel-1MWuLG/El5W5.png  
+Exported /tmp/pen-members-panel-1MWuLG/IRoBP.png  
+Exported /tmp/pen-members-panel-1MWuLG/rx3tF.png  
+Exported /tmp/pen-members-panel-1MWuLG/pDMdG.png  
+Exported /tmp/pen-members-panel-1MWuLG/ds5oo.png  
+Exported /tmp/pen-members-panel-1MWuLG/PgVYr.png
+
+
+Saved /home/acer-nitro/work/agora-wt-138/design/members-panel/members-panel.pen
+
+Goodbye.

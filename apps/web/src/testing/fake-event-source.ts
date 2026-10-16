@@ -30,14 +30,22 @@ export class FakeEventSource {
   }
 }
 
-/** The real realtime client over faked connections; `opened` lists every connection, the newest last. */
+/**
+ * The real realtime client over faked connections; `opened` lists every connection, the newest last, and `typing`
+ * every typing signal the tab sent.
+ */
 export function fakeRealtime() {
   const opened: FakeEventSource[] = [];
+  const typing: Array<{ roomId: string; typing: boolean }> = [];
   const realtime = createRealtime({
     open: (url) => {
       const source = new FakeEventSource(url);
       opened.push(source);
       return source;
+    },
+    signals: {
+      heartbeat: async () => "kept" as const,
+      typing: (roomId, isTyping) => typing.push({ roomId, typing: isTyping }),
     },
   });
   const latest = () => {
@@ -45,5 +53,5 @@ export function fakeRealtime() {
     if (!source) throw new Error("fakeRealtime: no connection was opened");
     return source;
   };
-  return { realtime, opened, latest };
+  return { realtime, opened, latest, typing };
 }
