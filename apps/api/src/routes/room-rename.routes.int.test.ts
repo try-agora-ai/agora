@@ -163,3 +163,24 @@ it("a person who left the Room gets 404 for a rename with the eventId of one of 
   expect((await expectJson(res, 404, Problem)).code).toBe("not_found");
   expect(await renamesSeenBy(app, ada, roomId)).toEqual({ name: "General", listed: "General", renames: [] });
 });
+
+// fails if: a rename with the eventId of a message answers with the message, or with something other than a 409
+it("an admin who renames with the eventId of a member's message gets 409 event_id_conflict, without the message", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId } = await scenario(app, deps);
+  const eventId = nextEventId();
+  await expectJson(
+    await send(app, bea, "POST", `/rooms/${roomId}/messages`, { eventId, text: "secret plan" }),
+    201,
+    RoomEvent,
+  );
+
+  const res = await send(app, ada, "PATCH", `/rooms/${roomId}`, { eventId, name: "Acme team" });
+
+  const body = await res.text();
+  expect(body).not.toContain("secret plan");
+  expect(res.status).toBe(409);
+  expect(Problem.parse(JSON.parse(body)).code).toBe("event_id_conflict");
+  expect(await renamesSeenBy(app, ada, roomId)).toEqual({ name: "General", listed: "General", renames: [] });
+});

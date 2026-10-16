@@ -10,7 +10,10 @@ import { logMemberChange, type MemberChangeRefusal, type MemberChangeResult } fr
 import { requireRoomAccess } from "./require-room-access.ts";
 import { findMembership, insertMember } from "./rooms.repo.ts";
 
-type JoinRoomError = Extract<MemberChangeRefusal, { code: "room_not_found" | "not_owner" | "already_a_member" }>;
+type JoinRoomError = Extract<
+  MemberChangeRefusal,
+  { code: "room_not_found" | "not_owner" | "already_a_member" | "event_id_conflict" }
+>;
 
 /**
  * "Join Room" (#21): an Owner who reads a Room without being a member adds themself as a member, without an admin.
@@ -41,38 +44,41 @@ export async function joinRoom(
       author: { type: "user", id: auth.userId },
       payload: { userId: auth.userId, name: name ?? "" },
     },
-    async (tx) => {
-      if (!canJoinThemself({ workspaceRole })) return err({ code: "not_owner" });
-      const decision = canJoin(
-        {
-          workspaceId: workspaceRole === null ? null : auth.workspaceId,
-          membership: await findMembership(tx, auth, input.roomId, auth.userId),
-        },
-        { workspaceId: auth.workspaceId },
-      );
-      if (!decision.allowed) {
-        // The source of the counter of canJoin refusals by reason.
-        deps.logger.info("room join refused", {
-          roomId: toPublicId("room", input.roomId),
-          userId: toPublicId("user", auth.userId),
-          reason: decision.reason,
+    {
+      before: async (tx) => {
+        workspaceRole = await holdActiveRole(tx, auth, auth.userId);
+      },
+      // Under the Room's lock and before a resend is answered (#162): only someone who is Owner now joins.
+      authorize: async () => (canJoinThemself({ workspaceRole }) ? ok(undefined) : err({ code: "not_owner" })),
+      change: async (tx) => {
+        const decision = canJoin(
+          {
+            workspaceId: workspaceRole === null ? null : auth.workspaceId,
+            membership: await findMembership(tx, auth, input.roomId, auth.userId),
+          },
+          { workspaceId: auth.workspaceId },
+        );
+        if (!decision.allowed) {
+          // The source of the counter of canJoin refusals by reason.
+          deps.logger.info("room join refused", {
+            roomId: toPublicId("room", input.roomId),
+            userId: toPublicId("user", auth.userId),
+            reason: decision.reason,
+          });
+          // An Owner is always of the workspace (canJoinThemself read the role), so only membership can refuse here.
+          return err({ code: decision.reason === "not_in_workspace" ? "not_owner" : "already_a_member" });
+        }
+        const now = deps.clock.now();
+        await insertMember(tx, auth, {
+          id: uuidv7(now),
+          roomId: input.roomId,
+          userId: auth.userId,
+          role: "member",
+          status: "active",
+          createdAt: now,
         });
-        // An Owner is always of the workspace (canJoinThemself read the role), so only membership can refuse here.
-        return err({ code: decision.reason === "not_in_workspace" ? "not_owner" : "already_a_member" });
-      }
-      const now = deps.clock.now();
-      await insertMember(tx, auth, {
-        id: uuidv7(now),
-        roomId: input.roomId,
-        userId: auth.userId,
-        role: "member",
-        status: "active",
-        createdAt: now,
-      });
-      return ok(undefined);
-    },
-    async (tx) => {
-      workspaceRole = await holdActiveRole(tx, auth, auth.userId);
+        return ok(undefined);
+      },
     },
   );
   logMemberChange(deps, auth, change, outcome);

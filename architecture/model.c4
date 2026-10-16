@@ -208,7 +208,7 @@ model {
           O Owner lê toda Room do workspace sem ser membro; cada abertura grava
           owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
           janela de leitura, e "Join Room" o põe na Room pelo mesmo canJoin, com
-          member.added de autoria dele (#21, ADR-0030).
+          member.added de autoria dele (#21, ADR-0031).
         '''
         metadata {
           inspiracao 'Modelo de eventos do Matrix e vocabulário de Pods da Dust'

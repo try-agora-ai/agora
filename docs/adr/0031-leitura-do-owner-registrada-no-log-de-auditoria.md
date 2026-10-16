@@ -1,4 +1,4 @@
-# ADR-0030: O Owner lê toda Room com o papel lido a cada leitura, e cada abertura vai a um log de auditoria só de inserções, uma por janela
+# ADR-0031: O Owner lê toda Room com o papel lido a cada leitura, e cada abertura vai a um log de auditoria só de inserções, uma por janela
 
 Status: proposta
 Data: 2026-10-16
