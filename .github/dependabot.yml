@@ -1,0 +1,45 @@
+# Keeps the pinned SHAs, digests and versions current (#32). Minor and patch updates arrive grouped, one pull
+# request per ecosystem a week; a major update arrives alone. Docker majors are ignored: moving Node or Postgres
+# to a new major is a deliberate change (.nvmrc, data migration), not a routine bump.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories:
+      - /apps/api
+      - /apps/web
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+    groups:
+      docker:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+    groups:
+      docker-compose:
+        update-types: [minor, patch]
+
+  # Bun is the package manager (ADR-0019); this ecosystem reads package.json and bun.lock.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      bun:
+        update-types: [minor, patch]

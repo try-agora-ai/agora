@@ -20,14 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # The head commit of the pull request, not the merge commit GitHub prepares: compared with the
           # merge base, the merge commit would blame this pull request for what others took to the base branch.
           ref: ${{ github.event.pull_request.head.sha }}
           # Full history: the checks compare the pull request with its merge base and read its commits.
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
           # This job installs no dependency; without this the action tries to prepare a cache and fails.
