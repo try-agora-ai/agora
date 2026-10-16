@@ -9,10 +9,14 @@ import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, 
 import { buildRunContext } from "./run-context.ts";
 import { findRun } from "./runs.repo.ts";
 
-/** The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20). */
+/**
+ * The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20); or that `signal`
+ * stopped it, with the text it had written and no usage (#37).
+ */
 type GeneratedRunReply =
   | { kind: "finished"; text: string; usage: AgentUsage; spent: RunSpent }
-  | { kind: "limit_reached"; limit: RunLimit; spent: RunSpent };
+  | { kind: "limit_reached"; limit: RunLimit; spent: RunSpent }
+  | { kind: "aborted"; text: string; spent: RunSpent };
 
 /**
  * The agent's reply for a run (#18): its context sent to the model through the agent runtime. It writes nothing:
@@ -34,6 +38,7 @@ export async function generateRunReply(
     limits: RunLimits;
     spent: RunSpent;
     onSpent: (spent: RunSpent) => void;
+    onProgress: () => void;
   },
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
   // Active time is this attempt's from its start, as the activity's heartbeat counts it, added to what the attempts
@@ -58,6 +63,7 @@ export async function generateRunReply(
     reply = await deps.agentRuntime.reply({
       ...context.value,
       signal: input.signal,
+      onProgress: input.onProgress,
       afterModelCall: (usage) => {
         record(afterModelCall(spent, usage));
         return reachedLimit(spent, input.limits) === null;
@@ -66,6 +72,8 @@ export async function generateRunReply(
   } finally {
     record(spent);
   }
+  // #37: stopped from outside, whether it passed a limit or not; the caller knows why.
+  if (reply.kind === "aborted") return ok({ kind: "aborted", text: reply.text, spent });
   if (reply.kind === "stopped") {
     const limit = reachedLimit(spent, input.limits);
     if (limit === null) throw new Error("The agent runtime stopped a reply below every limit");

@@ -15,6 +15,8 @@ export type AgentRuntimeInput = {
    * before the next call: the run reached one of its limits.
    */
   afterModelCall: (usage: AgentUsage) => boolean;
+  /** #37: told of each event of the model's stream, a sign of life: a stream silent for too long has hung. */
+  onProgress: () => void;
 };
 
 /** The usage of one call to the model, or of every call in one reply, summed. */
@@ -29,12 +31,16 @@ export type AgentUsage = {
 
 /**
  * The agent's final text (`finished`), or that `afterModelCall` stopped it before it finished (`stopped`), with no
- * text: nothing of a stopped reply is posted (#20).
+ * text: nothing of a stopped reply is posted (#20). Or that its signal stopped it (`aborted`, #37), with the text it
+ * had written by then and no usage: the provider reports zero for a call cut short, though it charges what it sent.
  */
-export type AgentReply = { kind: "finished"; text: string; usage: AgentUsage } | { kind: "stopped"; usage: AgentUsage };
+export type AgentReply =
+  | { kind: "finished"; text: string; usage: AgentUsage }
+  | { kind: "stopped"; usage: AgentUsage }
+  | { kind: "aborted"; text: string };
 
 export type AgentRuntime = {
-  /** Resolves with the reply, or throws `AgentRuntimeError` when the model fails. */
+  /** Resolves with the reply, also when its signal aborted it, or throws `AgentRuntimeError` when the model fails. */
   reply(input: AgentRuntimeInput): Promise<AgentReply>;
 };
 

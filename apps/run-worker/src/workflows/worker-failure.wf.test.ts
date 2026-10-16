@@ -228,3 +228,36 @@ it("killing the worker in the middle of a call to the model keeps the time it wo
   expect(await agentReplies(deps, owner, roomId)).toEqual([]);
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "limit_reached"]);
 });
+
+// fails if: the call to the model a dead worker left open, paid and never reported, is not counted, so the run's
+// cost looks complete (#37, item 3)
+it("killing the worker in the middle of a call to the model leaves the run's cost marked incomplete", async () => {
+  const deps = makeTestDeps();
+  const { request } = await queuedRun(deps);
+  const doomed = await startDoomedWorker(3_000, { settings: { heartbeatIntervalMs: 200 } });
+  await launcher.launch(request);
+  await doomed.said("generating");
+  const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+  // Killed once the server holds a heartbeat of the open call: before that, nothing says the call was made.
+  await expect
+    .poll(async () => (await handle.describe()).raw.pendingActivities?.[0]?.lastHeartbeatTime ?? null, {
+      timeout: 10_000,
+    })
+    .not.toBeNull();
+
+  doomed.child.kill("SIGKILL");
+  await once(doomed.child, "exit");
+  const survivor = new FakeAgentRuntime().willReply("from the second worker", { costUsd: 0.02 });
+  const worker = await runWorkerFor(env, survivor, { deps });
+  await worker.runUntil(handle.result());
+
+  const history = await handle.fetchHistory();
+  const results = (history.events ?? []).flatMap((event) =>
+    (event.activityTaskCompletedEventAttributes?.result?.payloads ?? []).map((payload) =>
+      defaultPayloadConverter.fromPayload(payload),
+    ),
+  );
+  expect(results).toContainEqual(
+    expect.objectContaining({ kind: "reply", cost: { microUsd: 20_000, complete: false } }),
+  );
+});

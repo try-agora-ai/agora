@@ -6,3 +6,6 @@ export const MODEL_UNAVAILABLE = "ModelUnavailable";
 
 /** A refusal of the provider (400, 401, 404…): never retried. */
 export const MODEL_REFUSED = "ModelRefused";
+
+/** #37: the model's stream said nothing for too long and the call was aborted: retried, as a failure for now. */
+export const MODEL_STALLED = "ModelStalled";

@@ -10,9 +10,13 @@ type Step =
   /** `calls` calls to the model, each told to `afterModelCall`, then `text`; stopped when it answers no. */
   | { kind: "reply"; calls: number; usage: AgentUsage; text: string }
   | { kind: "fail"; error: AgentRuntimeError }
-  /** Generates until its signal is aborted, then fails as the real runtime does after an abort. */
-  | { kind: "endless"; calls: number; usage: AgentUsage }
-  /** Replies once `gate` resolves; an abort before that fails it as an endless one. */
+  /**
+   * Generates until its signal is aborted, then ends as the real runtime does after an abort (#37): the call told to
+   * `afterModelCall` with zero usage, and the text written so far. `partial` is written a piece at a time, each piece
+   * a sign of life of the stream; without it the stream is silent, as one that hangs.
+   */
+  | { kind: "endless"; calls: number; usage: AgentUsage; partial: string }
+  /** Replies once `gate` resolves; an abort before that ends it as an endless one, with no text. */
   | { kind: "gated"; gate: Promise<void>; usage: AgentUsage; text: string };
 
 const usageOf = (usage: Partial<AgentUsage>): AgentUsage => ({
@@ -37,7 +41,7 @@ const times = (usage: AgentUsage, count: number): AgentUsage => ({
 /** The model's loop faked: replies as scripted, keeps what it received, and fails loudly on an unscripted call. */
 export class FakeAgentRuntime implements AgentRuntime {
   /** What each reply received, without its signal and its callback. */
-  readonly calls: Array<Omit<AgentRuntimeInput, "signal" | "afterModelCall">> = [];
+  readonly calls: Array<Omit<AgentRuntimeInput, "signal" | "afterModelCall" | "onProgress">> = [];
   /** How many calls to the model every reply made in all, as `afterModelCall` was told (#20). */
   modelCalls = 0;
   /** When each endless generation saw its signal aborted, in `performance.now()` milliseconds. */
@@ -45,6 +49,7 @@ export class FakeAgentRuntime implements AgentRuntime {
   private readonly steps: Step[] = [];
   private readonly started: Array<() => void> = [];
   private readonly modelCalled: Array<() => void> = [];
+  private readonly written = Promise.withResolvers<void>();
 
   /** A reply of one call to the model, with its usage. */
   willReply(text: string, usage: Partial<AgentUsage> = {}): this {
@@ -70,10 +75,27 @@ export class FakeAgentRuntime implements AgentRuntime {
     return this;
   }
 
-  /** A generation that never ends on its own; with `calls`, after that many calls to the model, each with `usage`. */
+  /**
+   * A generation that never ends on its own and whose stream says nothing, as one that hangs; with `calls`, after
+   * that many calls to the model, each with `usage`.
+   */
   willGenerateUntilAborted(calls = 0, usage: Partial<AgentUsage> = {}): this {
-    this.steps.push({ kind: "endless", calls, usage: usageOf(usage) });
+    this.steps.push({ kind: "endless", calls, usage: usageOf(usage), partial: "" });
     return this;
+  }
+
+  /**
+   * A slow generation that never ends on its own: it writes `partial` a piece at a time, every few milliseconds, and
+   * an abort ends it with what it wrote (#37).
+   */
+  willWriteUntilAborted(partial: string): this {
+    this.steps.push({ kind: "endless", calls: 0, usage: usageOf({}), partial });
+    return this;
+  }
+
+  /** Resolves when an endless generation has written the whole of its `partial`. */
+  partialWritten(): Promise<void> {
+    return this.written.promise;
   }
 
   /** Resolves when the `count`-th reply has started. */
@@ -89,7 +111,7 @@ export class FakeAgentRuntime implements AgentRuntime {
   }
 
   async reply(input: AgentRuntimeInput): Promise<AgentReply> {
-    const { signal, afterModelCall, ...received } = input;
+    const { signal, afterModelCall, onProgress, ...received } = input;
     this.calls.push(received);
     for (const notify of this.started) notify();
     const step = this.steps.shift();
@@ -114,15 +136,29 @@ export class FakeAgentRuntime implements AgentRuntime {
       if (signal.aborted) resolve("aborted");
       signal.addEventListener("abort", () => resolve("aborted"), { once: true });
     });
-    const outcome = await Promise.race([
-      aborted,
-      step.kind === "gated" ? step.gate : new Promise<never>(() => undefined),
-    ]);
-    if (outcome !== "aborted" && step.kind === "gated") {
-      callModel(1, step.usage);
-      return { kind: "finished", text: step.text, usage: step.usage };
+    let text = "";
+    const pieces = step.kind === "endless" ? (step.partial.match(/.{1,4}/gsu) ?? []) : [];
+    const writing = setInterval(() => {
+      const piece = pieces.shift();
+      if (piece === undefined) return this.written.resolve();
+      text += piece;
+      onProgress();
+    }, 5);
+    try {
+      const outcome = await Promise.race([
+        aborted,
+        step.kind === "gated" ? step.gate : new Promise<never>(() => undefined),
+      ]);
+      if (outcome !== "aborted" && step.kind === "gated") {
+        callModel(1, step.usage);
+        return { kind: "finished", text: step.text, usage: step.usage };
+      }
+    } finally {
+      clearInterval(writing);
     }
     this.abortedAt.push(performance.now());
-    throw new AgentRuntimeError("The call to the model was aborted", { retryable: true });
+    // As the real model: the call cut short reports zero tokens and zero cost, however much it already wrote.
+    callModel(1, usageOf({}));
+    return { kind: "aborted", text };
   }
 }

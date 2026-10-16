@@ -6,6 +6,7 @@ import {
   afterWork,
   changeRunState,
   type Deps,
+  endCancelledRun,
   endRunWithoutReply,
   generateRunReply,
   postRunReply,
@@ -17,7 +18,7 @@ import {
 } from "@agora/domain";
 import { ApplicationFailure, CancelledFailure, Context } from "@temporalio/activity";
 import type { RunSettings } from "../config.ts";
-import { MODEL_REFUSED, MODEL_UNAVAILABLE } from "../workflows/model-failure.ts";
+import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "../workflows/model-failure.ts";
 
 // Thin activities (skill `arquitetura`): each one calls a use case of @agora/domain and translates its outcome
 // into what Temporal understands. The workflows only know their type.
@@ -25,25 +26,40 @@ import { MODEL_REFUSED, MODEL_UNAVAILABLE } from "../workflows/model-failure.ts"
 /** Why a run ends without posting, decided before the model is called (#19). */
 type EndedBeforeReply = "requester_lost_access" | "agent_not_in_room";
 
+/** The usage of the model's turn, summed over its calls (#18, item 12). */
+type KnownUsage = {
+  known: true;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  totalTokens: number;
+  costUsd: number;
+};
+
+/**
+ * What the run spent in all, in whole millionths of a dollar (ADR-0036), and whether every call to the model told
+ * its cost (#37): a call cut short, or one whose worker died, was paid and reported nothing.
+ */
+type RunCost = { microUsd: number; complete: boolean };
+
 /**
  * What the model's turn delivers to the step that posts it (#18, item 7): the reply's text and the usage, plain
- * values; that the run reached one of its limits, with nothing to post (#20); or that the run ends without a reply.
+ * values; that the run reached one of its limits, with nothing to post (#20); that the run ends without a reply; or,
+ * when the workflow asked for it, that the run was cancelled, with the text written by then and its usage unknown,
+ * never zero (#37).
  */
 type GeneratedReply =
-  | {
-      kind: "reply";
-      text: string;
-      usage: {
-        inputTokens: number;
-        outputTokens: number;
-        cacheReadTokens: number;
-        cacheWriteTokens: number;
-        totalTokens: number;
-        costUsd: number;
-      };
-    }
+  | { kind: "reply"; text: string; usage: KnownUsage; cost: RunCost }
   | { kind: "limit_reached"; limit: RunLimit }
-  | { kind: "ended"; outcome: EndedBeforeReply };
+  | { kind: "ended"; outcome: EndedBeforeReply }
+  | { kind: "cancelled"; text: string; usage: { known: false }; cost: RunCost };
+
+/**
+ * What the model's turn keeps in its heartbeat for the next attempt: what the run spent (ADR-0036), how many calls to
+ * the model told no usage, and whether a call was open, so the next attempt counts the one a dead worker left (#37).
+ */
+type Heartbeat = RunSpent & { unknownUsageCalls: number; callOpen: boolean };
 
 /**
  * How a run ended (#19, #20): its reply posted, why it did not enter the Room, the limit it stopped at or why it
@@ -87,6 +103,16 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       return { outcome: posted.value.outcome };
     },
 
+    /**
+     * #37: the run's workflow was cancelled while it worked. What the agent had written enters the Room with the
+     * notice, or, with nothing written, the run ends with nothing posted; either way it ends cancelled.
+     */
+    async endCancelledRun(request: RunRequest, text: string): Promise<RunEnd> {
+      const ended = await endCancelledRun(deps, authOf(request), { runId: request.runId, text });
+      if (!ended.ok) throw ApplicationFailure.nonRetryable("The cancelled run could not end", ended.error.code);
+      return { outcome: ended.value.outcome };
+    },
+
     /** The run ends without posting, and records why (#19): or it stopped at a limit, or it failed (#20). */
     async endRun(request: RunRequest, outcome: EndedBeforeReply | RunLimit | RunFailure): Promise<RunEnd> {
       const ended = await endRunWithoutReply(deps, authOf(request), { runId: request.runId, outcome });
@@ -101,58 +127,93 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
      *
      * #20: what the run spent travels in the heartbeat's details, which Temporal keeps and hands to the next attempt,
      * also when this worker dies; each attempt starts from it, so a retry or a restart never resets the run's limits.
+     *
+     * #37: a stream silent for longer than `streamIdleTimeoutMs` is aborted and the attempt retried. Cancelled by its
+     * workflow (`cancelRequested`), and only when the workflow says it keeps the partial text (`keepPartial`, which a
+     * workflow started before #37 does not), the turn returns the text written so far instead of throwing; a worker
+     * shutting down (`workerShutdown`) still throws, so another worker generates the reply again.
      */
-    async generateReply(request: RunRequest): Promise<GeneratedReply> {
+    async generateReply(request: RunRequest, options = { keepPartial: false }): Promise<GeneratedReply> {
       const context = Context.current();
-      let spent = spentOf(context.info.heartbeatDetails);
+      const before = heartbeatOf(context.info.heartbeatDetails);
+      const fields = { runId: `run_${request.runId}`, attempt: context.info.attempt };
+      // The source of the counter of attempts after the first of the model's turn (#37, observability).
+      if (context.info.attempt > 1) deps.logger.info("run model call retried", fields);
+      let spent: RunSpent = { steps: before.steps, activeMs: before.activeMs, costMicroUsd: before.costMicroUsd };
       let spentAt = deps.clock.now().getTime();
+      // A worker that died with a call open: the provider was paid for it, and its usage never arrived. Counted from
+      // the start of the generation, so a worker that died before the call is counted too: the cost errs as unknown,
+      // never as complete.
+      let unknownUsageCalls = before.unknownUsageCalls + (before.callOpen ? 1 : 0);
+      let callOpen = false;
+      const details = (now: RunSpent): Heartbeat => ({ ...now, unknownUsageCalls, callOpen });
       // A call to the model can outlast many beats without telling `onSpent`: each beat adds the time worked since
       // the last `spent`, so a worker that dies in the middle of the call does not give it back (ADR-0036).
       const spentNow = () => afterWork(spent, deps.clock.now().getTime() - spentAt);
       // The same clock keeps the Room's line of the agent writing alive (#19, item 2): a worker that dies stops both.
       const beat = setInterval(() => {
-        context.heartbeat(spentNow());
+        context.heartbeat(details(spentNow()));
         void renewAgentWriting(deps, writingOf(request));
       }, settings.heartbeatIntervalMs);
-      const fields = { runId: `run_${request.runId}`, attempt: context.info.attempt };
+      // #37, item 4: the call stops when the workflow cancels the turn, or when the stream hangs.
+      const silence = new AbortController();
+      const signal = AbortSignal.any([context.cancellationSignal, silence.signal]);
+      let stalled = false;
+      let idle: ReturnType<typeof setTimeout> | undefined;
+      const quiet = () => {
+        clearTimeout(idle);
+        idle = setTimeout(() => {
+          stalled = true;
+          silence.abort();
+        }, settings.streamIdleTimeoutMs);
+      };
+      /** The attempt ends here: the heartbeat the next attempt reads first, then the reason it stopped, if it did. */
+      const stopped = (): ApplicationFailure | CancelledFailure | undefined => {
+        callOpen = false;
+        context.heartbeat(details(spent));
+        if (context.cancellationSignal.aborted) return cancelled(context);
+        if (!stalled) return undefined;
+        // The source of the counter of calls aborted by a silent stream (#37, observability).
+        deps.logger.warn("run model stream stalled", { ...fields, idleMs: settings.streamIdleTimeoutMs });
+        return ApplicationFailure.retryable("The model's stream stopped sending", MODEL_STALLED);
+      };
       try {
+        callOpen = true;
+        quiet();
         const generated = await generateRunReply(deps, authOf(request), {
           runId: request.runId,
           contextTokens: settings.contextTokens,
-          signal: context.cancellationSignal,
+          signal,
           limits: settings.limits,
           spent,
+          onProgress: quiet,
           onSpent: (next) => {
             spent = next;
             spentAt = deps.clock.now().getTime();
-            context.heartbeat(spent);
+            context.heartbeat(details(spent));
           },
         });
-        if (context.cancellationSignal.aborted) throw cancelled(context);
-        if (!generated.ok) {
-          if (generated.error.code === "run_not_found") {
-            throw ApplicationFailure.nonRetryable("The run was not found", generated.error.code);
-          }
-          return { kind: "ended", outcome: generated.error.code };
+        if (generated.ok && generated.value.kind === "aborted") {
+          unknownUsageCalls++;
+          // The source of the counter of calls whose usage is unknown (#37, observability).
+          deps.logger.info("run model usage unknown", fields);
         }
-        if (generated.value.kind === "limit_reached") return { kind: "limit_reached", limit: generated.value.limit };
-        const { text, usage } = generated.value;
-        // Built here, small and plain: what crosses Temporal's serialization is exactly this (#18, item 12).
-        return {
-          kind: "reply",
-          text,
-          usage: {
-            inputTokens: usage.inputTokens,
-            outputTokens: usage.outputTokens,
-            cacheReadTokens: usage.cacheReadTokens,
-            cacheWriteTokens: usage.cacheWriteTokens,
-            totalTokens: usage.totalTokens,
-            costUsd: usage.costUsd,
-          },
-        };
+        const why = stopped();
+        const cost = { microUsd: spent.costMicroUsd, complete: unknownUsageCalls === 0 };
+        if (why instanceof CancelledFailure) {
+          const asked = !context.cancellationDetails?.workerShutdown;
+          if (!asked || !options.keepPartial) throw why;
+          // A turn that finished as the cancellation arrived is a whole reply: the workflow decides what it gets.
+          if (!generated.ok || generated.value.kind !== "aborted") return replyOf(generated, cost);
+          return { kind: "cancelled", text: generated.value.text, usage: { known: false }, cost };
+        }
+        if (why) throw why;
+        return replyOf(generated, cost);
       } catch (error) {
         // The outcome of a cancellation is told by Temporal's reason, not by what the model said (spike #7).
-        if (context.cancellationSignal.aborted) throw cancelled(context);
+        if (error instanceof ApplicationFailure || error instanceof CancelledFailure) throw error;
+        const why = stopped();
+        if (why) throw why;
         if (!(error instanceof AgentRuntimeError)) throw error;
         deps.logger.warn("run model call failed", { ...fields, status: error.status, retryable: error.retryable });
         // A refusal of the provider (400, 401, 404…) is not retried; a failure for now (429, 5xx, network) is, up to
@@ -162,18 +223,59 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
           : ApplicationFailure.nonRetryable(error.message, MODEL_REFUSED);
       } finally {
         clearInterval(beat);
+        clearTimeout(idle);
       }
     },
   };
 }
 
-/** What the attempts before this one spent, from the last heartbeat Temporal kept; nothing on the first attempt. */
-function spentOf(details: unknown): RunSpent {
-  const value = (name: string): number => {
-    const field = typeof details === "object" && details !== null ? Reflect.get(details, name) : undefined;
-    return typeof field === "number" && Number.isFinite(field) && field >= 0 ? field : 0;
+/** What the model's turn returns for what the domain generated, built small and plain (#18, item 12). */
+function replyOf(generated: Awaited<ReturnType<typeof generateRunReply>>, cost: RunCost): GeneratedReply {
+  if (!generated.ok) {
+    if (generated.error.code === "run_not_found") {
+      throw ApplicationFailure.nonRetryable("The run was not found", generated.error.code);
+    }
+    return { kind: "ended", outcome: generated.error.code };
+  }
+  const reply = generated.value;
+  if (reply.kind === "limit_reached") return { kind: "limit_reached", limit: reply.limit };
+  // Only the signal aborts a reply, and an attempt stopped by it returned before.
+  if (reply.kind === "aborted") throw new Error("A reply was aborted with no cancellation and no silent stream");
+  const { usage } = reply;
+  return {
+    kind: "reply",
+    text: reply.text,
+    usage: {
+      known: true,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      cacheReadTokens: usage.cacheReadTokens,
+      cacheWriteTokens: usage.cacheWriteTokens,
+      totalTokens: usage.totalTokens,
+      costUsd: usage.costUsd,
+    },
+    cost,
   };
-  return { steps: value("steps"), activeMs: value("activeMs"), costMicroUsd: value("costMicroUsd") };
+}
+
+/**
+ * What the attempts before this one spent, from the last heartbeat Temporal kept; nothing on the first attempt. A
+ * heartbeat from before #37 has no count of unknown usage and no open call.
+ */
+function heartbeatOf(details: unknown): Heartbeat {
+  const field = (name: string): unknown =>
+    typeof details === "object" && details !== null ? Reflect.get(details, name) : undefined;
+  const value = (name: string): number => {
+    const number = field(name);
+    return typeof number === "number" && Number.isFinite(number) && number >= 0 ? number : 0;
+  };
+  return {
+    steps: value("steps"),
+    activeMs: value("activeMs"),
+    costMicroUsd: value("costMicroUsd"),
+    unknownUsageCalls: value("unknownUsageCalls"),
+    callOpen: field("callOpen") === true,
+  };
 }
 
 /**
