@@ -9,7 +9,22 @@ type Step =
   | { kind: "reply"; reply: AgentReply }
   | { kind: "fail"; error: AgentRuntimeError }
   /** Generates until its signal is aborted, then fails as the real runtime does after an abort. */
-  | { kind: "endless" };
+  | { kind: "endless" }
+  /** Replies once `gate` resolves; an abort before that fails it as an endless one. */
+  | { kind: "gated"; gate: Promise<void>; reply: AgentReply };
+
+const replyOf = (text: string, usage: Partial<AgentReply["usage"]>): AgentReply => ({
+  text,
+  usage: {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    totalTokens: 0,
+    costUsd: 0,
+    ...usage,
+  },
+});
 
 /** The model's loop faked: replies as scripted, keeps what it received, and fails loudly on an unscripted call. */
 export class FakeAgentRuntime implements AgentRuntime {
@@ -21,21 +36,13 @@ export class FakeAgentRuntime implements AgentRuntime {
   private readonly started: Array<() => void> = [];
 
   willReply(text: string, usage: Partial<AgentReply["usage"]> = {}): this {
-    this.steps.push({
-      kind: "reply",
-      reply: {
-        text,
-        usage: {
-          inputTokens: 0,
-          outputTokens: 0,
-          cacheReadTokens: 0,
-          cacheWriteTokens: 0,
-          totalTokens: 0,
-          costUsd: 0,
-          ...usage,
-        },
-      },
-    });
+    this.steps.push({ kind: "reply", reply: replyOf(text, usage) });
+    return this;
+  }
+
+  /** A generation that ends with `text` only when `gate` resolves. */
+  willReplyAfter(gate: Promise<void>, text: string): this {
+    this.steps.push({ kind: "gated", gate, reply: replyOf(text, {}) });
     return this;
   }
 
@@ -65,10 +72,15 @@ export class FakeAgentRuntime implements AgentRuntime {
     if (!step) throw new Error("FakeAgentRuntime: unscripted call");
     if (step.kind === "reply") return step.reply;
     if (step.kind === "fail") throw step.error;
-    await new Promise<void>((resolve) => {
-      if (signal.aborted) resolve();
-      signal.addEventListener("abort", () => resolve(), { once: true });
+    const aborted = new Promise<"aborted">((resolve) => {
+      if (signal.aborted) resolve("aborted");
+      signal.addEventListener("abort", () => resolve("aborted"), { once: true });
     });
+    const outcome = await Promise.race([
+      aborted,
+      step.kind === "gated" ? step.gate : new Promise<never>(() => undefined),
+    ]);
+    if (outcome !== "aborted" && step.kind === "gated") return step.reply;
     this.abortedAt.push(performance.now());
     throw new AgentRuntimeError("The call to the model was aborted", { retryable: true });
   }

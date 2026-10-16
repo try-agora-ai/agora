@@ -30,6 +30,12 @@ export function testWorker(): TestWorker {
   return worker;
 }
 
+/** Where this worker's database and Redis are, for a process a test starts on its own (a worker it kills). */
+export function testWorkerConnections(): { databaseUrl: string; redisUrl: string; redisPrefix: string } {
+  const { databaseUrl, redisUrl, redisPrefix } = testWorker();
+  return { databaseUrl, redisUrl, redisPrefix };
+}
+
 export function initTestWorker(context: TestWorkerContext): void {
   for (const url of [context.databaseUrl, urlForDatabase(context.adminUrl, context.scratchDatabase)]) {
     const name = databaseName(url);

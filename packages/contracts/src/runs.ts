@@ -18,3 +18,15 @@ export const ENQUEUE_RUN_SIGNAL = "enqueueRun";
 export const runWorkflowId = (runId: string): string => toPublicId("run", runId);
 
 export const agentQueueWorkflowId = (agentId: string): string => `queue_${toPublicId("agent", agentId)}`;
+
+/**
+ * What the queue of an agent receives and its run's workflow starts with: the run and who asked for it, whose
+ * workspace scopes every read and write of the run (ADR-0009). Database ids, without prefix.
+ */
+export type RunRequest = {
+  runId: string;
+  agentId: string;
+  workspaceId: string;
+  requestedBy: string;
+  role: "owner" | "member";
+};

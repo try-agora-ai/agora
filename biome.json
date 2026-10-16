@@ -175,7 +175,9 @@
         "packages/domain/src/**",
         "!packages/domain/src/platform/redis.ts",
         "!packages/domain/src/testing/**",
-        "!packages/domain/src/adapters/better-auth/**"
+        "!packages/domain/src/adapters/better-auth/**",
+        "!packages/domain/src/adapters/pi/**",
+        "!packages/domain/src/adapters/temporal/**"
       ],
       "linter": {
         "rules": {
@@ -199,6 +201,10 @@
                   {
                     "group": ["better-auth", "better-auth/*", "@better-auth/*"],
                     "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@earendil-works/*"],
+                    "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
                   }
                 ]
               }
@@ -227,6 +233,87 @@
                   {
                     "group": ["@redis/*"],
                     "message": "The Redis client is imported only in platform/redis.ts. Use the Redis interface exported there."
+                  },
+                  {
+                    "group": ["@earendil-works/*"],
+                    "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/domain/src/adapters/pi/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
+                    "message": "packages/domain does not know the transport: no Hono, no Temporal, no apps. Move this code to apps/api or apps/run-worker and pass the domain what it needs."
+                  },
+                  {
+                    "group": ["@redis/*"],
+                    "message": "The Redis client is imported only in platform/redis.ts. Use the Redis interface exported there."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/domain/src/adapters/temporal/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "hono",
+                      "hono/*",
+                      "@hono/*",
+                      "@temporalio/*",
+                      "!@temporalio/client",
+                      "@agora/api",
+                      "@agora/api/*",
+                      "@agora/web"
+                    ],
+                    "message": "packages/domain/src/adapters/temporal imports only Temporal's client (ADR-0030): the worker, the workflows and the activities live in apps/run-worker."
+                  },
+                  {
+                    "group": ["@redis/*"],
+                    "message": "The Redis client is imported only in platform/redis.ts. Use the Redis interface exported there."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@earendil-works/*"],
+                    "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
                   }
                 ]
               }
@@ -255,6 +342,14 @@
                   {
                     "group": ["better-auth", "better-auth/*", "@better-auth/*"],
                     "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@earendil-works/*"],
+                    "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@temporalio/*"],
+                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0030); Temporal's client is imported only in packages/domain/src/adapters/temporal."
                   }
                 ]
               }
@@ -287,6 +382,14 @@
                   {
                     "group": ["better-auth", "better-auth/*", "@better-auth/*"],
                     "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@earendil-works/*"],
+                    "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@temporalio/*"],
+                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0030); Temporal's client is imported only in packages/domain/src/adapters/temporal."
                   }
                 ]
               }
@@ -296,7 +399,51 @@
       }
     },
     {
-      "includes": ["apps/run-worker/src/workflows/**"],
+      "includes": ["apps/run-worker/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "drizzle-orm",
+                      "drizzle-orm/*",
+                      "pg",
+                      "@redis/*",
+                      "hono",
+                      "hono/*",
+                      "@hono/*",
+                      "@agora/api",
+                      "@agora/api/*",
+                      "@agora/web",
+                      "@agora/domain/src/*"
+                    ],
+                    "message": "apps/run-worker is the transport shell of Temporal: it reaches the database, Redis and the models only through the public API of @agora/domain. Add a use case there and call it."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@earendil-works/*"],
+                    "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/run-worker/src/workflows/**", "!**/*.test.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -307,10 +454,42 @@
                   "Temporal": "The ECMAScript Temporal global reads the real clock inside the workflow sandbox, not the replayed one (temporalio/sdk-typescript#2269), so the workflow stops being deterministic. Read the time in an activity, like any other source that can change on replay."
                 }
               }
+            },
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "drizzle-orm",
+                      "drizzle-orm/*",
+                      "pg",
+                      "@redis/*",
+                      "hono",
+                      "hono/*",
+                      "@hono/*",
+                      "@agora/api",
+                      "@agora/api/*",
+                      "@agora/web",
+                      "@agora/domain/src/*"
+                    ],
+                    "message": "apps/run-worker is the transport shell of Temporal: it reaches the database, Redis and the models only through the public API of @agora/domain. Add a use case there and call it."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  }
+                ]
+              }
             }
           }
         }
-      }
+      },
+      "plugins": ["./biome/workflow-value-imports.grit"]
     },
     {
       "includes": ["apps/web/**"],

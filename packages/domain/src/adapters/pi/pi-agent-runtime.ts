@@ -9,7 +9,7 @@ import { type AgentReply, type AgentRuntime, AgentRuntimeError } from "../../por
 type PiAgentRuntimeOptions = {
   apiKey: string;
   /** Where the provider is; only tests change it, to a fake of OpenAI on the network. */
-  baseUrl?: string;
+  baseUrl?: string | undefined;
 };
 
 /** The status pi writes into the message of a failed call: "OpenAI API error (401): …". */

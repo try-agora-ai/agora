@@ -19,12 +19,41 @@ export const BOUNDARIES = {
     dependencies: { only: [/^zod$/] },
   },
   "packages/domain": {
-    dependencies: { never: [/^hono$/, /^@hono\//, /^@temporalio\//, /^@agora\/(api|web)$/] },
+    // ADR-0030: of Temporal, only the client, for the adapter that launches runs; the worker is apps/run-worker.
+    dependencies: { never: [/^hono$/, /^@hono\//, /^@temporalio\/(?!client$)/, /^@agora\/(api|web)$/] },
   },
   "apps/api": {
-    // ADR-0020: Better Auth is a dependency of packages/domain only, where its adapter lives.
+    // ADR-0020: Better Auth is a dependency of packages/domain only, where its adapter lives. So are pi and the
+    // Temporal client (#18).
     dependencies: {
-      never: [/^drizzle-orm$/, /^pg$/, /^@redis\//, /^redis$/, /^@agora\/web$/, /^better-auth$/, /^@better-auth\//],
+      never: [
+        /^drizzle-orm$/,
+        /^pg$/,
+        /^@redis\//,
+        /^redis$/,
+        /^@agora\/web$/,
+        /^better-auth$/,
+        /^@better-auth\//,
+        /^@earendil-works\//,
+        /^@temporalio\//,
+      ],
+    },
+  },
+  "apps/run-worker": {
+    // The transport shell of Temporal (#18): data, the login and the models come through @agora/domain.
+    dependencies: {
+      never: [
+        /^drizzle-orm$/,
+        /^pg$/,
+        /^@redis\//,
+        /^redis$/,
+        /^hono$/,
+        /^@hono\//,
+        /^@agora\/(api|web)$/,
+        /^better-auth$/,
+        /^@better-auth\//,
+        /^@earendil-works\//,
+      ],
     },
   },
   "apps/web": {
@@ -122,7 +151,7 @@ function main() {
       try {
         manifests[`${group}/${entry.name}`] = readJson(`${group}/${entry.name}/package.json`);
       } catch (error) {
-        // Reserved folders (apps/run-worker, apps/connectors) have no package.json yet.
+        // Reserved folders (apps/connectors) have no package.json yet.
         if (error.code !== "ENOENT") throw error;
       }
     }
