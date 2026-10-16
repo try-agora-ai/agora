@@ -57,3 +57,13 @@ Os filtros usam `Controls / Select` e o popover de `Overlay / Menu item` da #21;
 - Os filtros de Room e de agent abertos não foram desenhados: são o mesmo popover do filtro de estado, com as Rooms e os agents do workspace.
 - O formato dos números (tokens em "k" e "M", custo com quatro casas, duração em "1m 12s") é do desenho; o código segue.
 - Como na #21, tipografia e larguras são literais, e a tela não tem sombra.
+
+## Implementado
+
+A captura do app (`implemented/`, 1440×900, `bun run dev` com `DEV_SIGN_IN=true`, entrando como a Owner Ana Lima, com runs reais pedidos por menções e o modelo respondido pelo OpenAI falso de `scripts/smoke-fake-openai.mjs`; o run Failed veio com o falso desligado) fica ao lado do PNG aprovado, como pede o ADR-0028:
+
+| Captura | PNG do desenho | Componente |
+| --- | --- | --- |
+| `implemented/manage-runs-default.png` | `png/manage-runs-default.png` | `Agents / Run row` → `run-row.tsx`; `Controls / Select` → `filter-select.tsx`; a página em `workspace-runs.tsx` |
+
+O OpenAI falso responde com 10 tokens de entrada e 1 de saída: o custo de cada run é de poucos milionésimos de dólar e aparece como "$0.0000" com as quatro casas do desenho; o total, abaixo de um dólar, também leva quatro casas ("$0.0001").
