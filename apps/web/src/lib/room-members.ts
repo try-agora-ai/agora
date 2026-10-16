@@ -29,14 +29,18 @@ export function membersAfter(opened: Member[], events: RoomEvent[]): Member[] {
 
 /**
  * The agents in the Room (#17), the same way: those it opened with, then each `agent.added` and `agent.removed` in
- * seq order. Whether one is archived comes from the opening; the catalog's changes do not go through the Room's log.
+ * seq order. The log holds adds older than the opening, with the name the agent had then; an agent the Room opened
+ * with comes back as the opening says, its name and whether it is archived now. The catalog's changes do not go
+ * through the Room's log, so a rename or an archive after the opening shows on the next opening.
  */
 export function agentsAfter(opened: Agent[], events: RoomEvent[]): Agent[] {
+  const now = new Map(opened.map((agent) => [agent.agentId, agent]));
   let agents = opened;
   for (const event of events) {
     if (event.type === "agent.removed") agents = agents.filter((agent) => agent.agentId !== event.payload.agentId);
     if (event.type === "agent.added" && !agents.some((agent) => agent.agentId === event.payload.agentId)) {
-      agents = [...agents, { agentId: event.payload.agentId, name: event.payload.name, archived: false }];
+      const { agentId, name } = event.payload;
+      agents = [...agents, now.get(agentId) ?? { agentId, name, archived: false }];
     }
   }
   return agents;
