@@ -2,7 +2,7 @@
 
 Telas da [issue #21](https://github.com/try-agora-ai/agora/issues/21), no fluxo do pen.dev (ADR-0028), como as da [#138](../members-panel/README.md) e da [#123](../123-members/README.md): arquivos `.pen` feitos pelo editor sem interface (`pen interactive -o`), só com instâncias de `design/spike-pen/agora.lib.pen` e variáveis `$agora:`, revisados pelos PNG no pull request. O fluxo e as armadilhas estão em [`docs/research/pen-dev.md`](../../docs/research/pen-dev.md).
 
-**A aprovação do fundador está pendente.**
+Pela decisão do fundador de 2026-10-15 (ADR-0028), as telas foram implementadas sobre este desenho no mesmo pull request, sem esperar a aprovação dele.
 
 | Arquivo | Telas |
 | --- | --- |
