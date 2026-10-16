@@ -6,6 +6,17 @@ import { expectJson } from "../testing/expect-json.ts";
 import { openSse } from "../testing/read-sse.ts";
 import { acmeRoom, beaIn, carl, newRoom, post, seqsAndTexts, stream } from "../testing/realtime-scenario.ts";
 
+// fails if: a proxy in front of the API (Cloudflare) may compress or buffer the stream and hold events back
+it("the stream asks proxies not to transform or cache it", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+
+  const res = await stream(app, session, `room=${room.id}`);
+  expect(res.headers.get("cache-control")).toBe("no-cache, no-transform");
+  await openSse(res).close();
+});
+
 // fails if: a reconnection with Last-Event-ID loses, repeats or reorders what was written while it was down
 it("reconnecting with Last-Event-ID receives exactly the events written while disconnected, in order, then live ones", async () => {
   const deps = makeTestDeps();

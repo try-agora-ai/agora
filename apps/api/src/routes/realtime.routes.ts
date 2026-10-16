@@ -20,10 +20,10 @@ import { validate } from "../http/validate.ts";
 import { toRoomEventDto } from "./rooms.routes.ts";
 
 export type RealtimeOptions = {
-  /** A comment line this often keeps proxies from closing an idle connection (ADR-0021: 5 minutes on Railway). */
+  /** A comment line this often keeps proxies from closing an idle connection (ADR-0021: the host proxy cuts after 5 idle minutes, Cloudflare after 100 s). */
   heartbeatMs: number;
   /**
-   * The server closes the stream after this long, before the proxy cuts it (ADR-0021: 15 minutes on Railway);
+   * The server closes the stream after this long, before the proxy cuts it (ADR-0021: the host proxy cuts any request at 15 minutes);
    * the client reconnects from its last seq.
    */
   maxStreamMs: number;
@@ -68,7 +68,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         follows.push(followed.value);
       }
 
-      return streamSSE(c, async (stream) => {
+      const response = streamSSE(c, async (stream) => {
         const openedAt = performance.now();
         const closed = Promise.withResolvers<"client" | "lifetime" | "ended" | "failed">();
         stream.onAbort(() => closed.resolve("client"));
@@ -134,6 +134,10 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           });
         }
       });
+      // streamSSE sets "no-cache" itself; no-transform keeps a proxy in front (Cloudflare) from compressing the
+      // stream, which would hold events back until a buffer fills.
+      response.headers.set("Cache-Control", "no-cache, no-transform");
+      return response;
     })
     // The heartbeat of a stream opened with `stream` (#15): the client sends it every 20 seconds. A 404 is a Room the
     // person cannot see or a stream the server no longer holds (ADR-0025); either way the client opens a new stream.

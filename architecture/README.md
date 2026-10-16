@@ -14,7 +14,7 @@ O modelo descreve o produto planejado, não só o que já foi construído: a vis
 | `model.c4` | Pessoas, sistemas externos, serviços, módulos internos, armazenamentos e relações |
 | `views.c4` | Vistas estruturais: visão geral, serviços, detalhe de cada serviço, gate, Rust × TypeScript, origem do código, fases |
 | `flows.c4` | Fluxos passo a passo: 1 @menção; 2 admin da Room adiciona pessoa; 3a conectar e 1º sync; 3b manter atualizado; 3c Collection e grant; 4 background com aprovação; 5 Metis e rascunho; 6 admin da Room altera permissões da Room; 7 membro perde acesso a uma Collection da Room (suspensão); 8 dois agents na mesma mensagem (concorrência) |
-| `deployment.c4` | Vista 9: destino da produção no Railway (US East), Temporal Cloud, KMS e Sandbox externos; proposta no [ADR-0021](../docs/adr/0021-railway-production-hosting.md), aguardando aprovação do fundador no pull request, sem ambiente provisionado |
+| `deployment.c4` | Vista 9: destino da produção no Railway (US East), Temporal Cloud, KMS e Sandbox externos; proposta no [ADR-0021](../docs/adr/0021-railway-production-hosting.md), aguardando aprovação do fundador no pull request, sem ambiente provisionado; vista 10: o ambiente de staging (#141), com web, API, Postgres e Valkey ([roteiro](../docs/staging.md)) |
 
 ## Como validar e gerar o site
 

@@ -65,6 +65,29 @@ deployment {
   }
 }
 
+
+deployment {
+  environment staging {
+    title 'Staging (#141)'
+    description 'Ambiente de QA dos fundadores no mesmo destino da produção. Só a web tem domínio público, atrás do proxy do Cloudflare (SSL Full); a web encaminha /api pela rede privada. Os serviços de aplicação dormem sem uso; os bancos não. Roteiro em docs/staging.md.'
+
+    provider railway {
+      title 'Railway'
+      region usEast {
+        title 'US East · Virginia'
+        description 'Rede privada do ambiente, IPv6 e IPv4: a API escuta em "::" e o nginx da web resolve a API pelo DNS interno a cada 10 s.'
+        web = instanceOf agora.web
+        api = instanceOf agora.api
+        postgres = instanceOf agora.postgres {
+          description 'PostgreSQL 18, template oficial, sem HA nem PITR. Um banco por serviço (ADR-0004).'
+        }
+        valkey = instanceOf agora.redis {
+          description 'Valkey 9.1, imagem oficial com volume (ADR-0017).'
+        }
+      }
+    }
+  }
+}
 views {
   deployment view production {
     title '9 · Produção no Railway (destino)'
@@ -76,6 +99,15 @@ views {
     }
     style production.sandbox {
       color muted
+    }
+  }
+
+  deployment view staging {
+    title '10 · Staging no Railway'
+    description 'Ambiente de QA da #141: web, API, Postgres e Valkey. O Run Worker entra quando a #18 trouxer a imagem.'
+    include staging.railway.usEast.*
+    style staging.railway {
+      color primary
     }
   }
 }
