@@ -8,7 +8,7 @@ import { listOwnerOpenings, listOwnersWithOpenings } from "./audit.repo.ts";
 // The most recent entries the tab shows; older ones wait for the general audit panel (out of #21).
 const LIMIT = 200;
 
-export type AccessLogEntry = { userId: string; ownerName: string; roomId: string; roomName: string; openedAt: Date };
+type AccessLogEntry = { userId: string; ownerName: string; roomId: string; roomName: string; openedAt: Date };
 
 /** The entries asked for, and every Owner the log of the workspace has an entry of, for the filter by Owner. */
 export type AccessLog = { entries: AccessLogEntry[]; owners: Array<{ userId: string; name: string }> };
