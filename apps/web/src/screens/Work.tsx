@@ -2,6 +2,7 @@ import type { MeResponse, RoomListResponse, RoomResponse } from "@agora/contract
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
 import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
+import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
@@ -10,6 +11,7 @@ import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -47,6 +49,9 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  // Here, not in the Room: outside one the band still shows the browser being offline. Another Room opens a new
+  // connection, so the count of a drop starts over with it, as when the page opens (#121, Connecting).
+  const connection = useConnectionBanner(realtime);
   const route = routeOf(path);
   const roomId = route.kind === "room" ? route.roomId : null;
   // Founder's decision (#108): Work opens the last Room opened, while the person is still a member of it.
@@ -143,6 +148,8 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
     setSigningOut(false);
   }
 
+  // #121: under the header of every area, in the page flow.
+  const banner = connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />;
   const notFound = route.kind === "room-not-found" || room?.kind === "not-found";
   const newRoom = (variant: "default" | "outline") => (
     <Button variant={variant} onClick={() => setCreatingRoom(true)}>
@@ -180,14 +187,16 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
             failureText={failureText}
             onSignedOut={onSignedOut}
             onRemoved={() => leftRoom(room.room.id)}
+            banner={banner}
           />
         )}
         {route.kind === "agents" && (
-          <AgentCatalog client={client} failureText={failureText} onSignedOut={onSignedOut} />
+          <AgentCatalog client={client} failureText={failureText} onSignedOut={onSignedOut} banner={banner} />
         )}
         {route.kind !== "agents" && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader title="Work" />
+            {banner}
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
               {notFound && (
                 <WorkEmptyState

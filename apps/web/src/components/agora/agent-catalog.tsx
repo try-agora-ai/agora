@@ -1,6 +1,6 @@
 import type { AgentBody, AgentResponse, ModelListResponse } from "@agora/contracts";
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,6 +27,8 @@ type Props = {
   client: ApiClient;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
 };
 
 type Catalog = { agents: AgentResponse[]; canCreate: boolean; models: ModelListResponse["models"] };
@@ -50,7 +52,7 @@ const byName = (a: AgentResponse, b: AgentResponse) => a.name.localeCompare(b.na
  * them, and the API decides again. No screen was designed for it yet (founder's decision of 2026-10-15): it is built
  * from the library's components, and the design is pending.
  */
-export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
+export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<AgentTab>("workspace");
@@ -138,6 +140,7 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
       <WorkHeader title="Agents">
         {catalog?.canCreate && <Button onClick={() => setForm("new")}>New agent</Button>}
       </WorkHeader>
+      {banner}
       {loadError !== null && <p role="alert">{loadError}</p>}
       {catalog === null && loadError === null && <Skeleton className="h-13" />}
       {catalog !== null && (

@@ -1,7 +1,11 @@
 import type { AgentResponse } from "@agora/contracts";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const ADA = { id: USER.id, name: USER.name };
 const ATLAS: AgentResponse = {
@@ -199,4 +203,24 @@ it("restoring an agent whose name was taken asks for a new name", async () => {
   expect(api.bodies).toEqual([{}, { name: "Atlas Classic" }]);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Workspace" }));
   expect(await screen.findByRole("listitem", { name: "Atlas Classic" })).toBeVisible();
+});
+
+// fails if: Library → Agents leaves out the connection band that #121 puts under the header of every area
+it("offline, Agents shows the connection band under its header", async () => {
+  renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": NO_ROOMS,
+    "/api/agents": catalog([ATLAS]),
+    "/api/agents/models": MODELS,
+  });
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  act(() => {
+    window.dispatchEvent(new Event("offline"));
+  });
+
+  expect(screen.getByRole("status", { name: "Connection" })).toHaveTextContent("You're offline.");
 });
