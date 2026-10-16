@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findDisabledTests, findSilentCatches, isChecked } from "./check-code-patterns.mjs";
+import { findBuiltSql, findDisabledTests, findSilentCatches, isChecked } from "./check-code-patterns.mjs";
 
 // fails if: a test can be turned off without .skip and nothing complains
 test("every way of turning a test off without .skip is reported with the line", () => {
@@ -103,4 +103,42 @@ test("isChecked leaves out the code of installed skills and keeps any other file
   assert.ok(!isChecked(".agents/skills/shadcn/assets/showcase/state-matrix.tsx", installed));
   assert.ok(!isChecked(".agents/skills/shadcn/scripts/showcase-coverage.mjs", installed));
   assert.ok(isChecked(".agents/skills/ours/scripts/run.mjs", installed));
+});
+
+// fails if: a query built by concatenating or interpolating values into its SQL text gets in, so a value would reach
+// the database unparameterized and the telemetry inside the query's text (#22, the founder's decision 3 on #8)
+test("SQL built by concatenation or by interpolating a value is reported with the line", () => {
+  const cases = [
+    `await db.execute(\`select * from room where name = '\${name}'\`);`,
+    'await client.query("select * from room where id = " + id);',
+    "await client.query('delete from run where id = ' + runId, []);",
+    `await tx.execute(sql.raw(\`select \${column} from run\`));`,
+    "const where = sql.raw(filter);",
+    `await pool.query(\`update run set status = \${"'done'"}\`);`,
+  ];
+  for (const source of cases) {
+    const problems = findBuiltSql("packages/domain/src/a.ts", `const a = 1;\n${source}\n`);
+    assert.equal(problems.length, 1, source);
+    assert.match(problems[0], /^packages\/domain\/src\/a\.ts:2: this SQL is built from values/, problems[0]);
+  }
+});
+
+test("parameterized SQL, constant SQL and the test helpers are not reported", () => {
+  const source = [
+    "await db.execute(sql`select 1`);",
+    `await tx.execute(sql\`select * from room where id = \${roomId}\`);`,
+    'await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);',
+    "await client.query(statement);",
+    `check("room_event_type_check", sql\`\${table.type} in \${sql.raw(EVENT_TYPES)}\`);`,
+    "await client.query(`select 1`);",
+    '// await client.query("select " + id);',
+    // A name, not a value: a constant of the code, or an identifier escaped by the driver.
+    `await client.query(\`select name, checksum from \${CONTROL_TABLE}\`);`,
+    `await admin.query(\`CREATE DATABASE \${admin.escapeIdentifier(database)}\`);`,
+  ].join("\n");
+  assert.deepEqual(findBuiltSql("packages/domain/src/a.ts", source), []);
+  const helper = `await client.query(\`TRUNCATE \${tables} RESTART IDENTITY CASCADE\`);`;
+  assert.deepEqual(findBuiltSql("packages/domain/src/testing/worker.ts", helper), []);
+  assert.deepEqual(findBuiltSql("packages/domain/src/a.int.test.ts", helper), []);
+  assert.equal(findBuiltSql("packages/domain/src/a.ts", helper).length, 1);
 });
