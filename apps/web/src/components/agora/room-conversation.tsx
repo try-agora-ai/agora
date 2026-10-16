@@ -1,0 +1,179 @@
+import type { MeResponse } from "@agora/contracts";
+import { Hash } from "lucide-react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
+import type { useRoomLog } from "@/hooks/use-room-log.ts";
+import { HistoryLoader } from "./history-loader.tsx";
+import { ReplyQuote } from "./reply-quote.tsx";
+import { RoomMessage } from "./room-message.tsx";
+import { SystemLine } from "./system-line.tsx";
+import { WorkEmptyState } from "./work-empty-state.tsx";
+import { WorkingLine } from "./working-line.tsx";
+
+type Props = {
+  log: ReturnType<typeof useRoomLog>;
+  user: MeResponse["user"];
+  roomName: string;
+  /** The people's names, also of who left, by user id. */
+  names: ReadonlyMap<string, string>;
+  /** An agent's name now, or the one its last change of the Room recorded (#19). */
+  agentName: (agentId: string) => string;
+  nameOf: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
+  /** What the start of an empty Room offers: adding people and agents, for an admin. */
+  emptyActions: ReactNode;
+  /** Whether the conversation follows new messages; the composer sets it when the person sends. */
+  stickToBottom: RefObject<boolean>;
+};
+
+// How close to the top the conversation must be scrolled to fetch older messages.
+const LOAD_OLDER_THRESHOLD_PX = 48;
+
+/**
+ * The conversation by seq, or the start of the Room while it has no messages: the history pages, the messages and
+ * lines of the log, what this person is still sending, and the agents working (#19), after the last message or pinned
+ * above the composer while the conversation is scrolled up.
+ */
+export function RoomConversation({
+  log,
+  user,
+  roomName,
+  names,
+  agentName,
+  nameOf,
+  emptyActions,
+  stickToBottom,
+}: Props) {
+  const conversation = useRef<HTMLElement>(null);
+  // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
+  const keepFromBottom = useRef<number | null>(null);
+  const quotes = useQuoteNavigation({ log, conversation, stickToBottom });
+
+  useLayoutEffect(() => {
+    const element = conversation.current;
+    if (!element) return;
+    if (log.loadingOlder) {
+      // Measured with the loading line already on top, so it shows (#111) and only the older page is compensated.
+      keepFromBottom.current ??= element.scrollHeight - element.scrollTop;
+    } else if (keepFromBottom.current !== null) {
+      // The older page is on screen: the message being read stays where it was (#111).
+      element.scrollTop = element.scrollHeight - keepFromBottom.current;
+      keepFromBottom.current = null;
+    } else if (stickToBottom.current) {
+      element.scrollTop = element.scrollHeight;
+    }
+  });
+
+  // Counted by agent, not by name: an archived Atlas still working and the new Atlas are two.
+  const writingAgents = [
+    ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => author.id)),
+  ].map(agentName);
+  const [atBottom, setAtBottom] = useState(true);
+
+  function onScroll() {
+    const element = conversation.current;
+    if (!element) return;
+    stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < LOAD_OLDER_THRESHOLD_PX;
+    setAtBottom(stickToBottom.current);
+    if (element.scrollTop <= LOAD_OLDER_THRESHOLD_PX && log.hasOlder && !log.loadingOlder && !log.olderFailed) {
+      void log.loadOlder();
+    }
+  }
+
+  return (
+    <>
+      <section
+        ref={conversation}
+        role="log"
+        aria-label="Conversation"
+        onScroll={onScroll}
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto"
+      >
+        {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
+        {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
+        {log.history.kind === "loaded" && log.events.length === 0 && log.pending.length === 0 && (
+          <div className="flex flex-1 items-center justify-center">
+            <WorkEmptyState
+              icon={Hash}
+              title={`This is the start of ${roomName}`}
+              description="Add people and agents to work together here. Everyone in the Room sees the whole conversation."
+            >
+              {emptyActions}
+            </WorkEmptyState>
+          </div>
+        )}
+        {log.loadingOlder && <HistoryLoader kind="earlier" />}
+        {log.olderFailed && !log.loadingOlder && (
+          <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
+        )}
+        {/* A run's state (#18) has no line of its own in the conversation: while it works, the Room shows the
+            working line, and then its reply (#19). */}
+        {log.events.map((event) => {
+          if (event.type === "run.state_changed") return null;
+          if (event.type === "message.posted" && event.author.type === "agent") {
+            const { replyToSeq } = event.payload;
+            const request = replyToSeq === undefined ? undefined : quotes.requestAt(replyToSeq);
+            return (
+              <RoomMessage
+                key={event.seq}
+                seq={event.seq}
+                side="start"
+                actor="agent"
+                authorName={agentName(event.author.id)}
+                text={event.payload.text}
+                quote={
+                  replyToSeq !== undefined &&
+                  request?.type === "message.posted" && (
+                    <ReplyQuote
+                      authorName={
+                        request.author.type === "agent"
+                          ? agentName(request.author.id)
+                          : (names.get(request.author.id) ?? "Unknown person")
+                      }
+                      text={request.payload.text}
+                      onClick={() => void quotes.goToRequest(replyToSeq)}
+                    />
+                  )
+                }
+              />
+            );
+          }
+          return event.type === "message.posted" ? (
+            <RoomMessage
+              key={event.seq}
+              seq={event.seq}
+              highlighted={quotes.highlighted === event.seq}
+              side={event.author.id === user.id ? "end" : "start"}
+              authorName={names.get(event.author.id) ?? "Unknown person"}
+              text={event.payload.text}
+              mentionSpans={event.payload.mentionSpans}
+              nameOf={nameOf}
+              mentionsYou={
+                event.author.id !== user.id &&
+                (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id)
+              }
+            />
+          ) : (
+            <SystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
+          );
+        })}
+        {log.pending.map((message) => (
+          <RoomMessage
+            key={message.eventId}
+            side="end"
+            authorName={user.name}
+            text={message.text}
+            mentionSpans={message.mentions?.mentionSpans}
+            nameOf={nameOf}
+            delivery={{
+              status: message.status,
+              writtenAt: message.writtenAt,
+              onRetry: () => log.retry(message.eventId),
+            }}
+          />
+        ))}
+        {atBottom && <WorkingLine names={writingAgents} placement="inline" />}
+      </section>
+      {!atBottom && <WorkingLine names={writingAgents} placement="pinned" />}
+    </>
+  );
+}

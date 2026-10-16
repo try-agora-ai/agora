@@ -1,5 +1,5 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
-import { Hash, Pencil, Users } from "lucide-react";
+import { Pencil, Users } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -13,18 +13,13 @@ import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentDialog } from "./add-agent-dialog.tsx";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
-import { HistoryLoader } from "./history-loader.tsx";
 import { OnlinePeople } from "./online-people.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { RenameRoomDialog } from "./rename-room-dialog.tsx";
-import { ReplyQuote } from "./reply-quote.tsx";
 import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
+import { RoomConversation } from "./room-conversation.tsx";
 import { RoomMembersPanel } from "./room-members-panel.tsx";
-import { RoomMessage } from "./room-message.tsx";
-import { SystemLine } from "./system-line.tsx";
-import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
-import { WorkingLine } from "./working-line.tsx";
 
 type Props = {
   client: ApiClient;
@@ -50,10 +45,6 @@ type Props = {
 
 // How long a read the API did not take waits before it is sent again (#17).
 const SEEN_RETRY_MS = 10_000;
-// How close to the top the conversation must be scrolled to fetch older messages.
-const LOAD_OLDER_THRESHOLD_PX = 48;
-// How long a request reached from a reply's quote stays marked (#19).
-const HIGHLIGHT_MS = 1_500;
 
 /**
  * Figma: Journey / 01 / Room ready, Work · current and Room / Empty / New room. The header, the conversation by seq,
@@ -169,9 +160,6 @@ export function RoomView({
   const firstName = confirmingName.split(" ")[0] ?? "";
   const removingAgentName = people.removingAgent?.name ?? "";
   const present = new Set(log.present);
-  const conversation = useRef<HTMLElement>(null);
-  // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
-  const keepFromBottom = useRef<number | null>(null);
   const stickToBottom = useRef(true);
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
   // Who left keeps a name in the lines that mention them: the name recorded by each change of members.
@@ -238,21 +226,6 @@ export function RoomView({
     };
   }, [tellSeen]);
 
-  useLayoutEffect(() => {
-    const element = conversation.current;
-    if (!element) return;
-    if (log.loadingOlder) {
-      // Measured with the loading line already on top, so it shows (#111) and only the older page is compensated.
-      keepFromBottom.current ??= element.scrollHeight - element.scrollTop;
-    } else if (keepFromBottom.current !== null) {
-      // The older page is on screen: the message being read stays where it was (#111).
-      element.scrollTop = element.scrollHeight - keepFromBottom.current;
-      keepFromBottom.current = null;
-    } else if (stickToBottom.current) {
-      element.scrollTop = element.scrollHeight;
-    }
-  });
-
   /** Renames the Room; resolves with what to show when it was not renamed, or `null`. */
   async function rename(name: string): Promise<string | null> {
     const trimmed = name.trim();
@@ -273,58 +246,6 @@ export function RoomView({
       return null;
     }
     return failureText(result.failure);
-  }
-
-  // #19: what a reply quotes. A request older than the loaded history is fetched alone, so the quote can name it.
-  const loaded = new Map(log.events.map((event) => [event.seq, event]));
-  const requestAt = (seq: number) => loaded.get(seq) ?? log.quoted.get(seq);
-  const { fetchQuoted, loadThrough } = log;
-  const missingRequests = log.events.flatMap((event) =>
-    event.type === "message.posted" && event.payload.replyToSeq !== undefined && !loaded.has(event.payload.replyToSeq)
-      ? [event.payload.replyToSeq]
-      : [],
-  );
-  const missingKey = missingRequests.join();
-  useEffect(() => {
-    for (const seq of missingKey === "" ? [] : missingKey.split(",")) void fetchQuoted(Number(seq));
-  }, [missingKey, fetchQuoted]);
-
-  // #19: a click on a quote loads the history down to the request, scrolls to it and marks it for a moment.
-  const [highlighted, setHighlighted] = useState<number | null>(null);
-  const [goingTo, setGoingTo] = useState<number | null>(null);
-  async function goToRequest(seq: number) {
-    if (await loadThrough(seq)) setGoingTo(seq);
-  }
-  useEffect(() => {
-    if (goingTo === null) return;
-    const target = conversation.current?.querySelector(`[data-seq="${goingTo}"]`);
-    if (!target) return;
-    stickToBottom.current = false;
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
-    setHighlighted(goingTo);
-    setGoingTo(null);
-  }, [goingTo]);
-  useEffect(() => {
-    if (highlighted === null) return;
-    const timer = setTimeout(() => setHighlighted(null), HIGHLIGHT_MS);
-    return () => clearTimeout(timer);
-  }, [highlighted]);
-
-  // #19: the agents writing, one line for the Room. Pinned above the composer while the conversation is scrolled up.
-  // Counted by agent, not by name: an archived Atlas still working and the new Atlas are two.
-  const writingAgents = [
-    ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => author.id)),
-  ].map(agentName);
-  const [atBottom, setAtBottom] = useState(true);
-
-  function onScroll() {
-    const element = conversation.current;
-    if (!element) return;
-    stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < LOAD_OLDER_THRESHOLD_PX;
-    setAtBottom(stickToBottom.current);
-    if (element.scrollTop <= LOAD_OLDER_THRESHOLD_PX && log.hasOlder && !log.loadingOlder && !log.olderFailed) {
-      void log.loadOlder();
-    }
   }
 
   return (
@@ -357,108 +278,27 @@ export function RoomView({
           </Button>
         </WorkHeader>
         {banner}
-        <section
-          ref={conversation}
-          role="log"
-          aria-label="Conversation"
-          onScroll={onScroll}
-          className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto"
-        >
-          {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
-          {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
-          {log.history.kind === "loaded" && log.events.length === 0 && log.pending.length === 0 && (
-            <div className="flex flex-1 items-center justify-center">
-              <WorkEmptyState
-                icon={Hash}
-                title={`This is the start of ${roomName}`}
-                description="Add people and agents to work together here. Everyone in the Room sees the whole conversation."
-              >
-                {people.isAdmin && (
-                  <>
-                    <Button variant="outline" onClick={() => setAddingPeople(true)}>
-                      Add people
-                    </Button>
-                    <Button variant="outline" onClick={() => setAddingAgents(true)}>
-                      Add agent
-                    </Button>
-                  </>
-                )}
-              </WorkEmptyState>
-            </div>
-          )}
-          {log.loadingOlder && <HistoryLoader kind="earlier" />}
-          {log.olderFailed && !log.loadingOlder && (
-            <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
-          )}
-          {/* A run's state (#18) has no line of its own in the conversation: while it works, the Room shows the
-              working line, and then its reply (#19). */}
-          {log.events.map((event) => {
-            if (event.type === "run.state_changed") return null;
-            if (event.type === "message.posted" && event.author.type === "agent") {
-              const { replyToSeq } = event.payload;
-              const request = replyToSeq === undefined ? undefined : requestAt(replyToSeq);
-              return (
-                <RoomMessage
-                  key={event.seq}
-                  seq={event.seq}
-                  side="start"
-                  actor="agent"
-                  authorName={agentName(event.author.id)}
-                  text={event.payload.text}
-                  quote={
-                    replyToSeq !== undefined &&
-                    request?.type === "message.posted" && (
-                      <ReplyQuote
-                        authorName={
-                          request.author.type === "agent"
-                            ? agentName(request.author.id)
-                            : (names.get(request.author.id) ?? "Unknown person")
-                        }
-                        text={request.payload.text}
-                        onClick={() => void goToRequest(replyToSeq)}
-                      />
-                    )
-                  }
-                />
-              );
-            }
-            return event.type === "message.posted" ? (
-              <RoomMessage
-                key={event.seq}
-                seq={event.seq}
-                highlighted={highlighted === event.seq}
-                side={event.author.id === user.id ? "end" : "start"}
-                authorName={names.get(event.author.id) ?? "Unknown person"}
-                text={event.payload.text}
-                mentionSpans={event.payload.mentionSpans}
-                nameOf={nameOf}
-                mentionsYou={
-                  event.author.id !== user.id &&
-                  (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id)
-                }
-              />
-            ) : (
-              <SystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
-            );
-          })}
-          {log.pending.map((message) => (
-            <RoomMessage
-              key={message.eventId}
-              side="end"
-              authorName={user.name}
-              text={message.text}
-              mentionSpans={message.mentions?.mentionSpans}
-              nameOf={nameOf}
-              delivery={{
-                status: message.status,
-                writtenAt: message.writtenAt,
-                onRetry: () => log.retry(message.eventId),
-              }}
-            />
-          ))}
-          {atBottom && <WorkingLine names={writingAgents} placement="inline" />}
-        </section>
-        {!atBottom && <WorkingLine names={writingAgents} placement="pinned" />}
+        <RoomConversation
+          log={log}
+          user={user}
+          roomName={roomName}
+          names={names}
+          agentName={agentName}
+          nameOf={nameOf}
+          stickToBottom={stickToBottom}
+          emptyActions={
+            people.isAdmin && (
+              <>
+                <Button variant="outline" onClick={() => setAddingPeople(true)}>
+                  Add people
+                </Button>
+                <Button variant="outline" onClick={() => setAddingAgents(true)}>
+                  Add agent
+                </Button>
+              </>
+            )
+          }
+        />
         {readOnly ? (
           <ReadOnlyBar state={joining} onJoin={() => void join()} />
         ) : (
