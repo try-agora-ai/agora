@@ -345,6 +345,10 @@ model {
           revalidação da versão das permissões da Room a cada step e em toda retomada
           (aprovação, wakeup), contra a versão sob a qual o contexto acumulado do run
           foi validado. Entradas, saídas e suspensões não entram nessa checagem (DEC-050).
+          Cada desfecho tem um estado final e o que a Room mostra, numa tabela só (ADR-0037):
+          cancelado pelo Temporal, o run posta o texto parcial com o aviso fixo, ou nada, e
+          termina cancelled; um stream do modelo sem eventos além do limite de inatividade é
+          abortado e a tentativa repetida; o uso de uma chamada abortada fica desconhecido.
           No épico 5, monta as instruções e as Tools do agent a partir das Skills dele (DEC-063).
         '''
       }
@@ -358,7 +362,8 @@ model {
           beforeToolCall), atrás de uma interface AgentRuntime própria. Feito pelo
           Ágora no adaptador, porque o pi-agent-core não tem: limite de steps, tempo e
           custo por run, conferido no finishTurn antes da chamada seguinte (no limite o
-          run para e nada é postado, ADR-0036); compaction via transformContext/prepareRequest (a
+          run para e nada é postado, ADR-0036); no aborto, o texto escrito até ali, sem uso,
+          e um aviso a cada evento do stream (ADR-0037); compaction via transformContext/prepareRequest (a
           portar do pi-coding-agent/durable ou da Dust); autoria das mensagens no
           histórico da Room.
           O agent decide sozinho o que buscar durante o raciocínio (como na Dust), mas
