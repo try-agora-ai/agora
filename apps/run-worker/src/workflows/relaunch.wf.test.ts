@@ -62,10 +62,7 @@ it("a run whose launch failed after its message was announced is run once by two
 
   // Both sweeps ask Temporal before either launches: both find no workflow, and both launch.
   let asked = 0;
-  let bothAsked: () => void = () => {};
-  const barrier = new Promise<void>((resolve) => {
-    bothAsked = resolve;
-  });
+  const { promise: barrier, resolve: bothAsked } = Promise.withResolvers<void>();
   const racing = {
     ...launcher,
     isLaunched: async (id: string) => {
