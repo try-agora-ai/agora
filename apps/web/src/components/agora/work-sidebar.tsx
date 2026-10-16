@@ -162,7 +162,16 @@ export function WorkSidebar({
                     >
                       <a href={roomPath(room.id)} aria-current={selected ? "page" : undefined} onClick={open(room.id)}>
                         <Hash aria-hidden />
-                        <span>{room.name}</span>
+                        <span className="min-w-0 flex-1 truncate">{room.name}</span>
+                        {/* #17: a message the person has not seen mentions them, until they open the Room. */}
+                        {room.mentioned && (
+                          <>
+                            <span aria-hidden className="shrink-0 text-[13px] leading-5 font-semibold text-primary">
+                              @
+                            </span>
+                            <span className="sr-only">, mentioned</span>
+                          </>
+                        )}
                       </a>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

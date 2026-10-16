@@ -1,6 +1,6 @@
 import type { MeResponse, RoomListResponse, RoomResponse } from "@agora/contracts";
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
-import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { AGENTS_PATH, roomPath, routeOf } from "@/lib/route.ts";
@@ -57,6 +57,25 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
   // Founder's decision (#108): Work opens the last Room opened, while the person is still a member of it.
   const lastRoomId = readLastRoom(user.id, workspace.id);
   const reopen = route.kind === "home" && rooms?.some((listed) => listed.id === lastRoomId) ? lastRoomId : null;
+
+  /** Sets the "@" of a Room in the list (#17). Only the state setter inside: stable for the effects that call it. */
+  const markMentioned = useCallback(
+    (id: string, mentioned: boolean) =>
+      setRooms((listed) => listed?.map((other) => (other.id === id ? { ...other, mentioned } : other)) ?? null),
+    [],
+  );
+
+  // The Room open and visible sees its mentions at once; read through a ref, so the listener is set once.
+  const openRoomId = useRef<string | null>(null);
+  openRoomId.current = roomId;
+  useEffect(
+    () =>
+      realtime.onMention((mentionedIn) => {
+        if (mentionedIn === openRoomId.current && document.visibilityState === "visible") return;
+        markMentioned(mentionedIn, true);
+      }),
+    [realtime, markMentioned],
+  );
 
   useEffect(() => {
     const onPopState = () => setPath(window.location.pathname);
@@ -122,7 +141,10 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
     const result = await createRoom(client, name);
     if (result.ok) {
       // The new Room has the most recent activity, so it goes first, as the API would list it.
-      setRooms((listed) => [result.value, ...(listed ?? []).filter((other) => other.id !== result.value.id)]);
+      setRooms((listed) => [
+        { ...result.value, mentioned: false },
+        ...(listed ?? []).filter((other) => other.id !== result.value.id),
+      ]);
       openRoom(result.value.id);
       return null;
     }
@@ -187,6 +209,11 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
             failureText={failureText}
             onSignedOut={onSignedOut}
             onRemoved={() => leftRoom(room.room.id)}
+            // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
+            onSeen={(seq) => {
+              markMentioned(room.room.id, false);
+              void markRoomRead(client, room.room.id, seq);
+            }}
             banner={banner}
           />
         )}

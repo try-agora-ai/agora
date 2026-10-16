@@ -1,21 +1,50 @@
-import { ArrowUp } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, type Ref, useId, useImperativeHandle, useState } from "react";
+import { ArrowUp, AtSign } from "lucide-react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type Ref,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import type { MessageMentions } from "@/lib/api.ts";
+import {
+  type Draft,
+  draftFromMessage,
+  editDraft,
+  emptyDraft,
+  filterCandidates,
+  insertMention,
+  type MentionTarget,
+  mentionQuery,
+  resolveTyped,
+  serializeDraft,
+} from "@/lib/mentions.ts";
 import { cn } from "@/lib/utils.ts";
+import { MentionList } from "./mention-list.tsx";
 import { TypingLine } from "./typing-line.tsx";
 
-/** What the Room does with the composer from outside: give back a message the API refused. */
-export type RoomComposerHandle = { giveBack: (text: string, message: string) => void };
+/** What the Room does with the composer from outside: give back a message the API refused, with its mentions. */
+export type RoomComposerHandle = {
+  giveBack: (text: string, message: string, mentionSpans?: MessageMentions["mentionSpans"]) => void;
+};
 
 type Props = {
   roomName: string;
-  /** A message ready to send, already trimmed. */
-  onSend: (text: string) => void;
+  /** A message ready to send, already trimmed, with who it mentions and where (#17). */
+  onSend: (text: string, mentions: MessageMentions) => void;
   /** Every change of the text being written, including the empty composer after a send (#15). */
   onDraftChange: (text: string) => void;
   /** The names of who else is writing in the Room now (#15). */
   typingNames: string[];
+  /** Who can be mentioned now: the Room's agents not archived, then its people (#17). */
+  candidates: MentionTarget[];
+  /** "View Room members", at the foot of the list. */
+  onViewMembers: () => void;
   ref?: Ref<RoomComposerHandle>;
 };
 
@@ -47,44 +76,155 @@ function composerNote(text: string, refusal: string | null) {
   return null;
 }
 
-/** Figma: Conversation / Composer. The message being written, what to fix in it, and the send button. */
-export function RoomComposer({ roomName, onSend, onDraftChange, typingNames, ref }: Props) {
-  const [draft, setDraft] = useState("");
+/**
+ * The text again, behind the textarea and in the same place, with each mention painted (#17): the textarea stays the
+ * text the person edits, and this layer only shows which parts of it are mentions.
+ */
+function MentionHighlights({ draft, scrollTop }: { draft: Draft; scrollTop: number }) {
+  const parts = [];
+  let from = 0;
+  for (const mention of draft.mentions) {
+    parts.push(draft.text.slice(from, mention.start));
+    parts.push(
+      <mark key={mention.start} data-draft-mention={mention.type} className="rounded-sm bg-primary/15 text-transparent">
+        {draft.text.slice(mention.start, mention.end)}
+      </mark>,
+    );
+    from = mention.end;
+  }
+  parts.push(draft.text.slice(from));
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 overflow-hidden text-sm leading-[21px] break-words whitespace-pre-wrap text-transparent"
+    >
+      <div style={{ transform: `translateY(${-scrollTop}px)` }}>{parts}</div>
+    </div>
+  );
+}
+
+/**
+ * Figma: Conversation / Composer. The message being written, what to fix in it, and the send button. Typing `@`, or
+ * the mention button, opens the list of who can be mentioned; a name written whole by hand becomes a mention too.
+ * Nothing runs before the message is sent: a mention is part of the draft until then.
+ */
+export function RoomComposer({ roomName, onSend, onDraftChange, typingNames, candidates, onViewMembers, ref }: Props) {
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [caret, setCaret] = useState(0);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const note = composerNote(draft, refusal);
+  // The `@` whose list the person closed with Esc; it opens again for another `@`.
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  const [active, setActive] = useState(0);
+  const [scrollTop, setScrollTop] = useState(0);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  // Where the caret goes after a change the composer made itself (a mention inserted or removed whole).
+  const moveCaret = useRef<number | null>(null);
+  const note = composerNote(draft.text, refusal);
   const noteId = useId();
+  const listId = useId();
+
+  const query = mentionQuery(draft, caret);
+  const listOpen = query !== null && query.at !== dismissedAt;
+  const shown = listOpen ? filterCandidates(candidates, query.query) : [];
+  const hasAgents = candidates.some((candidate) => candidate.type === "agent");
+  const activeIndex = Math.min(active, Math.max(shown.length - 1, 0));
 
   useImperativeHandle(
     ref,
     () => ({
-      giveBack(text, message) {
+      giveBack(text, message, mentionSpans = []) {
         setRefusal(message);
-        // Give the text back, unless the person already started another message.
-        setDraft((current) => (current === "" ? text : current));
+        // Give the message back, unless the person already started another one.
+        setDraft((current) => (current.text === "" ? draftFromMessage(text, mentionSpans) : current));
       },
     }),
     [],
   );
 
+  useLayoutEffect(() => {
+    if (moveCaret.current === null || !textarea.current) return;
+    textarea.current.setSelectionRange(moveCaret.current, moveCaret.current);
+    moveCaret.current = null;
+  });
+
+  function change(next: Draft, at: number) {
+    setDraft(next);
+    setCaret(at);
+    onDraftChange(next.text);
+    // Founder's decision (#111): the warning goes away as soon as the person types.
+    setRefusal(null);
+  }
+
+  function choose(target: MentionTarget) {
+    if (!query) return;
+    const inserted = insertMention(draft, query.at, caret, target);
+    moveCaret.current = inserted.caret;
+    change(inserted.draft, inserted.caret);
+    setActive(0);
+    textarea.current?.focus();
+  }
+
+  function openMention() {
+    const at = textarea.current?.selectionStart ?? draft.text.length;
+    const before = draft.text.slice(0, at);
+    // A space first, when the `@` would otherwise stick to a word and not open the list.
+    const prefix = before === "" || /\s$/.test(before) ? "@" : " @";
+    const edited = editDraft(draft, `${before}${prefix}${draft.text.slice(at)}`);
+    moveCaret.current = edited.caret;
+    setDismissedAt(null);
+    change(edited.draft, edited.caret);
+    textarea.current?.focus();
+  }
+
   function submit(event?: FormEvent) {
     event?.preventDefault();
-    const text = draft;
-    const refused = refusalOf(text);
+    const refused = refusalOf(draft.text);
     setRefusal(refused);
     if (refused !== null) return;
-    setDraft("");
-    onDraftChange("");
-    onSend(text.trim());
+    // On sending, a name written whole at the very end counts too.
+    const { text, mentions, mentionSpans } = serializeDraft(resolveTyped(draft, candidates, { final: true }));
+    change(emptyDraft, 0);
+    setRefusal(null);
+    onSend(text, { mentions, mentionSpans });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (listOpen && query) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setDismissedAt(query.at);
+        return;
+      }
+      if (shown.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        setActive((activeIndex + step + shown.length) % shown.length);
+        return;
+      }
+      const target = shown[activeIndex];
+      if (target && (event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
+        event.preventDefault();
+        choose(target);
+        return;
+      }
+    }
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     submit();
   }
 
   return (
-    <div className="flex shrink-0 flex-col gap-2">
+    <div className="relative flex shrink-0 flex-col gap-2">
+      {listOpen && (
+        <MentionList
+          id={listId}
+          options={shown}
+          activeIndex={activeIndex}
+          hasAgents={hasAgents}
+          onChoose={choose}
+          onViewMembers={onViewMembers}
+        />
+      )}
       <TypingLine names={typingNames} />
       {note !== null && (
         <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-[18px]">
@@ -112,24 +252,43 @@ export function RoomComposer({ roomName, onSend, onDraftChange, typingNames, ref
             "border-destructive ring-1 ring-destructive focus-within:border-destructive focus-within:ring-destructive",
         )}
       >
-        <Textarea
-          aria-label="Message"
-          placeholder={`Message ${roomName}…`}
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            onDraftChange(event.target.value);
-            // Founder's decision (#111): the warning goes away as soon as the person types.
-            setRefusal(null);
-          }}
-          onKeyDown={onKeyDown}
-          aria-invalid={note?.error != null}
-          aria-describedby={note !== null ? noteId : undefined}
-          // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write.
-          autoFocus
-          className="min-h-0 flex-1 resize-none rounded-none border-0 p-0 text-sm leading-[21px] shadow-none focus-visible:ring-0 aria-invalid:ring-0"
-        />
-        <div className="flex h-9 items-center justify-end gap-3">
+        <div className="relative min-h-0 flex-1">
+          <MentionHighlights draft={draft} scrollTop={scrollTop} />
+          <Textarea
+            ref={textarea}
+            aria-label="Message"
+            placeholder={`Message ${roomName}…`}
+            value={draft.text}
+            onChange={(event) => {
+              const edited = editDraft(draft, event.target.value);
+              const resolved = resolveTyped(edited.draft, candidates, { final: false });
+              // A chosen mention removed whole changes more than the browser did: the caret follows the composer.
+              if (edited.draft.text !== event.target.value) moveCaret.current = edited.caret;
+              change(resolved, edited.draft.text === event.target.value ? event.target.selectionStart : edited.caret);
+            }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+            onKeyDown={onKeyDown}
+            aria-invalid={note?.error != null}
+            aria-describedby={note !== null ? noteId : undefined}
+            aria-controls={listOpen ? listId : undefined}
+            aria-activedescendant={listOpen && shown.length > 0 ? `${listId}-${activeIndex}` : undefined}
+            // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write.
+            autoFocus
+            className="relative h-full min-h-0 resize-none rounded-none border-0 bg-transparent p-0 text-sm leading-[21px] shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+          />
+        </div>
+        <div className="flex h-9 items-center justify-between gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-9 rounded-[10px] text-muted-foreground"
+            aria-label="Mention someone"
+            onClick={openMention}
+          >
+            <AtSign className="size-5" />
+          </Button>
           <Button type="submit" size="icon" className="size-9 rounded-[10px]" aria-label="Send message">
             <ArrowUp className="size-5" />
           </Button>

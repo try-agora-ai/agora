@@ -1,11 +1,13 @@
 import type { RoomResponse } from "@agora/contracts";
-import { UserPlus } from "lucide-react";
+import { Bot, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AgentRow } from "./agent-row.tsx";
 import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.tsx";
 import { Notice } from "./notice.tsx";
 import { SidePanelHeader } from "./side-panel-header.tsx";
 
 type Member = RoomResponse["members"][number];
+type Agent = RoomResponse["agents"][number];
 
 type Props = {
   roomName: string;
@@ -22,6 +24,12 @@ type Props = {
   onAddPeople: () => void;
   onAction: (action: MemberAction, member: Member) => void;
   onClose: () => void;
+  /** The agents in the Room (#17), an archived one included. */
+  agents: Agent[];
+  /** The agentId whose removal is on its way. */
+  busyAgent: string | null;
+  onAddAgent: () => void;
+  onRemoveAgent: (agent: Agent) => void;
 };
 
 /**
@@ -66,6 +74,10 @@ export function RoomMembersPanel({
   onAddPeople,
   onAction,
   onClose,
+  agents,
+  busyAgent,
+  onAddAgent,
+  onRemoveAgent,
 }: Props) {
   const onlyAdmin = members.filter((member) => member.role === "admin").length === 1;
   return (
@@ -91,6 +103,38 @@ export function RoomMembersPanel({
           />
         ))}
       </ul>
+      {/* #17: not drawn in pen.dev yet; it follows the people's list, under a heading of its own. */}
+      <section aria-labelledby="room-agents-heading" className="flex min-h-0 flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <h2 id="room-agents-heading" className="flex-1 text-xs leading-[18px] font-medium text-muted-foreground">
+            Agents
+          </h2>
+          {isAdmin && (
+            <Button variant="outline" size="sm" onClick={onAddAgent}>
+              <Bot aria-hidden />
+              Add agent
+            </Button>
+          )}
+        </div>
+        {agents.length === 0 ? (
+          <p className="px-3 text-xs leading-[18px] text-muted-foreground">
+            No agents yet. Add one to make it available to mention.
+          </p>
+        ) : (
+          <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto">
+            {agents.map((agent) => (
+              <AgentRow
+                key={agent.agentId}
+                name={agent.name}
+                archived={agent.archived}
+                canRemove={isAdmin}
+                busy={busyAgent === agent.agentId}
+                onRemove={() => onRemoveAgent(agent)}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
     </aside>
   );
 }

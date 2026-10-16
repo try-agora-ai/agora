@@ -1,4 +1,5 @@
 import {
+  RealtimeMentioned,
   RealtimePresence,
   RealtimeRoomEnded,
   RealtimeRoomEvent,
@@ -71,6 +72,7 @@ export function createRealtime({
 } = {}) {
   const followers = new Map<string, RoomFollower>();
   const listeners = new Set<(status: RealtimeStatus) => void>();
+  const mentionListeners = new Set<(roomId: string) => void>();
   let source: EventSourceLike | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let beat: ReturnType<typeof setTimeout> | undefined;
@@ -146,6 +148,11 @@ export function createRealtime({
       const data = parse(RealtimeRoomEvent, message.data);
       if (data) followers.get(data.roomId)?.event(data.event);
     });
+    // #17: a mention of the person in any of their Rooms, followed by this connection or not.
+    current.addEventListener("room.mentioned", (message) => {
+      const data = parse(RealtimeMentioned, message.data);
+      if (data) for (const listener of mentionListeners) listener(data.roomId);
+    });
     current.addEventListener("room.ended", (message) => {
       const data = parse(RealtimeRoomEnded, message.data);
       const follower = data && followers.get(data.roomId);
@@ -207,6 +214,14 @@ export function createRealtime({
       wait = FIRST_WAIT_MS;
       connect();
       return true;
+    },
+    /**
+     * Hears each mention of the person (#17), in any of their Rooms, while a connection is open. With no Room followed
+     * there is no connection, and the list's mark comes with its next reading.
+     */
+    onMention(listener: (roomId: string) => void): () => void {
+      mentionListeners.add(listener);
+      return () => mentionListeners.delete(listener);
     },
     onStatus(listener: (status: RealtimeStatus) => void): () => void {
       listeners.add(listener);

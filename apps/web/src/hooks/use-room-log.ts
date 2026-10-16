@@ -1,6 +1,13 @@
 import type { RealtimePresence, RealtimeTyping, RoomEvent } from "@agora/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type ApiClient, type ApiFailure, fetchRoomEvents, postMessage } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  fetchRoomEvents,
+  type MessageMentions,
+  postMessage,
+  type RefusedMention,
+} from "@/lib/api.ts";
 import { openOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
@@ -14,8 +21,8 @@ type Options = {
   roomId: string;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
-  /** The API refused a message the person wrote: its text and what to fix. */
-  onRefused: (text: string, message: string) => void;
+  /** The API refused a message the person wrote: the message, what to fix and, for a mention, which one (#17). */
+  onRefused: (outgoing: Outgoing, message: string, mention?: RefusedMention) => void;
   /** The person stopped being a member while the Room is open (#14). */
   onEnded: () => void;
 };
@@ -83,12 +90,14 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     syncOfRoom.current = sync;
     // The queue outlives this view: what is still being sent goes on while another Room is open (#13).
     const { queue, close: closeOutbox } = openOutbox(client, roomId, {
-      send: async (eventId, text): Promise<SendAttempt> => {
-        const result = await postMessage(client, roomId, { eventId, text });
+      send: async (eventId, text, mentions): Promise<SendAttempt> => {
+        const result = await postMessage(client, roomId, { eventId, text, ...mentions });
         if (result.ok) return { kind: "sent", event: result.value };
         switch (result.failure) {
           case "refused":
-            return { kind: "refused", message: result.message };
+            return result.mention
+              ? { kind: "refused", message: result.message, mention: result.mention }
+              : { kind: "refused", message: result.message };
           case "unreachable":
           case "unexpected":
             return { kind: "retry" };
@@ -103,7 +112,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
       },
       onChange: (outgoing) => current && setPending(outgoing),
       onSent: (event) => void sync.receive([event]),
-      onRefused: (outgoing, message) => current && callbacks.current.onRefused(outgoing.text, message),
+      onRefused: (outgoing, message, mention) => current && callbacks.current.onRefused(outgoing, message, mention),
     });
     queueOfRoom.current = queue;
 
@@ -164,8 +173,8 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
   }, [client, roomId, firstSeq, hasOlder, loadingOlder, failureMessage]);
 
   /** Queues the message; it shows at once as sending and is retried until stored. */
-  const send = useCallback((text: string) => {
-    queueOfRoom.current?.add(text);
+  const send = useCallback((text: string, mentions?: MessageMentions) => {
+    queueOfRoom.current?.add(text, mentions);
   }, []);
 
   /** An event the API answered with (a change of members this person made): it joins the log in its seq. */

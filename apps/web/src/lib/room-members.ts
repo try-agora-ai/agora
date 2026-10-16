@@ -1,6 +1,7 @@
 import type { RoomEvent, RoomResponse } from "@agora/contracts";
 
 type Member = RoomResponse["members"][number];
+type Agent = RoomResponse["agents"][number];
 
 /**
  * Who is in the Room and with which role: the members the Room opened with, then each change of members of the log
@@ -11,7 +12,7 @@ type Member = RoomResponse["members"][number];
 export function membersAfter(opened: Member[], events: RoomEvent[]): Member[] {
   let members = opened;
   for (const event of events) {
-    if (event.type === "message.posted") continue;
+    if (event.type === "message.posted" || event.type === "agent.added" || event.type === "agent.removed") continue;
     const { userId, name } = event.payload;
     if (event.type === "member.removed") {
       members = members.filter((member) => member.userId !== userId);
@@ -23,4 +24,19 @@ export function membersAfter(opened: Member[], events: RoomEvent[]): Member[] {
       : [...members, { userId, name, role }];
   }
   return members;
+}
+
+/**
+ * The agents in the Room (#17), the same way: those it opened with, then each `agent.added` and `agent.removed` in
+ * seq order. Whether one is archived comes from the opening; the catalog's changes do not go through the Room's log.
+ */
+export function agentsAfter(opened: Agent[], events: RoomEvent[]): Agent[] {
+  let agents = opened;
+  for (const event of events) {
+    if (event.type === "agent.removed") agents = agents.filter((agent) => agent.agentId !== event.payload.agentId);
+    if (event.type === "agent.added" && !agents.some((agent) => agent.agentId === event.payload.agentId)) {
+      agents = [...agents, { agentId: event.payload.agentId, name: event.payload.name, archived: false }];
+    }
+  }
+  return agents;
 }

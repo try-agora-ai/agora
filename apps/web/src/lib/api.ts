@@ -3,6 +3,7 @@ import {
   type AgentBody,
   AgentListResponse,
   AgentResponse,
+  AgentRoomsResponse,
   MeResponse,
   ModelListResponse,
   Problem,
@@ -106,13 +107,24 @@ export async function fetchRoomEvents(
   return read(async () => res, 200, RoomEventsResponse);
 }
 
+/** Who a message mentions, and where each mention sits in the trimmed text (#17). */
+export type MessageMentions = {
+  mentions: Array<{ type: "agent" | "user"; id: string }>;
+  mentionSpans: Array<{ start: number; end: number; type: "agent" | "user"; id: string }>;
+};
+
+/** The mention the API refused (409 `mention_not_available`): not in the Room anymore, or archived (#17). */
+export type RefusedMention = { type: "agent" | "user"; id: string };
+
 /** The message as the API stored it: 201 when written now, 200 when a retry found it already written. */
 export async function postMessage(
   client: ApiClient,
   roomId: string,
-  body: { eventId: string; text: string },
+  body: { eventId: string; text: string } & Partial<MessageMentions>,
 ): Promise<
-  ApiResult<RoomEvent> | { ok: false; failure: "refused"; message: string } | { ok: false; failure: "not_found" }
+  | ApiResult<RoomEvent>
+  | { ok: false; failure: "refused"; message: string; mention?: RefusedMention }
+  | { ok: false; failure: "not_found" }
 > {
   let res: Response;
   try {
@@ -122,7 +134,22 @@ export async function postMessage(
   }
   if (res.status === 404) return { ok: false, failure: "not_found" };
   if (res.status === 400) return refusal(res);
+  if (res.status === 409) {
+    const problem = Problem.safeParse(await res.json().catch(() => undefined));
+    if (!problem.success || !problem.data.mention) return { ok: false, failure: "unexpected" };
+    return {
+      ok: false,
+      failure: "refused",
+      message: problem.data.detail ?? problem.data.title,
+      mention: problem.data.mention,
+    };
+  }
   return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);
+}
+
+/** The person saw the Room up to `seq` (#17). A failure is left for the next one: the value only grows. */
+export async function markRoomRead(client: ApiClient, roomId: string, seq: number): Promise<void> {
+  await client.rooms[":roomId"].read.$post({ param: { roomId }, json: { seq } }).catch(() => undefined);
 }
 
 /**
@@ -201,6 +228,14 @@ export const changeMemberRole = (
 /** "Remove from Room", or "Leave Room" when `userId` is the person's own. */
 export const removeRoomMember = (client: ApiClient, roomId: string, userId: string, body: { eventId: string }) =>
   memberChange(() => client.rooms[":roomId"].members[":userId"].$delete({ param: { roomId, userId }, json: body }));
+
+/** An admin puts an agent of the catalog in the Room (#17). */
+export const addRoomAgent = (client: ApiClient, roomId: string, body: { eventId: string; agentId: string }) =>
+  memberChange(() => client.rooms[":roomId"].agents.$post({ param: { roomId }, json: body }));
+
+/** An admin takes the agent out of the Room. */
+export const removeRoomAgent = (client: ApiClient, roomId: string, agentId: string, body: { eventId: string }) =>
+  memberChange(() => client.rooms[":roomId"].agents[":agentId"].$delete({ param: { roomId, agentId }, json: body }));
 
 /** The message of a refusal: the `detail` of the problem, without the field name in front, and its `code`. */
 async function refusal(
@@ -302,3 +337,7 @@ export const restoreAgent = (client: ApiClient, agentId: string, name?: string) 
     () => client.agents[":agentId"].restore.$post({ param: { agentId }, json: name === undefined ? {} : { name } }),
     200,
   );
+
+/** The Rooms the agent is in that the person sees, and how many others: the confirmation of archiving it (#17). */
+export const fetchAgentRooms = (client: ApiClient, agentId: string) =>
+  read(() => client.agents[":agentId"].rooms.$get({ param: { agentId } }), 200, AgentRoomsResponse);

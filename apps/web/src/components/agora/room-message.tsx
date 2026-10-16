@@ -3,6 +3,10 @@ import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
 import { initialsOf } from "@/lib/initials.ts";
 import { cn } from "@/lib/utils.ts";
+import { AgentBadge } from "./agent-badge.tsx";
+
+/** Where a mention sits in the text of a message (#17). */
+type MentionSpan = { start: number; end: number; type: "agent" | "user"; id: string };
 
 type Props = {
   /** `end` for the person's own messages, `start` for everyone else's. */
@@ -11,7 +15,37 @@ type Props = {
   text: string;
   /** Only for an own message without a seq yet, with when it was written. */
   delivery?: { status: "sending" | "failed"; writtenAt: number; onRetry: () => void };
+  /** The mentions in the text (#17); each shows highlighted, with the name `nameOf` gives, or as it was written. */
+  mentionSpans?: MentionSpan[];
+  nameOf?: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
+  /** The message mentions the person reading: it gets a highlight of its own. */
+  mentionsYou?: boolean;
 };
+
+/**
+ * The text with each mention as a highlighted piece. The name is the current one when known, so a renamed agent shows
+ * its new name in old messages (#16); otherwise the text as written.
+ */
+function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"]) {
+  const parts = [];
+  let from = 0;
+  for (const span of spans) {
+    if (span.start < from || span.end > text.length) continue;
+    if (span.start > from) parts.push(text.slice(from, span.start));
+    const name = nameOf?.(span);
+    parts.push(
+      <span key={span.start} className="inline-flex items-baseline gap-1">
+        <span data-mention={span.type} className="rounded-sm bg-primary/10 px-0.5 font-medium text-primary">
+          {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
+        </span>
+        {span.type === "agent" && <AgentBadge />}
+      </span>,
+    );
+    from = span.end;
+  }
+  if (from < text.length) parts.push(text.slice(from));
+  return parts;
+}
 
 // Founder's decision (#111): a quick send shows nothing, so it does not blink; Sending… only after this long.
 const SLOW_SEND_MS = 1_000;
@@ -21,7 +55,15 @@ const SLOW_SEND_MS = 1_000;
  * avatar on the left; own messages use the darker bubble with the avatar on the right and the name only for screen
  * readers. Under an own message without a seq: Sending…, or Not sent · Try again with a red border.
  */
-export function RoomMessage({ side, authorName, text, delivery }: Props) {
+export function RoomMessage({
+  side,
+  authorName,
+  text,
+  delivery,
+  mentionSpans = [],
+  nameOf,
+  mentionsYou = false,
+}: Props) {
   const avatar = (
     <Avatar className="after:hidden">
       <AvatarFallback className="bg-secondary text-xs leading-[18px] text-foreground">
@@ -30,7 +72,11 @@ export function RoomMessage({ side, authorName, text, delivery }: Props) {
     </Avatar>
   );
   return (
-    <article data-side={side} className={cn("flex items-start gap-2", side === "end" && "justify-end")}>
+    <article
+      data-side={side}
+      data-mentions-you={mentionsYou ? "true" : undefined}
+      className={cn("flex items-start gap-2", side === "end" && "justify-end")}
+    >
       {side === "start" && avatar}
       {/* #111: the bubble hugs its text up to 540 px, or 80% of the conversation on narrow screens. */}
       <div className={cn("flex max-w-[min(540px,80%)] flex-col gap-1", side === "end" && "items-end")}>
@@ -39,11 +85,14 @@ export function RoomMessage({ side, authorName, text, delivery }: Props) {
             "flex max-w-full flex-col gap-2 rounded-lg px-5 py-3",
             side === "end" ? "bg-secondary" : "bg-muted",
             delivery?.status === "failed" && "border border-destructive",
+            // #17: not drawn in pen.dev yet; a ring of the primary color, as the focus of the composer.
+            mentionsYou && "ring-1 ring-primary",
           )}
         >
+          {mentionsYou && <span className="sr-only">Mentions you</span>}
           <p className={cn("text-[13px] leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
           <p data-testid="message-text" className="text-sm leading-[21px] break-words whitespace-pre-wrap">
-            {text}
+            {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf) : text}
           </p>
         </div>
         {delivery?.status === "sending" && <Sending writtenAt={delivery.writtenAt} />}
