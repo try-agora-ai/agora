@@ -1,4 +1,5 @@
 import { MeResponse, Problem, SignInPeopleResponse, toPublicId } from "@agora/contracts";
+import { createWorkspaceWithDefaultRoom, resolveViewer } from "@agora/domain";
 import { cookiesOf, makeTestDeps } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -12,11 +13,11 @@ async function withAna() {
   const { userId } = await direct.createPerson({ name: "Ana Lima", email: "ana@acme.test" });
   const opened = await direct.signInAs(new Request("http://api.test/"), { userId, returnTo: "/" }, deps.logger);
   if (!opened) throw new Error("the sign-in as Ana opened no session");
-  const { workspaceId } = await deps.identity.createWorkspace(new Headers({ cookie: cookiesOf(opened) }), {
-    name: "Acme",
-    slug: "acme",
-  });
-  return { app: createApp(deps), ana: toPublicId("user", userId), acme: toPublicId("workspace", workspaceId) };
+  const viewer = await resolveViewer(deps, new Headers({ cookie: cookiesOf(opened) }));
+  if (!viewer) throw new Error("the session of Ana is not signed in");
+  const created = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Acme" });
+  if (!created.ok) throw new Error(created.error.code);
+  return { app: createApp(deps), ana: toPublicId("user", userId), acme: toPublicId("workspace", created.value.id) };
 }
 
 // fails if: the sign-in page has no list of people to offer, or the list exposes database ids
@@ -39,7 +40,8 @@ it("signing in as a person lands on the page asked for, signed in their workspac
   const me = await expectJson(await app.request("/me", { headers: { cookie: cookiesOf(response) } }), 200, MeResponse);
   expect(me).toEqual({
     user: { id: ana, name: "Ana Lima", email: "ana@acme.test" },
-    workspace: { id: acme, name: "Acme", slug: "acme", role: "owner" },
+    // The slug of a created workspace ends in a random suffix (#9).
+    workspace: { id: acme, name: "Acme", slug: expect.stringMatching(/^acme-[0-9a-f]{6}$/), role: "owner" },
   });
 });
 

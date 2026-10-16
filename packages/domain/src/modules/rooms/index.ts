@@ -1,6 +1,8 @@
+export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
+export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 export { followRoom, type RoomFollow } from "./follow-room.ts";
 export { getRoom, type RoomDetail } from "./get-room.ts";
 export { listRoomCandidates } from "./list-room-candidates.ts";

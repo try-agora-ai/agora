@@ -6,9 +6,7 @@ export type { Deps } from "./deps.ts";
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
-  acceptInvite,
   changeWorkspaceRole,
-  createWorkspace,
   getMe,
   getWorkspace,
   type InviteRefusal,
@@ -26,9 +24,11 @@ export {
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {
+  acceptInviteIntoDefaultRoom,
   addRoomMember,
   changeMemberRole,
   createRoom,
+  createWorkspaceWithDefaultRoom,
   followRoom,
   getRoom,
   listRoomCandidates,

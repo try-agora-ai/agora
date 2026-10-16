@@ -2,6 +2,7 @@ import { RoomEventType } from "@agora/contracts";
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -31,10 +32,17 @@ export const room = pgTable(
     // ADR-0010: the seq of the Room's last event. appendEvent locks this row and increments it; mode "number"
     // because pg returns bigint as text, and "10" would sort before "9".
     lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
+    /**
+     * The workspace's default Room (#115): created with the workspace, everyone who joins the workspace joins it.
+     * A trigger in migration 0006 refuses to delete it or to take the mark off.
+     */
+    isDefault: boolean("is_default").notNull().default(false),
   },
   (table) => [
     // The target of room_member's composite foreign key: a member row always sits in its Room's workspace.
     unique("room_workspace_id_id_key").on(table.workspaceId, table.id),
+    // One default Room per workspace, also when two transactions try at once.
+    uniqueIndex("room_workspace_id_default_key").on(table.workspaceId).where(sql`${table.isDefault}`),
   ],
 );
 

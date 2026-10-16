@@ -197,12 +197,5 @@ export function identityOver(auth: Auth, options: BetterAuthIdentityOptions): Id
     finishEmailSignIn: (request, log) => finishEmailSignIn(flow, request, log),
 
     readSession,
-
-    async createWorkspace(headers, { name, slug }) {
-      // The plugin adds the person as Owner (creatorRole) and makes it the session's active workspace.
-      const created = await auth.api.createOrganization({ body: { name, slug }, headers });
-      if (!created) throw new Error("Better Auth created no workspace and reported no error");
-      return { workspaceId: created.id };
-    },
   };
 }

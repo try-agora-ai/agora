@@ -3,7 +3,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createWorkspace } from "./create-workspace.ts";
+import { createWorkspaceWithDefaultRoom } from "../rooms/index.ts";
 import { getWorkspace } from "./get-workspace.ts";
 import { resolveViewer } from "./resolve-viewer.ts";
 
@@ -14,7 +14,7 @@ async function owner(deps: ReturnType<typeof makeTestDeps>, account: typeof ada,
   const headers = await signIn(deps, "google", account);
   const viewer = await resolveViewer(deps, headers);
   if (!viewer) throw new Error("no viewer after signing in");
-  const created = await createWorkspace(deps, viewer, headers, { name });
+  const created = await createWorkspaceWithDefaultRoom(deps, viewer, { name });
   if (!created.ok) throw new Error(created.error.code);
   return { headers, workspace: created.value };
 }
@@ -27,7 +27,10 @@ it("a session whose person no longer belongs to its workspace acts in no workspa
   await joinWorkspace(deps, await signIn(deps, "google", grace), workspace.id, "owner");
   const adaId = (await resolveViewer(deps, headers))?.user.id;
 
-  await testWorker().db.$client.query("delete from workspace_member where user_id = $1", [adaId]);
+  await testWorker().db.$client.query(
+    "update workspace_member set status = 'removed', removed_at = now() where user_id = $1",
+    [adaId],
+  );
 
   const viewer = await resolveViewer(deps, headers);
   expect(viewer?.user.name).toBe("Ada");
@@ -90,7 +93,7 @@ it("createWorkspace refuses a blank name without creating anything", async () =>
   const viewer = await resolveViewer(deps, headers);
   if (!viewer) throw new Error("no viewer after signing in");
 
-  const result = await createWorkspace(deps, viewer, headers, { name: "  \t " });
+  const result = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "  \t " });
 
   expect(result).toEqual({ ok: false, error: { code: "workspace_name_required" } });
   expect((await resolveViewer(deps, headers))?.auth).toBeNull();

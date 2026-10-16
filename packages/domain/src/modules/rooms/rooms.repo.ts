@@ -27,7 +27,7 @@ const asStatus = (status: string): RoomMemberStatus => {
 export async function insertRoom(
   tx: Tx,
   auth: AuthContext,
-  values: { id: string; name: string; createdAt: Date },
+  values: { id: string; name: string; createdAt: Date; isDefault?: boolean },
 ): Promise<RoomView> {
   const [row] = await tx
     .insert(room)
@@ -198,6 +198,19 @@ export async function findOldestMember(tx: Tx, auth: AuthContext, roomId: string
 }
 
 /** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
+/**
+ * Locks the default Room of the caller's workspace, as `lockRoom` does; its id, or `undefined` for a workspace
+ * created before default Rooms existed (#115).
+ */
+export async function lockDefaultRoom(tx: Tx, auth: AuthContext): Promise<string | undefined> {
+  const [row] = await tx
+    .select({ id: room.id })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.isDefault, true)))
+    .for("update");
+  return row?.id;
+}
+
 export async function lockRoom(tx: Tx, auth: AuthContext, roomId: string): Promise<boolean> {
   const rows = await tx
     .select({ id: room.id })

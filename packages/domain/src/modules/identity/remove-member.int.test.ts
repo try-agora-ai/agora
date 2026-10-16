@@ -283,6 +283,6 @@ it("an Owner leaving while another hands them a Room: the Room goes to the Owner
     { ok: true, value: null },
     { ok: true, value: null },
   ]);
-  expect((await listRooms(deps, staying.auth)).map((room) => room.name).sort()).toEqual(["First", "Second"]);
+  expect((await listRooms(deps, staying.auth)).map((room) => room.name).sort()).toEqual(["First", "General", "Second"]);
   expect(await roomAsSeenBy(deps, staying.auth, secondRoom.value.id)).toMatchObject({ members: ["Alan:admin"] });
 });

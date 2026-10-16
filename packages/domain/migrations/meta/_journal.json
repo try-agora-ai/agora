@@ -43,6 +43,13 @@
       "when": 1792114971856,
       "tag": "0005_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792120629473,
+      "tag": "0006_default_room",
+      "breakpoints": true
     }
   ]
 }
