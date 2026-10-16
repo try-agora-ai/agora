@@ -5,6 +5,7 @@ import {
   createLogMailer,
   createOpenAiModels,
   createRedis,
+  createResendMailer,
   type Deps,
   errorFields,
   type Logger,
@@ -23,8 +24,9 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     url: config.redisUrl,
     onError: (error) => logger.warn("redis connection error", errorFields(error, errorOptions)),
   });
-  // No email provider is chosen yet (#10): emails are logged, without address, text or token, and not sent.
-  const mailer = createLogMailer(logger);
+  // #134: Resend when its key is set, which production requires; otherwise the emails are logged, without address,
+  // text or token, and not sent.
+  const mailer = config.resend ? createResendMailer(config.resend) : createLogMailer(logger);
   const identityOptions = { db, redis, clock: systemClock, logger, mailer, ...config.auth };
   return {
     db,

@@ -72,6 +72,7 @@ start_api() {
     -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
     -e BETTER_AUTH_URL=http://localhost:8080/api/auth -e BETTER_AUTH_SECRET=smoke-test-secret-of-at-least-32-chars \
     -e GOOGLE_CLIENT_ID=smoke -e GOOGLE_CLIENT_SECRET=smoke -e MICROSOFT_CLIENT_ID=smoke -e MICROSOFT_CLIENT_SECRET=smoke \
+    -e RESEND_API_KEY=smoke -e RESEND_FROM="Ágora <no-reply@smoke.test>" \
     "agora-api:$id" >/dev/null
 }
 api_ip() { docker inspect -f "{{(index .NetworkSettings.Networks \"$id\").IPAddress}}" "$id-api"; }

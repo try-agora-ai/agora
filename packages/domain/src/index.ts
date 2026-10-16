@@ -3,6 +3,7 @@ export { createBetterAuthIdentity } from "./adapters/better-auth/better-auth-ide
 export { createDevIdentity } from "./adapters/better-auth/dev-identity.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
+export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export type { Deps } from "./deps.ts";
 export {
   type AgentView,

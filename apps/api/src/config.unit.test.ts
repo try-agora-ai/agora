@@ -10,7 +10,13 @@ const valid = {
   GOOGLE_CLIENT_SECRET: "google-secret",
   MICROSOFT_CLIENT_ID: "microsoft-id",
   MICROSOFT_CLIENT_SECRET: "microsoft-secret",
+  // Production, the default NODE_ENV, sends the emails through Resend and requires both (#134).
+  RESEND_API_KEY: "re_config_test_key",
+  RESEND_FROM: "Ágora <no-reply@tryagora.ai>",
 };
+
+/** `valid` without Resend: what development and the tests run with. */
+const { RESEND_API_KEY: _key, RESEND_FROM: _from, ...withoutResend } = valid;
 
 // fails if: the API starts without knowing where the database is, or the message does not name the variable
 it.each([
@@ -75,6 +81,7 @@ it("uses the defaults when only the required variables are set", () => {
     },
     fullErrorStack: false,
     devSignIn: false,
+    resend: { apiKey: "re_config_test_key", from: "Ágora <no-reply@tryagora.ai>" },
   });
 });
 
@@ -149,4 +156,40 @@ it("reads the shutdown deadline from the environment", () => {
 
 it.each(["0", "-1", "1.5", "abc", "2147483648"])("rejects shutdown deadline %s", (value) => {
   expect(() => loadConfig({ ...valid, SHUTDOWN_TIMEOUT_MS: value })).toThrow("SHUTDOWN_TIMEOUT_MS");
+});
+
+// fails if: the API starts in production with no way to send the invite and sign-in emails, or the message does not
+// say which variable is missing and why
+it.each([
+  { name: "NODE_ENV=production", env: { ...withoutResend, NODE_ENV: "production" } },
+  { name: "NODE_ENV unset, which means production", env: withoutResend },
+])("refuses to start without RESEND_API_KEY with $name, and says it is needed in production", ({ env }) => {
+  expect(() => loadConfig(env)).toThrow(ConfigError);
+  expect(() => loadConfig(env)).toThrow("RESEND_API_KEY is required (in production");
+});
+
+// fails if: development or the tests need a Resend key, or send through Resend without one
+it.each(["development", "test"])(
+  "with NODE_ENV=%s and no RESEND_API_KEY, the emails stay on the log mailer",
+  (nodeEnv) => {
+    expect(loadConfig({ ...withoutResend, NODE_ENV: nodeEnv }).resend).toBeUndefined();
+  },
+);
+
+// fails if: a key without a sender starts the API, whose first email Resend would then refuse
+it.each(["development", "production"])("with NODE_ENV=%s, RESEND_API_KEY without RESEND_FROM refuses", (nodeEnv) => {
+  const { RESEND_FROM: _, ...env } = valid;
+  expect(() => loadConfig({ ...env, NODE_ENV: nodeEnv })).toThrow("RESEND_FROM is required");
+});
+
+// fails if: a sender Resend cannot use is accepted, or the refusal quotes the key
+it.each(["no-reply", "Ágora no-reply@tryagora.ai", "Ágora <no-reply>"])("rejects RESEND_FROM=%s", (from) => {
+  const load = () => loadConfig({ ...valid, RESEND_FROM: from });
+  expect(load).toThrow("RESEND_FROM");
+  expect(load).not.toThrow("re_config_test_key");
+});
+
+// fails if: a sender without a display name, which Resend accepts, is refused
+it("accepts a RESEND_FROM that is a bare address", () => {
+  expect(loadConfig({ ...valid, RESEND_FROM: "no-reply@tryagora.ai" }).resend?.from).toBe("no-reply@tryagora.ai");
 });

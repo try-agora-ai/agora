@@ -52,8 +52,8 @@ model {
   }
 
   email = externo 'Provedor de email' {
-    technology 'A escolher (#10)'
-    description 'Entrega o link de entrada por email e o convite para o workspace. Fica atrás da porta Mailer; até o fundador escolher, a implementação só registra no log que um email seria enviado, sem destinatário, texto nem token.'
+    technology 'Resend, pela API HTTP (#134)'
+    description 'Entrega o link de entrada por email e o convite para o workspace, do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
   }
 
   llm = externo 'Provedores de LLM' {
@@ -643,7 +643,7 @@ model {
   agora.api.identity -> microsoft 'troca o código do retorno pela identidade da pessoa'
   agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces e workspace_member'
   agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
-  agora.api.identity -> email 'link de entrada e convite (porta Mailer)'
+  agora.api.identity -> email 'link de entrada e convite (porta Mailer, HTTPS)'
   agora.api.gateway -> agora.api.identity 'login, logout; lê a sessão: pessoa, workspace e papel'
   agora.api.gateway -> agora.api.roomEngine 'criação do workspace e aceite do convite, com a Room padrão'
   owner -> agora.web 'conecta fontes, cria Collections e concede acesso'
