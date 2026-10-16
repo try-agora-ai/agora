@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Result } from "../../platform/result.ts";
+import type { EventIdConflict } from "./append-event.ts";
 import type { AgentChangeType, RoomEvent } from "./room-event.ts";
 
 /** Why adding or removing an agent of the Room was refused. Every one of them leaves the Room as it was. */
@@ -11,7 +12,8 @@ export type RoomAgentRefusal =
   | { code: "agent_not_found" }
   | { code: "agent_archived" }
   | { code: "agent_already_in_room" }
-  | { code: "agent_not_in_room" };
+  | { code: "agent_not_in_room" }
+  | EventIdConflict;
 
 export type RoomAgentResult<E extends RoomAgentRefusal> = Result<{ event: RoomEvent; resent: boolean }, E>;
 

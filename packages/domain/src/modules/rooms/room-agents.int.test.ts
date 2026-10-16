@@ -169,6 +169,21 @@ it("resending an addition with the same event_id returns the stored event and ad
   expect(await agentsSeenBy(deps, ada, roomId)).toEqual(["Atlas"]);
 });
 
+// fails if: a resend returns the stored agent change to someone who may not make it, or to another operation (ADR-0030)
+it("a resend of an agent change reaches only an admin, and the eventId of another operation is a conflict", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await scenario(deps);
+  const atlas = await agentOf(deps, ada, "Atlas");
+  const eventId = nextEventId();
+  expect(codeOf(await addRoomAgent(deps, ada, { roomId, eventId, agentId: atlas }))).toBe("ok");
+
+  const byMember = await addRoomAgent(deps, bea, { roomId, eventId, agentId: atlas });
+  const asRemoval = await removeRoomAgent(deps, ada, { roomId, eventId, agentId: atlas });
+
+  expect([codeOf(byMember), codeOf(asRemoval)]).toEqual(["not_room_admin", "event_id_conflict"]);
+  expect(await agentsSeenBy(deps, ada, roomId)).toEqual(["Atlas"]);
+});
+
 // fails if: a person of another workspace adds an agent to this Room or learns that it exists
 it("a person of another workspace gets room_not_found", async () => {
   const deps = makeTestDeps();

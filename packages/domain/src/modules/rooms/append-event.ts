@@ -10,15 +10,35 @@ import { announceRoomEvent } from "./room-channel.ts";
 import type { NewRoomEvent, RoomEvent } from "./room-event.ts";
 import { findEventByEventId, incrementLastSeq, insertEvent, lockRoom } from "./rooms.repo.ts";
 
+/** A resent `eventId` that names an event of another type or of another author: the event is not revealed (#162). */
+export type EventIdConflict = { code: "event_id_conflict" };
+
+type AppendSteps<E extends { code: string }> = {
+  /**
+   * May the caller do this operation in this Room? Runs under the Room's lock, before the `eventId` is looked up,
+   * so a resend only returns the stored event to someone who may still do the operation (#162). Required: every
+   * writer decides it, even when the answer is always yes.
+   */
+  authorize: (tx: Tx) => Promise<Result<unknown, E>>;
+  /**
+   * Updates what the event records (the members of the Room), after the lock and before the seq is taken: it sees
+   * the Room as no one else can change it, and a refusal it returns writes nothing. A resend returns the stored
+   * event without running it again.
+   */
+  change?: ((tx: Tx) => Promise<Result<void, E>>) | undefined;
+};
+
+type AppendResult<E extends { code: string }> = Result<
+  { event: RoomEvent; resent: boolean },
+  RoomNotFound | EventIdConflict | E
+>;
+
 /**
  * The only writer of the log of the Room (ADR-0010). In one transaction: lock the Room row, increment its
  * `last_seq` and insert the event with the new value. Sending an `eventId` the Room already has returns the stored
- * event without consuming a seq (`resent: true`). It does not decide permission: the caller already did. A new
- * event is announced on the Room's channel once the transaction has committed, never inside it (ADR-0005).
- *
- * `change`, when given, updates what the event records (the members of the Room) in the same transaction, after
- * the lock and before the seq is taken: it sees the Room as no one else can change it, and a refusal it returns
- * writes nothing. A resend returns the stored event without running it again.
+ * event without consuming a seq (`resent: true`), when it has the same author and type; otherwise the send is an
+ * `event_id_conflict`. A new event is announced on the Room's channel once the transaction has committed, never
+ * inside it (ADR-0005).
  *
  * `before`, when given, runs first in the same transaction, before the Room is locked: it takes the locks that
  * come before a Room's (ADR-0026, order of locks).
@@ -27,22 +47,21 @@ export async function appendEvent<E extends { code: string } = never>(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
   input: NewRoomEvent,
-  change?: (tx: Tx) => Promise<Result<void, E>>,
-  before?: (tx: Tx) => Promise<void>,
-): Promise<Result<{ event: RoomEvent; resent: boolean }, RoomNotFound | E>> {
+  steps: AppendSteps<E> & { before?: (tx: Tx) => Promise<void> },
+): Promise<AppendResult<E>> {
   // ADR-0014: ids, type and timings only; the payload is Room content and stays out of the logs.
   const ids = { roomId: toPublicId("room", input.roomId), eventId: input.eventId, type: input.type };
   const startedAt = performance.now();
   let lockWaitMs = 0;
-  let outcome: Result<{ event: RoomEvent; resent: boolean }, RoomNotFound | E>;
+  let outcome: AppendResult<E>;
   try {
     outcome = await deps.db.transaction(async (tx) => {
-      await before?.(tx);
+      await steps.before?.(tx);
       return appendEventIn(tx, deps, auth, input, {
+        ...steps,
         onLocked: () => {
           lockWaitMs = performance.now() - startedAt;
         },
-        change,
       });
     });
   } catch (error) {
@@ -71,15 +90,24 @@ export async function appendEventIn<E extends { code: string } = never>(
   deps: Pick<Deps, "clock">,
   auth: AuthContext,
   input: NewRoomEvent,
-  options: { onLocked?: () => void; change?: ((tx: Tx) => Promise<Result<void, E>>) | undefined } = {},
-): Promise<Result<{ event: RoomEvent; resent: boolean }, RoomNotFound | E>> {
+  steps: AppendSteps<E> & { onLocked?: () => void },
+): Promise<AppendResult<E>> {
   const locked = await lockRoom(tx, auth, input.roomId);
-  options.onLocked?.();
+  steps.onLocked?.();
   if (!locked) return err({ code: "room_not_found" });
+  const allowed = await steps.authorize(tx);
+  if (!allowed.ok) return allowed;
   const existing = await findEventByEventId(tx, auth, input.roomId, input.eventId);
-  if (existing) return ok({ event: existing, resent: true });
-  if (options.change) {
-    const changed = await options.change(tx);
+  if (existing) {
+    // Someone else's event, or one of another operation, is not this request's to read (#162).
+    const same =
+      existing.type === input.type &&
+      existing.author.type === input.author.type &&
+      existing.author.id === input.author.id;
+    return same ? ok({ event: existing, resent: true }) : err({ code: "event_id_conflict" });
+  }
+  if (steps.change) {
+    const changed = await steps.change(tx);
     if (!changed.ok) return changed;
   }
   const seq = await incrementLastSeq(tx, auth, input.roomId);

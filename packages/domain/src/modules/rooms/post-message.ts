@@ -5,7 +5,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { canPostMessage } from "../policy/index.ts";
-import { appendEvent } from "./append-event.ts";
+import { appendEvent, type EventIdConflict } from "./append-event.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceMention } from "./room-channel.ts";
 import type { Mention, MentionSpan, RoomEvent } from "./room-event.ts";
@@ -15,6 +15,7 @@ const MAX_TEXT_LENGTH = 20_000;
 
 type PostMessageError =
   | RoomNotFound
+  | EventIdConflict
   | { code: "message_text_required" }
   | { code: "message_text_too_long" }
   | { code: "mention_not_available"; mention: Mention };
@@ -45,7 +46,7 @@ async function unavailableMention(
 
 /**
  * An active member writes a message in the Room. `eventId` comes from the client: a retry with the same one
- * returns the stored message (`resent: true`) instead of writing it twice. `mentions` are ids the client resolved;
+ * returns the stored message (`resent: true`) instead of writing it twice, and only to its author (#162). `mentions` are ids the client resolved;
  * the text is never read to find who was called (#17), and a mention that cannot be made refuses the whole message.
  * Nothing runs here: a mentioned agent is called by the run of #18, which reads the stored mentions.
  */
@@ -66,6 +67,7 @@ export async function postMessage(
     end: span.end - lead,
   }));
 
+  // A person outside the Room is turned away before the Room is locked; under the lock it is read again.
   const access = await requireRoomAccess(deps, auth, input.roomId, canPostMessage);
   if (!access.ok) return access;
   const ids = { roomId: toPublicId("room", input.roomId), authorId: toPublicId("user", auth.userId) };
@@ -80,9 +82,12 @@ export async function postMessage(
       // Without mentions, the payload is as it was before #17: the log's format only grows (skill arquitetura).
       payload: mentions.length > 0 ? { text, mentions, mentionSpans } : { text },
     },
-    async (tx) => {
-      const refused = await unavailableMention(tx, auth, input.roomId, mentions);
-      return refused ? err({ code: "mention_not_available", mention: refused }) : ok(undefined);
+    {
+      authorize: (tx) => requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId, canPostMessage),
+      change: async (tx) => {
+        const refused = await unavailableMention(tx, auth, input.roomId, mentions);
+        return refused ? err({ code: "mention_not_available", mention: refused }) : ok(undefined);
+      },
     },
   );
   if (!outcome.ok) {

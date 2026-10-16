@@ -4,13 +4,14 @@ import { err, ok } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { canManageRoomAgents } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
+import { authorizeMemberChange } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { logRoomAgentChange, type RoomAgentRefusal, type RoomAgentResult } from "./room-agent-change.ts";
-import { findMembership, markRoomAgentRemoved } from "./rooms.repo.ts";
+import { markRoomAgentRemoved } from "./rooms.repo.ts";
 
 type RemoveRoomAgentError = Extract<
   RoomAgentRefusal,
-  { code: "room_not_found" | "not_room_admin" | "agent_not_in_room" }
+  { code: "room_not_found" | "not_room_admin" | "agent_not_in_room" | "event_id_conflict" }
 >;
 
 /**
@@ -38,11 +39,13 @@ export async function removeRoomAgent(
       author: { type: "user", id: auth.userId },
       payload: { agentId: input.agentId, name },
     },
-    async (tx) => {
-      const actor = await findMembership(tx, auth, input.roomId, auth.userId);
-      if (!canManageRoomAgents(auth, { membership: actor })) return err({ code: "not_room_admin" });
-      const removed = await markRoomAgentRemoved(tx, auth, input.roomId, input.agentId, deps.clock.now());
-      return removed ? ok(undefined) : err({ code: "agent_not_in_room" });
+    {
+      // ADR-0030: the permission comes first under the lock, so a resend reaches only an admin of the Room.
+      authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) => canManageRoomAgents(auth, facts)),
+      change: async (tx) => {
+        const removed = await markRoomAgentRemoved(tx, auth, input.roomId, input.agentId, deps.clock.now());
+        return removed ? ok(undefined) : err({ code: "agent_not_in_room" });
+      },
     },
   );
   logRoomAgentChange(deps, auth, change, outcome);

@@ -5,13 +5,22 @@ import { err, ok } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { canManageRoomAgents } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
+import { authorizeMemberChange } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { logRoomAgentChange, type RoomAgentRefusal, type RoomAgentResult } from "./room-agent-change.ts";
-import { findMembership, insertRoomAgent, listRoomAgentIds } from "./rooms.repo.ts";
+import { insertRoomAgent, listRoomAgentIds } from "./rooms.repo.ts";
 
 type AddRoomAgentError = Extract<
   RoomAgentRefusal,
-  { code: "room_not_found" | "not_room_admin" | "agent_not_found" | "agent_archived" | "agent_already_in_room" }
+  {
+    code:
+      | "room_not_found"
+      | "not_room_admin"
+      | "agent_not_found"
+      | "agent_archived"
+      | "agent_already_in_room"
+      | "event_id_conflict";
+  }
 >;
 
 /**
@@ -41,23 +50,25 @@ export async function addRoomAgent(
       author: { type: "user", id: auth.userId },
       payload: { agentId: input.agentId, name },
     },
-    async (tx) => {
-      const actor = await findMembership(tx, auth, input.roomId, auth.userId);
-      if (!canManageRoomAgents(auth, { membership: actor })) return err({ code: "not_room_admin" });
-      const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);
-      if (!agent) return err({ code: "agent_not_found" });
-      if (agent.archived) return err({ code: "agent_archived" });
-      if ((await listRoomAgentIds(tx, auth, input.roomId)).includes(input.agentId)) {
-        return err({ code: "agent_already_in_room" });
-      }
-      const now = deps.clock.now();
-      await insertRoomAgent(tx, auth, {
-        id: uuidv7(now),
-        roomId: input.roomId,
-        agentId: input.agentId,
-        createdAt: now,
-      });
-      return ok(undefined);
+    {
+      // ADR-0030: the permission comes first under the lock, so a resend reaches only an admin of the Room.
+      authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) => canManageRoomAgents(auth, facts)),
+      change: async (tx) => {
+        const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);
+        if (!agent) return err({ code: "agent_not_found" });
+        if (agent.archived) return err({ code: "agent_archived" });
+        if ((await listRoomAgentIds(tx, auth, input.roomId)).includes(input.agentId)) {
+          return err({ code: "agent_already_in_room" });
+        }
+        const now = deps.clock.now();
+        await insertRoomAgent(tx, auth, {
+          id: uuidv7(now),
+          roomId: input.roomId,
+          agentId: input.agentId,
+          createdAt: now,
+        });
+        return ok(undefined);
+      },
     },
   );
   logRoomAgentChange(deps, auth, change, outcome);

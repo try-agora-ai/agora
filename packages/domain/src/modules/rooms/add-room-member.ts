@@ -6,13 +6,18 @@ import { err, ok } from "../../platform/result.ts";
 import { findPeopleNames, holdActiveMembership } from "../identity/index.ts";
 import { canJoin, canManageMembers } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
-import { logMemberChange, type MemberChangeRefusal, type MemberChangeResult } from "./member-change.ts";
+import {
+  authorizeMemberChange,
+  logMemberChange,
+  type MemberChangeRefusal,
+  type MemberChangeResult,
+} from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { findMembership, insertMember } from "./rooms.repo.ts";
 
 type AddRoomMemberError = Extract<
   MemberChangeRefusal,
-  { code: "room_not_found" | "not_room_admin" | "person_not_found" | "already_a_member" }
+  { code: "room_not_found" | "not_room_admin" | "person_not_found" | "already_a_member" | "event_id_conflict" }
 >;
 
 /**
@@ -46,39 +51,40 @@ export async function addRoomMember(
       author: { type: "user", id: auth.userId },
       payload: { userId: input.userId, name: name ?? "" },
     },
-    async (tx) => {
-      const actor = await findMembership(tx, auth, input.roomId, auth.userId);
-      if (!canManageMembers(auth, { membership: actor })) return err({ code: "not_room_admin" });
-      const decision = canJoin(
-        {
-          // Anyone else reaches canJoin as from no workspace.
-          workspaceId: name !== undefined && inWorkspace ? auth.workspaceId : null,
-          membership: await findMembership(tx, auth, input.roomId, input.userId),
-        },
-        { workspaceId: auth.workspaceId },
-      );
-      if (!decision.allowed) {
-        // The source of the counter of canJoin refusals by reason.
-        deps.logger.info("room join refused", {
-          roomId: toPublicId("room", input.roomId),
-          userId: toPublicId("user", input.userId),
-          reason: decision.reason,
+    {
+      before: async (tx) => {
+        inWorkspace = await holdActiveMembership(tx, auth, input.userId);
+      },
+      authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) => canManageMembers(auth, facts)),
+      change: async (tx) => {
+        const decision = canJoin(
+          {
+            // Anyone else reaches canJoin as from no workspace.
+            workspaceId: name !== undefined && inWorkspace ? auth.workspaceId : null,
+            membership: await findMembership(tx, auth, input.roomId, input.userId),
+          },
+          { workspaceId: auth.workspaceId },
+        );
+        if (!decision.allowed) {
+          // The source of the counter of canJoin refusals by reason.
+          deps.logger.info("room join refused", {
+            roomId: toPublicId("room", input.roomId),
+            userId: toPublicId("user", input.userId),
+            reason: decision.reason,
+          });
+          return err({ code: decision.reason === "not_in_workspace" ? "person_not_found" : "already_a_member" });
+        }
+        const now = deps.clock.now();
+        await insertMember(tx, auth, {
+          id: uuidv7(now),
+          roomId: input.roomId,
+          userId: input.userId,
+          role: "member",
+          status: "active",
+          createdAt: now,
         });
-        return err({ code: decision.reason === "not_in_workspace" ? "person_not_found" : "already_a_member" });
-      }
-      const now = deps.clock.now();
-      await insertMember(tx, auth, {
-        id: uuidv7(now),
-        roomId: input.roomId,
-        userId: input.userId,
-        role: "member",
-        status: "active",
-        createdAt: now,
-      });
-      return ok(undefined);
-    },
-    async (tx) => {
-      inWorkspace = await holdActiveMembership(tx, auth, input.userId);
+        return ok(undefined);
+      },
     },
   );
   logMemberChange(deps, auth, change, outcome);

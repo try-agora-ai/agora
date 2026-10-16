@@ -126,6 +126,23 @@ it("posting again with the same event_id answers 200 with the same seq and does 
   expect(textsOf(await readLog(app, session, room.id))).toEqual([[1, "Hello"]]);
 });
 
+// fails if: posting with the event_id of another person's message answers with that message (#162)
+it("posting with the event_id of another person's message is a 409 without the message, and writes nothing", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, workspace, room } = await acmeRoom(app, deps);
+  const beaSession = await beaIn(deps, workspace.id, room.id, true);
+  await expectJson(await post(app, session, room.id, eventIdOf(1), "Launch on Monday"), 201, RoomEvent);
+
+  const res = await post(app, beaSession, room.id, eventIdOf(1), "Launch on Monday");
+
+  const body = await res.text();
+  expect(body).not.toContain("Launch on Monday");
+  expect(res.status).toBe(409);
+  expect(Problem.parse(JSON.parse(body)).code).toBe("event_id_conflict");
+  expect(textsOf(await readLog(app, session, room.id))).toEqual([[1, "Launch on Monday"]]);
+});
+
 // fails if: the pages by after and before miss, repeat or reorder events, or order seq as text ("10" before "9")
 it("after, before and limit page through the log in ascending seq", async () => {
   const deps = makeTestDeps();

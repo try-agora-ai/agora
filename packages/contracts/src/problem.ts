@@ -38,6 +38,8 @@ export const ProblemCode = z.enum([
   "agent_archived",
   // #17: a mention of an agent not in the Room or archived, or of a person not in it; `mention` says which.
   "mention_not_available",
+  // #162: the eventId was already used in the Room by another person or for another operation; the event is not sent.
+  "event_id_conflict",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

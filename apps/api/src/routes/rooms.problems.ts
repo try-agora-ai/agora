@@ -9,6 +9,13 @@ import type {
 import type { ProblemInput } from "../http/problem.ts";
 
 export const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as const;
+// #162: says neither who wrote the stored event nor what it is.
+export const EVENT_ID_CONFLICT = {
+  status: 409,
+  code: "event_id_conflict",
+  title: "Event id already used",
+  detail: "This eventId was already used in the Room. Send the change with a new eventId.",
+} as const;
 
 export const assertNever = (value: never): never => {
   throw new Error(`Unhandled error code: ${JSON.stringify(value)}`);
@@ -50,6 +57,8 @@ export function memberChangeProblem(error: MemberChangeError): ProblemInput<404 
         title: "Last admin",
         detail: "A Room always keeps an admin. Make another member an admin first.",
       };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
     default:
       return assertNever(error);
   }
@@ -84,6 +93,8 @@ export function roomAgentProblem(error: RoomAgentError): ProblemInput<404 | 403 
         title: "Already in the Room",
         detail: "This agent is already in the Room.",
       };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
     default:
       return assertNever(error);
   }
@@ -118,6 +129,8 @@ export function renameRoomProblem(error: RenameRoomError): ProblemInput<400 | 40
         title: "Name unchanged",
         detail: "The Room already has this name.",
       };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
     default:
       return assertNever(error);
   }

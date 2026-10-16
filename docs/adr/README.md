@@ -48,3 +48,4 @@ O índice é mantido à mão e conferido na revisão do pull request.
 | [0027](0027-entrada-sem-provedor-so-em-desenvolvimento.md) | Em desenvolvimento, a pessoa entra sem OAuth por um adaptador de identidade próprio, que a produção recusa | proposta | 2026-10-15 |
 | [0028](0028-pen-dev-no-design-e-figma-como-doc-viva.md) | Telas novas são desenhadas e revisadas no pen.dev, e o Figma vira a documentação viva do que está em produção | aceita | 2026-10-15 |
 | [0029](0029-workspace-criado-pelo-dominio-com-a-room-padrao.md) | O workspace é criado por um caso de uso nosso, junto com a Room padrão, e o aceite do convite põe a pessoa nela na mesma transação | aceita | 2026-10-16 |
+| [0030](0030-reenvio-de-event-id-so-para-o-mesmo-autor-e-operacao.md) | O reenvio de um `event_id` só devolve o evento gravado a quem ainda pode fazer a operação, sendo do mesmo autor e do mesmo tipo | aceita | 2026-10-16 |
