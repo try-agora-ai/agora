@@ -89,19 +89,26 @@ export function Work({
   // "the highest seq wins".
   const clock = useRef(0);
   const known = useRef(new Map<string, { mentioned: boolean; at: number | null }>());
-  // When each Room joined the list in this tab, created here or joined (#21), locally or heard live.
-  const added = useRef(new Map<string, number>());
+  // When this tab last saw each Room join its list (created, or joined by an Owner, #21) or leave it.
+  const membership = useRef(new Map<string, { member: boolean; at: number }>());
   /** The list the API answered for a request made at `askedAt`, with the changes it could not know yet. */
   const fromList = useCallback(
     (listed: RoomListResponse["rooms"], askedAt: number, shown: RoomListResponse["rooms"]) => {
       const after = (at: number | null | undefined) => at !== undefined && (at === null || at > askedAt);
-      const fresh = listed.map((other) => {
-        const fact = known.current.get(other.id);
-        return fact && after(fact.at) ? { ...other, mentioned: fact.mentioned } : other;
-      });
-      // A Room created or joined since is newer than the list: it stays first, as it was put there.
+      const changedSince = (id: string, member: boolean) => {
+        const fact = membership.current.get(id);
+        return fact?.member === member && after(fact.at);
+      };
+      const fresh = listed
+        .filter((other) => !changedSince(other.id, false))
+        .map((other) => {
+          const fact = known.current.get(other.id);
+          return fact && after(fact.at) ? { ...other, mentioned: fact.mentioned } : other;
+        });
+      // A Room created or joined since is newer than the list: it stays first, as it was put there. One left since
+      // stays out.
       const addedSince = shown.filter(
-        (other) => after(added.current.get(other.id)) && !fresh.some((listedRoom) => listedRoom.id === other.id),
+        (other) => changedSince(other.id, true) && !fresh.some((listedRoom) => listedRoom.id === other.id),
       );
       return [...addedSince, ...fresh];
     },
@@ -222,7 +229,7 @@ export function Work({
   async function addRoom(name: string): Promise<string | null> {
     const result = await createRoom(client, name);
     if (result.ok) {
-      added.current.set(result.value.id, ++clock.current);
+      membership.current.set(result.value.id, { member: true, at: ++clock.current });
       // The new Room has the most recent activity, so it goes first, as the API would list it.
       setRooms((listed) => [
         { ...result.value, mentioned: false },
@@ -242,9 +249,10 @@ export function Work({
   /**
    * The person left the Room or was taken out of it: it leaves the list, and its address reads "Room not found". An
    * Owner reads every Room (#21), so for them the Room is read again: read-only now, or not found if they also lost the
-   * role.
+   * role. A list asked before does not bring it back.
    */
   function leftRoom(id: string) {
+    membership.current.set(id, { member: false, at: ++clock.current });
     setRooms((listed) => listed?.filter((other) => other.id !== id) ?? null);
     if (workspace.role === "owner") {
       setRoomReads((reads) => reads + 1);
@@ -260,7 +268,7 @@ export function Work({
    * created, and a list asked before does not take it out.
    */
   function joinedRoom(joined: RoomResponse) {
-    added.current.set(joined.id, ++clock.current);
+    membership.current.set(joined.id, { member: true, at: ++clock.current });
     // Nobody could mention them before they joined (#17): the Room comes without the "@".
     const listed = { id: joined.id, name: joined.name, createdAt: joined.createdAt, mentioned: false };
     setRooms((current) => [listed, ...(current ?? []).filter((other) => other.id !== joined.id)]);

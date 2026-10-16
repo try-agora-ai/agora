@@ -247,6 +247,46 @@ it("an Owner who leaves a Room goes back to reading it, and it leaves the Work s
   expect(within(sidebar()).queryByRole("link", { name: "Design team" })).toBeNull();
 });
 
+// fails if: a list asked before the Owner left the Room, and answered after, puts the Room back in the sidebar
+it("a list asked before the Owner leaves a Room, and answered after it, keeps the Room out of the Work sidebar", async () => {
+  const { promise: list, resolve: release } = Promise.withResolvers<{ status: number; body: unknown }>();
+  const member = {
+    status: 200,
+    body: {
+      ...ROOM_B,
+      members: [
+        { userId: USER.id, name: USER.name, role: "member" },
+        { userId: BEA_ID, name: "Bea Souza", role: "admin" },
+      ],
+    },
+  };
+  const reading = { status: 200, body: { ...ROOM_B, members: [{ userId: BEA_ID, name: "Bea Souza", role: "admin" }] } };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": list,
+      [`/api/rooms/${ROOM_B.id}`]: [member, reading],
+      [`/api/rooms/${ROOM_B.id}/events`]: [NO_EVENTS, NO_EVENTS],
+      [`DELETE /api/rooms/${ROOM_B.id}/members/${USER.id}`]: {
+        status: 201,
+        body: { ...JOINED, eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000004", type: "member.removed" },
+      },
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
+  const panel = screen.getByRole("complementary", { name: "Members" });
+  fireEvent.keyDown(within(panel).getByRole("button", { name: `Actions for ${USER.name} (you)` }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Leave Room" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave" }));
+  expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
+
+  await act(async () => release({ status: 200, body: { rooms: [ROOM_A, ROOM_B] } }));
+
+  expect(within(sidebar()).getByRole("link", { name: "Product launch" })).toBeVisible();
+  expect(within(sidebar()).queryByRole("link", { name: "Design team" })).toBeNull();
+});
+
 // fails if: an Owner removed by an admin while the Room is open reads it again but keeps it in the Work sidebar
 it("an Owner removed by an admin while the Room is open goes back to reading it, and it leaves the Work sidebar", async () => {
   const member = {
