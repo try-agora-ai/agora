@@ -1,0 +1,130 @@
+import { RenameRoomBody } from "@agora/contracts";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { RoomView } from "./room-view.tsx";
+
+// Renaming a Room (#115, item 4): an admin renames it from its header; every member follows the log.
+
+const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", email: "bea@example.com" };
+const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+const ROOM = {
+  id: ROOM_ID,
+  name: "General",
+  createdAt: "2026-10-02T10:00:00.000Z",
+  members: [
+    { userId: ADA.id, name: ADA.name, role: "admin" as const },
+    { userId: BEA.id, name: BEA.name, role: "member" as const },
+  ],
+};
+
+const EVENTS = `/api/rooms/${ROOM_ID}/events`;
+const RENAME = `PATCH /api/rooms/${ROOM_ID}`;
+const EMPTY = { status: 200, body: { events: [], lastSeq: 0 } };
+const renamed = (seq: number, name: string) => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+  type: "room.renamed",
+  author: { type: "user", id: ADA.id },
+  payload: { name },
+  createdAt: "2026-10-02T10:00:00.000Z",
+});
+
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA) {
+  const api = fakeApiFetch(routes);
+  const live = fakeRealtime();
+  const names: string[] = [];
+  render(
+    <RoomView
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={live.realtime}
+      room={ROOM}
+      workspaceName="Acme"
+      user={user}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onRemoved={() => undefined}
+      onRenamed={(name) => names.push(name)}
+    />,
+  );
+  return { ...api, live, names };
+}
+
+async function renameTo(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "Rename Room" }));
+  const dialog = await screen.findByRole("dialog", { name: "Rename room" });
+  const field = within(dialog).getByRole("textbox", { name: "Name" });
+  expect(field).toHaveValue("General");
+  fireEvent.change(field, { target: { value: name } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  return dialog;
+}
+
+// fails if: an admin cannot rename the Room, the request is wrong, or the new name does not reach the header and list
+it("an admin renames the Room from its header, and the header, the conversation and the list follow", async () => {
+  const api = renderRoom({ [EVENTS]: EMPTY, [RENAME]: { status: 201, body: renamed(1, "Acme team") } }, ADA);
+
+  await renameTo("Acme team");
+
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Acme team");
+  expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace renamed the Room to Acme team");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(
+    RenameRoomBody.array()
+      .parse(api.bodies)
+      .map((body) => body.name),
+  ).toEqual(["Acme team"]);
+  expect(api.names).toEqual(["Acme team"]);
+});
+
+// fails if: a member who is not an admin is offered the rename
+it("a member who is not an admin does not see Rename Room", async () => {
+  renderRoom({ [EVENTS]: EMPTY }, BEA);
+
+  await screen.findByText("This is the start of General");
+
+  expect(screen.queryByRole("button", { name: "Rename Room" })).toBeNull();
+});
+
+// fails if: a refusal of the API closes the dialog or changes the name on screen
+it("a refused rename keeps the dialog open with the reason, and the name stays", async () => {
+  renderRoom(
+    {
+      [EVENTS]: EMPTY,
+      [RENAME]: {
+        status: 403,
+        body: {
+          type: "about:blank",
+          title: "Forbidden",
+          status: 403,
+          code: "forbidden",
+          detail: "Only admins of the Room can rename it.",
+        },
+      },
+    },
+    ADA,
+  );
+
+  const dialog = await renameTo("Acme team");
+
+  expect(await within(dialog).findByText("Only admins of the Room can rename it.")).toBeVisible();
+  // The open dialog hides the rest of the page from the accessibility tree.
+  expect(screen.getByRole("heading", { level: 1, hidden: true })).toHaveTextContent("General");
+});
+
+// fails if: a member does not see a rename made by someone else while the Room is open
+it("a rename by an admin reaches a member with the Room open, without reloading", async () => {
+  const { live, names } = renderRoom({ [EVENTS]: EMPTY }, BEA);
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+
+  act(() => source.emit("room.event", { roomId: ROOM_ID, event: renamed(1, "Acme team") }, "1"));
+
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Acme team");
+  expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace renamed the Room to Acme team");
+  await waitFor(() => expect(names).toEqual(["Acme team"]));
+});

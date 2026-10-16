@@ -142,6 +142,11 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
     );
   }
 
+  /** The open Room was renamed (#115): the list shows the new name at once. */
+  function renamedRoom(id: string, name: string) {
+    setRooms((listed) => listed?.map((other) => (other.id === id ? { ...other, name } : other)) ?? null);
+  }
+
   async function signOut() {
     setSigningOut(true);
     setSignOutError(await onSignOut());
@@ -187,6 +192,7 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
             failureText={failureText}
             onSignedOut={onSignedOut}
             onRemoved={() => leftRoom(room.room.id)}
+            onRenamed={(name) => renamedRoom(room.room.id, name)}
             banner={banner}
           />
         )}
