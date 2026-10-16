@@ -134,9 +134,10 @@ export function RoomView({
   const readOnly = !people.members.some((member) => member.userId === user.id);
   // An Owner removed by an admin keeps reading, so their stream does not end (#21): the removal read in the log is
   // what takes the Room out of their Work sidebar. The entry read in the log is what puts it there, whether this tab
-  // joined or another one did.
+  // joined or another one did. A layout effect, so the parent hears it in the commit that swaps the band and the
+  // composer, not in a passive effect React may run a task later.
   const wasMember = useRef(!readOnly);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (wasMember.current && readOnly) removed();
     if (!wasMember.current && !readOnly) joinedRef.current?.();
     wasMember.current = !readOnly;
