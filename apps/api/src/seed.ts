@@ -18,7 +18,7 @@ try {
     logger.error("sample data failed", errorFields(error));
     process.exitCode = 1;
   } finally {
-    await Promise.all([closeDb(deps.db), deps.redis.close()]);
+    await Promise.all([closeDb(deps.db), deps.redis.close(), deps.runLauncher.close()]);
   }
 } catch (error) {
   if (!(error instanceof ConfigError)) throw error;

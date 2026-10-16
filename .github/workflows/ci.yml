@@ -139,8 +139,9 @@ jobs:
   images:
     name: Container images
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Three images and the run worker's smoke test against Temporal's development server (#18).
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Build api and web and check that they start with environment variables only
+      - name: Build api, web and run-worker and check that they start with environment variables only
         run: ./scripts/smoke-images.sh

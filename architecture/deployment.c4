@@ -110,7 +110,7 @@ views {
 
   deployment view staging {
     title '10 · Staging no Railway'
-    description 'Ambiente de QA da #141: web, API, Postgres e Valkey; a API envia traces e logs ao Grafana Cloud (#173). O Run Worker entra quando a #18 trouxer a imagem.'
+    description 'Ambiente de QA da #141: web, API, Postgres e Valkey; a API envia traces e logs ao Grafana Cloud (#173). A imagem do Run Worker existe desde a #18 e entra no ambiente quando ele for implantado.'
     include staging.railway.usEast.*, staging.monitoring.*
     style staging.railway {
       color primary

@@ -1,0 +1,125 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { type AuthContext, createTemporalRunLauncher, listRoomEvents, queueRuns } from "@agora/domain";
+import { FakeAgentRuntime, makeTestDeps, roomWithAgent, testWorkerConnections } from "@agora/domain/testing";
+import type { TestWorkflowEnvironment } from "@temporalio/testing";
+import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { defaultSettings, runWorkerFor, startTemporal } from "../testing/temporal.ts";
+
+// #18: a run survives the worker that executes it. The generation starts over on another worker (pi does not resume
+// one), and the run still ends with a single reply.
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+
+let env: TestWorkflowEnvironment;
+let launcher: ReturnType<typeof createTemporalRunLauncher>;
+const children: ChildProcess[] = [];
+beforeAll(async () => {
+  env = await startTemporal();
+  launcher = createTemporalRunLauncher({ address: env.address, namespace: env.namespace ?? "default" });
+});
+afterEach(() => {
+  for (const child of children.splice(0)) child.kill("SIGKILL");
+});
+afterAll(async () => {
+  await launcher?.close();
+  await env?.teardown();
+});
+
+async function queuedRun(deps: TestDeps): Promise<{ request: RunRequest; owner: AuthContext; roomId: string }> {
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("no run was queued");
+  const request = {
+    runId: run.runId,
+    roomId,
+    agentId,
+    workspaceId: owner.workspaceId,
+    requestedBy: owner.userId,
+    role: owner.role,
+  };
+  return { request, owner, roomId };
+}
+
+async function runStatuses(deps: TestDeps, owner: AuthContext, roomId: string): Promise<string[]> {
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  if (!log.ok) throw new Error(log.error.code);
+  return log.value.events.flatMap((event) => (event.type === "run.state_changed" ? [event.payload.status] : []));
+}
+
+/** Starts the doomed worker in its own process; resolves with it and a function that waits for one of its lines. */
+async function startDoomedWorker(heartbeatTimeoutMs: number) {
+  const script = fileURLToPath(new URL("../testing/doomed-worker.ts", import.meta.url));
+  const input = {
+    address: env.address,
+    namespace: env.namespace ?? "default",
+    ...testWorkerConnections(),
+    settings: { ...defaultSettings(), heartbeatTimeoutMs },
+  };
+  const child = spawn(process.execPath, [script, JSON.stringify(input)], { stdio: ["ignore", "pipe", "inherit"] });
+  children.push(child);
+  const lines = createInterface({ input: child.stdout });
+  const seen = new Set<string>();
+  const waiters = new Map<string, () => void>();
+  lines.on("line", (line) => {
+    seen.add(line);
+    waiters.get(line)?.();
+  });
+  const said = (line: string) =>
+    seen.has(line) ? Promise.resolve() : new Promise<void>((resolve) => waiters.set(line, resolve));
+  await said("ready");
+  return { child, said };
+}
+
+// fails if: a worker killed in the middle of a generation leaves its run unfinished, or the run ends with two replies
+it("killing the worker during the generation leads another worker to finish the run, with a single reply", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  // The heartbeat timeout is what tells Temporal the worker is gone: short here, so the test does not wait 30 s.
+  const doomed = await startDoomedWorker(3_000);
+  await launcher.launch(request);
+  await doomed.said("generating");
+
+  doomed.child.kill("SIGKILL");
+  await once(doomed.child, "exit");
+  const survivor = new FakeAgentRuntime().willReply("from the second worker");
+  const worker = await runWorkerFor(env, survivor, { deps });
+  const reply = await worker.runUntil(env.client.workflow.getHandle(runWorkflowId(request.runId)).result());
+
+  expect(reply.text).toBe("from the second worker");
+  expect(survivor.calls).toHaveLength(1);
+  expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
+  const history = await env.client.workflow.getHandle(runWorkflowId(request.runId)).fetchHistory();
+  const attempts = (history.events ?? []).flatMap((event) =>
+    event.activityTaskStartedEventAttributes ? [event.activityTaskStartedEventAttributes.attempt] : [],
+  );
+  // markRunWorking, then the model's turn twice (the dead worker's attempt and the survivor's), then markRunDone.
+  expect(attempts).toEqual([1, 2, 1]);
+});
+
+// fails if: a worker shutting down keeps the generation to itself, or the attempt it gives up is not retried elsewhere
+it("a worker shut down during the generation stops it at once, and another worker finishes the run", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  const leaving = new FakeAgentRuntime().willGenerateUntilAborted();
+  const first = await runWorkerFor(env, leaving, { deps });
+  const firstRunning = first.run();
+  await launcher.launch(request);
+  await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+  await leaving.callStarted(1);
+
+  first.shutdown();
+  await firstRunning;
+  const staying = new FakeAgentRuntime().willReply("from the worker that stayed");
+  const second = await runWorkerFor(env, staying, { deps });
+  const reply = await second.runUntil(env.client.workflow.getHandle(runWorkflowId(request.runId)).result());
+
+  expect(leaving.abortedAt).toHaveLength(1);
+  expect(reply.text).toBe("from the worker that stayed");
+  expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
+});

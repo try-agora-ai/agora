@@ -66,13 +66,16 @@ const codeOf = (result: { ok: boolean; error?: { code: string } }) => (result.ok
 async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
   const page = await listRoomEvents(deps, viewer, { roomId, limit: 50 });
   if (!page.ok) throw new Error(page.error.code);
-  return page.value.events.map((event) =>
-    event.type === "message.posted"
-      ? `message by ${event.author.id === viewer.userId ? "viewer" : event.author.id}: ${event.payload.text}`
+  return page.value.events.map((event) => {
+    // The system writes only the state of runs (#18), which this test never asks for.
+    if (event.author.type !== "user" || event.type === "run.state_changed") throw new Error(`unexpected ${event.type}`);
+    const authorId = event.author.id;
+    return event.type === "message.posted"
+      ? `message by ${authorId === viewer.userId ? "viewer" : authorId}: ${event.payload.text}`
       : event.type === "room.renamed"
         ? `room.renamed ${event.payload.name}`
-        : `${event.type} ${event.payload.name} by ${"userId" in event.payload && event.author.id === event.payload.userId ? "themself" : "another"}`,
-  );
+        : `${event.type} ${event.payload.name} by ${"userId" in event.payload && authorId === event.payload.userId ? "themself" : "another"}`;
+  });
 }
 
 /** The Access log as an Owner reads it, without the ids the test does not know beforehand. */

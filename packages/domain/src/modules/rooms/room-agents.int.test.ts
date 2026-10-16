@@ -65,7 +65,7 @@ async function lastEvent(deps: TestDeps, viewer: AuthContext, roomId: string) {
   const page = await listRoomEvents(deps, viewer, { roomId, limit: 50 });
   if (!page.ok) throw new Error(page.error.code);
   const event = page.value.events.at(-1);
-  return event && { type: event.type, payload: event.payload, author: event.author.id };
+  return event && { type: event.type, payload: event.payload, author: "id" in event.author && event.author.id };
 }
 
 // fails if: an admin cannot add an agent, the Room does not list it, or the change leaves no event in the log

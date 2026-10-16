@@ -11,7 +11,7 @@ import {
   UserPlus,
 } from "lucide-react";
 
-type SystemEvent = Exclude<RoomEvent, { type: "message.posted" }>;
+type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "run.state_changed" }>;
 
 /**
  * What a change of members (#14), of agents (#17) or of the Room's name (#115) reads as in the conversation, and the

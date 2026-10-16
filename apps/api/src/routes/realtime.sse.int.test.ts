@@ -100,7 +100,7 @@ it("a message written through one instance reaches a member connected to another
   const delivered = RealtimeRoomEvent.parse(JSON.parse(frame?.data ?? ""));
   expect(delivered.roomId).toBe(room.id);
   expect("text" in delivered.event.payload ? delivered.event.payload.text : delivered.event.type).toBe("message 1");
-  expect(fromPublicId("user", delivered.event.author.id)).toBeDefined();
+  expect(fromPublicId("user", "id" in delivered.event.author ? delivered.event.author.id : "")).toBeDefined();
   await sse.close();
 });
 

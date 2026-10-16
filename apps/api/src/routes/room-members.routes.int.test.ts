@@ -216,7 +216,9 @@ it("promote, demote and remove write their events; the removed person gets 404 f
   const demoted = await expectJson(await changeRole(app, b.session, roomId, b.userId, "member"), 201, RoomEvent);
   const removed = await expectJson(await removeMember(app, a.session, roomId, b.userId), 201, RoomEvent);
 
-  expect([promoted, demoted, removed].map((event) => [event.seq, event.type, event.author.id])).toEqual([
+  expect(
+    [promoted, demoted, removed].map((event) => [event.seq, event.type, "id" in event.author && event.author.id]),
+  ).toEqual([
     [2, "member.promoted", a.userId],
     [3, "member.demoted", b.userId],
     [4, "member.removed", a.userId],
