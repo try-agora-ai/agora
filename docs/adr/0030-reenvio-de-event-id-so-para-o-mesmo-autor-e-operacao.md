@@ -1,6 +1,6 @@
 # ADR-0030: O reenvio de um `event_id` só devolve o evento gravado a quem ainda pode fazer a operação, sendo do mesmo autor e do mesmo tipo
 
-Status: proposta
+Status: aceita
 Data: 2026-10-16
 Origem: #162, achado pela revisão do pull request #159
 
