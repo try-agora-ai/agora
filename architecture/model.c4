@@ -169,7 +169,9 @@ model {
           rotas abertas: iniciar o login, retorno do provedor e sair. Toda rota
           autenticada resolve o workspace da sessão, conferido em workspace_member,
           e as consultas filtram por ele. Rate limit do login contado no Valkey.
-          A biblioteca fica atrás da porta IdentityProvider (ADR-0020).
+          A biblioteca fica atrás da porta IdentityProvider (ADR-0020). Só em
+          desenvolvimento (DEV_SIGN_IN), a pessoa entra sem provedor como uma
+          pessoa de exemplo; a produção recusa subir assim (ADR-0026).
         '''
         metadata {
           origem 'Better Auth (MIT), adaptador próprio em packages/domain/src/adapters/better-auth'

@@ -84,6 +84,8 @@ Decisão do fundador (2026-10-15). Toda feature que cria ou muda uma tela passa 
 2. **Revisão humana.** O fundador comenta no próprio Figma. O agente responde cada comentário atendido com o que mudou (veja "Ler e responder comentários"), e o fundador marca como resolvido o que confere. O passo termina quando o fundador escreve o ok na issue de design.
 3. **Código.** Só depois do ok a tela aprovada sobe para `40 / Screens`, o componente novo sobe para `30 / Components`, e a issue de código é liberada. Diferença entre o código e a tela aprovada é defeito, não escolha do agente.
 
+A captura da tela no pull request vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada (README, "Entrar sem OAuth, só na sua máquina"); não monte uma prévia falsa com a API de teste.
+
 ### Ler e responder comentários
 
 O MCP oficial não lê nem responde comentários. Use `node scripts/figma-comments.mjs`, que chama a [API REST de comentários](https://developers.figma.com/docs/rest-api/comments-endpoints/). O OAuth do MCP e o token REST são credenciais diferentes.
