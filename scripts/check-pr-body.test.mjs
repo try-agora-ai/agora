@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkPrBody, exemptionFor, REQUIRED_SECTIONS } from "./check-pr-body.mjs";
+import { checkPrBody, REQUIRED_SECTIONS } from "./check-pr-body.mjs";
+import { exemptionFor } from "./pr-context.mjs";
 
 const script = fileURLToPath(new URL("./check-pr-body.mjs", import.meta.url));
 const template = readFileSync(new URL("../.github/pull_request_template.md", import.meta.url), "utf8");
@@ -166,6 +167,128 @@ test("exempts automations, and only them", () => {
   assert.match(exemptionFor({ number: 90, user: { login: "dependabot[bot]", type: "Bot" } }), /automation/);
   assert.match(exemptionFor({ number: 90, user: { login: "renovate[bot]", type: "User" } }), /automation/);
   assert.equal(exemptionFor({ number: 90, user: { login: "someone", type: "User" } }), undefined);
+});
+
+// fails if: any GitHub App account, such as a coding agent's, is exempt from the rule written for agents
+test("a Bot account that is not dependabot or renovate follows the template", () => {
+  for (const user of [
+    { login: "coding-agent[bot]", type: "Bot" },
+    { login: "github-actions[bot]", type: "Bot" },
+    { login: "someone", type: "Bot" },
+  ]) {
+    assert.equal(exemptionFor({ number: 90, user }), undefined, user.login);
+  }
+});
+
+const criteriaRow = (criterion, state) =>
+  `| Critério | Estado | Prova |\n| --- | --- | --- |\n| ${criterion} | ${state} | \`bun run test\` |`;
+
+// fails if: the state column takes any text instead of the three the template lists
+test("a state other than Verificado, Parcial or Não feito fails and says which ones are accepted", () => {
+  const errors = checkPrBody(filled({ criteria: criteriaRow("Lista paginada", "Banana") }));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /"Lista paginada" has the state "Banana"\. Use Verificado, Parcial or Não feito\./);
+});
+
+test("the three states pass in any case and with formatting", () => {
+  for (const state of ["Verificado", "verificado", "**Parcial**", "Não feito", "NÃO FEITO"]) {
+    assert.deepEqual(checkPrBody(filled({ criteria: criteriaRow("Lista paginada", state) })), [], state);
+  }
+});
+
+// fails if: a row with an empty first column counts as a criterion
+test("a row with an empty criterion fails and says what to fill", () => {
+  for (const criterion of ["", " ", "``", "-"]) {
+    const errors = checkPrBody(filled({ criteria: criteriaRow(criterion, "Verificado") }));
+    assert.equal(errors.length, 1, `criterion "${criterion}"`);
+    assert.match(errors[0], /A criteria row has no criterion\. Copy it from the issue into the first column\./);
+  }
+});
+
+// fails if: a heading or a table inside a code block or a <details> counts as part of the description's structure
+test("a title or a table inside a code block or a <details> does not count", () => {
+  const fenced = filled({
+    criteria: "```\n| Critério | Estado | Prova |\n| --- | --- | --- |\n| A | Verificado | x |\n```",
+  });
+  const fencedErrors = checkPrBody(fenced);
+  assert.equal(fencedErrors.length, 1, fencedErrors.join("; "));
+  assert.match(fencedErrors[0], /at least one row/);
+
+  const folded = filled({
+    criteria:
+      "<details>\n<summary>Critérios</summary>\n\n| Critério | Estado | Prova |\n| --- | --- | --- |\n| A | Verificado | x |\n\n</details>",
+  });
+  assert.match(checkPrBody(folded).join("; "), /at least one row/);
+
+  for (const [open, close] of [
+    ["~~~md", "~~~"],
+    ["<details><summary>Saída</summary>", "</details>"],
+  ]) {
+    const body = filled().replace("## O que mudou\n\nTexto.", `${open}\n## O que mudou\n\nTexto.\n${close}`);
+    assert.ok(
+      checkPrBody(body).some((error) => error.includes('Missing section "## O que mudou"')),
+      open,
+    );
+  }
+});
+
+test("a code block or a <details> still counts as the text of its section", () => {
+  const body = filled()
+    .replace("## Como ver funcionando\n\nTexto.", "## Como ver funcionando\n\n```\nbun run dev\n```")
+    .replace(
+      "## O que mudou\n\nTexto.",
+      "## O que mudou\n\n<details>\n<summary>Saída</summary>\n\n## Não é seção\n\n| a | b |\n\n</details>",
+    );
+  assert.deepEqual(checkPrBody(body), []);
+});
+
+// fails if: a second "## Critérios de aceite" goes unnoticed and only the first one is read
+test("a required section that appears twice fails", () => {
+  const body = filled().replace("## O que não foi feito", "## Critérios de aceite\n\nMais.\n\n## O que não foi feito");
+  const errors = checkPrBody(body);
+  assert.equal(errors.length, 1, errors.join("; "));
+  assert.match(errors[0], /Section "## Critérios de aceite" appears 2 times\. Keep one\./);
+});
+
+// fails if: a comment left open, which hides the rest of the description on GitHub, passes
+test("an HTML comment that is never closed fails and gives its line", () => {
+  const body = filled().replace("## O que mudou\n\nTexto.", "<!-- falta fechar\n\n## O que mudou\n\nTexto.");
+  const errors = checkPrBody(body);
+  assert.ok(
+    errors.some((error) => /HTML comment opened on line 9 is never closed/.test(error) && /-->/.test(error)),
+    errors.join("; "),
+  );
+});
+
+// fails if: a second table in the criteria section, like the local CI results, is read as criteria (PR #197)
+test("only the first table of the criteria section is the criteria table", () => {
+  const criteria = [
+    criteriaRow("Lista paginada", "Verificado"),
+    "",
+    "### CI local",
+    "",
+    "| Passo | Saída |",
+    "| --- | --- |",
+    "| `bun run verify` | 0 |",
+  ].join("\n");
+  assert.deepEqual(checkPrBody(filled({ criteria })), []);
+});
+
+// fails if: a closing line that GitHub accepts is refused, or an issue number that cannot exist passes
+test("Closes accepts a colon and an issue in another repository's form, and refuses #0", () => {
+  for (const closing of ["Closes: #12", "Closes try-agora-ai/agora#12", "fixes: try-agora-ai/agora#7."]) {
+    assert.deepEqual(checkPrBody(filled({ closing })), [], closing);
+  }
+  for (const closing of ["Closes #0", "Closes #007", "Closes: #0"]) {
+    assert.equal(checkPrBody(filled({ closing })).length, 1, closing);
+  }
+});
+
+// fails if: "Sem issue associada:" followed by punctuation only counts as a reason
+test("a no-issue statement needs a reason with letters", () => {
+  for (const closing of ["Sem issue associada: .", "Sem issue associada: -", "Sem issue associada: 42"]) {
+    assert.equal(checkPrBody(filled({ closing })).length, 1, closing);
+  }
 });
 
 test("in CI, reads the description from the event and exits with 1 when it does not follow the template", () => {

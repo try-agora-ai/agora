@@ -8,7 +8,7 @@ Cada arquivo desta pasta registra uma decisão sobre como o código é construí
 - **Numeração:** quatro dígitos, em sequência, sem reaproveitar número. O arquivo chama-se `NNNN-titulo-curto.md`. O próximo número livre é o maior do índice mais um.
 - **Quem aprova: o fundador.** O agente propõe o ADR com `Status: proposta` no mesmo pull request que aplica a decisão. Com a aprovação do fundador no pull request, o status vira `aceita`, com a data, antes do merge.
 - **ADR aceita vale como regra.** Se uma tarefa pedir o contrário, pare e proponha mudar a tarefa ou a decisão; não contorne.
-- **ADR aceita não é editada.** Só a linha `Status` muda. Para mudar a decisão, escreva um ADR novo.
+- **ADR aceita não é editada.** Só a linha `Status` muda. Para mudar a decisão, escreva um ADR novo. Por isso o `bun run check:glossary` só confere os ADRs com `Status: proposta` (`docs/GLOSSARY.md`, "Como a checagem funciona").
 - **Decisão que continua valendo, com um fato alterado por outro ADR:** a linha `Status` do antigo ganha uma nota curta que aponta para o novo (`aceita; <o que mudou> (ADR-MMMM)`). O texto não muda e o índice continua mostrando `aceita`.
 - **Substituição nas duas pontas, no mesmo pull request:** o ADR novo traz `Substitui: ADR-KKKK`, e a linha `Status` do antigo passa a `substituída por ADR-MMMM`. Atualize também o índice abaixo.
 - **Diga a verdade sobre o código.** A seção "Como é conferido" nomeia o teste, a regra de lint ou o check que impõe a decisão. Se a decisão ainda não está no código, ela diz isso.

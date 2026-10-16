@@ -8,6 +8,7 @@
 //   node scripts/check-pr-body.mjs            # in CI: reads the event at GITHUB_EVENT_PATH
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { exemptionFor } from "./pr-context.mjs";
 
 /** Required sections, in the template order. */
 export const REQUIRED_SECTIONS = [
@@ -28,11 +29,18 @@ const CRITERIA_SECTION = "Critérios de aceite";
 const REVIEW_SECTION = "Revisão independente";
 /** Sections where the template accepts "Nada" or "nenhuma" as the answer; the word must be written. */
 const MAY_BE_NOTHING = ["Precisa da sua decisão", "Decisões de arquitetura", "Retorno sobre as instruções"];
+/** The states the template lists for a criterion, compared in lower case. */
+const STATES = ["verificado", "parcial", "não feito"];
 /** A proof that proves nothing, already stripped of formatting and trailing punctuation. */
 const EMPTY_PROOF = /^(-+|–+|—+|…|n\/a|na|ok|todo|tbd|\?+)?$/i;
-const CLOSES_LINE = /^(closes|fixes|resolves) #\d+[.;,!]?\s*$/im;
-const NO_ISSUE_LINE = /^sem issue associada: *\S.*$/im;
+// GitHub also accepts a colon after the keyword and the issue written as `owner/repo#N`. Issue numbers start at 1.
+const CLOSES_LINE = /^(closes|fixes|resolves):? +([\w.-]+\/[\w.-]+)?#[1-9]\d*[.;,!]?\s*$/im;
+/** Any closing line, valid or not: it is never the text of the section it sits in. */
+const CLOSING_LIKE = /^((closes|fixes|resolves):? +\S*#\d+|sem issue associada:)/i;
+const NO_ISSUE_LINE = /^sem issue associada: *(.*)$/im;
 const HAS_TEXT = /[\p{L}\p{N}]/u;
+const HAS_LETTER = /\p{L}/u;
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 
 const normalize = (text) => text.trim().toLowerCase();
 const cellsOf = (line) =>
@@ -42,23 +50,62 @@ const cellsOf = (line) =>
     .split("|")
     .map((cell) => cell.trim());
 const isSeparator = (cells) => cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+const clean = (cell) => (cell ?? "").replace(/[`*_]/g, "").trim();
+const lineOf = (text, index) => text.slice(0, index).split("\n").length;
+
+/**
+ * Whether each line is part of the description's structure: outside code blocks and outside `<details>`.
+ * A title or a table there is shown as code or folded away, so it is not a section nor the criteria table.
+ */
+function structuralLines(lines) {
+  let fence;
+  let details = 0;
+  return lines.map((line) => {
+    if (fence) {
+      const close = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
+      if (close.test(line)) fence = undefined;
+      return false;
+    }
+    const open = FENCE_OPEN.exec(line);
+    if (open) {
+      fence = open[1];
+      return false;
+    }
+    const opened = (line.match(/<details\b/gi) ?? []).length;
+    const closed = (line.match(/<\/details>/gi) ?? []).length;
+    const outside = details === 0 && opened === 0;
+    details = Math.max(0, details + opened - closed);
+    return outside;
+  });
+}
 
 /** Returns the list of problems in the description; an empty list means it follows the template. */
 export function checkPrBody(rawBody) {
-  // The template comments do not count as content.
-  const body = (rawBody ?? "").replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "");
   const errors = [];
+  // The template comments do not count as content. They become blank lines, so line numbers stay those of the
+  // description. A comment left open hides everything after it on GitHub, so it is reported and cut to the end.
+  let body = (rawBody ?? "")
+    .replace(/\r\n/g, "\n")
+    .replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ""));
+  const unclosed = body.indexOf("<!--");
+  if (unclosed !== -1) {
+    errors.push(
+      `The HTML comment opened on line ${lineOf(body, unclosed)} is never closed, and GitHub hides everything after it. Close it with -->.`,
+    );
+    body = body.slice(0, unclosed);
+  }
 
+  const lines = body.split("\n");
+  const structural = structuralLines(lines);
   const sections = [];
-  for (const [index, line] of body.split("\n").entries()) {
-    const heading = /^## +(.+?)\s*$/.exec(line);
+  for (const [index, line] of lines.entries()) {
+    const heading = structural[index] && /^## +(.+?)\s*$/.exec(line);
     if (heading) sections.push({ title: normalize(heading[1]), line: index });
   }
-  const lines = body.split("\n");
   const contentOf = (title) => {
     const at = sections.findIndex((section) => section.title === normalize(title));
     if (at === -1) return undefined;
-    return lines.slice(sections[at].line + 1, sections[at + 1]?.line ?? lines.length);
+    return { from: sections[at].line + 1, to: sections[at + 1]?.line ?? lines.length };
   };
 
   let previous = -1;
@@ -70,24 +117,36 @@ export function checkPrBody(rawBody) {
     }
     if (at < previous) errors.push(`Section "## ${title}" is out of order. Follow the order of the template.`);
     previous = Math.max(previous, at);
+    const count = sections.filter((section) => section.title === normalize(title)).length;
+    if (count > 1) errors.push(`Section "## ${title}" appears ${count} times. Keep one.`);
   }
 
   for (const title of REQUIRED_SECTIONS) {
     if (title === CRITERIA_SECTION || title === REVIEW_SECTION) continue;
-    const content = contentOf(title);
-    if (!content) continue; // already reported as missing
+    const range = contentOf(title);
+    if (!range) continue; // already reported as missing
     // The `Closes #N` line sits at the end of the description, inside the last section: it is not its text.
-    const text = content.filter((line) => !CLOSES_LINE.test(line) && !NO_ISSUE_LINE.test(line)).join("\n");
+    const text = lines
+      .slice(range.from, range.to)
+      .filter((line) => !CLOSING_LIKE.test(line))
+      .join("\n");
     if (!HAS_TEXT.test(text)) {
       const hint = MAY_BE_NOTHING.includes(title) ? ' If there is nothing to say, write "Nada" or "nenhuma".' : "";
       errors.push(`Section "## ${title}" is empty.${hint}`);
     }
   }
 
-  const criteria = contentOf(CRITERIA_SECTION);
-  if (criteria) {
-    const rows = criteria
-      .filter((line) => line.trim().startsWith("|"))
+  const range = contentOf(CRITERIA_SECTION);
+  if (range) {
+    // Only the first table is the criteria table: the section may carry others below it, such as the local CI
+    // results (pull request #197).
+    const isRow = (index) => structural[index] && lines[index].trim().startsWith("|");
+    let start = range.from;
+    while (start < range.to && !isRow(start)) start += 1;
+    let end = start;
+    while (end < range.to && isRow(end)) end += 1;
+    const rows = lines
+      .slice(start, end)
       .map(cellsOf)
       .filter((cells) => !isSeparator(cells))
       .slice(1); // the first row is the header
@@ -95,11 +154,16 @@ export function checkPrBody(rawBody) {
       errors.push(`The "${CRITERIA_SECTION}" table needs at least one row: Critério | Estado | Prova.`);
     }
     for (const cells of rows) {
-      const clean = (cell) => (cell ?? "").replace(/[`*_]/g, "").trim();
-      if (!HAS_TEXT.test(clean(cells[1]))) {
+      if (!HAS_TEXT.test(clean(cells[0]))) {
+        errors.push("A criteria row has no criterion. Copy it from the issue into the first column.");
+      }
+      const state = clean(cells[1]);
+      if (!HAS_TEXT.test(state)) {
         errors.push(
           `Criterion without a state: "${cells[0] ?? ""}". Fill the second column: Verificado, Parcial or Não feito.`,
         );
+      } else if (!STATES.includes(state.toLowerCase().replace(/\s+/g, " "))) {
+        errors.push(`Criterion "${cells[0]}" has the state "${state}". Use Verificado, Parcial or Não feito.`);
       }
       const proof = clean(cells[2]).replace(/[.;,!]+$/, "");
       if (EMPTY_PROOF.test(proof)) {
@@ -110,19 +174,17 @@ export function checkPrBody(rawBody) {
     }
   }
 
-  if (!CLOSES_LINE.test(body) && !NO_ISSUE_LINE.test(body)) {
-    errors.push('Missing "Closes #N". If there is no issue, write "Sem issue associada: <motivo>".');
+  if (!CLOSES_LINE.test(body)) {
+    const noIssue = NO_ISSUE_LINE.exec(body);
+    if (!noIssue) {
+      errors.push(
+        'Missing "Closes #N", with N the issue number. If there is no issue, write "Sem issue associada: <motivo>".',
+      );
+    } else if (!HAS_LETTER.test(noIssue[1])) {
+      errors.push('"Sem issue associada:" needs the reason in words after it.');
+    }
   }
   return errors;
-}
-
-/** Says whether the pull request of the event is exempt from the format, and why. */
-export function exemptionFor(pullRequest) {
-  const login = pullRequest?.user?.login ?? "";
-  if (pullRequest?.user?.type === "Bot" || login.endsWith("[bot]")) {
-    return `opened by automation (${login})`;
-  }
-  return undefined;
 }
 
 function main(argv) {

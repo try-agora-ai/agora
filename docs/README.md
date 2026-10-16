@@ -33,14 +33,18 @@ Cada fato mora num lugar só. Esta página diz onde, para quem, como se mantém 
 
 O workflow `.github/workflows/pr-format.yml` roda `scripts/check-pr-body.mjs` quando um pull request é aberto, atualizado ou tem a descrição editada. Ele lê a descrição do evento do GitHub e falha se:
 
-- faltar alguma seção do modelo, ou se elas estiverem fora de ordem;
+- faltar alguma seção do modelo, se elas estiverem fora de ordem, ou se uma delas aparecer duas vezes;
 - alguma seção estiver vazia, isto é, só com o título ou só com o comentário do modelo. Onde o modelo aceita "Nada" ou "nenhuma", a palavra precisa estar escrita. A exceção é "Revisão independente", que o revisor preenche depois;
+- um comentário HTML (`<!--`) ficar aberto sem `-->`: o GitHub esconde tudo o que vem depois dele;
 - a tabela de "Critérios de aceite" não tiver ao menos uma linha;
-- alguma linha da tabela estiver com a coluna "Estado" vazia;
+- alguma linha da tabela estiver com o critério vazio;
+- alguma linha da tabela estiver com a coluna "Estado" vazia ou com algo diferente de `Verificado`, `Parcial` ou `Não feito` (sem diferenciar maiúsculas);
 - alguma linha da tabela estiver com a coluna "Prova" vazia ou só com "N/A", "ok", "-" ou "—";
-- faltar a linha `Closes #N` (a pontuação no fim, como em `Closes #12.`, é aceita).
+- faltar a linha `Closes #N`, com N a partir de 1. Valem também `Closes: #12`, `Closes try-agora-ai/agora#12`, `Fixes` e `Resolves`, e a pontuação no fim, como em `Closes #12.`.
 
-O check confere a forma, não o conteúdo: não valida o texto da coluna "Estado", nem se a issue citada existe.
+Título e tabela dentro de bloco de código ou de `<details>` não contam como seção nem como a tabela de critérios; como texto, contam para a seção não ficar vazia. A tabela de critérios é a primeira tabela da seção: outra tabela abaixo dela, como a do CI local, não é lida como critérios.
+
+O check confere a forma, não o conteúdo: não confere se a prova prova o critério, nem se a issue citada existe.
 
 O mesmo workflow (nome na tela do pull request: "Pull request format", job "Branches, description, tests, dependencies and commits") roda mais quatro checks. Eles rodam sobre o commit do próprio pull request e o comparam com o ponto em que ele saiu da branch de destino (`development` ou `main`); assim não acusam o que outro pull request já levou para lá (ADR-0015 e ADR-0016):
 
@@ -53,9 +57,9 @@ As linhas `Testes alterados:` e `Dependência nova:` só contam se estiverem vis
 
 Exceções, para o check não travar o próprio repositório:
 
-- **Sem issue associada.** No lugar de `Closes #N`, escreva `Sem issue associada: <motivo>`. Os critérios de aceite passam a ser os do pedido que originou o trabalho. É o caso da promoção de `development` para a `main`.
+- **Sem issue associada.** No lugar de `Closes #N`, escreva `Sem issue associada: <motivo>`, com o motivo em palavras. Os critérios de aceite passam a ser os do pedido que originou o trabalho. É o caso da promoção de `development` para a `main`.
 - **Promoção.** No pull request de `development` para a `main`, os checks de testes protegidos e de dependência nova não rodam: cada mudança já passou por eles ao entrar em `development`.
-- **Automação.** Pull request aberto por conta de automação (dependabot, renovate ou qualquer conta marcada pelo GitHub como automação) é dispensado dos checks de descrição, de testes, de dependências e de commits. O de origem e destino vale para todos.
+- **Automação.** Pull request aberto por `dependabot[bot]` ou `renovate[bot]` é dispensado dos checks de descrição, de testes, de dependências e de commits. A lista é fechada: outra conta, mesmo do tipo Bot (um agente de código que abre pull request por um GitHub App, por exemplo), segue o modelo. O de origem e destino vale para todos.
 
 Para conferir antes de abrir: salve a descrição num arquivo e rode `bun run check:pr <arquivo>`, que roda os cinco checks contra a `origin/development` (`--base origin/main` para uma promoção ou um hotfix).
 

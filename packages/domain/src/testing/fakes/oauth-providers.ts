@@ -9,7 +9,7 @@ const TOKEN_ENDPOINTS: Record<string, SignInProvider> = {
 };
 
 // The Microsoft directory id that every personal account carries in its ID token (claim `tid`).
-const MICROSOFT_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad";
+const MICROSOFT_PERSONAL_DIRECTORY = "9188040d-6c67-4c5b-b112-36a304b66dad";
 
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
@@ -20,8 +20,8 @@ function idToken(provider: SignInProvider, account: FakeAccount): string {
     provider === "google"
       ? { iss: "https://accounts.google.com", sub: account.subject, email_verified: true }
       : {
-          iss: `https://login.microsoftonline.com/${MICROSOFT_TENANT}/v2.0`,
-          tid: MICROSOFT_TENANT,
+          iss: `https://login.microsoftonline.com/${MICROSOFT_PERSONAL_DIRECTORY}/v2.0`,
+          tid: MICROSOFT_PERSONAL_DIRECTORY,
           oid: account.subject,
           sub: account.subject,
         };

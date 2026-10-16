@@ -308,7 +308,7 @@ model {
           auditoria no Postgres. Não concede acesso: grants ficam em Authz & Grants.
         '''
         metadata {
-          inspiracao 'Gestão de data sources, connectors e data source views da Dust'
+          inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
         }
       }
 

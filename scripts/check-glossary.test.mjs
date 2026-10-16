@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findForbidden, ignoreReason, isChecked, parseGlossary } from "./check-glossary.mjs";
+import { findForbidden, ignoreReason, isChecked, isImmutableAdr, parseGlossary } from "./check-glossary.mjs";
 
 const script = fileURLToPath(new URL("./check-glossary.mjs", import.meta.url));
 
@@ -34,7 +34,7 @@ test("reads only the synonyms between backticks in the synonyms column", () => {
 
 test("matches by whole word, case-insensitively, and reports the line", () => {
   const entries = parseGlossary(sample);
-  const text = ["A Sala fica aberta.", "salada, assalariado e sala_id não contam", "use o copilot; canal de conversa"];
+  const text = ["A Sala fica aberta.", "salada e assalariado não contam", "use o copilot; canal de conversa"];
   assert.deepEqual(findForbidden(text.join("\n"), entries), [
     { line: 1, word: "sala", term: "Room" },
     { line: 3, word: "canal de conversa", term: "Room" },
@@ -49,7 +49,7 @@ test("text without a forbidden synonym produces no warning", () => {
 test("a hyphenated compound does not count; the word alone does", () => {
   const entries = [{ term: "workspace", forbidden: ["tenant"] }];
   assert.deepEqual(findForbidden("O isolamento multi-tenant é provado por teste.", entries), []);
-  assert.deepEqual(findForbidden("tenant-id e feat/12-tenant também não", entries), []);
+  assert.deepEqual(findForbidden("feat/12-tenant também não", entries), []);
   assert.deepEqual(findForbidden("um tenant por organização - tenant, sempre", entries), [
     { line: 1, word: "tenant", term: "workspace" },
   ]);
@@ -188,6 +188,107 @@ test("the command skips the skills listed in skills-lock.json and still checks t
     const own = run();
     assert.equal(own.status, 1);
     assert.match(own.stdout, /\.agents\/skills\/testes\/SKILL\.md:1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// fails if: the plural or a code identifier made with the synonym goes unnoticed
+test("the plural and identifiers in camelCase, snake_case and kebab-case are caught", () => {
+  const entries = realGlossary();
+  const cases = [
+    ["As salas ficam abertas.", "sala"],
+    ["Os tenants não se enxergam.", "tenant"],
+    ["const tenantId = auth.id;", "tenant"],
+    ["select tenant_id from room", "tenant"],
+    ["const salaId = room.id;", "sala"],
+    ['<div class="tenant-id">', "tenant"],
+    ["export const TENANT_ID = 1;", "tenant"],
+    ["function getTenant() {}", "tenant"],
+    ["room_tenant", "tenant"],
+    ["As coleções do workspace.", "coleção"],
+    ["const colecao = 1;", "coleção"],
+    ["Os participantes da Room.", "participante"],
+    ["As convocações saem por email.", "convocação"],
+    ["Duas fontes citadas.", "fonte citada"],
+    ["Os moderadores da Room.", "moderador"],
+  ];
+  for (const [line, word] of cases) {
+    assert.deepEqual(
+      findForbidden(line, entries).map((hit) => hit.word),
+      [word],
+      line,
+    );
+  }
+});
+
+test("a word that only starts or ends like a synonym is still not caught", () => {
+  const entries = realGlossary();
+  for (const line of ["SALADA", "Salada", "assalariado", "multi-tenant", "MULTITENANT", "salão", "tenantless"]) {
+    assert.deepEqual(findForbidden(line, entries), [], line);
+  }
+});
+
+// fails if: the files where table and column names are born, or our scripts and workflows, stay out of the search
+test("the search covers migrations, scripts, tests, workflows and the web's json, css and html", () => {
+  const cases = [
+    ["packages/domain/migrations/0001_init.sql", true],
+    ["scripts/check-commits.mjs", true],
+    ["scripts/smoke-images.sh", true],
+    ["scripts/cloud/session-start.sh", true],
+    ["tests/global-setup.ts", true],
+    [".github/workflows/ci.yml", true],
+    [".github/pull_request_template.md", true],
+    ["apps/web/index.html", true],
+    ["apps/web/src/index.css", true],
+    ["apps/api/package.json", true],
+    ["packages/domain/migrations/meta/_journal.json", false],
+    ["scripts/check-glossary.test.mjs", false],
+    ["docs/GLOSSARY.md", false],
+    ["bun.lock", false],
+    ["apps/web/public/logo.png", false],
+  ];
+  for (const [file, checked] of cases) assert.equal(isChecked(file, []), checked, file);
+});
+
+// fails if: an accepted ADR, which may not be edited, fails the check when the glossary gains a synonym it uses
+test("only proposed ADRs are checked: an accepted, superseded or rejected one is immutable", () => {
+  const adr = (status) => `# ADR-0010\n\nStatus: ${status}\nData: 2026-10-10\n\nA sala.\n`;
+  assert.equal(isImmutableAdr("docs/adr/0010-seq.md", adr("aceita")), true);
+  assert.equal(isImmutableAdr("docs/adr/0010-seq.md", adr("aceita; onde diz Redis, é o Valkey (ADR-0017)")), true);
+  assert.equal(isImmutableAdr("docs/adr/0006-pnpm.md", adr("substituída por ADR-0019")), true);
+  assert.equal(isImmutableAdr("docs/adr/0040-x.md", adr("rejeitada")), true);
+  assert.equal(isImmutableAdr("docs/adr/0040-x.md", adr("proposta")), false);
+  assert.equal(isImmutableAdr("docs/adr/0040-x.md", adr("proposta; a criação passou ao domínio (ADR-0029)")), false);
+  assert.equal(isImmutableAdr("docs/adr/0040-x.md", "# ADR sem status\n\nA sala.\n"), false);
+  assert.equal(isImmutableAdr("docs/adr/README.md", adr("aceita")), false);
+  assert.equal(isImmutableAdr("docs/README.md", adr("aceita")), false);
+});
+
+// fails if: the command lists only the files git tracks, so a new file passes locally and fails in CI after the commit
+test("the command checks a new file not yet added to git, and skips an accepted ADR", () => {
+  const dir = mkdtempSync(join(tmpdir(), "check-glossary-"));
+  try {
+    const write = (path, text) => {
+      mkdirSync(join(dir, path, ".."), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    };
+    write("docs/GLOSSARY.md", sample);
+    mkdirSync(join(dir, "scripts"));
+    copyFileSync(script, join(dir, "scripts/check-glossary.mjs"));
+    copyFileSync(
+      fileURLToPath(new URL("./installed-skills.mjs", import.meta.url)),
+      join(dir, "scripts/installed-skills.mjs"),
+    );
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    const run = () =>
+      spawnSync(process.execPath, ["scripts/check-glossary.mjs", "--strict"], { cwd: dir, encoding: "utf8" });
+    write("docs/adr/0001-x.md", "# ADR-0001\n\nStatus: aceita\n\nA sala.\n");
+    assert.equal(run().status, 0, run().stdout);
+    write("packages/domain/src/new-file.ts", "export const salas = [];\n");
+    const untracked = run();
+    assert.equal(untracked.status, 1);
+    assert.match(untracked.stdout, /packages\/domain\/src\/new-file\.ts:1/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
