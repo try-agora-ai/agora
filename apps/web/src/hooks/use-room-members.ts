@@ -1,23 +1,29 @@
-import type { MeResponse, RoomEvent, RoomResponse } from "@agora/contracts";
+import type { AgentResponse, MeResponse, RoomEvent, RoomResponse } from "@agora/contracts";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { MemberAction } from "@/components/agora/member-row.tsx";
 import {
   type ApiClient,
   type ApiFailure,
+  addRoomAgent,
   addRoomMember,
   changeMemberRole,
+  fetchAgents,
   fetchRoomCandidates,
+  removeRoomAgent,
   removeRoomMember,
 } from "@/lib/api.ts";
-import { membersAfter } from "@/lib/room-members.ts";
+import { agentsAfter, membersAfter } from "@/lib/room-members.ts";
 
 type Member = RoomResponse["members"][number];
+type Agent = RoomResponse["agents"][number];
+/** The Room as opened; one read before #17 has no agents. */
+type OpenedRoom = Omit<RoomResponse, "agents"> & { agents?: Agent[] };
 /** A destructive change waiting for the person to confirm it. */
 type Confirming = { action: "remove" | "leave"; member: Member };
 
 type Options = {
   client: ApiClient;
-  room: RoomResponse;
+  room: OpenedRoom;
   user: MeResponse["user"];
   /** The Room's log as this tab knows it, and how an event the API answered with joins it. */
   log: { events: RoomEvent[]; record: (event: RoomEvent) => void };
@@ -34,9 +40,13 @@ type Options = {
  */
 export function useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft }: Options) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [busyAgent, setBusyAgent] = useState<string | null>(null);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  // The agent whose removal waits for the admin to confirm it (pen.dev: Room / Members / Remove an agent).
+  const [removingAgent, setRemovingAgent] = useState<Agent | null>(null);
+  const [removeAgentError, setRemoveAgentError] = useState<string | null>(null);
   // The eventId of each change of members whose last attempt got no definite answer, by action and person.
   const uncertain = useRef(new Map<string, string>());
   // Read through a ref, so a new callback from the parent does not reload the candidates.
@@ -44,6 +54,8 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   signedOutRef.current = onSignedOut;
 
   const members = useMemo(() => membersAfter(room.members, log.events), [room.members, log.events]);
+  const openedAgents = room.agents;
+  const agents = useMemo(() => agentsAfter(openedAgents ?? [], log.events), [openedAgents, log.events]);
   const isAdmin = members.some((member) => member.userId === user.id && member.role === "admin");
 
   const failureOf = (failure: Exclude<ApiFailure, "unauthenticated"> | "not_found") =>
@@ -91,6 +103,65 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
       return null;
     }
     return failureOf(result.failure);
+  }
+
+  /** "Add agent" (#17): the catalog's active agents not in the Room, or the message to show. */
+  const loadAgentCandidates = useCallback(async (): Promise<AgentResponse[] | string> => {
+    const result = await fetchAgents(client);
+    if (result.ok) {
+      const inRoom = new Set(agents.map((agent) => agent.agentId));
+      return result.value.agents.filter((agent) => !agent.archived && !inRoom.has(agent.id));
+    }
+    if (result.failure === "unauthenticated") {
+      signedOutRef.current();
+      return "Your session ended.";
+    }
+    return failureText(result.failure);
+  }, [client, agents, failureText]);
+
+  /** Adds one agent; resolves with what to show when it was not added, or `null`. */
+  async function addAgent(agentId: string): Promise<string | null> {
+    const result = await attempt(`add-agent:${agentId}`, (eventId) =>
+      addRoomAgent(client, room.id, { eventId, agentId }),
+    );
+    if (result.ok) {
+      log.record(result.value);
+      return null;
+    }
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return failureOf(result.failure);
+  }
+
+  /** "Remove from Room" on an agent: it waits for the confirmation. */
+  function removeAgent(agent: Agent) {
+    setMemberError(null);
+    setRemoveAgentError(null);
+    setRemovingAgent(agent);
+  }
+
+  /** The removal confirmed; a failure stays in the confirmation, which can be tried again. */
+  async function confirmRemoveAgent() {
+    if (!removingAgent) return;
+    const agent = removingAgent;
+    setBusyAgent(agent.agentId);
+    const result = await attempt(`remove-agent:${agent.agentId}`, (eventId) =>
+      removeRoomAgent(client, room.id, agent.agentId, { eventId }),
+    );
+    setBusyAgent(null);
+    if (result.ok) {
+      log.record(result.value);
+      setRemovingAgent(null);
+      return;
+    }
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return;
+    }
+    setRemoveAgentError(result.failure === "refused" ? result.message : failureOf(result.failure));
   }
 
   /** Runs a change of members; resolves with what to show when it was refused, or `null`. */
@@ -153,8 +224,17 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
 
   return {
     members,
+    agents,
     isAdmin,
     busy,
+    busyAgent,
+    loadAgentCandidates,
+    addAgent,
+    removeAgent,
+    removingAgent,
+    removeAgentError,
+    confirmRemoveAgent,
+    cancelRemoveAgent: () => setRemovingAgent(null),
     memberError,
     confirming,
     confirmError,

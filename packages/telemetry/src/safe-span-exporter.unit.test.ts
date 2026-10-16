@@ -1,0 +1,106 @@
+import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
+import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
+import { expect, it } from "vitest";
+import { safeSpanExporter } from "./safe-span-exporter.ts";
+
+const canary = "zzcanary-private-content";
+
+/** A provider whose spans reach memory only through the safe exporter, as they reach OTLP in production. */
+function tracerThroughSafeExporter() {
+  const memory = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(safeSpanExporter(memory))] });
+  return { tracer: provider.getTracer("test"), exported: () => memory.getFinishedSpans() };
+}
+
+// fails if: an attribute outside the list, the status text or an exception message leaves the process
+it("keeps only the allowed attributes, the status code and the exception type", () => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+
+  const span = tracer.startSpan("GET /rooms/:roomId", { kind: SpanKind.SERVER });
+  span.setAttributes({
+    "http.request.method": "GET",
+    "http.route": "/rooms/:roomId",
+    "http.response.status_code": 500,
+    "url.path": `/rooms/${canary}`,
+    "url.query": `q=${canary}`,
+    "client.address": "203.0.113.7",
+    "user_agent.original": canary,
+  });
+  span.recordException(new TypeError(`Private: ${canary}`));
+  span.addEvent(`got ${canary}`, { note: canary });
+  span.setStatus({ code: SpanStatusCode.ERROR, message: canary });
+  span.end();
+
+  const [sent] = exported();
+  expect(sent?.name).toBe("GET /rooms/:roomId");
+  expect(sent?.attributes).toEqual({
+    "http.request.method": "GET",
+    "http.route": "/rooms/:roomId",
+    "http.response.status_code": 500,
+  });
+  expect(sent?.status).toEqual({ code: SpanStatusCode.ERROR });
+  expect(sent?.events.map((event) => ({ name: event.name, attributes: event.attributes }))).toEqual([
+    { name: "exception", attributes: { "exception.type": "TypeError" } },
+  ]);
+  expect(JSON.stringify(sent).toLowerCase()).not.toContain(canary);
+});
+
+// fails if: a span named with data (a manual span, a prepared statement) leaves with that name
+it.each([
+  { name: "GET", expected: "GET" },
+  { name: "POST /rooms/:roomId/messages", expected: "POST /rooms/:roomId/messages" },
+  { name: "pg.connect", expected: "pg.connect" },
+  { name: "pg-pool.connect", expected: "pg-pool.connect" },
+  { name: `summarize ${canary}`, expected: "span" },
+  { name: `GET /rooms/${canary} now`, expected: "span" },
+  { name: `pg.query:${canary.toUpperCase()} agora_api`, expected: "QUERY" },
+])("the span named $name leaves as $expected", ({ name, expected }) => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+
+  tracer.startSpan(name).end();
+
+  expect(exported()[0]?.name).toBe(expected);
+});
+
+// fails if: the SQL text leaves the process, or the operation and the table are lost with it
+it.each([
+  {
+    sql: 'select "id", "name" from "room" where ("room"."workspace_id" = $1 and "room"."id" = $2)',
+    name: "SELECT room",
+    attributes: { "db.operation.name": "SELECT", "db.collection.name": "room" },
+  },
+  {
+    sql: 'insert into "room_event" ("id", "payload") values ($1, $2) returning "seq"',
+    name: "INSERT room_event",
+    attributes: { "db.operation.name": "INSERT", "db.collection.name": "room_event" },
+  },
+  {
+    sql: 'update "room" set "last_seq" = "room"."last_seq" + 1 where "room"."id" = $1',
+    name: "UPDATE room",
+    attributes: { "db.operation.name": "UPDATE", "db.collection.name": "room" },
+  },
+  { sql: "begin", name: "BEGIN", attributes: { "db.operation.name": "BEGIN" } },
+  { sql: `/* ${canary} */ select 1`, name: "QUERY", attributes: { "db.operation.name": "QUERY" } },
+])("a query span for $sql leaves as $name, without the SQL", ({ sql, name, attributes }) => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+
+  const span = tracer.startSpan(`pg.query:${sql.split(" ")[0]?.toUpperCase()} agora_api`, { kind: SpanKind.CLIENT });
+  span.setAttributes({
+    "db.system.name": "postgresql",
+    "db.namespace": "agora_api",
+    "db.query.text": sql,
+    "server.address": "db.internal",
+    "server.port": 5432,
+  });
+  span.end();
+
+  const [sent] = exported();
+  expect(sent?.name).toBe(name);
+  expect(sent?.attributes).toEqual({
+    "db.system.name": "postgresql",
+    "db.namespace": "agora_api",
+    "server.address": "db.internal",
+    "server.port": 5432,
+    ...attributes,
+  });
+});

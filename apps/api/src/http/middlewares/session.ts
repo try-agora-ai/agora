@@ -4,7 +4,7 @@ import type { AppEnv } from "../factory.ts";
 import { problem } from "../problem.ts";
 
 type SessionEnv = AppEnv & { Variables: { viewer: Viewer } };
-type WorkspaceEnv = SessionEnv & { Variables: { auth: AuthContext } };
+export type WorkspaceEnv = SessionEnv & { Variables: { auth: AuthContext } };
 
 /**
  * The boundary of every authenticated sub-app: no valid session, 401. A route behind it reads the person from

@@ -4,10 +4,13 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Button } from "@/components/ui/button";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
-import { type ApiClient, type ApiFailure, joinRoom, renameRoom } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, joinRoom, type RefusedMention, renameRoom } from "@/lib/api.ts";
+import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { nameAfter } from "@/lib/room-members.ts";
+import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
+import { AddAgentDialog } from "./add-agent-dialog.tsx";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
@@ -25,21 +28,26 @@ type Props = {
   client: ApiClient;
   /** The tab's realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
-  room: RoomResponse;
+  /** The Room as opened; one read before #17 has no agents. */
+  room: Omit<RoomResponse, "agents"> & { agents?: RoomResponse["agents"] };
   workspaceName: string;
   user: MeResponse["user"];
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** The person is no longer a member: they left, or were removed while the Room was open (#14). */
   onRemoved: () => void;
-  /** An Owner who read the Room joined it (#21): it now belongs in their Rooms. */
+  /** An Owner who read the Room joined it (#21), here or in another tab: it now belongs in their Rooms. */
   onJoined?: () => void;
   /** The Room has a new name, renamed here or by someone else while it was open (#115). */
   onRenamed?: (name: string) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
+  /** The person saw the Room up to this seq, with it open and visible (#17); resolves with whether the API took it. */
+  onSeen?: (seq: number) => Promise<boolean>;
 };
 
+// How long a read the API did not take waits before it is sent again (#17).
+const SEEN_RETRY_MS = 10_000;
 // How close to the top the conversation must be scrolled to fetch older messages.
 const LOAD_OLDER_THRESHOLD_PX = 48;
 
@@ -59,6 +67,7 @@ export function RoomView({
   onJoined,
   onRenamed,
   banner,
+  onSeen,
 }: Props) {
   const [showMembers, setShowMembers] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -66,6 +75,7 @@ export function RoomView({
   // stored event back; another name is another rename, with an eventId of its own.
   const pendingRename = useRef<{ eventId: string; name: string } | null>(null);
   const [addingPeople, setAddingPeople] = useState(false);
+  const [addingAgents, setAddingAgents] = useState(false);
   const composer = useRef<RoomComposerHandle>(null);
   const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
   // Leaving the Room with text in the composer ends the typing at once instead of after it expires.
@@ -75,6 +85,8 @@ export function RoomView({
   removedRef.current = onRemoved;
   const renamedRef = useRef(onRenamed);
   renamedRef.current = onRenamed;
+  const joinedRef = useRef(onJoined);
+  joinedRef.current = onJoined;
   // Leaving, the stream ending and the removal read in the log can all tell the same exit: the parent hears it once.
   const reportedRemoved = useRef(false);
   const removed = useCallback(() => {
@@ -83,8 +95,21 @@ export function RoomView({
     removedRef.current();
   }, []);
 
+  const seenRef = useRef(onSeen);
+  seenRef.current = onSeen;
+
   const onEnded = removed;
-  const onRefused = useCallback((text: string, message: string) => composer.current?.giveBack(text, message), []);
+  // Names come through a ref: the refusal of a mention says who, by the name the Room knows now (#17).
+  const mentionName = useRef<(mention: { type: "agent" | "user"; id: string }) => string | undefined>(() => undefined);
+  const onRefused = useCallback((outgoing: Outgoing, message: string, mention?: RefusedMention) => {
+    const name = mention && mentionName.current(mention);
+    const why = name
+      ? `${name} is no longer available in this Room. Remove the mention to send.`
+      : mention
+        ? "Someone mentioned is no longer available in this Room. Remove the mention to send."
+        : message;
+    composer.current?.giveBack(outgoing.text, why, outgoing.mentions?.mentionSpans);
+  }, []);
   const log = useRoomLog({
     client,
     realtime,
@@ -104,10 +129,12 @@ export function RoomView({
   // the log, so joining, leaving or being removed switches it without reloading.
   const readOnly = !people.members.some((member) => member.userId === user.id);
   // An Owner removed by an admin keeps reading, so their stream does not end (#21): the removal read in the log is
-  // what takes the Room out of their Work sidebar.
+  // what takes the Room out of their Work sidebar. The entry read in the log is what puts it there, whether this tab
+  // joined or another one did.
   const wasMember = useRef(!readOnly);
   useEffect(() => {
     if (wasMember.current && readOnly) removed();
+    if (!wasMember.current && !readOnly) joinedRef.current?.();
     wasMember.current = !readOnly;
   }, [readOnly, removed]);
   const [joining, setJoining] = useState<"default" | "joining" | "failed">("default");
@@ -122,7 +149,6 @@ export function RoomView({
       joinEventId.current = null;
       log.record(result.value);
       setJoining("default");
-      onJoined?.();
       return;
     }
     if (result.failure === "unauthenticated") {
@@ -136,6 +162,7 @@ export function RoomView({
   const confirmingName = confirming?.member.name ?? "";
   // pen.dev, Room / Members / Remove from Room: the consequence names the person by the first name.
   const firstName = confirmingName.split(" ")[0] ?? "";
+  const removingAgentName = people.removingAgent?.name ?? "";
   const present = new Set(log.present);
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
@@ -144,10 +171,59 @@ export function RoomView({
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
   // Who left keeps a name in the lines that mention them: the name recorded by each change of members.
   for (const event of log.events) {
-    if (event.type !== "message.posted" && event.type !== "room.renamed" && !names.has(event.payload.userId)) {
+    if (event.type.startsWith("member.") && "userId" in event.payload && !names.has(event.payload.userId)) {
       names.set(event.payload.userId, event.payload.name);
     }
   }
+  // #17: the current name of each agent in the Room; one removed since shows as its mention was written.
+  const agentNames = new Map(people.agents.map((agent) => [agent.agentId, agent.name]));
+  const nameOf = (mention: { type: "agent" | "user"; id: string }) =>
+    mention.type === "agent" ? agentNames.get(mention.id) : names.get(mention.id);
+  mentionName.current = nameOf;
+  const mentionCandidates: MentionTarget[] = [
+    ...people.agents
+      .filter((agent) => !agent.archived)
+      .map((agent) => ({ type: "agent" as const, id: agent.agentId, name: agent.name })),
+    ...people.members.map((member) => ({ type: "user" as const, id: member.userId, name: member.name })),
+  ];
+
+  // #17: the last seq on screen counts as seen while the tab is visible; a hidden tab tells it when it shows again.
+  // It counts as told only once the API took it: a failure is sent again when the tab shows again, with the next
+  // message or after SEEN_RETRY_MS, and one telling at a time.
+  const lastShown = log.events.at(-1)?.seq ?? 0;
+  const shown = useRef(lastShown);
+  shown.current = lastShown;
+  const toldSeen = useRef(0);
+  const telling = useRef(false);
+  const mounted = useRef(false);
+  const retrySeen = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tellSeen = useCallback(async () => {
+    const seq = shown.current;
+    if (telling.current || document.visibilityState !== "visible" || seq <= toldSeen.current) return;
+    telling.current = true;
+    const told = (await seenRef.current?.(seq)) ?? true;
+    telling.current = false;
+    if (!mounted.current) return;
+    if (told) toldSeen.current = Math.max(toldSeen.current, seq);
+    if (!told) retrySeen.current = setTimeout(() => void tellSeen(), SEEN_RETRY_MS);
+    else if (shown.current > seq) void tellSeen();
+  }, []);
+  useEffect(() => {
+    void tellSeen();
+  }, [lastShown, tellSeen]);
+  useEffect(() => {
+    mounted.current = true;
+    const onVisible = () => {
+      clearTimeout(retrySeen.current);
+      void tellSeen();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      mounted.current = false;
+      document.removeEventListener("visibilitychange", onVisible);
+      clearTimeout(retrySeen.current);
+    };
+  }, [tellSeen]);
 
   useLayoutEffect(() => {
     const element = conversation.current;
@@ -246,8 +322,7 @@ export function RoomView({
                     <Button variant="outline" onClick={() => setAddingPeople(true)}>
                       Add people
                     </Button>
-                    {/* Adding agents comes with #17; the admin already sees where it will be. */}
-                    <Button variant="outline" disabled>
+                    <Button variant="outline" onClick={() => setAddingAgents(true)}>
                       Add agent
                     </Button>
                   </>
@@ -266,6 +341,12 @@ export function RoomView({
                 side={event.author.id === user.id ? "end" : "start"}
                 authorName={names.get(event.author.id) ?? "Unknown person"}
                 text={event.payload.text}
+                mentionSpans={event.payload.mentionSpans}
+                nameOf={nameOf}
+                mentionsYou={
+                  event.author.id !== user.id &&
+                  (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id)
+                }
               />
             ) : (
               <SystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
@@ -277,6 +358,8 @@ export function RoomView({
               side="end"
               authorName={user.name}
               text={message.text}
+              mentionSpans={message.mentions?.mentionSpans}
+              nameOf={nameOf}
               delivery={{
                 status: message.status,
                 writtenAt: message.writtenAt,
@@ -295,10 +378,12 @@ export function RoomView({
             typingNames={log.typing.map(
               (author) => names.get(author.id) ?? (author.type === "agent" ? "An agent" : "Someone"),
             )}
-            onSend={(text) => {
+            candidates={mentionCandidates}
+            onViewMembers={() => setShowMembers(true)}
+            onSend={(text, mentions) => {
               stickToBottom.current = true;
               // Never waits for the network: the message joins the conversation as sending and is retried by itself (#13).
-              log.send(text);
+              log.send(text, mentions.mentions.length > 0 ? mentions : undefined);
             }}
           />
         )}
@@ -315,8 +400,19 @@ export function RoomView({
           onAddPeople={() => setAddingPeople(true)}
           onAction={(action, member) => void people.act(action, member)}
           onClose={() => setShowMembers(false)}
+          agents={people.agents}
+          busyAgent={people.busyAgent}
+          onAddAgent={() => setAddingAgents(true)}
+          onRemoveAgent={people.removeAgent}
         />
       )}
+      <AddAgentDialog
+        open={addingAgents}
+        onClose={() => setAddingAgents(false)}
+        roomName={roomName}
+        loadCandidates={people.loadAgentCandidates}
+        onAdd={people.addAgent}
+      />
       <AddPeopleDialog
         open={addingPeople}
         onClose={() => setAddingPeople(false)}
@@ -341,6 +437,18 @@ export function RoomView({
         onConfirm={() => void people.confirm()}
         submitting={people.busy !== null && confirming !== null}
         submitError={people.confirmError}
+      />
+      <ConfirmDialog
+        open={people.removingAgent !== null}
+        onClose={people.cancelRemoveAgent}
+        title={`Remove ${removingAgentName} from ${roomName}?`}
+        description={`${removingAgentName} stops being available to mention in ${roomName}. An admin can add it again later.`}
+        confirmLabel="Remove"
+        submittingLabel="Removing…"
+        submittingText={`Removing ${removingAgentName}…`}
+        onConfirm={() => void people.confirmRemoveAgent()}
+        submitting={people.busyAgent !== null}
+        submitError={people.removeAgentError}
       />
     </div>
   );

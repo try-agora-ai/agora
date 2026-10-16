@@ -103,10 +103,11 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
   });
   // Beside the workspace's default Room (#115), created at the same instant of the test clock.
   expect(list.rooms.map((room) => room.name).sort()).toEqual(["General", "Product launch"]);
-  expect(list.rooms).toContainEqual(created);
+  expect(list.rooms).toContainEqual({ ...created, mentioned: false });
   expect(opened).toEqual({
     ...created,
     members: [{ userId: expect.stringMatching(/^user_/), name: "Ada", role: "admin" }],
+    agents: [],
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({

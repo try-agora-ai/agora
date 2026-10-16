@@ -17,7 +17,7 @@ export const ProblemCode = z.enum([
   "last_owner",
   // #14: the change would leave the Room without an admin; another member must be promoted first.
   "last_admin",
-  // The person is already in the workspace (an invite) or in the Room (adding them).
+  // The person is already in the workspace (an invite) or in the Room (adding them), or the agent in the Room (#17).
   "already_a_member",
   "role_unchanged",
   // #115: the Room already has the name it would be renamed to.
@@ -34,8 +34,10 @@ export const ProblemCode = z.enum([
   "agent_name_taken",
   // #16: the model is not among those the model providers list.
   "model_not_supported",
-  // #16: an archived agent is restored before it is edited.
+  // #16: an archived agent is restored before it is edited; #17: or before it is added to a Room.
   "agent_archived",
+  // #17: a mention of an agent not in the Room or archived, or of a person not in it; `mention` says which.
+  "mention_not_available",
   // #162: the eventId was already used in the Room by another person or for another operation; the event is not sent.
   "event_id_conflict",
 ]);
@@ -49,5 +51,7 @@ export const Problem = z.strictObject({
   code: ProblemCode,
   detail: z.string().optional(),
   requestId: z.string().optional(),
+  // An extension member (RFC 9457) of `mention_not_available`: the mention refused, so the web names it.
+  mention: z.strictObject({ type: z.enum(["agent", "user"]), id: z.string() }).optional(),
 });
 export type Problem = z.infer<typeof Problem>;
