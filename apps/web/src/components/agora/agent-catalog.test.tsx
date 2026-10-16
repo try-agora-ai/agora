@@ -64,8 +64,10 @@ it("archiving after the confirmation moves the agent to Archived", async () => {
   });
 
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]));
-  fireEvent.click(within(screen.getByRole("listitem", { name: "Atlas" })).getByRole("button", { name: "Archive" }));
-  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Archive" }));
+  // #178: Archive moved from a button on the row into the row menu.
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Actions for Atlas" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }));
 
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Scout"]));
   expect(api.requests).toContain(`POST /api/agents/${ATLAS.id}/archive`);
@@ -102,4 +104,98 @@ it("restoring an agent whose name was taken asks for a new name and restores it 
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Workspace" }));
   fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Atlas Classic"]));
+});
+
+// fails if: the row leaves out the model, or Edit and Archive are not in the row menu
+it("each row shows the agent's model, and Edit and Archive are in the row menu", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT], canCreate: true } } });
+
+  const atlas = await screen.findByRole("listitem", { name: "Atlas" });
+  expect(within(atlas).getByText("GPT-5")).toBeVisible();
+  expect(within(atlas).queryByRole("button", { name: "Archive" })).toBeNull();
+  fireEvent.pointerDown(within(atlas).getByRole("button", { name: "Actions for Atlas" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+
+  const menu = await screen.findByRole("menu");
+  expect(
+    within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Edit", "Archive"]);
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit" }));
+  expect(await screen.findByRole("dialog", { name: "Edit agent" })).toBeVisible();
+});
+
+// fails if: a person who may not manage the agent gets the row menu
+it("a person who may not manage the agent gets no row menu", async () => {
+  renderCatalog({
+    "/api/agents": { status: 200, body: { agents: [{ ...ATLAS, canManage: false }], canCreate: false } },
+  });
+
+  const atlas = await screen.findByRole("listitem", { name: "Atlas" });
+  expect(within(atlas).queryByRole("button", { name: "Actions for Atlas" })).toBeNull();
+});
+
+// fails if: a search that finds nothing offers no way back to the whole list
+it("a search that finds nothing says so and Clear search brings the list back", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT], canCreate: true } } });
+  await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]));
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search agents" }), { target: { value: "budget" } });
+  expect(screen.getByRole("heading", { name: "No matching agents" })).toBeVisible();
+  expect(screen.getByText("No agent's name or description has “budget”.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+
+  expect(screen.getByRole("searchbox", { name: "Search agents" })).toHaveValue("");
+  expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]);
+});
+
+// fails if: the profile has no Edit or Archive at its foot, or they do not lead to the form and the confirmation
+it("the profile ends in Archive and Edit, which open the confirmation and the form", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS], canCreate: true } } });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Open Atlas" }));
+  let profile = await screen.findByRole("dialog", { name: "Atlas" });
+  fireEvent.click(within(profile).getByRole("button", { name: "Archive" }));
+  expect(await screen.findByRole("alertdialog", { name: "Archive Atlas?" })).toBeVisible();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+  fireEvent.click(screen.getByRole("button", { name: "Open Atlas" }));
+  profile = await screen.findByRole("dialog", { name: "Atlas" });
+  fireEvent.click(within(profile).getByRole("button", { name: "Edit" }));
+  expect(await screen.findByRole("dialog", { name: "Edit agent" })).toBeVisible();
+});
+
+// fails if: an archived agent's profile does not say it is archived or offers no Restore
+it("an archived agent's profile is marked Archived and ends in Restore", async () => {
+  const api = renderCatalog({
+    "/api/agents": { status: 200, body: { agents: [OLD_ATLAS], canCreate: true } },
+    [`POST /api/agents/${OLD_ATLAS.id}/restore`]: { status: 200, body: { ...OLD_ATLAS, archived: false } },
+  });
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Archived" }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Open Atlas" }));
+  const profile = await screen.findByRole("dialog", { name: "Atlas" });
+  expect(within(profile).getByText("Archived")).toBeVisible();
+  expect(within(profile).queryByRole("button", { name: "Edit" })).toBeNull();
+  fireEvent.click(within(profile).getByRole("button", { name: "Restore" }));
+
+  await waitFor(() => expect(api.requests).toContain(`POST /api/agents/${OLD_ATLAS.id}/restore`));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Atlas" })).toBeNull());
+});
+
+// fails if: a person who may not manage the agent sees the profile's actions
+it("a person who may not manage the agent sees the profile without actions", async () => {
+  renderCatalog({
+    "/api/agents": { status: 200, body: { agents: [{ ...ATLAS, canManage: false }], canCreate: false } },
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Open Atlas" }));
+  const profile = await screen.findByRole("dialog", { name: "Atlas" });
+  expect(within(profile).queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(within(profile).queryByRole("button", { name: "Archive" })).toBeNull();
 });

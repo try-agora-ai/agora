@@ -1,5 +1,5 @@
 import type { AgentBody, AgentResponse, ModelListResponse } from "@agora/contracts";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,9 +16,9 @@ import {
   fetchModels,
   restoreAgent,
 } from "@/lib/api.ts";
-import { AgentCard } from "./agent-card.tsx";
 import { AgentFormDialog, type AgentSaveRefusal } from "./agent-form-dialog.tsx";
 import { AgentList, type AgentTab } from "./agent-list.tsx";
+import { AgentProfile } from "./agent-profile.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { RestoreWithNameDialog } from "./restore-name-dialog.tsx";
 import { WorkHeader } from "./work-header.tsx";
@@ -47,10 +47,9 @@ const matches = (agent: AgentResponse, query: string) => {
 const byName = (a: AgentResponse, b: AgentResponse) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
 /**
- * Library → Agents (#16): the agents of the workspace in two tabs, Workspace and Archived, with search by name and
- * description. Anyone in the workspace sees it; "New agent", "Edit", "Archive" and "Restore" show only to who may use
- * them, and the API decides again. No screen was designed for it yet (founder's decision of 2026-10-15): it is built
- * from the library's components, and the design is pending.
+ * Library → Agents (#16), as design/178-agents-library draws it: the agents of the workspace in two tabs, Workspace and
+ * Archived, with search by name and description, and each agent's profile in a Sheet. Anyone in the workspace sees it;
+ * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
  */
 export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -59,7 +58,7 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
   const [query, setQuery] = useState("");
   /** The form: `null` closed, "new" creating, an agent editing it. */
   const [form, setForm] = useState<"new" | AgentResponse | null>(null);
-  const [card, setCard] = useState<AgentResponse | null>(null);
+  const [profile, setProfile] = useState<AgentResponse | null>(null);
   const [archiving, setArchiving] = useState<AgentResponse | null>(null);
   const [renaming, setRenaming] = useState<AgentResponse | null>(null);
   const [busy, setBusy] = useState(false);
@@ -112,6 +111,11 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
     return message === null ? null : { field: null, message };
   }
 
+  function confirmArchive(agent: AgentResponse) {
+    setActionError(null);
+    setArchiving(agent);
+  }
+
   async function archive(agent: AgentResponse) {
     setBusy(true);
     const message = settle(await archiveAgent(client, agent.id));
@@ -138,7 +142,12 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
       <WorkHeader title="Agents">
-        {catalog?.canCreate && <Button onClick={() => setForm("new")}>New agent</Button>}
+        {catalog?.canCreate && (
+          <Button onClick={() => setForm("new")}>
+            <Plus aria-hidden />
+            New agent
+          </Button>
+        )}
       </WorkHeader>
       {banner}
       {loadError !== null && <p role="alert">{loadError}</p>}
@@ -172,13 +181,12 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
           <AgentList
             agents={listed}
             tab={tab}
-            searching={query.trim() !== ""}
-            onOpen={setCard}
+            query={query}
+            canCreate={catalog.canCreate}
+            onClearSearch={() => setQuery("")}
+            onOpen={setProfile}
             onEdit={setForm}
-            onArchive={(agent) => {
-              setActionError(null);
-              setArchiving(agent);
-            }}
+            onArchive={confirmArchive}
             onRestore={(agent) => void restore(agent)}
           />
           {form !== null && (
@@ -191,7 +199,22 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
           )}
         </>
       )}
-      <AgentCard agent={card} onClose={() => setCard(null)} />
+      <AgentProfile
+        agent={profile}
+        onClose={() => setProfile(null)}
+        onEdit={(agent) => {
+          setProfile(null);
+          setForm(agent);
+        }}
+        onArchive={(agent) => {
+          setProfile(null);
+          confirmArchive(agent);
+        }}
+        onRestore={(agent) => {
+          setProfile(null);
+          void restore(agent);
+        }}
+      />
       <ConfirmDialog
         open={archiving !== null}
         onClose={() => setArchiving(null)}
