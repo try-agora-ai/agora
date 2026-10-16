@@ -100,8 +100,10 @@ it("when the default Room cannot be written, no workspace is created", async () 
   const deps = makeTestDeps();
   const headers = await signIn(deps, "google", ada);
   const viewer = await viewerOf(deps, headers);
+  let workspaceId = "";
 
   const creating = createWorkspace(deps, viewer, { name: "Acme" }, async (tx, auth) => {
+    workspaceId = auth.workspaceId;
     const now = deps.clock.now();
     await insertRoom(tx, auth, { id: uuidv7(now), name: "General", createdAt: now, isDefault: true });
     await insertRoom(tx, auth, { id: uuidv7(now), name: "Second", createdAt: now, isDefault: true });
@@ -109,6 +111,15 @@ it("when the default Room cannot be written, no workspace is created", async () 
 
   await expect(creating).rejects.toMatchObject({ cause: { constraint: "room_workspace_id_default_key" } });
   expect((await resolveViewer(deps, headers))?.auth).toBeNull();
+  // No domain read lists workspaces nobody belongs to, so the rollback is checked on the rows themselves: a workspace
+  // written outside the transaction would be left behind here, orphaned.
+  const sql = testWorker().db.$client;
+  const left = await sql.query(
+    "select (select count(*) from workspace where id = $1)::int as workspaces, (select count(*) from room where workspace_id = $1)::int as rooms",
+    [workspaceId],
+  );
+  expect(workspaceId).not.toBe("");
+  expect(left.rows).toEqual([{ workspaces: 0, rooms: 0 }]);
 });
 
 // fails if: the default Room can be deleted or lose its mark, by any path, SQL by hand included
