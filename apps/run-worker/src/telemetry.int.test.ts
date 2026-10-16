@@ -117,6 +117,14 @@ function canariesIn(...sources: unknown[]): string[] {
  * the API and the worker export to. The API starts at once; the worker, when the test calls `startWorker()`.
  */
 async function startStack(...answers: Parameters<FakeOpenAiResponses["willAnswer"]>) {
+  return startStackExportingTo(undefined, ...answers);
+}
+
+/** `startStack`, with the API and the worker exporting to `collector` instead of the fake receiver. */
+async function startStackExportingTo(
+  collector: string | undefined,
+  ...answers: Parameters<FakeOpenAiResponses["willAnswer"]>
+) {
   const receiver = await startOtlpReceiver();
   stops.push(receiver.close);
   const openai = new FakeOpenAiResponses().willAnswer(...answers);
@@ -133,7 +141,7 @@ async function startStack(...answers: Parameters<FakeOpenAiResponses["willAnswer
     REDIS_URL: inject("redisUrl"),
     TEMPORAL_ADDRESS: env.address,
     TEMPORAL_NAMESPACE: env.namespace ?? "default",
-    OTEL_EXPORTER_OTLP_ENDPOINT: receiver.endpoint,
+    OTEL_EXPORTER_OTLP_ENDPOINT: collector ?? receiver.endpoint,
   };
   const api = await startService(
     API_DIR,
@@ -364,6 +372,44 @@ it("a finished run's metrics reach the OTLP endpoint", async () => {
     expect({ expected, found: exported.includes(expected) }).toEqual({ expected, found: true });
   }
   expect(canariesIn(exported)).toEqual([]);
+});
+
+/**
+ * A collector that is down the worst way: it takes the connection and never answers, so an export waits for its own
+ * timeout (10 s in the OTLP exporter) instead of failing at once.
+ */
+async function hangingCollector(): Promise<string> {
+  const sockets = new Set<import("node:net").Socket>();
+  const server = createServer((socket) => sockets.add(socket)).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  stops.push(async () => {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no TCP port");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+// fails if: a collector that does not answer holds up a run, or the worker's exit waits for it past the telemetry's
+// deadline (3 s) or ends as a failure (#22)
+it("with the collector down, a run still ends at once and the worker exits within the deadline with code 0", async () => {
+  const { api, startWorker, mention, runsDone } = await startStackExportingTo(await hangingCollector(), {
+    kind: "reply",
+    text: reply,
+    usage: { input: 1000, output: 500 },
+  });
+  const worker = await startWorker();
+
+  const asked = performance.now();
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(performance.now() - asked).toBeLessThan(10_000);
+
+  const stopping = performance.now();
+  expect(await worker.stop()).toBe(0);
+  expect(performance.now() - stopping).toBeLessThan(5_000);
+  expect(await api.stop()).toBe(0);
 });
 
 /** The mention of the test helper, with the agent's id as the API takes it. */

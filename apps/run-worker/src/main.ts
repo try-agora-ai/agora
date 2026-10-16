@@ -112,3 +112,6 @@ try {
   await Promise.allSettled([deps.runLauncher.close(), closeDb(db), redis.close()]);
   await shutdownTelemetry(TELEMETRY_SHUTDOWN_MS);
 }
+// #22: an export still waiting on a collector that does not answer would hold the process for the exporter's own
+// timeout (10 s), past the telemetry's deadline. A failure above never gets here: it ends the process with code 1.
+process.exit(0);
