@@ -118,3 +118,12 @@ export function loadMigrateConfig(env: Env = process.env) {
   const parsed = parseEnv(MigrateEnv, env);
   return { databaseUrl: parsed.API_DATABASE_URL, migrationsDir: parsed.MIGRATIONS_DIR };
 }
+
+/**
+ * Read by the telemetry entry (`instrument.ts`), before the API loads. Without an OTLP endpoint nothing is exported
+ * (development and tests); the exporters read the endpoint and the credential themselves, from the standard variables.
+ */
+export function loadTelemetryConfig(env: Env = process.env) {
+  const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "";
+  return { enabled: endpoint !== "" && env.OTEL_SDK_DISABLED !== "true" };
+}

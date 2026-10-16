@@ -20,7 +20,7 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | Tudo o que o CI roda, menos as imagens e o modelo de arquitetura | `bun run verify` |
 | Um check só, quando o `verify` acusar | `bun run <nome da falha>` (`check:<nome>`, `test:scripts`, `arch:validate`) |
 
-Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/domain`, `@agora/web`, `@agora/contracts`). Os testes precisam de `bun run infra:up`. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o fim.
+Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/domain`, `@agora/web`, `@agora/contracts`, `@agora/telemetry`). Os testes precisam de `bun run infra:up`. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o fim.
 
 ## Mapa
 
