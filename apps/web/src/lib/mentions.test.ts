@@ -120,6 +120,22 @@ describe("a mention written by hand", () => {
     const draft = resolveTyped(text("@Atlas hi"), room, { final: false });
     expect(editDraft(draft, "@Atla hi").draft).toEqual({ text: "@Atla hi", mentions: [] });
   });
+
+  // fails if: a letter written right after a resolved name keeps the mention, so "@Atlasx" still mentions Atlas
+  it("writing a letter at the end of a resolved name undoes it", () => {
+    const typed = resolveTyped(text("@Atlas "), room, { final: false });
+    const spaceGone = editDraft(typed, "@Atlas");
+    const grown = editDraft(spaceGone.draft, "@Atlasx");
+    const sent = serializeDraft(resolveTyped(grown.draft, room, { final: true }));
+    expect(sent).toEqual({ text: "@Atlasx", mentions: [], mentionSpans: [] });
+  });
+
+  // fails if: a comma after the name, which still ends the word, drops the mention for good
+  it("a punctuation mark after a resolved name keeps it a mention", () => {
+    const typed = resolveTyped(text("@Atlas "), room, { final: false });
+    const next = editDraft(editDraft(typed, "@Atlas").draft, "@Atlas,");
+    expect(resolved(resolveTyped(next.draft, room, { final: false }))).toEqual([["@Atlas", "agent_a"]]);
+  });
 });
 
 describe("sending", () => {

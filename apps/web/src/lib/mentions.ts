@@ -39,8 +39,14 @@ export function editDraft(draft: Draft, next: string): { draft: Draft; caret: nu
   let start = prefix;
   let end = old.length - suffix;
   const inserted = next.slice(prefix, next.length - suffix);
+  // A typed mention is undone by a change at its edges too: "@Atlas" grown into "@Atlasx" is no longer the name.
+  // `resolveTyped` resolves it again when the name still ends a word, as in "@Atlas,".
   const touches = (m: DraftMention) =>
-    start === end ? m.start < start && start < m.end : m.start < end && m.end > start;
+    m.origin === "typed"
+      ? m.start <= end && m.end >= start
+      : start === end
+        ? m.start < start && start < m.end
+        : m.start < end && m.end > start;
   // Widen the removal over every chosen mention it touches, until none is left half removed.
   for (let widened = true; widened; ) {
     widened = false;
