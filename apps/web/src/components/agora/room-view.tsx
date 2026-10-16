@@ -17,12 +17,14 @@ import { HistoryLoader } from "./history-loader.tsx";
 import { OnlinePeople } from "./online-people.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { RenameRoomDialog } from "./rename-room-dialog.tsx";
+import { ReplyQuote } from "./reply-quote.tsx";
 import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
 import { RoomMembersPanel } from "./room-members-panel.tsx";
 import { RoomMessage } from "./room-message.tsx";
 import { SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
+import { WorkingLine } from "./working-line.tsx";
 
 type Props = {
   client: ApiClient;
@@ -50,6 +52,8 @@ type Props = {
 const SEEN_RETRY_MS = 10_000;
 // How close to the top the conversation must be scrolled to fetch older messages.
 const LOAD_OLDER_THRESHOLD_PX = 48;
+// How long a request reached from a reply's quote stays marked (#19).
+const HIGHLIGHT_MS = 1_500;
 
 /**
  * Figma: Journey / 01 / Room ready, Work · current and Room / Empty / New room. The header, the conversation by seq,
@@ -177,6 +181,14 @@ export function RoomView({
   }
   // #17: the current name of each agent in the Room; one removed since shows as its mention was written.
   const agentNames = new Map(people.agents.map((agent) => [agent.agentId, agent.name]));
+  // #19: the reply of an agent taken out of the Room since keeps the name its last change of the Room recorded.
+  const formerAgentNames = new Map<string, string>();
+  for (const event of log.events) {
+    if (event.type === "agent.added" || event.type === "agent.removed") {
+      formerAgentNames.set(event.payload.agentId, event.payload.name);
+    }
+  }
+  const agentName = (agentId: string) => agentNames.get(agentId) ?? formerAgentNames.get(agentId) ?? "Agent";
   const nameOf = (mention: { type: "agent" | "user"; id: string }) =>
     mention.type === "agent" ? agentNames.get(mention.id) : names.get(mention.id);
   mentionName.current = nameOf;
@@ -262,10 +274,52 @@ export function RoomView({
     return failureText(result.failure);
   }
 
+  // #19: what a reply quotes. A request older than the loaded history is fetched alone, so the quote can name it.
+  const loaded = new Map(log.events.map((event) => [event.seq, event]));
+  const requestAt = (seq: number) => loaded.get(seq) ?? log.quoted.get(seq);
+  const { fetchQuoted, loadThrough } = log;
+  const missingRequests = log.events.flatMap((event) =>
+    event.type === "message.posted" && event.payload.replyToSeq !== undefined && !loaded.has(event.payload.replyToSeq)
+      ? [event.payload.replyToSeq]
+      : [],
+  );
+  const missingKey = missingRequests.join();
+  useEffect(() => {
+    for (const seq of missingKey === "" ? [] : missingKey.split(",")) void fetchQuoted(Number(seq));
+  }, [missingKey, fetchQuoted]);
+
+  // #19: a click on a quote loads the history down to the request, scrolls to it and marks it for a moment.
+  const [highlighted, setHighlighted] = useState<number | null>(null);
+  const [goingTo, setGoingTo] = useState<number | null>(null);
+  async function goToRequest(seq: number) {
+    if (await loadThrough(seq)) setGoingTo(seq);
+  }
+  useEffect(() => {
+    if (goingTo === null) return;
+    const target = conversation.current?.querySelector(`[data-seq="${goingTo}"]`);
+    if (!target) return;
+    stickToBottom.current = false;
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    setHighlighted(goingTo);
+    setGoingTo(null);
+  }, [goingTo]);
+  useEffect(() => {
+    if (highlighted === null) return;
+    const timer = setTimeout(() => setHighlighted(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlighted]);
+
+  // #19: the agents writing, one line for the Room. Pinned above the composer while the conversation is scrolled up.
+  const writingAgents = [
+    ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => agentName(author.id))),
+  ];
+  const [atBottom, setAtBottom] = useState(true);
+
   function onScroll() {
     const element = conversation.current;
     if (!element) return;
     stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < LOAD_OLDER_THRESHOLD_PX;
+    setAtBottom(stickToBottom.current);
     if (element.scrollTop <= LOAD_OLDER_THRESHOLD_PX && log.hasOlder && !log.loadingOlder && !log.olderFailed) {
       void log.loadOlder();
     }
@@ -334,12 +388,43 @@ export function RoomView({
           {log.olderFailed && !log.loadingOlder && (
             <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
           )}
-          {/* A run's state (#18) has no line of its own in the conversation yet: what the Room shows of a run is
-              designed with the reply (#19). */}
-          {log.events.map((event) =>
-            event.type === "run.state_changed" ? null : event.type === "message.posted" ? (
+          {/* A run's state (#18) has no line of its own in the conversation: while it works, the Room shows the
+              working line, and then its reply (#19). */}
+          {log.events.map((event) => {
+            if (event.type === "run.state_changed") return null;
+            if (event.type === "message.posted" && event.author.type === "agent") {
+              const { replyToSeq } = event.payload;
+              const request = replyToSeq === undefined ? undefined : requestAt(replyToSeq);
+              return (
+                <RoomMessage
+                  key={event.seq}
+                  seq={event.seq}
+                  side="start"
+                  actor="agent"
+                  authorName={agentName(event.author.id)}
+                  text={event.payload.text}
+                  quote={
+                    replyToSeq !== undefined &&
+                    request?.type === "message.posted" && (
+                      <ReplyQuote
+                        authorName={
+                          request.author.type === "agent"
+                            ? agentName(request.author.id)
+                            : (names.get(request.author.id) ?? "Unknown person")
+                        }
+                        text={request.payload.text}
+                        onClick={() => void goToRequest(replyToSeq)}
+                      />
+                    )
+                  }
+                />
+              );
+            }
+            return event.type === "message.posted" ? (
               <RoomMessage
                 key={event.seq}
+                seq={event.seq}
+                highlighted={highlighted === event.seq}
                 side={event.author.id === user.id ? "end" : "start"}
                 authorName={names.get(event.author.id) ?? "Unknown person"}
                 text={event.payload.text}
@@ -352,8 +437,8 @@ export function RoomView({
               />
             ) : (
               <SystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
-            ),
-          )}
+            );
+          })}
           {log.pending.map((message) => (
             <RoomMessage
               key={message.eventId}
@@ -369,7 +454,9 @@ export function RoomView({
               }}
             />
           ))}
+          {atBottom && <WorkingLine names={writingAgents} placement="inline" />}
         </section>
+        {!atBottom && <WorkingLine names={writingAgents} placement="pinned" />}
         {readOnly ? (
           <ReadOnlyBar state={joining} onJoin={() => void join()} />
         ) : (
@@ -377,8 +464,8 @@ export function RoomView({
             ref={composer}
             roomName={roomName}
             onDraftChange={(text) => typingSignal.changed(text)}
-            typingNames={log.typing.map(
-              (author) => names.get(author.id) ?? (author.type === "agent" ? "An agent" : "Someone"),
+            typingNames={log.typing.flatMap((author) =>
+              author.type === "user" ? [names.get(author.id) ?? "Someone"] : [],
             )}
             candidates={mentionCandidates}
             onViewMembers={() => setShowMembers(true)}

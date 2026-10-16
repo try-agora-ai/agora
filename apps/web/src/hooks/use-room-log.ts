@@ -50,6 +50,11 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
   const [loadingOlder, setLoadingOlder] = useState(false);
   // An older page failed: it waits for "Try again" instead of being asked again on every scroll.
   const [olderFailed, setOlderFailed] = useState(false);
+  // #19: requests that replies quote and that are older than the loaded history, fetched one by one.
+  const [quoted, setQuoted] = useState<ReadonlyMap<number, RoomEvent>>(new Map());
+  const askedQuoted = useRef(new Set<number>());
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
   const syncOfRoom = useRef<ReturnType<typeof createRoomSync> | null>(null);
   // Read through refs, so a new callback from the parent does not reload the Room.
@@ -70,6 +75,8 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     setPending([]);
     setTyping([]);
     setPresent([]);
+    setQuoted(new Map());
+    askedQuoted.current = new Set();
     setHistory({ kind: "loading" });
 
     const addEvents = (incoming: RoomEvent[]) => {
@@ -172,6 +179,43 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     setLoadingOlder(false);
   }, [client, roomId, firstSeq, hasOlder, loadingOlder, failureMessage]);
 
+  /** The event at `seq` for the quote of a reply (#19), fetched alone when the history does not reach it yet. */
+  const fetchQuoted = useCallback(
+    async (seq: number) => {
+      if (askedQuoted.current.has(seq)) return;
+      askedQuoted.current.add(seq);
+      const result = await fetchRoomEvents(client, roomId, { after: seq - 1, limit: 1 });
+      const event = result.ok ? result.value.events.find((candidate) => candidate.seq === seq) : undefined;
+      if (event) setQuoted((known) => new Map(known).set(seq, event));
+      // A failure leaves the quote without its request; the next render of the reply asks again.
+      else askedQuoted.current.delete(seq);
+    },
+    [client, roomId],
+  );
+
+  /**
+   * Loads older pages until the history reaches `seq` (#19: a quote leads to its request); resolves with whether it
+   * did.
+   */
+  const loadThrough = useCallback(
+    async (seq: number): Promise<boolean> => {
+      let first = eventsRef.current[0]?.seq;
+      while (first !== undefined && first > seq) {
+        const result = await fetchRoomEvents(client, roomId, { before: first });
+        if (!result.ok) {
+          failureMessage(result.failure);
+          return false;
+        }
+        const page = result.value.events;
+        if (page.length === 0) return false;
+        setEvents((shown) => mergeBySeq(shown, page));
+        first = page[0]?.seq;
+      }
+      return first !== undefined;
+    },
+    [client, roomId, failureMessage],
+  );
+
   /** Queues the message; it shows at once as sending and is retried until stored. */
   const send = useCallback((text: string, mentions?: MessageMentions) => {
     queueOfRoom.current?.add(text, mentions);
@@ -197,6 +241,9 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     loadingOlder,
     olderFailed,
     loadOlder,
+    quoted,
+    fetchQuoted,
+    loadThrough,
     send,
     retry,
     record,

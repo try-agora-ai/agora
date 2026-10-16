@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
 import { initialsOf } from "@/lib/initials.ts";
 import { cn } from "@/lib/utils.ts";
 import { AgentBadge } from "./agent-badge.tsx";
+import { Badge } from "./badge.tsx";
 
 /** Where a mention sits in the text of a message (#17). */
 type MentionSpan = { start: number; end: number; type: "agent" | "user"; id: string };
@@ -20,6 +22,14 @@ type Props = {
   nameOf?: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
   /** The message mentions the person reading: it gets a highlight of its own. */
   mentionsYou?: boolean;
+  /** pen.dev Actor: a person's message, or an agent's reply (#19), with the agent's avatar and badge. */
+  actor?: "person" | "agent";
+  /** Above the message: the quote of the request an agent's reply answers (#19). */
+  quote?: ReactNode;
+  /** Its seq, for the quote that leads to it. */
+  seq?: number;
+  /** Reached from a quote: marked for a moment. */
+  highlighted?: boolean;
 };
 
 /**
@@ -63,10 +73,18 @@ export function RoomMessage({
   mentionSpans = [],
   nameOf,
   mentionsYou = false,
+  actor = "person",
+  quote,
+  seq,
+  highlighted = false,
 }: Props) {
+  const agent = actor === "agent";
   const avatar = (
     <Avatar className="after:hidden">
-      <AvatarFallback className="bg-secondary text-xs leading-[18px] text-foreground">
+      {/* pen.dev People / Avatar, Kind=Agent: the agent's tint (#176). */}
+      <AvatarFallback
+        className={cn("text-xs leading-[18px] text-foreground", agent ? "bg-agent-tint" : "bg-secondary")}
+      >
         {initialsOf(authorName)}
       </AvatarFallback>
     </Avatar>
@@ -74,41 +92,59 @@ export function RoomMessage({
   return (
     <article
       data-side={side}
+      data-seq={seq}
+      data-actor={actor}
       data-mentions-you={mentionsYou ? "true" : undefined}
-      className={cn("flex items-start gap-2", side === "end" && "justify-end")}
+      data-highlighted={highlighted ? "true" : undefined}
+      className={cn(
+        "flex flex-col gap-1 rounded-lg transition-colors",
+        // Reached from a reply's quote (#19): the request shows marked for a moment.
+        highlighted && "bg-accent",
+      )}
     >
-      {side === "start" && avatar}
-      {/* #111: the bubble hugs its text up to 540 px, or 80% of the conversation on narrow screens. */}
-      <div className={cn("flex max-w-[min(540px,80%)] flex-col gap-1", side === "end" && "items-end")}>
-        <div
-          className={cn(
-            "flex max-w-full flex-col gap-2 rounded-lg px-5 py-3",
-            side === "end" ? "bg-secondary" : "bg-muted",
-            delivery?.status === "failed" && "border border-destructive",
-            // pen.dev: Conversation / Message bubble, State=Mentions you (#17): a ring of the primary color.
-            mentionsYou && "ring-1 ring-primary",
+      {/* The quote sits over the bubble, past the avatar (pen.dev, Answer arrived). */}
+      {quote && <div className="flex pl-10">{quote}</div>}
+      <div className={cn("flex items-start gap-2", side === "end" && "justify-end")}>
+        {side === "start" && avatar}
+        {/* #111: the bubble hugs its text up to 540 px, or 80% of the conversation on narrow screens. */}
+        <div className={cn("flex max-w-[min(540px,80%)] flex-col gap-1", side === "end" && "items-end")}>
+          <div
+            className={cn(
+              "flex max-w-full flex-col gap-2 rounded-lg px-5 py-3",
+              side === "end" ? "bg-secondary" : "bg-muted",
+              delivery?.status === "failed" && "border border-destructive",
+              // pen.dev: Conversation / Message bubble, State=Mentions you (#17): a ring of the primary color.
+              mentionsYou && "ring-1 ring-primary",
+            )}
+          >
+            {mentionsYou && <span className="sr-only">Mentions you</span>}
+            {agent ? (
+              <p className="flex items-center gap-2 text-[13px] leading-5 font-medium">
+                {authorName}
+                <Badge variant="agent">Agent</Badge>
+              </p>
+            ) : (
+              <p className={cn("text-[13px] leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
+            )}
+            <p data-testid="message-text" className="text-sm leading-[21px] break-words whitespace-pre-wrap">
+              {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf) : text}
+            </p>
+          </div>
+          {delivery?.status === "sending" && <Sending writtenAt={delivery.writtenAt} />}
+          {delivery?.status === "failed" && (
+            <p className="flex items-center gap-1.5 text-xs leading-[18px]">
+              <span className="font-medium text-destructive">Not sent</span>
+              <span aria-hidden="true" className="text-muted-foreground">
+                ·
+              </span>
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs font-medium" onClick={delivery.onRetry}>
+                Try again
+              </Button>
+            </p>
           )}
-        >
-          {mentionsYou && <span className="sr-only">Mentions you</span>}
-          <p className={cn("text-[13px] leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
-          <p data-testid="message-text" className="text-sm leading-[21px] break-words whitespace-pre-wrap">
-            {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf) : text}
-          </p>
         </div>
-        {delivery?.status === "sending" && <Sending writtenAt={delivery.writtenAt} />}
-        {delivery?.status === "failed" && (
-          <p className="flex items-center gap-1.5 text-xs leading-[18px]">
-            <span className="font-medium text-destructive">Not sent</span>
-            <span aria-hidden="true" className="text-muted-foreground">
-              ·
-            </span>
-            <Button variant="link" size="sm" className="h-auto p-0 text-xs font-medium" onClick={delivery.onRetry}>
-              Try again
-            </Button>
-          </p>
-        )}
+        {side === "end" && avatar}
       </div>
-      {side === "end" && avatar}
     </article>
   );
 }

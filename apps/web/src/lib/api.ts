@@ -100,7 +100,7 @@ export async function fetchRoom(
 export async function fetchRoomEvents(
   client: ApiClient,
   roomId: string,
-  page: { before?: number; after?: number } = {},
+  page: { before?: number; after?: number; limit?: number } = {},
 ): Promise<ApiResult<RoomEventsResponse> | { ok: false; failure: "not_found" }> {
   const query = Object.fromEntries(Object.entries(page).map(([key, seq]) => [key, String(seq)]));
   let res: Response;
