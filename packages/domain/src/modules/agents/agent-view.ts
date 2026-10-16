@@ -1,0 +1,54 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { findAgentManager, findPeopleNames } from "../identity/index.ts";
+import { canManageAgents } from "../policy/index.ts";
+import type { AgentRecord } from "./agents.repo.ts";
+import { listSupportedModels } from "./models.ts";
+
+type Author = { id: string; name: string | null };
+
+/** An agent as the person asking sees it in the catalog. */
+export type AgentView = {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  model: { id: string; name: string };
+  version: number;
+  archived: boolean;
+  createdBy: Author;
+  editedBy: Author;
+  canManage: boolean;
+};
+
+/** Turns agents of the caller's workspace into what the caller sees, with who may change each. */
+export async function toAgentViews(
+  deps: Pick<Deps, "db" | "modelProviders">,
+  auth: AuthContext,
+  records: AgentRecord[],
+): Promise<{ agents: AgentView[]; canCreate: boolean }> {
+  const authors = [...new Set(records.flatMap((record) => [record.createdBy, record.current.createdBy]))];
+  const [viewer, names, models] = await Promise.all([
+    findAgentManager(deps.db, auth),
+    findPeopleNames(deps.db, auth, authors),
+    listSupportedModels(deps),
+  ]);
+  const modelNames = new Map(models.map((model) => [model.id, model.name]));
+  // A person who left the workspace keeps their id on the agents they created; the name is no longer shown.
+  const author = (id: string): Author => ({ id, name: names.get(id) ?? null });
+  return {
+    agents: records.map((record) => ({
+      id: record.id,
+      name: record.name,
+      description: record.current.description,
+      instructions: record.current.instructions,
+      model: { id: record.current.model, name: modelNames.get(record.current.model) ?? record.current.model },
+      version: record.current.number,
+      archived: record.status === "archived",
+      createdBy: author(record.createdBy),
+      editedBy: author(record.current.createdBy),
+      canManage: viewer !== undefined && canManageAgents(viewer, record),
+    })),
+    canCreate: viewer !== undefined && canManageAgents(viewer),
+  };
+}

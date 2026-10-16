@@ -28,6 +28,12 @@ export const ProblemCode = z.enum([
   "invite_expired",
   // The session's address was not confirmed by the provider; the email link confirms it.
   "email_unverified",
+  // #16: another active agent of the workspace has this name, in any combination of capitals.
+  "agent_name_taken",
+  // #16: the model is not among those the model providers list.
+  "model_not_supported",
+  // #16: an archived agent is restored before it is edited.
+  "agent_archived",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

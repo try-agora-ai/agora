@@ -1,0 +1,15 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { type AgentView, toAgentViews } from "./agent-view.ts";
+import { listAgentRecords } from "./agents.repo.ts";
+
+/**
+ * Library → Agents: every agent of the workspace, for any person of it (#16). Archived ones come too, for the
+ * Archived tab: archiving takes an agent out of use, it does not hide it (ADR-0024 keeps the row).
+ */
+export async function listAgents(
+  deps: Pick<Deps, "db" | "modelProviders">,
+  auth: AuthContext,
+): Promise<{ agents: AgentView[]; canCreate: boolean }> {
+  return toAgentViews(deps, auth, await listAgentRecords(deps.db, auth));
+}

@@ -1,0 +1,71 @@
+import { z } from "zod";
+import { AgentId, UserId } from "./ids.ts";
+
+// The catalog of agents of the workspace (#16): Library → Agents.
+
+/**
+ * People mention an agent with `@name`, so the name has no `@` and stays on one line. Spaces and accents are fine,
+ * and it does not need the word "Agent".
+ */
+export const AgentName = z
+  .string()
+  .trim()
+  .min(1, { error: "Enter a name for the agent." })
+  .max(30, { error: "Use at most 30 characters." })
+  .refine((name) => !name.includes("@"), { error: "The name cannot contain @." })
+  .refine((name) => !/[\r\n\u2028\u2029]/.test(name), { error: "The name cannot contain line breaks." });
+
+/** Body of `POST /agents` and `PUT /agents/:agentId`: every field of the agent, also the unchanged ones. */
+export const AgentBody = z.strictObject({
+  name: AgentName,
+  description: z.string().trim().max(160, { error: "Use at most 160 characters." }),
+  instructions: z
+    .string()
+    .trim()
+    .min(1, { error: "Enter the instructions." })
+    .max(20_000, { error: "Use at most 20,000 characters." }),
+  /** The id of one of the models of `GET /agents/models`; the API refuses any other. */
+  model: z.string().min(1, { error: "Choose a model." }).max(200),
+});
+export type AgentBody = z.infer<typeof AgentBody>;
+
+/** Body of `POST /agents/:agentId/restore`: a new name, when another agent took this one while it was archived. */
+export const RestoreAgentBody = z.strictObject({ name: AgentName.optional() });
+
+export const AgentParam = z.strictObject({ agentId: AgentId });
+
+const Model = z.strictObject({ id: z.string(), name: z.string(), provider: z.string() });
+
+/** Response of `GET /agents/models`: the models an agent can use, from every provider. */
+export const ModelListResponse = z.strictObject({ models: z.array(Model) });
+export type ModelListResponse = z.infer<typeof ModelListResponse>;
+
+/** A person as the agent card names them; `name` is `null` once they left the workspace. */
+const Author = z.strictObject({ id: UserId, name: z.string().nullable() });
+
+/** An agent of the catalog, as any person of the workspace sees it. */
+export const AgentResponse = z.strictObject({
+  id: AgentId,
+  name: z.string(),
+  description: z.string(),
+  instructions: z.string(),
+  /** `name` is the id itself when the model is no longer offered. */
+  model: z.strictObject({ id: z.string(), name: z.string() }),
+  /** The number of the current version: 1 when created, one more on each saved change. */
+  version: z.number().int().positive(),
+  archived: z.boolean(),
+  createdBy: Author,
+  /** Who saved the current version. */
+  editedBy: Author,
+  /** Whether the person asking may edit, archive and restore it. */
+  canManage: z.boolean(),
+});
+export type AgentResponse = z.infer<typeof AgentResponse>;
+
+/** Response of `GET /agents`: every agent of the workspace, archived ones included, by name. */
+export const AgentListResponse = z.strictObject({
+  agents: z.array(AgentResponse),
+  /** Whether the person asking may create agents: "New agent" shows only then. */
+  canCreate: z.boolean(),
+});
+export type AgentListResponse = z.infer<typeof AgentListResponse>;

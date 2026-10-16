@@ -3,6 +3,7 @@ import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts"
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import type { AgentManagerFacts } from "../policy/index.ts";
 import { session, user, workspace, workspaceMember } from "./identity.schema.ts";
 
 export type MemberRecord = {
@@ -127,6 +128,26 @@ export async function holdActiveMembership(tx: Tx, auth: AuthContext, userId: st
     .from(workspaceMember)
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive));
   return row !== undefined;
+}
+
+/**
+ * The caller as the permission to manage agents sees them, read after taking the workspace row `FOR SHARE` until the
+ * transaction ends (ADR-0026, order of locks); `undefined` when they are no longer in the workspace. An Owner who
+ * changes their role or their authorization takes that row first, so the catalog decides on what holds when it
+ * writes, not on what the session said at the start of the request.
+ */
+export async function holdAgentManager(tx: Tx, auth: AuthContext): Promise<AgentManagerFacts | undefined> {
+  await tx.select({ id: workspace.id }).from(workspace).where(inWorkspace(workspace.id, auth)).for("share");
+  return findAgentManager(tx, auth);
+}
+
+/** The caller as the permission to manage agents sees them, without a lock: what the catalog shows them. */
+export async function findAgentManager(db: Db | Tx, auth: AuthContext): Promise<AgentManagerFacts | undefined> {
+  const [row] = await db
+    .select({ role: workspaceMember.role, canManageAgents: workspaceMember.canManageAgents })
+    .from(workspaceMember)
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, auth.userId), isActive));
+  return row && { userId: auth.userId, role: asRole(row.role), canManageAgents: row.canManageAgents };
 }
 
 /**

@@ -7,6 +7,7 @@ import { createRedis } from "../platform/redis.ts";
 import type { IdentityProvider } from "../ports/identity-provider.ts";
 import type { Mailer } from "../ports/mailer.ts";
 import { FakeMailer } from "./fakes/mailer.ts";
+import { FakeModelProvider } from "./fakes/model-provider.ts";
 import { FakeOAuthProviders } from "./fakes/oauth-providers.ts";
 import { type MemoryLogger, memoryLogger } from "./logger.ts";
 import { testWorker } from "./worker.ts";
@@ -57,6 +58,12 @@ export function makeTestDeps(overrides: Partial<Omit<Deps, "mailer">> = {}): Tes
     db: worker.db,
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
+    modelProviders: [
+      new FakeModelProvider([
+        { id: "test-small", name: "Test small", provider: "test" },
+        { id: "test-large", name: "Test large", provider: "test" },
+      ]),
+    ],
     ...overrides,
     redis,
     mailer,
