@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { z } from "zod";
 
 const API_DIR = fileURLToPath(new URL("..", import.meta.url));
 
@@ -15,6 +16,9 @@ const valid = {
   MICROSOFT_CLIENT_ID: "microsoft-id",
   MICROSOFT_CLIENT_SECRET: "microsoft-secret",
 };
+
+/** The last line the API logs when it refuses to start. */
+const RefusalLine = z.object({ level: z.string(), msg: z.string(), reason: z.string() });
 
 /** Starts the API as `bun run --cwd apps/api dev` does, with only the variables of `env`, and waits for it to exit. */
 function startApi(env: Record<string, string>) {
@@ -31,7 +35,7 @@ it("the API refuses to start with DEV_SIGN_IN=true and NODE_ENV=production, and 
   const run = startApi({ ...valid, NODE_ENV: "production", DEV_SIGN_IN: "true" });
 
   expect(run.status).toBe(1);
-  const line = JSON.parse(run.stdout.trim().split("\n").at(-1) ?? "{}");
+  const line = RefusalLine.parse(JSON.parse(run.stdout.trim().split("\n").at(-1) ?? "{}"));
   expect(line).toMatchObject({ level: "error", msg: "api refused to start" });
   expect(line.reason).toContain("DEV_SIGN_IN");
 });

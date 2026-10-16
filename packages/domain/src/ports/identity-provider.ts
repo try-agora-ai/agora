@@ -24,7 +24,6 @@ type DirectSignIn = {
   signInAs(request: Request, input: { userId: string; returnTo: string }, log: Logger): Promise<Response | null>;
   /** Creates a person one can then sign in as. */
   createPerson(input: { name: string; email: string }): Promise<{ userId: string }>;
-  /** Puts a person in a workspace with a role. */
   addToWorkspace(input: { userId: string; workspaceId: string; role: WorkspaceRole }): Promise<void>;
 };
 

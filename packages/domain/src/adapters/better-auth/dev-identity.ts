@@ -1,5 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
-import { createAuthEndpoint } from "better-auth/api";
+import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { dangerouslyListPeople } from "../../modules/identity/index.ts";
 import type { IdentityProvider } from "../../ports/identity-provider.ts";
@@ -11,18 +11,21 @@ import { type BetterAuthIdentityOptions, createAuth, identityOver, redirect } fr
 
 const ENDPOINT = "/direct-sign-in";
 
-/** Opens a session for `userId` and sets its cookie, as the library does at the end of an OAuth login. */
+/**
+ * Opens a session for `userId` and sets its cookie, as the library does at the end of an OAuth login. The status
+ * says what happened, so nobody parses a body: 404 for nobody with that id.
+ */
 const directSignInPlugin = {
   id: "agora-direct-sign-in",
   endpoints: {
     directSignIn: createAuthEndpoint(ENDPOINT, { method: "POST" }, async (ctx) => {
       const userId: unknown = ctx.body?.userId;
       const user = typeof userId === "string" ? await ctx.context.internalAdapter.findUserById(userId) : null;
-      if (!user) return ctx.json({ signedIn: false });
+      if (!user) throw new APIError("NOT_FOUND");
       // The session hooks run here too: the session acts in the person's workspace.
       const session = await ctx.context.internalAdapter.createSession(user.id);
       await setSessionCookie(ctx, { session, user });
-      return ctx.json({ signedIn: true });
+      return ctx.json(null);
     }),
   },
 } satisfies BetterAuthPlugin;
@@ -50,9 +53,8 @@ export function createDevIdentity(options: BetterAuthIdentityOptions): IdentityP
             body: JSON.stringify({ userId }),
           }),
         );
-        const body: unknown = await response.json().catch(() => undefined);
+        if (response.status === 404) return null;
         if (!response.ok) throw new Error(`The direct sign-in answered ${response.status}`);
-        if (typeof body !== "object" || body === null || !("signedIn" in body) || body.signedIn !== true) return null;
         return redirect(returnTo, response.headers.getSetCookie());
       },
 
