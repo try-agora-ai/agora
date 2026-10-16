@@ -10,6 +10,7 @@
     "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
     "start": "node --enable-source-maps dist/main.mjs",
     "db:migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
+    "db:seed": "node --env-file-if-exists=../../.env src/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "bun build src/main.ts src/migrate.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg-native"

@@ -37,6 +37,8 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       include: ["src/**/*.test.{ts,tsx}"],
       setupFiles: ["./src/testing/setup.ts"],
+      // A test that stands for a production build stubs `import.meta.env`; the next one starts from the real one.
+      unstubEnvs: true,
     },
   };
 });

@@ -22,6 +22,16 @@ O `bun run dev` faz tudo, nesta ordem:
 
 Abra `http://localhost:5173`: sem sessão aparece a página de entrada, com Google e Microsoft; depois do login, a criação do workspace no primeiro acesso ou a página inicial do workspace. Com os valores `set-me` do `.env.example` os botões levam à página de erro do provedor; para entrar de verdade, cadastre os clientes OAuth (veja "Configuração"). Para conferir a API direto: `curl -i http://localhost:3000/health`.
 
+### Entrar sem OAuth, só na sua máquina
+
+Para ver as telas sem cadastrar clientes OAuth, suba assim:
+
+```bash
+NODE_ENV=development DEV_SIGN_IN=true bun run dev
+```
+
+Além dos passos acima, o comando grava os dados de exemplo (`bun run db:seed`; rodar de novo completa o que uma execução interrompida deixou e não duplica nada): dois workspaces, Acme e Globex, cada um com uma Owner ou um Owner e um member, e Rooms com mensagens. A página de entrada ganha "Sign in as…" com essas pessoas; um clique entra como ela e leva à página inicial do workspace dela. Entrar como Ana (Acme) e abrir o endereço de uma Room de Globex responde "Room not found": é o isolamento entre workspaces. A API loga um aviso ao subir assim, e recusa subir com `DEV_SIGN_IN=true` em qualquer `NODE_ENV` que não seja `development` ([ADR-0027](docs/adr/0027-entrada-sem-provedor-so-em-desenvolvimento.md)).
+
 `Ctrl+C` encerra a API e a web, e `kill` no `bun run dev` também: nenhuma das duas fica para trás segurando a porta. Se uma delas cai, a outra é encerrada e o comando sai com erro. Postgres e Valkey continuam no ar; `bun run infra:down` derruba os dois.
 
 Ao receber `SIGTERM` ou `SIGINT`, a API para de aceitar conexões, fecha as ociosas e deixa os requests em andamento terminarem antes de fechar Postgres e Valkey. `SHUTDOWN_TIMEOUT_MS` define um único prazo para toda essa sequência (padrão: 10.000 ms; inteiro de 1 a 2.147.483.647). Encerramento limpo sai com código 0; falha ou prazo esgotado sai com código 1. No prazo esgotado, o log registra o limite e o número de conexões HTTP ainda abertas. Sinais repetidos mantêm o primeiro prazo.
@@ -156,6 +166,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | API | sim | Cliente OAuth da Microsoft (Entra); o endereço de retorno é `<BETTER_AUTH_URL>/callback/microsoft`. |
 | `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
+| `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `NGINX_RESOLVER` | web | na imagem, sim | Servidor DNS com que o nginx resolve `API_ORIGIN` de novo a cada 10 s, para achar a API depois de um redeploy: `127.0.0.11` numa rede do Docker. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |

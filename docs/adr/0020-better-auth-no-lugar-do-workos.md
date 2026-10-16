@@ -1,6 +1,6 @@
 # ADR-0020: O login roda no nosso backend com o Better Auth, e o workspace é o plugin organization
 
-Status: aceita; o link por email abre mais duas rotas, e convites e papéis são escritos pelo domínio (ADR-0026)
+Status: aceita; o link por email abre mais duas rotas, e convites e papéis são escritos pelo domínio (ADR-0026); em desenvolvimento, entrada sem provedor e duas rotas a mais (ADR-0027)
 Data: 2026-10-15
 Origem: #9 (decisão do fundador de 2026-10-15, registrada na issue)
 
