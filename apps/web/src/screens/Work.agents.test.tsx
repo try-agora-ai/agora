@@ -57,7 +57,8 @@ it("Library opens Agents with only the Workspace and Archived tabs, each agent w
 
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/agents");
-  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Workspace", "Archived"]);
+  // The heading shows at once and the tabs only with the catalog: waiting for the heading alone failed under load (#187).
+  expect((await screen.findAllByRole("tab")).map((tab) => tab.textContent)).toEqual(["Workspace", "Archived"]);
   const atlas = await screen.findByRole("listitem", { name: "Atlas" });
   expect(within(atlas).getByText("Agent")).toBeVisible();
   expect(within(atlas).getByText("Summarizes the Room")).toBeVisible();
@@ -170,7 +171,10 @@ it("Archive asks first, then moves the agent to the Archived tab", async () => {
   expect(within(confirm).getByText(/stops answering mentions/)).toBeVisible();
   fireEvent.click(within(confirm).getByRole("button", { name: "Archive" }));
 
-  await waitFor(() => expect(screen.queryByRole("listitem", { name: "Atlas" })).toBeNull());
+  // While the confirmation is open the list is hidden from the queries, so Atlas looks gone before the API answers;
+  // the confirmation closing is the answer arriving (#187).
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.queryByRole("listitem", { name: "Atlas" })).toBeNull();
   expect(api.requests).toContain(`POST /api/agents/${ATLAS.id}/archive`);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
   const archived = await screen.findByRole("listitem", { name: "Atlas" });

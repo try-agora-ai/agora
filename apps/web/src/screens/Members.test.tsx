@@ -131,30 +131,26 @@ it("a member sees no Manage and, at the Members address, gets Work without askin
 });
 
 // fails if: the menus offer the wrong actions for a member, a member who creates agents, an Owner or an invite
-it("each row's menu offers the actions that fit the person or the invite", async () => {
+// One menu per case: the four in one test took over 2.5 s with the machine under load (#187).
+it.each([
+  {
+    row: "a member",
+    name: "Diego Rocha",
+    find: rowOf,
+    actions: ["Make owner", "Allow creating agents", "Remove from workspace"],
+  },
+  {
+    row: "a member who creates agents",
+    name: "Carla Dias",
+    find: rowOf,
+    actions: ["Make owner", "Stop allowing creating agents", "Remove from workspace"],
+  },
+  { row: "an Owner", name: "Bruno Lima", find: rowOf, actions: ["Change to member", "Remove from workspace"] },
+  { row: "an invite", name: "fabio@acme.com", find: inviteRowOf, actions: ["Resend invite", "Revoke invite"] },
+])("the menu on the row of $row offers the actions that fit it", async ({ name, find, actions }) => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME }, PATH);
 
-  expect(await openActions(await rowOf("Diego Rocha"), "Diego Rocha")).toEqual([
-    "Make owner",
-    "Allow creating agents",
-    "Remove from workspace",
-  ]);
-  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-  expect(await openActions(await rowOf("Carla Dias"), "Carla Dias")).toEqual([
-    "Make owner",
-    "Stop allowing creating agents",
-    "Remove from workspace",
-  ]);
-  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-  expect(await openActions(await rowOf("Bruno Lima"), "Bruno Lima")).toEqual([
-    "Change to member",
-    "Remove from workspace",
-  ]);
-  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-  expect(await openActions(await inviteRowOf("fabio@acme.com"), "fabio@acme.com")).toEqual([
-    "Resend invite",
-    "Revoke invite",
-  ]);
+  expect(await openActions(await find(name), name)).toEqual(actions);
 });
 
 // fails if: the only Owner can try to stop being one or to leave, or is not told why not

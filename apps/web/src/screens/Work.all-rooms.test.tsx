@@ -174,7 +174,8 @@ it("a list asked before Join Room, and answered after it, keeps the Room in the 
 
   await act(async () => release(MY_ROOMS));
 
-  expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
+  // The list goes through the fake fetch and the contract check after the act; wait for it to show (#187).
+  expect(await within(sidebar()).findByRole("link", { name: "Design team" })).toBeVisible();
   expect(within(sidebar()).getByRole("link", { name: "Product launch" })).toHaveAttribute("aria-current", "page");
 });
 
@@ -283,7 +284,7 @@ it("a list asked before the Owner leaves a Room, and answered after it, keeps th
 
   await act(async () => release({ status: 200, body: { rooms: [ROOM_A, ROOM_B] } }));
 
-  expect(within(sidebar()).getByRole("link", { name: "Product launch" })).toBeVisible();
+  expect(await within(sidebar()).findByRole("link", { name: "Product launch" })).toBeVisible();
   expect(within(sidebar()).queryByRole("link", { name: "Design team" })).toBeNull();
 });
 
