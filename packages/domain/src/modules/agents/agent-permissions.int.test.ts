@@ -4,11 +4,12 @@ import { lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { setAgentPermission } from "../identity/index.ts";
-import { archiveAgent, restoreAgent } from "./archive-agent.ts";
+import { archiveAgent } from "./archive-agent.ts";
 import { createAgent } from "./create-agent.ts";
 import { editAgent } from "./edit-agent.ts";
 import { getAgent } from "./get-agent.ts";
 import { listAgents } from "./list-agents.ts";
+import { restoreAgent } from "./restore-agent.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 

@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
-import { archiveAgent, restoreAgent } from "./archive-agent.ts";
+import { archiveAgent } from "./archive-agent.ts";
 import { createAgent } from "./create-agent.ts";
 import { editAgent } from "./edit-agent.ts";
 import { getAgent } from "./get-agent.ts";
 import { listAgents } from "./list-agents.ts";
+import { restoreAgent } from "./restore-agent.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };

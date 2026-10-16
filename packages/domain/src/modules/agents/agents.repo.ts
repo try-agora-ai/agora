@@ -86,6 +86,17 @@ export async function findAgentRecord(
 }
 
 /**
+ * The agent as this transaction just wrote it. Read inside the transaction, so the answer is this change and not
+ * one another request committed right after it.
+ */
+export async function findWrittenAgentRecord(tx: Tx, auth: AuthContext, agentId: string): Promise<AgentRecord> {
+  const record = await findAgentRecord(tx, auth, agentId);
+  // Written in this same transaction, and agents are never deleted (ADR-0024).
+  if (!record) throw new Error("An agent written by this transaction was not found in it");
+  return record;
+}
+
+/**
  * The agent, its row locked until the transaction ends: two changes to the same agent take turns, so they never
  * both become the next version. It comes after the workspace row (ADR-0026, order of locks).
  */

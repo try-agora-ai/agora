@@ -1,10 +1,12 @@
 import { expect, it } from "vitest";
+import type { Deps } from "../../deps.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { findAgentVersion } from "./agents.repo.ts";
 import { createAgent } from "./create-agent.ts";
 import { editAgent } from "./edit-agent.ts";
 import { getAgent } from "./get-agent.ts";
+import { listAgents } from "./list-agents.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
@@ -150,4 +152,95 @@ it("the database refuses to change or delete a version", async () => {
   await expect(deps.db.$client.query("delete from agent_version where agent_id = $1", [agentId])).rejects.toThrow(
     /agent_version only receives inserts: DELETE refused/,
   );
+});
+
+// fails if: a change to the description alone is taken for no change and not saved
+it("editing only the description creates version 2 with the new description", async () => {
+  const deps = makeTestDeps();
+  const { owner, agentId } = await ownerWithAtlas(deps);
+
+  const edited = await editAgent(deps, owner.auth, agentId, { ...atlas, description: "Drafts the weekly report" });
+
+  expect(edited.ok && { version: edited.value.version, description: edited.value.description }).toEqual({
+    version: 2,
+    description: "Drafts the weekly report",
+  });
+  expect((await findAgentVersion(deps.db, owner.auth, agentId, 2))?.description).toBe("Drafts the weekly report");
+});
+
+// fails if: a change to the model alone is taken for no change and not saved
+it("editing only the model creates version 2 with the new model", async () => {
+  const deps = makeTestDeps();
+  const { owner, agentId } = await ownerWithAtlas(deps);
+
+  const edited = await editAgent(deps, owner.auth, agentId, { ...atlas, model: "test-large" });
+
+  expect(edited.ok && { version: edited.value.version, model: edited.value.model }).toEqual({
+    version: 2,
+    model: { id: "test-large", name: "Test large" },
+  });
+  expect((await findAgentVersion(deps.db, owner.auth, agentId, 2))?.model).toBe("test-large");
+});
+
+/** The database, with a pause the test lets go between a transaction's commit and what the caller does next. */
+function pausedAfterCommit(db: Deps["db"]) {
+  let letGo: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  let signalPaused: () => void = () => undefined;
+  const paused = new Promise<void>((resolve) => {
+    signalPaused = resolve;
+  });
+  const transaction: Deps["db"]["transaction"] = async (run, config) => {
+    const committed = await db.transaction(run, config);
+    signalPaused();
+    await released;
+    return committed;
+  };
+  const held = new Proxy(db, {
+    get: (target, property, receiver) =>
+      property === "transaction" ? transaction : Reflect.get(target, property, receiver),
+  });
+  return { db: held, paused, letGo };
+}
+
+// fails if: the answer is read after the commit, outside the transaction, and shows an edit made in between
+it("an edit answers with the version it saved, even when another edit commits right after it", async () => {
+  const deps = makeTestDeps();
+  const { owner, agentId } = await ownerWithAtlas(deps);
+  const pause = pausedAfterCommit(deps.db);
+
+  const first = editAgent({ ...deps, db: pause.db }, owner.auth, agentId, { ...atlas, instructions: "First edit" });
+  await pause.paused;
+  const second = await editAgent(deps, owner.auth, agentId, { ...atlas, instructions: "Second edit" });
+  pause.letGo();
+  const answered = await first;
+
+  expect(second.ok && second.value.version).toBe(3);
+  expect(answered.ok && { version: answered.value.version, instructions: answered.value.instructions }).toEqual({
+    version: 2,
+    instructions: "First edit",
+  });
+});
+
+// fails if: the creation's answer is read after the commit and shows an edit made in between
+it("a creation answers with version 1, even when an edit commits right after it", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const pause = pausedAfterCommit(deps.db);
+
+  const created = createAgent({ ...deps, db: pause.db }, owner.auth, atlas);
+  await pause.paused;
+  const [committed] = (await listAgents(deps, owner.auth)).agents;
+  if (!committed) throw new Error("the creation was not committed");
+  const edited = await editAgent(deps, owner.auth, committed.id, { ...atlas, instructions: "Edited at once" });
+  pause.letGo();
+  const answered = await created;
+
+  expect(edited.ok && edited.value.version).toBe(2);
+  expect(answered.ok && { version: answered.value.version, instructions: answered.value.instructions }).toEqual({
+    version: 1,
+    instructions: "Answer in three bullet points.",
+  });
 });

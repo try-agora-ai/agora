@@ -52,3 +52,15 @@ export async function toAgentViews(
     canCreate: viewer !== undefined && canManageAgents(viewer),
   };
 }
+
+/** One agent as the caller sees it. */
+export async function toAgentView(
+  deps: Pick<Deps, "db" | "modelProviders">,
+  auth: AuthContext,
+  record: AgentRecord,
+): Promise<AgentView> {
+  const { agents } = await toAgentViews(deps, auth, [record]);
+  const [view] = agents;
+  if (!view) throw new Error("toAgentViews returned fewer agents than it received");
+  return view;
+}
