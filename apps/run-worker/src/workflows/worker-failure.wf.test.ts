@@ -46,6 +46,15 @@ async function queuedRun(deps: TestDeps): Promise<{ request: RunRequest; owner: 
   return { request, owner, roomId };
 }
 
+/** The texts of the agents' messages in the Room: each reply of a run (#19). */
+async function agentReplies(deps: TestDeps, owner: AuthContext, roomId: string): Promise<string[]> {
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  if (!log.ok) throw new Error(log.error.code);
+  return log.value.events.flatMap((event) =>
+    event.type === "message.posted" && event.author.type === "agent" ? [event.payload.text] : [],
+  );
+}
+
 async function runStatuses(deps: TestDeps, owner: AuthContext, roomId: string): Promise<string[]> {
   const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
   if (!log.ok) throw new Error(log.error.code);
@@ -91,14 +100,15 @@ it("killing the worker during the generation leads another worker to finish the 
   const worker = await runWorkerFor(env, survivor, { deps });
   const reply = await worker.runUntil(env.client.workflow.getHandle(runWorkflowId(request.runId)).result());
 
-  expect(reply.text).toBe("from the second worker");
+  expect(reply).toEqual({ outcome: "posted" });
+  expect(await agentReplies(deps, owner, roomId)).toEqual(["from the second worker"]);
   expect(survivor.calls).toHaveLength(1);
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
   const history = await env.client.workflow.getHandle(runWorkflowId(request.runId)).fetchHistory();
   const attempts = (history.events ?? []).flatMap((event) =>
     event.activityTaskStartedEventAttributes ? [event.activityTaskStartedEventAttributes.attempt] : [],
   );
-  // markRunWorking, then the model's turn twice (the dead worker's attempt and the survivor's), then markRunDone.
+  // markRunWorking, then the model's turn twice (the dead worker's attempt and the survivor's), then postReply.
   expect(attempts).toEqual([1, 2, 1]);
 });
 
@@ -120,6 +130,7 @@ it("a worker shut down during the generation stops it at once, and another worke
   const reply = await second.runUntil(env.client.workflow.getHandle(runWorkflowId(request.runId)).result());
 
   expect(leaving.abortedAt).toHaveLength(1);
-  expect(reply.text).toBe("from the worker that stayed");
+  expect(reply).toEqual({ outcome: "posted" });
+  expect(await agentReplies(deps, owner, roomId)).toEqual(["from the worker that stayed"]);
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
 });

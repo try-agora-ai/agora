@@ -23,6 +23,6 @@ export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 export type { Mention, RoomEvent, RunStatus } from "./room-event.ts";
-export { renewPresence, signalTyping } from "./room-live.ts";
+export { renewAgentWriting, renewPresence, signalTyping, startAgentWriting, stopAgentWriting } from "./room-live.ts";
 export { listMessagesUpTo, listRoomAgentIds, type RoomMessage, type RoomView } from "./rooms.repo.ts";
 export { room } from "./rooms.schema.ts";

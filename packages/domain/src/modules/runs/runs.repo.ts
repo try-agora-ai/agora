@@ -6,6 +6,9 @@ import type { Tx } from "../../platform/db/tx.ts";
 import type { RunStatus } from "../rooms/index.ts";
 import { run } from "./runs.schema.ts";
 
+/** How a done run ended (#19): its reply posted, or why the reply did not enter the Room. */
+export type RunOutcome = "posted" | "requester_lost_access" | "agent_not_in_room" | "held";
+
 /** A run as the code reads it. */
 export type RunRecord = {
   id: string;
@@ -17,6 +20,8 @@ export type RunRecord = {
   requestedBy: string;
   status: RunStatus;
   createdAt: Date;
+  /** Empty while the run is not done, and for a run done before #19. */
+  outcome: RunOutcome | null;
 };
 
 const runColumns = {
@@ -29,6 +34,7 @@ const runColumns = {
   requestedBy: run.requestedBy,
   status: run.status,
   createdAt: run.createdAt,
+  outcome: run.outcome,
 };
 
 const asStatus = (status: string): RunStatus => {
@@ -37,9 +43,26 @@ const asStatus = (status: string): RunStatus => {
   throw new Error(`run.status has an unknown value: ${status}`);
 };
 
-const toRecord = (row: Omit<RunRecord, "status"> & { status: string }): RunRecord => ({
+const asOutcome = (outcome: string | null): RunOutcome | null => {
+  // The check constraint on run.outcome allows only these.
+  if (
+    outcome === null ||
+    outcome === "posted" ||
+    outcome === "requester_lost_access" ||
+    outcome === "agent_not_in_room" ||
+    outcome === "held"
+  ) {
+    return outcome;
+  }
+  throw new Error(`run.outcome has an unknown value: ${outcome}`);
+};
+
+const toRecord = (
+  row: Omit<RunRecord, "status" | "outcome"> & { status: string; outcome: string | null },
+): RunRecord => ({
   ...row,
   status: asStatus(row.status),
+  outcome: asOutcome(row.outcome),
 });
 
 /**
@@ -69,17 +92,23 @@ export async function findRun(db: Db | Tx, auth: AuthContext, runId: string): Pr
 }
 
 /**
- * Moves the run from `from` to `to`, stamping when it started or finished; false when it is not in `from` (another
- * step moved it already). A transition of state, so `UPDATE … WHERE status = … RETURNING` and no lock (skill
- * `arquitetura`).
+ * Moves the run from `from` to `to`, stamping when it started or finished, and how it ended when it is done; false
+ * when it is not in `from` (another step moved it already). A transition of state, so `UPDATE … WHERE status = …
+ * RETURNING` and no lock (skill `arquitetura`).
  */
 export async function transitionRun(
   tx: Tx,
   auth: AuthContext,
-  change: { runId: string; from: RunStatus; to: RunStatus; at: Date },
+  change:
+    | { runId: string; from: RunStatus; to: "queued" | "working"; at: Date }
+    | { runId: string; from: RunStatus; to: "done"; at: Date; outcome: RunOutcome },
 ): Promise<boolean> {
   const stamp =
-    change.to === "working" ? { startedAt: change.at } : change.to === "done" ? { finishedAt: change.at } : {};
+    change.to === "working"
+      ? { startedAt: change.at }
+      : change.to === "done"
+        ? { finishedAt: change.at, outcome: change.outcome }
+        : {};
   const rows = await tx
     .update(run)
     .set({ status: change.to, ...stamp })

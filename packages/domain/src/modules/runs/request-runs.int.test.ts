@@ -134,23 +134,26 @@ it("processing the same message again keeps one run, launched again only while i
   expect(deps.runLauncher.launched.map((request) => request.runId)).toEqual([runId, runId]);
 });
 
-// fails if: a launch that failed (Temporal out of reach) is lost instead of failing the request, so the client's
-// resend of the message cannot launch the run again
-it("a launch that fails fails the request, and the resend of the message launches the same run", async () => {
+// fails if: a launch that failed (Temporal out of reach) fails the request of a message already stored (orchestrator's
+// decision on #19), or loses the run, so neither the resend nor the worker's sweep can launch it again
+it("a launch that fails still answers the stored message, the run stays queued, and the resend launches it", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "we ship on Friday");
   const text = "@Atlas sum it up";
   const eventId = randomUUID();
   deps.runLauncher.failNext(new Error("Temporal is out of reach"));
 
-  const first = await post(deps, owner, roomId, text, mentionOf(text, agentId), eventId).catch(
-    (error: unknown) => error,
-  );
+  const first = await post(deps, owner, roomId, text, mentionOf(text, agentId), eventId);
+  const queuedAfterFailure = await runStates(deps, owner, roomId);
   const resent = await post(deps, owner, roomId, text, mentionOf(text, agentId), eventId);
 
-  expect(first).toBeInstanceOf(Error);
+  expect(first.ok && first.value.resent).toBe(false);
+  expect(queuedAfterFailure.map(([, , status]) => status)).toEqual(["queued"]);
   expect(resent.ok).toBe(true);
   const states = await runStates(deps, owner, roomId);
   expect(states.map(([, , status]) => status)).toEqual(["queued"]);
   expect(deps.runLauncher.launched.map((request) => request.runId)).toEqual([states[0]?.[0]]);
+  expect(deps.logger.lines.filter((line) => line.msg === "run launch failed")).toEqual([
+    expect.objectContaining({ runId: `run_${states[0]?.[0]}`, roomId: `room_${roomId}` }),
+  ]);
 });

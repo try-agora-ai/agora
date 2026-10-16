@@ -5,7 +5,10 @@ import {
   type AuthContext,
   changeRunState,
   type Deps,
+  endRunWithoutReply,
   generateRunReply,
+  postRunReply,
+  renewAgentWriting,
 } from "@agora/domain";
 import { ApplicationFailure, CancelledFailure, Context } from "@temporalio/activity";
 import type { RunSettings } from "../config.ts";
@@ -13,18 +16,30 @@ import type { RunSettings } from "../config.ts";
 // Thin activities (skill `arquitetura`): each one calls a use case of @agora/domain and translates its outcome
 // into what Temporal understands. The workflows only know their type.
 
-/** What a run delivers to the step that posts it (#18, item 7): the reply's text and the usage, plain values. */
-export type RunReply = {
-  text: string;
-  usage: {
-    inputTokens: number;
-    outputTokens: number;
-    cacheReadTokens: number;
-    cacheWriteTokens: number;
-    totalTokens: number;
-    costUsd: number;
-  };
-};
+/** Why a run ends without posting, decided before the model is called (#19). */
+type EndedBeforeReply = "requester_lost_access" | "agent_not_in_room";
+
+/**
+ * What the model's turn delivers to the step that posts it (#18, item 7): the reply's text and the usage, plain
+ * values; or that the run ends without a reply.
+ */
+type GeneratedReply =
+  | {
+      kind: "reply";
+      text: string;
+      usage: {
+        inputTokens: number;
+        outputTokens: number;
+        cacheReadTokens: number;
+        cacheWriteTokens: number;
+        totalTokens: number;
+        costUsd: number;
+      };
+    }
+  | { kind: "ended"; outcome: EndedBeforeReply };
+
+/** How a run ended (#19): its reply posted, or why it did not enter the Room. Never the reply itself. */
+export type RunEnd = { outcome: "posted" | EndedBeforeReply | "held" };
 
 export type ActivityDeps = Pick<Deps, "db" | "redis" | "clock" | "logger"> & { agentRuntime: AgentRuntime };
 
@@ -35,11 +50,8 @@ const authOf = (request: RunRequest): AuthContext => ({
   role: request.role,
 });
 
-async function moveRun(deps: ActivityDeps, request: RunRequest, status: "working" | "done"): Promise<void> {
-  const moved = await changeRunState(deps, authOf(request), { runId: request.runId, status });
-  // Neither comes right on another try: the run is gone from the workspace, or a step ran out of order.
-  if (!moved.ok) throw ApplicationFailure.nonRetryable(`The run could not become ${status}`, moved.error.code);
-}
+/** The run's writing signal (#19, item 2), by the ids the request carries. */
+const writingOf = (request: RunRequest) => ({ roomId: request.roomId, agentId: request.agentId, runId: request.runId });
 
 export function createActivities(deps: ActivityDeps, settings: RunSettings) {
   return {
@@ -48,12 +60,28 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       return { ...settings };
     },
 
+    /** The run works, and the Room sees its agent writing. */
     async markRunWorking(request: RunRequest): Promise<void> {
-      await moveRun(deps, request, "working");
+      const moved = await changeRunState(deps, authOf(request), { runId: request.runId, status: "working" });
+      // Neither comes right on another try: the run is gone from the workspace, or a step ran out of order.
+      if (!moved.ok) throw ApplicationFailure.nonRetryable("The run could not become working", moved.error.code);
     },
 
-    async markRunDone(request: RunRequest): Promise<void> {
-      await moveRun(deps, request, "done");
+    /**
+     * #19, items 3 to 5: the reply enters the Room once, through `checkBeforePost`, and only then is the run done. A
+     * retry finds the message it already wrote.
+     */
+    async postReply(request: RunRequest, text: string): Promise<RunEnd> {
+      const posted = await postRunReply(deps, authOf(request), { runId: request.runId, text });
+      if (!posted.ok) throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
+      return { outcome: posted.value.outcome };
+    },
+
+    /** The run ends without posting, and records why (#19). */
+    async endRun(request: RunRequest, outcome: EndedBeforeReply): Promise<RunEnd> {
+      const ended = await endRunWithoutReply(deps, authOf(request), { runId: request.runId, outcome });
+      if (!ended.ok) throw ApplicationFailure.nonRetryable("The run could not end", ended.error.code);
+      return { outcome: ended.value.outcome };
     },
 
     /**
@@ -61,9 +89,13 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
      * The heartbeat goes by the clock, not by token, because Temporal hands a cancellation to an activity only in
      * the answer to one; the cancellation reaches the model through the signal.
      */
-    async generateReply(request: RunRequest): Promise<RunReply> {
+    async generateReply(request: RunRequest): Promise<GeneratedReply> {
       const context = Context.current();
-      const beat = setInterval(() => context.heartbeat(), settings.heartbeatIntervalMs);
+      // The same clock keeps the Room's line of the agent writing alive (#19, item 2): a worker that dies stops both.
+      const beat = setInterval(() => {
+        context.heartbeat();
+        void renewAgentWriting(deps, writingOf(request));
+      }, settings.heartbeatIntervalMs);
       const fields = { runId: `run_${request.runId}`, attempt: context.info.attempt };
       try {
         const generated = await generateRunReply(deps, authOf(request), {
@@ -72,10 +104,16 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
           signal: context.cancellationSignal,
         });
         if (context.cancellationSignal.aborted) throw cancelled(context);
-        if (!generated.ok) throw ApplicationFailure.nonRetryable("The run was not found", generated.error.code);
+        if (!generated.ok) {
+          if (generated.error.code === "run_not_found") {
+            throw ApplicationFailure.nonRetryable("The run was not found", generated.error.code);
+          }
+          return { kind: "ended", outcome: generated.error.code };
+        }
         const { text, usage } = generated.value;
         // Built here, small and plain: what crosses Temporal's serialization is exactly this (#18, item 12).
         return {
+          kind: "reply",
           text,
           usage: {
             inputTokens: usage.inputTokens,

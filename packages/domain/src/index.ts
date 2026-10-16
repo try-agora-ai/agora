@@ -65,13 +65,16 @@ export {
   removeRoomAgent,
   removeRoomMember,
   renameRoom,
+  renewAgentWriting,
   renewPresence,
   signalTyping,
 } from "./modules/rooms/index.ts";
 export {
   changeRunState,
+  endRunWithoutReply,
   generateRunReply,
   postMessageAndRequestRuns,
+  postRunReply,
   queueRuns,
   relaunchQueuedRuns,
   reportStuckRuns,

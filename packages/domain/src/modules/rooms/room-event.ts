@@ -1,8 +1,8 @@
 /**
- * Who wrote an event: a person, or the system for a change of state nobody typed (#18). The table also accepts
- * `agent`; it enters here with the first event an agent writes.
+ * Who wrote an event: a person, an agent for the reply of its run (#19), or the system for a change of state nobody
+ * typed (#18).
  */
-export type RoomEventAuthor = { type: "user"; id: string } | { type: "system" };
+export type RoomEventAuthor = { type: "user" | "agent"; id: string } | { type: "system" };
 
 /** A change of the Room's members: who it is about, and their name when it happened (#14). */
 export type MemberChangeType = "member.added" | "member.removed" | "member.promoted" | "member.demoted";
@@ -34,7 +34,11 @@ type RunStateChanged = {
  * mentions has only its text, as every message before #17: the log's format only grows.
  */
 type RoomEventBody =
-  | { type: "message.posted"; payload: { text: string; mentions?: Mention[]; mentionSpans?: MentionSpan[] } }
+  | {
+      type: "message.posted";
+      // `replyToSeq`: only the reply of an agent's run has it, the seq of the message that asked for it (#19).
+      payload: { text: string; mentions?: Mention[]; mentionSpans?: MentionSpan[]; replyToSeq?: number };
+    }
   | MemberChange
   | AgentChange
   | RoomRenamed

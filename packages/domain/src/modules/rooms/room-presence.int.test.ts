@@ -93,7 +93,7 @@ function recorder<T>() {
 /** Starts a follow that records every list of people present and of people typing it is given. */
 function watch(follow: RoomFollow) {
   const present = recorder<string>();
-  const typing = recorder<{ type: "user"; id: string }>();
+  const typing = recorder<{ type: "user" | "agent"; id: string }>();
   follow.start({
     deliver: async () => undefined,
     end: async () => undefined,

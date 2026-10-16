@@ -71,8 +71,8 @@ it("a run goes queued, working, done, each state once in the log even when a cha
   const changes = [
     await changeRunState(deps, owner, { runId, status: "working" }),
     await changeRunState(deps, owner, { runId, status: "working" }),
-    await changeRunState(deps, owner, { runId, status: "done" }),
-    await changeRunState(deps, owner, { runId, status: "done" }),
+    await changeRunState(deps, owner, { runId, status: "done", outcome: "held" }),
+    await changeRunState(deps, owner, { runId, status: "done", outcome: "held" }),
   ];
 
   expect(changes.map((change) => change.ok)).toEqual([true, true, true, true]);
@@ -86,7 +86,7 @@ it("a queued run cannot be done before it worked", async () => {
   const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
   const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
 
-  const done = await changeRunState(deps, owner, { runId: queued?.runId ?? "", status: "done" });
+  const done = await changeRunState(deps, owner, { runId: queued?.runId ?? "", status: "done", outcome: "held" });
 
   expect(done).toEqual({ ok: false, error: { code: "run_not_in_state" } });
   expect(await runStates(deps, owner, roomId)).toHaveLength(2);

@@ -48,12 +48,12 @@ it("a run whose launch failed after its message was announced is run once by two
   const unreachable = { ...launcher, launch: () => Promise.reject(new Error("Temporal is out of reach")) };
 
   const text = "@Atlas when do we ship?";
-  const failed = await postMessageAndRequestRuns({ ...deps, runLauncher: unreachable }, owner, {
+  const posted = await postMessageAndRequestRuns({ ...deps, runLauncher: unreachable }, owner, {
     roomId,
     eventId: crypto.randomUUID(),
     text,
     ...mentionOf(text, agentId),
-  }).catch((error: unknown) => error);
+  });
   // What the client confirms its message by: the message is in the Room's log, and its run is queued.
   const announced = await roomLog(deps, owner, roomId);
   const message = announced.find((event) => event.type === "message.posted" && event.payload.text === text);
@@ -84,7 +84,8 @@ it("a run whose launch failed after its message was announced is run once by two
     return sweeps;
   });
 
-  expect(failed).toBeInstanceOf(Error);
+  // The message is stored, so it answers success (orchestrator's decision on #19); the run waits for the sweep.
+  expect(posted.ok).toBe(true);
   expect(message).toBeDefined();
   expect(relaunched).toEqual([1, 1]);
   expect(runtime.calls).toHaveLength(1);

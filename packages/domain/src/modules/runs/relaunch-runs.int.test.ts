@@ -47,16 +47,17 @@ it("a run left queued after its launch failed is launched again by the sweep, fr
   deps.runLauncher.failNext(new Error("Temporal is out of reach"));
 
   const text = "@Atlas sum it up";
-  const failed = await postMessageAndRequestRuns(deps, member.auth, {
+  const posted = await postMessageAndRequestRuns(deps, member.auth, {
     roomId: acme.roomId,
     eventId: randomUUID(),
     text,
     ...mentionOf(text, acme.agentId),
-  }).catch((error: unknown) => error);
+  });
   const tooSoon = await relaunchQueuedRuns(at(deps, "2026-01-01T00:00:04.000Z"), { queuedForMs: 5_000 });
   const late = await relaunchQueuedRuns(at(deps, "2026-01-01T00:00:06.000Z"), { queuedForMs: 5_000 });
 
-  expect(failed).toBeInstanceOf(Error);
+  // The message is stored, so it answers success (orchestrator's decision on #19); the run waits for the sweep.
+  expect(posted.ok).toBe(true);
   expect(tooSoon).toBe(0);
   expect(late).toBe(2);
   const relaunched = deps.runLauncher.launched.slice(launchedBefore);

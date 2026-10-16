@@ -2,23 +2,24 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { appendEvent } from "../rooms/index.ts";
+import { appendEvent, startAgentWriting, stopAgentWriting } from "../rooms/index.ts";
 import { stateEventId } from "./run-event-id.ts";
-import { findRun, transitionRun } from "./runs.repo.ts";
+import { findRun, type RunOutcome, transitionRun } from "./runs.repo.ts";
 
 type ChangeRunStateError = { code: "run_not_found" } | { code: "run_not_in_state" };
-
-const PREVIOUS = { working: "queued", done: "working" } as const;
 
 /**
  * The run starts working or is done (#18, item 4): the row and `run.state_changed` change in one transaction, under
  * the Room's lock. Repeating a change that already happened (a retried activity) returns ok and writes nothing; a
- * change out of order (done before working) is refused.
+ * change out of order (done before working) is refused. `outcome` says how a done run ended (#19); a run whose reply
+ * was posted is moved by `postRunReply`, with its message, before it comes here.
  */
 export async function changeRunState(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input: { runId: string; status: "working" | "done" },
+  input:
+    | { runId: string; status: "working" }
+    | { runId: string; status: "done"; outcome: Exclude<RunOutcome, "posted"> },
 ): Promise<Result<void, ChangeRunStateError>> {
   const found = await findRun(deps.db, auth, input.runId);
   if (!found) return err({ code: "run_not_found" });
@@ -37,12 +38,14 @@ export async function changeRunState(
       // enters the Room is decided when it is posted (#19).
       authorize: async () => ok(undefined),
       change: async (tx) => {
-        const moved = await transitionRun(tx, auth, {
-          runId: found.id,
-          from: PREVIOUS[input.status],
-          to: input.status,
-          at: deps.clock.now(),
-        });
+        const at = deps.clock.now();
+        const moved = await transitionRun(
+          tx,
+          auth,
+          input.status === "working"
+            ? { runId: found.id, from: "queued", to: "working", at }
+            : { runId: found.id, from: "working", to: "done", at, outcome: input.outcome },
+        );
         return moved ? ok(undefined) : err({ code: "run_not_in_state" });
       },
     },
@@ -62,7 +65,12 @@ export async function changeRunState(
       roomId: toPublicId("room", found.roomId),
       agentId: toPublicId("agent", found.agentId),
       status: input.status,
+      ...(input.status === "done" && { outcome: input.outcome }),
     });
   }
+  // #19, item 2: after the commit, and again on a repeated change, so a retried step puts back a signal it lost.
+  const writing = { roomId: found.roomId, agentId: found.agentId, runId: found.id };
+  if (input.status === "working") await startAgentWriting(deps, writing);
+  else await stopAgentWriting(deps, writing);
   return ok(undefined);
 }

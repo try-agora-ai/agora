@@ -33,7 +33,7 @@ it("runs queued or working for longer than the limit are reported, from every wo
     agentIds: [second.agentId],
   });
   await changeRunState(deps, second.owner, { runId: done?.runId ?? "", status: "working" });
-  await changeRunState(deps, second.owner, { runId: done?.runId ?? "", status: "done" });
+  await changeRunState(deps, second.owner, { runId: done?.runId ?? "", status: "done", outcome: "held" });
 
   const tooSoon = await reportStuckRuns(
     { ...deps, clock: { now: () => new Date("2026-01-01T00:09:59.000Z") } },

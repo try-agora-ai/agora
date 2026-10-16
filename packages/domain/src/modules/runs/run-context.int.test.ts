@@ -6,6 +6,8 @@ import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { editAgent } from "../agents/index.ts";
 import { addRoomMember, postMessage } from "../rooms/index.ts";
+import { changeRunState } from "./change-run-state.ts";
+import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { buildRunContext } from "./run-context.ts";
 
@@ -128,4 +130,23 @@ it("the context of a run of another workspace is not found", async () => {
   const context = await buildRunContext(deps, globex.owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
 
   expect(context).toEqual({ ok: false, error: { code: "run_not_found" } });
+});
+
+// fails if: an agent's earlier reply reaches the model without its author, so the agent cannot tell what it said
+it("an agent's earlier reply goes in the context under the agent's name", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq, post } = await conversation(deps);
+  const [first] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  await changeRunState(deps, owner, { runId: first?.runId ?? "", status: "working" });
+  await postRunReply(deps, owner, { runId: first?.runId ?? "", text: "Friday it is." });
+  const nextSeq = await post(owner, "@Atlas and the notes?");
+  const [next] = await queueRuns(deps, owner, { roomId, triggerSeq: nextSeq, agentIds: [agentId] });
+
+  const context = await buildRunContext(deps, owner, { runId: next?.runId ?? "", contextTokens: LARGE_BUDGET });
+
+  expect(context.ok && context.value.messages).toEqual([
+    "[Ada]: we ship on Friday",
+    `[${ATLAS.name}]: Friday it is.`,
+    "[Ada]: @Atlas and the notes?",
+  ]);
 });

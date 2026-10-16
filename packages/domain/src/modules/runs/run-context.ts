@@ -1,7 +1,7 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findAgentVersionById } from "../agents/index.ts";
+import { findAgentSummaries, findAgentVersionById } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { listMessagesUpTo, type RoomMessage } from "../rooms/index.ts";
 import { findRun } from "./runs.repo.ts";
@@ -34,19 +34,24 @@ export async function buildRunContext(
   // The run's version is in the same workspace by a foreign key, and versions are never deleted.
   if (!version) throw new Error("The agent version of a run was not found");
 
+  // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
   const lineOf = (message: RoomMessage) =>
-    `[${(message.author.type === "user" ? names.get(message.author.id) : undefined) ?? "Someone"}]: ${message.text}`;
+    `[${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
   const lines: string[] = [];
   let tokens = 0;
   let upTo = run.triggerSeq;
   reading: for (;;) {
     const page = await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE });
-    const unknown = page.flatMap((message) =>
-      message.author.type === "user" && !names.has(message.author.id) ? [message.author.id] : [],
-    );
-    for (const [id, name] of await findPeopleNamesEverInWorkspace(deps.db, auth, [...new Set(unknown)]))
-      names.set(id, name);
+    const unknown = (type: "user" | "agent") => [
+      ...new Set(
+        page.flatMap((message) =>
+          message.author.type === type && !names.has(message.author.id) ? [message.author.id] : [],
+        ),
+      ),
+    ];
+    for (const [id, name] of await findPeopleNamesEverInWorkspace(deps.db, auth, unknown("user"))) names.set(id, name);
+    for (const [id, agent] of await findAgentSummaries(deps.db, auth, unknown("agent"))) names.set(id, agent.name);
     for (const message of page) {
       const line = lineOf(message);
       if (lines.length > 0 && tokens + tokensOf(line) > input.contextTokens) break reading;

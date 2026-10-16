@@ -53,20 +53,25 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       },
     };
   }
+  if (event.type === "message.posted") {
+    if (event.author.type === "system") throw new Error("A message has the system as its author");
+    const author = { type: event.author.type, id: toPublicId(event.author.type, event.author.id) };
+    const { text, mentions, mentionSpans, replyToSeq } = event.payload;
+    // #19: the reply of an agent's run, with the seq of the request; it mentions no one.
+    if (replyToSeq !== undefined) return { ...header, type: event.type, author, payload: { text, replyToSeq } };
+    // A message without mentions answers only its text, as before #17.
+    if (mentions === undefined) return { ...header, type: event.type, author, payload: { text } };
+    return {
+      ...header,
+      type: event.type,
+      author,
+      payload: { text, mentions: mentions.map(toMentionDto), mentionSpans: (mentionSpans ?? []).map(toMentionDto) },
+    };
+  }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
   switch (event.type) {
-    case "message.posted": {
-      const { text, mentions, mentionSpans } = event.payload;
-      // A message without mentions answers only its text, as before #17.
-      if (mentions === undefined) return { ...base, type: event.type, payload: { text } };
-      return {
-        ...base,
-        type: event.type,
-        payload: { text, mentions: mentions.map(toMentionDto), mentionSpans: (mentionSpans ?? []).map(toMentionDto) },
-      };
-    }
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
     case "agent.added":

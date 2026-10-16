@@ -13,9 +13,14 @@ const PRESENCE_TTL_MS = 45_000;
 const TYPING_TTL_MS = 5_000;
 /** At most one accepted typing signal per person and Room in this window. */
 const TYPING_WINDOW_SECONDS = 2;
+/**
+ * #19: an agent writing lasts this long without being renewed. The run worker renews it with each heartbeat of the
+ * model's turn (every 2 s by default), so a worker that dies takes the line off the Room within this time.
+ */
+const AGENT_WRITING_TTL_MS = 10_000;
 
-/** Who is typing. Only people for now; an agent writing comes from its run, in the agent's reply issue. */
-type TypingAuthor = { type: "user"; id: string };
+/** Who is typing: a person, or an agent whose run is working (#19). */
+type TypingAuthor = { type: "user" | "agent"; id: string };
 
 /** What a follower of the Room sees live, besides the log. */
 export type RoomLiveState = { present: string[]; typing: TypingAuthor[] };
@@ -27,6 +32,9 @@ export const roomLiveChannel = (roomId: string): string => `room-live:${roomId}`
 const presenceKey = (roomId: string) => `presence:${roomId}`;
 const typingKey = (roomId: string) => `typing:${roomId}`;
 const presenceMember = (userId: string, streamId: string) => `${userId}:${streamId}`;
+// One entry per (Room, run): two runs of the same agent at once each keep it writing until the last one ends.
+const agentWritingKey = (roomId: string) => `agent-writing:${roomId}`;
+const agentWritingMember = (agentId: string, runId: string) => `${agentId}:${runId}`;
 
 type LiveDeps = Pick<Deps, "redis" | "clock" | "logger">;
 
@@ -80,12 +88,88 @@ export async function leavePresence(
  */
 export async function readRoomLiveState(deps: LiveDeps, roomId: string): Promise<RoomLiveState> {
   const now = deps.clock.now().getTime();
-  const [entries, typing] = await Promise.all([
+  const [entries, typing, writing] = await Promise.all([
     deps.redis.readExpiringSet(presenceKey(roomId), now),
     deps.redis.readExpiringSet(typingKey(roomId), now),
+    deps.redis.readExpiringSet(agentWritingKey(roomId), now),
   ]);
-  const present = [...new Set(entries.map((entry) => entry.slice(0, entry.indexOf(":"))))].sort();
-  return { present, typing: typing.sort().map((id) => ({ type: "user", id })) };
+  const before = (entry: string) => entry.slice(0, entry.indexOf(":"));
+  const present = [...new Set(entries.map(before))].sort();
+  const agents = [...new Set(writing.map(before))].sort();
+  return {
+    present,
+    typing: [
+      ...typing.sort().map((id) => ({ type: "user" as const, id })),
+      ...agents.map((id) => ({ type: "agent" as const, id })),
+    ],
+  };
+}
+
+/** The run of an agent in a Room: what its writing signal is about. */
+type WritingRun = { roomId: string; agentId: string; runId: string };
+
+/**
+ * The live state is a nicety (#15): Redis being down never fails the run, which still posts its reply. A failure is
+ * logged, and the signal expires by itself.
+ */
+async function quietly(deps: LiveDeps, run: WritingRun, change: () => Promise<void>): Promise<void> {
+  try {
+    await change();
+  } catch (error) {
+    deps.logger.warn("agent writing signal failed", {
+      roomId: toPublicId("room", run.roomId),
+      runId: toPublicId("run", run.runId),
+      ...errorFields(error),
+    });
+  }
+}
+
+/**
+ * #19, item 2: the agent's run is working, and every reader of the Room sees that it writes, for
+ * `AGENT_WRITING_TTL_MS` unless renewed. Ephemeral: nothing enters the Room's log nor Postgres. Only ids travel.
+ */
+export async function startAgentWriting(deps: LiveDeps, run: WritingRun): Promise<void> {
+  await quietly(deps, run, async () => {
+    const now = deps.clock.now().getTime();
+    const member = agentWritingMember(run.agentId, run.runId);
+    await deps.redis.addToExpiringSet(
+      agentWritingKey(run.roomId),
+      member,
+      now + AGENT_WRITING_TTL_MS,
+      AGENT_WRITING_TTL_MS,
+    );
+    await announceLiveChange(deps, run.roomId);
+  });
+}
+
+/**
+ * The run is still working: its signal lasts another `AGENT_WRITING_TTL_MS`. A signal found expired (a worker that
+ * died, a late renewal, Redis restarted) is logged and written again, so the line comes back with the run.
+ */
+export async function renewAgentWriting(deps: LiveDeps, run: WritingRun): Promise<void> {
+  await quietly(deps, run, async () => {
+    const nowMs = deps.clock.now().getTime();
+    const key = agentWritingKey(run.roomId);
+    const member = agentWritingMember(run.agentId, run.runId);
+    const times = { nowMs, expiresAtMs: nowMs + AGENT_WRITING_TTL_MS, keyTtlMs: AGENT_WRITING_TTL_MS };
+    if (await deps.redis.renewInExpiringSet(key, member, times)) return;
+    // The source of the log of a writing signal that expired before its run ended (#19, observability).
+    deps.logger.warn("agent writing signal expired before the run ended", {
+      roomId: toPublicId("room", run.roomId),
+      agentId: toPublicId("agent", run.agentId),
+      runId: toPublicId("run", run.runId),
+    });
+    await deps.redis.addToExpiringSet(key, member, times.expiresAtMs, times.keyTtlMs);
+    await announceLiveChange(deps, run.roomId);
+  });
+}
+
+/** The run ended, whichever way: the agent stops writing at once instead of after the expiry. */
+export async function stopAgentWriting(deps: LiveDeps, run: WritingRun): Promise<void> {
+  await quietly(deps, run, async () => {
+    await deps.redis.removeFromExpiringSet(agentWritingKey(run.roomId), agentWritingMember(run.agentId, run.runId));
+    await announceLiveChange(deps, run.roomId);
+  });
 }
 
 /** The heartbeat's stream has no valid entry in a Room: it closed, or its presence expired or was lost. */
