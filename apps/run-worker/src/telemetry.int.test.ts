@@ -333,6 +333,39 @@ it("every span of a run carries agora.run.id, the Postgres ones included, and no
   expect(receiver.spans.filter((span) => "run_id" in span.attributes).map((span) => span.name)).toEqual([]);
 });
 
+// fails if: the worker does not export the metrics of a finished run (its state, cost by workspace and model, tokens
+// by model) to the OTLP endpoint (#22)
+it("a finished run's metrics reach the OTLP endpoint", async () => {
+  const { receiver, api, startWorker, mention, runsDone } = await startStack({
+    kind: "reply",
+    text: reply,
+    usage: { input: 1000, output: 500 },
+  });
+  const worker = await startWorker();
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const exported = receiver.raw
+    .filter((request) => request.path === "/v1/metrics")
+    .map((request) => request.body.toString("latin1"))
+    .join("\n");
+  for (const expected of [
+    "agora.run.count",
+    "agora.run.duration",
+    "agora.run.cost",
+    "agora.run.token.usage",
+    "agora.workspace.id",
+    "gpt-4.1",
+    "posted",
+  ]) {
+    expect({ expected, found: exported.includes(expected) }).toEqual({ expected, found: true });
+  }
+  expect(canariesIn(exported)).toEqual([]);
+});
+
 /** The mention of the test helper, with the agent's id as the API takes it. */
 function publicMentions(mention: ReturnType<typeof mentionOf>) {
   const toAgent = <T extends { id: string }>(item: T) => ({ ...item, id: toPublicId("agent", item.id) });

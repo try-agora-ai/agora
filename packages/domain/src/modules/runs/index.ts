@@ -7,6 +7,7 @@ export { listWorkspaceRuns, type WorkspaceRun } from "./list-workspace-runs.ts";
 export { postRunReply } from "./post-run-reply.ts";
 export { queueRuns } from "./queue-runs.ts";
 export { relaunchQueuedRuns } from "./relaunch-runs.ts";
+export { reportFinishedRun } from "./report-finished-run.ts";
 export { postMessageAndRequestRuns } from "./request-runs.ts";
 export { afterWork, type RunSpent } from "./run-budget.ts";
 export type { RunOutcome } from "./runs.repo.ts";

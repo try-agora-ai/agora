@@ -1,6 +1,7 @@
 export {
   exportLog,
   inRun,
+  recordFinishedRun,
   shutdownTelemetry,
   startTelemetry,
   traceFields,

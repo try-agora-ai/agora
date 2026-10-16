@@ -40,6 +40,17 @@ const WorkerEnv = z.object({
     .max(10_000)
     .default(5)
     .transform((usd) => Math.round(usd * 1_000_000)),
+  /**
+   * #22: past this cost in a day (UTC), summed over the runs a workspace asked for that day, the worker logs the
+   * alert "workspace daily run cost above threshold", once a day for each workspace. In dollars here, millionths
+   * from then on (ADR-0036). A starting value, to calibrate.
+   */
+  RUN_DAILY_COST_ALERT_USD: z.coerce
+    .number()
+    .positive()
+    .max(1_000_000)
+    .default(20)
+    .transform((usd) => Math.round(usd * 1_000_000)),
   /** #20, item 6: the safety net of a run's whole time, longer than its active time; past it the run fails. */
   RUN_MAX_DURATION_MS: ms(2_700_000),
   /** #18 decision: the budget of the conversation sent to the model, in tokens. */
@@ -107,6 +118,7 @@ export function loadConfig(env: Env = process.env) {
         maxCostMicroUsd: parsed.RUN_MAX_COST_USD,
       },
       maxDurationMs: parsed.RUN_MAX_DURATION_MS,
+      dailyCostAlertMicroUsd: parsed.RUN_DAILY_COST_ALERT_USD,
     },
   };
 }

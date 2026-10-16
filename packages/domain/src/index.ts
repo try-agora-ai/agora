@@ -86,6 +86,7 @@ export {
   type RunOutcome,
   type RunSpent,
   relaunchQueuedRuns,
+  reportFinishedRun,
   reportStuckRuns,
   type WorkspaceRun,
 } from "./modules/runs/index.ts";

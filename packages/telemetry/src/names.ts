@@ -74,6 +74,24 @@ export const TEMPORAL_SPAN_OPERATIONS: ReadonlySet<string> = new Set([
   "ContinueAsNew",
 ]);
 
+/**
+ * #22: the metrics of the runs and their attributes. Every attribute value comes from our code: a state, an outcome
+ * code, a model's id from the providers' list or a workspace's id; never anything a person wrote.
+ */
+export const METRIC_RUN_COUNT = "agora.run.count";
+export const METRIC_RUN_DURATION = "agora.run.duration";
+export const METRIC_RUN_COST = "agora.run.cost";
+export const METRIC_RUN_TOKEN_USAGE = "agora.run.token.usage";
+export const ATTR_AGORA_RUN_STATUS = "agora.run.status";
+export const ATTR_AGORA_RUN_OUTCOME = "agora.run.outcome";
+/** The outcome of a run done before #19, which kept none. */
+export const OUTCOME_NONE = "none";
+export const ATTR_AGORA_WORKSPACE_ID = "agora.workspace.id";
+/** The convention's token type (`gen_ai.token.type`): input or output. */
+export const ATTR_GEN_AI_TOKEN_TYPE = "gen_ai.token.type";
+export const GEN_AI_TOKEN_TYPE_INPUT = "input";
+export const GEN_AI_TOKEN_TYPE_OUTPUT = "output";
+
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";

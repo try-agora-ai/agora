@@ -260,6 +260,32 @@ export type WorkspaceRunRow = {
   costMicroUsd: number;
 };
 
+const workspaceRunColumns = {
+  id: run.id,
+  roomId: run.roomId,
+  roomName: room.name,
+  agentId: run.agentId,
+  agentName: agent.name,
+  agentVersionId: run.agentVersionId,
+  agentVersion: agentVersion.number,
+  model: agentVersion.model,
+  requestedBy: run.requestedBy,
+  status: run.status,
+  outcome: run.outcome,
+  createdAt: run.createdAt,
+  startedAt: run.startedAt,
+  finishedAt: run.finishedAt,
+  steps: run.steps,
+  activeMs: run.activeMs,
+  inputTokens: run.inputTokens,
+  outputTokens: run.outputTokens,
+  costMicroUsd: run.costMicroUsd,
+};
+
+const toWorkspaceRunRow = (
+  row: Omit<WorkspaceRunRow, "status" | "outcome"> & { status: string; outcome: string | null },
+): WorkspaceRunRow => ({ ...row, status: asStatus(row.status), outcome: asOutcome(row.outcome) });
+
 const whereWorkspaceRuns = (auth: AuthContext, filter: WorkspaceRunFilter) =>
   and(
     inWorkspace(run.workspaceId, auth),
@@ -281,27 +307,7 @@ export async function findWorkspaceRuns(
 ): Promise<WorkspaceRunRow[]> {
   const { before } = query;
   const rows = await db
-    .select({
-      id: run.id,
-      roomId: run.roomId,
-      roomName: room.name,
-      agentId: run.agentId,
-      agentName: agent.name,
-      agentVersionId: run.agentVersionId,
-      agentVersion: agentVersion.number,
-      model: agentVersion.model,
-      requestedBy: run.requestedBy,
-      status: run.status,
-      outcome: run.outcome,
-      createdAt: run.createdAt,
-      startedAt: run.startedAt,
-      finishedAt: run.finishedAt,
-      steps: run.steps,
-      activeMs: run.activeMs,
-      inputTokens: run.inputTokens,
-      outputTokens: run.outputTokens,
-      costMicroUsd: run.costMicroUsd,
-    })
+    .select(workspaceRunColumns)
     .from(run)
     // The foreign keys of run make every join find its row, in the same workspace.
     .innerJoin(room, and(eq(room.workspaceId, run.workspaceId), eq(room.id, run.roomId)))
@@ -316,7 +322,20 @@ export async function findWorkspaceRuns(
     )
     .orderBy(desc(run.createdAt), desc(run.id))
     .limit(query.limit);
-  return rows.map((row) => ({ ...row, status: asStatus(row.status), outcome: asOutcome(row.outcome) }));
+  return rows.map(toWorkspaceRunRow);
+}
+
+/** One run of the workspace, as the Owner's Runs show it. */
+export async function findWorkspaceRun(db: Db, auth: AuthContext, runId: string): Promise<WorkspaceRunRow | undefined> {
+  const [row] = await db
+    .select(workspaceRunColumns)
+    .from(run)
+    .innerJoin(room, and(eq(room.workspaceId, run.workspaceId), eq(room.id, run.roomId)))
+    .innerJoin(agent, and(eq(agent.workspaceId, run.workspaceId), eq(agent.id, run.agentId)))
+    .innerJoin(agentVersion, and(eq(agentVersion.agentId, run.agentId), eq(agentVersion.id, run.agentVersionId)))
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)))
+    .limit(1);
+  return row && toWorkspaceRunRow(row);
 }
 
 /** How many of the workspace's runs pass `filter`, and what they cost in all: the total of the Owner's period. */
