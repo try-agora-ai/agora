@@ -82,7 +82,9 @@ it("sending the same event_id again returns the stored event and does not consum
   });
   expect(next.ok && next.value.event.seq).toBe(2);
   const read = await listRoomEvents(deps, auth, { roomId, limit: 100 });
-  expect(read.ok && read.value.events.map((event) => [event.seq, event.payload.text])).toEqual([
+  expect(
+    read.ok && read.value.events.map((event) => [event.seq, event.type === "message.posted" && event.payload.text]),
+  ).toEqual([
     [1, "message 1"],
     [2, "message 2"],
   ]);
@@ -153,7 +155,9 @@ it.each(['update room_event set payload = \'{"text":"rewritten"}\'', "delete fro
     );
 
     const read = await listRoomEvents(deps, auth, { roomId, limit: 100 });
-    expect(read.ok && read.value.events.map((event) => event.payload.text)).toEqual(["message 1"]);
+    expect(read.ok && read.value.events.map((event) => event.type === "message.posted" && event.payload.text)).toEqual([
+      "message 1",
+    ]);
   },
 );
 

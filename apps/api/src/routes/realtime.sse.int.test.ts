@@ -1,4 +1,4 @@
-import { fromPublicId, Problem, RealtimeRoomEnded, RealtimeRoomEvent } from "@agora/contracts";
+import { fromPublicId, MeResponse, Problem, RealtimeRoomEnded, RealtimeRoomEvent } from "@agora/contracts";
 import { leaveRoom, makeTestDeps, unreachableRedis } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -88,7 +88,7 @@ it("a message written through one instance reaches a member connected to another
   const [frame] = await sse.events(1);
   const delivered = RealtimeRoomEvent.parse(JSON.parse(frame?.data ?? ""));
   expect(delivered.roomId).toBe(room.id);
-  expect(delivered.event.payload.text).toBe("message 1");
+  expect("text" in delivered.event.payload ? delivered.event.payload.text : delivered.event.type).toBe("message 1");
   expect(fromPublicId("user", delivered.event.author.id)).toBeDefined();
   await sse.close();
 });
@@ -203,6 +203,29 @@ it("a member removed from the Room stops receiving its events at once, and the s
   const [ended] = await sse.events(1);
   expect(ended?.event).toBe("room.ended");
   expect(RealtimeRoomEnded.parse(JSON.parse(ended?.data ?? ""))).toEqual({ roomId: room.id, reason: "not_a_member" });
+  expect(await sse.ended()).toBe(true);
+});
+
+// fails if: "Remove from Room" leaves the person's stream open, so the removal or what follows still reaches them
+it("a member removed by an admin through the API gets room.ended, and neither the removal nor the next message", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session: adaSession, workspace, room } = await acmeRoom(app, deps);
+  const beaSession = await beaIn(deps, workspace.id, room.id, true);
+  const sse = openSse(await stream(app, beaSession, `room=${room.id}`));
+  await sse.events(1);
+  const me = await expectJson(await app.request("/me", { headers: beaSession }), 200, MeResponse);
+
+  const removed = await app.request(`/rooms/${room.id}/members/${me.user.id}`, {
+    method: "DELETE",
+    headers: { ...Object.fromEntries(adaSession), "content-type": "application/json" },
+    body: JSON.stringify({ eventId: "0199e5c2-7f3a-7b4c-8d5e-0000000000aa" }),
+  });
+  expect(removed.status).toBe(201);
+  await post(app, adaSession, room.id, 2);
+
+  const [ended] = await sse.events(1);
+  expect(ended?.event).toBe("room.ended");
   expect(await sse.ended()).toBe(true);
 });
 

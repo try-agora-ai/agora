@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import {
   NO_EVENTS,
@@ -166,4 +166,45 @@ it("a last Room the person is no longer in is not reopened", async () => {
 
   expect(await screen.findByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
   expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
+});
+
+// fails if: a person removed while the Room is open keeps the conversation on screen or the Room in the list
+it("a person removed while the Room is open sees Room not found, and the Room leaves the list", async () => {
+  const { api, live } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("heading", { level: 1, name: "Product launch" });
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+
+  act(() => source.emit("room.ended", { roomId: ROOM_A.id, reason: "not_a_member" }));
+
+  expectRoomNotFound(await screen.findByRole("heading", { level: 2, name: "Room not found" }));
+  expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
+  expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
+  expect(api.requests.filter((call) => call.startsWith("POST"))).toEqual([]);
+});
+
+// fails if: a removal that lands between reading the Room and reading its history leaves the Room open and listed
+it("a person removed before the history loads sees Room not found, and the Room leaves the list", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NOT_FOUND,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+
+  expectRoomNotFound(await screen.findByRole("heading", { level: 2, name: "Room not found" }));
+  expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
+  expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
 });

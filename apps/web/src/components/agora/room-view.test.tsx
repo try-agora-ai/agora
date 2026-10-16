@@ -51,9 +51,11 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
       client={client}
       realtime={live.realtime}
       room={room}
+      workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => signedOut.push(room.id)}
+      onRemoved={() => undefined}
     />
   );
   const { rerender } = render(view(ROOM));

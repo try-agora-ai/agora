@@ -80,8 +80,28 @@ const MessagePosted = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/**
+ * A change of the Room's members (#14). `userId` is the person the change is about and `name` their name when it
+ * happened, so the line still reads after they leave the Room; the author is who made the change.
+ */
+const memberChange = <T extends "member.added" | "member.removed" | "member.promoted" | "member.demoted">(type: T) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: z.uuid(),
+    type: z.literal(type),
+    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    payload: z.strictObject({ userId: UserId, name: z.string() }),
+    createdAt: z.iso.datetime(),
+  });
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
-export const RoomEvent = z.discriminatedUnion("type", [MessagePosted]);
+export const RoomEvent = z.discriminatedUnion("type", [
+  MessagePosted,
+  memberChange("member.added"),
+  memberChange("member.removed"),
+  memberChange("member.promoted"),
+  memberChange("member.demoted"),
+]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 
 /** Response of `GET /rooms/:roomId/events`: a page in ascending `seq`, and the Room's last `seq`. */
@@ -90,3 +110,23 @@ export const RoomEventsResponse = z.strictObject({
   lastSeq: z.number().int().min(0),
 });
 export type RoomEventsResponse = z.infer<typeof RoomEventsResponse>;
+
+/** Body of `POST /rooms/:roomId/members`: an admin adds a person of the workspace. `eventId` as in a message. */
+export const AddRoomMemberBody = z.strictObject({ eventId: z.uuid(), userId: UserId });
+export type AddRoomMemberBody = z.infer<typeof AddRoomMemberBody>;
+
+export const RoomMemberParam = z.strictObject({ roomId: RoomId, userId: UserId });
+
+/** Body of `PATCH /rooms/:roomId/members/:userId`: "Make admin" (`admin`) or "Remove admin role" (`member`). */
+export const ChangeRoomMemberRoleBody = z.strictObject({ eventId: z.uuid(), role: RoomRole });
+export type ChangeRoomMemberRoleBody = z.infer<typeof ChangeRoomMemberRoleBody>;
+
+/** Body of `DELETE /rooms/:roomId/members/:userId`: "Remove from Room", or "Leave Room" for oneself. */
+export const RemoveRoomMemberBody = z.strictObject({ eventId: z.uuid() });
+export type RemoveRoomMemberBody = z.infer<typeof RemoveRoomMemberBody>;
+
+/** Response of `GET /rooms/:roomId/candidates`: the people of the workspace not in the Room, for an admin. */
+export const RoomCandidatesResponse = z.strictObject({
+  people: z.array(z.strictObject({ userId: UserId, name: z.string(), email: z.string() })),
+});
+export type RoomCandidatesResponse = z.infer<typeof RoomCandidatesResponse>;

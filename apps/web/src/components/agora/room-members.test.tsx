@@ -1,0 +1,342 @@
+import { AddRoomMemberBody, ChangeRoomMemberRoleBody } from "@agora/contracts";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { RoomView } from "./room-view.tsx";
+
+const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", email: "bea@example.com" };
+const CY_ID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
+const DAN_ID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b8";
+const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+const member = (userId: string, name: string, role: "admin" | "member") => ({ userId, name, role });
+const roomWith = (...members: ReturnType<typeof member>[]) => ({
+  id: ROOM_ID,
+  name: "Product launch",
+  createdAt: "2026-10-02T10:00:00.000Z",
+  members,
+});
+const ROOM = roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "member"));
+type Room = typeof ROOM;
+
+const EVENTS = `/api/rooms/${ROOM_ID}/events`;
+const DETAIL = `/api/rooms/${ROOM_ID}`;
+const CANDIDATES = `/api/rooms/${ROOM_ID}/candidates`;
+const MEMBERS = `POST /api/rooms/${ROOM_ID}/members`;
+const memberRoute = (method: "PATCH" | "DELETE", userId: string) => `${method} /api/rooms/${ROOM_ID}/members/${userId}`;
+
+type ChangeType = "member.added" | "member.removed" | "member.promoted" | "member.demoted";
+const change = (seq: number, type: ChangeType, authorId: string, target: { id: string; name: string }) => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+  type,
+  author: { type: "user", id: authorId },
+  payload: { userId: target.id, name: target.name },
+  createdAt: "2026-10-02T10:00:00.000Z",
+});
+const page = (events: unknown[], lastSeq: number) => ({ status: 200, body: { events, lastSeq } });
+const EMPTY = page([], 0);
+const stored = (seq: number, type: ChangeType, target: { id: string; name: string }) => ({
+  status: 201,
+  body: change(seq, type, ADA.id, target),
+});
+const refused = (status: number, code: string, detail: string) => ({
+  status,
+  body: { type: "about:blank", title: "Refused", status, code, detail },
+});
+
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA = ADA, room: Room = ROOM) {
+  const api = fakeApiFetch(routes);
+  const live = fakeRealtime();
+  const removed: string[] = [];
+  render(
+    <RoomView
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={live.realtime}
+      room={room}
+      workspaceName="Acme"
+      user={user}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onRemoved={() => removed.push(room.id)}
+    />,
+  );
+  return { ...api, live, removed };
+}
+
+async function openMembers() {
+  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
+  return screen.getByRole("complementary", { name: "Members" });
+}
+
+const rowOf = (panel: HTMLElement, name: string) => within(panel).getByRole("listitem", { name });
+const rows = (panel: HTMLElement) =>
+  within(panel)
+    .getAllByRole("listitem")
+    .map((row) => row.textContent);
+
+/** Opens the actions menu of a row and returns the names of its items. */
+function openActions(panel: HTMLElement, name: string): string[] {
+  fireEvent.keyDown(within(rowOf(panel, name)).getByRole("button", { name: `Actions for ${name}` }), { key: "Enter" });
+  return screen.getAllByRole("menuitem").map((item) => item.textContent ?? "");
+}
+const choose = (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: item }));
+
+// fails if: the panel misses a member or a role, or an admin does not see the actions of an admin
+it("an admin sees the members with their roles, Add people, and the admin actions on each row", async () => {
+  renderRoom({ [EVENTS]: EMPTY });
+
+  const panel = await openMembers();
+
+  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember"]);
+  expect(within(panel).getByRole("button", { name: "Add people" })).toBeEnabled();
+  expect(openActions(panel, "Bea Souza")).toEqual(["Make admin", "Remove from Room"]);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  expect(openActions(panel, "Ada Lovelace (you)")).toEqual(["Remove admin role", "Leave Room"]);
+});
+
+// fails if: a member sees Add people or any admin action, or cannot leave
+it("a member sees the list without Add people or admin actions, and only Leave Room on their own row", async () => {
+  renderRoom({ [EVENTS]: EMPTY }, BEA);
+  await screen.findByText("This is the start of Product launch");
+  expect(screen.queryByRole("button", { name: "Add people" })).toBeNull();
+
+  const panel = await openMembers();
+
+  expect(within(panel).queryByRole("button", { name: "Add people" })).toBeNull();
+  expect(within(rowOf(panel, "Ada Lovelace")).queryByRole("button")).toBeNull();
+  expect(openActions(panel, "Bea Souza (you)")).toEqual(["Leave Room"]);
+});
+
+// fails if: the dialog offers the wrong people, the search does not filter, or the chosen people are not added
+it("Add people lists the workspace's people outside the Room, filters by name or email, and adds the chosen ones", async () => {
+  const api = renderRoom({
+    [EVENTS]: EMPTY,
+    [CANDIDATES]: {
+      status: 200,
+      body: {
+        people: [
+          { userId: CY_ID, name: "Cy Prado", email: "cy@example.com" },
+          { userId: DAN_ID, name: "Dan Reis", email: "dan@example.com" },
+        ],
+      },
+    },
+    [MEMBERS]: [
+      stored(1, "member.added", { id: CY_ID, name: "Cy Prado" }),
+      stored(2, "member.added", { id: DAN_ID, name: "Dan Reis" }),
+    ],
+  });
+  const panel = await openMembers();
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add people" });
+  expect(within(dialog).getByText("PEOPLE IN ACME WORKSPACE")).toBeVisible();
+  await within(dialog).findByRole("checkbox", { name: /Cy Prado/ });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Search" }), { target: { value: "dan@" } });
+  expect(
+    within(dialog)
+      .getAllByRole("checkbox")
+      .map((option) => option.closest("label")?.textContent),
+  ).toEqual(["DRDan Reisdan@example.com"]);
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Dan Reis/ }));
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Search" }), { target: { value: "" } });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Cy Prado/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 2 members" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add people" })).toBeNull());
+  expect(
+    AddRoomMemberBody.array()
+      .parse(api.bodies)
+      .map((body) => body.userId),
+  ).toEqual([DAN_ID, CY_ID]);
+  await waitFor(() => expect(rows(panel)).toHaveLength(4));
+});
+
+// fails if: Make admin does not ask the API, or the panel keeps the old role
+it("Make admin promotes the member, and the panel shows them as Admin", async () => {
+  const api = renderRoom({
+    [EVENTS]: EMPTY,
+    [memberRoute("PATCH", BEA.id)]: stored(1, "member.promoted", BEA),
+  });
+  const panel = await openMembers();
+
+  openActions(panel, "Bea Souza");
+  choose("Make admin");
+
+  await waitFor(() => expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaAdmin"]));
+  expect(
+    ChangeRoomMemberRoleBody.array()
+      .parse(api.bodies)
+      .map((body) => body.role),
+  ).toEqual(["admin"]);
+});
+
+// fails if: the refusal to leave the Room without an admin is not shown to the person
+it("removing the last admin's own role shows why it was refused", async () => {
+  renderRoom({
+    [EVENTS]: EMPTY,
+    [memberRoute("PATCH", ADA.id)]: refused(
+      409,
+      "last_admin",
+      "A Room always keeps an admin. Make another member an admin first.",
+    ),
+  });
+  const panel = await openMembers();
+
+  openActions(panel, "Ada Lovelace (you)");
+  choose("Remove admin role");
+
+  expect(await within(panel).findByRole("alert")).toHaveTextContent(
+    "A Room always keeps an admin. Make another member an admin first.",
+  );
+  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember"]);
+});
+
+// fails if: Remove from Room acts without confirmation, or does not remove the person
+it("Remove from Room asks for confirmation, then removes the person", async () => {
+  const api = renderRoom({
+    [EVENTS]: EMPTY,
+    [memberRoute("DELETE", BEA.id)]: stored(1, "member.removed", BEA),
+  });
+  const panel = await openMembers();
+
+  openActions(panel, "Bea Souza");
+  choose("Remove from Room");
+  const alert = await screen.findByRole("alertdialog", { name: "Remove Bea Souza from this Room?" });
+  expect(within(alert).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  expect(api.requests.filter((call) => call.startsWith("DELETE"))).toEqual([]);
+  fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
+
+  await waitFor(() => expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin"]));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+// fails if: leaving the Room keeps it open for the person who left
+it("Leave Room, once confirmed, takes the person out and closes the Room for them", async () => {
+  const api = renderRoom({ [EVENTS]: EMPTY, [memberRoute("DELETE", BEA.id)]: stored(1, "member.removed", BEA) }, BEA);
+  const panel = await openMembers();
+
+  openActions(panel, "Bea Souza (you)");
+  choose("Leave Room");
+  const alert = await screen.findByRole("alertdialog", { name: "Leave Product launch?" });
+  fireEvent.click(within(alert).getByRole("button", { name: "Leave" }));
+
+  await waitFor(() => expect(api.removed).toEqual([ROOM_ID]));
+});
+
+// fails if: a change of members is missing from the conversation or reads wrong
+it("the conversation shows each change of members as a discreet line", async () => {
+  renderRoom({
+    [EVENTS]: page(
+      [
+        change(1, "member.added", ADA.id, BEA),
+        change(2, "member.promoted", ADA.id, BEA),
+        change(3, "member.demoted", ADA.id, BEA),
+        change(4, "member.removed", ADA.id, BEA),
+        change(5, "member.added", ADA.id, BEA),
+        change(6, "member.removed", BEA.id, BEA),
+      ],
+      6,
+    ),
+  });
+
+  await screen.findByText("Bea Souza left the Room");
+  expect(screen.getAllByRole("note").map((line) => line.textContent)).toEqual([
+    "Ada Lovelace added Bea Souza",
+    "Bea Souza is now an admin",
+    "Bea Souza is no longer an admin",
+    "Ada Lovelace removed Bea Souza",
+    "Ada Lovelace added Bea Souza",
+    "Bea Souza left the Room",
+  ]);
+});
+
+// fails if: a person promoted while the Room is open does not get the admin actions until they reload
+it("a member promoted while the Room is open gets Add people without reloading", async () => {
+  const { live } = renderRoom({ [EVENTS]: EMPTY }, BEA);
+  const panel = await openMembers();
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  expect(within(panel).queryByRole("button", { name: "Add people" })).toBeNull();
+
+  act(() => source.emit("room.event", { roomId: ROOM_ID, event: change(1, "member.promoted", ADA.id, BEA) }, "1"));
+
+  expect(await within(panel).findByRole("button", { name: "Add people" })).toBeEnabled();
+  expect(screen.getByRole("note")).toHaveTextContent("Bea Souza is now an admin");
+});
+
+// fails if: a person removed while the Room is open keeps seeing it
+it("a person removed while the Room is open is told the Room is gone", async () => {
+  const { live, removed } = renderRoom({ [EVENTS]: EMPTY }, BEA);
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+
+  act(() => source.emit("room.ended", { roomId: ROOM_ID, reason: "not_a_member" }));
+
+  expect(removed).toEqual([ROOM_ID]);
+});
+
+// fails if: a change of members already in the history the Room opens with does not reach the roles of the panel
+it("a promotion already in the history the Room opens with gives the promoted person Add people", async () => {
+  renderRoom({ [EVENTS]: page([change(1, "member.promoted", ADA.id, BEA)], 1) }, BEA);
+  await screen.findByText("Bea Souza is now an admin");
+
+  const panel = await openMembers();
+
+  expect(rows(panel)).toEqual(["ALAda LovelaceAdmin", "BSBea Souza (you)Admin"]);
+  expect(within(panel).getByRole("button", { name: "Add people" })).toBeEnabled();
+});
+
+// fails if: the roles follow the order in which answers arrive instead of the order of the log
+it("a promotion then a demotion leave the person a member, whatever order the API answers in", async () => {
+  const promotedAnswer = Promise.withResolvers<{ status: number; body: unknown }>();
+  const demotedAnswer = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { live } = renderRoom({ [EVENTS]: EMPTY, [DETAIL]: [promotedAnswer.promise, demotedAnswer.promise] }, BEA);
+  const panel = await openMembers();
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+
+  act(() => source.emit("room.event", { roomId: ROOM_ID, event: change(1, "member.promoted", ADA.id, BEA) }, "1"));
+  act(() => source.emit("room.event", { roomId: ROOM_ID, event: change(2, "member.demoted", ADA.id, BEA) }, "2"));
+  await screen.findByText("Bea Souza is no longer an admin");
+  await act(async () => {
+    demotedAnswer.resolve({ status: 200, body: ROOM });
+    promotedAnswer.resolve({
+      status: 200,
+      body: roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "admin")),
+    });
+    await Promise.resolve();
+  });
+
+  await waitFor(() => expect(rows(panel)).toEqual(["ALAda LovelaceAdmin", "BSBea Souza (you)Member"]));
+  expect(within(panel).queryByRole("button", { name: "Add people" })).toBeNull();
+});
+
+// fails if: trying again sends another eventId, so an add whose answer was lost after the commit cannot be recovered
+it("trying again after a lost answer sends the same eventId, and the stored add closes the dialog", async () => {
+  const CY = { id: CY_ID, name: "Cy Prado" };
+  const api = renderRoom({
+    [EVENTS]: EMPTY,
+    [CANDIDATES]: { status: 200, body: { people: [{ userId: CY_ID, name: CY.name, email: "cy@example.com" }] } },
+    // The first add was stored, but its answer never arrived; the retry finds the stored event (200).
+    [MEMBERS]: [new Error("connection lost"), { status: 200, body: change(1, "member.added", ADA.id, CY) }],
+  });
+  const panel = await openMembers();
+  fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add people" });
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Cy Prado/ }));
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add people" })).toBeNull());
+  const [first, second] = AddRoomMemberBody.array().parse(api.bodies);
+  expect(second?.eventId).toBe(first?.eventId);
+  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoMember"]);
+});
