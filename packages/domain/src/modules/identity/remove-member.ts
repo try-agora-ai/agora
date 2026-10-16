@@ -4,7 +4,12 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canManageWorkspace } from "../policy/index.ts";
 import { audit } from "./audit.ts";
-import { expireSessionsInWorkspace, isLastOwnerRefusal, lockWorkspace, markMemberRemoved } from "./member.repo.ts";
+import {
+  expireSessionsInWorkspace,
+  isLastOwnerRefusal,
+  lockWorkspaceAndReadCaller,
+  markMemberRemoved,
+} from "./member.repo.ts";
 
 export type RemoveMemberError = { code: "forbidden" } | { code: "member_not_found" } | { code: "last_owner" };
 
@@ -20,25 +25,26 @@ export async function removeMember<T>(
   input: { userId: string },
   leaveRooms: (tx: Tx) => Promise<T>,
 ): Promise<Result<T, RemoveMemberError>> {
-  if (!canManageWorkspace(auth)) return err({ code: "forbidden" });
-  let removed: { left: T } | undefined;
+  let removed: Result<T, RemoveMemberError>;
   try {
-    removed = await deps.db.transaction(async (tx) => {
+    removed = await deps.db.transaction(async (tx): Promise<Result<T, RemoveMemberError>> => {
       // ADR-0026: the removals of a workspace take turns, from before `leaveRooms` lists the person's Rooms. A
       // removal running beside this one could otherwise hand them a Room after the list was read (the person who
       // leaves a Room alone hands it to an Owner who stays), and that Room would stay with someone removed.
-      await lockWorkspace(tx, auth);
+      const caller = await lockWorkspaceAndReadCaller(tx, auth);
+      // #153: decided with the role read after the lock; an Owner demoted or removed meanwhile is refused.
+      if (!caller || !canManageWorkspace(caller)) return err({ code: "forbidden" });
       const left = await leaveRooms(tx);
       const now = deps.clock.now();
-      if (!(await markMemberRemoved(tx, auth, input.userId, now))) return undefined;
+      if (!(await markMemberRemoved(tx, auth, input.userId, now))) return err({ code: "member_not_found" });
       await expireSessionsInWorkspace(tx, auth, input.userId, now);
-      return { left };
+      return ok(left);
     });
   } catch (error) {
     if (isLastOwnerRefusal(error)) return err({ code: "last_owner" });
     throw error;
   }
-  if (!removed) return err({ code: "member_not_found" });
+  if (!removed.ok) return removed;
   audit(deps, auth, "member.removed", { userId: input.userId });
-  return ok(removed.left);
+  return removed;
 }

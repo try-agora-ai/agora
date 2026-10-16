@@ -1,0 +1,54 @@
+import { Bot } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { cn } from "@/lib/utils.ts";
+import { Badge } from "./badge.tsx";
+import { PersonAvatar } from "./person-avatar.tsx";
+import { RowMenu } from "./row-menu.tsx";
+
+/** The columns of the People and Pending invites tables: name, role, agents or status, and the menu. */
+export const PEOPLE_COLUMNS = "grid grid-cols-[minmax(0,1fr)_136px_200px_32px] items-center gap-x-0";
+
+type Props = {
+  /** The name as the list shows it, "(you)" included. */
+  name: string;
+  email: string;
+  role: "owner" | "member";
+  canCreateAgents: boolean;
+  busy: boolean;
+  /** The Overlay / Menu item list; without items, there is no menu. */
+  menu: ReactNode;
+};
+
+/**
+ * pen.dev: People / Person row (State=Default|Active). One person of the workspace: avatar, name and email, role,
+ * "Can create agents" and the menu of what an Owner may do. State=Active is the row whose menu is open.
+ */
+export function PersonRow({ name, email, role, canCreateAgents, busy, menu }: Props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li aria-label={name} className={cn(PEOPLE_COLUMNS, "h-15 rounded-md px-3", open && "bg-muted")}>
+      <span className="flex min-w-0 items-center gap-2.5">
+        <PersonAvatar name={name} />
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-sm leading-[21px]">{name}</span>
+          <span className="truncate text-[13px] leading-5 text-muted-foreground">{email}</span>
+        </span>
+      </span>
+      <span className="text-sm">{role === "owner" ? "Owner" : "Member"}</span>
+      <span>
+        {canCreateAgents && (
+          <Badge variant="accent" icon={Bot}>
+            Can create agents
+          </Badge>
+        )}
+      </span>
+      <span className="flex justify-end">
+        {menu !== null && (
+          <RowMenu label={name} open={open} onOpenChange={setOpen} busy={busy}>
+            {menu}
+          </RowMenu>
+        )}
+      </span>
+    </li>
+  );
+}
