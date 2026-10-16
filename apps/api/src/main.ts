@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import {
   createBetterAuthIdentity,
   createDb,
@@ -7,10 +8,10 @@ import {
   errorFields,
   systemClock,
 } from "@agora/domain";
-import { serve } from "@hono/node-server";
+import { getRequestListener } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
-import { shutdown } from "./shutdown.ts";
+import { createShutdown } from "./shutdown.ts";
 
 function start() {
   const config = loadConfig();
@@ -33,9 +34,9 @@ function start() {
     identity: createBetterAuthIdentity({ db, redis, clock: systemClock, logger, ...config.auth }),
   };
 
-  const server = serve({ fetch: createApp(deps, errorOptions).fetch, port: config.port }, (info) => {
-    logger.info("api listening", { port: info.port });
-  });
+  const server = createServer(getRequestListener(createApp(deps, errorOptions).fetch));
+  const shutdown = createShutdown(server, deps, config.shutdownTimeoutMs);
+  server.listen(config.port, () => logger.info("api listening", { port: config.port }));
 
   let closing = false;
   const stop = (signal: string) => {
@@ -43,7 +44,7 @@ function start() {
     closing = true;
     logger.info("shutting down", { signal });
     // shutdown() logs each failure and resolves with the exit code; the rejection handler covers what it could not foresee.
-    void shutdown(server, deps).then(
+    void shutdown().then(
       (code) => process.exit(code),
       (error: unknown) => {
         logger.error("shutdown failed", errorFields(error));
