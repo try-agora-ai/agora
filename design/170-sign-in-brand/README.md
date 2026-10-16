@@ -7,7 +7,7 @@ Telas da [issue #170](https://github.com/try-agora-ai/agora/issues/170), desenha
 | `sign-in.pen` | Entrada: padrão, vinda de um convite, erro do provedor, email inválido, enviando, "Check your email", link vencido; padrão e "Check your email" em 390 |
 | `first-access.pen` | Primeiro acesso: criar o workspace (padrão, nome inválido, criando, e em 390) e aceitar o convite (padrão, entrando, vencido) |
 
-Os PNG do desenho ficam em `png/<tela>.png` (escala 1, como o editor exporta), os dos componentes novos em `png/components/`, e as capturas do app rodando de verdade em `app/<tela>.png`, com o mesmo nome do PNG do desenho (reduzidas a 256 cores para pesar menos no repositório).
+Os PNG do desenho ficam em `png/<tela>.png` (escala 1, como o editor exporta), os dos componentes novos em `png/components/`, e as capturas do app rodando de verdade em `app/<tela>.png`, com o mesmo nome do PNG do desenho (reduzidas a 256 cores para pesar menos no repositório). As capturas de "Sending link" e do convite vencido, feitas na revisão, entraram no commit `4f262aa` e saíram no seguinte; o pull request as mostra por esse commit.
 
 ## O que veio do Figma
 
