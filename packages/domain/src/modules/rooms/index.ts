@@ -7,6 +7,7 @@ export { listRoomCandidates } from "./list-room-candidates.ts";
 export { listRoomEvents } from "./list-room-events.ts";
 export { listRooms } from "./list-rooms.ts";
 export { postMessage } from "./post-message.ts";
+export { removeFromWorkspace } from "./remove-from-workspace.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
 export type { RoomEvent } from "./room-event.ts";
 export { renewPresence, signalTyping } from "./room-live.ts";

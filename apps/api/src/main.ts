@@ -3,6 +3,7 @@ import {
   createBetterAuthIdentity,
   createDb,
   createJsonLogger,
+  createLogMailer,
   createRedis,
   type Deps,
   errorFields,
@@ -26,12 +27,17 @@ function start() {
     url: config.redisUrl,
     onError: (error) => logger.warn("redis connection error", errorFields(error, errorOptions)),
   });
+  // No email provider is chosen yet (#10): emails are logged, without address, text or token, and not sent.
+  const mailer = createLogMailer(logger);
   const deps: Deps = {
     db,
     redis,
     clock: systemClock,
     logger,
-    identity: createBetterAuthIdentity({ db, redis, clock: systemClock, logger, ...config.auth }),
+    mailer,
+    // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
+    webOrigin: new URL(config.auth.baseUrl).origin,
+    identity: createBetterAuthIdentity({ db, redis, clock: systemClock, logger, mailer, ...config.auth }),
   };
 
   const server = createServer(getRequestListener(createApp(deps, errorOptions).fetch));

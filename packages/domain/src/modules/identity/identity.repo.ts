@@ -2,9 +2,13 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { user, workspace, workspaceMember } from "./identity.schema.ts";
 
 type Membership = { workspaceId: string; role: WorkspaceRole };
+
+// Soft delete (ADR-0024): a person removed from a workspace is no longer in it.
+const isActive = eq(workspaceMember.status, "active");
 
 const asRole = (role: string): WorkspaceRole => {
   // The check constraint on workspace_member.role allows only these two.
@@ -20,7 +24,7 @@ export async function dangerouslyFindMembershipOfUser(db: Db, userId: string): P
   const [row] = await db
     .select({ workspaceId: workspaceMember.workspaceId, role: workspaceMember.role })
     .from(workspaceMember)
-    .where(eq(workspaceMember.userId, userId))
+    .where(and(eq(workspaceMember.userId, userId), isActive))
     .limit(1);
   return row && { workspaceId: row.workspaceId, role: asRole(row.role) };
 }
@@ -37,7 +41,7 @@ export async function findMembershipInWorkspace(
   const [row] = await db
     .select({ workspaceId: workspaceMember.workspaceId, role: workspaceMember.role })
     .from(workspaceMember)
-    .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)))
+    .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId), isActive))
     .limit(1);
   return row && { workspaceId: row.workspaceId, role: asRole(row.role) };
 }
@@ -57,25 +61,25 @@ export async function findWorkspace(
   return row;
 }
 
-/** The names of people of the caller's workspace, by user id. A person of another workspace is left out. */
-export async function findPeopleNames(db: Db, auth: AuthContext, userIds: string[]): Promise<Map<string, string>> {
+/** The names of people of the caller's workspace, by user id. A person of another workspace, or removed, is left out. */
+export async function findPeopleNames(db: Db | Tx, auth: AuthContext, userIds: string[]): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map();
   const rows = await db
     .select({ id: user.id, name: user.name })
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
-    .where(and(inWorkspace(workspaceMember.workspaceId, auth), inArray(workspaceMember.userId, userIds)));
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), inArray(workspaceMember.userId, userIds), isActive));
   return new Map(rows.map((row) => [row.id, row.name]));
 }
 
 export type Person = { id: string; name: string; email: string };
 
-/** Every person of the caller's workspace, by name. */
+/** Every person of the caller's workspace, by name. A removed person is left out (ADR-0024). */
 export async function listPeople(db: Db, auth: AuthContext): Promise<Person[]> {
   return db
     .select({ id: user.id, name: user.name, email: user.email })
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
-    .where(inWorkspace(workspaceMember.workspaceId, auth))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), isActive))
     .orderBy(asc(user.name), asc(user.id));
 }

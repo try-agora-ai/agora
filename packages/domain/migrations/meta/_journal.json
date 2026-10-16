@@ -36,6 +36,13 @@
       "when": 1792107775442,
       "tag": "0004_room_member_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792114971856,
+      "tag": "0005_invites",
+      "breakpoints": true
     }
   ]
 }
