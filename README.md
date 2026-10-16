@@ -146,6 +146,17 @@ O esquema é descrito em Drizzle, nos arquivos `<módulo>.schema.ts` de `package
 
 `bun run db:migrate` aplica os arquivos pendentes na ordem do nome, um arquivo por transação, e registra cada um na tabela de controle `agora_migrations`. Rodar de novo não faz nada. Um arquivo já aplicado não pode ser editado: o comando compara o conteúdo e recusa. Um arquivo que precisa rodar fora de transação (`CREATE INDEX CONCURRENTLY`) começa com a linha `-- agora:no-transaction`. Se o banco da URL não existir, o comando sai com código 1 e diz o nome dele, sem criar nada: em produção, um nome digitado errado em `API_DATABASE_URL` criaria um banco vazio e a API subiria sem dado nenhum. Só com `--create-database` o comando cria o banco que falta, e só o `bun run dev` passa essa opção, para o volume antigo em que o init do `compose.yaml` não rodou (`bun run db:migrate --create-database` faz o mesmo à mão). Várias execuções simultâneas com a opção não se atrapalham: o banco é criado uma vez e as migrations aplicadas uma vez.
 
+O comando recusa, sem aplicar nada, sai com código 1 e registra `migrations refused to run` com o arquivo e o que fazer, quando a pasta e a tabela de controle não combinam:
+
+- **Arquivo pendente com nome anterior ao último aplicado.** Acontece quando dois pull requests criam migrations ao mesmo tempo e o de número menor entra depois. O arquivo novo tem de ficar depois do último aplicado: gere-o de novo sobre a `development` atualizada, como em `docs/ORCHESTRATION.md` ("Número repetido de migration ou de ADR"), porque a pasta `meta` sai do gerador, nunca da mão.
+- **Arquivo aplicado que sumiu da pasta.** Uma migration aplicada nunca é apagada; restaure o arquivo.
+- **Pasta sem nenhum `.sql`, ou que não existe.** Quase sempre um `MIGRATIONS_DIR` errado; a mensagem diz o caminho procurado.
+- **Arquivo aplicado que foi editado.** Crie um arquivo novo em vez de mudar o antigo.
+
+O checksum é calculado sobre os bytes do arquivo, e o `.gitattributes` mantém todo `.sql` com fim de linha LF em qualquer checkout: um arquivo convertido para CRLF pareceria editado e seria recusado.
+
+**Arquivo sem transação.** O marcador `-- agora:no-transaction` só vale na primeira linha (antes dele, só linhas em branco); em outra linha ele é um comentário comum, e o arquivo roda numa transação (um `CREATE INDEX CONCURRENTLY` falha com o erro do Postgres). Um arquivo com o marcador leva um único comando: sem transação, se o segundo comando falhar, o primeiro fica aplicado e o arquivo não é registrado, e a próxima execução falha com "already exists". Se isso acontecer, desfaça à mão o que o arquivo chegou a aplicar (um índice `CONCURRENTLY` que falhou fica inválido: `DROP INDEX CONCURRENTLY` nele) e rode o comando de novo.
+
 A migration inicial é vazia de domínio: depois dela só existe a tabela de controle.
 
 ## Configuração
@@ -155,6 +166,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | Variável | Quem usa | Obrigatória | Para quê |
 | --- | --- | --- | --- |
 | `API_DATABASE_URL` | API e run worker | sim | Endereço do banco da API, que o run worker divide com ela pelo domínio ([ADR-0004](docs/adr/0004-um-banco-por-servico.md)). O banco precisa existir: as migrations não o criam, salvo no `bun run dev`. |
+| `MIGRATIONS_DIR` | comando de migrations da API | não (`packages/domain/migrations`) | Pasta com os arquivos `.sql`. Só a imagem a define (`/app/migrations`), porque lá as migrations não ficam ao lado do código. Uma pasta sem `.sql` faz o comando sair com código 1. |
 | `REDIS_URL` | API e run worker | sim | Endereço do Valkey (o esquema da URL continua `redis://`). |
 | `PORT` | API | não (3000) | Porta HTTP. |
 | `HOST` | API | não (`::`) | Endereço IP em que a API escuta; `::` aceita IPv6 e IPv4. |

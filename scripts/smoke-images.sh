@@ -197,6 +197,21 @@ fi
 echo "$output" | grep -q "OPENAI_API_KEY" ||
   { echo "the startup error must name OPENAI_API_KEY; got: $output" >&2; exit 1; }
 
+# fails if: the worker image lacks the system CA certificates, so Temporal's native client cannot open TLS to Temporal
+# Cloud (#189). Nothing listens on the address: with the certificates the connection is refused; without them the
+# client gives up before connecting, with NativeCertsNotFound.
+echo "== run-worker: the native Temporal client finds the CA certificates for TLS"
+output=$(docker run --rm --entrypoint node "agora-run-worker:$id" -e '
+  import("@temporalio/worker")
+    .then(({ NativeConnection }) =>
+      NativeConnection.connect({ address: "127.0.0.1:1", tls: true, connectTimeout: "2s" }))
+    .then(() => console.log("connected"), (error) => console.log(String(error)))' 2>&1)
+if echo "$output" | grep -q "NativeCertsNotFound"; then
+  echo "the run worker image has no CA certificates; install ca-certificates in apps/run-worker/Dockerfile" >&2; exit 1
+fi
+echo "$output" | grep -q "TransportError" ||
+  { echo "the TLS probe must fail on the refused connection; got: $output" >&2; exit 1; }
+
 # fails if: the worker image does not start on node:24-slim, cannot load Temporal's native binary or the bundled
 # workflows, or does not take a run from queued to done against Temporal's development server (#18); or, with the
 # telemetry on, does not export the workflow's span (the interceptor bundled with the workflows, and its sink) and the

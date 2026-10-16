@@ -1,4 +1,10 @@
-import { applyMigrations, ensureDatabase, type Logger, MissingDatabaseError } from "@agora/domain";
+import {
+  applyMigrations,
+  ensureDatabase,
+  type Logger,
+  MigrationRefusedError,
+  MissingDatabaseError,
+} from "@agora/domain";
 import { ConfigError, type Env, loadMigrateConfig } from "./config.ts";
 
 /**
@@ -17,7 +23,7 @@ export async function runMigrations(logger: Logger, env?: Env, args?: readonly s
     logger.info("migrations applied", { databaseCreated: created, applied });
     return 0;
   } catch (error) {
-    if (error instanceof ConfigError) {
+    if (error instanceof ConfigError || error instanceof MigrationRefusedError) {
       logger.error("migrations refused to run", { reason: error.message });
       return 1;
     }
