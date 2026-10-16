@@ -161,7 +161,6 @@ it("Archive asks first, then moves the agent to the Archived tab", async () => {
     "/library/agents",
   );
 
-  // #178: Archive moved from a button on the row into the row menu.
   fireEvent.pointerDown(
     within(await screen.findByRole("listitem", { name: "Atlas" })).getByRole("button", { name: "Actions for Atlas" }),
     { button: 0, ctrlKey: false },

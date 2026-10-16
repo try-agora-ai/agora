@@ -64,7 +64,6 @@ it("archiving after the confirmation moves the agent to Archived", async () => {
   });
 
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]));
-  // #178: Archive moved from a button on the row into the row menu.
   fireEvent.pointerDown(screen.getByRole("button", { name: "Actions for Atlas" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }));
@@ -136,6 +135,24 @@ it("a person who may not manage the agent gets no row menu", async () => {
 
   const atlas = await screen.findByRole("listitem", { name: "Atlas" });
   expect(within(atlas).queryByRole("button", { name: "Actions for Atlas" })).toBeNull();
+});
+
+// fails if: a person who may not manage an archived agent gets Restore on its row in Archived
+it("a person who may not manage an archived agent gets no Restore in Archived", async () => {
+  renderCatalog({
+    "/api/agents": {
+      status: 200,
+      body: { agents: [ATLAS, { ...OLD_ATLAS, canManage: false }], canCreate: false },
+    },
+  });
+
+  await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas"]));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
+  await waitFor(() => expect(names("Archived agents")).toEqual(["Atlas"]));
+  const archived = within(screen.getByRole("list", { name: "Archived agents" })).getByRole("listitem", {
+    name: "Atlas",
+  });
+  expect(within(archived).queryByRole("button", { name: "Restore" })).toBeNull();
 });
 
 // fails if: a search that finds nothing offers no way back to the whole list
@@ -217,7 +234,6 @@ it("the archive confirmation names the Rooms the agent is in that the person see
   });
 
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]));
-  // #178: Archive moved from a button on the row into the row menu.
   fireEvent.pointerDown(screen.getByRole("button", { name: "Actions for Atlas" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
 
