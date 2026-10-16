@@ -1,0 +1,1491 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "iL26W",
+      "x": 0,
+      "y": 0,
+      "name": "Auth / Accept invite / Default",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "a4k7e",
+          "name": "Column",
+          "width": 400,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "ZhO0r",
+              "name": "Invite",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Ts9Ur",
+                  "name": "Workspace mark",
+                  "width": 56,
+                  "height": 56,
+                  "fill": "$agora:color/secondary",
+                  "cornerRadius": "$agora:radius/xl",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "O5xvOe",
+                      "name": "Initials",
+                      "fill": "$agora:color/foreground",
+                      "content": "AC",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 20,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "SWrLe",
+                  "name": "Invited by",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Ana Souza invited you to join",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                },
+                {
+                  "type": "text",
+                  "id": "IkZVG",
+                  "name": "Workspace",
+                  "fill": "$agora:color/foreground",
+                  "content": "Acme",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 28,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pCru7",
+              "name": "Details",
+              "width": "fill_container",
+              "cornerRadius": "$agora:radius/lg",
+              "stroke": "$agora:color/border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "h4CPDb",
+                  "name": "You'll join as",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "I1HOc",
+                      "name": "Key",
+                      "fill": "$agora:color/muted-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "You'll join as",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13
+                    },
+                    {
+                      "type": "text",
+                      "id": "zGDQR",
+                      "name": "Value",
+                      "fill": "$agora:color/foreground",
+                      "content": "Member",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "m2zJT",
+                  "name": "Signed in as",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "mQJRU",
+                      "name": "Key",
+                      "fill": "$agora:color/muted-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Signed in as",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13
+                    },
+                    {
+                      "type": "text",
+                      "id": "thzGG",
+                      "name": "Value",
+                      "fill": "$agora:color/foreground",
+                      "content": "joao@acme.com",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pKiRo",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "I5Ach",
+                  "type": "ref",
+                  "ref": "agora:button-default",
+                  "name": "Join workspace",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-label": {
+                      "content": "Join workspace"
+                    }
+                  }
+                },
+                {
+                  "type": "text",
+                  "id": "cQ7W3",
+                  "name": "Note",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "You're not part of Acme until you join.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "GUev2",
+              "name": "Not you",
+              "gap": "$agora:spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "n17fW",
+                  "name": "Text",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Not joao@acme.com?",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 13
+                },
+                {
+                  "id": "eqV6V",
+                  "type": "ref",
+                  "ref": "agora:button-ghost",
+                  "name": "Sign out",
+                  "descendants": {
+                    "agora:button-ghost-label": {
+                      "content": "Sign out"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "R6bZt",
+      "x": 1440,
+      "y": 0,
+      "name": "Auth / Accept invite / Joining",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "HzmEw",
+          "name": "Column",
+          "width": 400,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "OZzUe",
+              "name": "Invite",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "PxAgS",
+                  "name": "Workspace mark",
+                  "width": 56,
+                  "height": 56,
+                  "fill": "$agora:color/secondary",
+                  "cornerRadius": "$agora:radius/xl",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "XHPVP",
+                      "name": "Initials",
+                      "fill": "$agora:color/foreground",
+                      "content": "AC",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 20,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "Yo8zh",
+                  "name": "Invited by",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Ana Souza invited you to join",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                },
+                {
+                  "type": "text",
+                  "id": "P40pJ",
+                  "name": "Workspace",
+                  "fill": "$agora:color/foreground",
+                  "content": "Acme",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 28,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "US4xK",
+              "name": "Details",
+              "width": "fill_container",
+              "cornerRadius": "$agora:radius/lg",
+              "stroke": "$agora:color/border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "MPLhA",
+                  "name": "You'll join as",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Br5OP",
+                      "name": "Key",
+                      "fill": "$agora:color/muted-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "You'll join as",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13
+                    },
+                    {
+                      "type": "text",
+                      "id": "ga4GS",
+                      "name": "Value",
+                      "fill": "$agora:color/foreground",
+                      "content": "Member",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "j7O5m",
+                  "name": "Signed in as",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fY1wg",
+                      "name": "Key",
+                      "fill": "$agora:color/muted-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Signed in as",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13
+                    },
+                    {
+                      "type": "text",
+                      "id": "j67jG",
+                      "name": "Value",
+                      "fill": "$agora:color/foreground",
+                      "content": "joao@acme.com",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "J0iFr",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "QPPxt",
+                  "type": "ref",
+                  "ref": "agora:button-default-loading",
+                  "name": "Joining…",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-loading-label": {
+                      "content": "Joining…"
+                    }
+                  }
+                },
+                {
+                  "type": "text",
+                  "id": "kvnMg",
+                  "name": "Note",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "You're not part of Acme until you join.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dbSYV",
+              "name": "Not you",
+              "gap": "$agora:spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "AKLmu",
+                  "name": "Text",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Not joao@acme.com?",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 13
+                },
+                {
+                  "id": "qw5gT",
+                  "type": "ref",
+                  "ref": "agora:button-ghost",
+                  "name": "Sign out",
+                  "descendants": {
+                    "agora:button-ghost-label": {
+                      "content": "Sign out"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "yorTF",
+      "x": 2880,
+      "y": 0,
+      "name": "Auth / Accept invite / Join failed",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "F6WzP",
+          "name": "Column",
+          "width": 400,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "Acnjm",
+              "name": "Invite",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "luMx7",
+                  "name": "Workspace mark",
+                  "width": 56,
+                  "height": 56,
+                  "fill": "$agora:color/secondary",
+                  "cornerRadius": "$agora:radius/xl",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "g6KKx",
+                      "name": "Initials",
+                      "fill": "$agora:color/foreground",
+                      "content": "AC",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 20,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "vOx2q",
+                  "name": "Invited by",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Ana Souza invited you to join",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                },
+                {
+                  "type": "text",
+                  "id": "Rg5FM",
+                  "name": "Workspace",
+                  "fill": "$agora:color/foreground",
+                  "content": "Acme",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 28,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "P0wsB",
+              "name": "Details",
+              "width": "fill_container",
+              "cornerRadius": "$agora:radius/lg",
+              "stroke": "$agora:color/border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "u2Jhvg",
+                  "name": "You'll join as",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "d231fv",
+                      "name": "Key",
+                      "fill": "$agora:color/muted-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "You'll join as",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13
+                    },
+                    {
+                      "type": "text",
+                      "id": "y5Etgp",
+                      "name": "Value",
+                      "fill": "$agora:color/foreground",
+                      "content": "Member",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "hFzG2",
+                  "name": "Signed in as",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Ajuow",
+                      "name": "Key",
+                      "fill": "$agora:color/muted-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Signed in as",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13
+                    },
+                    {
+                      "type": "text",
+                      "id": "sMIB1",
+                      "name": "Value",
+                      "fill": "$agora:color/foreground",
+                      "content": "joao@acme.com",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "B7Wg5",
+              "type": "ref",
+              "ref": "agora:notice-error",
+              "name": "Error",
+              "width": "fill_container",
+              "descendants": {
+                "agora:notice-error-text": {
+                  "content": "Couldn't join Acme. Check your connection and try again."
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "e2qVJ",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "pnqm6",
+                  "type": "ref",
+                  "ref": "agora:button-default",
+                  "name": "Join workspace",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-label": {
+                      "content": "Join workspace"
+                    }
+                  }
+                },
+                {
+                  "type": "text",
+                  "id": "s5txe",
+                  "name": "Note",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "You're not part of Acme until you join.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "n65iR9",
+              "name": "Not you",
+              "gap": "$agora:spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "i9VMC2",
+                  "name": "Text",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Not joao@acme.com?",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 13
+                },
+                {
+                  "id": "jrmHr",
+                  "type": "ref",
+                  "ref": "agora:button-ghost",
+                  "name": "Sign out",
+                  "descendants": {
+                    "agora:button-ghost-label": {
+                      "content": "Sign out"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "oXt2t",
+      "x": 4320,
+      "y": 0,
+      "name": "Auth / Accept invite / Invalid",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "P5ruWm",
+          "name": "Column",
+          "width": 400,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "OZ9dY",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "GUM6a",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "s8pcla",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "plQJe",
+              "name": "Result",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cxVEw",
+                  "name": "Icon",
+                  "width": 48,
+                  "height": 48,
+                  "fill": "$agora:color/muted",
+                  "cornerRadius": "$agora:radius/full",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "eiEMt",
+                      "name": "Icon / Lucide / link-2-off",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "link-2-off",
+                      "library": "lucide",
+                      "fill": "$agora:color/muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "N8Ydb",
+                  "name": "Title",
+                  "fill": "$agora:color/foreground",
+                  "content": "This invite link isn't valid",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 22,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "HH3n6",
+                  "name": "Body",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "The link may be incomplete. Open it again from the email, or ask the person who invited you for a new invite.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "YFhqK",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "GNamF",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Go to Agora",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Go to Agora"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "yx4ix",
+      "x": 0,
+      "y": 960,
+      "name": "Auth / Accept invite / Expired",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "I3JVQu",
+          "name": "Column",
+          "width": 400,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "d5Po93",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "hmjfm",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "ZDsWj",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cRGtn",
+              "name": "Result",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "llP0X",
+                  "name": "Icon",
+                  "width": 48,
+                  "height": 48,
+                  "fill": "$agora:color/muted",
+                  "cornerRadius": "$agora:radius/full",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "BuBFo",
+                      "name": "Icon / Lucide / hourglass",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "hourglass",
+                      "library": "lucide",
+                      "fill": "$agora:color/muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "p1Agi3",
+                  "name": "Title",
+                  "fill": "$agora:color/foreground",
+                  "content": "This invite has expired",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 22,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "nXHZg",
+                  "name": "Body",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Invites last 7 days. Ask Ana Souza to send you a new one.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "s3o1Zr",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "nGTH6",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Go to Agora",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Go to Agora"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "q2KpA",
+      "x": 1440,
+      "y": 960,
+      "name": "Auth / Accept invite / Revoked",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "dIvgx",
+          "name": "Column",
+          "width": 400,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "HaY8I",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "tevbW",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "lDblm",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "rARpV",
+              "name": "Result",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Y0Qtu",
+                  "name": "Icon",
+                  "width": 48,
+                  "height": 48,
+                  "fill": "$agora:color/muted",
+                  "cornerRadius": "$agora:radius/full",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "ax90k",
+                      "name": "Icon / Lucide / ban",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "ban",
+                      "library": "lucide",
+                      "fill": "$agora:color/muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "X2VhUU",
+                  "name": "Title",
+                  "fill": "$agora:color/foreground",
+                  "content": "This invite was withdrawn",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 22,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "BWapu",
+                  "name": "Body",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "The invite to Acme is no longer valid. If you still need to join, ask an Owner of Acme to invite you again.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pAhzX",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "O7knS8",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Go to Agora",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-outline-label": {
+                      "content": "Go to Agora"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "csQkG",
+      "x": 2880,
+      "y": 960,
+      "name": "Auth / Accept invite / Already used",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "a8rKP",
+          "name": "Column",
+          "width": 400,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "vDP0U",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "b34UX",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "jQM6x",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "w4bC8q",
+              "name": "Result",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fuft4",
+                  "name": "Icon",
+                  "width": 48,
+                  "height": 48,
+                  "fill": "$agora:color/muted",
+                  "cornerRadius": "$agora:radius/full",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "Y199w",
+                      "name": "Icon / Lucide / circle-check",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "circle-check",
+                      "library": "lucide",
+                      "fill": "$agora:color/muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "xOOkl",
+                  "name": "Title",
+                  "fill": "$agora:color/foreground",
+                  "content": "This invite was already used",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 22,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "tdacK",
+                  "name": "Body",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Each invite works once. If you joined Acme, open it from Agora.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Eyovh",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "I7sod",
+                  "type": "ref",
+                  "ref": "agora:button-default",
+                  "name": "Open Agora",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-label": {
+                      "content": "Open Agora"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "k5a9p9",
+      "x": 4320,
+      "y": 960,
+      "name": "Auth / Accept invite / Different email",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "rBvKc",
+          "name": "Column",
+          "width": 400,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "n8BhaG",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "P5oOxU",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "A221v",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "aMQOD",
+              "name": "Result",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "iDbtp",
+                  "name": "Icon",
+                  "width": 48,
+                  "height": 48,
+                  "fill": "$agora:color/muted",
+                  "cornerRadius": "$agora:radius/full",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "jczmQ",
+                      "name": "Icon / Lucide / user-x",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "user-x",
+                      "library": "lucide",
+                      "fill": "$agora:color/muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "XhwVQ",
+                  "name": "Title",
+                  "fill": "$agora:color/foreground",
+                  "content": "This invite is for joao@acme.com",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 22,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "sNUTw",
+                  "name": "Body",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "You're signed in as joao.silva@gmail.com. Sign in with joao@acme.com to join Acme.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "X894ME",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "QNPkY",
+                  "type": "ref",
+                  "ref": "agora:button-default",
+                  "name": "Sign in with another account",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-label": {
+                      "content": "Sign in with another account"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "R0jqR",
+      "x": 0,
+      "y": 1920,
+      "name": "Auth / Accept invite / Email not confirmed",
+      "clip": true,
+      "width": 1280,
+      "height": 800,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "up9dF",
+          "name": "Column",
+          "width": 400,
+          "layout": "vertical",
+          "gap": "$agora:spacing/8",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "b1VBr",
+              "name": "Header",
+              "layout": "vertical",
+              "gap": "$agora:spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "bMnDL",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 48
+                },
+                {
+                  "type": "text",
+                  "id": "H2cs8",
+                  "name": "Tagline",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "People and agents working together.",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "zLDr7",
+              "name": "Result",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "SwyCh",
+                  "name": "Icon",
+                  "width": 48,
+                  "height": 48,
+                  "fill": "$agora:color/muted",
+                  "cornerRadius": "$agora:radius/full",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "p1Qm95",
+                      "name": "Icon / Lucide / mail-question-mark",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "mail-question-mark",
+                      "library": "lucide",
+                      "fill": "$agora:color/muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "G0la2",
+                  "name": "Title",
+                  "fill": "$agora:color/foreground",
+                  "content": "Confirm your email to join",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 22,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "hlVYE",
+                  "name": "Body",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Your Microsoft account didn't confirm joao@acme.com. Sign in with an email link to confirm it, then join Acme.",
+                  "lineHeight": 1.5,
+                  "textAlign": "center",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "A6bgL",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/3",
+              "children": [
+                {
+                  "id": "u2Uek",
+                  "type": "ref",
+                  "ref": "agora:button-default",
+                  "name": "Email me a sign-in link",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-default-label": {
+                      "content": "Email me a sign-in link"
+                    }
+                  }
+                },
+                {
+                  "id": "c7kk2",
+                  "type": "ref",
+                  "ref": "agora:button-ghost",
+                  "name": "Sign out",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:button-ghost-label": {
+                      "content": "Sign out"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "b7b5c9a3-08ea-4623-8e80-e4df81e66585"
+}

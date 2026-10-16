@@ -5,6 +5,8 @@ export {
   dangerouslyFindMembershipOfUser,
   dangerouslyListPeople,
   findPeopleNames,
+  listPeople,
+  type Person,
   type WorkspaceView,
 } from "./identity.repo.ts";
 export { user, workspace, workspaceMember } from "./identity.schema.ts";

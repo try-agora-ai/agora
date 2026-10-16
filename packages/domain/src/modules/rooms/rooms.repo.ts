@@ -3,10 +3,11 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { RoomEvent, RoomEventAuthor } from "./room-event.ts";
+import type { MemberChangeType, RoomEvent, RoomEventAuthor } from "./room-event.ts";
 import { room, roomEvent, roomMember } from "./rooms.schema.ts";
 
 export type RoomRole = "admin" | "member";
+// Every read below takes only `active` rows; a `removed` row is the record of a past participation (ADR-0024).
 type RoomMemberStatus = "active";
 
 export type RoomView = { id: string; name: string; createdAt: Date };
@@ -46,7 +47,7 @@ export async function insertMember(
 
 /** The Room in the caller's workspace and the caller's membership in it (`null` when not a member). */
 export async function findRoomWithMembership(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   roomId: string,
 ): Promise<{ room: RoomView; membership: Membership | null } | undefined> {
@@ -65,6 +66,7 @@ export async function findRoomWithMembership(
         eq(roomMember.roomId, room.id),
         inWorkspace(roomMember.workspaceId, auth),
         eq(roomMember.userId, auth.userId),
+        eq(roomMember.status, "active"),
       ),
     )
     .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
@@ -103,6 +105,71 @@ export async function listMembers(
     )
     .orderBy(asc(roomMember.createdAt), asc(roomMember.id));
   return rows.map((row) => ({ userId: row.userId, role: asRole(row.role) }));
+}
+
+const activeMember = (auth: AuthContext, roomId: string, userId: string) =>
+  and(
+    inWorkspace(roomMember.workspaceId, auth),
+    eq(roomMember.roomId, roomId),
+    eq(roomMember.userId, userId),
+    eq(roomMember.status, "active"),
+  );
+
+/** A person's active membership in the Room, read in the transaction that holds the Room's lock. */
+export async function findMembership(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userId: string,
+): Promise<Membership | null> {
+  const [row] = await tx
+    .select({ role: roomMember.role, status: roomMember.status })
+    .from(roomMember)
+    .where(activeMember(auth, roomId, userId));
+  return row ? { role: asRole(row.role), status: asStatus(row.status) } : null;
+}
+
+/** How many active admins the Room has. Only meaningful under the Room's lock, where nobody else changes it. */
+export async function countAdmins(tx: Tx, auth: AuthContext, roomId: string): Promise<number> {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(roomMember)
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.roomId, roomId),
+        eq(roomMember.role, "admin"),
+        eq(roomMember.status, "active"),
+      ),
+    );
+  return row?.count ?? 0;
+}
+
+export async function updateMemberRole(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userId: string,
+  role: RoomRole,
+): Promise<void> {
+  await tx
+    .update(roomMember)
+    .set({ role })
+    .where(activeMember(auth, roomId, userId));
+}
+
+/** Ends the participation by marking the row, never deleting it (ADR-0024); `member.removed` tells the Room. */
+export async function markMemberRemoved(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userId: string,
+  removedAt: Date,
+): Promise<void> {
+  await tx
+    .update(roomMember)
+    .set({ status: "removed", removedAt })
+    .where(activeMember(auth, roomId, userId));
 }
 
 /** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
@@ -161,13 +228,29 @@ function authorOf(row: EventRow): RoomEventAuthor {
   throw new Error(`room_event has an author this code does not read yet: ${row.authorType}`);
 }
 
+const MEMBER_CHANGES: ReadonlySet<string> = new Set<MemberChangeType>([
+  "member.added",
+  "member.removed",
+  "member.promoted",
+  "member.demoted",
+]);
+const isMemberChange = (type: string): type is MemberChangeType => MEMBER_CHANGES.has(type);
+
 function toRoomEvent(row: EventRow): RoomEvent {
   const base = { seq: row.seq, eventId: row.eventId, author: authorOf(row), createdAt: row.createdAt };
+  const { payload } = row;
+  const field = (name: string): unknown =>
+    typeof payload === "object" && payload !== null ? Object.getOwnPropertyDescriptor(payload, name)?.value : undefined;
   if (row.type === "message.posted") {
-    const { payload } = row;
-    const text = typeof payload === "object" && payload !== null && "text" in payload ? payload.text : undefined;
+    const text = field("text");
     if (typeof text !== "string") throw new Error("A message.posted event has no text");
     return { ...base, type: "message.posted", payload: { text } };
+  }
+  if (isMemberChange(row.type)) {
+    const userId = field("userId");
+    const name = field("name");
+    if (typeof userId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no person`);
+    return { ...base, type: row.type, payload: { userId, name } };
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);

@@ -47,9 +47,9 @@
         "radix-ui": "catalog:",
         "react": "catalog:",
         "react-dom": "catalog:",
-        "shadcn": "catalog:",
         "tailwindcss": "catalog:",
         "tw-animate-css": "catalog:",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@agora/api": "workspace:*",
@@ -60,6 +60,7 @@
         "@types/react-dom": "catalog:",
         "@vitejs/plugin-react": "catalog:",
         "jsdom": "catalog:",
+        "shadcn": "catalog:",
         "typescript": "catalog:",
         "vite": "catalog:",
         "vitest": "catalog:",

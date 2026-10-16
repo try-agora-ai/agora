@@ -46,7 +46,7 @@ Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do pr
 | Exploração ou revisão | `<assunto> · <versão ou data>` | `Library / v0.23 component review` |
 | Item arquivado | `Archive / <motivo> / <nome antigo>` | `Archive / Example / Task / Review launch brief` |
 
-As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay` e `Work`. Área nova entra nesta lista no mesmo pull request.
+As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay`, `People` (pessoas do workspace e convites, #123) e `Work`. Área nova entra nesta lista no mesmo pull request.
 
 O nome do componente é também a ligação com o código (ADR-0023): `Conversation / Message bubble` é `MessageBubble`, em `apps/web/src/components/agora/message-bubble.tsx`. Renomear no Figma pede renomear no código no mesmo pull request.
 

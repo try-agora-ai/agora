@@ -127,6 +127,14 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
     return "Couldn't create the Room. Try again; your text is kept.";
   }
 
+  /** The person left the Room or was taken out of it: it leaves the list, and its address reads "Room not found". */
+  function leftRoom(id: string) {
+    setRooms((listed) => listed?.filter((other) => other.id !== id) ?? null);
+    setRoom((current) =>
+      current?.kind === "loaded" && current.room.id === id ? { kind: "not-found", roomId: id } : current,
+    );
+  }
+
   async function signOut() {
     setSigningOut(true);
     setSignOutError(await onSignOut());
@@ -162,9 +170,11 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
             client={client}
             realtime={realtime}
             room={room.room}
+            workspaceName={workspace.name}
             user={user}
             failureText={failureText}
             onSignedOut={onSignedOut}
+            onRemoved={() => leftRoom(room.room.id)}
           />
         )}
         {(room === null || notFound || room.kind === "failed") && (

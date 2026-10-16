@@ -9,6 +9,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** The text of a message event; the queue only ever stores messages. */
+const textOf = (event: RoomEvent) => ("text" in event.payload ? event.payload.text : event.type);
+
 const stored = (eventId: string, text: string, seq: number): RoomEvent => ({
   seq,
   eventId,
@@ -115,7 +118,7 @@ it("three messages written offline are sent in the order they were written once 
   q.wake();
   await vi.advanceTimersByTimeAsync(0);
 
-  expect(sent.map((event) => [event.seq, event.payload.text])).toEqual([
+  expect(sent.map((event) => [event.seq, textOf(event)])).toEqual([
     [1, "one"],
     [2, "two"],
     [3, "three"],
@@ -136,7 +139,7 @@ it("wake sends at once instead of waiting for the next attempt", async () => {
   await vi.advanceTimersByTimeAsync(0);
 
   expect(net.calls.length).toBe(before + 1);
-  expect(sent.map((event) => event.payload.text)).toEqual(["Hello Bea"]);
+  expect(sent.map((event) => textOf(event))).toEqual(["Hello Bea"]);
 });
 
 // fails if: "Try again" sends with a new event_id, or out of order with the other messages not sent
@@ -155,7 +158,7 @@ it("Try again sends the messages not sent with their event_ids, in order", async
   q.retry(second);
   await vi.advanceTimersByTimeAsync(0);
 
-  expect(sent.map((event) => [event.eventId, event.payload.text])).toEqual([
+  expect(sent.map((event) => [event.eventId, textOf(event)])).toEqual([
     [first, "one"],
     [second, "two"],
   ]);
@@ -206,7 +209,7 @@ it("a message the API refuses leaves the queue and the next one is sent", async 
   await vi.advanceTimersByTimeAsync(0);
 
   expect(refused).toEqual(["Use at most 20,000 characters in a message."]);
-  expect(sent.map((event) => event.payload.text)).toEqual(["fine"]);
+  expect(sent.map((event) => textOf(event))).toEqual(["fine"]);
   expect(now()).toEqual([]);
 });
 
@@ -242,7 +245,7 @@ it("when the connection comes back, a message whose request was lost with the co
     { eventId, text: "Hello Bea" },
     { eventId, text: "Hello Bea" },
   ]);
-  expect(sent.map((event) => event.payload.text)).toEqual(["Hello Bea"]);
+  expect(sent.map((event) => textOf(event))).toEqual(["Hello Bea"]);
   expect(now()).toEqual([]);
 });
 
@@ -263,7 +266,7 @@ it("a message written while the connection is down, whose request never answers,
     { eventId, text: "Hello Bea" },
     { eventId, text: "Hello Bea" },
   ]);
-  expect(sent.map((event) => event.payload.text)).toEqual(["Hello Bea"]);
+  expect(sent.map((event) => textOf(event))).toEqual(["Hello Bea"]);
   expect(now()).toEqual([]);
 });
 
@@ -287,7 +290,7 @@ it("a request sent while the connection is down that answers soon after it comes
   await vi.advanceTimersByTimeAsync(5_000);
 
   expect(net.calls).toEqual([{ eventId, text: "Hello Bea" }]);
-  expect(sent.map((event) => event.payload.text)).toEqual(["Hello Bea"]);
+  expect(sent.map((event) => textOf(event))).toEqual(["Hello Bea"]);
 });
 
 // fails if: "Try again" does nothing because the request that gave up is still hanging
@@ -302,6 +305,6 @@ it("Try again after a hanging request gave up sends the message with the same ev
   q.retry(eventId);
   await vi.advanceTimersByTimeAsync(0);
 
-  expect(sent.map((event) => [event.eventId, event.payload.text])).toEqual([[eventId, "Hello Bea"]]);
+  expect(sent.map((event) => [event.eventId, textOf(event)])).toEqual([[eventId, "Hello Bea"]]);
   expect(now()).toEqual([]);
 });

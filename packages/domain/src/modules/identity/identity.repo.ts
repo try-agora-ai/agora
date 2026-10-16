@@ -68,13 +68,25 @@ export async function findPeopleNames(db: Db, auth: AuthContext, userIds: string
   return new Map(rows.map((row) => [row.id, row.name]));
 }
 
-type Person = { id: string; name: string; email: string; workspaceName: string | null };
+export type Person = { id: string; name: string; email: string };
+
+/** Every person of the caller's workspace, by name. */
+export async function listPeople(db: Db, auth: AuthContext): Promise<Person[]> {
+  return db
+    .select({ id: user.id, name: user.name, email: user.email })
+    .from(workspaceMember)
+    .innerJoin(user, eq(user.id, workspaceMember.userId))
+    .where(inWorkspace(workspaceMember.workspaceId, auth))
+    .orderBy(asc(user.name), asc(user.id));
+}
+
+type PersonInWorkspace = { id: string; name: string; email: string; workspaceName: string | null };
 
 /**
  * Every person and the workspace they belong to, across workspaces on purpose: only the sign-in without a
  * provider reads it, on a local machine, to list who one can sign in as (#133).
  */
-export async function dangerouslyListPeople(db: Db): Promise<Person[]> {
+export async function dangerouslyListPeople(db: Db): Promise<PersonInWorkspace[]> {
   return db
     .select({ id: user.id, name: user.name, email: user.email, workspaceName: workspace.name })
     .from(user)
