@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -82,4 +82,20 @@ export async function listPeople(db: Db, auth: AuthContext): Promise<Person[]> {
     .innerJoin(user, eq(user.id, workspaceMember.userId))
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), isActive))
     .orderBy(asc(user.name), asc(user.id));
+}
+
+type PersonInWorkspace = { id: string; name: string; email: string; workspaceName: string | null };
+
+/**
+ * Every person and the workspace they belong to, across workspaces on purpose: only the sign-in without a
+ * provider reads it, on a local machine, to list who one can sign in as (#133). A person removed from their
+ * workspace is listed without one (ADR-0024).
+ */
+export async function dangerouslyListPeople(db: Db): Promise<PersonInWorkspace[]> {
+  return db
+    .select({ id: user.id, name: user.name, email: user.email, workspaceName: workspace.name })
+    .from(user)
+    .leftJoin(workspaceMember, and(eq(workspaceMember.userId, user.id), isActive))
+    .leftJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
+    .orderBy(sql`${workspace.name} asc nulls last`, asc(user.name));
 }

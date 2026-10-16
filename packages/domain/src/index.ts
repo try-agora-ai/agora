@@ -1,5 +1,6 @@
 // Public API of the package. The apps import from here, never from internal files.
 export { createBetterAuthIdentity } from "./adapters/better-auth/better-auth-identity.ts";
+export { createDevIdentity } from "./adapters/better-auth/dev-identity.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export type { Deps } from "./deps.ts";

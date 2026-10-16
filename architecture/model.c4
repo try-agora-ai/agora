@@ -180,7 +180,9 @@ model {
           Convites, papéis, autorização para criar agents e remoção de pessoas
           são casos de uso nossos sobre as tabelas do plugin; o banco garante o
           último Owner (ADR-0026). A biblioteca fica atrás da porta
-          IdentityProvider (ADR-0020) e o email, da porta Mailer.
+          IdentityProvider (ADR-0020) e o email, da porta Mailer. Só em
+          desenvolvimento (DEV_SIGN_IN), a pessoa entra sem provedor como uma
+          pessoa de exemplo; a produção recusa subir assim (ADR-0027).
         '''
         metadata {
           origem 'Better Auth (MIT), adaptador próprio em packages/domain/src/adapters/better-auth'
