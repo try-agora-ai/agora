@@ -11,7 +11,12 @@ import {
   roomDetail,
   SIGNED_IN,
   sidebar,
+  USER,
+  WORKSPACE,
 } from "../testing/render-app.tsx";
+
+// A member of the workspace: an Owner who loses a Room goes back to reading it instead (#21, Work.all-rooms.test.tsx).
+const AS_MEMBER = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } };
 
 const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
 
@@ -172,7 +177,7 @@ it("a last Room the person is no longer in is not reopened", async () => {
 it("a person removed while the Room is open sees Room not found, and the Room leaves the list", async () => {
   const { api, live } = renderApp(
     {
-      "/api/me": SIGNED_IN,
+      "/api/me": AS_MEMBER,
       "/api/rooms": ROOMS,
       [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
       [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
@@ -196,7 +201,7 @@ it("a person removed while the Room is open sees Room not found, and the Room le
 it("a person removed before the history loads sees Room not found, and the Room leaves the list", async () => {
   renderApp(
     {
-      "/api/me": SIGNED_IN,
+      "/api/me": AS_MEMBER,
       "/api/rooms": ROOMS,
       [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
       [`/api/rooms/${ROOM_A.id}/events`]: NOT_FOUND,

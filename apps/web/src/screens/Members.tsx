@@ -23,6 +23,8 @@ type Props = {
   onSignOut: () => Promise<string | null>;
   onOpenWork: () => void;
   onOpenLibrary: () => void;
+  /** Manage → All rooms (#21). */
+  onOpenAllRooms: () => void;
   /** The person left the workspace or stopped being an Owner: who they are has to be read again. */
   onOwnAccessChanged: () => void;
 };
@@ -43,6 +45,7 @@ export function Members({
   onSignOut,
   onOpenWork,
   onOpenLibrary,
+  onOpenAllRooms,
   onOwnAccessChanged,
 }: Props) {
   const list = useMembers({ client, user, workspace, failureText, onSignedOut, onOwnAccessChanged });
@@ -61,6 +64,9 @@ export function Members({
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
       <WorkSidebar
         area="manage"
+        page="members"
+        onOpenMembers={() => undefined}
+        onOpenAllRooms={onOpenAllRooms}
         user={user}
         workspace={workspace}
         onOpenWork={onOpenWork}

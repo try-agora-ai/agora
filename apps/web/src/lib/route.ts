@@ -29,7 +29,10 @@ export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)
 /** Manage → Members, only for Owners (#127). */
 export const MEMBERS_PATH = "/manage/members";
 
-/** Manage is for Owners only; any address under it opens Members, the only page it has. */
+/** Manage → All rooms, only for Owners (#21). */
+export const ALL_ROOMS_PATH = "/manage/rooms";
+
+/** Manage is for Owners only; All rooms has its address, and any other address under Manage opens Members. */
 export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
 
 /** Where an invite link lands, with the token in the fragment (ADR-0026). */
