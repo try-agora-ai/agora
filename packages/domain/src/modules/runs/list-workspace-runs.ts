@@ -44,7 +44,8 @@ export async function listWorkspaceRuns(
     const requesterName = names.get(row.requestedBy);
     // run.requested_by points to the person's workspace row, which is kept when they leave (ADR-0024).
     if (requesterName === undefined) throw new Error("A run has no person of the workspace who asked for it");
-    const durationMs = row.finishedAt === null ? null : row.finishedAt.getTime() - row.createdAt.getTime();
+    // The API stamps when it was asked for and the worker when it ended: two clocks, which may disagree a little.
+    const durationMs = row.finishedAt === null ? null : Math.max(row.finishedAt.getTime() - row.createdAt.getTime(), 0);
     return { ...row, requesterName, durationMs };
   });
   const last = page.at(-1);

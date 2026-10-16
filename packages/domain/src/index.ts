@@ -87,6 +87,7 @@ export {
   type RunSpent,
   relaunchQueuedRuns,
   reportStuckRuns,
+  type WorkspaceRun,
 } from "./modules/runs/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";

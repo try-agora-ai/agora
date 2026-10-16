@@ -244,6 +244,8 @@ export type WorkspaceRunRow = {
   agentId: string;
   agentName: string;
   agentVersionId: string;
+  /** The version's number: 1 when the agent was created, one more on each saved change. */
+  agentVersion: number;
   model: string;
   requestedBy: string;
   status: RunStatus;
@@ -286,6 +288,7 @@ export async function findWorkspaceRuns(
       agentId: run.agentId,
       agentName: agent.name,
       agentVersionId: run.agentVersionId,
+      agentVersion: agentVersion.number,
       model: agentVersion.model,
       requestedBy: run.requestedBy,
       status: run.status,
