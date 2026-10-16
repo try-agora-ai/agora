@@ -9,7 +9,6 @@ import {
 } from "@agora/domain";
 import { ConfigError, loadConfig } from "./config.ts";
 import { startServer } from "./server.ts";
-import { createShutdown, exitOnSignals } from "./shutdown.ts";
 
 function start() {
   const config = loadConfig();
@@ -32,7 +31,7 @@ function start() {
     identity: createBetterAuthIdentity({ db, redis, clock: systemClock, logger, ...config.auth }),
   };
 
-  startServer(deps, config, (server) => exitOnSignals(createShutdown(server, deps, config.shutdownTimeoutMs), logger));
+  startServer(deps, config);
 }
 
 try {

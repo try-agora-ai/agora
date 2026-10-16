@@ -1,10 +1,12 @@
 import { once } from "node:events";
 import { get } from "node:http";
-import type { Server } from "node:net";
-import { makeTestDeps } from "@agora/domain/testing";
+import { connect, type Server } from "node:net";
+import { createDb, type Deps } from "@agora/domain";
+import { createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
 import { afterEach, expect, it } from "vitest";
 import { type Env, loadConfig } from "./config.ts";
 import { startServer } from "./server.ts";
+import { fakeProcess } from "./testing/fake-process.ts";
 
 const env = {
   API_DATABASE_URL: "postgres://user:pass@db.internal:5432/agora_api",
@@ -23,14 +25,25 @@ afterEach(async () => {
 });
 
 /** Starts the server as main.ts does, from the parsed environment; only the port is free, so tests do not collide. */
-async function listening(extra: Env = {}) {
-  const deps = makeTestDeps();
-  const server = startServer(deps, { ...loadConfig({ ...env, ...extra }), port: 0 });
+async function listening(extra: Env = {}, deps: Deps = makeTestDeps(), signals = fakeProcess()) {
+  const server = startServer(deps, { ...loadConfig({ ...env, ...extra }), port: 0 }, signals);
   await once(server, "listening");
   servers.push(server);
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the server is not listening on a TCP port");
   return address.port;
+}
+
+/** The shutdown closes Postgres, so these tests get their own database instead of the worker's. */
+async function shutdownDeps() {
+  const db = createDb({ url: await createScratchDatabase() });
+  await db.$client.query("select 1");
+  return makeTestDeps({ db });
+}
+
+/** The exit code, or "unbounded" when the process would still be running a second later. */
+function exitWithin1s(signals: ReturnType<typeof fakeProcess>) {
+  return Promise.race([signals.exited, once(AbortSignal.timeout(1_000), "abort").then(() => "unbounded")]);
 }
 
 /** The HTTP status, or the connection error code. Plain node:http: the test deps replace the global fetch with the OAuth fake. */
@@ -57,4 +70,44 @@ it("listens only on the address HOST names", async () => {
 
   expect(await statusOf("127.0.0.1", port)).toBe(200);
   expect(await statusOf("::1", port)).toBe("ECONNREFUSED");
+});
+
+// fails if: the started server does not register the shutdown, or an idle connection keeps it open after SIGTERM
+it("closes with an idle connection open and exits with code 0 on SIGTERM", async () => {
+  const deps = await shutdownDeps();
+  const signals = fakeProcess();
+  const port = await listening({ HOST: "127.0.0.1" }, deps, signals);
+  const socket = connect(port, "127.0.0.1");
+  await once(socket, "connect");
+  const socketClosed = once(socket, "close");
+
+  signals.send("SIGTERM");
+
+  try {
+    expect(await exitWithin1s(signals)).toBe(0);
+    await socketClosed;
+    expect(await statusOf("127.0.0.1", port)).toBe("ECONNREFUSED");
+    expect(deps.db.$client.ended).toBe(true);
+  } finally {
+    socket.destroy();
+  }
+});
+
+// fails if: the shutdown ignores SHUTDOWN_TIMEOUT_MS and waits for its default or another fixed deadline
+it("ends the shutdown at the SHUTDOWN_TIMEOUT_MS deadline and exits with code 1", async () => {
+  const deps = await shutdownDeps();
+  const held = await deps.db.$client.connect(); // pool.end() waits for it, so only the deadline ends the shutdown
+  const signals = fakeProcess();
+  await listening({ HOST: "127.0.0.1", SHUTDOWN_TIMEOUT_MS: "150" }, deps, signals);
+
+  signals.send("SIGTERM");
+
+  try {
+    expect(await exitWithin1s(signals)).toBe(1);
+    expect(deps.logger.lines).toContainEqual(
+      expect.objectContaining({ level: "warn", msg: "shutdown timed out", timeoutMs: 150 }),
+    );
+  } finally {
+    held.release();
+  }
 });
