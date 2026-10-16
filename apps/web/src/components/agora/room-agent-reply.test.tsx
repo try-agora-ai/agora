@@ -67,7 +67,7 @@ afterEach(() => {
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
   const api = fakeApiFetch(routes);
   const live = fakeRealtime();
-  render(
+  const { unmount } = render(
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
@@ -79,7 +79,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
       onRemoved={() => undefined}
     />,
   );
-  return { live, api };
+  return { live, api, unmount };
 }
 
 async function connected(live: ReturnType<typeof fakeRealtime>) {
@@ -289,4 +289,27 @@ it("a request that failed to load is fetched again, and the quote shows", async 
   const quote = await screen.findByRole("button", { name: /^Go to the request of Ada Lovelace/ });
   expect(quote).toHaveTextContent("@Atlas sum it up");
   expect(api.requests.filter((call) => call === `GET ${EVENTS}?after=0&limit=1`)).toHaveLength(2);
+});
+
+// fails if: a request that fails after the Room closed is fetched again, so the closed Room is asked every 5 seconds
+it("a request that fails after the Room closed is not fetched again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  let fail!: (reply: Error) => void;
+  const held = new Promise<Error>((resolve) => {
+    fail = resolve;
+  });
+  const recent = Array.from({ length: 49 }, (_, i) => message(i + 51, BEA_ID, `recent ${i + 51}`));
+  const { live, api, unmount } = renderRoom({
+    [EVENTS]: page([...recent, reply(100, ATLAS, "Friday.", 1)], 100),
+    [`${EVENTS}?after=0&limit=1`]: [held],
+  });
+  await connected(live);
+  await screen.findByText("Friday.");
+  await waitFor(() => expect(api.requests).toContain(`GET ${EVENTS}?after=0&limit=1`));
+
+  unmount();
+  await act(async () => fail(new TypeError("lost")));
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+  expect(api.requests.filter((call) => call === `GET ${EVENTS}?after=0&limit=1`)).toHaveLength(1);
 });

@@ -168,6 +168,8 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
       syncOfRoom.current = null;
       for (const timer of retries) clearTimeout(timer);
       retries.clear();
+      // A quoted request still on its way answers into a set nobody reads, so it neither shows nor tries again.
+      askedQuoted.current = new Set();
     };
   }, [client, realtime, roomId, failureMessage]);
 
@@ -192,7 +194,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
       askedQuoted.current.add(seq);
       const asked = askedQuoted.current;
       const result = await fetchRoomEvents(client, roomId, { after: seq - 1, limit: 1 });
-      // Another Room opened meanwhile: this answer is not its.
+      // The Room closed or another opened meanwhile: this answer is not its.
       if (asked !== askedQuoted.current) return;
       if (result.ok) {
         const event = result.value.events.find((candidate) => candidate.seq === seq);
