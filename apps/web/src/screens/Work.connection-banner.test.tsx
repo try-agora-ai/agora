@@ -1,0 +1,137 @@
+import { act, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { fakeRealtime } from "../testing/fake-event-source.ts";
+import { NO_EVENTS, ROOM_A, ROOMS, renderApp, roomDetail, SIGNED_IN } from "../testing/render-app.tsx";
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const GONE_ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c9";
+const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
+const IN_ROOM_A = {
+  "/api/me": SIGNED_IN,
+  "/api/rooms": ROOMS,
+  [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+  [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+  [`/api/rooms/${GONE_ROOM_ID}`]: NOT_FOUND,
+};
+
+const banner = () => screen.queryByRole("status", { name: "Connection" });
+
+/** Room A open, its connection ready. */
+async function openRoomA() {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const { live } = renderApp(IN_ROOM_A, `/rooms/${ROOM_A.id}`);
+  await waitFor(() => expect(live.opened.length).toBe(1));
+  act(() => live.latest().emit("ready", { rooms: [] }));
+  return live;
+}
+
+const ready = (live: ReturnType<typeof fakeRealtime>) => act(() => live.latest().emit("ready", { rooms: [] }));
+
+// fails if: the band shows while connected, blinks at once on a drop, does not grow into Still reconnecting, or stays
+// after the connection is back
+it("the band shows Reconnecting 5 s after the connection drops, Still reconnecting at 20 s, and goes when it is back", async () => {
+  const live = await openRoomA();
+  expect(banner()).toBeNull();
+
+  act(() => live.latest().drop());
+  await act(() => vi.advanceTimersByTimeAsync(4_900));
+  expect(banner()).toBeNull();
+
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(banner()).toHaveTextContent("Reconnecting… Messages you send will go out when the connection is back.");
+  expect(screen.queryByRole("button", { name: "Try now" })).toBeNull();
+
+  await act(() => vi.advanceTimersByTimeAsync(15_000));
+  expect(banner()).toHaveTextContent(
+    "Still reconnecting… New messages may be delayed. Yours are saved and will be sent.",
+  );
+  expect(screen.getByRole("button", { name: "Try now" })).toBeVisible();
+
+  ready(live);
+  expect(banner()).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
+});
+
+/** The browser says it lost or got back the network. */
+function browserGoes(state: "offline" | "online") {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(state === "online");
+  act(() => {
+    window.dispatchEvent(new Event(state));
+  });
+}
+
+// fails if: Try now is not offered, opens nothing, does not say it is trying, or hides a failed attempt
+it("Try now opens a connection at once, shows Reconnecting while it tries, and Still reconnecting again if it fails", async () => {
+  const live = await openRoomA();
+  act(() => live.latest().drop());
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  const before = live.opened.length;
+
+  act(() => screen.getByRole("button", { name: "Try now" }).click());
+
+  expect(live.opened.length).toBe(before + 1);
+  expect(banner()).toHaveTextContent("Reconnecting…");
+  act(() => live.latest().drop());
+  expect(banner()).toHaveTextContent("Still reconnecting…");
+
+  act(() => screen.getByRole("button", { name: "Try now" }).click());
+  ready(live);
+  expect(banner()).toBeNull();
+});
+
+// fails if: the first connection that takes long says nothing, or says Reconnecting though it never connected
+it("a first connection still not ready after 5 s shows Connecting…", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const { live } = renderApp(IN_ROOM_A, `/rooms/${ROOM_A.id}`);
+  await waitFor(() => expect(live.opened.length).toBe(1));
+
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+  expect(banner()).toHaveTextContent("Connecting… Messages you send will go out once Agora is connected.");
+  ready(live);
+  expect(banner()).toBeNull();
+});
+
+// fails if: the browser going offline waits like a drop, or going online does not reconnect at once
+it("the browser going offline shows Offline at once; back online, it reconnects now and shows Reconnecting until open", async () => {
+  const live = await openRoomA();
+  const before = live.opened.length;
+
+  browserGoes("offline");
+  expect(banner()).toHaveTextContent(
+    "You're offline. Check your internet connection. Messages will be sent when you're back online.",
+  );
+  act(() => live.latest().drop());
+  expect(banner()).toHaveTextContent("You're offline.");
+
+  browserGoes("online");
+  expect(live.opened.length).toBe(before + 1);
+  expect(banner()).toHaveTextContent("Reconnecting…");
+  ready(live);
+  expect(banner()).toBeNull();
+});
+
+// fails if: outside a Room the band is missing when offline, or stays with the state of a connection that closed
+it("outside a Room, only Offline shows, and leaving a Room while reconnecting takes the band away", async () => {
+  const live = await openRoomA();
+  act(() => live.latest().drop());
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(banner()).toHaveTextContent("Still reconnecting…");
+
+  // The browser goes back to the address of a Room the person cannot see: Work, with no Room open.
+  act(() => window.history.pushState(null, "", `/rooms/${GONE_ROOM_ID}`));
+  act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  expect(await screen.findByRole("heading", { level: 2, name: "Room not found" })).toBeVisible();
+  await waitFor(() => expect(banner()).toBeNull());
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(banner()).toBeNull();
+
+  browserGoes("offline");
+  expect(banner()).toHaveTextContent("You're offline.");
+  browserGoes("online");
+  expect(banner()).toBeNull();
+});
