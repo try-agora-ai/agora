@@ -40,6 +40,16 @@ it("the API refuses to start with DEV_SIGN_IN=true and NODE_ENV=production, and 
   expect(line.reason).toContain("DEV_SIGN_IN");
 });
 
+// fails if: the API process starts in production with no email provider, or the reason does not name the variable
+it("the API refuses to start in production without RESEND_API_KEY, and says why", () => {
+  const run = startApi({ ...valid, NODE_ENV: "production" });
+
+  expect(run.status).toBe(1);
+  const line = RefusalLine.parse(JSON.parse(run.stdout.trim().split("\n").at(-1) ?? "{}"));
+  expect(line).toMatchObject({ level: "error", msg: "api refused to start" });
+  expect(line.reason).toContain("RESEND_API_KEY is required (in production the emails are sent through Resend)");
+});
+
 // fails if: the production image of the API runs without NODE_ENV=production, or turns the sign-in without a
 // provider on, so the guard of the configuration would not hold there
 it("the API image runs with NODE_ENV=production and never sets DEV_SIGN_IN", () => {
