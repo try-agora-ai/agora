@@ -61,8 +61,10 @@ export function createShutdown(server: Server, deps: Pick<Deps, "db" | "redis" |
   };
 }
 
+type SignalTarget = { on(signal: NodeJS.Signals, listener: () => void): unknown; exit(code: number): void };
+
 /** Starts the shutdown on the first SIGTERM or SIGINT and exits with its code; later signals keep the first deadline. */
-export function exitOnSignals(shutdown: () => Promise<number>, logger: Deps["logger"]) {
+export function exitOnSignals(shutdown: () => Promise<number>, logger: Deps["logger"], target: SignalTarget = process) {
   let closing = false;
   const stop = (signal: NodeJS.Signals) => {
     if (closing) return;
@@ -70,13 +72,13 @@ export function exitOnSignals(shutdown: () => Promise<number>, logger: Deps["log
     logger.info("shutting down", { signal });
     // shutdown() logs each failure and resolves with the exit code; the rejection handler covers what it could not foresee.
     void shutdown().then(
-      (code) => process.exit(code),
+      (code) => target.exit(code),
       (error: unknown) => {
         logger.error("shutdown failed", errorFields(error));
-        process.exit(1);
+        target.exit(1);
       },
     );
   };
-  process.on("SIGTERM", () => stop("SIGTERM"));
-  process.on("SIGINT", () => stop("SIGINT"));
+  target.on("SIGTERM", () => stop("SIGTERM"));
+  target.on("SIGINT", () => stop("SIGINT"));
 }

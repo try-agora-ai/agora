@@ -1,10 +1,10 @@
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import { connect } from "node:net";
 import { closeDb, createDb } from "@agora/domain";
 import { createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
 import { expect, it } from "vitest";
-import { createShutdown } from "./shutdown.ts";
+import { createShutdown, exitOnSignals } from "./shutdown.ts";
 
 async function listeningServer() {
   const server = createServer();
@@ -220,5 +220,75 @@ it("preserves every in-flight request sharing one HTTP connection", async () => 
     socket.destroy();
     server.closeAllConnections();
     await closing;
+  }
+});
+
+// Stands in for the Node process: the test sends the signals and sees the exit code without ending the test runner.
+function fakeProcess() {
+  const signals = new EventEmitter();
+  const exited = Promise.withResolvers<number>();
+  const codes: number[] = [];
+  return {
+    on: (signal: NodeJS.Signals, listener: () => void) => signals.on(signal, listener),
+    exit: (code: number) => {
+      codes.push(code);
+      exited.resolve(code);
+    },
+    send: (signal: NodeJS.Signals) => signals.emit(signal),
+    exited: exited.promise,
+    codes,
+  };
+}
+
+// fails if: a supported signal does not start the shutdown or a clean shutdown exits nonzero
+it.each(["SIGTERM", "SIGINT"] satisfies NodeJS.Signals[])(
+  "exits with code 0 after a clean shutdown on %s",
+  async (signal) => {
+    const server = await listeningServer();
+    const deps = makeTestDeps({ db: await connectedDb() });
+    const target = fakeProcess();
+    exitOnSignals(createShutdown(server, deps), deps.logger, target);
+
+    target.send(signal);
+
+    expect(await Promise.race([target.exited, once(AbortSignal.timeout(1_000), "abort").then(() => "unbounded")])).toBe(
+      0,
+    );
+    expect(target.codes).toEqual([0]);
+    expect(server.listening).toBe(false);
+    expect(deps.logger.lines).toEqual([expect.objectContaining({ level: "info", msg: "shutting down", signal })]);
+  },
+);
+
+// fails if: a second signal restarts the deadline, exits before it, or exits twice
+it("keeps the first deadline when a second SIGTERM arrives during the shutdown", async () => {
+  const server = await listeningServer();
+  const deps = makeTestDeps({ db: await connectedDb() });
+  const stop = createShutdown(server, deps, 200);
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("Expected a TCP listener");
+  const received = once(server, "request");
+  const socket = connect(address.port, "127.0.0.1");
+  await once(socket, "connect");
+  socket.write("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  await received;
+  const target = fakeProcess();
+  exitOnSignals(stop, deps.logger, target);
+  try {
+    const start = performance.now();
+    target.send("SIGTERM");
+    target.send("SIGTERM");
+    expect(target.codes).toEqual([]);
+    const code = await Promise.race([target.exited, once(AbortSignal.timeout(1_000), "abort").then(() => "unbounded")]);
+    expect(code).toBe(1);
+    expect(performance.now() - start).toBeGreaterThanOrEqual(190);
+    expect(target.codes).toEqual([1]);
+    expect(deps.logger.lines).toEqual([
+      expect.objectContaining({ level: "info", msg: "shutting down", signal: "SIGTERM" }),
+      expect.objectContaining({ level: "warn", msg: "shutdown timed out", timeoutMs: 200, openConnections: 1 }),
+    ]);
+  } finally {
+    socket.destroy();
+    server.closeAllConnections();
   }
 });
