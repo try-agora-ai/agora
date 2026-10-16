@@ -146,6 +146,7 @@ const avatar = (id) => ({
 });
 
 const statusText = { Sending: "Sending…", "Not sent": "Not sent · Try again" };
+// #176: Actor follows the Figma set approved in #111 (Actor=Self|Person|Agent); Side stays for the existing screens.
 const bubbles = [
   ["Start", "Default"],
   ["End", "Default"],
@@ -192,7 +193,7 @@ const bubbles = [
     id,
     "Conversation",
     "Message bubble",
-    { Side: side, State: state },
+    { Side: side, State: state, Actor: side === "End" ? "Self" : "Person" },
     {
       layout: "horizontal",
       gap: "$spacing/2",
@@ -1235,6 +1236,721 @@ const accessLogRow = component(
   },
 );
 
+// #176: the agent working design approved in Figma (#103 round 3, #111), migrated as is. Figma measures in px map to
+// the nearest step of this scale; where no step matches, design/176-agent-working/README.md lists the change.
+// 13 px text sits on a 20 px line and 12 px text on an 18 px line, as in Figma.
+const LINE_13 = 20 / 13;
+const LINE_12 = 1.5;
+
+const agentAvatar = component(
+  "avatar-agent",
+  "People",
+  "Avatar",
+  { Kind: "Agent", Presence: "None" },
+  {
+    width: 32,
+    height: 32,
+    layout: "horizontal",
+    justifyContent: "center",
+    alignItems: "center",
+    cornerRadius: "$radius/full",
+    fill: "$color/agent-tint",
+    children: [text("avatar-agent-initials", "Initials", "AT", 12, "400", "$color/primary")],
+  },
+);
+
+// Three dots that read as "working…". In code they pulse in sequence (1.2 s loop); with reduced motion they stay still.
+const workingDots = component(
+  "working-dots",
+  "Conversation",
+  "Working dots",
+  { State: "Default" },
+  {
+    layout: "horizontal",
+    gap: "$spacing/1",
+    alignItems: "center",
+    children: [1, 0.55, 0.25].map((opacity, i) => ({
+      type: "frame",
+      id: `working-dots-dot-${i + 1}`,
+      name: "Dot",
+      width: 5,
+      height: 5,
+      cornerRadius: "$radius/full",
+      fill: "$color/muted-foreground",
+      opacity,
+    })),
+  },
+);
+
+const stepPulse = component(
+  "step-pulse",
+  "Conversation",
+  "Step pulse",
+  { State: "Default" },
+  {
+    width: 14,
+    height: 14,
+    layout: "none",
+    children: [
+      {
+        type: "frame",
+        id: "step-pulse-halo",
+        name: "Halo",
+        x: 0,
+        y: 0,
+        width: 14,
+        height: 14,
+        cornerRadius: "$radius/full",
+        fill: "$color/primary",
+        opacity: 0.18,
+      },
+      {
+        type: "frame",
+        id: "step-pulse-core",
+        name: "Core",
+        x: 4,
+        y: 4,
+        width: 6,
+        height: 6,
+        cornerRadius: "$radius/full",
+        fill: "$color/primary",
+      },
+    ],
+  },
+);
+
+const runSteps = ["Done", "Current"].map((state) => {
+  const id = `run-step-${state.toLowerCase()}`;
+  const done = state === "Done";
+  return component(
+    id,
+    "Conversation",
+    "Run step",
+    { State: state },
+    {
+      layout: "horizontal",
+      gap: "$spacing/2",
+      alignItems: "center",
+      children: [
+        done
+          ? icon(`${id}-marker`, "check", 14, "$color/muted-foreground")
+          : { type: "ref", id: `${id}-marker`, name: "Marker", ref: "step-pulse" },
+        text(
+          `${id}-label`,
+          "Label",
+          "Searched the Library · 4 results",
+          13,
+          done ? "400" : "500",
+          done ? "$color/muted-foreground" : "$color/foreground",
+          { lineHeight: LINE_13 },
+        ),
+      ],
+    },
+  );
+});
+
+// The request at the top of an answer that entered after other messages; a click scrolls to the request.
+const replyQuote = component(
+  "reply-quote",
+  "Conversation",
+  "Reply quote",
+  { State: "Default" },
+  {
+    layout: "horizontal",
+    gap: "$spacing/2",
+    padding: ["$spacing/1", "$spacing/2"],
+    alignItems: "center",
+    cornerRadius: "$radius/sm",
+    fill: "$color/muted",
+    children: [
+      icon("reply-quote-icon", "reply", 14, "$color/muted-foreground"),
+      text("reply-quote-author", "Author", "Gabriel", 12, "500", "$color/foreground", { lineHeight: LINE_12 }),
+      text("reply-quote-excerpt", "Excerpt", "summarize the launch risks", 12, "400", "$color/muted-foreground", {
+        lineHeight: LINE_12,
+      }),
+    ],
+  },
+);
+
+// #176 (proposal, founder's acceptance pending): the "Agent" badge of #16 as its own variant, with the look the
+// Actor=Agent bubble approved in #111 already carries, so the Members panel and other lists reuse it.
+const agentBadge = component(
+  "badge-agent",
+  "Controls",
+  "Badge",
+  { Variant: "Agent" },
+  {
+    // Figma pads it 1 × 6 px on a 20 px line; a fixed height keeps that without a 1 px step.
+    height: 20,
+    layout: "horizontal",
+    padding: [0, "$spacing/1.5"],
+    gap: "$spacing/1",
+    alignItems: "center",
+    cornerRadius: "$radius/sm",
+    fill: "$color/agent-tint",
+    children: [
+      icon("badge-agent-icon", "bot", 12, "$color/primary", { enabled: false }),
+      text("badge-agent-label", "Label", "Agent", 12, "400", "$color/primary"),
+    ],
+  },
+);
+
+// The agent's message (#111): the bubble hugs its text up to 540 px, the badge follows the name, no agent version.
+const agentBubble = component(
+  "message-agent-default",
+  "Conversation",
+  "Message bubble",
+  { Side: "Start", State: "Default", Actor: "Agent" },
+  {
+    layout: "horizontal",
+    gap: "$spacing/2",
+    children: [
+      {
+        type: "ref",
+        id: "message-agent-default-avatar",
+        name: "Avatar",
+        ref: "avatar-agent",
+        descendants: { "avatar-agent-initials": { fill: "$color/foreground" } },
+      },
+      {
+        type: "frame",
+        id: "message-agent-default-bubble",
+        name: "Bubble",
+        layout: "vertical",
+        gap: "$spacing/2",
+        padding: ["$spacing/3", "$spacing/5"],
+        cornerRadius: "$radius/lg",
+        fill: "$color/muted",
+        children: [
+          {
+            type: "frame",
+            id: "message-agent-default-author-row",
+            name: "Author",
+            layout: "horizontal",
+            gap: "$spacing/2",
+            alignItems: "center",
+            children: [
+              text("message-agent-default-author", "Author name", "Atlas", 13, "500", "$color/foreground", {
+                lineHeight: LINE_13,
+              }),
+              { type: "ref", id: "message-agent-default-badge", name: "Agent badge", ref: "badge-agent" },
+            ],
+          },
+          text(
+            "message-agent-default-text",
+            "Text",
+            "Can you check the remaining risks before Thursday?",
+            14,
+            "400",
+            "$color/foreground",
+            { lineHeight: LINE_12 },
+          ),
+        ],
+      },
+    ],
+  },
+);
+
+// The only sign of agent work in the conversation, one line for the whole Room, always after the last message;
+// Pinned above the composer when the viewer has scrolled up. Stopped and Failed stay, for everyone in the Room, until
+// someone dismisses them. View opens the Activity panel. Never written to the Room log.
+const lineLook = {
+  One: {
+    words: [
+      ["agent", "Atlas"],
+      ["activity", "is reading Launch brief"],
+      ["time", "· 0:18"],
+    ],
+  },
+  Several: {
+    words: [
+      ["agent", "Atlas and Nova"],
+      ["activity", "are working · 2 tasks"],
+    ],
+  },
+  "With queue": {
+    words: [
+      ["agent", "Atlas"],
+      ["activity", "is working · 2 waiting"],
+    ],
+  },
+  Stopped: {
+    glyph: ["octagon-pause", "$color/muted-foreground"],
+    words: [
+      ["agent", "Atlas"],
+      ["activity", "stopped at the step limit · nothing was posted"],
+    ],
+  },
+  Failed: {
+    glyph: ["circle-alert", "$color/destructive"],
+    words: [
+      ["agent", "Atlas"],
+      ["activity", "couldn't finish: Google Drive didn't respond · nothing was posted"],
+    ],
+  },
+};
+const link = (id, name, content) => text(id, name, content, 13, "500", "$color/primary", { lineHeight: LINE_13 });
+const workingLines = ["Inline", "Pinned"].flatMap((placement) =>
+  Object.entries(lineLook).map(([state, look]) => {
+    const id = `working-line-${state.toLowerCase().replace(" ", "-")}-${placement.toLowerCase()}`;
+    const pinned = placement === "Pinned";
+    return component(
+      id,
+      "Conversation",
+      "Working line",
+      { State: state, Placement: placement },
+      {
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: pinned ? ["$spacing/2", "$spacing/3"] : ["$spacing/1", 0],
+        alignItems: "center",
+        ...(pinned && {
+          cornerRadius: "$radius/lg",
+          fill: "$color/background",
+          stroke: "$color/border",
+          strokeWidth: 1,
+        }),
+        children: [
+          look.glyph
+            ? icon(`${id}-icon`, look.glyph[0], 16, look.glyph[1])
+            : { type: "ref", id: `${id}-dots`, name: "Working dots", ref: "working-dots" },
+          {
+            type: "frame",
+            id: `${id}-text`,
+            name: "Text",
+            layout: "horizontal",
+            gap: "$spacing/1",
+            alignItems: "center",
+            children: look.words.map(([part, content]) =>
+              text(
+                `${id}-${part}`,
+                part[0].toUpperCase() + part.slice(1),
+                content,
+                13,
+                part === "agent" ? "500" : "400",
+                part === "agent" ? "$color/foreground" : "$color/muted-foreground",
+                { lineHeight: LINE_13 },
+              ),
+            ),
+          },
+          link(`${id}-action`, "Action", "View"),
+          ...(look.glyph ? [link(`${id}-dismiss`, "Dismiss", "Dismiss")] : []),
+        ],
+      },
+    );
+  }),
+);
+
+// One request in the Room queue. Stop, Cancel, Try again and Dismiss are only for the person who asked and the Room
+// admins; nothing here is posted to the conversation.
+const itemLook = {
+  Working: {
+    card: true,
+    status: "· reading Launch brief · 0:18",
+    quote: ["Gabriel", "summarize the launch risks"],
+    meta: "Asked at 9:14 · step 3 of up to 12",
+    actions: ["View steps", "Stop"],
+  },
+  "Working expanded": {
+    card: true,
+    status: "· reading Launch brief · 0:18",
+    quote: ["Gabriel", "summarize the launch risks"],
+    meta: "Asked at 9:14 · step 3 of up to 12",
+    steps: [
+      ["done", "Read the conversation"],
+      ["done", "Searched the Library · 4 results"],
+      ["current", "Reading Launch brief"],
+    ],
+    actions: ["Hide steps", "Stop"],
+  },
+  Queued: {
+    status: "· next in line",
+    quote: ["Maya", "draft the support FAQ from the brief"],
+    meta: "Asked at 9:16",
+    actions: ["Cancel"],
+  },
+  Done: {
+    status: "· answered at 9:12 · 0:38",
+    quote: ["Alex", "compare onboarding feedback"],
+    meta: "4 steps · read 2 sources",
+    actions: ["Go to answer"],
+  },
+  Stopped: {
+    card: true,
+    glyph: "octagon-pause",
+    status: "· stopped at the step limit",
+    quote: ["Gabriel", "summarize the launch risks"],
+    meta: "12 of 12 steps · nothing was posted",
+    actions: ["Try again", "Dismiss"],
+  },
+  Failed: {
+    card: true,
+    glyph: "circle-alert",
+    status: "· couldn't finish",
+    statusColor: "$color/destructive",
+    quote: ["Gabriel", "summarize the launch risks"],
+    meta: "Google Drive didn't respond · nothing was posted",
+    actions: ["Try again", "Dismiss"],
+  },
+};
+const itemId = (state) => `activity-item-${state.toLowerCase().replace(" ", "-")}`;
+const queueItems = Object.entries(itemLook).map(([state, look]) => {
+  const id = itemId(state);
+  const working = state.startsWith("Working");
+  return component(
+    id,
+    "Work",
+    "Activity queue item",
+    { State: state },
+    {
+      width: 344,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: "$spacing/3",
+      cornerRadius: "$radius/lg",
+      ...(look.card && { fill: "$color/background", stroke: "$color/border", strokeWidth: 1 }),
+      children: [
+        { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: "avatar-agent" },
+        {
+          type: "frame",
+          id: `${id}-content`,
+          name: "Content",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/1",
+          children: [
+            {
+              type: "frame",
+              id: `${id}-head`,
+              name: "Agent and status",
+              width: "fill_container",
+              layout: "horizontal",
+              gap: "$spacing/1",
+              alignItems: "center",
+              children: [
+                ...(working ? [{ type: "ref", id: `${id}-dots`, name: "Working dots", ref: "working-dots" }] : []),
+                ...(look.glyph ? [icon(`${id}-icon`, look.glyph, 24, "$color/foreground")] : []),
+                text(`${id}-agent`, "Agent", "Atlas", 13, "500", "$color/foreground", { lineHeight: LINE_13 }),
+                text(`${id}-status`, "Status", look.status, 13, "400", look.statusColor ?? "$color/muted-foreground", {
+                  textGrowth: "fixed-width",
+                  width: "fill_container",
+                  lineHeight: LINE_13,
+                }),
+              ],
+            },
+            {
+              type: "ref",
+              id: `${id}-quote`,
+              name: "Reply quote",
+              ref: "reply-quote",
+              descendants: {
+                "reply-quote-author": { content: look.quote[0] },
+                "reply-quote-excerpt": { content: look.quote[1] },
+              },
+            },
+            text(`${id}-meta`, "Meta", look.meta, 12, "400", "$color/muted-foreground", {
+              textGrowth: "fixed-width",
+              width: "fill_container",
+              lineHeight: LINE_12,
+            }),
+            ...(look.steps
+              ? [
+                  {
+                    type: "frame",
+                    id: `${id}-steps`,
+                    name: "Steps",
+                    layout: "vertical",
+                    gap: "$spacing/2",
+                    children: look.steps.map(([kind, label], i) => ({
+                      type: "ref",
+                      id: `${id}-step-${i + 1}`,
+                      name: "Run step",
+                      ref: `run-step-${kind}`,
+                      descendants: { [`run-step-${kind}-label`]: { content: label } },
+                    })),
+                  },
+                ]
+              : []),
+            {
+              type: "frame",
+              id: `${id}-actions`,
+              name: "Actions",
+              layout: "horizontal",
+              gap: "$spacing/4",
+              children: look.actions.map((label, i) => link(`${id}-action-${i + 1}`, `Action / ${label}`, label)),
+            },
+          ],
+        },
+      ],
+    },
+  );
+});
+
+// The Activity panel as the Room queue, grouped by state with Needs attention on top; a group without items is not
+// shown. Epic 1: every mention is its own run, so Queued never appears. Epic 4: one queue per agent, cancel only.
+const QUEUE_NOVA = {
+  "avatar-agent-initials": { content: "NV" },
+  "activity-item-working-agent": { content: "Nova" },
+  "activity-item-working-status": { content: "· searching the Library · 0:06" },
+  "activity-item-working-quote/reply-quote-author": { content: "Alex" },
+  "activity-item-working-quote/reply-quote-excerpt": { content: "draft the review agenda" },
+  "activity-item-working-meta": { content: "Asked at 9:15 · step 1 of up to 12" },
+};
+const QUEUE_SECOND = {
+  "activity-item-queued-status": { content: "· 2nd in line" },
+  "activity-item-queued-quote/reply-quote-author": { content: "Alex" },
+  "activity-item-queued-quote/reply-quote-excerpt": { content: "compare pricing with the last launch" },
+  "activity-item-queued-meta": { content: "Asked at 9:17" },
+};
+const queueLook = {
+  "Epic 1": [
+    ["Working", null, [["Working"], ["Working", QUEUE_NOVA]]],
+    ["Done today", null, [["Done"]]],
+  ],
+  "Epic 4": [
+    ["Working", null, [["Working"]]],
+    ["Queued", "· Atlas takes them in order", [["Queued"], ["Queued", QUEUE_SECOND]]],
+    ["Done today", null, [["Done"]]],
+  ],
+  Stopped: [
+    ["Needs attention", null, [["Stopped"]]],
+    ["Done today", null, [["Done"]]],
+  ],
+  Failed: [
+    ["Needs attention", null, [["Failed"]]],
+    ["Done today", null, [["Done"]]],
+  ],
+};
+const queues = Object.entries(queueLook).map(([queue, groups]) => {
+  const id = `activity-queue-${queue.toLowerCase().replace(" ", "-")}`;
+  return component(
+    id,
+    "Work",
+    "Activity queue",
+    { Queue: queue },
+    {
+      width: 344,
+      layout: "vertical",
+      gap: "$spacing/6",
+      children: groups.map(([group, hint, items]) => {
+        const gid = `${id}-${group.toLowerCase().replace(" ", "-")}`;
+        return {
+          type: "frame",
+          id: gid,
+          name: `Group / ${group}`,
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/2",
+          children: [
+            {
+              type: "frame",
+              id: `${gid}-header`,
+              name: "Group header",
+              layout: "horizontal",
+              gap: "$spacing/2",
+              children: [
+                text(`${gid}-label`, "Label", group, 12, "500", "$color/foreground", { lineHeight: LINE_12 }),
+                text(`${gid}-count`, "Count", String(items.length), 12, "400", "$color/muted-foreground", {
+                  lineHeight: LINE_12,
+                }),
+                ...(hint
+                  ? [text(`${gid}-hint`, "Hint", hint, 12, "400", "$color/muted-foreground", { lineHeight: LINE_12 })]
+                  : []),
+              ],
+            },
+            ...items.map(([state, overrides], i) => ({
+              type: "ref",
+              id: `${gid}-item-${i + 1}`,
+              name: "Activity queue item",
+              ref: itemId(state),
+              width: "fill_container",
+              ...(overrides && {
+                descendants: Object.fromEntries(
+                  Object.entries(overrides).map(([key, value]) => [
+                    key.startsWith("avatar") ? `${itemId(state)}-avatar/${key}` : key,
+                    value,
+                  ]),
+                ),
+              }),
+            })),
+          ],
+        };
+      }),
+    },
+  );
+});
+
+// The Activity tab of Work / Side panel header (Figma 364:14991). The app has no Metis or Context panel yet, so, as in
+// Active=Members, only the tabs that exist are drawn: Members, inactive, and Activity.
+const activityHeader = component(
+  "side-panel-header-activity",
+  "Work",
+  "Side panel header",
+  { Active: "Activity" },
+  {
+    width: 344,
+    height: 52,
+    layout: "horizontal",
+    gap: "$spacing/2",
+    alignItems: "center",
+    children: [
+      {
+        type: "frame",
+        id: "side-panel-header-activity-members",
+        name: "Members",
+        layout: "horizontal",
+        padding: "$spacing/2",
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        children: [icon("side-panel-header-activity-members-icon", "users", 18, "$color/muted-foreground")],
+      },
+      {
+        type: "frame",
+        id: "side-panel-header-activity-tab",
+        name: "Tab",
+        height: 36,
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: [0, "$spacing/2"],
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        fill: "$color/muted",
+        children: [
+          icon("side-panel-header-activity-icon", "bot", 18, "$color/foreground"),
+          text("side-panel-header-activity-label", "Label", "Activity", 14, "400", "$color/foreground"),
+        ],
+      },
+      { type: "frame", id: "side-panel-header-activity-spacer", name: "Spacer", width: "fill_container", height: 1 },
+      {
+        type: "ref",
+        id: "side-panel-header-activity-close",
+        name: "Close",
+        ref: "button-ghost-icon",
+        descendants: { "button-ghost-icon-glyph": { icon: "x", name: "Icon / Lucide / x" } },
+      },
+    ],
+  },
+);
+
+// #176 (proposal, founder's acceptance pending): a Room of the sidebar list. Working=Yes puts the working dots after
+// the name while an agent has a run in that Room, in the sidebar's own colour so they read on the dark surface.
+const roomItems = ["Default", "Active"].flatMap((state) =>
+  ["No", "Yes"].map((working) => {
+    const id = `room-item-${state.toLowerCase()}${working === "Yes" ? "-working" : ""}`;
+    const active = state === "Active";
+    return component(
+      id,
+      "Navigation",
+      "Room item",
+      { State: state, Working: working },
+      {
+        width: 240,
+        height: 36,
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: "$spacing/2",
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        ...(active && { fill: "$color/sidebar-accent" }),
+        children: [
+          icon(`${id}-icon`, "hash", 18, "$color/sidebar-foreground"),
+          text(`${id}-name`, "Name", "launch-plan", 13, active ? "500" : "400", "$color/sidebar-foreground", {
+            textGrowth: "fixed-width",
+            width: "fill_container",
+          }),
+          ...(working === "Yes"
+            ? [
+                {
+                  type: "ref",
+                  id: `${id}-dots`,
+                  name: "Working dots",
+                  ref: "working-dots",
+                  descendants: Object.fromEntries(
+                    [1, 2, 3].map((n) => [`working-dots-dot-${n}`, { fill: "$color/sidebar-foreground" }]),
+                  ),
+                },
+              ]
+            : []),
+        ],
+      },
+    );
+  }),
+);
+
+// #176 (proposal, founder's acceptance pending): one agent of the Room in the Members panel (#17), beside
+// Room / Member row: the badge after the name, the description as the secondary line, Archived when the catalogue
+// archived it, and the menu with what an admin may do.
+const agentRows = ["Default", "Active"].map((state) => {
+  const id = `agent-row-${state.toLowerCase()}`;
+  return component(
+    id,
+    "Room",
+    "Agent row",
+    { State: state },
+    {
+      width: 312,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: ["$spacing/2", "$spacing/3"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      ...(state === "Active" && { fill: "$color/muted" }),
+      children: [
+        { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: "avatar-agent" },
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/0.5",
+          children: [
+            {
+              type: "frame",
+              id: `${id}-title`,
+              name: "Title",
+              layout: "horizontal",
+              gap: "$spacing/2",
+              alignItems: "center",
+              children: [
+                text(`${id}-name`, "Name", "Atlas", 14, "500", "$color/foreground"),
+                { type: "ref", id: `${id}-badge`, name: "Agent badge", ref: "badge-agent" },
+                {
+                  type: "ref",
+                  id: `${id}-archived`,
+                  name: "Archived",
+                  ref: "badge-outline",
+                  enabled: false,
+                  descendants: { "badge-outline-label": { content: "Archived" } },
+                },
+              ],
+            },
+            text(
+              `${id}-description`,
+              "Description",
+              "Summarizes threads and drafts from the Library",
+              12,
+              "400",
+              "$color/muted-foreground",
+              {
+                textGrowth: "fixed-width",
+                width: "fill_container",
+              },
+            ),
+          ],
+        },
+        {
+          type: "ref",
+          id: `${id}-menu`,
+          name: "Row menu",
+          ref: "button-ghost-icon",
+          ...(state === "Active" && { fill: "$color/secondary" }),
+        },
+      ],
+    },
+  );
+});
+
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
@@ -1255,6 +1971,16 @@ const rows = [
   [readOnlyBars[2], ...tabs, ...selects],
   roomRows,
   [accessLogRow],
+  // #176: the queue is taller than a row, so it gets two.
+  [agentAvatar, workingDots, stepPulse, ...runSteps, replyQuote, agentBadge, agentBubble],
+  workingLines.slice(0, 5),
+  workingLines.slice(5),
+  queueItems.slice(0, 3),
+  queueItems.slice(3),
+  queues,
+  [],
+  [activityHeader, ...agentRows],
+  roomItems,
 ];
 let y = 0;
 for (const row of rows) {
