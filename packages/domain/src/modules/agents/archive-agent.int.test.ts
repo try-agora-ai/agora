@@ -43,7 +43,11 @@ it("archiving moves the agent to Archived, and restoring brings it back as it wa
     version: 1,
     archived: false,
   });
-  expect(deps.logger.lines.filter((line) => line.msg.startsWith("agent ")).map((line) => [line.msg, line.activeAgents])).toEqual([
+  expect(
+    deps.logger.lines
+      .filter((line) => String(line.msg).startsWith("agent "))
+      .map((line) => [line.msg, line.activeAgents]),
+  ).toEqual([
     ["agent created", 1],
     ["agent archived", 0],
     ["agent restored", 1],
@@ -91,7 +95,7 @@ it("archiving an archived agent and restoring an active one change nothing", asy
   const again = await archiveAgent(deps, owner.auth, agentId);
 
   expect(again.ok && again.value.archived).toBe(true);
-  expect(deps.logger.lines.filter((line) => line.msg.startsWith("agent ")).map((line) => line.msg)).toEqual([
+  expect(deps.logger.lines.filter((line) => String(line.msg).startsWith("agent ")).map((line) => line.msg)).toEqual([
     "agent created",
     "agent archived",
   ]);

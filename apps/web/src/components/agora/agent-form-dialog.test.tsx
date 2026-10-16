@@ -23,7 +23,13 @@ const ATLAS: AgentResponse = {
 };
 
 /** The dialog as the catalog uses it: a button opens it, and it is only mounted while open. */
-function Harness({ agent, onSave }: { agent: AgentResponse | null; onSave: (body: AgentBody) => Promise<AgentSaveRefusal | null> }) {
+function Harness({
+  agent,
+  onSave,
+}: {
+  agent: AgentResponse | null;
+  onSave: (body: AgentBody) => Promise<AgentSaveRefusal | null>;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -35,7 +41,10 @@ function Harness({ agent, onSave }: { agent: AgentResponse | null; onSave: (body
   );
 }
 
-function renderDialog(agent: AgentResponse | null, reply: (body: AgentBody) => Promise<AgentSaveRefusal | null> = async () => null) {
+function renderDialog(
+  agent: AgentResponse | null,
+  reply: (body: AgentBody) => Promise<AgentSaveRefusal | null> = async () => null,
+) {
   const saved: AgentBody[] = [];
   render(
     <Harness
@@ -67,7 +76,12 @@ it("creates an agent with name, description, instructions and model", async () =
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(saved).toEqual([
-    { name: "Análise de Mercado", description: "Reads the market", instructions: "Compare the competitors.", model: "gpt-5-mini" },
+    {
+      name: "Análise de Mercado",
+      description: "Reads the market",
+      instructions: "Compare the competitors.",
+      model: "gpt-5-mini",
+    },
   ]);
 });
 
@@ -124,7 +138,9 @@ it("edits the agent from its fields; renaming says how past messages change", as
   fireEvent.click(within(dialog("Edit agent")).getByRole("button", { name: "Save" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(saved).toEqual([{ name: "Atlas Prime", description: "Summarizes the Room", instructions: "Be brief.", model: "gpt-5" }]);
+  expect(saved).toEqual([
+    { name: "Atlas Prime", description: "Summarizes the Room", instructions: "Be brief.", model: "gpt-5" },
+  ]);
 });
 
 // fails if: closing with changes throws them away without asking, or keeping editing loses them

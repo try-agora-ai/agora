@@ -41,7 +41,12 @@ const problem = (status: number, code: string, detail: string) => ({
 
 // fails if: Library does not lead to Agents, or the catalog has tabs other than Workspace and Archived
 it("Library opens Agents with only the Workspace and Archived tabs, each agent with the Agent badge", async () => {
-  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/agents": catalog([ATLAS, SCOUT, ARCHIVED]), "/api/agents/models": MODELS });
+  renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": NO_ROOMS,
+    "/api/agents": catalog([ATLAS, SCOUT, ARCHIVED]),
+    "/api/agents/models": MODELS,
+  });
 
   await screen.findByRole("navigation", { name: "Sidebar" });
   fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
@@ -59,7 +64,12 @@ it("Library opens Agents with only the Workspace and Archived tabs, each agent w
 // fails if: a person who may not create or change agents sees the buttons for it
 it("a person not allowed sees the catalog without New agent, Edit or Archive", async () => {
   renderApp(
-    { "/api/me": AS_MEMBER, "/api/rooms": NO_ROOMS, "/api/agents": catalog([{ ...ATLAS, canManage: false }], false), "/api/agents/models": MODELS },
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([{ ...ATLAS, canManage: false }], false),
+      "/api/agents/models": MODELS,
+    },
     "/library/agents",
   );
 
@@ -71,7 +81,15 @@ it("a person not allowed sees the catalog without New agent, Edit or Archive", a
 
 // fails if: search ignores the description, or keeps agents that do not match
 it("search filters by name and description", async () => {
-  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/agents": catalog([ATLAS, SCOUT]), "/api/agents/models": MODELS }, "/library/agents");
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([ATLAS, SCOUT]),
+      "/api/agents/models": MODELS,
+    },
+    "/library/agents",
+  );
   await screen.findByRole("listitem", { name: "Atlas" });
 
   fireEvent.change(screen.getByRole("searchbox", { name: "Search agents" }), { target: { value: "sources" } });
@@ -103,12 +121,17 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   fireEvent.click(within(form).getByRole("button", { name: "Create agent" }));
 
   expect(await screen.findByRole("listitem", { name: "Análise de Mercado" })).toBeVisible();
-  expect(api.bodies).toEqual([{ name: "Análise de Mercado", description: "", instructions: "Be brief.", model: "gpt-5" }]);
+  expect(api.bodies).toEqual([
+    { name: "Análise de Mercado", description: "", instructions: "Be brief.", model: "gpt-5" },
+  ]);
 });
 
 // fails if: the card leaves out the model, the version or who created and last edited the agent
 it("opening an agent shows its card: badge, description, model, version, creator and last editor", async () => {
-  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/agents": catalog([ATLAS]), "/api/agents/models": MODELS }, "/library/agents");
+  renderApp(
+    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/agents": catalog([ATLAS]), "/api/agents/models": MODELS },
+    "/library/agents",
+  );
 
   fireEvent.click(await screen.findByRole("button", { name: "Open Atlas" }));
 
@@ -134,7 +157,9 @@ it("Archive asks first, then moves the agent to the Archived tab", async () => {
     "/library/agents",
   );
 
-  fireEvent.click(within(await screen.findByRole("listitem", { name: "Atlas" })).getByRole("button", { name: "Archive" }));
+  fireEvent.click(
+    within(await screen.findByRole("listitem", { name: "Atlas" })).getByRole("button", { name: "Archive" }),
+  );
   const confirm = await screen.findByRole("alertdialog", { name: "Archive Atlas?" });
   expect(within(confirm).getByText(/stops answering mentions/)).toBeVisible();
   fireEvent.click(within(confirm).getByRole("button", { name: "Archive" }));
@@ -163,7 +188,9 @@ it("restoring an agent whose name was taken asks for a new name", async () => {
   );
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
 
-  fireEvent.click(within(await screen.findByRole("listitem", { name: "Old Atlas" })).getByRole("button", { name: "Restore" }));
+  fireEvent.click(
+    within(await screen.findByRole("listitem", { name: "Old Atlas" })).getByRole("button", { name: "Restore" }),
+  );
   const form = await screen.findByRole("dialog", { name: "Choose a new name" });
   fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Atlas Classic" } });
   fireEvent.click(within(form).getByRole("button", { name: "Restore" }));

@@ -30,14 +30,22 @@ it("trims the spaces around the name", () => {
 
 // fails if: empty instructions, a long description or a missing model pass
 it.each([
-  { name: "empty instructions", input: { ...valid, instructions: "  " }, want: "instructions: Enter the instructions." },
-  { name: "161-character description", input: { ...valid, description: "d".repeat(161) }, want: "description: Use at most 160 characters." },
+  {
+    name: "empty instructions",
+    input: { ...valid, instructions: "  " },
+    want: "instructions: Enter the instructions.",
+  },
+  {
+    name: "161-character description",
+    input: { ...valid, description: "d".repeat(161) },
+    want: "description: Use at most 160 characters.",
+  },
   { name: "no model", input: { ...valid, model: "" }, want: "model: Choose a model." },
 ])("refuses $name", ({ input, want }) => {
   const parsed = AgentBody.safeParse(input);
-  expect(parsed.success ? [] : parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`)).toEqual([
-    want,
-  ]);
+  expect(parsed.success ? [] : parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`)).toEqual(
+    [want],
+  );
 });
 
 // fails if: the description becomes required

@@ -73,7 +73,11 @@ it("an Owner creates an agent and it is listed in the catalog", async () => {
   });
   const list = await expectJson(await app.request("/agents", { headers: owner.session }), 200, AgentListResponse);
   expect(list).toEqual({ agents: [agent], canCreate: true });
-  const card = await expectJson(await app.request(`/agents/${agent.id}`, { headers: owner.session }), 200, AgentResponse);
+  const card = await expectJson(
+    await app.request(`/agents/${agent.id}`, { headers: owner.session }),
+    200,
+    AgentResponse,
+  );
   expect(card).toEqual(agent);
 });
 
@@ -83,7 +87,11 @@ it("lists the models of the providers", async () => {
   const app = createApp(deps);
   const owner = await ownerOf(app, deps, ada, "Acme");
 
-  const models = await expectJson(await app.request("/agents/models", { headers: owner.session }), 200, ModelListResponse);
+  const models = await expectJson(
+    await app.request("/agents/models", { headers: owner.session }),
+    200,
+    ModelListResponse,
+  );
 
   expect(models).toEqual({
     models: [
@@ -106,9 +114,17 @@ it("a member not allowed lists the catalog but gets 403 creating; once allowed, 
     canCreate: false,
     canManage: [false],
   });
-  const refused = await expectJson(await send(app, member.session, "POST", "/agents", { ...atlas, name: "Scout" }), 403, Problem);
+  const refused = await expectJson(
+    await send(app, member.session, "POST", "/agents", { ...atlas, name: "Scout" }),
+    403,
+    Problem,
+  );
   expect(refused.code).toBe("forbidden");
-  const editRefused = await expectJson(await send(app, member.session, "PUT", `/agents/${agent.id}`, atlas), 403, Problem);
+  const editRefused = await expectJson(
+    await send(app, member.session, "PUT", `/agents/${agent.id}`, atlas),
+    403,
+    Problem,
+  );
   expect(editRefused.code).toBe("forbidden");
 
   await expectJson(
@@ -123,8 +139,16 @@ it("a member not allowed lists the catalog but gets 403 creating; once allowed, 
 // fails if: a name or field the contract refuses reaches the database, or the refusal does not name the field
 it.each([
   { name: "a name with @", body: { ...atlas, name: "At@las" }, detail: "name: The name cannot contain @." },
-  { name: "a name with a line break", body: { ...atlas, name: "At\nlas" }, detail: "name: The name cannot contain line breaks." },
-  { name: "a name of 31 characters", body: { ...atlas, name: "a".repeat(31) }, detail: "name: Use at most 30 characters." },
+  {
+    name: "a name with a line break",
+    body: { ...atlas, name: "At\nlas" },
+    detail: "name: The name cannot contain line breaks.",
+  },
+  {
+    name: "a name of 31 characters",
+    body: { ...atlas, name: "a".repeat(31) },
+    detail: "name: Use at most 30 characters.",
+  },
   { name: "an empty name", body: { ...atlas, name: " " }, detail: "name: Enter a name for the agent." },
   { name: "empty instructions", body: { ...atlas, instructions: "" }, detail: "instructions: Enter the instructions." },
 ])("creating with $name answers 400 naming the field", async ({ body, detail }) => {
@@ -151,7 +175,11 @@ it("a model no provider lists answers 400, and a taken name 409, each naming the
     400,
     Problem,
   );
-  const taken = await expectJson(await send(app, owner.session, "POST", "/agents", { ...atlas, name: "ATLAS" }), 409, Problem);
+  const taken = await expectJson(
+    await send(app, owner.session, "POST", "/agents", { ...atlas, name: "ATLAS" }),
+    409,
+    Problem,
+  );
 
   expect({ code: model.code, detail: model.detail }).toEqual({
     code: "model_not_supported",
@@ -171,8 +199,16 @@ it("editing answers version 2; saving the same fields again keeps it", async () 
   const agent = await created(app, owner.session);
 
   const renamed = { ...atlas, name: "Análise de Mercado" };
-  const edited = await expectJson(await send(app, owner.session, "PUT", `/agents/${agent.id}`, renamed), 200, AgentResponse);
-  const again = await expectJson(await send(app, owner.session, "PUT", `/agents/${agent.id}`, renamed), 200, AgentResponse);
+  const edited = await expectJson(
+    await send(app, owner.session, "PUT", `/agents/${agent.id}`, renamed),
+    200,
+    AgentResponse,
+  );
+  const again = await expectJson(
+    await send(app, owner.session, "PUT", `/agents/${agent.id}`, renamed),
+    200,
+    AgentResponse,
+  );
 
   expect([edited.name, edited.version, again.version]).toEqual(["Análise de Mercado", 2, 2]);
 });
@@ -184,10 +220,18 @@ it("archives and restores; restoring onto a taken name answers 409 until a new n
   const owner = await ownerOf(app, deps, ada, "Acme");
   const agent = await created(app, owner.session);
 
-  const archived = await expectJson(await send(app, owner.session, "POST", `/agents/${agent.id}/archive`), 200, AgentResponse);
+  const archived = await expectJson(
+    await send(app, owner.session, "POST", `/agents/${agent.id}/archive`),
+    200,
+    AgentResponse,
+  );
   expect(archived.archived).toBe(true);
   await created(app, owner.session);
-  const taken = await expectJson(await send(app, owner.session, "POST", `/agents/${agent.id}/restore`, {}), 409, Problem);
+  const taken = await expectJson(
+    await send(app, owner.session, "POST", `/agents/${agent.id}/restore`, {}),
+    409,
+    Problem,
+  );
   expect(taken.code).toBe("agent_name_taken");
   const edit = await expectJson(await send(app, owner.session, "PUT", `/agents/${agent.id}`, atlas), 409, Problem);
   expect(edit.code).toBe("agent_archived");

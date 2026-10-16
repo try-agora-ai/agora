@@ -23,6 +23,8 @@ type Props = {
 
 type Draft = Record<AgentField, string>;
 
+const FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model"];
+
 const EMPTY: Draft = { name: "", description: "", instructions: "", model: "" };
 
 const draftOf = (agent: AgentResponse | null): Draft =>
@@ -47,9 +49,12 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  const dirty = (Object.keys(draft) as AgentField[]).some((key) => draft[key] !== initial[key]);
+  const dirty = FIELDS.some((key) => draft[key] !== initial[key]);
   // A model no longer offered stays selectable on the agent that uses it, so editing other fields keeps working.
-  const offered = agent && !models.some((model) => model.id === agent.model.id) ? [...models, { ...agent.model, provider: "" }] : models;
+  const offered =
+    agent && !models.some((model) => model.id === agent.model.id)
+      ? [...models, { ...agent.model, provider: "" }]
+      : models;
 
   function change(key: AgentField, value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -67,8 +72,8 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
     if (!checked.success) {
       const found: Partial<Record<AgentField, string>> = {};
       for (const issue of checked.error.issues) {
-        const key = issue.path[0] as AgentField;
-        found[key] ??= issue.message;
+        const key = FIELDS.find((field) => field === issue.path[0]);
+        if (key !== undefined) found[key] ??= issue.message;
       }
       setErrors(found);
       return;

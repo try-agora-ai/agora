@@ -182,7 +182,9 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
             onRemoved={() => leftRoom(room.room.id)}
           />
         )}
-        {route.kind === "agents" && <AgentCatalog client={client} failureText={failureText} onSignedOut={onSignedOut} />}
+        {route.kind === "agents" && (
+          <AgentCatalog client={client} failureText={failureText} onSignedOut={onSignedOut} />
+        )}
         {route.kind !== "agents" && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader title="Work" />

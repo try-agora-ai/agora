@@ -15,8 +15,8 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { initialsOf } from "@/lib/initials.ts";
-import { cn } from "@/lib/utils.ts";
 import { roomPath } from "@/lib/route.ts";
+import { cn } from "@/lib/utils.ts";
 
 type Props = {
   user: MeResponse["user"];

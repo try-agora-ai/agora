@@ -5,7 +5,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { agent, agentVersion } from "./agents.schema.ts";
 
-export type AgentStatus = "active" | "archived";
+type AgentStatus = "active" | "archived";
 
 /** The configuration an agent had at one version (glossary: agent version). */
 export type AgentVersionRecord = {
@@ -74,7 +74,11 @@ export async function listAgentRecords(db: Db, auth: AuthContext): Promise<Agent
 }
 
 /** The agent of the caller's workspace; `undefined` when there is none with this id in it. */
-export async function findAgentRecord(db: Db | Tx, auth: AuthContext, agentId: string): Promise<AgentRecord | undefined> {
+export async function findAgentRecord(
+  db: Db | Tx,
+  auth: AuthContext,
+  agentId: string,
+): Promise<AgentRecord | undefined> {
   const [row] = await withCurrentVersion(db)
     .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)))
     .limit(1);
@@ -104,7 +108,13 @@ export async function findAgentVersion(
   const [row] = await db
     .select(versionColumns)
     .from(agentVersion)
-    .where(and(inWorkspace(agentVersion.workspaceId, auth), eq(agentVersion.agentId, agentId), eq(agentVersion.number, number)))
+    .where(
+      and(
+        inWorkspace(agentVersion.workspaceId, auth),
+        eq(agentVersion.agentId, agentId),
+        eq(agentVersion.number, number),
+      ),
+    )
     .limit(1);
   return row;
 }

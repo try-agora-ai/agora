@@ -58,28 +58,38 @@ it("an Owner and allowed members create agents; a member not allowed gets forbid
 
 // fails if: an allowed member changes an agent they did not create, or the creator or an Owner cannot
 it.each([
-  { action: "edit", run: (deps: TestDeps, auth: Parameters<typeof editAgent>[1], id: string) => editAgent(deps, auth, id, fields(`Edited ${id.slice(-6)}`)) },
-  { action: "archive", run: (deps: TestDeps, auth: Parameters<typeof editAgent>[1], id: string) => archiveAgent(deps, auth, id) },
-])("$action: the creator and an Owner may; another allowed member and a member not allowed get forbidden", async ({ run }) => {
-  const deps = makeTestDeps();
-  const people = await acme(deps);
+  {
+    action: "edit",
+    run: (deps: TestDeps, auth: Parameters<typeof editAgent>[1], id: string) =>
+      editAgent(deps, auth, id, fields(`Edited ${id.slice(-6)}`)),
+  },
+  {
+    action: "archive",
+    run: (deps: TestDeps, auth: Parameters<typeof editAgent>[1], id: string) => archiveAgent(deps, auth, id),
+  },
+])(
+  "$action: the creator and an Owner may; another allowed member and a member not allowed get forbidden",
+  async ({ run }) => {
+    const deps = makeTestDeps();
+    const people = await acme(deps);
 
-  const refused = {
-    otherAllowed: outcome(await run(deps, people.otherAllowed.auth, people.agentId)),
-    notAllowed: outcome(await run(deps, people.notAllowed.auth, people.agentId)),
-  };
-  const byCreator = outcome(await run(deps, people.creator.auth, people.agentId));
-  const second = await createAgent(deps, people.creator.auth, fields("Scout"));
-  if (!second.ok) throw new Error(second.error.code);
-  const byOwner = outcome(await run(deps, people.owner.auth, second.value.id));
+    const refused = {
+      otherAllowed: outcome(await run(deps, people.otherAllowed.auth, people.agentId)),
+      notAllowed: outcome(await run(deps, people.notAllowed.auth, people.agentId)),
+    };
+    const byCreator = outcome(await run(deps, people.creator.auth, people.agentId));
+    const second = await createAgent(deps, people.creator.auth, fields("Scout"));
+    if (!second.ok) throw new Error(second.error.code);
+    const byOwner = outcome(await run(deps, people.owner.auth, second.value.id));
 
-  expect({ ...refused, byCreator, byOwner }).toEqual({
-    otherAllowed: "forbidden",
-    notAllowed: "forbidden",
-    byCreator: "ok",
-    byOwner: "ok",
-  });
-});
+    expect({ ...refused, byCreator, byOwner }).toEqual({
+      otherAllowed: "forbidden",
+      notAllowed: "forbidden",
+      byCreator: "ok",
+      byOwner: "ok",
+    });
+  },
+);
 
 // fails if: restoring skips the permission the other changes have
 it("restore: the creator and an Owner may; another allowed member and a member not allowed get forbidden", async () => {
@@ -114,9 +124,11 @@ it("a creator no longer allowed cannot edit or archive their agent, which stays 
 
   expect([outcome(edited), outcome(archived)]).toEqual(["forbidden", "forbidden"]);
   const atlas = await getAgent(deps, people.owner.auth, people.agentId);
-  expect(atlas.ok && { name: atlas.value.name, version: atlas.value.version, archived: atlas.value.archived }).toEqual(
-    { name: "Atlas", version: 1, archived: false },
-  );
+  expect(atlas.ok && { name: atlas.value.name, version: atlas.value.version, archived: atlas.value.archived }).toEqual({
+    name: "Atlas",
+    version: 1,
+    archived: false,
+  });
   const seenByCreator = await listAgents(deps, people.creator.auth);
   expect({ canCreate: seenByCreator.canCreate, canManage: seenByCreator.agents[0]?.canManage }).toEqual({
     canCreate: false,

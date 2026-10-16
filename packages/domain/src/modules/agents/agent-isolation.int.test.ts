@@ -29,7 +29,13 @@ it("an Owner of another workspace neither lists, opens nor changes the agents of
   expect(await restoreAgent(deps, globex.auth, atlas.value.id, {})).toEqual(notFound);
 
   const untouched = await getAgent(deps, acme.auth, atlas.value.id);
-  expect(untouched.ok && { name: untouched.value.name, version: untouched.value.version, archived: untouched.value.archived }).toEqual({
+  expect(
+    untouched.ok && {
+      name: untouched.value.name,
+      version: untouched.value.version,
+      archived: untouched.value.archived,
+    },
+  ).toEqual({
     name: "Atlas",
     version: 1,
     archived: false,

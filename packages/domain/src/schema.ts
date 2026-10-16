@@ -1,6 +1,7 @@
 // Gathers the Drizzle tables of every module (`modules/<module>/<module>.schema.ts`).
 // It is the input of `drizzle-kit generate` and the `schema` of the Drizzle client.
 // The migrations control table belongs to the runner.
+
+export * from "./modules/agents/agents.schema.ts";
 export * from "./modules/identity/identity.schema.ts";
 export * from "./modules/rooms/rooms.schema.ts";
-export * from "./modules/agents/agents.schema.ts";

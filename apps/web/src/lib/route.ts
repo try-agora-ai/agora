@@ -2,7 +2,11 @@
  * Where in Work the address points: the home, one Room by its public id, a Room address whose id cannot be read,
  * which is shown like a Room that does not exist, or Library → Agents.
  */
-export type Route = { kind: "home" } | { kind: "room"; roomId: string } | { kind: "room-not-found" } | { kind: "agents" };
+export type Route =
+  | { kind: "home" }
+  | { kind: "room"; roomId: string }
+  | { kind: "room-not-found" }
+  | { kind: "agents" };
 
 export const AGENTS_PATH = "/library/agents";
 

@@ -7,9 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  type AgentRefusal,
   type ApiClient,
   type ApiFailure,
-  type AgentRefusal,
   archiveAgent,
   createAgent,
   editAgent,
@@ -48,8 +48,7 @@ const matches = (agent: AgentResponse, query: string) => {
   );
 };
 
-const byName = (a: AgentResponse, b: AgentResponse) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+const byName = (a: AgentResponse, b: AgentResponse) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
 /**
  * Library → Agents (#16): the agents of the workspace in two tabs, Workspace and Archived, with search by name and
@@ -111,7 +110,8 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
   }
 
   async function save(body: AgentBody): Promise<AgentSaveRefusal | null> {
-    const result = form === null || form === "new" ? await createAgent(client, body) : await editAgent(client, form.id, body);
+    const result =
+      form === null || form === "new" ? await createAgent(client, body) : await editAgent(client, form.id, body);
     if (!result.ok && result.failure === "refused") return { field: result.field, message: result.message };
     const message = settle(result);
     return message === null ? null : { field: null, message };
@@ -150,7 +150,7 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
       {catalog !== null && (
         <>
           <div className="flex items-center gap-3">
-            <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
+            <Tabs value={tab} onValueChange={(value) => setTab(value === "archived" ? "archived" : "workspace")}>
               <TabsList>
                 <TabsTrigger value="workspace">Workspace</TabsTrigger>
                 <TabsTrigger value="archived">Archived</TabsTrigger>
@@ -177,7 +177,13 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
               <WorkEmptyState
                 icon={Bot}
-                title={query.trim() !== "" ? "No matching agents" : tab === "archived" ? "No archived agents" : "No agents yet"}
+                title={
+                  query.trim() !== ""
+                    ? "No matching agents"
+                    : tab === "archived"
+                      ? "No archived agents"
+                      : "No agents yet"
+                }
                 description={
                   query.trim() !== ""
                     ? "Try another name or description."
@@ -188,9 +194,16 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
               />
             </div>
           ) : (
-            <ul aria-label={tab === "archived" ? "Archived agents" : "Workspace agents"} className="flex min-h-0 flex-col gap-1 overflow-y-auto">
+            <ul
+              aria-label={tab === "archived" ? "Archived agents" : "Workspace agents"}
+              className="flex min-h-0 flex-col gap-1 overflow-y-auto"
+            >
               {listed.map((agent) => (
-                <li key={agent.id} aria-label={agent.name} className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-accent">
+                <li
+                  key={agent.id}
+                  aria-label={agent.name}
+                  className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-accent"
+                >
                   <button
                     type="button"
                     aria-label={`Open ${agent.name}`}
@@ -203,7 +216,9 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
                         <span className="truncate text-sm leading-[21px] font-medium">{agent.name}</span>
                         <AgentBadge />
                       </span>
-                      <span className={cn("truncate text-xs leading-[18px] text-muted-foreground")}>{agent.description}</span>
+                      <span className={cn("truncate text-xs leading-[18px] text-muted-foreground")}>
+                        {agent.description}
+                      </span>
                     </span>
                   </button>
                   {agent.canManage && !agent.archived && (
