@@ -19,6 +19,18 @@ export function fileAt(ref, path) {
   }
 }
 
+/**
+ * The dependency updaters, which cannot fill the template. A closed list on purpose: a coding agent that opens
+ * pull requests through a GitHub App is also a "Bot" account, and the template is the rule written for agents.
+ */
+const AUTOMATION_ACCOUNTS = ["dependabot[bot]", "renovate[bot]"];
+
+/** Says whether the pull request of the event is exempt from the description and commit checks, and why. */
+export function exemptionFor(pullRequest) {
+  const login = pullRequest?.user?.login ?? "";
+  return AUTOMATION_ACCOUNTS.includes(login) ? `opened by automation (${login})` : undefined;
+}
+
 /** Branches that are never the head of ordinary work: every pull request lands on one of them (ADR-0016). */
 export const FIXED_BRANCHES = ["development", "main"];
 export const DEFAULT_BASE = "origin/development";
@@ -44,8 +56,8 @@ export function readPrContext(argv, env) {
     const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
     const pr = event.pull_request;
     if (!pr) return { skip: "the event is not a pull request" };
-    const login = pr.user?.login ?? "";
-    if (pr.user?.type === "Bot" || login.endsWith("[bot]")) return { skip: `opened by automation (${login})` };
+    const exemption = exemptionFor(pr);
+    if (exemption) return { skip: exemption };
     return {
       body: pr.body ?? "",
       title: pr.title ?? "",

@@ -69,7 +69,12 @@ export function createAuth(
     socialProviders: {
       google: { ...options.google, prompt: "select_account" },
       // The photo would be fetched from Microsoft Graph and stored inline in user.image; the product shows none.
-      microsoft: { ...options.microsoft, tenantId: "common", prompt: "select_account", disableProfilePhoto: true },
+      microsoft: {
+        ...options.microsoft,
+        tenantId: "common", // glossary-ignore: Better Auth option, the Microsoft directory, not our workspace
+        prompt: "select_account",
+        disableProfilePhoto: true,
+      },
     },
     account: { encryptOAuthTokens: true },
     // No cookie cache: the session is read from Postgres on every request, so signing out ends it at once.

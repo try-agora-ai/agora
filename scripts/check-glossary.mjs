@@ -15,17 +15,31 @@ import { isInstalledSkillFile, readInstalledSkills } from "./installed-skills.mj
 const GLOSSARY = "docs/GLOSSARY.md";
 const SYNONYMS_COLUMN = "sinônimos a não usar";
 
-/** Checked files: documentation, skills, architecture model and our own source code. */
+/**
+ * Checked files: documentation, skills, architecture model, workflows, scripts, tests and our own source code,
+ * including the migrations (where table and column names are born) and the web's json, css and html.
+ */
 const INCLUDED = [
   /^AGENTS\.md$/,
   /^README\.md$/,
   /^\.agents\/.+\.md$/,
   /^\.github\/.+\.md$/,
+  /^\.github\/workflows\/.+\.ya?ml$/,
   /^docs\/.+\.md$/,
   /^architecture\/.+\.(c4|md)$/,
-  /^(apps|packages|rust)\/.+\.(md|ts|tsx|rs)$/,
+  /^(scripts|tests)\/.+\.(mjs|js|ts|sh|md)$/,
+  /^(apps|packages|rust)\/.+\.(md|ts|tsx|rs|sql|json|css|html)$/,
 ];
-const EXCLUDED = [/^docs\/GLOSSARY\.md$/, /^apps\/web\/src\/components\/ui\//, /\/migrations\/meta\//];
+/**
+ * The glossary and this check's own tests spell the synonyms on purpose. The shadcn components and the
+ * migration snapshots are generated.
+ */
+const EXCLUDED = [
+  /^docs\/GLOSSARY\.md$/,
+  /^scripts\/check-glossary\.test\.mjs$/,
+  /^apps\/web\/src\/components\/ui\//,
+  /\/migrations\/meta\//,
+];
 
 /**
  * Whether the check reads this file. Third-party text is skipped: it may not be edited, so a common word in it
@@ -34,6 +48,16 @@ const EXCLUDED = [/^docs\/GLOSSARY\.md$/, /^apps\/web\/src\/components\/ui\//, /
 export function isChecked(file, installedSkills) {
   if (!INCLUDED.some((rule) => rule.test(file)) || EXCLUDED.some((rule) => rule.test(file))) return false;
   return !isInstalledSkillFile(file, installedSkills);
+}
+
+/**
+ * Whether the file is an ADR that may no longer be edited: one whose status is not "proposta" (`docs/adr/README.md`).
+ * A synonym added to the glossary later cannot force a change to it, so only proposed ADRs are checked.
+ */
+export function isImmutableAdr(file, text) {
+  if (!/^docs\/adr\/\d{4}-.+\.md$/.test(file)) return false;
+  const status = /^\**Status:?\**:?\s*(.+)$/im.exec(text);
+  return status !== null && !/^proposta\b/i.test(status[1].trim());
 }
 
 const cellsOf = (line) =>
@@ -67,10 +91,42 @@ export function parseGlossary(markdown) {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Word boundary: the synonym does not count inside another word (`salada`), an identifier
-// (`sala_id`, `salaId`) or a hyphenated compound (`multi-tenant`, `feat/12-inbox`).
-const BEFORE = "(?<![\\p{L}\\p{N}_]|[\\p{L}\\p{N}]-)";
-const AFTER = "(?![\\p{L}\\p{N}_]|-[\\p{L}\\p{N}])";
+/** Without accents, so that a synonym written without its accents is caught too. */
+const fold = (text) => text.normalize("NFD").replace(/\p{M}/gu, "");
+
+/** The text matching either case, letter by letter: the case is what tells a camelCase boundary apart. */
+const anyCase = (text) =>
+  [...text]
+    .map((char) => {
+      const lower = char.toLowerCase();
+      const upper = char.toUpperCase();
+      return lower === upper ? escapeRegExp(char) : `[${lower}${upper}]`;
+    })
+    .join("");
+
+/** One word of the synonym, alone or in its regular plural (`-s`, `-es`, `-ão` to `-ões`, `-l` to `-is`, `-m` to `-ns`). */
+function wordPattern(word) {
+  const ending = (cut, ...endings) => `${anyCase(word.slice(0, -cut))}(?:${endings.map(anyCase).join("|")})`;
+  if (/ao$/i.test(word)) return ending(2, "ao", "oes", "aes", "aos");
+  if (/l$/i.test(word)) return ending(1, "l", "is");
+  if (/m$/i.test(word)) return ending(1, "m", "ns");
+  if (/[rsz]$/i.test(word)) return `${anyCase(word)}(?:${anyCase("es")})?`;
+  return `${anyCase(word)}(?:${anyCase("s")})?`;
+}
+
+// Boundaries, shown with `foo` as the synonym. It counts as a word and as part of an identifier: `room_foo`,
+// `foo_id`, `fooId`, `getFoo`, `FOO_ID`, `foo-id`. It does not count inside another word (`food`, `afoot`, `FOOD`)
+// nor after a hyphen (`multi-foo`, `feat/12-foo`), where it is the adjective of a compound and not a name.
+const BEFORE = "(?:(?<![\\p{L}\\p{N}_]|[\\p{L}\\p{N}]-)|(?<=_)|(?<=[\\p{Ll}\\p{N}])(?=\\p{Lu}))";
+const AFTER = "(?:(?![\\p{L}\\p{N}])|(?<=\\p{Ll})(?=\\p{Lu}))";
+
+// Between the words of a synonym of several words, shown with `foo bar`: spaces in prose, or the joint of an
+// identifier made from it (`foo_bar`, `FOO_BAR`, `foo-bar`, `fooBar`).
+const BETWEEN = "(?:\\s+|[_-]|(?<=\\p{Ll})(?=\\p{Lu}))";
+
+/** The pattern of a forbidden synonym, matched against text without accents. */
+const synonymPattern = (synonym) =>
+  new RegExp(`${BEFORE}${fold(synonym).trim().split(/\s+/).map(wordPattern).join(BETWEEN)}${AFTER}`, "u");
 
 const IGNORE = /glossary-ignore(?::(.*))?/i;
 const COMMENT_END = /(-->|\*\/\}?)\s*$/;
@@ -84,7 +140,7 @@ export function ignoreReason(line) {
 }
 
 /**
- * Finds the forbidden synonyms in a text, by whole word and case-insensitively.
+ * Finds the forbidden synonyms in a text, case- and accent-insensitively, in the plural and inside identifiers.
  * A line with `glossary-ignore: <reason>` is skipped; without a reason, the hit comes back with `missingReason`.
  */
 export function findForbidden(text, entries) {
@@ -93,14 +149,15 @@ export function findForbidden(text, entries) {
     forbidden.map((word) => ({
       term,
       word,
-      pattern: new RegExp(`${BEFORE}${escapeRegExp(word)}${AFTER}`, "iu"),
+      pattern: synonymPattern(word),
     })),
   );
   for (const [index, line] of text.split("\n").entries()) {
     const reason = ignoreReason(line);
     if (reason) continue;
+    const folded = fold(line);
     for (const { term, word, pattern } of patterns) {
-      if (!pattern.test(line)) continue;
+      if (!pattern.test(folded)) continue;
       hits.push({ line: index + 1, word, term, ...(reason === "" ? { missingReason: true } : {}) });
     }
   }
@@ -112,7 +169,11 @@ function main(argv) {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const entries = parseGlossary(readFileSync(new URL(`../${GLOSSARY}`, import.meta.url), "utf8"));
   const installedSkills = readInstalledSkills(root);
-  const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" })
+  // Untracked files too: a new file is checked before `git add`, as CI will check it after the commit.
+  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    cwd: root,
+    encoding: "utf8",
+  })
     .split("\n")
     .filter((file) => isChecked(file, installedSkills));
 
@@ -124,6 +185,7 @@ function main(argv) {
     } catch {
       continue; // listed by git, but deleted in the working tree
     }
+    if (isImmutableAdr(file, text)) continue;
     for (const hit of findForbidden(text, entries)) {
       count += 1;
       const ignored = hit.missingReason

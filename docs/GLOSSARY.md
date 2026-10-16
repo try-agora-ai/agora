@@ -59,13 +59,17 @@ Como ler as colunas:
 
 ## Como a checagem funciona
 
-`bun run check:glossary` (script `scripts/check-glossary.mjs --strict`) procura os sinônimos conferidos por máquina em `AGENTS.md`, `README.md`, `.agents/`, `.github/`, `docs/`, `architecture/` e no código de `apps/`, `packages/` e `rust/`, sem diferenciar maiúsculas. Uma ocorrência faz o comando falhar, e com ele o `bun run verify` e o CI. Este arquivo fica fora da busca.
+`bun run check:glossary` (script `scripts/check-glossary.mjs --strict`) procura os sinônimos conferidos por máquina sem diferenciar maiúsculas nem acentos (`colecao` conta como `coleção`). Uma ocorrência faz o comando falhar, e com ele o `bun run verify` e o CI.
 
-A busca é por palavra inteira. O sinônimo não conta dentro de outra palavra (`salada`), de um identificador (`sala_id`, `salaId`) nem de um composto com hífen (`multi-tenant`).
+Onde procura: `AGENTS.md`, `README.md`, `.agents/`, os `.md` e os workflows de `.github/`, `docs/`, `architecture/`, `scripts/`, `tests/` e o código de `apps/`, `packages/` e `rust/`, inclusive as migrations `.sql` (onde nascem os nomes de tabela e de coluna) e os arquivos `.json`, `.css` e `.html`. Esses três entram porque, dentro dessas pastas, são nossos: o `index.html` e os estilos da web têm texto e nomes de classe, e os `.json` têm nomes de pacote e de configuração. Os arquivos gerados ficam fora (`apps/web/src/components/ui/`, `migrations/meta/`, `bun.lock`), e também este arquivo e `scripts/check-glossary.test.mjs`, que escrevem os sinônimos de propósito. Arquivo novo conta antes do `git add`: a lista vem de `git ls-files --cached --others --exclude-standard`.
+
+ADR só é conferido enquanto tem `Status: proposta`. ADR aceito, substituído ou rejeitado não é editado (`docs/adr/README.md`), então um sinônimo que entra no glossário depois não pode obrigar a mudá-lo.
+
+O sinônimo conta como palavra, no plural regular (`salas`, `coleções`) e como parte de identificador: `tenantId`, `getTenant`, `tenant_id`, `TENANT_ID`, `tenant-id`. Não conta dentro de outra palavra (`salada`, `assalariado`) nem depois de hífen (`multi-tenant`, `feat/12-tenant`): ali ele é adjetivo de um composto, e conferi-lo travaria "isolamento multi-tenant", que descreve o produto sem dar nome errado a nada. É o único composto que a checagem deixa passar.
 
 Um sinônimo só entra entre crases se for inequívoco. Palavra que também é comum em código ou em texto fica como "só orientação", para a checagem não travar um pull request por um `<form action=…>` ou por "use com moderação".
 
-Quando a checagem apontar uma palavra usada em outro sentido, reescreva a frase. Se não der para reescrever (nome imposto por uma biblioteca, citação literal de um sistema externo), acrescente na mesma linha um comentário `glossary-ignore: <motivo>`. O motivo é obrigatório: sem ele, a ocorrência continua contando. É um escape raro, e cada uso aparece no diff para quem revisa.
+Quando a checagem apontar uma palavra usada em outro sentido, reescreva a frase. Se não der para reescrever (nome imposto por uma biblioteca, como a opção `tenantId` do login da Microsoft no Better Auth, ou citação literal de um sistema externo), acrescente na mesma linha um comentário `glossary-ignore: <motivo>`. O motivo é obrigatório: sem ele, a ocorrência continua contando. É um escape raro, e cada uso aparece no diff para quem revisa.
 
 ## Decisões de vocabulário
 
