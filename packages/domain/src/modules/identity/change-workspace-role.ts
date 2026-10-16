@@ -4,7 +4,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { canManageWorkspace } from "../policy/index.ts";
 import { audit } from "./audit.ts";
 import { type MemberView, toMemberView } from "./list-members.ts";
-import { isLastOwnerRefusal, type MemberRecord, updateMemberRole } from "./member.repo.ts";
+import { isLastOwnerRefusal, lockWorkspace, type MemberRecord, updateMemberRole } from "./member.repo.ts";
 
 type ChangeWorkspaceRoleError = { code: "forbidden" } | { code: "member_not_found" } | { code: "last_owner" };
 
@@ -21,7 +21,12 @@ export async function changeWorkspaceRole(
   if (!canManageWorkspace(auth)) return err({ code: "forbidden" });
   let changed: MemberRecord | undefined;
   try {
-    changed = await deps.db.transaction((tx) => updateMemberRole(tx, auth, input.userId, input.role));
+    changed = await deps.db.transaction(async (tx) => {
+      // ADR-0026, order of locks: the workspace row before the person's. The last-Owner trigger takes the
+      // workspace row after the update; a removal takes it first, and in the other order the two deadlock.
+      await lockWorkspace(tx, auth);
+      return updateMemberRole(tx, auth, input.userId, input.role);
+    });
   } catch (error) {
     if (isLastOwnerRefusal(error)) return err({ code: "last_owner" });
     throw error;

@@ -73,7 +73,7 @@ export async function updateMemberRole(
 
 /** Sets whether the person may create agents; `undefined` when they are not in the caller's workspace. */
 export async function updateCanManageAgents(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   userId: string,
   allowed: boolean,
@@ -105,12 +105,28 @@ export async function findOldestOwnerOtherThan(tx: Tx, auth: AuthContext, userId
 }
 
 /**
- * Locks the caller's workspace row until the transaction ends, so the removals of one workspace take turns
- * (ADR-0026). `FOR NO KEY UPDATE` is the lock the last-Owner trigger takes on the same row, so a removal never has
- * to upgrade it; it does not block inserts that only reference the workspace (Rooms, members, invites).
+ * Locks the caller's workspace row until the transaction ends, before any other row (ADR-0026, order of locks):
+ * the changes to who is in the workspace, and with which role, take turns. `FOR NO KEY UPDATE` is the lock the
+ * last-Owner trigger takes on the same row, so the change never has to upgrade it; it does not block inserts that
+ * only reference the workspace (Rooms, members, invites).
  */
 export async function lockWorkspace(tx: Tx, auth: AuthContext): Promise<void> {
   await tx.select({ id: workspace.id }).from(workspace).where(inWorkspace(workspace.id, auth)).for("no key update");
+}
+
+/**
+ * Whether the person is an active member of the caller's workspace, read after taking the workspace row `FOR SHARE`
+ * until the transaction ends (ADR-0026, order of locks). Putting a person in a Room calls it before locking the
+ * Room: a removal in progress finishes first and the answer is `false`, and none starts until this transaction
+ * ends. Entries share the lock, so they do not wait for each other.
+ */
+export async function holdActiveMembership(tx: Tx, auth: AuthContext, userId: string): Promise<boolean> {
+  await tx.select({ id: workspace.id }).from(workspace).where(inWorkspace(workspace.id, auth)).for("share");
+  const [row] = await tx
+    .select({ userId: workspaceMember.userId })
+    .from(workspaceMember)
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive));
+  return row !== undefined;
 }
 
 /**

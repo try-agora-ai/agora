@@ -74,12 +74,12 @@ export async function findPeopleNames(db: Db | Tx, auth: AuthContext, userIds: s
 
 export type Person = { id: string; name: string; email: string };
 
-/** Every person of the caller's workspace, by name. */
+/** Every person of the caller's workspace, by name. A removed person is left out (ADR-0024). */
 export async function listPeople(db: Db, auth: AuthContext): Promise<Person[]> {
   return db
     .select({ id: user.id, name: user.name, email: user.email })
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
-    .where(inWorkspace(workspaceMember.workspaceId, auth))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), isActive))
     .orderBy(asc(user.name), asc(user.id));
 }

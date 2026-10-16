@@ -9,8 +9,10 @@ import { addRoomMember } from "./add-room-member.ts";
 import { changeMemberRole } from "./change-member-role.ts";
 import { createRoom } from "./create-room.ts";
 import { getRoom } from "./get-room.ts";
+import { listRoomCandidates } from "./list-room-candidates.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 import { listRooms } from "./list-rooms.ts";
+import { removeFromWorkspace } from "./remove-from-workspace.ts";
 import { removeRoomMember } from "./remove-room-member.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -368,4 +370,16 @@ it("removing and leaving keep the participation recorded as removed, with the da
     "Bea:removed:true",
     "Cy:removed:true",
   ]);
+});
+
+// fails if: "Add people" offers a person removed from the workspace, with their name, email and id (ADR-0024;
+// review of #132)
+it("a person removed from the workspace is not among the candidates to add to a Room", async () => {
+  const deps = makeTestDeps();
+  const { ada, cy, roomId } = await scenario(deps);
+  expect(await removeFromWorkspace(deps, ada, { userId: cy.userId })).toEqual({ ok: true, value: null });
+
+  const candidates = await listRoomCandidates(deps, ada, roomId);
+
+  expect(candidates.ok && candidates.value.map((person) => person.name)).toEqual(["Bea"]);
 });

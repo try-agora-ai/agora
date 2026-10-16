@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { joinRoom } from "../../testing/join-room.ts";
+import { lockWaiters } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createRoom, getRoom, listRoomEvents, listRooms, removeFromWorkspace } from "../rooms/index.ts";
@@ -243,15 +244,6 @@ it("a removal refused with last_owner leaves the Room's members and log as they 
     events: [],
   });
 });
-
-/** How many transactions of this database Postgres shows waiting on a lock. */
-async function lockWaiters(): Promise<number> {
-  // Through the pool: inside a transaction pg_stat_activity is a snapshot that never changes.
-  const { rows } = await testWorker().db.$client.query<{ n: number }>(
-    `select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
-  );
-  return rows[0]?.n ?? 0;
-}
 
 // fails if: a removal lists the person's Rooms before the removals of the workspace take turns, so a Room handed to
 // them by another removal in the meantime stays with a person who is no longer in the workspace (review of #132)

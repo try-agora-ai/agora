@@ -1,12 +1,16 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { joinRoom } from "../../testing/join-room.ts";
+import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { createRoom, removeFromWorkspace } from "../rooms/index.ts";
 import { changeWorkspaceRole } from "./change-workspace-role.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
+const alan = { subject: "google-alan", email: "alan@acme.test", name: "Alan" };
 
 // fails if: the only Owner can demote themselves and leave the workspace without an Owner
 it("demoting the only Owner is refused with last_owner, and they stay Owner", async () => {
@@ -76,4 +80,32 @@ it("an Owner promotes a member, who can then demote the first Owner", async () =
 
   expect(promoted.ok && promoted.value.role).toBe("owner");
   expect(demoted.ok && demoted.value.role).toBe("member");
+});
+
+// fails if: demoting an Owner takes the person's row before the workspace row (the last-Owner trigger), while a
+// removal takes the workspace row first, so the two deadlock and one ends in an internal error (review of #132)
+it("an Owner removed while another demotes them: both answer from the domain, and no deadlock", async () => {
+  const deps = makeTestDeps();
+  const remover = await ownerOfNewWorkspace(deps, ada);
+  const leaving = await personIn(deps, remover.auth.workspaceId, grace, "owner");
+  const demoter = await personIn(deps, remover.auth.workspaceId, alan, "owner");
+  const room = await createRoom(deps, remover.auth, { name: "Planning" });
+  if (!room.ok) throw new Error(room.error.code);
+  await joinRoom(deps, leaving.headers, room.value.id);
+
+  // The removal waits at the person's Room holding the workspace row; the demotion of the same Owner starts then.
+  const [removing, demoting] = await holdingRoom(room.value.id, async () => {
+    const { pending: removing } = await startAndWait(1, () =>
+      removeFromWorkspace(deps, remover.auth, { userId: leaving.auth.userId }),
+    );
+    const { pending: demoting } = await startAndWait(2, () =>
+      changeWorkspaceRole(deps, demoter.auth, { userId: leaving.auth.userId, role: "member" }),
+    );
+    return [removing, demoting];
+  });
+
+  expect(await Promise.allSettled([removing, demoting])).toEqual([
+    { status: "fulfilled", value: { ok: true, value: null } },
+    { status: "fulfilled", value: { ok: false, error: { code: "member_not_found" } } },
+  ]);
 });

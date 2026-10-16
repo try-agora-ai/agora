@@ -19,12 +19,16 @@ import { findEventByEventId, incrementLastSeq, insertEvent, lockRoom } from "./r
  * `change`, when given, updates what the event records (the members of the Room) in the same transaction, after
  * the lock and before the seq is taken: it sees the Room as no one else can change it, and a refusal it returns
  * writes nothing. A resend returns the stored event without running it again.
+ *
+ * `before`, when given, runs first in the same transaction, before the Room is locked: it takes the locks that
+ * come before a Room's (ADR-0026, order of locks).
  */
 export async function appendEvent<E extends { code: string } = never>(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
   input: NewRoomEvent,
   change?: (tx: Tx) => Promise<Result<void, E>>,
+  before?: (tx: Tx) => Promise<void>,
 ): Promise<Result<{ event: RoomEvent; resent: boolean }, RoomNotFound | E>> {
   // ADR-0014: ids, type and timings only; the payload is Room content and stays out of the logs.
   const ids = { roomId: toPublicId("room", input.roomId), eventId: input.eventId, type: input.type };
@@ -32,14 +36,15 @@ export async function appendEvent<E extends { code: string } = never>(
   let lockWaitMs = 0;
   let outcome: Result<{ event: RoomEvent; resent: boolean }, RoomNotFound | E>;
   try {
-    outcome = await deps.db.transaction((tx) =>
-      appendEventIn(tx, deps, auth, input, {
+    outcome = await deps.db.transaction(async (tx) => {
+      await before?.(tx);
+      return appendEventIn(tx, deps, auth, input, {
         onLocked: () => {
           lockWaitMs = performance.now() - startedAt;
         },
         change,
-      }),
-    );
+      });
+    });
   } catch (error) {
     deps.logger.error("room event append failed", { ...ids, ...errorFields(error) });
     throw error;
