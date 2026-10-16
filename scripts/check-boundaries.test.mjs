@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findBoundaryViolations, relativeImports } from "./check-boundaries.mjs";
+import { findBoundaryViolations, findPackageEscapes, relativeImports } from "./check-boundaries.mjs";
 
 const script = fileURLToPath(new URL("./check-boundaries.mjs", import.meta.url));
 
@@ -66,6 +66,44 @@ test("files outside modules, platform and ports may import module files (schema.
     { path: "modules/rooms/post-message.ts", source: 'import type { Deps } from "../../deps.ts";' },
   ];
   assert.deepEqual(findBoundaryViolations(files), []);
+});
+
+// fails if: a relative path reaches another package's files, around its exports and every import rule (#30)
+test("a relative import into another package is reported with the package name to import instead", () => {
+  const problems = findPackageEscapes([
+    {
+      path: "apps/web/src/zz/probe.ts",
+      source: 'import { greet } from "../../../../packages/domain/src/modules/example/greet.ts";',
+    },
+    {
+      path: "apps/api/src/app.ts",
+      source: 'import type { Db } from "../../../packages/domain/src/platform/db/create-db.ts";',
+    },
+    { path: "packages/domain/src/x.ts", source: 'import { Problem } from "../../contracts/src/problem.ts";' },
+    { path: "apps/run-worker/src/worker.ts", source: 'const app = await import("../../api/src/app.ts");' },
+  ]);
+  assert.deepEqual(
+    problems.map((problem) => problem.split(". ")[0]),
+    [
+      'apps/web/src/zz/probe.ts: import "../../../../packages/domain/src/modules/example/greet.ts": apps/web reaches into packages/domain by its path',
+      'apps/api/src/app.ts: import "../../../packages/domain/src/platform/db/create-db.ts": apps/api reaches into packages/domain by its path',
+      'packages/domain/src/x.ts: import "../../contracts/src/problem.ts": packages/domain reaches into packages/contracts by its path',
+      'apps/run-worker/src/worker.ts: import "../../api/src/app.ts": apps/run-worker reaches into apps/api by its path',
+    ],
+  );
+  assert.match(problems[0], /Import it by its package name, through what its package\.json exports/);
+});
+
+test("relative imports inside the package, and into the shared test setup at the root, pass", () => {
+  const files = [
+    {
+      path: "apps/api/vitest.config.ts",
+      source: 'import { integrationTest } from "../../tests/vitest.integration.ts";',
+    },
+    { path: "apps/api/src/routes/health.routes.ts", source: 'import { factory } from "../http/factory.ts";' },
+    { path: "packages/domain/src/modules/rooms/x.ts", source: 'import type { Deps } from "../../deps.ts";' },
+  ];
+  assert.deepEqual(findPackageEscapes(files), []);
 });
 
 test("the repository itself is inside the module boundaries", () => {

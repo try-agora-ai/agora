@@ -14,7 +14,7 @@ test("a dependency that crosses a package boundary is reported with the package 
     "apps/api": { dependencies: { pg: "catalog:" }, devDependencies: { pg: "catalog:" } },
     "apps/web": { dependencies: { "@agora/api": "workspace:*" }, devDependencies: { "@agora/domain": "workspace:*" } },
   });
-  assert.equal(problems.length, 5);
+  assert.equal(problems.length, 6);
   assert.match(problems[0], /^packages\/contracts\/package\.json: "hono" is not allowed in dependencies\. Remove it/);
   assert.ok(
     problems.some((problem) => problem.startsWith('apps/web/package.json: "@agora/domain" is not allowed in dev')),
@@ -30,6 +30,43 @@ test("manifests inside the boundaries produce no problem", () => {
     },
   };
   assert.deepEqual(findBoundaryProblems(manifests), []);
+});
+
+// fails if: a package gains a dependency nobody listed for it, in any field, because the lists only named what
+// was forbidden (#30)
+for (const [dir, field, name, allowed] of [
+  ["apps/api", "dependencies", "hono", true],
+  ["apps/api", "dependencies", "ioredis", false],
+  ["apps/api", "dependencies", "postgres", false],
+  ["apps/api", "devDependencies", "vitest", true],
+  ["apps/api", "devDependencies", "pg", false],
+  ["apps/run-worker", "devDependencies", "@temporalio/testing", true],
+  ["apps/run-worker", "devDependencies", "drizzle-orm", false],
+  ["apps/web", "devDependencies", "@agora/api", true],
+  ["apps/web", "dependencies", "ioredis", false],
+  ["packages/domain", "dependencies", "pg", true],
+  ["packages/domain", "devDependencies", "drizzle-kit", true],
+  ["packages/domain", "devDependencies", "hono", false],
+  ["packages/contracts", "devDependencies", "vitest", true],
+  ["packages/contracts", "devDependencies", "@agora/domain", false],
+  ["packages/telemetry", "devDependencies", "@opentelemetry/api", false],
+  ["packages/domain", "peerDependencies", "pg", false],
+]) {
+  test(`${dir}: "${name}" in ${field} is ${allowed ? "allowed" : "refused"}`, () => {
+    const problems = findBoundaryProblems({ [dir]: { [field]: { [name]: "catalog:" } } });
+    assert.deepEqual(
+      problems.map((problem) => problem.split(". ")[0]),
+      allowed ? [] : [`${dir}/package.json: "${name}" is not allowed in ${field}`],
+    );
+  });
+}
+
+// fails if: a new package enters the workspace with no list, and so with no boundary at all
+test("a package without a list of allowed dependencies is reported", () => {
+  assert.deepEqual(findBoundaryProblems({ "apps/connectors": { dependencies: { zod: "catalog:" } } }), [
+    "apps/connectors/package.json: the package has no list of allowed dependencies. Add one to BOUNDARIES in " +
+      "scripts/check-deps.mjs, with what each field may hold.",
+  ]);
 });
 
 // fails if: the API or the web depends on Better Auth, which only the domain's adapter may import (ADR-0020)
