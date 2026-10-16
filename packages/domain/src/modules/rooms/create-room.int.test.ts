@@ -2,8 +2,9 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createWorkspace, resolveViewer } from "../identity/index.ts";
+import { resolveViewer } from "../identity/index.ts";
 import { createRoom } from "./create-room.ts";
+import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { listRooms } from "./list-rooms.ts";
 
 const ada = { subject: "google-ada", email: "ada@example.com", name: "Ada" };
@@ -12,7 +13,7 @@ async function ownerAuth(deps: ReturnType<typeof makeTestDeps>) {
   const headers = await signIn(deps, "google", ada);
   const viewer = await resolveViewer(deps, headers);
   if (!viewer) throw new Error("no viewer after signing in");
-  const created = await createWorkspace(deps, viewer, headers, { name: "Acme" });
+  const created = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Acme" });
   if (!created.ok) throw new Error(created.error.code);
   const auth = (await resolveViewer(deps, headers))?.auth;
   if (!auth) throw new Error("the Owner must act in their workspace");
@@ -43,8 +44,9 @@ it("when writing the admin fails, the Room is not created either", async () => {
 
     await expect(createRoom(deps, auth, { name: "Product launch" })).rejects.toThrow();
 
-    expect(await countInWorkspace("room", auth.workspaceId)).toBe(0);
-    expect(await countInWorkspace("room_member", auth.workspaceId)).toBe(0);
+    // Only the workspace's default Room and its admin, written when the workspace was created (#115).
+    expect(await countInWorkspace("room", auth.workspaceId)).toBe(1);
+    expect(await countInWorkspace("room_member", auth.workspaceId)).toBe(1);
     expect(deps.logger.lines.filter((line) => line.msg === "room created")).toEqual([]);
   } finally {
     await client.query("drop trigger if exists reject_room_member on room_member");
@@ -64,5 +66,6 @@ it.each([
   const result = await createRoom(deps, auth, { name: input });
 
   expect(result).toEqual({ ok: false, error: { code } });
-  expect(await listRooms(deps, auth)).toEqual([]);
+  // Only the workspace's default Room (#115).
+  expect((await listRooms(deps, auth)).map((room) => room.name)).toEqual(["General"]);
 });

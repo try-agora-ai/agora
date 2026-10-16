@@ -1,6 +1,8 @@
+export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
+export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 export { followRoom, type RoomFollow } from "./follow-room.ts";
 export { getRoom, type RoomDetail } from "./get-room.ts";
 export { listRoomCandidates } from "./list-room-candidates.ts";
@@ -9,6 +11,7 @@ export { listRooms } from "./list-rooms.ts";
 export { postMessage } from "./post-message.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
+export { renameRoom } from "./rename-room.ts";
 export type { RoomEvent } from "./room-event.ts";
 export { renewPresence, signalTyping } from "./room-live.ts";
 export type { RoomView } from "./rooms.repo.ts";

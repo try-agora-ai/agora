@@ -44,6 +44,29 @@ export async function closeTestWorker(): Promise<void> {
   worker = undefined;
 }
 
+const LEFTOVER_WAIT_MS = 2_000;
+
+/**
+ * Waits until no other connection runs a query or holds a transaction open in this worker's database, for at most
+ * `LEFTOVER_WAIT_MS`. A test
+ * can end with work of the server still running: a realtime follow reads one more page of the log after delivering
+ * the last event the test waited for. TRUNCATE locks the tables one by one, in the catalog's order, and that read
+ * holds some of them while asking for the others: the two would deadlock. A connection still busy after the wait
+ * is a transaction left open, which the lock timeout below turns into an error.
+ */
+async function waitForLeftoverQueries(client: pg.PoolClient): Promise<void> {
+  const deadline = Date.now() + LEFTOVER_WAIT_MS;
+  for (;;) {
+    const { rows } = await client.query<{ n: number }>(
+      `select count(*)::int as n from pg_stat_activity
+       where datname = current_database() and pid <> pg_backend_pid()
+         and state in ('active', 'idle in transaction')`,
+    );
+    if ((rows[0]?.n ?? 0) === 0 || Date.now() > deadline) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 /** Runs before each test: empties the application tables and this worker's Redis keys. */
 export async function resetTestWorker(): Promise<void> {
   const { db, redisUrl, redisPrefix } = testWorker();
@@ -54,6 +77,7 @@ export async function resetTestWorker(): Promise<void> {
     );
     if (rows.length > 0) {
       const tables = rows.map((row) => `"${row.tablename}"`).join(", ");
+      await waitForLeftoverQueries(client);
       await client.query("BEGIN");
       try {
         // A transaction left open by a test becomes an error here, not a hang.

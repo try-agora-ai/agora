@@ -60,8 +60,6 @@ export type IdentityProvider = {
   finishEmailSignIn(request: Request, log: Logger): Promise<Response>;
   /** The session of the request, or `null` without a valid one. */
   readSession(headers: Headers): Promise<IdentitySession | null>;
-  /** Creates a workspace with the session's person as Owner and makes it the session's active workspace. */
-  createWorkspace(headers: Headers, input: { name: string; slug: string }): Promise<{ workspaceId: string }>;
   /** Present only when the provider offers it; whoever uses it does not know why. */
   directSignIn?: DirectSignIn;
 };
