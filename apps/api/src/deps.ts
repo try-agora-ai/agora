@@ -3,6 +3,7 @@ import {
   createDb,
   createDevIdentity,
   createLogMailer,
+  createOpenAiModels,
   createRedis,
   type Deps,
   errorFields,
@@ -31,6 +32,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     clock: systemClock,
     logger,
     mailer,
+    modelProviders: [createOpenAiModels()],
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,
     // The configuration turns devSignIn on only with NODE_ENV=development (#133).

@@ -538,6 +538,27 @@ it("Work in the sidebar goes back to Work from Members", async () => {
   expect(window.location.pathname).toBe("/");
 });
 
+// fails if: Library in the sidebar of Manage does not lead to Library → Agents
+it("Library in the sidebar goes from Members to Agents", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [MEMBERS]: ACME,
+      "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
+      "/api/agents/models": { status: 200, body: { models: [] } },
+    },
+    PATH,
+  );
+  await peopleList();
+
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+  expect(window.location.pathname).toBe("/library/agents");
+  expect(within(sidebar()).getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+});
+
 // fails if: an Owner with another Owner beside them cannot leave, leaving does not ask first, or the page stays
 it("an Owner who is not the only one leaves the workspace after confirming, and the session is read again", async () => {
   const { api } = renderApp(

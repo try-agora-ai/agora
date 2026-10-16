@@ -1,13 +1,16 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { removeFromWorkspace } from "../rooms/index.ts";
 import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { listMembers } from "./list-members.ts";
 import { setAgentPermission } from "./set-agent-permission.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
+const alan = { subject: "google-alan", email: "alan@acme.test", name: "Alan" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 
 async function canCreate(deps: ReturnType<typeof makeTestDeps>, owner: AuthContext) {
@@ -75,4 +78,54 @@ it("an Owner of another workspace gets member_not_found", async () => {
 
   expect(result).toEqual({ ok: false, error: { code: "member_not_found" } });
   expect(await canCreate(deps, owner.auth)).toEqual({ Ada: true, Grace: false });
+});
+
+// fails if: allowing agents decides with the role the Owner had when the request started, so an Owner demoted while
+// their change waits for the workspace still allows a member (#153)
+it("an Owner demoted while allowing a member to create agents waits for the workspace gets forbidden, and nothing changes", async () => {
+  const deps = makeTestDeps();
+  const demoted = await ownerOfNewWorkspace(deps, ada);
+  const demoter = await personIn(deps, demoted.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, demoted.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the demotion queues at it first, the change second,
+  // so the change takes the row after the demotion committed.
+  const [demoting, allowing] = await holdingWorkspace(demoted.auth.workspaceId, async () => {
+    const { pending: demoting } = await startAndWait(1, () =>
+      changeWorkspaceRole(deps, demoter.auth, { userId: demoted.auth.userId, role: "member" }),
+    );
+    const { pending: allowing } = await startAndWait(2, () =>
+      setAgentPermission(deps, demoted.auth, { userId: member.auth.userId, allowed: true }),
+    );
+    return [demoting, allowing];
+  });
+
+  expect((await demoting).ok).toBe(true);
+  expect(await allowing).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(await canCreate(deps, demoter.auth)).toEqual({ Ada: false, Grace: true, Alan: false });
+});
+
+// fails if: the role read after the lock includes the Owner's row marked removed (ADR-0024), so an Owner removed
+// while their change waits for the workspace still allows a member (#153)
+it("an Owner removed while allowing a member to create agents waits for the workspace gets forbidden, and nothing changes", async () => {
+  const deps = makeTestDeps();
+  const removed = await ownerOfNewWorkspace(deps, ada);
+  const remover = await personIn(deps, removed.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, removed.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the removal queues at it first, the change second,
+  // so the change takes the row after the removal committed.
+  const [removing, allowing] = await holdingWorkspace(removed.auth.workspaceId, async () => {
+    const { pending: removing } = await startAndWait(1, () =>
+      removeFromWorkspace(deps, remover.auth, { userId: removed.auth.userId }),
+    );
+    const { pending: allowing } = await startAndWait(2, () =>
+      setAgentPermission(deps, removed.auth, { userId: member.auth.userId, allowed: true }),
+    );
+    return [removing, allowing];
+  });
+
+  expect(await removing).toEqual({ ok: true, value: null });
+  expect(await allowing).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(await canCreate(deps, remover.auth)).toEqual({ Grace: true, Alan: false });
 });

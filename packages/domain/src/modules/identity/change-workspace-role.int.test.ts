@@ -2,11 +2,12 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { joinRoom } from "../../testing/join-room.ts";
-import { holdingRoom, startAndWait } from "../../testing/locks.ts";
+import { holdingRoom, holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createRoom, removeFromWorkspace } from "../rooms/index.ts";
 import { changeWorkspaceRole } from "./change-workspace-role.ts";
+import { listMembers } from "./list-members.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
@@ -52,7 +53,9 @@ async function workspaceWithTwoOwners(index: number): Promise<[AuthContext, Auth
   ];
 }
 
-// fails if: two simultaneous demotions of the last two Owners both pass, leaving the workspace without an Owner
+// fails if: two simultaneous demotions of the last two Owners both pass, leaving the workspace without an Owner.
+// The second to take the workspace row was demoted by the first, so it is refused as a member is (#153), before
+// the database's last-Owner check is reached.
 it("in 20 workspaces, the two Owners demoting each other at the same time leave exactly one Owner", async () => {
   const deps = makeTestDeps();
   const pairs = await Promise.all(Array.from({ length: 20 }, (_, index) => workspaceWithTwoOwners(index)));
@@ -65,7 +68,7 @@ it("in 20 workspaces, the two Owners demoting each other at the same time leave 
   );
 
   const refusals = results.filter((result) => !result.ok).map((result) => !result.ok && result.error.code);
-  expect(refusals).toEqual(Array.from({ length: 20 }, () => "last_owner"));
+  expect(refusals).toEqual(Array.from({ length: 20 }, () => "forbidden"));
 });
 
 // fails if: a promoted member does not get the Owner's actions
@@ -107,5 +110,64 @@ it("an Owner removed while another demotes them: both answer from the domain, an
   expect(await Promise.allSettled([removing, demoting])).toEqual([
     { status: "fulfilled", value: { ok: true, value: null } },
     { status: "fulfilled", value: { ok: false, error: { code: "member_not_found" } } },
+  ]);
+});
+
+// fails if: the change of role decides with the role the Owner had when the request started, so an Owner demoted
+// while their promotion of a member waits for the workspace still promotes them (#153)
+it("an Owner demoted while their promotion of a member waits for the workspace gets forbidden, and nothing changes", async () => {
+  const deps = makeTestDeps();
+  const demoted = await ownerOfNewWorkspace(deps, ada);
+  const demoter = await personIn(deps, demoted.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, demoted.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the demotion queues at it first, the promotion second,
+  // so the promotion takes the row after the demotion committed.
+  const [demoting, promoting] = await holdingWorkspace(demoted.auth.workspaceId, async () => {
+    const { pending: demoting } = await startAndWait(1, () =>
+      changeWorkspaceRole(deps, demoter.auth, { userId: demoted.auth.userId, role: "member" }),
+    );
+    const { pending: promoting } = await startAndWait(2, () =>
+      changeWorkspaceRole(deps, demoted.auth, { userId: member.auth.userId, role: "owner" }),
+    );
+    return [demoting, promoting];
+  });
+
+  expect((await demoting).ok).toBe(true);
+  expect(await promoting).toEqual({ ok: false, error: { code: "forbidden" } });
+  const members = await listMembers(deps, demoter.auth);
+  expect(members.ok && members.value.members.map((person) => `${person.name}:${person.role}`)).toEqual([
+    "Ada:member",
+    "Grace:owner",
+    "Alan:member",
+  ]);
+});
+
+// fails if: the role read after the lock includes the Owner's row marked removed (ADR-0024), so an Owner removed
+// while their promotion of a member waits for the workspace still promotes them (#153)
+it("an Owner removed while their promotion of a member waits for the workspace gets forbidden, and nothing changes", async () => {
+  const deps = makeTestDeps();
+  const removed = await ownerOfNewWorkspace(deps, ada);
+  const remover = await personIn(deps, removed.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, removed.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the removal queues at it first, the promotion second,
+  // so the promotion takes the row after the removal committed.
+  const [removing, promoting] = await holdingWorkspace(removed.auth.workspaceId, async () => {
+    const { pending: removing } = await startAndWait(1, () =>
+      removeFromWorkspace(deps, remover.auth, { userId: removed.auth.userId }),
+    );
+    const { pending: promoting } = await startAndWait(2, () =>
+      changeWorkspaceRole(deps, removed.auth, { userId: member.auth.userId, role: "owner" }),
+    );
+    return [removing, promoting];
+  });
+
+  expect(await removing).toEqual({ ok: true, value: null });
+  expect(await promoting).toEqual({ ok: false, error: { code: "forbidden" } });
+  const members = await listMembers(deps, remover.auth);
+  expect(members.ok && members.value.members.map((person) => `${person.name}:${person.role}`)).toEqual([
+    "Grace:owner",
+    "Alan:member",
   ]);
 });

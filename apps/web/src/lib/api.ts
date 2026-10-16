@@ -1,10 +1,14 @@
 import type { AppType } from "@agora/api/client";
 import {
+  type AgentBody,
+  AgentListResponse,
+  AgentResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   MemberResponse,
   MembersResponse,
   MeResponse,
+  ModelListResponse,
   Problem,
   type ProblemCode,
   RoomCandidatesResponse,
@@ -341,3 +345,54 @@ export const fetchSignInPeople = (client: ApiClient) =>
 /** The address that signs in as a person and comes back to `returnTo`. */
 export const signInAsUrl = (userId: string, returnTo: string) =>
   `${API_BASE}/auth/sign-in-as/${userId}?returnTo=${encodeURIComponent(returnTo)}`;
+
+/** The catalog of agents of the workspace (#16): every agent, archived ones included, and whether the person creates. */
+export const fetchAgents = (client: ApiClient) => read(() => client.agents.$get(), 200, AgentListResponse);
+
+/** The models an agent can use, from every provider the API knows. */
+export const fetchModels = (client: ApiClient) => read(() => client.agents.models.$get(), 200, ModelListResponse);
+
+type AgentField = keyof AgentBody;
+
+/** A change the API refused, with the field it is about (`null` when it is about no field) and the message to show. */
+export type AgentRefusal = { ok: false; failure: "refused"; field: AgentField | null; message: string };
+
+const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model"];
+
+async function agentChange(
+  request: () => Promise<Response>,
+  accepted: 200 | 201,
+): Promise<ApiResult<AgentResponse> | AgentRefusal> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403, 404, 409].includes(res.status)) {
+    const problem = Problem.safeParse(await res.json().catch(() => undefined));
+    if (!problem.success) return { ok: false, failure: "unexpected" };
+    // The field errors start with the field (`name: …`), as the API writes them for the contract and the name.
+    const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
+    const field = AGENT_FIELDS.find((known) => known === prefix);
+    if (field !== undefined && message !== undefined) return { ok: false, failure: "refused", field, message };
+    return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
+  }
+  return read(async () => res, accepted, AgentResponse);
+}
+
+export const createAgent = (client: ApiClient, body: AgentBody) =>
+  agentChange(() => client.agents.$post({ json: body }), 201);
+
+export const editAgent = (client: ApiClient, agentId: string, body: AgentBody) =>
+  agentChange(() => client.agents[":agentId"].$put({ param: { agentId }, json: body }), 200);
+
+export const archiveAgent = (client: ApiClient, agentId: string) =>
+  agentChange(() => client.agents[":agentId"].archive.$post({ param: { agentId } }), 200);
+
+/** `name`: a new one, when another agent took the agent's name while it was archived. */
+export const restoreAgent = (client: ApiClient, agentId: string, name?: string) =>
+  agentChange(
+    () => client.agents[":agentId"].restore.$post({ param: { agentId }, json: name === undefined ? {} : { name } }),
+    200,
+  );

@@ -14,7 +14,7 @@ import {
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { INVITE_PATH, isManagePath, MEMBERS_PATH } from "@/lib/route.ts";
+import { AGENTS_PATH, INVITE_PATH, isManagePath, MEMBERS_PATH } from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
 import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
@@ -214,6 +214,7 @@ export default function App({
         onSignedOut={signedOut}
         onSignOut={endSession}
         onOpenWork={() => go("/")}
+        onOpenLibrary={() => go(AGENTS_PATH)}
         onOwnAccessChanged={() => {
           go("/");
           void load();

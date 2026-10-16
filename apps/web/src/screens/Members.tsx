@@ -22,6 +22,7 @@ type Props = {
   /** Resolves with the message to show when the session was not ended, or `null` when it was. */
   onSignOut: () => Promise<string | null>;
   onOpenWork: () => void;
+  onOpenLibrary: () => void;
   /** The person left the workspace or stopped being an Owner: who they are has to be read again. */
   onOwnAccessChanged: () => void;
 };
@@ -41,6 +42,7 @@ export function Members({
   onSignedOut,
   onSignOut,
   onOpenWork,
+  onOpenLibrary,
   onOwnAccessChanged,
 }: Props) {
   const list = useMembers({ client, user, workspace, failureText, onSignedOut, onOwnAccessChanged });
@@ -62,6 +64,7 @@ export function Members({
         user={user}
         workspace={workspace}
         onOpenWork={onOpenWork}
+        onOpenLibrary={onOpenLibrary}
         onOpenManage={() => undefined}
         onSignOut={signOut}
         signingOut={signingOut}

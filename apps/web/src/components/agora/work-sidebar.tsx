@@ -22,6 +22,8 @@ type Common = {
   user: MeResponse["user"];
   workspace: NonNullable<MeResponse["workspace"]>;
   onOpenWork: () => void;
+  /** Library → Agents (#16). */
+  onOpenLibrary: () => void;
   /** Only Owners have Manage (glossary). */
   onOpenManage: () => void;
   onSignOut: () => void;
@@ -37,6 +39,8 @@ type WorkArea = {
   roomsError: string | null;
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
+  /** Whether Library is the area open: Library → Agents (#16) shows the Rooms beside it, as Work does. */
+  libraryOpen: boolean;
   onNewRoom: () => void;
 };
 
@@ -53,14 +57,15 @@ const NAV_ITEM =
   "h-9 gap-2 rounded-lg p-2 text-[13px] font-medium data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground [&_svg]:size-5";
 
 /**
- * Figma: Navigation / AppSidebar (Area=Work|Manage, State=Expanded, Rooms=Some|Empty). In Work, Navigation / Item
+ * Figma: Navigation / AppSidebar (Area=Work|Library|Manage, State=Expanded, Rooms=Some|Empty). In Work, Navigation / Item
  * for each Room and the "+" that opens New room; in Manage (pen.dev, #123), the Members page. The button of the
  * current area shows its name; the others are icons.
  */
 export function WorkSidebar(props: Props) {
-  const { user, workspace, onOpenWork, onOpenManage, onSignOut, signingOut, signOutError } = props;
-  const areaButton = (area: "work" | "manage") =>
-    props.area === area
+  const { user, workspace, onOpenWork, onOpenLibrary, onOpenManage, onSignOut, signingOut, signOutError } = props;
+  const current = props.area === "manage" ? "manage" : props.libraryOpen ? "library" : "work";
+  const areaButton = (area: typeof current) =>
+    current === area
       ? "h-10 gap-2 rounded-lg text-[13px] text-foreground w-31"
       : "size-10 rounded-lg text-sidebar-foreground";
 
@@ -75,37 +80,39 @@ export function WorkSidebar(props: Props) {
         <p className="font-[Instrument_Serif] text-[38px] leading-11">Agora</p>
         <div className="flex gap-1">
           <Button
-            variant={props.area === "work" ? "secondary" : "ghost"}
-            size={props.area === "work" ? "default" : "icon"}
+            variant={current === "work" ? "secondary" : "ghost"}
+            size={current === "work" ? "default" : "icon"}
             className={areaButton("work")}
-            aria-current={props.area === "work" ? "page" : undefined}
-            aria-label={props.area === "work" ? undefined : "Work"}
-            onClick={props.area === "work" ? undefined : onOpenWork}
+            aria-current={current === "work" ? "page" : undefined}
+            aria-label={current === "work" ? undefined : "Work"}
+            onClick={current === "work" ? undefined : onOpenWork}
           >
             <PanelsTopLeft className="size-5" />
-            {props.area === "work" && "Work"}
+            {current === "work" && "Work"}
           </Button>
-          {/* Library comes with its own issue. */}
+          {/* Library holds Agents for now (#16). */}
           <Button
-            variant="ghost"
-            size="icon"
-            className="size-10 rounded-lg text-sidebar-foreground"
-            aria-label="Library"
-            disabled
+            variant={current === "library" ? "secondary" : "ghost"}
+            size={current === "library" ? "default" : "icon"}
+            className={areaButton("library")}
+            aria-current={current === "library" ? "page" : undefined}
+            aria-label={current === "library" ? undefined : "Library"}
+            onClick={onOpenLibrary}
           >
             <Library className="size-5" />
+            {current === "library" && "Library"}
           </Button>
           {workspace.role === "owner" && (
             <Button
-              variant={props.area === "manage" ? "secondary" : "ghost"}
-              size={props.area === "manage" ? "default" : "icon"}
-              className={cn(areaButton("manage"), props.area === "manage" && "w-auto px-3")}
-              aria-current={props.area === "manage" ? "page" : undefined}
-              aria-label={props.area === "manage" ? undefined : "Manage"}
-              onClick={props.area === "manage" ? undefined : onOpenManage}
+              variant={current === "manage" ? "secondary" : "ghost"}
+              size={current === "manage" ? "default" : "icon"}
+              className={cn(areaButton("manage"), current === "manage" && "w-auto px-3")}
+              aria-current={current === "manage" ? "page" : undefined}
+              aria-label={current === "manage" ? undefined : "Manage"}
+              onClick={current === "manage" ? undefined : onOpenManage}
             >
               <Settings2 className="size-5" />
-              {props.area === "manage" && "Manage"}
+              {current === "manage" && "Manage"}
             </Button>
           )}
         </div>
