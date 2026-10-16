@@ -153,3 +153,55 @@ it("a read the API did not take is sent again ten seconds later", async () => {
   await act(() => vi.advanceTimersByTimeAsync(1_000));
   await waitFor(() => expect(reads(api.requests)).toHaveLength(2));
 });
+
+const listReads = (requests: string[]) => requests.filter((request) => request === "GET /api/rooms");
+
+// fails if: on the home screen, with no Room open and so no realtime connection, a new mention needs a reload
+it("with no Room open, the list is read again every 30 seconds and shows a new @", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  const { api, live } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": [listed(false), listed(true)] });
+  expect(await screen.findByRole("link", { name: "Design team" })).toBeVisible();
+
+  await act(() => vi.advanceTimersByTimeAsync(29_000));
+  expect(listReads(api.requests)).toHaveLength(1);
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  // The decision of #122 holds: the home screen opens no realtime connection.
+  expect(live.opened).toHaveLength(0);
+});
+
+// fails if: coming back to the tab shows the list as it was when the person left
+it("the list is read again when the tab is focused", async () => {
+  const { live } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": [listed(false), listed(true)] });
+  expect(await screen.findByRole("link", { name: "Design team" })).toBeVisible();
+
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(live.opened).toHaveLength(0);
+});
+
+// fails if: the list keeps being read while a Room is open, when its connection already brings the @
+it("with a Room open, the list is not read every 30 seconds nor on focus", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": listed(false),
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("heading", { level: 1, name: "Product launch" });
+
+  await act(() => vi.advanceTimersByTimeAsync(90_000));
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  expect(listReads(api.requests)).toHaveLength(1);
+});

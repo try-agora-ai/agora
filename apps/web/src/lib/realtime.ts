@@ -217,7 +217,7 @@ export function createRealtime({
     },
     /**
      * Hears each mention of the person (#17), in any of their Rooms, while a connection is open. With no Room followed
-     * there is no connection, and the list's mark comes with its next reading.
+     * there is no connection: Work reads the list again on focus and every 30 seconds instead.
      */
     onMention(listener: (roomId: string) => void): () => void {
       mentionListeners.add(listener);

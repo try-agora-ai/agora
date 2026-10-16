@@ -33,6 +33,9 @@ type Props = {
   onOpenManage: () => void;
 };
 
+// How often the list of Rooms is read again while no Room is open (#17).
+const LIST_POLL_MS = 30_000;
+
 // Figma: the AppSidebar is 272 px wide.
 const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sidebar-width": "17rem" };
 
@@ -77,17 +80,26 @@ export function Work({
     [],
   );
 
-  // #17: the reads of this tab, by Room. `pending` until the API took it; then the tick of `clock` at which it did. A
-  // list asked for before a read was taken may still say "mentioned": it does not bring the "@" back.
+  // #17: the Rooms this tab created and read, with the tick of `clock` at which the API took each. A list asked for
+  // before was answered with the Room as it was, and does not undo it. A read is `pending` until the API took it:
+  // until then the Room counts as seen.
   const clock = useRef(0);
   const reads = useRef(new Map<string, "pending" | number>());
-  const withReads = useCallback(
-    (listed: RoomListResponse["rooms"], askedAt: number) =>
-      listed.map((other) => {
+  const created = useRef(new Map<string, number>());
+  /** The list the API answered for a request made at `askedAt`, with the changes it could not know yet. */
+  const fromList = useCallback(
+    (listed: RoomListResponse["rooms"], askedAt: number, shown: RoomListResponse["rooms"]) => {
+      const after = (at: number | undefined) => at !== undefined && at > askedAt;
+      const fresh = listed.map((other) => {
         const read = reads.current.get(other.id);
-        const seen = read === "pending" || (read !== undefined && read > askedAt);
-        return seen && other.mentioned ? { ...other, mentioned: false } : other;
-      }),
+        return { ...other, mentioned: other.mentioned && !(read === "pending" || after(read)) };
+      });
+      // A Room created since is newer than the list: it stays first, as addRoom put it.
+      const createdSince = shown.filter(
+        (other) => after(created.current.get(other.id)) && !fresh.some((listedRoom) => listedRoom.id === other.id),
+      );
+      return [...createdSince, ...fresh];
+    },
     [],
   );
   const seen = useCallback(
@@ -128,25 +140,47 @@ export function Work({
     setPath(next);
   }, [reopen]);
 
-  useEffect(() => {
-    let current = true;
+  // Answers can arrive out of order: only the latest asked is shown.
+  const asked = useRef(0);
+  const listShown = useRef(false);
+  const loadRooms = useCallback(async () => {
+    const ask = ++asked.current;
     const askedAt = clock.current;
-    void fetchRooms(client).then((result) => {
-      if (!current) return;
-      if (result.ok) {
-        const listed = withReads(result.value.rooms, askedAt);
-        // A Room created before this answer arrived is newer than the list: keep it first, as addRoom put it.
-        setRooms((created) => [
-          ...(created ?? []).filter((room) => !listed.some((other) => other.id === room.id)),
-          ...listed,
-        ]);
-      } else if (result.failure === "unauthenticated") onSignedOut();
-      else setRoomsError(failureText(result.failure));
-    });
+    const result = await fetchRooms(client);
+    if (ask !== asked.current) return;
+    if (result.ok) {
+      listShown.current = true;
+      setRoomsError(null);
+      setRooms((shown) => fromList(result.value.rooms, askedAt, shown ?? []));
+    } else if (result.failure === "unauthenticated") onSignedOut();
+    // A list already on screen stays as it is until the next reading.
+    else if (!listShown.current) setRoomsError(failureText(result.failure));
+  }, [client, failureText, onSignedOut, fromList]);
+
+  useEffect(() => {
+    void loadRooms();
+    // Unmounted: an answer still on its way is not shown.
     return () => {
-      current = false;
+      asked.current += 1;
     };
-  }, [client, failureText, onSignedOut, withReads]);
+  }, [loadRooms]);
+
+  // #17: the "@" of a mention comes live only through the connection of an open Room. The home screen opens none
+  // (#122): while no Room is open, the list is read again when the tab comes back and every LIST_POLL_MS.
+  useEffect(() => {
+    if (roomId !== null) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadRooms();
+    };
+    const timer = setInterval(refresh, LIST_POLL_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [roomId, loadRooms]);
 
   useEffect(() => {
     if (roomId === null) {
@@ -179,6 +213,7 @@ export function Work({
   async function addRoom(name: string): Promise<string | null> {
     const result = await createRoom(client, name);
     if (result.ok) {
+      created.current.set(result.value.id, ++clock.current);
       // The new Room has the most recent activity, so it goes first, as the API would list it.
       setRooms((listed) => [
         { ...result.value, mentioned: false },
