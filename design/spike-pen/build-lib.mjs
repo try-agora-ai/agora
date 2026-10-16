@@ -1235,6 +1235,268 @@ const accessLogRow = component(
   },
 );
 
+// #178: Library → Agents. An agent of the catalog: who (avatar, name with the Agent badge, description), its model and
+// the actions of the person who may manage it. Kind=Workspace ends in the row menu (Edit, Archive), Active while the
+// menu is open; Kind=Archived ends in Restore, its only action, so it shows instead of hiding in a menu. The screen
+// turns the menu or Restore off (`-menu`, `-restore`, enabled:false) for a person who may not manage agents. The
+// rest of the row opens the agent profile.
+const agentBadge = (id) => ({
+  type: "ref",
+  id,
+  name: "Agent badge",
+  ref: "badge-secondary",
+  descendants: { "badge-secondary-label": { content: "Agent" } },
+});
+const agentCatalogRows = [
+  ["Workspace", "Default"],
+  ["Workspace", "Active"],
+  ["Archived", "Default"],
+].map(([kind, state]) => {
+  const id = `agent-catalog-row-${kind}-${state}`.toLowerCase();
+  return component(
+    id,
+    "Agents",
+    "Agent catalog row",
+    { Kind: kind, State: state },
+    {
+      width: 880,
+      layout: "horizontal",
+      gap: "$spacing/4",
+      padding: ["$spacing/3", "$spacing/3"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      ...(state === "Active" && { fill: "$color/muted" }),
+      children: [
+        cell(`${id}-who`, "Who", "fill_container", [
+          {
+            type: "ref",
+            id: `${id}-avatar`,
+            name: "Avatar",
+            ref: "avatar-person",
+            descendants: { "avatar-person-initials": { content: "AT" } },
+          },
+          {
+            type: "frame",
+            id: `${id}-texts`,
+            name: "Texts",
+            width: "fill_container",
+            layout: "vertical",
+            gap: "$spacing/0.5",
+            children: [
+              {
+                type: "frame",
+                id: `${id}-title`,
+                name: "Title",
+                layout: "horizontal",
+                gap: "$spacing/2",
+                alignItems: "center",
+                children: [
+                  text(`${id}-name`, "Name", "Atlas", 14, "500", "$color/foreground"),
+                  agentBadge(`${id}-badge`),
+                ],
+              },
+              text(`${id}-description`, "Description", "Summarizes the Room", 13, "400", "$color/muted-foreground", {
+                textGrowth: "fixed-width",
+                width: "fill_container",
+              }),
+            ],
+          },
+        ]),
+        cell(`${id}-model`, "Model", 160, [
+          text(`${id}-model-text`, "Model", "GPT-5", 13, "400", "$color/muted-foreground"),
+        ]),
+        kind === "Workspace"
+          ? {
+              type: "ref",
+              id: `${id}-menu`,
+              name: "Row menu",
+              ref: "button-ghost-icon",
+              ...(state === "Active" && { fill: "$color/secondary" }),
+            }
+          : {
+              type: "ref",
+              id: `${id}-restore`,
+              name: "Restore",
+              ref: "button-outline",
+              descendants: { "button-outline-label": { content: "Restore" } },
+            },
+      ],
+    },
+  );
+});
+
+// The agent profile, in a Sheet from the right (docs/DESIGN.md: "Detalhes do agent" is a Sheet, 400 wide): what the
+// agent is, its model and version, who made it and who changed it last, and the actions at the foot. The screen turns
+// the footer off (`-footer`, enabled:false) for a person who may not manage agents. Kind=Archived adds the Archived
+// badge and offers Restore.
+const profileFacts = [
+  ["model", "Model", "GPT-5"],
+  ["version", "Current version", "Version 3"],
+  ["created", "Created by", "Ana Souza"],
+  ["edited", "Last edited by", "Bruno Lima"],
+];
+const agentProfiles = ["Workspace", "Archived"].map((kind) => {
+  const id = `agent-profile-${kind.toLowerCase()}`;
+  const archived = kind === "Archived";
+  return component(
+    id,
+    "Agents",
+    "Agent profile",
+    { Kind: kind },
+    {
+      width: 400,
+      height: 720,
+      layout: "vertical",
+      gap: "$spacing/6",
+      padding: "$spacing/6",
+      fill: "$color/background",
+      stroke: "$color/border",
+      strokeWidth: 1,
+      children: [
+        {
+          type: "frame",
+          id: `${id}-header`,
+          name: "Header",
+          width: "fill_container",
+          layout: "horizontal",
+          gap: "$spacing/3",
+          children: [
+            {
+              type: "ref",
+              id: `${id}-avatar`,
+              name: "Avatar",
+              ref: "avatar-person",
+              descendants: { "avatar-person-initials": { content: "AT" } },
+            },
+            {
+              type: "frame",
+              id: `${id}-texts`,
+              name: "Texts",
+              width: "fill_container",
+              layout: "vertical",
+              gap: "$spacing/1.5",
+              children: [
+                {
+                  type: "frame",
+                  id: `${id}-title`,
+                  name: "Title",
+                  layout: "horizontal",
+                  gap: "$spacing/2",
+                  alignItems: "center",
+                  children: [
+                    text(`${id}-name`, "Name", "Atlas", 18, "600", "$color/foreground"),
+                    agentBadge(`${id}-badge`),
+                    ...(archived
+                      ? [
+                          {
+                            type: "ref",
+                            id: `${id}-archived`,
+                            name: "Archived badge",
+                            ref: "badge-outline",
+                            descendants: { "badge-outline-label": { content: "Archived" } },
+                          },
+                        ]
+                      : []),
+                  ],
+                },
+                text(`${id}-description`, "Description", "Summarizes the Room", 14, "400", "$color/muted-foreground", {
+                  textGrowth: "fixed-width",
+                  width: "fill_container",
+                  lineHeight: 1.5,
+                }),
+              ],
+            },
+            {
+              type: "ref",
+              id: `${id}-close`,
+              name: "Close",
+              ref: "button-ghost-icon",
+              descendants: { "button-ghost-icon-glyph": { icon: "x" } },
+            },
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-facts`,
+          name: "Facts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/3",
+          children: profileFacts.map(([key, label, value]) => ({
+            type: "frame",
+            id: `${id}-${key}`,
+            name: label,
+            width: "fill_container",
+            layout: "horizontal",
+            gap: "$spacing/6",
+            children: [
+              text(`${id}-${key}-label`, "Label", label, 14, "400", "$color/muted-foreground", {
+                textGrowth: "fixed-width",
+                width: 120,
+              }),
+              text(`${id}-${key}-value`, "Value", value, 14, "400", "$color/foreground"),
+            ],
+          })),
+        },
+        { type: "frame", id: `${id}-spacer`, name: "Spacer", width: "fill_container", height: "fill_container" },
+        {
+          type: "frame",
+          id: `${id}-footer`,
+          name: "Footer",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/4",
+          children: [
+            {
+              type: "frame",
+              id: `${id}-rule`,
+              name: "Separator",
+              width: "fill_container",
+              height: 1,
+              fill: "$color/border",
+            },
+            {
+              type: "frame",
+              id: `${id}-actions`,
+              name: "Actions",
+              width: "fill_container",
+              layout: "horizontal",
+              gap: "$spacing/2",
+              justifyContent: "end",
+              children: archived
+                ? [
+                    {
+                      type: "ref",
+                      id: `${id}-restore`,
+                      name: "Restore",
+                      ref: "button-default",
+                      descendants: { "button-default-label": { content: "Restore" } },
+                    },
+                  ]
+                : [
+                    {
+                      type: "ref",
+                      id: `${id}-archive`,
+                      name: "Archive",
+                      ref: "button-outline",
+                      descendants: { "button-outline-label": { content: "Archive" } },
+                    },
+                    {
+                      type: "ref",
+                      id: `${id}-edit`,
+                      name: "Edit",
+                      ref: "button-default",
+                      descendants: { "button-default-label": { content: "Edit" } },
+                    },
+                  ],
+            },
+          ],
+        },
+      ],
+    },
+  );
+});
+
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
@@ -1255,6 +1517,9 @@ const rows = [
   [readOnlyBars[2], ...tabs, ...selects],
   roomRows,
   [accessLogRow],
+  agentCatalogRows.slice(0, 2),
+  [agentCatalogRows[2]],
+  agentProfiles,
 ];
 let y = 0;
 for (const row of rows) {

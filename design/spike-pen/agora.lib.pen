@@ -6473,6 +6473,1014 @@
       ],
       "x": 0,
       "y": 6800
+    },
+    {
+      "type": "frame",
+      "id": "agent-catalog-row-workspace-default",
+      "name": "Agents / Agent catalog row / Kind=Workspace, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent catalog row",
+        "variant": {
+          "Kind": "Workspace",
+          "State": "Default"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-workspace-default-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-catalog-row-workspace-default-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-catalog-row-workspace-default-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-catalog-row-workspace-default-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-catalog-row-workspace-default-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-catalog-row-workspace-default-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-secondary",
+                      "descendants": {
+                        "badge-secondary-label": {
+                          "content": "Agent"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-catalog-row-workspace-default-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-workspace-default-model",
+          "name": "Model",
+          "width": 160,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "agent-catalog-row-workspace-default-model-text",
+              "name": "Model",
+              "content": "GPT-5",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-catalog-row-workspace-default-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon"
+        }
+      ],
+      "x": 0,
+      "y": 7200
+    },
+    {
+      "type": "frame",
+      "id": "agent-catalog-row-workspace-active",
+      "name": "Agents / Agent catalog row / Kind=Workspace, State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent catalog row",
+        "variant": {
+          "Kind": "Workspace",
+          "State": "Active"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-workspace-active-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-catalog-row-workspace-active-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-catalog-row-workspace-active-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-catalog-row-workspace-active-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-catalog-row-workspace-active-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-catalog-row-workspace-active-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-secondary",
+                      "descendants": {
+                        "badge-secondary-label": {
+                          "content": "Agent"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-catalog-row-workspace-active-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-workspace-active-model",
+          "name": "Model",
+          "width": 160,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "agent-catalog-row-workspace-active-model-text",
+              "name": "Model",
+              "content": "GPT-5",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-catalog-row-workspace-active-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "fill": "$color/secondary"
+        }
+      ],
+      "x": 960,
+      "y": 7200
+    },
+    {
+      "type": "frame",
+      "id": "agent-catalog-row-archived-default",
+      "name": "Agents / Agent catalog row / Kind=Archived, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent catalog row",
+        "variant": {
+          "Kind": "Archived",
+          "State": "Default"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-archived-default-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-catalog-row-archived-default-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-catalog-row-archived-default-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-catalog-row-archived-default-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-catalog-row-archived-default-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-catalog-row-archived-default-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-secondary",
+                      "descendants": {
+                        "badge-secondary-label": {
+                          "content": "Agent"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-catalog-row-archived-default-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-archived-default-model",
+          "name": "Model",
+          "width": 160,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "agent-catalog-row-archived-default-model-text",
+              "name": "Model",
+              "content": "GPT-5",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-catalog-row-archived-default-restore",
+          "name": "Restore",
+          "ref": "button-outline",
+          "descendants": {
+            "button-outline-label": {
+              "content": "Restore"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 7600
+    },
+    {
+      "type": "frame",
+      "id": "agent-profile-workspace",
+      "name": "Agents / Agent profile / Kind=Workspace",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent profile",
+        "variant": {
+          "Kind": "Workspace"
+        }
+      },
+      "width": 400,
+      "height": 720,
+      "layout": "vertical",
+      "gap": "$spacing/6",
+      "padding": "$spacing/6",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-profile-workspace-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-profile-workspace-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-profile-workspace-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-profile-workspace-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-profile-workspace-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-secondary",
+                      "descendants": {
+                        "badge-secondary-label": {
+                          "content": "Agent"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "agent-profile-workspace-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-workspace-facts",
+          "name": "Facts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-model",
+              "name": "Model",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-model-label",
+                  "name": "Label",
+                  "content": "Model",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-model-value",
+                  "name": "Value",
+                  "content": "GPT-5",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-version",
+              "name": "Current version",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-version-label",
+                  "name": "Label",
+                  "content": "Current version",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-version-value",
+                  "name": "Value",
+                  "content": "Version 3",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-created",
+              "name": "Created by",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-created-label",
+                  "name": "Label",
+                  "content": "Created by",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-created-value",
+                  "name": "Value",
+                  "content": "Ana Souza",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-edited",
+              "name": "Last edited by",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-edited-label",
+                  "name": "Label",
+                  "content": "Last edited by",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-edited-value",
+                  "name": "Value",
+                  "content": "Bruno Lima",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-workspace-spacer",
+          "name": "Spacer",
+          "width": "fill_container",
+          "height": "fill_container"
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-workspace-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "agent-profile-workspace-archive",
+                  "name": "Archive",
+                  "ref": "button-outline",
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Archive"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "agent-profile-workspace-edit",
+                  "name": "Edit",
+                  "ref": "button-default",
+                  "descendants": {
+                    "button-default-label": {
+                      "content": "Edit"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 8000
+    },
+    {
+      "type": "frame",
+      "id": "agent-profile-archived",
+      "name": "Agents / Agent profile / Kind=Archived",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent profile",
+        "variant": {
+          "Kind": "Archived"
+        }
+      },
+      "width": 400,
+      "height": 720,
+      "layout": "vertical",
+      "gap": "$spacing/6",
+      "padding": "$spacing/6",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-profile-archived-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-profile-archived-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-profile-archived-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-profile-archived-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-profile-archived-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-secondary",
+                      "descendants": {
+                        "badge-secondary-label": {
+                          "content": "Agent"
+                        }
+                      }
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-profile-archived-archived",
+                      "name": "Archived badge",
+                      "ref": "badge-outline",
+                      "descendants": {
+                        "badge-outline-label": {
+                          "content": "Archived"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "agent-profile-archived-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-archived-facts",
+          "name": "Facts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-model",
+              "name": "Model",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-model-label",
+                  "name": "Label",
+                  "content": "Model",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-model-value",
+                  "name": "Value",
+                  "content": "GPT-5",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-version",
+              "name": "Current version",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-version-label",
+                  "name": "Label",
+                  "content": "Current version",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-version-value",
+                  "name": "Value",
+                  "content": "Version 3",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-created",
+              "name": "Created by",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-created-label",
+                  "name": "Label",
+                  "content": "Created by",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-created-value",
+                  "name": "Value",
+                  "content": "Ana Souza",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-edited",
+              "name": "Last edited by",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-edited-label",
+                  "name": "Label",
+                  "content": "Last edited by",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-edited-value",
+                  "name": "Value",
+                  "content": "Bruno Lima",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-archived-spacer",
+          "name": "Spacer",
+          "width": "fill_container",
+          "height": "fill_container"
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-archived-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "agent-profile-archived-restore",
+                  "name": "Restore",
+                  "ref": "button-default",
+                  "descendants": {
+                    "button-default-label": {
+                      "content": "Restore"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 480,
+      "y": 8000
     }
   ]
 }
