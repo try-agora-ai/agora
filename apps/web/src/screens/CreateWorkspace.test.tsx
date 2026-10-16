@@ -1,0 +1,46 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { CreateWorkspace } from "./CreateWorkspace.tsx";
+
+// fails if: the first access loses the brand page, the welcome, or the word on its first Room, General
+it("welcomes the person on the brand page and says it starts with General", () => {
+  render(<CreateWorkspace userName="Ana Souza" onCreate={async () => null} />);
+
+  expect(screen.getByRole("heading", { level: 1, name: "Agora" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 2, name: "Create workspace" })).toBeVisible();
+  expect(
+    screen.getByText("Welcome, Ana Souza. Your workspace brings together your team, its Rooms and its agents."),
+  ).toBeVisible();
+  expect(screen.getByText("Your workspace starts with General, a Room for everyone you invite.")).toBeVisible();
+});
+
+// fails if: Create workspace can be pressed twice while the first request is on its way
+it("while the workspace is being created, the button waits and says so", async () => {
+  let answer: (message: string | null) => void = () => undefined;
+  render(<CreateWorkspace userName="Ana Souza" onCreate={() => new Promise((resolve) => (answer = resolve))} />);
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), { target: { value: "Acme" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+  const button = await screen.findByRole("button", { name: "Create workspace" });
+  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute("aria-busy", "true");
+  answer("Couldn't reach Agora. Check your connection and try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn't reach Agora. Check your connection and try again.",
+  );
+  expect(screen.getByRole("button", { name: "Create workspace" })).not.toHaveAttribute("aria-busy", "true");
+});
+
+// fails if: the message about the last name stays on the screen while a corrected name is being created
+it("a corrected name clears the last message while the workspace is being created", async () => {
+  render(<CreateWorkspace userName="Ana Souza" onCreate={() => new Promise(() => undefined)} />);
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enter a name for the workspace.");
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), { target: { value: "Acme" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+  expect(await screen.findByRole("button", { name: "Create workspace" })).toHaveAttribute("aria-busy", "true");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
