@@ -317,11 +317,12 @@
                       "@hono/*",
                       "@temporalio/*",
                       "!@temporalio/client",
+                      "!@temporalio/interceptors-opentelemetry-v2/lib/client/index.js",
                       "@agora/api",
                       "@agora/api/*",
                       "@agora/web"
                     ],
-                    "message": "packages/domain/src/adapters/temporal imports only Temporal's client (ADR-0034): the worker, the workflows and the activities live in apps/run-worker."
+                    "message": "packages/domain/src/adapters/temporal imports only Temporal's client (ADR-0034) and its OpenTelemetry interceptor (ADR-0033): the worker, the workflows and the activities live in apps/run-worker."
                   },
                   {
                     "group": ["@redis/*"],

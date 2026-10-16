@@ -9,7 +9,7 @@ id="agora-smoke-$$"
 env_probe_dir=""
 cleanup() {
   docker rm -f "$id-web" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
-    "$id-temporal" "$id-openai" >/dev/null 2>&1 || true
+    "$id-temporal" "$id-openai" "$id-otlp-worker" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" >/dev/null 2>&1 || true
   if [ -n "$env_probe_dir" ]; then rm -rf -- "$env_probe_dir"; fi
@@ -213,7 +213,9 @@ echo "$output" | grep -q "TransportError" ||
   { echo "the TLS probe must fail on the refused connection; got: $output" >&2; exit 1; }
 
 # fails if: the worker image does not start on node:24-slim, cannot load Temporal's native binary or the bundled
-# workflows, or does not take a run from queued to done against Temporal's development server (#18)
+# workflows, or does not take a run from queued to done against Temporal's development server (#18); or, with the
+# telemetry on, does not export the workflow's span (the interceptor bundled with the workflows, and its sink) and the
+# model's span (#173)
 echo "== run-worker: up, and a run's workflow concluded against Temporal's development server"
 docker run -d --name "$id-temporal" --network "$id" --network-alias temporal "$temporal_image" \
   server start-dev --ip 0.0.0.0 >/dev/null
@@ -222,9 +224,24 @@ docker run -d --name "$id-openai" --network "$id" --network-alias openai \
   -v "$PWD/scripts/smoke-fake-openai.mjs:/smoke/fake-openai.mjs:ro" --entrypoint node \
   "$(grep -m1 '^FROM node:24-slim' apps/run-worker/Dockerfile | awk '{print $2}')" /smoke/fake-openai.mjs >/dev/null
 wait_for "temporal" docker exec "$id-temporal" temporal operator cluster health --address 127.0.0.1:7233
+# A receiver that prints a line for each trace export holding the run's workflow span or the model's span.
+docker run -d --name "$id-otlp-worker" --network "$id" --network-alias otlp-worker --entrypoint node \
+  "agora-run-worker:$id" -e '
+  require("node:http").createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      const body = Buffer.concat(chunks);
+      if (req.url === "/v1/traces" && body.includes("RunWorkflow:agentRunWorkflow")) console.log("workflow span");
+      if (req.url === "/v1/traces" && body.includes("chat gpt-4.1-nano")) console.log("model span");
+      res.writeHead(200).end();
+    });
+  }).listen(4318);' >/dev/null
 docker run -d --name "$id-worker" --network "$id" \
   -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 -e TEMPORAL_ADDRESS=temporal:7233 \
-  -e OPENAI_API_KEY=smoke-key-not-real -e OPENAI_BASE_URL=http://openai:8080/v1 "agora-run-worker:$id" >/dev/null
+  -e OPENAI_API_KEY=smoke-key-not-real -e OPENAI_BASE_URL=http://openai:8080/v1 \
+  -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp-worker:4318 -e OTEL_SERVICE_NAME=agora-run-worker-smoke \
+  -e OTEL_BSP_SCHEDULE_DELAY=200 "agora-run-worker:$id" >/dev/null
 wait_for "the run worker" sh -c "docker logs '$id-worker' 2>&1 | grep -q 'run worker started'"
 
 # A workspace with an agent, a message that mentions it and its run, queued: what the API writes before it launches.
@@ -262,6 +279,11 @@ states=$(docker exec "$id-postgres" psql -U agora -d agora_api -tA -c \
   "select string_agg(payload->>'status', ',' order by seq) from room_event where type = 'run.state_changed'")
 [ "$states" = "working,done" ] ||
   { echo "the Room's log must have the run working, then done; got: $states" >&2; exit 1; }
+wait_for "the run's workflow span at the OTLP receiver; check workflowInterceptorModules in bundle-workflows.ts" \
+  sh -c "docker logs '$id-otlp-worker' 2>&1 | grep -q 'workflow span'"
+wait_for "the model's span at the OTLP receiver; check the --import of dist/instrument.mjs in the worker's image" \
+  sh -c "docker logs '$id-otlp-worker' 2>&1 | grep -q 'model span'"
+docker rm -f "$id-otlp-worker" >/dev/null
 
 echo "== api: 503 with Redis down"
 docker stop "$id-redis" >/dev/null

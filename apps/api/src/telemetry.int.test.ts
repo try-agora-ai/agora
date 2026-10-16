@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { RoomListResponse, toPublicId } from "@agora/contracts";
 import { applyMigrations, closeDb, createDb } from "@agora/domain";
 import { cookiesOf, createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
+import { startOtlpReceiver } from "@agora/telemetry/testing";
 import { afterEach, expect, inject, it } from "vitest";
 import { expectJson } from "./testing/expect-json.ts";
-import { startOtlpReceiver } from "./testing/otlp-receiver.ts";
 
 // Provided by tests/global-setup.ts, which this package's type check does not include.
 declare module "vitest" {
@@ -27,6 +27,8 @@ const PROCESS_TIMEOUT_MS = 20_000;
 // SpanKind in OTLP: 2 is SERVER, 3 is CLIENT.
 const SERVER = 2;
 const CLIENT = 3;
+// Status.StatusCode in OTLP: 2 is ERROR.
+const SPAN_STATUS_ERROR = 2;
 
 const stops: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
@@ -141,6 +143,28 @@ it(
     });
     // The credential of OTEL_EXPORTER_OTLP_HEADERS reaches the receiver.
     expect(api.receiver.raw.every((request) => request.headers.authorization === "Basic dGVzdDp0ZXN0")).toBe(true);
+  },
+  PROCESS_TIMEOUT_MS,
+);
+
+// fails if: a 5xx leaves its server span without the error status, or without the status code as error.type
+it(
+  "a 5xx response exports its server span with the error status and the status code as error.type",
+  async () => {
+    // Nothing listens on this port: the API starts, and /health answers 503 naming Redis as down.
+    const api = await apiWithTelemetry({ REDIS_URL: `redis://127.0.0.1:${await freePort()}` });
+
+    const res = await fetch(`${api.url}/health`);
+    expect(res.status).toBe(503);
+    expect(await api.stop()).toBe(0);
+
+    const server = api.receiver.spans.filter((span) => span.kind === SERVER);
+    expect(server).toHaveLength(1);
+    expect(server[0]).toMatchObject({
+      name: "GET /health",
+      attributes: { "http.response.status_code": 503, "error.type": "503" },
+      status: { code: SPAN_STATUS_ERROR, message: "" },
+    });
   },
   PROCESS_TIMEOUT_MS,
 );

@@ -39,9 +39,11 @@
       "dependencies": {
         "@agora/contracts": "workspace:*",
         "@agora/domain": "workspace:*",
+        "@agora/telemetry": "workspace:*",
         "@temporalio/activity": "catalog:",
         "@temporalio/client": "catalog:",
         "@temporalio/common": "catalog:",
+        "@temporalio/interceptors-opentelemetry-v2": "catalog:",
         "@temporalio/worker": "catalog:",
         "@temporalio/workflow": "catalog:",
         "zod": "catalog:",
@@ -107,6 +109,7 @@
         "@earendil-works/pi-ai": "catalog:",
         "@redis/client": "catalog:",
         "@temporalio/client": "catalog:",
+        "@temporalio/interceptors-opentelemetry-v2": "catalog:",
         "better-auth": "catalog:",
         "drizzle-orm": "catalog:",
         "pg": "catalog:",
@@ -160,6 +163,7 @@
     "@temporalio/activity": "1.24.0",
     "@temporalio/client": "1.24.0",
     "@temporalio/common": "1.24.0",
+    "@temporalio/interceptors-opentelemetry-v2": "1.24.0",
     "@temporalio/testing": "1.24.0",
     "@temporalio/worker": "1.24.0",
     "@temporalio/workflow": "1.24.0",
@@ -888,7 +892,11 @@
 
     "@temporalio/core-bridge": ["@temporalio/core-bridge@1.24.0", "", { "dependencies": { "@grpc/grpc-js": "^1.12.4", "@temporalio/common": "1.24.0" } }, "sha512-6kzPB8RsHcPU6HDNUSDBFC0JG2UFrV3ThmPmJkeEafKh2DFrKARM8IzxgKeE5MzvdIXYmONFM0UmHg+TZ0/qrQ=="],
 
+    "@temporalio/interceptors-opentelemetry-v2": ["@temporalio/interceptors-opentelemetry-v2@1.24.0", "", { "dependencies": { "@opentelemetry/api": "^1.9.0", "@opentelemetry/core": "^2.2.0", "@opentelemetry/resources": "^2.2.0", "@opentelemetry/sdk-trace-base": "^2.2.0", "@temporalio/plugin": "1.24.0" }, "peerDependencies": { "@temporalio/common": "1.24.0", "@temporalio/workflow": "1.24.0" }, "optionalPeers": ["@temporalio/workflow"] }, "sha512-DVQGRToN5BP0In+aVsGJ0u3Alq6+Gvm3q19r4zkjO9hzBJUoyphP1Bg6Pze9AwEbIH7acvbKx8FRa2oZ9p0KIQ=="],
+
     "@temporalio/nexus": ["@temporalio/nexus@1.24.0", "", { "dependencies": { "@temporalio/client": "1.24.0", "@temporalio/common": "1.24.0", "@temporalio/proto": "1.24.0", "long": "^5.3.2", "nexus-rpc": "^0.0.3" } }, "sha512-SQOQia98KFowgpgH6Cn+7rcpWVEjmJbV5FlqQVQoDH82Q7yl5gT81GO9vN7YRYj5RE2P+DVzEsCc8ohT7Hy57g=="],
+
+    "@temporalio/plugin": ["@temporalio/plugin@1.24.0", "", {}, "sha512-D5fXbD5jKpWtJUrmbTmXqe9XCYoBxs892B1bDjULgNS1nDEuMDkE8D2O6zB/bIGI7dJHqKZirlBQ4srMXPxDGQ=="],
 
     "@temporalio/proto": ["@temporalio/proto@1.24.0", "", { "dependencies": { "long": "^5.3.2", "protobufjs": "^8.7.1" } }, "sha512-vhlhB9GpoyJx+78r3lDahHywpdri6LKx7kt7djLIw6XzHyb8FQTIi4lX8DSJBqKp3+HVfL1CLwiqO26KFRzg/g=="],
 

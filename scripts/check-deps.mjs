@@ -20,8 +20,15 @@ export const BOUNDARIES = {
   },
   "packages/domain": {
     // ADR-0034: of Temporal, only the client, for the adapter that launches runs; the worker is apps/run-worker.
+    // ADR-0033: and the client's OpenTelemetry interceptor, which carries the trace into the workflow.
     dependencies: {
-      never: [/^hono$/, /^@hono\//, /^@temporalio\/(?!client$)/, /^@agora\/(api|web)$/, /^@opentelemetry\//],
+      never: [
+        /^hono$/,
+        /^@hono\//,
+        /^@temporalio\/(?!(client|interceptors-opentelemetry-v2)$)/,
+        /^@agora\/(api|web)$/,
+        /^@opentelemetry\//,
+      ],
     },
   },
   // ADR-0033: the only package that imports OpenTelemetry, and it imports nothing else.

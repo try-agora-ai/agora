@@ -633,7 +633,7 @@ model {
 
   agora.oauth -> kms 'protege a chave mestra'
   agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
-  agora.runWorker -> observability 'OTLP/HTTP'
+  agora.runWorker -> observability 'traces e logs por OTLP/HTTP, no trace da API e sem conteúdo das Rooms (entregue na #173)'
   agora.connectors -> observability 'OTLP/HTTP'
   agora.core -> observability 'OTLP/HTTP'
   agora.oauth -> observability 'OTLP/HTTP'

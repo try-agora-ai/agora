@@ -45,4 +45,5 @@ COPY --from=deps /repo/apps/run-worker/node_modules ./apps/run-worker/node_modul
 COPY --from=build /repo/apps/run-worker/dist ./apps/run-worker/dist
 WORKDIR /app/apps/run-worker
 USER node
-CMD ["node", "--enable-source-maps", "dist/main.mjs"]
+# The telemetry entry loads first (ADR-0033); without OTEL_EXPORTER_OTLP_ENDPOINT it starts nothing.
+CMD ["node", "--enable-source-maps", "--import", "./dist/instrument.mjs", "dist/main.mjs"]

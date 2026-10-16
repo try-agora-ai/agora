@@ -84,3 +84,13 @@ export function loadConfig(env: Env = process.env) {
 
 /** How a run is executed: the part of the configuration the workflow and its activities follow. */
 export type RunSettings = ReturnType<typeof loadConfig>["run"];
+
+/**
+ * Read by the telemetry entry (`instrument.ts`), before the worker loads. Without an OTLP endpoint nothing is
+ * exported (development and tests); the exporters read the endpoint and the credential themselves, from the standard
+ * variables (ADR-0033).
+ */
+export function loadTelemetryConfig(env: Env = process.env) {
+  const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "";
+  return { enabled: endpoint !== "" && env.OTEL_SDK_DISABLED !== "true" };
+}

@@ -28,17 +28,19 @@ export function mentionOf(text: string, agentId: string) {
 
 /**
  * A new workspace of `account`, with the agent Atlas in its default Room, and a message of its Owner there: the
- * message a run answers (`requestSeq`). "@Atlas" in `text` is a mention of Atlas.
+ * message a run answers (`requestSeq`). "@Atlas" in `text` is a mention of Atlas. `model` must be one of
+ * `deps.modelProviders`; a real provider's, for a test against the real agent runtime.
  */
 export async function roomWithAgent(
   deps: TestDeps,
   account: FakeAccount,
   text = "@Atlas sum it up",
+  { model = ATLAS.model } = {},
 ): Promise<{ owner: AuthContext; roomId: string; agentId: string; requestSeq: number }> {
   const { auth: owner } = await ownerOfNewWorkspace(deps, account);
   const [room] = await listRooms(deps, owner);
   if (!room) throw new Error("the workspace has no default Room");
-  const agent = await createAgent(deps, owner, ATLAS);
+  const agent = await createAgent(deps, owner, { ...ATLAS, model });
   if (!agent.ok) throw new Error(agent.error.code);
   const added = await addRoomAgent(deps, owner, { roomId: room.id, eventId: randomUUID(), agentId: agent.value.id });
   if (!added.ok) throw new Error(added.error.code);

@@ -46,13 +46,14 @@ const all = (fields: Field[], number: number) => fields.filter((field) => field.
 const one = (fields: Field[], number: number) => all(fields, number)[0];
 const fixed64 = (bytes: Uint8Array | undefined) => (bytes === undefined ? 0n : Buffer.from(bytes).readBigUInt64LE());
 
-/** AnyValue: string 1, bool 2, int 3; anything else is reported by its kind. */
+/** AnyValue: string 1, bool 2, int 3, double 4; anything else is reported by its kind. */
 function anyValue(bytes: Uint8Array | undefined): unknown {
   const field = fieldsOf(bytes ?? new Uint8Array())[0];
   if (field === undefined) return undefined;
   if (field.number === 1) return text(field.bytes);
   if (field.number === 2) return field.varint === 1n;
   if (field.number === 3) return Number(field.varint);
+  if (field.number === 4 && field.bytes !== undefined) return Buffer.from(field.bytes).readDoubleLE();
   return `<${field.number}>`;
 }
 

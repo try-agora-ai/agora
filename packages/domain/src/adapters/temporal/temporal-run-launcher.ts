@@ -7,9 +7,11 @@ import {
   runWorkflowId,
 } from "@agora/contracts";
 import { Client, Connection, WorkflowNotFoundError } from "@temporalio/client";
+import { OpenTelemetryWorkflowClientInterceptor } from "@temporalio/interceptors-opentelemetry-v2/lib/client/index.js";
 import type { RunLauncher } from "../../ports/run-launcher.ts";
 
-// #18: the only place outside apps/run-worker that imports Temporal, and only its client (ADR-0034).
+// #18: the only place outside apps/run-worker that imports Temporal, and only its client (ADR-0034) with its
+// OpenTelemetry interceptor (ADR-0033).
 
 type TemporalOptions = {
   /** `host:port` of the Temporal server. */
@@ -29,7 +31,13 @@ export function createTemporalRunLauncher(options: TemporalOptions): RunLauncher
     address: options.address,
     ...(options.apiKey === undefined ? {} : { tls: true, apiKey: options.apiKey }),
   });
-  const client = new Client({ connection, namespace: options.namespace });
+  // ADR-0033: the interceptor carries the active trace (the API's request) into the workflow's headers, so the run
+  // goes on in the same trace on the worker. With the telemetry off, its spans record nothing and the header is empty.
+  const client = new Client({
+    connection,
+    namespace: options.namespace,
+    interceptors: { workflow: [new OpenTelemetryWorkflowClientInterceptor()] },
+  });
   return {
     async launch(request: RunRequest) {
       await client.workflow.signalWithStart(AGENT_QUEUE_WORKFLOW, {

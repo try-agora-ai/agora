@@ -3,14 +3,34 @@ import { type AnyValue, logs, SeverityNumber } from "@opentelemetry/api-logs";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { PgInstrumentation } from "@opentelemetry/instrumentation-pg";
-import { detectResources, envDetector, resourceFromAttributes } from "@opentelemetry/resources";
-import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
-import { BatchSpanProcessor, NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import {
+  detectResources,
+  emptyResource,
+  envDetector,
+  type Resource,
+  resourceFromAttributes,
+} from "@opentelemetry/resources";
+import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
+import {
+  BatchSpanProcessor,
+  NodeTracerProvider,
+  NoopSpanProcessor,
+  type SpanProcessor,
+} from "@opentelemetry/sdk-trace-node";
+import {
+  ATTR_AGORA_GEN_AI_COST_USD,
   ATTR_ERROR_TYPE,
+  ATTR_GEN_AI_OPERATION_NAME,
+  ATTR_GEN_AI_REQUEST_MODEL,
+  ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
+  ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
+  ATTR_GEN_AI_USAGE_INPUT_TOKENS,
+  ATTR_GEN_AI_USAGE_OUTPUT_TOKENS,
   ATTR_HTTP_REQUEST_METHOD,
   ATTR_HTTP_RESPONSE_STATUS_CODE,
   ATTR_HTTP_ROUTE,
+  ERROR_TYPE_OTHER,
+  GEN_AI_OPERATION_CHAT,
   HTTP_METHOD_OTHER,
   HTTP_METHODS,
   LOG_SPAN_ID,
@@ -18,7 +38,8 @@ import {
 } from "./names.ts";
 import { safeSpanExporter } from "./safe-span-exporter.ts";
 
-type Started = { shutdown(): Promise<unknown> };
+type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
+type Started = WorkflowSpans & { shutdown(): Promise<unknown> };
 
 declare global {
   // The entry loaded by `node --import` and the program are bundled apart, each with its own copy of this module; the
@@ -39,10 +60,8 @@ export function startTelemetry(options: { serviceName: string }): void {
   const resource = resourceFromAttributes({ "service.name": options.serviceName }).merge(
     detectResources({ detectors: [envDetector] }),
   );
-  const tracerProvider = new NodeTracerProvider({
-    resource,
-    spanProcessors: [new BatchSpanProcessor(safeSpanExporter(new OTLPTraceExporter()))],
-  });
+  const processor = new BatchSpanProcessor(safeSpanExporter(new OTLPTraceExporter()));
+  const tracerProvider = new NodeTracerProvider({ resource, spanProcessors: [processor] });
   tracerProvider.register();
   // Log records come only from our logger, whose fields are already the ones a log line may carry.
   const loggerProvider = new LoggerProvider({
@@ -53,7 +72,20 @@ export function startTelemetry(options: { serviceName: string }): void {
   // Only queries made inside a request: background work does not open traces of its own. Never
   // `enhancedDatabaseReporting`, which records the parameters.
   new PgInstrumentation({ requireParentSpan: true });
-  globalThis.agoraTelemetry = { shutdown: () => Promise.all([tracerProvider.shutdown(), loggerProvider.shutdown()]) };
+  globalThis.agoraTelemetry = {
+    processor,
+    resource,
+    shutdown: () => Promise.all([tracerProvider.shutdown(), loggerProvider.shutdown()]),
+  };
+}
+
+/**
+ * Where the spans of the workflows go. Temporal runs a workflow in a sandbox of its own, with its own tracer; the
+ * spans come out of it through a sink, and this is the processor and the resource the sink hands them to: the same
+ * as every other span's, through the safe exporter. When the telemetry is off, a processor that drops them.
+ */
+export function workflowSpans(): WorkflowSpans {
+  return globalThis.agoraTelemetry ?? { processor: new NoopSpanProcessor(), resource: emptyResource() };
 }
 
 /**
@@ -112,6 +144,60 @@ export function exportLog(record: {
         .map(([key, value]) => [key, toAnyValue(value)]),
     ),
   });
+}
+
+/** A low-cardinality name for why a call failed: the HTTP status the provider answered, or the error's class. */
+function errorType(error: unknown): string {
+  if (!(error instanceof Error)) return ERROR_TYPE_OTHER;
+  const status: unknown = Reflect.get(error, "status");
+  return typeof status === "number" ? String(status) : error.name;
+}
+
+/**
+ * Runs `call`, a call to `model`, in a client span named and described by the generative AI convention: the model,
+ * the tokens and the cost of the reply, and the call's duration. Nothing of the conversation goes in (ADR-0014).
+ */
+export async function traceModelCall<
+  T extends {
+    usage: {
+      /** The input tokens neither read from nor written to the cache, as pi counts them. */
+      inputTokens: number;
+      outputTokens: number;
+      cacheReadTokens: number;
+      cacheWriteTokens: number;
+      costUsd: number;
+    };
+  },
+>(model: string, call: () => Promise<T>): Promise<T> {
+  const tracer = trace.getTracer("@agora/telemetry");
+  return tracer.startActiveSpan(
+    `${GEN_AI_OPERATION_CHAT} ${model}`,
+    {
+      kind: SpanKind.CLIENT,
+      attributes: { [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_CHAT, [ATTR_GEN_AI_REQUEST_MODEL]: model },
+    },
+    async (span) => {
+      try {
+        const reply = await call();
+        const { inputTokens, cacheReadTokens, cacheWriteTokens } = reply.usage;
+        span.setAttributes({
+          // The convention counts the cached tokens in the input's; pi counts them apart.
+          [ATTR_GEN_AI_USAGE_INPUT_TOKENS]: inputTokens + cacheReadTokens + cacheWriteTokens,
+          [ATTR_GEN_AI_USAGE_OUTPUT_TOKENS]: reply.usage.outputTokens,
+          [ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]: cacheReadTokens,
+          [ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS]: cacheWriteTokens,
+          [ATTR_AGORA_GEN_AI_COST_USD]: reply.usage.costUsd,
+        });
+        return reply;
+      } catch (error) {
+        span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        throw error;
+      } finally {
+        span.end();
+      }
+    },
+  );
 }
 
 /**

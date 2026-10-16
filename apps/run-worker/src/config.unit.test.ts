@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ConfigError, loadConfig } from "./config.ts";
+import { ConfigError, loadConfig, loadTelemetryConfig } from "./config.ts";
 
 const required = {
   API_DATABASE_URL: "postgres://user:pass@db.internal:5432/agora_api",
@@ -53,4 +53,15 @@ it("reads Temporal Cloud's address, namespace and API key", () => {
     namespace: "agora.a1b2c",
     apiKey: "key",
   });
+});
+
+// fails if: the worker exports telemetry without an OTLP endpoint (development and tests), or ignores the switch-off
+it.each([
+  { env: {}, enabled: false },
+  { env: { OTEL_EXPORTER_OTLP_ENDPOINT: "" }, enabled: false },
+  { env: { OTEL_SERVICE_NAME: "agora-run-worker" }, enabled: false },
+  { env: { OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example.com/otlp" }, enabled: true },
+  { env: { OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example.com/otlp", OTEL_SDK_DISABLED: "true" }, enabled: false },
+])("telemetry is on only with an OTLP endpoint: $env", ({ env, enabled }) => {
+  expect(loadTelemetryConfig(env)).toEqual({ enabled });
 });
