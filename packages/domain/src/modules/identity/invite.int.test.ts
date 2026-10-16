@@ -347,6 +347,29 @@ it("when the email provider fails, the invite stays pending, emailSent is false 
   expect(deps.logger.lines.filter((line) => line.msg === "invite email sent")).toEqual([]);
 });
 
+// fails if: an invite whose email did not go out leaves the Owner with no way to share the link, or a sent one
+// hands the link back
+it("an invite whose email was not sent hands its working link back to the Owner; a sent one does not", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const sent = await invitePerson(deps, owner.auth, { email: "other@acme.test" });
+  deps.mailer.failNext(new Error("provider down"));
+
+  const notSent = await invitePerson(deps, owner.auth, { email: grace.email });
+  if (!notSent.ok || !sent.ok) throw new Error("the invites were refused");
+  deps.mailer.failNext(new Error("provider down"));
+  const resent = await resendInvite(deps, owner.auth, { inviteId: notSent.value.invite.id });
+
+  expect(sent.value.link).toBeNull();
+  expect(notSent.value.link).toMatch(/^http:\/\/web\.test\/invite#token=[A-Za-z0-9_-]{43}$/);
+  expect(resent.ok && resent.value.link).toMatch(/^http:\/\/web\.test\/invite#token=[A-Za-z0-9_-]{43}$/);
+  expect(resent.ok && resent.value.link).not.toBe(notSent.value.link);
+  const session = await signIn(deps, "google", grace);
+  const token = new URL(resent.ok ? (resent.value.link ?? "") : "").hash.replace(/^#token=/, "");
+  const joined = await acceptInvite(deps, await viewerOf(deps, session), token);
+  expect(joined.ok && joined.value.name).toBe("Acme");
+});
+
 /**
  * Runs `accepts` while another connection holds every invite row, and lets go only once Postgres reports two
  * backends of this database waiting for a lock: the two acceptances are inside their transactions at the same
