@@ -50,6 +50,13 @@
       "when": 1792118844760,
       "tag": "0006_agent_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792123301247,
+      "tag": "0007_room_agents",
+      "breakpoints": true
     }
   ]
 }

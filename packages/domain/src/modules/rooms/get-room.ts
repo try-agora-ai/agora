@@ -1,11 +1,16 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
+import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
-import { listMembers, type RoomRole, type RoomView } from "./rooms.repo.ts";
+import { listMembers, listRoomAgentIds, type RoomRole, type RoomView } from "./rooms.repo.ts";
 
-export type RoomDetail = RoomView & { members: Array<{ userId: string; name: string; role: RoomRole }> };
+export type RoomDetail = RoomView & {
+  members: Array<{ userId: string; name: string; role: RoomRole }>;
+  /** The agents in the Room, with their current name; an archived one stays (#17). */
+  agents: Array<{ agentId: string; name: string; archived: boolean }>;
+};
 
 export async function getRoom(
   deps: Pick<Deps, "db" | "logger">,
@@ -20,8 +25,16 @@ export async function getRoom(
     auth,
     members.map((member) => member.userId),
   );
+  const agentIds = await listRoomAgentIds(deps.db, auth, roomId);
+  const agents = await findAgentSummaries(deps.db, auth, agentIds);
   return ok({
     ...access.value.room,
+    agents: agentIds.map((agentId) => {
+      const agent = agents.get(agentId);
+      // room_agent points to agent with a foreign key in the same workspace, and agents are never deleted.
+      if (!agent) throw new Error("An agent of the Room is not an agent of the Room's workspace");
+      return { agentId, ...agent };
+    }),
     members: members.map((member) => {
       const name = names.get(member.userId);
       // room_member points to workspace_member with a foreign key: every member is a person of the workspace.
