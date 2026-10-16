@@ -1,5 +1,5 @@
 {
-  "id": "354f4d03-6701-46ad-a897-045b0c19fcda",
+  "id": "c9c22554-0e35-484d-bcb8-36c47406e96e",
   "prevId": "6096299b-474f-46c4-b05d-e8694656f3e2",
   "version": "7",
   "dialect": "postgresql",
@@ -1026,146 +1026,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.audit_entry": {
-      "name": "audit_entry",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "audit_entry_workspace_id_created_at_idx": {
-          "name": "audit_entry_workspace_id_created_at_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "audit_entry_workspace_id_actor_id_room_id_created_at_idx": {
-          "name": "audit_entry_workspace_id_actor_id_room_id_created_at_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "actor_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "room_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "audit_entry_room_fk": {
-          "name": "audit_entry_room_fk",
-          "tableFrom": "audit_entry",
-          "tableTo": "room",
-          "columnsFrom": [
-            "workspace_id",
-            "room_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "audit_entry_workspace_member_fk": {
-          "name": "audit_entry_workspace_member_fk",
-          "tableFrom": "audit_entry",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "audit_entry_type_check": {
-          "name": "audit_entry_type_check",
-          "value": "\"audit_entry\".\"type\" in ('owner.room_opened')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.room": {
       "name": "room",
       "schema": "",
@@ -1206,9 +1066,33 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "is_default": {
+          "name": "is_default",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "room_workspace_id_default_key": {
+          "name": "room_workspace_id_default_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"room\".\"is_default\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "room_workspace_id_workspace_id_fk": {
           "name": "room_workspace_id_workspace_id_fk",

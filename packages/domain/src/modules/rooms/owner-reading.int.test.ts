@@ -6,9 +6,10 @@ import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { lockWaiters } from "../../testing/locks.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { changeWorkspaceRole, createWorkspace, resolveViewer } from "../identity/index.ts";
+import { changeWorkspaceRole, resolveViewer } from "../identity/index.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { createRoom } from "./create-room.ts";
+import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { getRoom } from "./get-room.ts";
 import { joinRoom } from "./join-room.ts";
 import { listAccessLog } from "./list-access-log.ts";
@@ -43,7 +44,7 @@ async function scenario(deps: TestDeps) {
   const adaSession = await signIn(deps, "google", { subject: "google-ada", email: "ada@acme.test", name: "Ada" });
   const viewer = await resolveViewer(deps, adaSession);
   if (!viewer) throw new Error("no viewer after signing in");
-  const workspace = await createWorkspace(deps, viewer, adaSession, { name: "Acme" });
+  const workspace = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Acme" });
   if (!workspace.ok) throw new Error(workspace.error.code);
   const ada = await authOf(deps, adaSession);
   const room = await createRoom(deps, ada, { name: "Product launch" });
@@ -68,7 +69,9 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
   return page.value.events.map((event) =>
     event.type === "message.posted"
       ? `message by ${event.author.id === viewer.userId ? "viewer" : event.author.id}: ${event.payload.text}`
-      : `${event.type} ${event.payload.name} by ${event.author.id === event.payload.userId ? "themself" : "another"}`,
+      : event.type === "room.renamed"
+        ? `room.renamed ${event.payload.name}`
+        : `${event.type} ${event.payload.name} by ${event.author.id === event.payload.userId ? "themself" : "another"}`,
   );
 }
 
@@ -168,7 +171,7 @@ it("an Owner of another workspace gets room_not_found", async () => {
   const otherSession = await signIn(deps, "google", { subject: "google-zoe", email: "zoe@globex.test", name: "Zoe" });
   const viewer = await resolveViewer(deps, otherSession);
   if (!viewer) throw new Error("no viewer after signing in");
-  const other = await createWorkspace(deps, viewer, otherSession, { name: "Globex" });
+  const other = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Globex" });
   if (!other.ok) throw new Error(other.error.code);
   const zoe = await authOf(deps, otherSession);
 
@@ -245,7 +248,7 @@ it("the Access log filters by Room and by Owner, and shows only the workspace's 
   const zoeSession = await signIn(deps, "google", { subject: "google-zoe", email: "zoe@globex.test", name: "Zoe" });
   const viewer = await resolveViewer(deps, zoeSession);
   if (!viewer) throw new Error("no viewer after signing in");
-  const globex = await createWorkspace(deps, viewer, zoeSession, { name: "Globex" });
+  const globex = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Globex" });
   if (!globex.ok) throw new Error(globex.error.code);
   const zoe = await authOf(deps, zoeSession);
   const zoeRoom = await createRoom(deps, zoe, { name: "Globex plans" });
@@ -355,24 +358,27 @@ it("All rooms lists every Room of the workspace with its admins, how many member
   const zoeSession = await signIn(deps, "google", { subject: "google-zoe", email: "zoe@globex.test", name: "Zoe" });
   const viewer = await resolveViewer(deps, zoeSession);
   if (!viewer) throw new Error("no viewer after signing in");
-  const globex = await createWorkspace(deps, viewer, zoeSession, { name: "Globex" });
+  const globex = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Globex" });
   if (!globex.ok) throw new Error(globex.error.code);
   const zoe = await createRoom(deps, await authOf(deps, zoeSession), { name: "Globex plans" });
   expect(zoe.ok).toBe(true);
 
   const rooms = await listAllRooms(deps, olga);
 
-  expect(
-    rooms.ok &&
-      rooms.value.map(
+  const listed = rooms.ok
+    ? rooms.value.map(
         (room) =>
           `${room.name} | admins ${room.admins.map((admin) => admin.name).join(", ")} | ${room.memberCount} | ${room.isMember ? "member" : "not a member"}`,
-      ),
-  ).toEqual([
+      )
+    : [];
+  // The default Room (#115) is created with the workspace, at the same test time as Product launch.
+  expect(listed).toContain("General | admins Ada | 1 | not a member");
+  expect(listed.filter((room) => !room.startsWith("General"))).toEqual([
     "Olga's notes | admins Olga | 1 | member",
     "Hiring | admins Bea | 1 | not a member",
     "Product launch | admins Ada | 2 | not a member",
   ]);
+  expect(listed).toHaveLength(4);
 });
 
 // fails if: a member of the workspace, even an admin of a Room, sees All rooms

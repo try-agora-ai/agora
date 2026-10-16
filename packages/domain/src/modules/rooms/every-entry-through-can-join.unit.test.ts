@@ -13,6 +13,13 @@ it("every use case that inserts a Room member asks canJoin first", () => {
     .filter((name) => name.endsWith(".ts") && !TEST.test(name) && name !== "rooms.repo.ts")
     .filter((name) => /\binsertMember\(/.test(readFileSync(join(ROOMS, name), "utf8")));
 
-  expect(entries).toEqual(["add-room-member.ts", "create-room.ts", "join-room.ts", "leave-rooms-of-workspace.ts"]);
+  expect(entries).toEqual([
+    "accept-invite-into-default-room.ts",
+    "add-room-member.ts",
+    "create-room.ts",
+    "create-workspace-with-default-room.ts",
+    "join-room.ts",
+    "leave-rooms-of-workspace.ts",
+  ]);
   expect(entries.filter((name) => !/\bcanJoin\(/.test(readFileSync(join(ROOMS, name), "utf8")))).toEqual([]);
 });

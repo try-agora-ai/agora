@@ -228,7 +228,7 @@ it("All rooms lists every Room of the workspace for an Owner and is refused to a
   const all = await expectJson(await app.request("/rooms/all", { headers: olga.session }), 200, AllRoomsResponse);
   const refused = await app.request("/rooms/all", { headers: bea.session });
 
-  // The test clock gives both Rooms one time, so the order is left to the domain test, whose clock moves.
+  // The test clock gives the Rooms one time, so the order is left to the domain test, whose clock moves.
   expect(
     all.rooms
       .map(
@@ -236,10 +236,11 @@ it("All rooms lists every Room of the workspace for an Owner and is refused to a
           `${room.name} | ${room.admins.map((admin) => admin.name).join(", ")} | ${room.memberCount} | ${room.isMember}`,
       )
       .sort(),
-  ).toEqual(["Hiring | Bea | 1 | false", "Product launch | Ada | 1 | false"]);
+  ).toEqual(["General | Ada | 1 | false", "Hiring | Bea | 1 | false", "Product launch | Ada | 1 | false"]);
   expect((await expectJson(refused, 403, Problem)).code).toBe("forbidden");
   const adas = await expectJson(await app.request("/rooms/all", { headers: ada.session }), 200, AllRoomsResponse);
   expect(adas.rooms.map((room) => `${room.name} | ${room.isMember}`).sort()).toEqual([
+    "General | true",
     "Hiring | false",
     "Product launch | true",
   ]);

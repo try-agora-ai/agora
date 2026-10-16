@@ -213,3 +213,36 @@ it("a person removed before the history loads sees Room not found, and the Room 
   expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
   expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
 });
+
+// fails if: the sidebar keeps the old name of a Room renamed while it is open (#115)
+it("renaming the open Room shows the new name in the sidebar at once", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+      [`PATCH /api/rooms/${ROOM_A.id}`]: {
+        status: 201,
+        body: {
+          seq: 1,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+          type: "room.renamed",
+          author: { type: "user", id: SIGNED_IN.body.user.id },
+          payload: { name: "Launch v2" },
+          createdAt: "2026-10-02T10:00:00.000Z",
+        },
+      },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Rename Room" }));
+  const dialog = await screen.findByRole("dialog", { name: "Rename room" });
+
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "Launch v2" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  expect(await within(sidebar()).findByRole("link", { name: "Launch v2" })).toHaveAttribute("aria-current", "page");
+  expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
+});

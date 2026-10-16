@@ -1,14 +1,18 @@
 import { z } from "zod";
 import { RoomId, UserId } from "./ids.ts";
 
-export const CreateRoomBody = z.strictObject({
-  name: z
-    .string()
-    .trim()
-    .min(1, { error: "Enter a name for the Room." })
-    .max(80, { error: "Use at most 80 characters for the Room name." }),
-});
+const RoomName = z
+  .string()
+  .trim()
+  .min(1, { error: "Enter a name for the Room." })
+  .max(80, { error: "Use at most 80 characters for the Room name." });
+
+export const CreateRoomBody = z.strictObject({ name: RoomName });
 export type CreateRoomBody = z.infer<typeof CreateRoomBody>;
+
+/** Body of `PATCH /rooms/:roomId`: an admin renames the Room (#115). `eventId` as in a message. */
+export const RenameRoomBody = z.strictObject({ eventId: z.uuid(), name: RoomName });
+export type RenameRoomBody = z.infer<typeof RenameRoomBody>;
 
 export const RoomParam = z.strictObject({ roomId: RoomId });
 
@@ -47,6 +51,7 @@ export const RoomEventType = z.enum([
   "member.removed",
   "member.promoted",
   "member.demoted",
+  "room.renamed",
   "agent.added",
   "agent.removed",
   "run.state_changed",
@@ -97,6 +102,16 @@ const memberChange = <T extends "member.added" | "member.removed" | "member.prom
     createdAt: z.iso.datetime(),
   });
 
+/** An admin renamed the Room (#115): `name` is the Room's name from this event on. */
+const RoomRenamed = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: z.uuid(),
+  type: z.literal("room.renamed"),
+  author: z.strictObject({ type: z.literal("user"), id: UserId }),
+  payload: z.strictObject({ name: z.string() }),
+  createdAt: z.iso.datetime(),
+});
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
@@ -104,6 +119,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   memberChange("member.removed"),
   memberChange("member.promoted"),
   memberChange("member.demoted"),
+  RoomRenamed,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 

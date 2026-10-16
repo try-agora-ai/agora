@@ -9,6 +9,7 @@ import {
   JoinRoomBody,
   PostMessageBody,
   RemoveRoomMemberBody,
+  RenameRoomBody,
   type RoomCandidatesResponse,
   type RoomCreatedResponse,
   type RoomEvent as RoomEventDto,
@@ -36,6 +37,7 @@ import {
   type RoomEvent,
   type RoomView,
   removeRoomMember,
+  renameRoom,
 } from "@agora/domain";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
@@ -65,6 +67,7 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     createdAt: event.createdAt.toISOString(),
   };
   if (event.type === "message.posted") return { ...base, type: event.type, payload: { text: event.payload.text } };
+  if (event.type === "room.renamed") return { ...base, type: event.type, payload: { name: event.payload.name } };
   return {
     ...base,
     type: event.type,
@@ -138,6 +141,40 @@ const OWNERS_ONLY = {
   title: "Forbidden",
   detail: "Only workspace Owners see all the Rooms of the workspace.",
 } as const;
+
+type RenameRoomError = Exclude<Awaited<ReturnType<typeof renameRoom>>, { ok: true }>["error"];
+
+function renameRoomProblem(error: RenameRoomError): ProblemInput<400 | 403 | 404 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    case "not_room_admin":
+      return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can rename it." };
+    case "room_name_required":
+      return {
+        status: 400,
+        code: "validation_failed",
+        title: "Invalid request",
+        detail: "name: Enter a name for the Room.",
+      };
+    case "room_name_too_long":
+      return {
+        status: 400,
+        code: "validation_failed",
+        title: "Invalid request",
+        detail: "name: Use at most 80 characters for the Room name.",
+      };
+    case "room_name_unchanged":
+      return {
+        status: 409,
+        code: "room_name_unchanged",
+        title: "Name unchanged",
+        detail: "The Room already has this name.",
+      };
+    default:
+      return assertNever(error);
+  }
+}
 
 /** The public ids of a member route, already checked by the schema: the conversion cannot fail here. */
 const memberIds = (param: { roomId: string; userId: string }) => ({
@@ -218,6 +255,14 @@ export const roomRoutes = (deps: Deps) =>
       const result = await getRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), roomId);
       if (!result.ok) return problem(c, NOT_FOUND);
       return c.json(toRoomDto(result.value), 200);
+    })
+    .patch("/:roomId", validate("param", RoomParam), validate("json", RenameRoomBody), async (c) => {
+      const result = await renameRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+        ...c.req.valid("json"),
+      });
+      if (!result.ok) return problem(c, renameRoomProblem(result.error));
+      return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
     })
     .post("/:roomId/messages", validate("param", RoomParam), validate("json", PostMessageBody), async (c) => {
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";

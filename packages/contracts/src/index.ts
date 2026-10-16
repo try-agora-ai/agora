@@ -55,6 +55,7 @@ export {
   JoinRoomBody,
   PostMessageBody,
   RemoveRoomMemberBody,
+  RenameRoomBody,
   RoomCandidatesResponse,
   RoomCreatedResponse,
   RoomEvent,

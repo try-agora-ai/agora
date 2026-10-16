@@ -178,12 +178,14 @@ model {
           retorno do provedor, pedir e abrir o link por email e sair. Toda rota
           autenticada resolve o workspace da sessão, conferido em workspace_member,
           e as consultas filtram por ele. Rate limit do login contado no Valkey.
-          Convites, papéis, autorização para criar agents e remoção de pessoas
-          são casos de uso nossos sobre as tabelas do plugin; o banco garante o
-          último Owner (ADR-0026). A biblioteca fica atrás da porta
-          IdentityProvider (ADR-0020) e o email, da porta Mailer. Só em
-          desenvolvimento (DEV_SIGN_IN), a pessoa entra sem provedor como uma
-          pessoa de exemplo; a produção recusa subir assim (ADR-0027).
+          Criação do workspace, convites, papéis, autorização para criar agents e
+          remoção de pessoas são casos de uso nossos sobre as tabelas do plugin;
+          o banco garante o último Owner (ADR-0026). O workspace nasce com a Room
+          padrão, e o aceite do convite põe a pessoa nela, na mesma transação
+          (ADR-0029). A biblioteca fica atrás da porta IdentityProvider
+          (ADR-0020) e o email, da porta Mailer. Só em desenvolvimento
+          (DEV_SIGN_IN), a pessoa entra sem provedor como uma pessoa de exemplo;
+          a produção recusa subir assim (ADR-0027).
         '''
         metadata {
           origem 'Better Auth (MIT), adaptador próprio em packages/domain/src/adapters/better-auth'
@@ -647,7 +649,8 @@ model {
   agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces e workspace_member'
   agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
   agora.api.identity -> email 'link de entrada e convite (porta Mailer)'
-  agora.api.gateway -> agora.api.identity 'login, logout, criação do workspace; lê a sessão: pessoa, workspace e papel'
+  agora.api.gateway -> agora.api.identity 'login, logout; lê a sessão: pessoa, workspace e papel'
+  agora.api.gateway -> agora.api.roomEngine 'criação do workspace e aceite do convite, com a Room padrão'
   owner -> agora.web 'conecta fontes, cria Collections e concede acesso'
   owner -> agora.web 'lê todas as Rooms em Manage (acesso registrado) e pode se adicionar a uma Room'
 
@@ -661,6 +664,7 @@ model {
   agora.api.roomEngine -> agora.api.policy 'acesso à Room (canReadRoom) e decisões dentro da transação (canJoin, canChangeRoomPermissions, suspensão)'
   agora.api.roomEngine -[dados]-> agora.postgres 'Rooms e membros (room, room_member); grava eventos com seq'
   agora.api.roomEngine -> agora.api.identity 'nomes das pessoas do workspace que são membros da Room'
+  agora.api.roomEngine -> agora.api.identity 'cria o workspace e aceita o convite, com a Room padrão na mesma transação'
   agora.api.roomEngine -[async]-> agora.redis 'publica eventos para fan-out (após o commit)'
   agora.api.gateway -[async]-> agora.redis 'assina eventos, presença e digitação'
   agora.api.orchestrator -> agora.api.policy 'pode este agent ser chamado aqui? quem aprova ou para é membro ativo?'

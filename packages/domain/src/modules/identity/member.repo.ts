@@ -57,6 +57,12 @@ async function findMemberRecord(db: Db | Tx, auth: AuthContext, userId: string):
   return row && toRecord(row);
 }
 
+/** Writes `auth`'s person as an Owner of their workspace. */
+export async function insertOwner(tx: Tx, auth: AuthContext, id: string): Promise<void> {
+  // created_at from the database, as for a person who joins through an invite: Members lists people by it.
+  await tx.insert(workspaceMember).values({ id, workspaceId: auth.workspaceId, userId: auth.userId, role: "owner" });
+}
+
 /** Sets the person's role; `undefined` when they are not in the caller's workspace. */
 export async function updateMemberRole(
   tx: Tx,
@@ -125,6 +131,14 @@ export async function lockWorkspaceAndReadCaller(tx: Tx, auth: AuthContext): Pro
 }
 
 /**
+ * Takes the caller's workspace row `FOR SHARE` until the transaction ends (ADR-0026, order of locks): whoever puts a
+ * person in a Room from their place in the workspace waits for a change to who is in it, and makes it wait.
+ */
+export async function holdWorkspace(tx: Tx, auth: AuthContext): Promise<void> {
+  await tx.select({ id: workspace.id }).from(workspace).where(inWorkspace(workspace.id, auth)).for("share");
+}
+
+/**
  * Whether the person is an active member of the caller's workspace, read after taking the workspace row `FOR SHARE`
  * until the transaction ends (ADR-0026, order of locks). Putting a person in a Room calls it before locking the
  * Room: a removal in progress finishes first and the answer is `false`, and none starts until this transaction
@@ -140,7 +154,7 @@ export async function holdActiveMembership(tx: Tx, auth: AuthContext, userId: st
  * starts until this transaction ends. An Owner joining a Room on their own decides on it (#21).
  */
 export async function holdActiveRole(tx: Tx, auth: AuthContext, userId: string): Promise<WorkspaceRole | null> {
-  await tx.select({ id: workspace.id }).from(workspace).where(inWorkspace(workspace.id, auth)).for("share");
+  await holdWorkspace(tx, auth);
   return findActiveRole(tx, auth, userId);
 }
 
