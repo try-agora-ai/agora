@@ -171,3 +171,31 @@ it("killing the worker in the middle of a run keeps its steps: the next worker o
   expect(await agentReplies(deps, owner, roomId)).toEqual([]);
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "limit_reached"]);
 });
+
+// fails if: the heartbeat during a call to the model repeats what the run spent before it, so a worker killed in the
+// middle of the call gives the next one back the time it worked (review of #198, round 1)
+it("killing the worker in the middle of a call to the model keeps the time it worked: the next one is at the limit", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  const limits = { ...defaultSettings().limits, maxActiveMs: 2_000 };
+  const doomed = await startDoomedWorker(3_000, { settings: { limits, heartbeatIntervalMs: 200 } });
+  await launcher.launch(request);
+  await doomed.said("generating");
+  const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+  const heartbeatActiveMs = async () => {
+    const [payload] = (await handle.describe()).raw.pendingActivities?.[0]?.heartbeatDetails?.payloads ?? [];
+    return payload ? defaultPayloadConverter.fromPayload<{ activeMs: number }>(payload).activeMs : 0;
+  };
+  await expect.poll(heartbeatActiveMs, { timeout: 10_000 }).toBeGreaterThanOrEqual(2_000);
+
+  doomed.child.kill("SIGKILL");
+  await once(doomed.child, "exit");
+  const survivor = new FakeAgentRuntime().willReply("never posted");
+  const worker = await runWorkerFor(env, survivor, { deps, settings: { limits } });
+  const end = await worker.runUntil(handle.result());
+
+  expect(end).toEqual({ outcome: "active_time_limit" });
+  expect(survivor.calls).toHaveLength(0);
+  expect(await agentReplies(deps, owner, roomId)).toEqual([]);
+  expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "limit_reached"]);
+});

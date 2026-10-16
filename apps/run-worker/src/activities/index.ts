@@ -3,6 +3,7 @@ import {
   type AgentRuntime,
   AgentRuntimeError,
   type AuthContext,
+  afterWork,
   changeRunState,
   type Deps,
   endRunWithoutReply,
@@ -104,9 +105,13 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     async generateReply(request: RunRequest): Promise<GeneratedReply> {
       const context = Context.current();
       let spent = spentOf(context.info.heartbeatDetails);
+      let spentAt = deps.clock.now().getTime();
+      // A call to the model can outlast many beats without telling `onSpent`: each beat adds the time worked since
+      // the last `spent`, so a worker that dies in the middle of the call does not give it back (ADR-0036).
+      const spentNow = () => afterWork(spent, deps.clock.now().getTime() - spentAt);
       // The same clock keeps the Room's line of the agent writing alive (#19, item 2): a worker that dies stops both.
       const beat = setInterval(() => {
-        context.heartbeat(spent);
+        context.heartbeat(spentNow());
         void renewAgentWriting(deps, writingOf(request));
       }, settings.heartbeatIntervalMs);
       const fields = { runId: `run_${request.runId}`, attempt: context.info.attempt };
@@ -119,6 +124,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
           spent,
           onSpent: (next) => {
             spent = next;
+            spentAt = deps.clock.now().getTime();
             context.heartbeat(spent);
           },
         });

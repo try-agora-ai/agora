@@ -72,6 +72,7 @@ export {
   signalTyping,
 } from "./modules/rooms/index.ts";
 export {
+  afterWork,
   changeRunState,
   dismissRun,
   endRunWithoutReply,
