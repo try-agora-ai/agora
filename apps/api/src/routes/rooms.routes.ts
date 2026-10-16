@@ -66,6 +66,13 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
 }
 
 const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as const;
+// #162: says neither who wrote the stored event nor what it is.
+const EVENT_ID_CONFLICT = {
+  status: 409,
+  code: "event_id_conflict",
+  title: "Event id already used",
+  detail: "This eventId was already used in the Room. Send the change with a new eventId.",
+} as const;
 
 const assertNever = (value: never): never => {
   throw new Error(`Unhandled error code: ${JSON.stringify(value)}`);
@@ -107,6 +114,8 @@ function memberChangeProblem(error: MemberChangeError): ProblemInput<404 | 403 |
         title: "Last admin",
         detail: "A Room always keeps an admin. Make another member an admin first.",
       };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
     default:
       return assertNever(error);
   }
@@ -184,6 +193,8 @@ export const roomRoutes = (deps: Deps) =>
               title: "Invalid request",
               detail: "text: Use at most 20,000 characters in a message.",
             });
+          case "event_id_conflict":
+            return problem(c, EVENT_ID_CONFLICT);
           default:
             return assertNever(result.error);
         }

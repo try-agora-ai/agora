@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { ok } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { joinRoom, leaveRoom } from "../../testing/join-room.ts";
 import { joinWorkspace } from "../../testing/join-workspace.ts";
@@ -11,6 +12,9 @@ import { followRoom } from "./follow-room.ts";
 import { postMessage } from "./post-message.ts";
 import { removeRoomMember } from "./remove-room-member.ts";
 import { announceRoomEvent } from "./room-channel.ts";
+
+/** These tests write to the log directly: the permission of each operation is decided by its use case. */
+const anyone = { authorize: async () => ok(undefined) };
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -44,13 +48,18 @@ it("a member removed during a long replay receives nothing after the page in whi
   const deps = makeTestDeps();
   const { ada, bea, beaSession, roomId } = await roomWithBea(deps);
   const write = async (n: number) => {
-    const appended = await appendEvent(deps, ada, {
-      roomId,
-      eventId: eventIdOf(n),
-      type: "message.posted",
-      author: { type: "user", id: ada.userId },
-      payload: { text: `message ${n}` },
-    });
+    const appended = await appendEvent(
+      deps,
+      ada,
+      {
+        roomId,
+        eventId: eventIdOf(n),
+        type: "message.posted",
+        author: { type: "user", id: ada.userId },
+        payload: { text: `message ${n}` },
+      },
+      anyone,
+    );
     if (!appended.ok) throw new Error(appended.error.code);
   };
   for (let n = 1; n <= 200; n += 1) await write(n);

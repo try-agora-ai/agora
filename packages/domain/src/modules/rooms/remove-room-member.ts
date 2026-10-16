@@ -4,13 +4,18 @@ import { err, ok } from "../../platform/result.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { canRemoveMember } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
-import { logMemberChange, type MemberChangeRefusal, type MemberChangeResult } from "./member-change.ts";
+import {
+  authorizeMemberChange,
+  logMemberChange,
+  type MemberChangeRefusal,
+  type MemberChangeResult,
+} from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { countAdmins, findMembership, markMemberRemoved } from "./rooms.repo.ts";
 
 type RemoveRoomMemberError = Extract<
   MemberChangeRefusal,
-  { code: "room_not_found" | "not_room_admin" | "member_not_found" | "last_admin" }
+  { code: "room_not_found" | "not_room_admin" | "member_not_found" | "last_admin" | "event_id_conflict" }
 >;
 
 /**
@@ -39,19 +44,20 @@ export async function removeRoomMember(
       author: { type: "user", id: auth.userId },
       payload: { userId: input.userId, name: name ?? "" },
     },
-    async (tx) => {
-      const actor = await findMembership(tx, auth, input.roomId, auth.userId);
-      if (!canRemoveMember(auth, { membership: actor }, { userId: input.userId })) {
-        return err({ code: "not_room_admin" });
-      }
-      const target = await findMembership(tx, auth, input.roomId, input.userId);
-      if (!target) return err({ code: "member_not_found" });
-      // Under the Room's lock: two admins leaving at once cannot both count the other one.
-      if (target.role === "admin" && (await countAdmins(tx, auth, input.roomId)) <= 1) {
-        return err({ code: "last_admin" });
-      }
-      await markMemberRemoved(tx, auth, input.roomId, input.userId, deps.clock.now());
-      return ok(undefined);
+    {
+      authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) =>
+        canRemoveMember(auth, facts, { userId: input.userId }),
+      ),
+      change: async (tx) => {
+        const target = await findMembership(tx, auth, input.roomId, input.userId);
+        if (!target) return err({ code: "member_not_found" });
+        // Under the Room's lock: two admins leaving at once cannot both count the other one.
+        if (target.role === "admin" && (await countAdmins(tx, auth, input.roomId)) <= 1) {
+          return err({ code: "last_admin" });
+        }
+        await markMemberRemoved(tx, auth, input.roomId, input.userId, deps.clock.now());
+        return ok(undefined);
+      },
     },
   );
   logMemberChange(deps, auth, change, outcome);

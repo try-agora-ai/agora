@@ -1,7 +1,11 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
-import type { Result } from "../../platform/result.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import type { RoomAccessFacts } from "../policy/index.ts";
+import type { EventIdConflict } from "./append-event.ts";
+import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import type { MemberChangeType, RoomEvent } from "./room-event.ts";
 
 /** Why a change of members was refused. Every one of them leaves the Room as it was. */
@@ -12,9 +16,27 @@ export type MemberChangeRefusal =
   | { code: "member_not_found" }
   | { code: "already_a_member" }
   | { code: "role_unchanged" }
-  | { code: "last_admin" };
+  | { code: "last_admin" }
+  | EventIdConflict;
 
 export type MemberChangeResult<E extends MemberChangeRefusal> = Result<{ event: RoomEvent; resent: boolean }, E>;
+
+/**
+ * The permission of a change of members, read under the Room's lock and before a resent `eventId` is looked up
+ * (#162): a person outside the Room gets `room_not_found`, a member who may not make the change `not_room_admin`.
+ */
+export function authorizeMemberChange(
+  deps: Pick<Deps, "logger">,
+  auth: AuthContext,
+  roomId: string,
+  may: (facts: RoomAccessFacts) => boolean,
+): (tx: Tx) => Promise<Result<void, RoomNotFound | { code: "not_room_admin" }>> {
+  return async (tx) => {
+    const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, roomId);
+    if (!access.ok) return access;
+    return may(access.value) ? ok(undefined) : err({ code: "not_room_admin" });
+  };
+}
 
 /**
  * The structured log of each change of members and of each refusal (#14): Room, author, target and the reason,

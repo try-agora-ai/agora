@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { ok } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
@@ -7,6 +8,9 @@ import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
+
+/** These tests write to the log directly: the permission of each operation is decided by its use case. */
+const anyone = { authorize: async () => ok(undefined) };
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -34,13 +38,18 @@ it("50 simultaneous writes to the same Room result in seq 1 to 50, without repet
 
   const results = await Promise.all(
     Array.from({ length: 50 }, (_, n) =>
-      appendEvent(deps, auth, {
-        roomId,
-        eventId: eventIdOf(n),
-        type: "message.posted",
-        author: { type: "user", id: auth.userId },
-        payload: { text: `message ${n}` },
-      }),
+      appendEvent(
+        deps,
+        auth,
+        {
+          roomId,
+          eventId: eventIdOf(n),
+          type: "message.posted",
+          author: { type: "user", id: auth.userId },
+          payload: { text: `message ${n}` },
+        },
+        anyone,
+      ),
     ),
   );
 
@@ -64,9 +73,9 @@ it("sending the same event_id again returns the stored event and does not consum
   const deps = makeTestDeps();
   const { auth, roomId } = await roomOfAda(deps);
 
-  const first = await appendEvent(deps, auth, message(auth, roomId, 1));
-  const again = await appendEvent(deps, auth, message(auth, roomId, 1, "a different text"));
-  const next = await appendEvent(deps, auth, message(auth, roomId, 2));
+  const first = await appendEvent(deps, auth, message(auth, roomId, 1), anyone);
+  const again = await appendEvent(deps, auth, message(auth, roomId, 1, "a different text"), anyone);
+  const next = await appendEvent(deps, auth, message(auth, roomId, 2), anyone);
 
   expect(first.ok && first.value.resent).toBe(false);
   expect(again.ok && again.value).toEqual({
@@ -96,7 +105,7 @@ it("10 simultaneous sends of the same event_id write one event, and all get its 
   const { auth, roomId } = await roomOfAda(deps);
 
   const results = await Promise.all(
-    Array.from({ length: 10 }, () => appendEvent(deps, auth, message(auth, roomId, 7))),
+    Array.from({ length: 10 }, () => appendEvent(deps, auth, message(auth, roomId, 7), anyone)),
   );
 
   expect(results.map((result) => result.ok && result.value.event.seq)).toEqual(Array(10).fill(1));
@@ -113,9 +122,9 @@ it("two Rooms count their seq independently", async () => {
   if (!other.ok) throw new Error(other.error.code);
 
   await Promise.all([
-    appendEvent(deps, auth, message(auth, roomId, 1)),
-    appendEvent(deps, auth, message(auth, other.value.id, 2)),
-    appendEvent(deps, auth, message(auth, roomId, 3)),
+    appendEvent(deps, auth, message(auth, roomId, 1), anyone),
+    appendEvent(deps, auth, message(auth, other.value.id, 2), anyone),
+    appendEvent(deps, auth, message(auth, roomId, 3), anyone),
   ]);
 
   const first = await listRoomEvents(deps, auth, { roomId, limit: 100 });
@@ -135,7 +144,7 @@ it("appendEvent refuses a Room of another workspace without writing to it", asyn
   const carl = (await resolveViewer(deps, carlHeaders))?.auth;
   if (!carl) throw new Error("no workspace for Carl");
 
-  const result = await appendEvent(deps, carl, message(carl, acme.roomId, 1));
+  const result = await appendEvent(deps, carl, message(carl, acme.roomId, 1), anyone);
 
   expect(result).toEqual({ ok: false, error: { code: "room_not_found" } });
   const read = await listRoomEvents(deps, acme.auth, { roomId: acme.roomId, limit: 100 });
@@ -148,7 +157,7 @@ it.each(['update room_event set payload = \'{"text":"rewritten"}\'', "delete fro
   async (statement) => {
     const deps = makeTestDeps();
     const { auth, roomId } = await roomOfAda(deps);
-    await appendEvent(deps, auth, message(auth, roomId, 1));
+    await appendEvent(deps, auth, message(auth, roomId, 1), anyone);
 
     await expect(testWorker().db.$client.query(`${statement} where room_id = $1`, [roomId])).rejects.toThrow(
       /room_event only receives inserts/,
@@ -166,8 +175,8 @@ it("each write logs ids, seq and timings, and a resend is logged apart, without 
   const deps = makeTestDeps();
   const { auth, roomId } = await roomOfAda(deps);
 
-  await appendEvent(deps, auth, message(auth, roomId, 1, "secret plan"));
-  await appendEvent(deps, auth, message(auth, roomId, 1, "secret plan"));
+  await appendEvent(deps, auth, message(auth, roomId, 1, "secret plan"), anyone);
+  await appendEvent(deps, auth, message(auth, roomId, 1, "secret plan"), anyone);
 
   const fields = {
     roomId: `room_${roomId}`,
@@ -197,7 +206,7 @@ it("a failed write is logged with room_id and event_id and the error goes up", a
       for each row execute function reject_room_event();
     `);
 
-    await expect(appendEvent(deps, auth, message(auth, roomId, 1))).rejects.toThrow();
+    await expect(appendEvent(deps, auth, message(auth, roomId, 1), anyone)).rejects.toThrow();
 
     expect(deps.logger.lines).toContainEqual(
       expect.objectContaining({ msg: "room event append failed", roomId: `room_${roomId}`, eventId: eventIdOf(1) }),
@@ -239,11 +248,11 @@ it("an event is announced only after its commit; a failed transaction and a rese
 
   // An author id that is not a UUID fails the insert after the seq was taken: the transaction rolls back.
   await expect(
-    appendEvent(probed, auth, { ...message(auth, roomId, 1), author: { type: "user", id: "not-a-uuid" } }),
+    appendEvent(probed, auth, { ...message(auth, roomId, 1), author: { type: "user", id: "not-a-uuid" } }, anyone),
   ).rejects.toThrow();
-  await appendEvent(probed, auth, message(auth, roomId, 2));
-  await appendEvent(probed, auth, message(auth, roomId, 2));
-  await appendEvent(probed, auth, message(auth, roomId, 3));
+  await appendEvent(probed, auth, message(auth, roomId, 2), anyone);
+  await appendEvent(probed, auth, message(auth, roomId, 2), anyone);
+  await appendEvent(probed, auth, message(auth, roomId, 3), anyone);
 
   expect(announced).toEqual([
     { notice: { roomId, seq: 1 }, storedWhenPublished: true },
