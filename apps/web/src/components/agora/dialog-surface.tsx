@@ -1,6 +1,8 @@
+import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
-import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { DialogClose, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils.ts";
 
 /**
@@ -27,5 +29,25 @@ export function DialogSurface({
         {...props}
       />
     </DialogPortal>
+  );
+}
+
+/**
+ * The X at the top right. Ours instead of the primitive's, so it can be disabled while the action is on its way, like
+ * Cancel; in the foreground color the design draws, not the ghost button's primary.
+ */
+export function DialogCloseButton({ disabled = false }: { disabled?: boolean }) {
+  return (
+    <DialogClose asChild>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        disabled={disabled}
+        className="absolute top-5 right-5 text-foreground hover:text-foreground"
+      >
+        <XIcon />
+        <span className="sr-only">Close</span>
+      </Button>
+    </DialogClose>
   );
 }

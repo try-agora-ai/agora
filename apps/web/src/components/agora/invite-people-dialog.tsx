@@ -212,7 +212,11 @@ export function InvitePeopleDialog({
             onKeyDown={keyDown}
             placeholder={chips.length === 0 ? "name@company.com, another@company.com" : undefined}
             aria-invalid={refused.length > 0}
-            className="min-w-40 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+            // Empty, it fits beside the chips, as drawn; while an address is typed, it takes a line if it needs one.
+            className={cn(
+              "flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground",
+              text === "" ? "min-w-4" : "min-w-40",
+            )}
           />
         </div>
         {messages.length === 0 ? (

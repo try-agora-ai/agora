@@ -1,17 +1,10 @@
-import { Copy, XIcon } from "lucide-react";
+import { Copy } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { DialogSurface } from "./dialog-surface.tsx";
+import { DialogCloseButton, DialogSurface } from "./dialog-surface.tsx";
 
 type Props = {
   open: boolean;
@@ -47,12 +40,7 @@ export function InviteLinkDialog({ open, onClose, links }: Props) {
             </Button>
           </DialogFooter>
         </div>
-        <DialogClose asChild>
-          <Button variant="ghost" size="icon-sm" className="absolute top-5 right-5">
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </Button>
-        </DialogClose>
+        <DialogCloseButton />
       </DialogSurface>
     </Dialog>
   );

@@ -1,17 +1,9 @@
-import { XIcon } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
-import { DialogSurface } from "./dialog-surface.tsx";
+import { DialogCloseButton, DialogSurface } from "./dialog-surface.tsx";
 
 type Props = {
   open: boolean;
@@ -94,13 +86,7 @@ export function ConfirmDialog({
             </Button>
           </DialogFooter>
         </div>
-        {/* Our own X instead of the primitive's, so it can be disabled while the action is on its way, like Cancel. */}
-        <DialogClose asChild>
-          <Button variant="ghost" size="icon-sm" disabled={submitting} className="absolute top-5 right-5">
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </Button>
-        </DialogClose>
+        <DialogCloseButton disabled={submitting} />
       </DialogSurface>
     </Dialog>
   );
