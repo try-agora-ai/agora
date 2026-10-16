@@ -15,6 +15,11 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+// jsdom parses its default stylesheet on the first getComputedStyle of each process, 0.1 to 0.2 s with the machine idle.
+// Paid here, it stays out of the first test of each file, which otherwise ran several times slower than the next ones
+// under load (#187).
+getComputedStyle(document.body);
+
 // jsdom has no matchMedia; the shadcn Sidebar asks it whether the screen is a phone. Here it never is.
 window.matchMedia ??= (query: string): MediaQueryList => ({
   matches: false,
