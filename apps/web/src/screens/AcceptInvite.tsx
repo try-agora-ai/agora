@@ -1,33 +1,15 @@
 import type { InvitePreviewResponse, MeResponse } from "@agora/contracts";
+import { useEffect, useState } from "react";
 import {
-  Ban,
-  CircleCheck,
-  Hourglass,
-  Link2Off,
-  type LucideIcon,
-  MailCheck,
-  MailQuestion,
-  Users,
-  UserX,
-} from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { Notice } from "@/components/agora/notice.tsx";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
+  InviteDetails,
+  InviteEmailSent,
+  InviteLoading,
+  InviteRefused,
+  InviteUnreachable,
+  type Refusal,
+} from "@/components/agora/invite-states.tsx";
 import { type ApiClient, acceptInvite, previewInvite, type Refused } from "@/lib/api.ts";
-import { initialsOf } from "@/lib/initials.ts";
 import type { EmailLinkOutcome } from "./SignIn.tsx";
-
-/** Why the link cannot be used, by the API's code (ADR-0011: the web decides by code, never by the text). */
-type Refusal =
-  | "invalid"
-  | "invite_expired"
-  | "invite_revoked"
-  | "invite_accepted"
-  | "invite_email_mismatch"
-  | "email_unverified"
-  | "already_in_workspace";
 
 const REFUSALS = new Set<string>([
   "invite_expired",
@@ -66,50 +48,6 @@ const refusalOf = (result: Refused | { ok: false; failure: string }): Refusal | 
   if (result.code === "not_found") return "invalid";
   return isRefusal(result.code) ? result.code : null;
 };
-
-/** The page around each state: the wordmark, then the content (pen.dev: `accept-invite.pen`). */
-function Page({ children, brand = true }: { children: ReactNode; brand?: boolean }) {
-  return (
-    <main className="mx-auto flex min-h-screen max-w-112 flex-col justify-center gap-8 p-6">
-      {brand && (
-        <header className="flex flex-col gap-2 text-center">
-          <p className="font-[Instrument_Serif] text-5xl">Agora</p>
-          <p className="text-muted-foreground">People and agents working together.</p>
-        </header>
-      )}
-      {children}
-    </main>
-  );
-}
-
-/** A state that ends the invite: the glyph in a circle, what happened and what to do. */
-function Outcome({
-  icon: Icon,
-  title,
-  text,
-  children,
-}: {
-  icon: LucideIcon;
-  title: string;
-  text: string;
-  children: ReactNode;
-}) {
-  return (
-    <Page>
-      <div className="flex flex-col items-center gap-2 text-center">
-        <span
-          aria-hidden
-          className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground"
-        >
-          <Icon className="size-5" />
-        </span>
-        <h1 className="mt-2 text-xl font-semibold">{title}</h1>
-        <p className="text-sm text-muted-foreground">{text}</p>
-      </div>
-      {children}
-    </Page>
-  );
-}
 
 /**
  * pen.dev: Auth / Accept invite (`accept-invite.pen`). The invited person, signed in, sees who invited them to which
@@ -168,170 +106,37 @@ export function AcceptInvite({ client, user, token, onJoined, onLeave, onSignOut
       );
   }
 
-  const failure = message !== null && <Notice>{message}</Notice>;
-  const goToAgora = (label: string, primary = false) => (
-    <Button size="lg" variant={primary ? "default" : "outline"} onClick={onLeave}>
-      {label}
-    </Button>
-  );
-  const signOutLink = (
-    <Button variant="link" className="self-center" onClick={() => void signOut()} disabled={leaving}>
-      Sign out
-    </Button>
-  );
+  const leave = { onSignOut: () => void signOut(), leaving };
 
-  if (state.kind === "loading") {
-    return (
-      <Page brand={false}>
-        <Skeleton className="h-60" />
-      </Page>
-    );
+  switch (state.kind) {
+    case "loading":
+      return <InviteLoading />;
+    case "unreachable":
+      return <InviteUnreachable onLeave={onLeave} />;
+    case "email-sent":
+      return <InviteEmailSent email={user.email} {...leave} />;
+    case "refused":
+      return (
+        <InviteRefused
+          refusal={state.refusal}
+          email={user.email}
+          message={message}
+          onLeave={onLeave}
+          onEmailLink={() => void emailLink()}
+          {...leave}
+        />
+      );
+    case "ready":
+      return (
+        <InviteDetails
+          invite={state.invite}
+          email={user.email}
+          joining={state.joining}
+          failed={state.failed}
+          message={message}
+          onJoin={() => void join(state.invite)}
+          {...leave}
+        />
+      );
   }
-
-  if (state.kind === "unreachable") {
-    return (
-      <Page>
-        <Notice>Couldn't open the invite. Check your connection and try again.</Notice>
-        {goToAgora("Go to Agora")}
-      </Page>
-    );
-  }
-
-  if (state.kind === "email-sent") {
-    return (
-      <Outcome
-        icon={MailCheck}
-        title="Check your email"
-        text={`We sent a sign-in link to ${user.email}. It works once and expires in 10 minutes.`}
-      >
-        {signOutLink}
-      </Outcome>
-    );
-  }
-
-  if (state.kind === "refused") {
-    switch (state.refusal) {
-      case "invalid":
-        return (
-          <Outcome
-            icon={Link2Off}
-            title="This invite link isn't valid"
-            text="The link may be incomplete. Open it again from the email, or ask the person who invited you for a new invite."
-          >
-            {goToAgora("Go to Agora")}
-          </Outcome>
-        );
-      case "invite_expired":
-        return (
-          <Outcome
-            icon={Hourglass}
-            title="This invite has expired"
-            text="Invites last 7 days. Ask the person who invited you to send it again."
-          >
-            {goToAgora("Go to Agora")}
-          </Outcome>
-        );
-      case "invite_revoked":
-        return (
-          <Outcome
-            icon={Ban}
-            title="This invite was withdrawn"
-            text="The invite is no longer valid. If you still need to join, ask an Owner of the workspace to invite you again."
-          >
-            {goToAgora("Go to Agora")}
-          </Outcome>
-        );
-      case "invite_accepted":
-        return (
-          <Outcome
-            icon={CircleCheck}
-            title="This invite was already used"
-            text="Each invite works once. If you joined the workspace, open it from Agora."
-          >
-            {goToAgora("Open Agora", true)}
-          </Outcome>
-        );
-      case "already_in_workspace":
-        // Not drawn in #123: #9 keeps a person in one workspace.
-        return (
-          <Outcome
-            icon={Users}
-            title="You're already in a workspace"
-            text="Each person belongs to one workspace on Agora, and you already have one."
-          >
-            {goToAgora("Open Agora", true)}
-          </Outcome>
-        );
-      case "invite_email_mismatch":
-        return (
-          <Outcome
-            icon={UserX}
-            title="This invite is for another email"
-            text={`You're signed in as ${user.email}. Sign in with the email address the invite was sent to.`}
-          >
-            {failure}
-            <Button size="lg" onClick={() => void signOut()} disabled={leaving}>
-              Sign in with another account
-            </Button>
-          </Outcome>
-        );
-      case "email_unverified":
-        return (
-          <Outcome
-            icon={MailQuestion}
-            title="Confirm your email to join"
-            text={`Your account didn't confirm ${user.email}. Sign in with an email link to confirm it, then join the workspace.`}
-          >
-            {failure}
-            <Button size="lg" onClick={() => void emailLink()} disabled={leaving}>
-              Email me a sign-in link
-            </Button>
-            {signOutLink}
-          </Outcome>
-        );
-    }
-  }
-
-  const { invite, joining, failed } = state;
-  return (
-    <Page brand={false}>
-      <div className="flex flex-col items-center gap-2 text-center">
-        <span
-          aria-hidden
-          className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-lg font-semibold"
-        >
-          {initialsOf(invite.workspaceName)}
-        </span>
-        <p className="mt-1 text-sm text-muted-foreground">{invite.inviterName} invited you to join</p>
-        <h1 className="text-2xl font-semibold">{invite.workspaceName}</h1>
-      </div>
-      <dl className="flex flex-col gap-2 rounded-xl border border-border p-4 text-[13px]">
-        <div className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">You'll join as</dt>
-          <dd>Member</dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">Signed in as</dt>
-          <dd className="truncate">{user.email}</dd>
-        </div>
-      </dl>
-      {failed && <Notice>{`Couldn't join ${invite.workspaceName}. Check your connection and try again.`}</Notice>}
-      {failure}
-      <div className="flex flex-col gap-3">
-        <Button size="lg" onClick={() => void join(invite)} disabled={joining}>
-          {joining && <Spinner aria-hidden="true" />}
-          {joining ? "Joining…" : "Join workspace"}
-        </Button>
-        <p className="text-center text-xs text-muted-foreground">
-          You're not part of {invite.workspaceName} until you join.
-        </p>
-      </div>
-      <p className="flex items-center justify-center gap-2 text-[13px] text-muted-foreground">
-        Not {user.email}?
-        <Button variant="link" className="h-auto p-0 text-[13px]" onClick={() => void signOut()} disabled={leaving}>
-          Sign out
-        </Button>
-      </p>
-    </Page>
-  );
 }
