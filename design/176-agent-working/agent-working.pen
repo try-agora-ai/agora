@@ -1,0 +1,4328 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "kW6MK",
+      "x": 0,
+      "y": 0,
+      "name": "Room / Agent working / Right after the request",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "vv5Fj",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "CURio",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "VHySo",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "SFHoj",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "eYsyz",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UzBBd",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "QnvKh",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "zrpH4",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "QnVS7",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Wh6J1",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "V9xUsj",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "IfG0g",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "zJTtM",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rq4Im",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "K7nvxr",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "n4QuH5",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "o8pMMj",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "p4X3a",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "M6mWFi",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "M5lax",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Dhcr5",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "actvm",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "IEQPQ",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "JFvZT",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "wQHVH",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qblF7",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "aLrwZ",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "IBJVB",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Y0GsJ7",
+                      "name": "Working line",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "HEq4d",
+                          "type": "ref",
+                          "ref": "agora:working-line-one-inline",
+                          "name": "Working line"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "SGXtG",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "S3A3i4",
+      "x": 1600,
+      "y": 0,
+      "name": "Room / Agent working / Other messages arrived",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "Q1vQM",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "n5INl",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "ajtF2",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "s0kkU",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pQNXB",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "AIqns",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "o91U0",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "N5qUw",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nyj17",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Y5LQlg",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rZl2D",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Eai9z",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "M14Uk",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "NGQAM",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ucySN",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "LwkIp",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "MhpV4",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "t93968",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "cvA9M",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "h90tj",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Z8MZk9",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "cmv57",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "VPST4",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "y53cj",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mM7oP",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "zQCvX",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "Uq6Bx",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "XAcnC",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    },
+                    {
+                      "id": "wyrXS",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "I'll add the pricing notes to the brief in the meantime."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "id": "JsWb7",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "Support still has no runbook for the new plan. Flagging it here."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Gtdim",
+                      "name": "Working line",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "d23fN8",
+                          "type": "ref",
+                          "ref": "agora:working-line-one-inline",
+                          "name": "Working line",
+                          "descendants": {
+                            "agora:working-line-one-inline-time": {
+                              "content": "· 0:24"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "YTFZa",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "cXMON",
+      "x": 3200,
+      "y": 0,
+      "name": "Room / Agent working / Scrolled up, line pinned",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "nXVKq",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "jzaQf",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "RO15j",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "kqVj0",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "T74HoH",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ZT87w",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "M0oBmg",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "J7VUF",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Cx0uo",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "wCfkQ",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "jy2bM",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "HijNW",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "e6CWxO",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "JEFu0",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "xbp0o",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "YeNbJ",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "swpT8",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "M6DWP",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "N8t7kF",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "DvRLi",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "M7Qg9",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "nB3MJ",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "uoq3Y",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "G5wde",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "N7G2CX",
+                      "name": "Day / Yesterday",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "HrvlX",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Yesterday",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "r3UXjS",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "Legal asked for the final pricing table by Thursday."
+                        }
+                      }
+                    },
+                    {
+                      "id": "owhFE",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "Noted. I will send it after the review."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "id": "iQTQv",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "Pricing page copy goes to legal tomorrow morning."
+                        }
+                      }
+                    },
+                    {
+                      "id": "NuRt1",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "Great, I'll keep the brief in sync with it."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "id": "l5NJi",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "Onboarding numbers for step 3 are in the shared folder."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "e5l4F",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "b6umQ",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "A7wkkH",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "FsJH4",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "STXeP",
+                  "name": "Pinned",
+                  "width": "fill_container",
+                  "justifyContent": "center",
+                  "children": [
+                    {
+                      "id": "RVVLv",
+                      "type": "ref",
+                      "ref": "agora:working-line-one-pinned",
+                      "name": "Working line",
+                      "descendants": {
+                        "agora:working-line-one-pinned-time": {
+                          "content": "· 0:31"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "qgUbh",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "MHyFl",
+      "x": 4800,
+      "y": 0,
+      "name": "Room / Agent working / Two agents working",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "kTXU6",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "VYXa8",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "N8JpeJ",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "Jlcrv",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "LAk0h",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "D0LSyH",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "l6XMSW",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "W8T0TR",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qlibb",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "kgRZC",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "I9MCd2",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GR9OP",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "KXyEW",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "MNlOw",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "JksIT",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "vGavF",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "b7Gjg",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "kTfHb",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dGEjB",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "PE0l5",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "LDCnt",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pc9cJ",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "r6znB",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cO1fU",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "gxErk",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "i0o56G",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "cmSxB",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "MDioL",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    },
+                    {
+                      "id": "hPKEi",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Nova draft the review agenda"
+                        }
+                      }
+                    },
+                    {
+                      "id": "JxVQJ",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "I'll add the pricing notes to the brief in the meantime."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "OiSXU",
+                      "name": "Working line",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "HxHAc",
+                          "type": "ref",
+                          "ref": "agora:working-line-several-inline",
+                          "name": "Working line"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "ZR7X2",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "KogUa",
+      "x": 0,
+      "y": 1120,
+      "name": "Room / Agent working / Activity, epic 1",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "xQgf7",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "YkyBW",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "Hsyqp",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "t9Hlz",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "XRQB7",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qfO6v",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "m3qda",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "yKAGL",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "T9Yzs",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "RlBME",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "N7l85",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "v4jHU",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Pohfk",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "bCTlE",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "x5wtwR",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "MNkYU",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "wqXtT",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "TjhGB",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "MNKQE",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "AsASN",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "u440Zu",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "h91lP5",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "Ui3Lz",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "fill": "$agora:color/secondary",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Ochbq",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "wX17M",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "f4iy8P",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "j96Mg",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "kQLlD",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    },
+                    {
+                      "id": "ixGMx",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "I'll add the pricing notes to the brief in the meantime."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "id": "a7dkb",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Nova draft the review agenda"
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "XXhbC",
+                      "name": "Working line",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "e2l7N",
+                          "type": "ref",
+                          "ref": "agora:working-line-several-inline",
+                          "name": "Working line",
+                          "descendants": {
+                            "agora:working-line-several-inline-action": {
+                              "content": "Hide"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "Nrj0l",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "U3qofj",
+              "name": "Separator",
+              "width": 1,
+              "height": "fill_container",
+              "fill": "$agora:color/border"
+            },
+            {
+              "type": "frame",
+              "id": "mhgMj",
+              "name": "Activity panel",
+              "width": 384,
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/5",
+              "children": [
+                {
+                  "id": "b6KOQ",
+                  "type": "ref",
+                  "ref": "agora:side-panel-header-activity",
+                  "name": "Side panel header"
+                },
+                {
+                  "type": "text",
+                  "id": "IuQ4I",
+                  "name": "Caption",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Room queue · today",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "id": "zR1Ge",
+                  "type": "ref",
+                  "ref": "agora:activity-queue-epic-1",
+                  "name": "Activity queue",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "c2FMm",
+      "x": 1600,
+      "y": 1120,
+      "name": "Room / Agent working / Activity with a queue, epic 4",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "Z60Ai",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "FSqKD",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "ani0S",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "g3SgIa",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Sc11U",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "o2XTVG",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "TWcfQ",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pDA8s",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fEbaD",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "uLG3r",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "gMpnv",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "F2oOA",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "MU0nT",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "h3U0Wh",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "P09jW",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "JVQnu",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "kJVhw",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "l6PRZs",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "I7kaqP",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "v25p1",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "lpqdy",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "P3CxLM",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "FXP3d",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "fill": "$agora:color/secondary",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "l8D4E",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "XDZvg",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "bSxYl",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "CDbwT",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "Fx0EL",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    },
+                    {
+                      "id": "ifxYS",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "@Atlas when you're done, draft the support FAQ from the brief"
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "id": "xbMke",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas then compare pricing with the last launch"
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "P97Ay",
+                      "name": "Working line",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "mhCwP",
+                          "type": "ref",
+                          "ref": "agora:working-line-with-queue-inline",
+                          "name": "Working line",
+                          "descendants": {
+                            "agora:working-line-with-queue-inline-action": {
+                              "content": "Hide"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "mzkvK",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sCAh1",
+              "name": "Separator",
+              "width": 1,
+              "height": "fill_container",
+              "fill": "$agora:color/border"
+            },
+            {
+              "type": "frame",
+              "id": "gjnCH",
+              "name": "Activity panel",
+              "width": 384,
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/5",
+              "children": [
+                {
+                  "id": "j6QAc3",
+                  "type": "ref",
+                  "ref": "agora:side-panel-header-activity",
+                  "name": "Side panel header"
+                },
+                {
+                  "type": "text",
+                  "id": "ppgz3",
+                  "name": "Caption",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Room queue · today",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "id": "H3D7qh",
+                  "type": "ref",
+                  "ref": "agora:activity-queue-epic-4",
+                  "name": "Activity queue",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:activity-queue-epic-4-queued-item-1/agora:activity-item-queued-quote/agora:reply-quote-author": {
+                      "content": "You"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "ZiWgz",
+      "x": 3200,
+      "y": 1120,
+      "name": "Room / Agent working / Answer arrived",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "uIFjL",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "d9T8qP",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "G6ddpH",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "WdWng",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "v1YJN",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "x9ASO",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Dp3y9",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "n3yM4c",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "v1uXSb",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "FTIIU",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "OlsBo",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "K41G7",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "fn8eg",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "BcWIo",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "NXVNp",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "xjGzs",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "i6Xrfd",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "UyWLa",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "gGRRW",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "l5Qqr",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Ajmdt",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Kob0d",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "PI8Eu",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "tydFZ",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mVdv4",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "FoPWQ",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "TmUzu",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "cVpRY",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    },
+                    {
+                      "id": "hTMKw",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "I'll add the pricing notes to the brief in the meantime."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "id": "hEabq",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "Support still has no runbook for the new plan. Flagging it here."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "NK3wP",
+                      "name": "Answer / Atlas",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/2",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "RVXXq",
+                          "name": "Quote",
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            "$agora:spacing/10"
+                          ],
+                          "children": [
+                            {
+                              "id": "erjac",
+                              "type": "ref",
+                              "ref": "agora:reply-quote",
+                              "name": "Reply quote",
+                              "descendants": {
+                                "agora:reply-quote-author": {
+                                  "content": "Gabriel"
+                                },
+                                "agora:reply-quote-excerpt": {
+                                  "content": "summarize the launch risks"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "id": "lKFey",
+                          "type": "ref",
+                          "ref": "agora:message-agent-default",
+                          "name": "Message / Atlas",
+                          "descendants": {
+                            "agora:message-agent-default-bubble": {
+                              "width": "fit_content"
+                            },
+                            "agora:message-agent-default-text": {
+                              "content": "Three risks remain before the review:\n1. Onboarding drop-off at step 3 is still above target.\n2. Pricing page copy is not approved yet.\n3. Support has no runbook for the new plan.",
+                              "textGrowth": "auto",
+                              "width": "fit_content(0)"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "HOycD",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "iITcs",
+      "x": 4800,
+      "y": 1120,
+      "name": "Room / Agent working / Answer arrived, queue moves on",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "e2xfPU",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pFvxe",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "GjbQt",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "yocRN",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Prt6y",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ByQ27",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "iH4Oc",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "JO1OU",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "XT9Di",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "x4FMO",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "jfrop",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "gkXcH",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "cgfoY",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "QwdcD",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "V7Mg1R",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "Rvxu2",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "Rl2WQ",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "Sjj1w",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "NDuNJ",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Y8Ow6T",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "SO1Y5",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "kks1v",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "mIlgN",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "uEI0Y",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "RBDMp",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ikEN4",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "EVBRD",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "BGLsx",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    },
+                    {
+                      "id": "W9wQIR",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "@Atlas when you're done, draft the support FAQ from the brief"
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "id": "a8JTOR",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas then compare pricing with the last launch"
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UGFam",
+                      "name": "Answer / Atlas",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/2",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "jg3Ky",
+                          "name": "Quote",
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            "$agora:spacing/10"
+                          ],
+                          "children": [
+                            {
+                              "id": "uXlZ6",
+                              "type": "ref",
+                              "ref": "agora:reply-quote",
+                              "name": "Reply quote",
+                              "descendants": {
+                                "agora:reply-quote-author": {
+                                  "content": "Gabriel"
+                                },
+                                "agora:reply-quote-excerpt": {
+                                  "content": "summarize the launch risks"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "id": "rsZVw",
+                          "type": "ref",
+                          "ref": "agora:message-agent-default",
+                          "name": "Message / Atlas",
+                          "descendants": {
+                            "agora:message-agent-default-bubble": {
+                              "width": "fit_content"
+                            },
+                            "agora:message-agent-default-text": {
+                              "content": "Three risks remain before the review:\n1. Onboarding drop-off at step 3 is still above target.\n2. Pricing page copy is not approved yet.\n3. Support has no runbook for the new plan.",
+                              "textGrowth": "auto",
+                              "width": "fit_content(0)"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "psu64",
+                      "name": "Working line",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "y56Cjr",
+                          "type": "ref",
+                          "ref": "agora:working-line-with-queue-inline",
+                          "name": "Working line",
+                          "descendants": {
+                            "agora:working-line-with-queue-inline-activity": {
+                              "content": "is working · 1 waiting"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "w8WpDZ",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "mZoLe",
+      "x": 0,
+      "y": 2240,
+      "name": "Room / Agent working / Stopped at the step limit",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "c43Qa",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "j5fBQ",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "eHEJT",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "DtSoJ",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Eo3BZ",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UA106",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "baUff",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "CALJH",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "E0j8W",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Nqf8g",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "hsgkU",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Z12A7r",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "SeC0S",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "nimFl",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "E2ma39",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "R1152A",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "seB9U",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "rNFQ5",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "pKpJR",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "I6vdhw",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "A81Qsc",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Y73dF",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "h1IacH",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "fill": "$agora:color/secondary",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "uv1Gf",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Ygqmb",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "tqNhA",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "W9w2f",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "G7jiz",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    },
+                    {
+                      "id": "FvPOD",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "I'll add the pricing notes to the brief in the meantime."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "id": "Wpa0w",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "Support still has no runbook for the new plan. Flagging it here."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "h8gwTb",
+                      "name": "Working line",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "H2Cj3P",
+                          "type": "ref",
+                          "ref": "agora:working-line-stopped-inline",
+                          "name": "Working line"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "DtsWc",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "BXDmY",
+              "name": "Separator",
+              "width": 1,
+              "height": "fill_container",
+              "fill": "$agora:color/border"
+            },
+            {
+              "type": "frame",
+              "id": "y99sE8",
+              "name": "Activity panel",
+              "width": 384,
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/5",
+              "children": [
+                {
+                  "id": "p1DYp",
+                  "type": "ref",
+                  "ref": "agora:side-panel-header-activity",
+                  "name": "Side panel header"
+                },
+                {
+                  "type": "text",
+                  "id": "cYbwz",
+                  "name": "Caption",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Room queue · today",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "id": "Jo6Vn",
+                  "type": "ref",
+                  "ref": "agora:activity-queue-stopped",
+                  "name": "Activity queue",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "m1LBQU",
+      "x": 1600,
+      "y": 2240,
+      "name": "Room / Agent working / Failed",
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "h2uiJ",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 960,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "lT122",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dc99L",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "Zrl2F",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "D3TU7Y",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JamDY",
+                      "name": "Room item / Product launch",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sqWKk",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ZtPwv",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Product launch",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s8TQY",
+                      "name": "Room item / General",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dwHLr",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ehyyY",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "General",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "HtQxs",
+                      "name": "Room item / Design team",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "CWS2V",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "FHk0b",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "content": "Design team",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "oZ68F",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "BFrUl",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "g7QoLU",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Maya Chen",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "XSJMd",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Maya Chen",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Wy3EO",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "m77bL",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "R9yvij",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "r1oN0",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Product launch",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "CKa0y",
+                      "type": "ref",
+                      "ref": "agora:button-ghost-icon",
+                      "name": "Members",
+                      "fill": "$agora:color/secondary",
+                      "descendants": {
+                        "agora:button-ghost-icon-glyph": {
+                          "icon": "users",
+                          "name": "Icon / Lucide / users",
+                          "fill": "$agora:color/foreground"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Qx5og",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "x7I0BQ",
+                      "name": "Day / Today",
+                      "width": "fill_container",
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "z3D3FU",
+                          "name": "Label",
+                          "fill": "$agora:color/muted-foreground",
+                          "content": "Today",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "id": "z0fNZ9",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch brief is ready. Can we check the remaining risks before our review?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "ykntK",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Gabriel",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "GM"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Gabriel"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas summarize the launch risks"
+                        }
+                      }
+                    },
+                    {
+                      "id": "QFu5e",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Maya Chen",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "I'll add the pricing notes to the brief in the meantime."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "MC"
+                        }
+                      }
+                    },
+                    {
+                      "id": "eQ3Gm",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Alex Rivera",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Alex Rivera"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "Support still has no runbook for the new plan. Flagging it here."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YkQj4",
+                      "name": "Working line",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "lZgs7",
+                          "type": "ref",
+                          "ref": "agora:working-line-failed-inline",
+                          "name": "Working line"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "lSwoL",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message Product launch…"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "n89ff",
+              "name": "Separator",
+              "width": 1,
+              "height": "fill_container",
+              "fill": "$agora:color/border"
+            },
+            {
+              "type": "frame",
+              "id": "Q5xn2o",
+              "name": "Activity panel",
+              "width": 384,
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/5",
+              "children": [
+                {
+                  "id": "w4OUW0",
+                  "type": "ref",
+                  "ref": "agora:side-panel-header-activity",
+                  "name": "Side panel header"
+                },
+                {
+                  "type": "text",
+                  "id": "W74tPX",
+                  "name": "Caption",
+                  "fill": "$agora:color/muted-foreground",
+                  "content": "Room queue · today",
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "id": "zJYDB",
+                  "type": "ref",
+                  "ref": "agora:activity-queue-failed",
+                  "name": "Activity queue",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "c49d239d-82bf-4f32-af09-958dc72f61ad"
+}
