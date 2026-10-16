@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { initialsOf } from "@/lib/initials.ts";
 import { ALL_ROOMS_PATH, MEMBERS_PATH, roomPath } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
+import { ProfileButton } from "./profile-button.tsx";
 
 type Common = {
   user: MeResponse["user"];
@@ -180,24 +181,7 @@ export function WorkSidebar(props: Props) {
             {signOutError}
           </p>
         )}
-        <div className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className="flex size-8 items-center justify-center rounded-xl bg-secondary text-xs text-foreground"
-          >
-            {initialsOf(user.name)}
-          </span>
-          <span className="flex-1 truncate text-[13px] font-medium">{user.name}</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            onClick={onSignOut}
-            disabled={signingOut}
-          >
-            Sign out
-          </Button>
-        </div>
+        <ProfileButton name={user.name} email={user.email} onSignOut={onSignOut} signingOut={signingOut} />
       </SidebarFooter>
     </Sidebar>
   );
