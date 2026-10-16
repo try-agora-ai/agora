@@ -16,6 +16,7 @@ const AREAS = [
   "Controls",
   "Metis",
   "Overlay",
+  "People",
   "Work",
 ];
 // Properties whose value must come from a variable: color, spacing and radius, as in docs/DESIGN.md "Regras".

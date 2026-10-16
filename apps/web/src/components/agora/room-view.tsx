@@ -1,11 +1,12 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { Hash, Users } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
+import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
@@ -40,6 +41,9 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
   const [showMembers, setShowMembers] = useState(false);
   const [addingPeople, setAddingPeople] = useState(false);
   const composer = useRef<RoomComposerHandle>(null);
+  const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
+  // Leaving the Room with text in the composer ends the typing at once instead of after it expires.
+  useEffect(() => () => typingSignal.changed(""), [typingSignal]);
   // Read through a ref, so a new callback from the parent does not reload the Room.
   const removedRef = useRef(onRemoved);
   removedRef.current = onRemoved;
@@ -171,6 +175,10 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
         <RoomComposer
           ref={composer}
           roomName={room.name}
+          onDraftChange={(text) => typingSignal.changed(text)}
+          typingNames={log.typing.map(
+            (author) => names.get(author.id) ?? (author.type === "agent" ? "An agent" : "Someone"),
+          )}
           onSend={(text) => {
             stickToBottom.current = true;
             // Never waits for the network: the message joins the conversation as sending and is retried by itself (#13).

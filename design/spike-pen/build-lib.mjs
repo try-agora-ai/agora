@@ -28,7 +28,7 @@ variables["radius/full"] = { type: "number", value: 9999 };
 variables["radius/composer"] = { type: "number", value: Number.parseFloat(declarations["composer-radius"]) };
 
 // Tailwind spacing scale: step 1 = 4px (docs/DESIGN.md).
-for (const step of [0.5, 1, 1.5, 2, 3, 4, 4.5, 5, 6, 7, 8]) {
+for (const step of [0.5, 1, 1.5, 2, 3, 4, 4.5, 5, 6, 7, 8, 10, 12, 16]) {
   variables[`spacing/${step}`] = { type: "number", value: step * 4 };
 }
 variables["font/sans"] = { type: "string", value: "DM Sans" };
@@ -56,59 +56,80 @@ const component = (id, area, title, variant, body) => ({
   ...body,
 });
 
+const icon = (id, name, size, fill, extra = {}) => ({
+  type: "icon",
+  id,
+  name: `Icon / Lucide / ${name}`,
+  library: "lucide",
+  icon: name,
+  width: size,
+  height: size,
+  fill,
+  ...extra,
+});
+
+// Every Size=Default button carries a leading icon, off by default: a screen turns it on and picks the glyph.
+// State=Loading turns it on as the spinner, as the dialogs do while submitting (docs/DESIGN.md, "Enviando").
 const buttonLook = {
   Default: { fill: "$color/primary", label: "$color/primary-foreground" },
   Outline: { fill: "$color/background", stroke: "$color/border", label: "$color/foreground" },
   Ghost: { label: "$color/primary" },
+  Destructive: { fill: "$color/destructive", label: "$color/primary-foreground" },
 };
-const buttons = Object.entries(buttonLook).map(([kind, look]) =>
-  component(
-    `button-${kind.toLowerCase()}`,
+const button = (kind, state) => {
+  const look = buttonLook[kind];
+  const id = `button-${kind.toLowerCase()}${state === "Loading" ? "-loading" : ""}`;
+  return component(
+    id,
     "Controls",
     "Button",
-    { Variant: kind, Size: "Default" },
+    { Variant: kind, Size: "Default", State: state },
     {
       height: 40,
       layout: "horizontal",
       padding: [0, "$spacing/4"],
       gap: "$spacing/2",
       alignItems: "center",
+      justifyContent: "center",
       cornerRadius: "$radius/sm",
       ...(look.fill && { fill: look.fill }),
       ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
-      children: [text(`button-${kind.toLowerCase()}-label`, "Label", "Button", 13, "500", look.label)],
+      ...(state === "Loading" && { opacity: 0.8 }),
+      children: [
+        state === "Loading"
+          ? icon(`${id}-leading`, "loader-circle", 16, look.label)
+          : icon(`${id}-leading`, "plus", 16, look.label, { enabled: false }),
+        text(`${id}-label`, "Label", "Button", 13, "500", look.label),
+      ],
     },
-  ),
-);
-buttons.push(
+  );
+};
+const iconButton = (kind, glyph, size, fill, color) =>
   component(
-    "button-icon",
+    kind === "Default" ? "button-icon" : `button-${kind.toLowerCase()}-icon`,
     "Controls",
     "Button",
-    { Variant: "Default", Size: "Icon" },
+    { Variant: kind, Size: "Icon", State: "Default" },
     {
-      width: 36,
-      height: 36,
+      width: size,
+      height: size,
       layout: "horizontal",
       justifyContent: "center",
       alignItems: "center",
       cornerRadius: "$radius/md",
-      fill: "$color/primary",
+      ...(fill && { fill }),
       children: [
-        {
-          type: "icon",
-          id: "button-icon-glyph",
-          name: "Icon / Lucide / arrow-up",
-          library: "lucide",
-          icon: "arrow-up",
-          width: 20,
-          height: 20,
-          fill: "$color/primary-foreground",
-        },
+        icon(kind === "Default" ? "button-icon-glyph" : `button-${kind.toLowerCase()}-icon-glyph`, glyph, 20, color),
       ],
     },
-  ),
-);
+  );
+const buttons = [
+  ...Object.keys(buttonLook).map((kind) => button(kind, "Default")),
+  button("Default", "Loading"),
+  button("Destructive", "Loading"),
+  iconButton("Default", "arrow-up", 36, "$color/primary", "$color/primary-foreground"),
+  iconButton("Ghost", "ellipsis", 32, undefined, "$color/muted-foreground"),
+];
 
 const avatar = (id) => ({
   type: "frame",
@@ -227,8 +248,683 @@ const composers = ["Empty", "Refused"].map((state) => {
   );
 });
 
+// #123: People and invites, menus, the invite chips and the dialog. Named by what they are, not by the screen
+// that first used them, so the whole app reuses them (founder's decision on #123).
+const badgeLook = {
+  Secondary: { fill: "$color/secondary", label: "$color/foreground" },
+  Outline: { stroke: "$color/border", label: "$color/muted-foreground" },
+  Accent: { fill: "$color/accent", label: "$color/accent-foreground" },
+  Destructive: { stroke: "$color/destructive", label: "$color/destructive" },
+};
+const badges = Object.entries(badgeLook).map(([kind, look]) => {
+  const id = `badge-${kind.toLowerCase()}`;
+  return component(
+    id,
+    "Controls",
+    "Badge",
+    { Variant: kind },
+    {
+      layout: "horizontal",
+      padding: ["$spacing/0.5", "$spacing/2"],
+      gap: "$spacing/1",
+      alignItems: "center",
+      cornerRadius: "$radius/full",
+      ...(look.fill && { fill: look.fill }),
+      ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
+      children: [
+        icon(`${id}-icon`, "bot", 12, look.label, { enabled: false }),
+        text(`${id}-label`, "Label", "Badge", 12, "500", look.label),
+      ],
+    },
+  );
+});
+
+// #138: Presence=Online puts a dot on the face of a person who has the Room open. There is no green token in the
+// CSS, so the dot is the primary color, ringed with the background so it reads on any surface.
+const onlineAvatar = component(
+  "avatar-person-online",
+  "People",
+  "Avatar",
+  { Kind: "Person", Presence: "Online" },
+  {
+    width: 32,
+    height: 32,
+    layout: "none",
+    children: [
+      {
+        type: "frame",
+        id: "avatar-person-online-face",
+        name: "Face",
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 32,
+        layout: "horizontal",
+        justifyContent: "center",
+        alignItems: "center",
+        cornerRadius: "$radius/full",
+        fill: "$color/secondary",
+        children: [text("avatar-person-online-initials", "Initials", "AN", 12, "500", "$color/foreground")],
+      },
+      {
+        type: "frame",
+        id: "avatar-person-online-dot",
+        name: "Presence",
+        x: 22,
+        y: 22,
+        width: 10,
+        height: 10,
+        cornerRadius: "$radius/full",
+        fill: "$color/primary",
+        stroke: "$color/background",
+        strokeWidth: 2,
+      },
+    ],
+  },
+);
+const avatars = ["Person", "Invite"].map((kind) => {
+  const id = `avatar-${kind.toLowerCase()}`;
+  return component(
+    id,
+    "People",
+    "Avatar",
+    { Kind: kind, Presence: "None" },
+    {
+      width: 32,
+      height: 32,
+      layout: "horizontal",
+      justifyContent: "center",
+      alignItems: "center",
+      cornerRadius: "$radius/full",
+      ...(kind === "Person"
+        ? {
+            fill: "$color/secondary",
+            children: [text(`${id}-initials`, "Initials", "AN", 12, "500", "$color/foreground")],
+          }
+        : {
+            fill: "$color/muted",
+            stroke: "$color/border",
+            strokeWidth: 1,
+            children: [icon(`${id}-glyph`, "mail", 16, "$color/muted-foreground")],
+          }),
+    },
+  );
+});
+
+// The two lists in Manage → Members share the columns: who, role, a third column and the row menu.
+const cell = (id, name, width, children) => ({
+  type: "frame",
+  id,
+  name,
+  width,
+  layout: "horizontal",
+  gap: "$spacing/2",
+  alignItems: "center",
+  children,
+});
+const listRow = (kind, state) => {
+  const id = `${kind.toLowerCase()}-row-${state.toLowerCase()}`;
+  const person = kind === "Person";
+  return component(
+    id,
+    "People",
+    `${kind} row`,
+    { State: state },
+    {
+      width: 880,
+      layout: "horizontal",
+      gap: "$spacing/4",
+      padding: ["$spacing/3", "$spacing/3"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      ...(state === "Active" && { fill: "$color/muted" }),
+      children: [
+        cell(`${id}-who`, "Who", "fill_container", [
+          { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: person ? "avatar-person" : "avatar-invite" },
+          {
+            type: "frame",
+            id: `${id}-texts`,
+            name: "Texts",
+            layout: "vertical",
+            gap: "$spacing/0.5",
+            children: [
+              text(`${id}-name`, "Name", person ? "Ana Souza" : "joao@acme.com", 14, "500", "$color/foreground"),
+              text(
+                `${id}-detail`,
+                "Detail",
+                person ? "ana@acme.com" : "Invited by Ana Souza · 2 days ago",
+                13,
+                "400",
+                "$color/muted-foreground",
+              ),
+            ],
+          },
+        ]),
+        cell(`${id}-role`, "Role", 120, [text(`${id}-role-text`, "Role", "Member", 14, "400", "$color/foreground")]),
+        cell(`${id}-status`, person ? "Agents" : "Status", 200, [
+          {
+            type: "ref",
+            id: `${id}-badge`,
+            name: "Badge",
+            ref: person ? "badge-accent" : "badge-secondary",
+            descendants: {
+              [person ? "badge-accent-icon" : "badge-secondary-icon"]: { enabled: person },
+              [person ? "badge-accent-label" : "badge-secondary-label"]: {
+                content: person ? "Can create agents" : "Expires in 5 days",
+              },
+            },
+          },
+        ]),
+        {
+          type: "ref",
+          id: `${id}-menu`,
+          name: "Row menu",
+          ref: "button-ghost-icon",
+          ...(state === "Active" && { fill: "$color/secondary" }),
+        },
+      ],
+    },
+  );
+};
+const rowsOfPeople = ["Person", "Invite"].flatMap((kind) => ["Default", "Active"].map((s) => listRow(kind, s)));
+
+const menuItems = [
+  ["Default", "Default"],
+  ["Default", "Disabled"],
+  ["Destructive", "Default"],
+  ["Destructive", "Disabled"],
+].map(([kind, state]) => {
+  const id = `menu-item-${kind}-${state}`.toLowerCase();
+  const color =
+    state === "Disabled"
+      ? "$color/muted-foreground"
+      : kind === "Destructive"
+        ? "$color/destructive"
+        : "$color/foreground";
+  return component(
+    id,
+    "Overlay",
+    "Menu item",
+    { Variant: kind, State: state },
+    {
+      width: 280,
+      layout: "horizontal",
+      gap: "$spacing/2",
+      padding: ["$spacing/2", "$spacing/2"],
+      cornerRadius: "$radius/sm",
+      children: [
+        icon(`${id}-icon`, kind === "Destructive" ? "user-minus" : "shield", 16, color),
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/0.5",
+          children: [
+            text(`${id}-label`, "Label", "Menu item", 13, "500", color),
+            // A disabled item says why, in the menu itself: nothing is hidden behind a tooltip.
+            ...(state === "Disabled"
+              ? [
+                  text(`${id}-hint`, "Hint", "Why it is unavailable.", 12, "400", "$color/muted-foreground", {
+                    textGrowth: "fixed-width",
+                    width: "fill_container",
+                  }),
+                ]
+              : []),
+          ],
+        },
+      ],
+    },
+  );
+});
+
+const chipLook = {
+  Default: { fill: "$color/muted", stroke: "$color/border", label: "$color/foreground" },
+  Error: {
+    fill: "$color/background",
+    stroke: "$color/destructive",
+    label: "$color/destructive",
+    glyph: "circle-alert",
+  },
+  Resend: { fill: "$color/accent", label: "$color/accent-foreground", glyph: "refresh-cw" },
+};
+const chips = Object.entries(chipLook).map(([state, look]) => {
+  const id = `email-chip-${state.toLowerCase()}`;
+  return component(
+    id,
+    "Controls",
+    "Email chip",
+    { State: state },
+    {
+      height: 28,
+      layout: "horizontal",
+      padding: [0, "$spacing/2"],
+      gap: "$spacing/1.5",
+      alignItems: "center",
+      cornerRadius: "$radius/sm",
+      fill: look.fill,
+      ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
+      children: [
+        icon(`${id}-icon`, look.glyph ?? "mail", 14, look.label, { enabled: look.glyph !== undefined }),
+        text(`${id}-label`, "Email", "name@acme.com", 13, "400", look.label),
+        icon(`${id}-remove`, "x", 14, look.label),
+      ],
+    },
+  );
+});
+
+const fieldStroke = { Default: "$color/input", Focused: "$color/ring", Error: "$color/destructive" };
+const fields = Object.entries(fieldStroke).map(([state, stroke]) => {
+  const id = `form-field-${state.toLowerCase()}`;
+  return component(
+    id,
+    "Controls",
+    "Form field",
+    { State: state },
+    {
+      width: 320,
+      layout: "vertical",
+      gap: "$spacing/1.5",
+      children: [
+        text(`${id}-label`, "Label", "Label", 13, "500", "$color/foreground"),
+        {
+          type: "frame",
+          id: `${id}-input`,
+          name: "Input",
+          width: "fill_container",
+          height: 40,
+          layout: "horizontal",
+          padding: [0, "$spacing/3"],
+          gap: "$spacing/2",
+          alignItems: "center",
+          cornerRadius: "$radius/md",
+          fill: "$color/background",
+          stroke,
+          strokeWidth: state === "Focused" ? 2 : 1,
+          children: [
+            text(`${id}-value`, "Value", "name@company.com", 14, "400", "$color/muted-foreground", {
+              textGrowth: "fixed-width",
+              width: "fill_container",
+            }),
+          ],
+        },
+        text(
+          `${id}-message`,
+          "Message",
+          state === "Error" ? "Enter a valid email." : "Helper text.",
+          12,
+          "400",
+          state === "Error" ? "$color/destructive" : "$color/muted-foreground",
+          { textGrowth: "fixed-width", width: "fill_container" },
+        ),
+      ],
+    },
+  );
+});
+
+const noticeLook = {
+  Info: { fill: "$color/accent", glyph: "info", color: "$color/accent-foreground", label: "$color/foreground" },
+  Error: {
+    stroke: "$color/destructive",
+    glyph: "circle-alert",
+    color: "$color/destructive",
+    label: "$color/destructive",
+  },
+};
+const notices = Object.entries(noticeLook).map(([kind, look]) => {
+  const id = `notice-${kind.toLowerCase()}`;
+  return component(
+    id,
+    "Feedback",
+    "Notice",
+    { Variant: kind },
+    {
+      width: 384,
+      layout: "horizontal",
+      gap: "$spacing/2",
+      padding: "$spacing/3",
+      cornerRadius: "$radius/md",
+      ...(look.fill && { fill: look.fill }),
+      ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
+      children: [
+        icon(`${id}-icon`, look.glyph, 16, look.color),
+        text(`${id}-text`, "Text", "Notice text.", 13, "400", look.label, {
+          textGrowth: "fixed-width",
+          width: "fill_container",
+          lineHeight: 1.5,
+        }),
+      ],
+    },
+  );
+});
+
+// #138: the Members panel of a Room, beside the conversation (docs/DESIGN.md: a panel, not an overlay).
+const panelHeader = component(
+  "side-panel-header-members",
+  "Work",
+  "Side panel header",
+  { Active: "Members" },
+  {
+    width: 312,
+    height: 52,
+    layout: "horizontal",
+    gap: "$spacing/2",
+    alignItems: "center",
+    children: [
+      {
+        type: "frame",
+        id: "side-panel-header-members-tab",
+        name: "Tab",
+        height: 36,
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: [0, "$spacing/2"],
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        fill: "$color/muted",
+        children: [
+          icon("side-panel-header-members-icon", "users", 18, "$color/foreground"),
+          text("side-panel-header-members-label", "Label", "Members", 14, "400", "$color/foreground"),
+        ],
+      },
+      { type: "frame", id: "side-panel-header-members-spacer", name: "Spacer", width: "fill_container", height: 1 },
+      {
+        type: "ref",
+        id: "side-panel-header-members-close",
+        name: "Close",
+        ref: "button-ghost-icon",
+        descendants: { "button-ghost-icon-glyph": { icon: "x", name: "Icon / Lucide / x" } },
+      },
+    ],
+  },
+);
+
+// One person of the Room: the role is the secondary line, and the menu holds what the viewer may do to them.
+// A row without actions turns the menu off; State=Active is the row whose menu is open.
+const memberRows = ["Default", "Active"].map((state) => {
+  const id = `member-row-${state.toLowerCase()}`;
+  return component(
+    id,
+    "Room",
+    "Member row",
+    { State: state },
+    {
+      width: 312,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: ["$spacing/2", "$spacing/3"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      ...(state === "Active" && { fill: "$color/muted" }),
+      children: [
+        { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: "avatar-person" },
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/0.5",
+          children: [
+            text(`${id}-name`, "Name", "Ana Souza", 14, "500", "$color/foreground"),
+            text(`${id}-role`, "Role", "Member", 12, "400", "$color/muted-foreground"),
+          ],
+        },
+        {
+          type: "ref",
+          id: `${id}-menu`,
+          name: "Row menu",
+          ref: "button-ghost-icon",
+          ...(state === "Active" && { fill: "$color/secondary" }),
+        },
+      ],
+    },
+  );
+});
+
+// A change of members in the conversation: one discreet centered line, its icon telling the kind of change.
+const systemGlyph = {
+  Added: ["user-plus", "Ana Souza added Bruno Lima"],
+  Removed: ["user-minus", "Ana Souza removed Bruno Lima"],
+  Left: ["log-out", "Bruno Lima left the Room"],
+  Promoted: ["shield-plus", "Bruno Lima is now an admin"],
+  Demoted: ["shield-minus", "Bruno Lima is no longer an admin"],
+};
+const systemLines = Object.entries(systemGlyph).map(([event, [glyph, line]]) => {
+  const id = `system-line-${event.toLowerCase()}`;
+  return component(
+    id,
+    "Conversation",
+    "System line",
+    { Event: event },
+    {
+      width: 720,
+      layout: "horizontal",
+      gap: "$spacing/1.5",
+      padding: ["$spacing/1", 0],
+      alignItems: "center",
+      justifyContent: "center",
+      children: [
+        icon(`${id}-icon`, glyph, 14, "$color/muted-foreground"),
+        text(`${id}-text`, "Text", line, 12, "400", "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// Who is typing, above the composer, after Conversation / Working line (Placement=Inline): the pulsing dots, the
+// names in Medium and the rest muted. From three people on, two names and how many others, so the line never wraps.
+const typingWords = {
+  One: [
+    ["name", "Ana Souza"],
+    ["rest", "is typing…"],
+  ],
+  Two: [
+    ["name", "Ana Souza"],
+    ["rest", "and"],
+    ["name", "Bruno Lima"],
+    ["rest", "are typing…"],
+  ],
+  Many: [
+    ["name", "Ana Souza,"],
+    ["name", "Bruno Lima"],
+    ["rest", "and"],
+    ["name", "3 others"],
+    ["rest", "are typing…"],
+  ],
+};
+const typingLines = Object.entries(typingWords).map(([count, words]) => {
+  const id = `typing-line-${count.toLowerCase()}`;
+  return component(
+    id,
+    "Conversation",
+    "Typing line",
+    { Count: count },
+    {
+      layout: "horizontal",
+      gap: "$spacing/1",
+      alignItems: "center",
+      children: [
+        {
+          type: "frame",
+          id: `${id}-dots`,
+          name: "Working dots",
+          layout: "horizontal",
+          gap: "$spacing/1",
+          padding: [0, "$spacing/1"],
+          alignItems: "center",
+          // The dots pulse one after the other; the drawing freezes them at three steps of the pulse.
+          children: [1, 0.6, 0.3].map((opacity, i) => ({
+            type: "frame",
+            id: `${id}-dot-${i + 1}`,
+            name: "Dot",
+            width: 6,
+            height: 6,
+            cornerRadius: "$radius/full",
+            fill: "$color/muted-foreground",
+            opacity,
+          })),
+        },
+        ...words.map(([kind, content], i) =>
+          text(
+            `${id}-word-${i + 1}`,
+            kind === "name" ? "Name" : "Text",
+            content,
+            13,
+            kind === "name" ? "500" : "400",
+            kind === "name" ? "$color/foreground" : "$color/muted-foreground",
+          ),
+        ),
+      ],
+    },
+  );
+});
+
+// Overlay / Dialog as in Figma (380:23027) and docs/DESIGN.md: the body is a slot the screen replaces; an Alert has none.
+const dialogs = [
+  ["Form", "Small"],
+  ["Form", "Medium"],
+  ["Alert", "Small"],
+].flatMap(([kind, size]) =>
+  ["Default", "Submitting", "Submit error"].map((state) => {
+    const id = `dialog-${kind}-${size}-${state}`.toLowerCase().replace(" ", "-");
+    const primary =
+      (kind === "Alert" ? "button-destructive" : "button-default") + (state === "Submitting" ? "-loading" : "");
+    return component(
+      id,
+      "Overlay",
+      "Dialog",
+      { Kind: kind, Size: size, State: state },
+      {
+        width: size === "Small" ? 440 : 560,
+        layout: "vertical",
+        gap: "$spacing/5",
+        padding: "$spacing/6",
+        cornerRadius: "$radius/xl",
+        fill: "$color/background",
+        stroke: "$color/border",
+        strokeWidth: 1,
+        children: [
+          {
+            type: "frame",
+            id: `${id}-header`,
+            name: "Header",
+            width: "fill_container",
+            layout: "horizontal",
+            gap: "$spacing/4",
+            children: [
+              {
+                type: "frame",
+                id: `${id}-texts`,
+                name: "Texts",
+                width: "fill_container",
+                layout: "vertical",
+                gap: "$spacing/1.5",
+                children: [
+                  text(`${id}-title`, "Title", "Dialog title", 18, "600", "$color/foreground"),
+                  text(`${id}-description`, "Description", "Description.", 14, "400", "$color/muted-foreground", {
+                    textGrowth: "fixed-width",
+                    width: "fill_container",
+                    lineHeight: 1.5,
+                  }),
+                ],
+              },
+              {
+                type: "ref",
+                id: `${id}-close`,
+                name: "Close",
+                ref: "button-ghost-icon",
+                descendants: { "button-ghost-icon-glyph": { icon: "x" } },
+              },
+            ],
+          },
+          {
+            type: "frame",
+            id: `${id}-body`,
+            name: "Body",
+            width: "fill_container",
+            layout: "vertical",
+            gap: "$spacing/4",
+            slot: [],
+            enabled: kind === "Form",
+            children: [text(`${id}-body-text`, "Content", "Body", 14, "400", "$color/muted-foreground")],
+          },
+          {
+            type: "frame",
+            id: `${id}-footer`,
+            name: "Footer",
+            width: "fill_container",
+            layout: "vertical",
+            gap: "$spacing/4",
+            children: [
+              {
+                type: "frame",
+                id: `${id}-rule`,
+                name: "Separator",
+                width: "fill_container",
+                height: 1,
+                fill: "$color/border",
+              },
+              // The note says what is happening or what failed, on its own line so a long reason still reads well.
+              ...(state === "Default"
+                ? []
+                : [
+                    text(
+                      `${id}-note`,
+                      "Note",
+                      state === "Submit error" ? "Something went wrong. Try again." : "Working…",
+                      13,
+                      "400",
+                      state === "Submit error" ? "$color/destructive" : "$color/muted-foreground",
+                      { textGrowth: "fixed-width", width: "fill_container", lineHeight: 1.5 },
+                    ),
+                  ]),
+              {
+                type: "frame",
+                id: `${id}-actions`,
+                name: "Actions",
+                width: "fill_container",
+                layout: "horizontal",
+                gap: "$spacing/2",
+                alignItems: "center",
+                justifyContent: "end",
+                children: [
+                  {
+                    type: "ref",
+                    id: `${id}-cancel`,
+                    name: "Cancel",
+                    ref: "button-outline",
+                    ...(state === "Submitting" && { opacity: 0.5 }),
+                    descendants: { "button-outline-label": { content: "Cancel" } },
+                  },
+                  { type: "ref", id: `${id}-primary`, name: "Primary", ref: primary },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    );
+  }),
+);
+
 // Lay the components out in rows so the library is readable on the canvas.
-const rows = [buttons, bubbles, composers];
+const rows = [
+  buttons,
+  [...badges, ...avatars, onlineAvatar, ...chips],
+  rowsOfPeople.slice(0, 2),
+  rowsOfPeople.slice(2),
+  menuItems,
+  [...fields, ...notices],
+  dialogs.slice(0, 6),
+  dialogs.slice(6),
+  bubbles,
+  composers,
+  [panelHeader, ...memberRows],
+  systemLines.slice(0, 3),
+  [...systemLines.slice(3), ...typingLines],
+];
 let y = 0;
 for (const row of rows) {
   let x = 0;
@@ -236,7 +932,7 @@ for (const row of rows) {
     Object.assign(node, { x, y });
     x += (typeof node.width === "number" ? node.width : 600) + 80;
   }
-  y += 240;
+  y += 400;
 }
 
 const doc = { version: "2.21", variables, children: rows.flat() };

@@ -1,6 +1,7 @@
 import { type Deps, errorFields } from "@agora/domain";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
+import { secureHeaders } from "hono/secure-headers";
 import { factory } from "./http/factory.ts";
 import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
@@ -21,6 +22,14 @@ import { workspaceRoutes } from "./routes/workspaces.routes.ts";
 export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realtime?: Partial<RealtimeOptions> } = {}) {
   return factory
     .createApp()
+    .use(
+      secureHeaders({
+        // Enable HSTS only once a TLS deployment exists (#32).
+        strictTransportSecurity: false,
+        xFrameOptions: "DENY",
+        referrerPolicy: "strict-origin-when-cross-origin",
+      }),
+    )
     .use(requestContext(deps))
     .notFound((c) => problem(c, { status: 404, code: "not_found", title: "Not found" }))
     .onError((error, c) => {

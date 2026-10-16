@@ -189,6 +189,18 @@
       "type": "number",
       "value": 32
     },
+    "spacing/10": {
+      "type": "number",
+      "value": 40
+    },
+    "spacing/12": {
+      "type": "number",
+      "value": 48
+    },
+    "spacing/16": {
+      "type": "number",
+      "value": 64
+    },
     "font/sans": {
       "type": "string",
       "value": "DM Sans"
@@ -198,14 +210,15 @@
     {
       "type": "frame",
       "id": "button-default",
-      "name": "Controls / Button / Variant=Default, Size=Default",
+      "name": "Controls / Button / Variant=Default, Size=Default, State=Default",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Controls / Button",
         "variant": {
           "Variant": "Default",
-          "Size": "Default"
+          "Size": "Default",
+          "State": "Default"
         }
       },
       "height": 40,
@@ -216,9 +229,21 @@
       ],
       "gap": "$spacing/2",
       "alignItems": "center",
+      "justifyContent": "center",
       "cornerRadius": "$radius/sm",
       "fill": "$color/primary",
       "children": [
+        {
+          "type": "icon",
+          "id": "button-default-leading",
+          "name": "Icon / Lucide / plus",
+          "library": "lucide",
+          "icon": "plus",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/primary-foreground",
+          "enabled": false
+        },
         {
           "type": "text",
           "id": "button-default-label",
@@ -236,14 +261,15 @@
     {
       "type": "frame",
       "id": "button-outline",
-      "name": "Controls / Button / Variant=Outline, Size=Default",
+      "name": "Controls / Button / Variant=Outline, Size=Default, State=Default",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Controls / Button",
         "variant": {
           "Variant": "Outline",
-          "Size": "Default"
+          "Size": "Default",
+          "State": "Default"
         }
       },
       "height": 40,
@@ -254,11 +280,23 @@
       ],
       "gap": "$spacing/2",
       "alignItems": "center",
+      "justifyContent": "center",
       "cornerRadius": "$radius/sm",
       "fill": "$color/background",
       "stroke": "$color/border",
       "strokeWidth": 1,
       "children": [
+        {
+          "type": "icon",
+          "id": "button-outline-leading",
+          "name": "Icon / Lucide / plus",
+          "library": "lucide",
+          "icon": "plus",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/foreground",
+          "enabled": false
+        },
         {
           "type": "text",
           "id": "button-outline-label",
@@ -276,14 +314,15 @@
     {
       "type": "frame",
       "id": "button-ghost",
-      "name": "Controls / Button / Variant=Ghost, Size=Default",
+      "name": "Controls / Button / Variant=Ghost, Size=Default, State=Default",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Controls / Button",
         "variant": {
           "Variant": "Ghost",
-          "Size": "Default"
+          "Size": "Default",
+          "State": "Default"
         }
       },
       "height": 40,
@@ -294,8 +333,20 @@
       ],
       "gap": "$spacing/2",
       "alignItems": "center",
+      "justifyContent": "center",
       "cornerRadius": "$radius/sm",
       "children": [
+        {
+          "type": "icon",
+          "id": "button-ghost-leading",
+          "name": "Icon / Lucide / plus",
+          "library": "lucide",
+          "icon": "plus",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/primary",
+          "enabled": false
+        },
         {
           "type": "text",
           "id": "button-ghost-label",
@@ -312,15 +363,169 @@
     },
     {
       "type": "frame",
-      "id": "button-icon",
-      "name": "Controls / Button / Variant=Default, Size=Icon",
+      "id": "button-destructive",
+      "name": "Controls / Button / Variant=Destructive, Size=Default, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Button",
+        "variant": {
+          "Variant": "Destructive",
+          "Size": "Default",
+          "State": "Default"
+        }
+      },
+      "height": 40,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "justifyContent": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/destructive",
+      "children": [
+        {
+          "type": "icon",
+          "id": "button-destructive-leading",
+          "name": "Icon / Lucide / plus",
+          "library": "lucide",
+          "icon": "plus",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/primary-foreground",
+          "enabled": false
+        },
+        {
+          "type": "text",
+          "id": "button-destructive-label",
+          "name": "Label",
+          "content": "Button",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary-foreground"
+        }
+      ],
+      "x": 2040,
+      "y": 0
+    },
+    {
+      "type": "frame",
+      "id": "button-default-loading",
+      "name": "Controls / Button / Variant=Default, Size=Default, State=Loading",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Controls / Button",
         "variant": {
           "Variant": "Default",
-          "Size": "Icon"
+          "Size": "Default",
+          "State": "Loading"
+        }
+      },
+      "height": 40,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "justifyContent": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/primary",
+      "opacity": 0.8,
+      "children": [
+        {
+          "type": "icon",
+          "id": "button-default-loading-leading",
+          "name": "Icon / Lucide / loader-circle",
+          "library": "lucide",
+          "icon": "loader-circle",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/primary-foreground"
+        },
+        {
+          "type": "text",
+          "id": "button-default-loading-label",
+          "name": "Label",
+          "content": "Button",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary-foreground"
+        }
+      ],
+      "x": 2720,
+      "y": 0
+    },
+    {
+      "type": "frame",
+      "id": "button-destructive-loading",
+      "name": "Controls / Button / Variant=Destructive, Size=Default, State=Loading",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Button",
+        "variant": {
+          "Variant": "Destructive",
+          "Size": "Default",
+          "State": "Loading"
+        }
+      },
+      "height": 40,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "justifyContent": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/destructive",
+      "opacity": 0.8,
+      "children": [
+        {
+          "type": "icon",
+          "id": "button-destructive-loading-leading",
+          "name": "Icon / Lucide / loader-circle",
+          "library": "lucide",
+          "icon": "loader-circle",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/primary-foreground"
+        },
+        {
+          "type": "text",
+          "id": "button-destructive-loading-label",
+          "name": "Label",
+          "content": "Button",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary-foreground"
+        }
+      ],
+      "x": 3400,
+      "y": 0
+    },
+    {
+      "type": "frame",
+      "id": "button-icon",
+      "name": "Controls / Button / Variant=Default, Size=Icon, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Button",
+        "variant": {
+          "Variant": "Default",
+          "Size": "Icon",
+          "State": "Default"
         }
       },
       "width": 36,
@@ -342,8 +547,3037 @@
           "fill": "$color/primary-foreground"
         }
       ],
-      "x": 2040,
+      "x": 4080,
       "y": 0
+    },
+    {
+      "type": "frame",
+      "id": "button-ghost-icon",
+      "name": "Controls / Button / Variant=Ghost, Size=Icon, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Button",
+        "variant": {
+          "Variant": "Ghost",
+          "Size": "Icon",
+          "State": "Default"
+        }
+      },
+      "width": 32,
+      "height": 32,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "icon",
+          "id": "button-ghost-icon-glyph",
+          "name": "Icon / Lucide / ellipsis",
+          "library": "lucide",
+          "icon": "ellipsis",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 4196,
+      "y": 0
+    },
+    {
+      "type": "frame",
+      "id": "badge-secondary",
+      "name": "Controls / Badge / Variant=Secondary",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Badge",
+        "variant": {
+          "Variant": "Secondary"
+        }
+      },
+      "layout": "horizontal",
+      "padding": [
+        "$spacing/0.5",
+        "$spacing/2"
+      ],
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/secondary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "badge-secondary-icon",
+          "name": "Icon / Lucide / bot",
+          "library": "lucide",
+          "icon": "bot",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/foreground",
+          "enabled": false
+        },
+        {
+          "type": "text",
+          "id": "badge-secondary-label",
+          "name": "Label",
+          "content": "Badge",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 0,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "badge-outline",
+      "name": "Controls / Badge / Variant=Outline",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Badge",
+        "variant": {
+          "Variant": "Outline"
+        }
+      },
+      "layout": "horizontal",
+      "padding": [
+        "$spacing/0.5",
+        "$spacing/2"
+      ],
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "badge-outline-icon",
+          "name": "Icon / Lucide / bot",
+          "library": "lucide",
+          "icon": "bot",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/muted-foreground",
+          "enabled": false
+        },
+        {
+          "type": "text",
+          "id": "badge-outline-label",
+          "name": "Label",
+          "content": "Badge",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 680,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "badge-accent",
+      "name": "Controls / Badge / Variant=Accent",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Badge",
+        "variant": {
+          "Variant": "Accent"
+        }
+      },
+      "layout": "horizontal",
+      "padding": [
+        "$spacing/0.5",
+        "$spacing/2"
+      ],
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/accent",
+      "children": [
+        {
+          "type": "icon",
+          "id": "badge-accent-icon",
+          "name": "Icon / Lucide / bot",
+          "library": "lucide",
+          "icon": "bot",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/accent-foreground",
+          "enabled": false
+        },
+        {
+          "type": "text",
+          "id": "badge-accent-label",
+          "name": "Label",
+          "content": "Badge",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 1360,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "badge-destructive",
+      "name": "Controls / Badge / Variant=Destructive",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Badge",
+        "variant": {
+          "Variant": "Destructive"
+        }
+      },
+      "layout": "horizontal",
+      "padding": [
+        "$spacing/0.5",
+        "$spacing/2"
+      ],
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "stroke": "$color/destructive",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "badge-destructive-icon",
+          "name": "Icon / Lucide / bot",
+          "library": "lucide",
+          "icon": "bot",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/destructive",
+          "enabled": false
+        },
+        {
+          "type": "text",
+          "id": "badge-destructive-label",
+          "name": "Label",
+          "content": "Badge",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/destructive"
+        }
+      ],
+      "x": 2040,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "avatar-person",
+      "name": "People / Avatar / Kind=Person, Presence=None",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "People / Avatar",
+        "variant": {
+          "Kind": "Person",
+          "Presence": "None"
+        }
+      },
+      "width": 32,
+      "height": 32,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/secondary",
+      "children": [
+        {
+          "type": "text",
+          "id": "avatar-person-initials",
+          "name": "Initials",
+          "content": "AN",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 2720,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "avatar-invite",
+      "name": "People / Avatar / Kind=Invite, Presence=None",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "People / Avatar",
+        "variant": {
+          "Kind": "Invite",
+          "Presence": "None"
+        }
+      },
+      "width": 32,
+      "height": 32,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "avatar-invite-glyph",
+          "name": "Icon / Lucide / mail",
+          "library": "lucide",
+          "icon": "mail",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 2832,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "avatar-person-online",
+      "name": "People / Avatar / Kind=Person, Presence=Online",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "People / Avatar",
+        "variant": {
+          "Kind": "Person",
+          "Presence": "Online"
+        }
+      },
+      "width": 32,
+      "height": 32,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "avatar-person-online-face",
+          "name": "Face",
+          "x": 0,
+          "y": 0,
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "children": [
+            {
+              "type": "text",
+              "id": "avatar-person-online-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "avatar-person-online-dot",
+          "name": "Presence",
+          "x": 22,
+          "y": 22,
+          "width": 10,
+          "height": 10,
+          "cornerRadius": "$radius/full",
+          "fill": "$color/primary",
+          "stroke": "$color/background",
+          "strokeWidth": 2
+        }
+      ],
+      "x": 2944,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "email-chip-default",
+      "name": "Controls / Email chip / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Email chip",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "height": 28,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "gap": "$spacing/1.5",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "email-chip-default-icon",
+          "name": "Icon / Lucide / mail",
+          "library": "lucide",
+          "icon": "mail",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/foreground",
+          "enabled": false
+        },
+        {
+          "type": "text",
+          "id": "email-chip-default-label",
+          "name": "Email",
+          "content": "name@acme.com",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "icon",
+          "id": "email-chip-default-remove",
+          "name": "Icon / Lucide / x",
+          "library": "lucide",
+          "icon": "x",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 3056,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "email-chip-error",
+      "name": "Controls / Email chip / State=Error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Email chip",
+        "variant": {
+          "State": "Error"
+        }
+      },
+      "height": 28,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "gap": "$spacing/1.5",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/background",
+      "stroke": "$color/destructive",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "email-chip-error-icon",
+          "name": "Icon / Lucide / circle-alert",
+          "library": "lucide",
+          "icon": "circle-alert",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/destructive",
+          "enabled": true
+        },
+        {
+          "type": "text",
+          "id": "email-chip-error-label",
+          "name": "Email",
+          "content": "name@acme.com",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/destructive"
+        },
+        {
+          "type": "icon",
+          "id": "email-chip-error-remove",
+          "name": "Icon / Lucide / x",
+          "library": "lucide",
+          "icon": "x",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/destructive"
+        }
+      ],
+      "x": 3736,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "email-chip-resend",
+      "name": "Controls / Email chip / State=Resend",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Email chip",
+        "variant": {
+          "State": "Resend"
+        }
+      },
+      "height": 28,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "gap": "$spacing/1.5",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/accent",
+      "children": [
+        {
+          "type": "icon",
+          "id": "email-chip-resend-icon",
+          "name": "Icon / Lucide / refresh-cw",
+          "library": "lucide",
+          "icon": "refresh-cw",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/accent-foreground",
+          "enabled": true
+        },
+        {
+          "type": "text",
+          "id": "email-chip-resend-label",
+          "name": "Email",
+          "content": "name@acme.com",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/accent-foreground"
+        },
+        {
+          "type": "icon",
+          "id": "email-chip-resend-remove",
+          "name": "Icon / Lucide / x",
+          "library": "lucide",
+          "icon": "x",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 4416,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "person-row-default",
+      "name": "People / Person row / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "People / Person row",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "person-row-default-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "person-row-default-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person"
+            },
+            {
+              "type": "frame",
+              "id": "person-row-default-texts",
+              "name": "Texts",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "person-row-default-name",
+                  "name": "Name",
+                  "content": "Ana Souza",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "person-row-default-detail",
+                  "name": "Detail",
+                  "content": "ana@acme.com",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "person-row-default-role",
+          "name": "Role",
+          "width": 120,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "person-row-default-role-text",
+              "name": "Role",
+              "content": "Member",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "person-row-default-status",
+          "name": "Agents",
+          "width": 200,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "person-row-default-badge",
+              "name": "Badge",
+              "ref": "badge-accent",
+              "descendants": {
+                "badge-accent-icon": {
+                  "enabled": true
+                },
+                "badge-accent-label": {
+                  "content": "Can create agents"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "person-row-default-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon"
+        }
+      ],
+      "x": 0,
+      "y": 800
+    },
+    {
+      "type": "frame",
+      "id": "person-row-active",
+      "name": "People / Person row / State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "People / Person row",
+        "variant": {
+          "State": "Active"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "frame",
+          "id": "person-row-active-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "person-row-active-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person"
+            },
+            {
+              "type": "frame",
+              "id": "person-row-active-texts",
+              "name": "Texts",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "person-row-active-name",
+                  "name": "Name",
+                  "content": "Ana Souza",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "person-row-active-detail",
+                  "name": "Detail",
+                  "content": "ana@acme.com",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "person-row-active-role",
+          "name": "Role",
+          "width": 120,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "person-row-active-role-text",
+              "name": "Role",
+              "content": "Member",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "person-row-active-status",
+          "name": "Agents",
+          "width": 200,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "person-row-active-badge",
+              "name": "Badge",
+              "ref": "badge-accent",
+              "descendants": {
+                "badge-accent-icon": {
+                  "enabled": true
+                },
+                "badge-accent-label": {
+                  "content": "Can create agents"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "person-row-active-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "fill": "$color/secondary"
+        }
+      ],
+      "x": 960,
+      "y": 800
+    },
+    {
+      "type": "frame",
+      "id": "invite-row-default",
+      "name": "People / Invite row / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "People / Invite row",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "invite-row-default-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "invite-row-default-avatar",
+              "name": "Avatar",
+              "ref": "avatar-invite"
+            },
+            {
+              "type": "frame",
+              "id": "invite-row-default-texts",
+              "name": "Texts",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "invite-row-default-name",
+                  "name": "Name",
+                  "content": "joao@acme.com",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "invite-row-default-detail",
+                  "name": "Detail",
+                  "content": "Invited by Ana Souza · 2 days ago",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "invite-row-default-role",
+          "name": "Role",
+          "width": 120,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "invite-row-default-role-text",
+              "name": "Role",
+              "content": "Member",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "invite-row-default-status",
+          "name": "Status",
+          "width": 200,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "invite-row-default-badge",
+              "name": "Badge",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-icon": {
+                  "enabled": false
+                },
+                "badge-secondary-label": {
+                  "content": "Expires in 5 days"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "invite-row-default-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon"
+        }
+      ],
+      "x": 0,
+      "y": 1200
+    },
+    {
+      "type": "frame",
+      "id": "invite-row-active",
+      "name": "People / Invite row / State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "People / Invite row",
+        "variant": {
+          "State": "Active"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "frame",
+          "id": "invite-row-active-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "invite-row-active-avatar",
+              "name": "Avatar",
+              "ref": "avatar-invite"
+            },
+            {
+              "type": "frame",
+              "id": "invite-row-active-texts",
+              "name": "Texts",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "invite-row-active-name",
+                  "name": "Name",
+                  "content": "joao@acme.com",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "invite-row-active-detail",
+                  "name": "Detail",
+                  "content": "Invited by Ana Souza · 2 days ago",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "invite-row-active-role",
+          "name": "Role",
+          "width": 120,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "invite-row-active-role-text",
+              "name": "Role",
+              "content": "Member",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "invite-row-active-status",
+          "name": "Status",
+          "width": 200,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "invite-row-active-badge",
+              "name": "Badge",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-icon": {
+                  "enabled": false
+                },
+                "badge-secondary-label": {
+                  "content": "Expires in 5 days"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "invite-row-active-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "fill": "$color/secondary"
+        }
+      ],
+      "x": 960,
+      "y": 1200
+    },
+    {
+      "type": "frame",
+      "id": "menu-item-default-default",
+      "name": "Overlay / Menu item / Variant=Default, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Menu item",
+        "variant": {
+          "Variant": "Default",
+          "State": "Default"
+        }
+      },
+      "width": 280,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "icon",
+          "id": "menu-item-default-default-icon",
+          "name": "Icon / Lucide / shield",
+          "library": "lucide",
+          "icon": "shield",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "frame",
+          "id": "menu-item-default-default-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "menu-item-default-default-label",
+              "name": "Label",
+              "content": "Menu item",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 1600
+    },
+    {
+      "type": "frame",
+      "id": "menu-item-default-disabled",
+      "name": "Overlay / Menu item / Variant=Default, State=Disabled",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Menu item",
+        "variant": {
+          "Variant": "Default",
+          "State": "Disabled"
+        }
+      },
+      "width": 280,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "icon",
+          "id": "menu-item-default-disabled-icon",
+          "name": "Icon / Lucide / shield",
+          "library": "lucide",
+          "icon": "shield",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "menu-item-default-disabled-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "menu-item-default-disabled-label",
+              "name": "Label",
+              "content": "Menu item",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "menu-item-default-disabled-hint",
+              "name": "Hint",
+              "content": "Why it is unavailable.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 360,
+      "y": 1600
+    },
+    {
+      "type": "frame",
+      "id": "menu-item-destructive-default",
+      "name": "Overlay / Menu item / Variant=Destructive, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Menu item",
+        "variant": {
+          "Variant": "Destructive",
+          "State": "Default"
+        }
+      },
+      "width": 280,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "icon",
+          "id": "menu-item-destructive-default-icon",
+          "name": "Icon / Lucide / user-minus",
+          "library": "lucide",
+          "icon": "user-minus",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/destructive"
+        },
+        {
+          "type": "frame",
+          "id": "menu-item-destructive-default-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "menu-item-destructive-default-label",
+              "name": "Label",
+              "content": "Menu item",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/destructive"
+            }
+          ]
+        }
+      ],
+      "x": 720,
+      "y": 1600
+    },
+    {
+      "type": "frame",
+      "id": "menu-item-destructive-disabled",
+      "name": "Overlay / Menu item / Variant=Destructive, State=Disabled",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Menu item",
+        "variant": {
+          "Variant": "Destructive",
+          "State": "Disabled"
+        }
+      },
+      "width": 280,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "icon",
+          "id": "menu-item-destructive-disabled-icon",
+          "name": "Icon / Lucide / user-minus",
+          "library": "lucide",
+          "icon": "user-minus",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "menu-item-destructive-disabled-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "menu-item-destructive-disabled-label",
+              "name": "Label",
+              "content": "Menu item",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "menu-item-destructive-disabled-hint",
+              "name": "Hint",
+              "content": "Why it is unavailable.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 1080,
+      "y": 1600
+    },
+    {
+      "type": "frame",
+      "id": "form-field-default",
+      "name": "Controls / Form field / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Form field",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 320,
+      "layout": "vertical",
+      "gap": "$spacing/1.5",
+      "children": [
+        {
+          "type": "text",
+          "id": "form-field-default-label",
+          "name": "Label",
+          "content": "Label",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "frame",
+          "id": "form-field-default-input",
+          "name": "Input",
+          "width": "fill_container",
+          "height": 40,
+          "layout": "horizontal",
+          "padding": [
+            0,
+            "$spacing/3"
+          ],
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/background",
+          "stroke": "$color/input",
+          "strokeWidth": 1,
+          "children": [
+            {
+              "type": "text",
+              "id": "form-field-default-value",
+              "name": "Value",
+              "content": "name@company.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "form-field-default-message",
+          "name": "Message",
+          "content": "Helper text.",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        }
+      ],
+      "x": 0,
+      "y": 2000
+    },
+    {
+      "type": "frame",
+      "id": "form-field-focused",
+      "name": "Controls / Form field / State=Focused",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Form field",
+        "variant": {
+          "State": "Focused"
+        }
+      },
+      "width": 320,
+      "layout": "vertical",
+      "gap": "$spacing/1.5",
+      "children": [
+        {
+          "type": "text",
+          "id": "form-field-focused-label",
+          "name": "Label",
+          "content": "Label",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "frame",
+          "id": "form-field-focused-input",
+          "name": "Input",
+          "width": "fill_container",
+          "height": 40,
+          "layout": "horizontal",
+          "padding": [
+            0,
+            "$spacing/3"
+          ],
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/background",
+          "stroke": "$color/ring",
+          "strokeWidth": 2,
+          "children": [
+            {
+              "type": "text",
+              "id": "form-field-focused-value",
+              "name": "Value",
+              "content": "name@company.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "form-field-focused-message",
+          "name": "Message",
+          "content": "Helper text.",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        }
+      ],
+      "x": 400,
+      "y": 2000
+    },
+    {
+      "type": "frame",
+      "id": "form-field-error",
+      "name": "Controls / Form field / State=Error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Form field",
+        "variant": {
+          "State": "Error"
+        }
+      },
+      "width": 320,
+      "layout": "vertical",
+      "gap": "$spacing/1.5",
+      "children": [
+        {
+          "type": "text",
+          "id": "form-field-error-label",
+          "name": "Label",
+          "content": "Label",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "frame",
+          "id": "form-field-error-input",
+          "name": "Input",
+          "width": "fill_container",
+          "height": 40,
+          "layout": "horizontal",
+          "padding": [
+            0,
+            "$spacing/3"
+          ],
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/background",
+          "stroke": "$color/destructive",
+          "strokeWidth": 1,
+          "children": [
+            {
+              "type": "text",
+              "id": "form-field-error-value",
+              "name": "Value",
+              "content": "name@company.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "form-field-error-message",
+          "name": "Message",
+          "content": "Enter a valid email.",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/destructive",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        }
+      ],
+      "x": 800,
+      "y": 2000
+    },
+    {
+      "type": "frame",
+      "id": "notice-info",
+      "name": "Feedback / Notice / Variant=Info",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Notice",
+        "variant": {
+          "Variant": "Info"
+        }
+      },
+      "width": 384,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/3",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/accent",
+      "children": [
+        {
+          "type": "icon",
+          "id": "notice-info-icon",
+          "name": "Icon / Lucide / info",
+          "library": "lucide",
+          "icon": "info",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/accent-foreground"
+        },
+        {
+          "type": "text",
+          "id": "notice-info-text",
+          "name": "Text",
+          "content": "Notice text.",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 1200,
+      "y": 2000
+    },
+    {
+      "type": "frame",
+      "id": "notice-error",
+      "name": "Feedback / Notice / Variant=Error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Notice",
+        "variant": {
+          "Variant": "Error"
+        }
+      },
+      "width": 384,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/3",
+      "cornerRadius": "$radius/md",
+      "stroke": "$color/destructive",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "notice-error-icon",
+          "name": "Icon / Lucide / circle-alert",
+          "library": "lucide",
+          "icon": "circle-alert",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/destructive"
+        },
+        {
+          "type": "text",
+          "id": "notice-error-text",
+          "name": "Text",
+          "content": "Notice text.",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/destructive",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 1664,
+      "y": 2000
+    },
+    {
+      "type": "frame",
+      "id": "dialog-form-small-default",
+      "name": "Overlay / Dialog / Kind=Form, Size=Small, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Dialog",
+        "variant": {
+          "Kind": "Form",
+          "Size": "Small",
+          "State": "Default"
+        }
+      },
+      "width": 440,
+      "layout": "vertical",
+      "gap": "$spacing/5",
+      "padding": "$spacing/6",
+      "cornerRadius": "$radius/xl",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dialog-form-small-default-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-small-default-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dialog-form-small-default-title",
+                  "name": "Title",
+                  "content": "Dialog title",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "dialog-form-small-default-description",
+                  "name": "Description",
+                  "content": "Description.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "dialog-form-small-default-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-small-default-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "slot": [],
+          "enabled": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "dialog-form-small-default-body-text",
+              "name": "Content",
+              "content": "Body",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-small-default-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-small-default-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "frame",
+              "id": "dialog-form-small-default-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "dialog-form-small-default-cancel",
+                  "name": "Cancel",
+                  "ref": "button-outline",
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Cancel"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "dialog-form-small-default-primary",
+                  "name": "Primary",
+                  "ref": "button-default"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 2400
+    },
+    {
+      "type": "frame",
+      "id": "dialog-form-small-submitting",
+      "name": "Overlay / Dialog / Kind=Form, Size=Small, State=Submitting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Dialog",
+        "variant": {
+          "Kind": "Form",
+          "Size": "Small",
+          "State": "Submitting"
+        }
+      },
+      "width": 440,
+      "layout": "vertical",
+      "gap": "$spacing/5",
+      "padding": "$spacing/6",
+      "cornerRadius": "$radius/xl",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dialog-form-small-submitting-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-small-submitting-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dialog-form-small-submitting-title",
+                  "name": "Title",
+                  "content": "Dialog title",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "dialog-form-small-submitting-description",
+                  "name": "Description",
+                  "content": "Description.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "dialog-form-small-submitting-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-small-submitting-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "slot": [],
+          "enabled": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "dialog-form-small-submitting-body-text",
+              "name": "Content",
+              "content": "Body",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-small-submitting-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-small-submitting-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "dialog-form-small-submitting-note",
+              "name": "Note",
+              "content": "Working…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "dialog-form-small-submitting-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "dialog-form-small-submitting-cancel",
+                  "name": "Cancel",
+                  "ref": "button-outline",
+                  "opacity": 0.5,
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Cancel"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "dialog-form-small-submitting-primary",
+                  "name": "Primary",
+                  "ref": "button-default-loading"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 520,
+      "y": 2400
+    },
+    {
+      "type": "frame",
+      "id": "dialog-form-small-submit-error",
+      "name": "Overlay / Dialog / Kind=Form, Size=Small, State=Submit error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Dialog",
+        "variant": {
+          "Kind": "Form",
+          "Size": "Small",
+          "State": "Submit error"
+        }
+      },
+      "width": 440,
+      "layout": "vertical",
+      "gap": "$spacing/5",
+      "padding": "$spacing/6",
+      "cornerRadius": "$radius/xl",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dialog-form-small-submit-error-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-small-submit-error-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dialog-form-small-submit-error-title",
+                  "name": "Title",
+                  "content": "Dialog title",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "dialog-form-small-submit-error-description",
+                  "name": "Description",
+                  "content": "Description.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "dialog-form-small-submit-error-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-small-submit-error-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "slot": [],
+          "enabled": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "dialog-form-small-submit-error-body-text",
+              "name": "Content",
+              "content": "Body",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-small-submit-error-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-small-submit-error-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "dialog-form-small-submit-error-note",
+              "name": "Note",
+              "content": "Something went wrong. Try again.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/destructive",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "dialog-form-small-submit-error-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "dialog-form-small-submit-error-cancel",
+                  "name": "Cancel",
+                  "ref": "button-outline",
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Cancel"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "dialog-form-small-submit-error-primary",
+                  "name": "Primary",
+                  "ref": "button-default"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 1040,
+      "y": 2400
+    },
+    {
+      "type": "frame",
+      "id": "dialog-form-medium-default",
+      "name": "Overlay / Dialog / Kind=Form, Size=Medium, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Dialog",
+        "variant": {
+          "Kind": "Form",
+          "Size": "Medium",
+          "State": "Default"
+        }
+      },
+      "width": 560,
+      "layout": "vertical",
+      "gap": "$spacing/5",
+      "padding": "$spacing/6",
+      "cornerRadius": "$radius/xl",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dialog-form-medium-default-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-medium-default-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dialog-form-medium-default-title",
+                  "name": "Title",
+                  "content": "Dialog title",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "dialog-form-medium-default-description",
+                  "name": "Description",
+                  "content": "Description.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "dialog-form-medium-default-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-medium-default-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "slot": [],
+          "enabled": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "dialog-form-medium-default-body-text",
+              "name": "Content",
+              "content": "Body",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-medium-default-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-medium-default-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "frame",
+              "id": "dialog-form-medium-default-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "dialog-form-medium-default-cancel",
+                  "name": "Cancel",
+                  "ref": "button-outline",
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Cancel"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "dialog-form-medium-default-primary",
+                  "name": "Primary",
+                  "ref": "button-default"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 1560,
+      "y": 2400
+    },
+    {
+      "type": "frame",
+      "id": "dialog-form-medium-submitting",
+      "name": "Overlay / Dialog / Kind=Form, Size=Medium, State=Submitting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Dialog",
+        "variant": {
+          "Kind": "Form",
+          "Size": "Medium",
+          "State": "Submitting"
+        }
+      },
+      "width": 560,
+      "layout": "vertical",
+      "gap": "$spacing/5",
+      "padding": "$spacing/6",
+      "cornerRadius": "$radius/xl",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dialog-form-medium-submitting-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-medium-submitting-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dialog-form-medium-submitting-title",
+                  "name": "Title",
+                  "content": "Dialog title",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "dialog-form-medium-submitting-description",
+                  "name": "Description",
+                  "content": "Description.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "dialog-form-medium-submitting-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-medium-submitting-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "slot": [],
+          "enabled": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "dialog-form-medium-submitting-body-text",
+              "name": "Content",
+              "content": "Body",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-medium-submitting-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-medium-submitting-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "dialog-form-medium-submitting-note",
+              "name": "Note",
+              "content": "Working…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "dialog-form-medium-submitting-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "dialog-form-medium-submitting-cancel",
+                  "name": "Cancel",
+                  "ref": "button-outline",
+                  "opacity": 0.5,
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Cancel"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "dialog-form-medium-submitting-primary",
+                  "name": "Primary",
+                  "ref": "button-default-loading"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 2200,
+      "y": 2400
+    },
+    {
+      "type": "frame",
+      "id": "dialog-form-medium-submit-error",
+      "name": "Overlay / Dialog / Kind=Form, Size=Medium, State=Submit error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Dialog",
+        "variant": {
+          "Kind": "Form",
+          "Size": "Medium",
+          "State": "Submit error"
+        }
+      },
+      "width": 560,
+      "layout": "vertical",
+      "gap": "$spacing/5",
+      "padding": "$spacing/6",
+      "cornerRadius": "$radius/xl",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dialog-form-medium-submit-error-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-medium-submit-error-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dialog-form-medium-submit-error-title",
+                  "name": "Title",
+                  "content": "Dialog title",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "dialog-form-medium-submit-error-description",
+                  "name": "Description",
+                  "content": "Description.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "dialog-form-medium-submit-error-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-medium-submit-error-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "slot": [],
+          "enabled": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "dialog-form-medium-submit-error-body-text",
+              "name": "Content",
+              "content": "Body",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-form-medium-submit-error-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-form-medium-submit-error-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "dialog-form-medium-submit-error-note",
+              "name": "Note",
+              "content": "Something went wrong. Try again.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/destructive",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "dialog-form-medium-submit-error-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "dialog-form-medium-submit-error-cancel",
+                  "name": "Cancel",
+                  "ref": "button-outline",
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Cancel"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "dialog-form-medium-submit-error-primary",
+                  "name": "Primary",
+                  "ref": "button-default"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 2840,
+      "y": 2400
+    },
+    {
+      "type": "frame",
+      "id": "dialog-alert-small-default",
+      "name": "Overlay / Dialog / Kind=Alert, Size=Small, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Dialog",
+        "variant": {
+          "Kind": "Alert",
+          "Size": "Small",
+          "State": "Default"
+        }
+      },
+      "width": 440,
+      "layout": "vertical",
+      "gap": "$spacing/5",
+      "padding": "$spacing/6",
+      "cornerRadius": "$radius/xl",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dialog-alert-small-default-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-alert-small-default-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dialog-alert-small-default-title",
+                  "name": "Title",
+                  "content": "Dialog title",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "dialog-alert-small-default-description",
+                  "name": "Description",
+                  "content": "Description.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "dialog-alert-small-default-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-alert-small-default-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "slot": [],
+          "enabled": false,
+          "children": [
+            {
+              "type": "text",
+              "id": "dialog-alert-small-default-body-text",
+              "name": "Content",
+              "content": "Body",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-alert-small-default-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-alert-small-default-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "frame",
+              "id": "dialog-alert-small-default-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "dialog-alert-small-default-cancel",
+                  "name": "Cancel",
+                  "ref": "button-outline",
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Cancel"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "dialog-alert-small-default-primary",
+                  "name": "Primary",
+                  "ref": "button-destructive"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 2800
+    },
+    {
+      "type": "frame",
+      "id": "dialog-alert-small-submitting",
+      "name": "Overlay / Dialog / Kind=Alert, Size=Small, State=Submitting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Dialog",
+        "variant": {
+          "Kind": "Alert",
+          "Size": "Small",
+          "State": "Submitting"
+        }
+      },
+      "width": 440,
+      "layout": "vertical",
+      "gap": "$spacing/5",
+      "padding": "$spacing/6",
+      "cornerRadius": "$radius/xl",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dialog-alert-small-submitting-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-alert-small-submitting-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dialog-alert-small-submitting-title",
+                  "name": "Title",
+                  "content": "Dialog title",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "dialog-alert-small-submitting-description",
+                  "name": "Description",
+                  "content": "Description.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "dialog-alert-small-submitting-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-alert-small-submitting-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "slot": [],
+          "enabled": false,
+          "children": [
+            {
+              "type": "text",
+              "id": "dialog-alert-small-submitting-body-text",
+              "name": "Content",
+              "content": "Body",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-alert-small-submitting-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-alert-small-submitting-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "dialog-alert-small-submitting-note",
+              "name": "Note",
+              "content": "Working…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "dialog-alert-small-submitting-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "dialog-alert-small-submitting-cancel",
+                  "name": "Cancel",
+                  "ref": "button-outline",
+                  "opacity": 0.5,
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Cancel"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "dialog-alert-small-submitting-primary",
+                  "name": "Primary",
+                  "ref": "button-destructive-loading"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 520,
+      "y": 2800
+    },
+    {
+      "type": "frame",
+      "id": "dialog-alert-small-submit-error",
+      "name": "Overlay / Dialog / Kind=Alert, Size=Small, State=Submit error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Overlay / Dialog",
+        "variant": {
+          "Kind": "Alert",
+          "Size": "Small",
+          "State": "Submit error"
+        }
+      },
+      "width": 440,
+      "layout": "vertical",
+      "gap": "$spacing/5",
+      "padding": "$spacing/6",
+      "cornerRadius": "$radius/xl",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dialog-alert-small-submit-error-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-alert-small-submit-error-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dialog-alert-small-submit-error-title",
+                  "name": "Title",
+                  "content": "Dialog title",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "dialog-alert-small-submit-error-description",
+                  "name": "Description",
+                  "content": "Description.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "dialog-alert-small-submit-error-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-alert-small-submit-error-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "slot": [],
+          "enabled": false,
+          "children": [
+            {
+              "type": "text",
+              "id": "dialog-alert-small-submit-error-body-text",
+              "name": "Content",
+              "content": "Body",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dialog-alert-small-submit-error-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dialog-alert-small-submit-error-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "dialog-alert-small-submit-error-note",
+              "name": "Note",
+              "content": "Something went wrong. Try again.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/destructive",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "dialog-alert-small-submit-error-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "dialog-alert-small-submit-error-cancel",
+                  "name": "Cancel",
+                  "ref": "button-outline",
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Cancel"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "dialog-alert-small-submit-error-primary",
+                  "name": "Primary",
+                  "ref": "button-destructive"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 1040,
+      "y": 2800
     },
     {
       "type": "frame",
@@ -436,7 +3670,7 @@
         }
       ],
       "x": 0,
-      "y": 240
+      "y": 3200
     },
     {
       "type": "frame",
@@ -520,7 +3754,7 @@
         }
       ],
       "x": 680,
-      "y": 240
+      "y": 3200
     },
     {
       "type": "frame",
@@ -615,7 +3849,7 @@
         }
       ],
       "x": 1360,
-      "y": 240
+      "y": 3200
     },
     {
       "type": "frame",
@@ -710,7 +3944,7 @@
         }
       ],
       "x": 2040,
-      "y": 240
+      "y": 3200
     },
     {
       "type": "frame",
@@ -765,7 +3999,7 @@
         }
       ],
       "x": 0,
-      "y": 480
+      "y": 3600
     },
     {
       "type": "frame",
@@ -832,7 +4066,755 @@
         }
       ],
       "x": 800,
-      "y": 480
+      "y": 3600
+    },
+    {
+      "type": "frame",
+      "id": "side-panel-header-members",
+      "name": "Work / Side panel header / Active=Members",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Side panel header",
+        "variant": {
+          "Active": "Members"
+        }
+      },
+      "width": 312,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "side-panel-header-members-tab",
+          "name": "Tab",
+          "height": 36,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "padding": [
+            0,
+            "$spacing/2"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/lg",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "side-panel-header-members-icon",
+              "name": "Icon / Lucide / users",
+              "library": "lucide",
+              "icon": "users",
+              "width": 18,
+              "height": 18,
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "side-panel-header-members-label",
+              "name": "Label",
+              "content": "Members",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "side-panel-header-members-spacer",
+          "name": "Spacer",
+          "width": "fill_container",
+          "height": 1
+        },
+        {
+          "type": "ref",
+          "id": "side-panel-header-members-close",
+          "name": "Close",
+          "ref": "button-ghost-icon",
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "x",
+              "name": "Icon / Lucide / x"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 4000
+    },
+    {
+      "type": "frame",
+      "id": "member-row-default",
+      "name": "Room / Member row / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Member row",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 312,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "member-row-default-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person"
+        },
+        {
+          "type": "frame",
+          "id": "member-row-default-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "member-row-default-name",
+              "name": "Name",
+              "content": "Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "member-row-default-role",
+              "name": "Role",
+              "content": "Member",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "member-row-default-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon"
+        }
+      ],
+      "x": 392,
+      "y": 4000
+    },
+    {
+      "type": "frame",
+      "id": "member-row-active",
+      "name": "Room / Member row / State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Member row",
+        "variant": {
+          "State": "Active"
+        }
+      },
+      "width": 312,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "ref",
+          "id": "member-row-active-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person"
+        },
+        {
+          "type": "frame",
+          "id": "member-row-active-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "member-row-active-name",
+              "name": "Name",
+              "content": "Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "member-row-active-role",
+              "name": "Role",
+              "content": "Member",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "member-row-active-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "fill": "$color/secondary"
+        }
+      ],
+      "x": 784,
+      "y": 4000
+    },
+    {
+      "type": "frame",
+      "id": "system-line-added",
+      "name": "Conversation / System line / Event=Added",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Added"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-added-icon",
+          "name": "Icon / Lucide / user-plus",
+          "library": "lucide",
+          "icon": "user-plus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-added-text",
+          "name": "Text",
+          "content": "Ana Souza added Bruno Lima",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 4400
+    },
+    {
+      "type": "frame",
+      "id": "system-line-removed",
+      "name": "Conversation / System line / Event=Removed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Removed"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-removed-icon",
+          "name": "Icon / Lucide / user-minus",
+          "library": "lucide",
+          "icon": "user-minus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-removed-text",
+          "name": "Text",
+          "content": "Ana Souza removed Bruno Lima",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 800,
+      "y": 4400
+    },
+    {
+      "type": "frame",
+      "id": "system-line-left",
+      "name": "Conversation / System line / Event=Left",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Left"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-left-icon",
+          "name": "Icon / Lucide / log-out",
+          "library": "lucide",
+          "icon": "log-out",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-left-text",
+          "name": "Text",
+          "content": "Bruno Lima left the Room",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 1600,
+      "y": 4400
+    },
+    {
+      "type": "frame",
+      "id": "system-line-promoted",
+      "name": "Conversation / System line / Event=Promoted",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Promoted"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-promoted-icon",
+          "name": "Icon / Lucide / shield-plus",
+          "library": "lucide",
+          "icon": "shield-plus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-promoted-text",
+          "name": "Text",
+          "content": "Bruno Lima is now an admin",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 4800
+    },
+    {
+      "type": "frame",
+      "id": "system-line-demoted",
+      "name": "Conversation / System line / Event=Demoted",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Demoted"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-demoted-icon",
+          "name": "Icon / Lucide / shield-minus",
+          "library": "lucide",
+          "icon": "shield-minus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-demoted-text",
+          "name": "Text",
+          "content": "Bruno Lima is no longer an admin",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 800,
+      "y": 4800
+    },
+    {
+      "type": "frame",
+      "id": "typing-line-one",
+      "name": "Conversation / Typing line / Count=One",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Typing line",
+        "variant": {
+          "Count": "One"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "typing-line-one-dots",
+          "name": "Working dots",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "padding": [
+            0,
+            "$spacing/1"
+          ],
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "typing-line-one-dot-1",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 1
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-one-dot-2",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.6
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-one-dot-3",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.3
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "typing-line-one-word-1",
+          "name": "Name",
+          "content": "Ana Souza",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-one-word-2",
+          "name": "Text",
+          "content": "is typing…",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 1600,
+      "y": 4800
+    },
+    {
+      "type": "frame",
+      "id": "typing-line-two",
+      "name": "Conversation / Typing line / Count=Two",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Typing line",
+        "variant": {
+          "Count": "Two"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "typing-line-two-dots",
+          "name": "Working dots",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "padding": [
+            0,
+            "$spacing/1"
+          ],
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "typing-line-two-dot-1",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 1
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-two-dot-2",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.6
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-two-dot-3",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.3
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "typing-line-two-word-1",
+          "name": "Name",
+          "content": "Ana Souza",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-two-word-2",
+          "name": "Text",
+          "content": "and",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-two-word-3",
+          "name": "Name",
+          "content": "Bruno Lima",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-two-word-4",
+          "name": "Text",
+          "content": "are typing…",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 2280,
+      "y": 4800
+    },
+    {
+      "type": "frame",
+      "id": "typing-line-many",
+      "name": "Conversation / Typing line / Count=Many",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Typing line",
+        "variant": {
+          "Count": "Many"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "typing-line-many-dots",
+          "name": "Working dots",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "padding": [
+            0,
+            "$spacing/1"
+          ],
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "typing-line-many-dot-1",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 1
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-many-dot-2",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.6
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-many-dot-3",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.3
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-1",
+          "name": "Name",
+          "content": "Ana Souza,",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-2",
+          "name": "Name",
+          "content": "Bruno Lima",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-3",
+          "name": "Text",
+          "content": "and",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-4",
+          "name": "Name",
+          "content": "3 others",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-5",
+          "name": "Text",
+          "content": "are typing…",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 2960,
+      "y": 4800
     }
   ]
 }

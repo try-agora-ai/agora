@@ -2,11 +2,11 @@
 # Build context: the repository root.
 #   docker build -f apps/web/Dockerfile -t agora-web .
 # Bun installs and bundles; Node runs (ADR-0019). The version is the one in `packageManager` of package.json.
-FROM oven/bun:1.4.3-alpine AS bun
+FROM oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373 AS bun
 
 # The build stage is Node with the Bun binary, not the Bun image: there `node` is Bun itself, and the tools the
 # build runs (Vite, for the web) must run on Node.
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS build
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /repo
 COPY package.json bun.lock ./
@@ -21,9 +21,10 @@ COPY apps apps
 RUN bun run --cwd apps/web build
 
 # Static files served by nginx, which also forwards /api to the API.
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 ENV PORT=8080
 # API_ORIGIN is required at startup (for example http://api:3000); without it nginx does not start.
+COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

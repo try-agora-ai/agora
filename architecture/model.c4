@@ -149,7 +149,7 @@ model {
       }
 
       gateway = modulo 'Realtime Gateway' {
-        #typescript #v1 #proprio #gate #e1 #construindo
+        #typescript #v1 #proprio #gate #e1 #entregue
         technology 'SSE + HTTP'
         description '''
           Conexões dos clientes: a web recebe por SSE e envia por HTTP (ADR-0005).
@@ -159,7 +159,9 @@ model {
           não manda o estado inicial: o histórico vem pelas rotas HTTP paginadas.
           Batimento a cada 15 s e encerramento pelo servidor antes do limite do
           proxy (ADR-0021); o cliente reconecta com o último seq.
-          Presença e "digitando" são efêmeros. Fan-out e retomada por seq só para
+          Presença e "digitando" são efêmeros: só no Valkey, com expiração, e saem
+          sem id (room.presence, room.typing); o heartbeat e o sinal de typing chegam
+          por POST /realtime/heartbeat e /realtime/typing. Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem). Todo HTTP e SSE da web
           passa por aqui.
         '''
