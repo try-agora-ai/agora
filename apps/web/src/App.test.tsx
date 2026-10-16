@@ -13,15 +13,17 @@ const noCredentialFields = () => {
   expect(screen.queryByLabelText(/email|password/i)).toBeNull();
 };
 
-// fails if: a person without a session does not see the sign-in page with both providers and no credential field
-it("without a session shows the sign-in page with Google and Microsoft, and asks for no email or password", async () => {
+// fails if: a person without a session does not see the sign-in page with both providers, or is asked for a password
+// (#127: the email field asks only where to send a sign-in link)
+it("without a session shows the sign-in page with Google, Microsoft and an email link, and asks for no password", async () => {
   renderApp({ "/api/me": UNAUTHENTICATED });
 
   expect(await screen.findByRole("heading", { name: "Agora" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Continue with Microsoft" })).toBeVisible();
-  expect(screen.queryAllByRole("textbox")).toHaveLength(0);
-  noCredentialFields();
+  expect(screen.getByRole("textbox", { name: "Email" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+  expect(document.querySelectorAll('input[type="password"]')).toHaveLength(0);
 });
 
 // fails if: the buttons do not start the login with the provider, or lose the page the person was opening

@@ -1,7 +1,15 @@
 import type { MeResponse } from "@agora/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type ApiClient, type ApiFailure, createWorkspace, fetchMe, signInUrl, signOut } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  createWorkspace,
+  fetchMe,
+  sendSignInLink,
+  signInUrl,
+  signOut,
+} from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { isManagePath, MEMBERS_PATH } from "@/lib/route.ts";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
@@ -80,7 +88,17 @@ export default function App({
     // After the login the person comes back to the page they were opening; from the sign-in page itself, home.
     const returnTo = onSignInPage ? "/" : `${location.pathname}${location.search}`;
     const error = onSignInPage ? new URLSearchParams(location.search).get("error") : null;
-    return <SignIn error={error} onSignIn={(provider) => navigate(signInUrl(provider, returnTo))} />;
+    return (
+      <SignIn
+        error={error}
+        onSignIn={(provider) => navigate(signInUrl(provider, returnTo))}
+        onEmailLink={async (email) => {
+          const result = await sendSignInLink(client, email, returnTo);
+          if (result.ok) return "sent";
+          return result.failure === "rate_limited" ? "rate_limited" : "failed";
+        }}
+      />
+    );
   }
 
   const { me } = state;
