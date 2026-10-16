@@ -28,7 +28,7 @@ it("with only the required variables, a run uses the starting values of #18 and 
       modelMaxAttempts: 4,
       modelRetryInitialMs: 2_000,
       contextTokens: 16_000,
-      limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostUsd: 5 },
+      limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       maxDurationMs: 2_700_000,
     },
   });
@@ -53,8 +53,16 @@ it("reads a run's limits from the environment", () => {
     RUN_MAX_DURATION_MS: "120000",
   });
 
-  expect(config.run.limits).toEqual({ maxSteps: 2, maxActiveMs: 60_000, maxCostUsd: 0.25 });
+  expect(config.run.limits).toEqual({ maxSteps: 2, maxActiveMs: 60_000, maxCostMicroUsd: 250_000 });
   expect(config.run.maxDurationMs).toBe(120_000);
+});
+
+// fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:
+// 2.01 times a million is 2009999.9999999998 in floating point (review of #198, round 2)
+it("reads the limit of cost in dollars and keeps it as a whole number of millionths of a dollar", () => {
+  const config = loadConfig({ ...required, RUN_MAX_COST_USD: "2.01" });
+
+  expect(config.run.limits.maxCostMicroUsd).toBe(2_010_000);
 });
 
 // fails if: the safety net of a run's total time can be set below its limit of active work, so a run within its limits

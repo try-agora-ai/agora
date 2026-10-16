@@ -12,8 +12,8 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
 /** A run's starting limits (#20), with nothing spent yet; what it spends is not followed here. */
 const budget = {
-  limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostUsd: 5 },
-  spent: { steps: 0, activeMs: 0, costUsd: 0 },
+  limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
+  spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
   onSpent: () => undefined,
 };
 
@@ -52,7 +52,7 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
         totalTokens: 42,
         costUsd: 0.0001,
       },
-      spent: { steps: 1, activeMs: 0, costUsd: 0.0001 },
+      spent: { steps: 1, activeMs: 0, costMicroUsd: 100 },
     },
   });
   const logged = JSON.stringify(deps.logger.lines);

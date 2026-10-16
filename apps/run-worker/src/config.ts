@@ -31,7 +31,15 @@ const WorkerEnv = z.object({
   // in the model's turn, not the waits between its attempts.
   RUN_MAX_STEPS: z.coerce.number().int().min(1).max(10_000).default(64),
   RUN_MAX_ACTIVE_MS: ms(1_800_000),
-  RUN_MAX_COST_USD: z.coerce.number().positive().max(10_000).default(5),
+  // In dollars here, a whole number of millionths of a dollar from then on (ADR-0036). Rounded here and not by the
+  // domain's helper: `instrument.ts` loads this file before the worker, and importing @agora/domain would load `pg`
+  // before its instrumentation.
+  RUN_MAX_COST_USD: z.coerce
+    .number()
+    .positive()
+    .max(10_000)
+    .default(5)
+    .transform((usd) => Math.round(usd * 1_000_000)),
   /** #20, item 6: the safety net of a run's whole time, longer than its active time; past it the run fails. */
   RUN_MAX_DURATION_MS: ms(2_700_000),
   /** #18 decision: the budget of the conversation sent to the model, in tokens. */
@@ -96,7 +104,7 @@ export function loadConfig(env: Env = process.env) {
       limits: {
         maxSteps: parsed.RUN_MAX_STEPS,
         maxActiveMs: parsed.RUN_MAX_ACTIVE_MS,
-        maxCostUsd: parsed.RUN_MAX_COST_USD,
+        maxCostMicroUsd: parsed.RUN_MAX_COST_USD,
       },
       maxDurationMs: parsed.RUN_MAX_DURATION_MS,
     },

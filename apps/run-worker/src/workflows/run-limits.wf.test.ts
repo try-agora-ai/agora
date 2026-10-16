@@ -91,7 +91,7 @@ it("a run whose calls to the model cost past its reduced limit ends limit_reache
   const deps = makeTestDeps();
   const { request, owner, roomId } = await queuedRun(deps);
   const runtime = new FakeAgentRuntime().willWork(5, "never posted", { costUsd: 0.3 });
-  const worker = await runWorkerFor(env, runtime, { deps, settings: withLimits({ maxCostUsd: 0.5 }) });
+  const worker = await runWorkerFor(env, runtime, { deps, settings: withLimits({ maxCostMicroUsd: 500_000 }) });
 
   const end = await worker.runUntil(runToEnd(request));
 
@@ -109,7 +109,7 @@ it("a reply whose last call to the model passes the limit of cost ends limit_rea
   const deps = makeTestDeps();
   const { request, owner, roomId } = await queuedRun(deps);
   const runtime = new FakeAgentRuntime().willReply("bought past the ceiling", { costUsd: 1 });
-  const worker = await runWorkerFor(env, runtime, { deps, settings: withLimits({ maxCostUsd: 0.5 }) });
+  const worker = await runWorkerFor(env, runtime, { deps, settings: withLimits({ maxCostMicroUsd: 500_000 }) });
 
   const end = await worker.runUntil(runToEnd(request));
 
@@ -132,6 +132,25 @@ it("a reply whose last call to the model reaches the limit of steps exactly is p
   expect(end).toEqual({ outcome: "posted" });
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: ["the second step's reply"],
+    states: ["queued", "working", "done"],
+  });
+});
+
+// fails if: the cost is summed in floating point, so 25 calls of US$ 0.20 come to 5.000000000000002 and a reply that
+// spent exactly the ceiling of US$ 5 is thrown away (review of #198, round 2)
+it("a reply whose calls to the model cost exactly the limit of cost is posted", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willWork(25, "the reply within the ceiling", { costUsd: 0.2 });
+  // The worker's default limits, read from the configuration as in production: 64 steps and US$ 5.
+  const worker = await runWorkerFor(env, runtime, { deps, settings: defaultSettings() });
+
+  const end = await worker.runUntil(runToEnd(request));
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(runtime.modelCalls).toBe(25);
+  expect(await roomLog(deps, owner, roomId)).toEqual({
+    agentMessages: ["the reply within the ceiling"],
     states: ["queued", "working", "done"],
   });
 });

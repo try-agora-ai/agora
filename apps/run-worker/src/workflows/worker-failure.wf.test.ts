@@ -172,6 +172,35 @@ it("killing the worker in the middle of a run keeps its steps: the next worker o
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "limit_reached"]);
 });
 
+// fails if: the cost a run spent is not read back from the heartbeat of the attempt before, so a worker that dies
+// gives the next one its whole limit of cost again (review of #198, round 2)
+it("killing the worker in the middle of a run keeps its cost: the next worker only spends what is left", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  // The doomed worker's three calls cost US$ 0.01 each: US$ 0.03 of a ceiling of US$ 0.05.
+  const limits = { ...defaultSettings().limits, maxCostMicroUsd: 50_000 };
+  const doomed = await startDoomedWorker(3_000, { settings: { limits }, modelCalls: 3 });
+  await launcher.launch(request);
+  await doomed.said("generating");
+  const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+  const heartbeatCost = async () => {
+    const [payload] = (await handle.describe()).raw.pendingActivities?.[0]?.heartbeatDetails?.payloads ?? [];
+    return payload ? defaultPayloadConverter.fromPayload<{ costMicroUsd: number }>(payload).costMicroUsd : 0;
+  };
+  await expect.poll(heartbeatCost, { timeout: 10_000 }).toBe(30_000);
+
+  doomed.child.kill("SIGKILL");
+  await once(doomed.child, "exit");
+  const survivor = new FakeAgentRuntime().willWork(5, "never posted", { costUsd: 0.01 });
+  const worker = await runWorkerFor(env, survivor, { deps, settings: { limits } });
+  const end = await worker.runUntil(handle.result());
+
+  expect(end).toEqual({ outcome: "cost_limit" });
+  expect(survivor.modelCalls).toBe(2);
+  expect(await agentReplies(deps, owner, roomId)).toEqual([]);
+  expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "limit_reached"]);
+});
+
 // fails if: the heartbeat during a call to the model repeats what the run spent before it, so a worker killed in the
 // middle of the call gives the next one back the time it worked (review of #198, round 1)
 it("killing the worker in the middle of a call to the model keeps the time it worked: the next one is at the limit", async () => {

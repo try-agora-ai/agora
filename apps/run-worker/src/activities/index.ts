@@ -173,7 +173,7 @@ function spentOf(details: unknown): RunSpent {
     const field = typeof details === "object" && details !== null ? Reflect.get(details, name) : undefined;
     return typeof field === "number" && Number.isFinite(field) && field >= 0 ? field : 0;
   };
-  return { steps: value("steps"), activeMs: value("activeMs"), costUsd: value("costUsd") };
+  return { steps: value("steps"), activeMs: value("activeMs"), costMicroUsd: value("costMicroUsd") };
 }
 
 /**
