@@ -64,6 +64,13 @@
       "when": 1792123226712,
       "tag": "0008_room_renamed",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792126441942,
+      "tag": "0009_audit_entry",
+      "breakpoints": true
     }
   ]
 }

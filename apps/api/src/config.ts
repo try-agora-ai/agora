@@ -23,6 +23,15 @@ const ApiEnv = DatabaseEnv.extend({
   MICROSOFT_CLIENT_SECRET: z.string().min(1),
   NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
   LOG_ERROR_STACK_FULL: z.enum(["true", "false"]).default("false"),
+  /**
+   * How long after an Owner's recorded opening of a Room they are not in another reading of it records nothing (#21):
+   * reconnections, reloads and pages of history of the same reading session. 30 minutes by default.
+   */
+  OWNER_OPENING_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(30 * 60_000),
   /** Signing in as a sample person without Google or Microsoft (#133). Never in production: see the refinement. */
   DEV_SIGN_IN: z.enum(["true", "false"]).default("false"),
   /** Sends the invite and sign-in emails through Resend (#134). Without it, outside production, they are only logged. */
@@ -95,6 +104,7 @@ export function loadConfig(env: Env = process.env) {
     },
     fullErrorStack: parsed.LOG_ERROR_STACK_FULL === "true",
     devSignIn: parsed.DEV_SIGN_IN === "true",
+    ownerOpeningWindowMs: parsed.OWNER_OPENING_WINDOW_MS,
     // The refinements make RESEND_FROM present whenever the key is.
     resend:
       parsed.RESEND_API_KEY && parsed.RESEND_FROM

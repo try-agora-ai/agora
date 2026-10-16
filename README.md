@@ -159,6 +159,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `PORT` | API | não (3000) | Porta HTTP. |
 | `HOST` | API | não (`::`) | Endereço IP em que a API escuta; `::` aceita IPv6 e IPv4. |
 | `SHUTDOWN_TIMEOUT_MS` | API | não (10000) | Prazo único, em ms, para encerrar HTTP, Postgres e Valkey. Inteiro de 1 a 2.147.483.647. |
+| `OWNER_OPENING_WINDOW_MS` | API | não (1800000) | Janela, em ms, em que uma nova leitura de uma Room por um Owner que não é membro dela não grava outra abertura no log de auditoria (#21): reconexões, recargas e páginas do histórico. Inteiro de 1 em diante. |
 | `LOG_LEVEL` | API | não (`info`) | `debug`, `info`, `warn` ou `error`. |
 | `BETTER_AUTH_URL` | API | sim | As rotas do login como o navegador e os provedores as veem: a origem da web mais `/api/auth` ([ADR-0020](docs/adr/0020-better-auth-no-lugar-do-workos.md)). |
 | `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |

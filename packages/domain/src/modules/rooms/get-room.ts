@@ -2,17 +2,18 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { findPeopleNames } from "../identity/index.ts";
-import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
+import { openRoomForReading } from "./owner-opening.ts";
+import type { RoomNotFound } from "./require-room-access.ts";
 import { listMembers, type RoomRole, type RoomView } from "./rooms.repo.ts";
 
 export type RoomDetail = RoomView & { members: Array<{ userId: string; name: string; role: RoomRole }> };
 
 export async function getRoom(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs">,
   auth: AuthContext,
   roomId: string,
 ): Promise<Result<RoomDetail, RoomNotFound>> {
-  const access = await requireRoomAccess(deps, auth, roomId);
+  const access = await openRoomForReading(deps, auth, roomId);
   if (!access.ok) return access;
   const members = await listMembers(deps.db, auth, roomId);
   const names = await findPeopleNames(

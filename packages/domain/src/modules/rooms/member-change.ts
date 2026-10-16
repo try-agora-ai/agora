@@ -12,6 +12,7 @@ import type { MemberChangeType, RoomEvent } from "./room-event.ts";
 export type MemberChangeRefusal =
   | { code: "room_not_found" }
   | { code: "not_room_admin" }
+  | { code: "not_owner" }
   | { code: "person_not_found" }
   | { code: "member_not_found" }
   | { code: "already_a_member" }
