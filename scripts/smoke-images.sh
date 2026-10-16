@@ -5,19 +5,40 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 id="agora-smoke-$$"
+env_probe_dir=""
 cleanup() {
   docker rm -f "$id-web" "$id-api" "$id-postgres" "$id-redis" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
+  docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" >/dev/null 2>&1 || true
+  if [ -n "$env_probe_dir" ]; then rm -rf -- "$env_probe_dir"; fi
 }
 trap cleanup EXIT
 
-docker build -f apps/api/Dockerfile -t agora-api:smoke .
-docker build -f apps/web/Dockerfile -t agora-web:smoke .
+# fails if: nested environment files enter a build layer, or example files are excluded
+# Synthetic files live in a unique directory; existing package environment files are never touched.
+env_probe_dir=$(mktemp -d apps/api/.image-env.XXXXXX)
+printf '%s\n' 'AGORA_BUILD_CONTEXT_CANARY=synthetic' > "$env_probe_dir/.env"
+printf '%s\n' 'AGORA_BUILD_CONTEXT_CANARY=synthetic' > "$env_probe_dir/.env.production"
+printf '%s\n' 'AGORA_BUILD_CONTEXT_CANARY=example' > "$env_probe_dir/.env.example"
+echo "== build context: excludes nested environment files and keeps examples"
+docker build --target build -f apps/api/Dockerfile -t "agora-api-env:$id" .
+if ! docker run --rm --entrypoint /bin/sh "agora-api-env:$id" -c \
+  'test ! -e "$1/.env" && test ! -e "$1/.env.production" && test -f "$1/.env.example"' _ "/repo/$env_probe_dir"; then
+  echo "the build context must exclude nested .env files and preserve .env.example" >&2; exit 1
+fi
+
+docker build -f apps/api/Dockerfile -t "agora-api:$id" .
+docker build -f apps/web/Dockerfile -t "agora-web:$id" .
+
+# Resolve from the tracked Compose file so dependency updates also reach this smoke test.
+infra_images=$(docker compose --file compose.yaml config --images)
+postgres_image=$(echo "$infra_images" | grep '^postgres:')
+valkey_image=$(echo "$infra_images" | grep '^valkey/valkey:')
 
 docker network create "$id" >/dev/null
 docker run -d --name "$id-postgres" --network "$id" --network-alias postgres \
-  -e POSTGRES_USER=agora -e POSTGRES_PASSWORD=agora -e POSTGRES_DB=agora_api postgres:18-alpine >/dev/null
-docker run -d --name "$id-redis" --network "$id" --network-alias redis valkey/valkey:9.1-alpine >/dev/null
+  -e POSTGRES_USER=agora -e POSTGRES_PASSWORD=agora -e POSTGRES_DB=agora_api "$postgres_image" >/dev/null
+docker run -d --name "$id-redis" --network "$id" --network-alias redis "$valkey_image" >/dev/null
 
 wait_for() { # wait_for <description> <command...>
   local what="$1"; shift
@@ -34,7 +55,7 @@ wait_for "postgres" docker exec "$id-postgres" pg_isready -h 127.0.0.1 -U agora 
 database_url="postgres://agora:agora@postgres:5432/agora_api"
 
 echo "== api: refuses to start without a required variable"
-if output=$(docker run --rm --network "$id" -e REDIS_URL=redis://redis:6379 agora-api:smoke 2>&1); then
+if output=$(docker run --rm --network "$id" -e REDIS_URL=redis://redis:6379 "agora-api:$id" 2>&1); then
   echo "the API started without API_DATABASE_URL; make it fail at startup when the variable is missing" >&2; exit 1
 fi
 echo "$output" | grep -q "API_DATABASE_URL" ||
@@ -42,7 +63,7 @@ echo "$output" | grep -q "API_DATABASE_URL" ||
 
 echo "== api: migrations twice"
 for _ in 1 2; do
-  docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" agora-api:smoke node dist/migrate.mjs
+  docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" "agora-api:$id" node dist/migrate.mjs
 done
 
 echo "== api and web up"
@@ -50,9 +71,9 @@ docker run -d --name "$id-api" --network "$id" --network-alias api -p 127.0.0.1:
   -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
   -e BETTER_AUTH_URL=http://localhost:8080/api/auth -e BETTER_AUTH_SECRET=smoke-test-secret-of-at-least-32-chars \
   -e GOOGLE_CLIENT_ID=smoke -e GOOGLE_CLIENT_SECRET=smoke -e MICROSOFT_CLIENT_ID=smoke -e MICROSOFT_CLIENT_SECRET=smoke \
-  agora-api:smoke >/dev/null
+  "agora-api:$id" >/dev/null
 docker run -d --name "$id-web" --network "$id" -p 127.0.0.1::8080 \
-  -e API_ORIGIN=http://api:3000 agora-web:smoke >/dev/null
+  -e API_ORIGIN=http://api:3000 "agora-web:$id" >/dev/null
 api="http://$(docker port "$id-api" 3000/tcp | head -n1)"
 web="http://$(docker port "$id-web" 8080/tcp | head -n1)"
 
@@ -63,6 +84,43 @@ curl -fsS "$web/" | grep -q '<div id="root">' ||
   { echo "the web did not serve the home page; check the web image build and its server config" >&2; exit 1; }
 curl -fsS "$web/api/health" | grep -q '"status":"ok"' ||
   { echo "the web did not proxy /api to the API; check API_ORIGIN and the proxy config" >&2; exit 1; }
+
+# fails if: a location loses security headers through nginx inheritance, or the API enables CORS/HSTS
+expect_header() {
+  local headers="$1" expected="$2"
+  echo "$headers" | grep -Fxi -- "$expected" >/dev/null ||
+    { echo "missing response header: $expected" >&2; return 1; }
+}
+check_security_headers() {
+  local url="$1" headers
+  headers=$(curl -fsSI -H 'Origin: https://other.example' "$url" | tr -d '\r')
+  expect_header "$headers" "X-Content-Type-Options: nosniff"
+  expect_header "$headers" "X-Frame-Options: DENY"
+  expect_header "$headers" "Referrer-Policy: strict-origin-when-cross-origin"
+  if echo "$headers" | grep -Eqi '^(Strict-Transport-Security|Access-Control-Allow-Origin):'; then
+    echo "unexpected HSTS or CORS response header at $url" >&2; return 1
+  fi
+  if echo "$headers" | grep -Eqi '^Server: nginx/'; then
+    echo "nginx exposes its version at $url" >&2; return 1
+  fi
+}
+
+echo "== web and api: security headers"
+asset=$(docker exec "$id-web" find /usr/share/nginx/html/assets -type f -name '*.js' -print -quit)
+[ -n "$asset" ] || { echo "the web build contains no JavaScript asset" >&2; exit 1; }
+asset=${asset#/usr/share/nginx/html}
+for path in / "$asset"; do
+  check_security_headers "$web$path"
+  headers=$(curl -fsSI "$web$path" | tr -d '\r')
+  expect_header "$headers" "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+done
+check_security_headers "$api/health"
+# fails if: nginx adds its own security headers on top of the ones the API sends through the proxy
+proxied=$(curl -fsSI "$web/api/health" | tr -d '\r')
+for name in X-Content-Type-Options X-Frame-Options Referrer-Policy; do
+  [ "$(echo "$proxied" | grep -ci "^$name:")" = 1 ] ||
+    { echo "/api/health through the web must carry $name exactly once" >&2; exit 1; }
+done
 
 echo "== api: 503 with Redis down"
 docker stop "$id-redis" >/dev/null
