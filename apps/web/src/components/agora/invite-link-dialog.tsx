@@ -1,9 +1,9 @@
-import { Copy } from "lucide-react";
+import { Copy, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { DialogSurface } from "./dialog-surface.tsx";
 
 type Props = {
   open: boolean;
@@ -26,7 +27,7 @@ type Props = {
 export function InviteLinkDialog({ open, onClose, links }: Props) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="gap-5 rounded-xl border border-border p-6 shadow-[0_6px_24px_rgb(0_0_0/0.08)] ring-0 sm:max-w-140">
+      <DialogSurface size="medium">
         <DialogHeader className="pr-8">
           <DialogTitle className="text-lg leading-6 font-semibold">Share the invite link</DialogTitle>
           <DialogDescription className="leading-[21px]">
@@ -46,7 +47,13 @@ export function InviteLinkDialog({ open, onClose, links }: Props) {
             </Button>
           </DialogFooter>
         </div>
-      </DialogContent>
+        <DialogClose asChild>
+          <Button variant="ghost" size="icon-sm" className="absolute top-5 right-5">
+            <XIcon />
+            <span className="sr-only">Close</span>
+          </Button>
+        </DialogClose>
+      </DialogSurface>
     </Dialog>
   );
 }

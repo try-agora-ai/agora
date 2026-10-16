@@ -162,9 +162,8 @@ export function InvitePeopleDialog({
       onClose={close}
       title="Invite people"
       description={`They get an email with a link to join ${workspaceName}. The link expires in 7 days.`}
-      submitLabel={
-        submitting ? "Sending…" : count === 0 ? "Send invites" : `Send ${count} ${plural(count, "invite", "invites")}`
-      }
+      submitLabel={count === 0 ? "Send invites" : `Send ${count} ${plural(count, "invite", "invites")}`}
+      submittingLabel="Sending…"
       submittingText={`Sending ${count} ${plural(count, "invite", "invites")}…`}
       onSubmit={() => void send()}
       submitting={submitting}
