@@ -2731,6 +2731,71 @@ const skipLink = component(
   },
 );
 
+// #22 (proposal, founder's acceptance pending): one run in Manage → Runs. The agent with its version and model, the
+// Room, who asked, how long it took, its steps, its tokens (input / output), its estimated cost and how it ended: a
+// Badge with the state and, when it stopped or failed, the reason in muted text. Ids, counts and states only, never
+// anything of the conversation (design/22-runs/).
+const runRow = component(
+  "run-row-default",
+  "Agents",
+  "Run row",
+  { State: "Default" },
+  {
+    width: 1040,
+    height: 52,
+    layout: "horizontal",
+    gap: "$spacing/4",
+    padding: ["$spacing/2", "$spacing/3"],
+    alignItems: "center",
+    cornerRadius: "$radius/md",
+    children: [
+      {
+        type: "frame",
+        id: "run-row-default-agent",
+        name: "Agent",
+        width: "fill_container",
+        layout: "vertical",
+        gap: "$spacing/0.5",
+        children: [
+          text("run-row-default-agent-name", "Name", "Atlas", 13, "500", "$color/foreground"),
+          text("run-row-default-model", "Version and model", "v3 · gpt-4.1", 12, "400", "$color/muted-foreground"),
+        ],
+      },
+      cell("run-row-default-room", "Room", 144, [
+        icon("run-row-default-room-icon", "hash", 16, "$color/muted-foreground"),
+        text("run-row-default-room-name", "Name", "launch-plan", 13, "400", "$color/foreground"),
+      ]),
+      cell("run-row-default-requester", "Asked by", 128, [
+        text("run-row-default-requester-name", "Name", "Ana Souza", 13, "400", "$color/foreground"),
+      ]),
+      cell("run-row-default-duration", "Duration", 72, [
+        text("run-row-default-duration-text", "Duration", "1m 12s", 13, "400", "$color/foreground"),
+      ]),
+      cell("run-row-default-steps", "Steps", 48, [
+        text("run-row-default-steps-text", "Steps", "3", 13, "400", "$color/foreground"),
+      ]),
+      cell("run-row-default-tokens", "Tokens", 104, [
+        text("run-row-default-tokens-text", "Tokens", "12.4k / 860", 13, "400", "$color/foreground"),
+      ]),
+      cell("run-row-default-cost", "Cost", 72, [
+        text("run-row-default-cost-text", "Cost", "$0.0318", 13, "500", "$color/foreground"),
+      ]),
+      cell("run-row-default-state", "State", 176, [
+        {
+          type: "ref",
+          id: "run-row-default-badge",
+          name: "State",
+          ref: "badge-secondary",
+          descendants: { "badge-secondary-label": { content: "Done" } },
+        },
+        text("run-row-default-reason", "Reason", "step limit", 12, "400", "$color/muted-foreground", {
+          enabled: false,
+        }),
+      ]),
+    ],
+  },
+);
+
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
@@ -2770,6 +2835,7 @@ const rows = [
   [],
   [activityHeader, ...describedAgentRows],
   [skipLink],
+  [runRow],
 ];
 let y = 0;
 for (const row of rows) {
