@@ -72,6 +72,26 @@ it("archiving after the confirmation moves the agent to Archived", async () => {
   expect(api.requests).toContain(`POST /api/agents/${ATLAS.id}/archive`);
 });
 
+// fails if: a failed archive shows its error outside the confirmation too, or leaves it on the page once closed
+it("a failed archive says so in the confirmation only, and closing it leaves no error behind", async () => {
+  renderCatalog({
+    "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT], canCreate: true } },
+    [`POST /api/agents/${ATLAS.id}/archive`]: new TypeError("Failed to fetch"),
+  });
+
+  await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]));
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Actions for Atlas" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Archive Atlas?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
+
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+  expect(screen.getAllByText("Could not reach Agora.")).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.queryByText("Could not reach Agora.")).toBeNull();
+});
+
 // fails if: a restore refused for a taken name gives up instead of asking for a new one, or ignores the new one
 it("restoring an agent whose name was taken asks for a new name and restores it with that name", async () => {
   const api = renderCatalog({

@@ -202,7 +202,8 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
               />
             </div>
           </div>
-          {actionError !== null && (
+          {/* A failed archive says so in its confirmation, as Archive · Failed draws it. */}
+          {actionError !== null && archiving === null && (
             <p role="alert" className="text-xs text-destructive">
               {actionError}
             </p>
@@ -246,7 +247,10 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
       />
       <ConfirmDialog
         open={archiving !== null}
-        onClose={() => setArchiving(null)}
+        onClose={() => {
+          setArchiving(null);
+          setActionError(null);
+        }}
         title={`Archive ${archiving?.name ?? ""}?`}
         description={archiveConsequence(archivingRooms?.agentId === archiving?.id ? archivingRooms : null)}
         confirmLabel="Archive"
