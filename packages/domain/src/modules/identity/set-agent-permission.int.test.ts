@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { removeFromWorkspace } from "../rooms/index.ts";
 import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { listMembers } from "./list-members.ts";
 import { setAgentPermission } from "./set-agent-permission.ts";
@@ -102,4 +103,29 @@ it("an Owner demoted while allowing a member to create agents waits for the work
   expect((await demoting).ok).toBe(true);
   expect(await allowing).toEqual({ ok: false, error: { code: "forbidden" } });
   expect(await canCreate(deps, demoter.auth)).toEqual({ Ada: false, Grace: true, Alan: false });
+});
+
+// fails if: the role read after the lock includes the Owner's row marked removed (ADR-0024), so an Owner removed
+// while their change waits for the workspace still allows a member (#153)
+it("an Owner removed while allowing a member to create agents waits for the workspace gets forbidden, and nothing changes", async () => {
+  const deps = makeTestDeps();
+  const removed = await ownerOfNewWorkspace(deps, ada);
+  const remover = await personIn(deps, removed.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, removed.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the removal queues at it first, the change second,
+  // so the change takes the row after the removal committed.
+  const [removing, allowing] = await holdingWorkspace(removed.auth.workspaceId, async () => {
+    const { pending: removing } = await startAndWait(1, () =>
+      removeFromWorkspace(deps, remover.auth, { userId: removed.auth.userId }),
+    );
+    const { pending: allowing } = await startAndWait(2, () =>
+      setAgentPermission(deps, removed.auth, { userId: member.auth.userId, allowed: true }),
+    );
+    return [removing, allowing];
+  });
+
+  expect(await removing).toEqual({ ok: true, value: null });
+  expect(await allowing).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(await canCreate(deps, remover.auth)).toEqual({ Grace: true, Alan: false });
 });

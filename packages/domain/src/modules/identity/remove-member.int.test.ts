@@ -313,3 +313,29 @@ it("an Owner demoted while their removal of a member waits for the workspace get
   expect(await namesIn(deps, demoter.auth)).toEqual(["Ada", "Grace", "Alan"]);
   expect(await resolveViewer(deps, member.headers)).not.toBeNull();
 });
+
+// fails if: the role read after the lock includes the Owner's row marked removed (ADR-0024), so an Owner removed
+// while their removal waits for the workspace still removes someone (#153)
+it("an Owner removed while their removal of a member waits for the workspace gets forbidden, and nobody else leaves", async () => {
+  const deps = makeTestDeps();
+  const removed = await ownerOfNewWorkspace(deps, ada);
+  const remover = await personIn(deps, removed.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, removed.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the Owner's removal queues at it first, their own
+  // removal of the member second, so the second takes the row after the first committed.
+  const [removingOwner, removingMember] = await holdingWorkspace(removed.auth.workspaceId, async () => {
+    const { pending: removingOwner } = await startAndWait(1, () =>
+      removeFromWorkspace(deps, remover.auth, { userId: removed.auth.userId }),
+    );
+    const { pending: removingMember } = await startAndWait(2, () =>
+      removeFromWorkspace(deps, removed.auth, { userId: member.auth.userId }),
+    );
+    return [removingOwner, removingMember];
+  });
+
+  expect(await removingOwner).toEqual({ ok: true, value: null });
+  expect(await removingMember).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(await namesIn(deps, remover.auth)).toEqual(["Grace", "Alan"]);
+  expect(await resolveViewer(deps, member.headers)).not.toBeNull();
+});

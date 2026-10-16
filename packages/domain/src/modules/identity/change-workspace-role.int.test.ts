@@ -142,3 +142,32 @@ it("an Owner demoted while their promotion of a member waits for the workspace g
     "Alan:member",
   ]);
 });
+
+// fails if: the role read after the lock includes the Owner's row marked removed (ADR-0024), so an Owner removed
+// while their promotion of a member waits for the workspace still promotes them (#153)
+it("an Owner removed while their promotion of a member waits for the workspace gets forbidden, and nothing changes", async () => {
+  const deps = makeTestDeps();
+  const removed = await ownerOfNewWorkspace(deps, ada);
+  const remover = await personIn(deps, removed.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, removed.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the removal queues at it first, the promotion second,
+  // so the promotion takes the row after the removal committed.
+  const [removing, promoting] = await holdingWorkspace(removed.auth.workspaceId, async () => {
+    const { pending: removing } = await startAndWait(1, () =>
+      removeFromWorkspace(deps, remover.auth, { userId: removed.auth.userId }),
+    );
+    const { pending: promoting } = await startAndWait(2, () =>
+      changeWorkspaceRole(deps, removed.auth, { userId: member.auth.userId, role: "owner" }),
+    );
+    return [removing, promoting];
+  });
+
+  expect(await removing).toEqual({ ok: true, value: null });
+  expect(await promoting).toEqual({ ok: false, error: { code: "forbidden" } });
+  const members = await listMembers(deps, remover.auth);
+  expect(members.ok && members.value.members.map((person) => `${person.name}:${person.role}`)).toEqual([
+    "Grace:owner",
+    "Alan:member",
+  ]);
+});
