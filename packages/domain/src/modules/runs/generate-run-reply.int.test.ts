@@ -10,6 +10,13 @@ import { queueRuns } from "./queue-runs.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
+/** A run's starting limits (#20), with nothing spent yet; what it spends is not followed here. */
+const budget = {
+  limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostUsd: 5 },
+  spent: { steps: 0, activeMs: 0, costUsd: 0 },
+  onSpent: () => undefined,
+};
+
 // fails if: the model does not get the run's context, the reply does not come back whole, or its text is logged
 it("the agent runtime gets the run's context, and the reply comes back with its usage; only ids and usage are logged", async () => {
   const deps = makeTestDeps();
@@ -26,6 +33,7 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
     runId: run?.runId ?? "",
     contextTokens: 1000,
     signal: new AbortController().signal,
+    ...budget,
   });
 
   expect(agentRuntime.calls).toEqual([
@@ -34,6 +42,7 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
   expect(reply).toEqual({
     ok: true,
     value: {
+      kind: "finished",
       text: "A reply nobody may log",
       usage: {
         inputTokens: 30,
@@ -43,6 +52,7 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
         totalTokens: 42,
         costUsd: 0.0001,
       },
+      spent: { steps: 1, activeMs: 0, costUsd: 0.0001 },
     },
   });
   const logged = JSON.stringify(deps.logger.lines);
@@ -79,6 +89,7 @@ it("a person removed from the Room before the model's turn gets no generation, a
     runId: run?.runId ?? "",
     contextTokens: 1000,
     signal: new AbortController().signal,
+    ...budget,
   });
 
   expect(reply).toEqual({ ok: false, error: { code: "requester_lost_access" } });
@@ -98,6 +109,7 @@ it("an agent taken out of the Room before the model's turn is not called", async
     runId: run?.runId ?? "",
     contextTokens: 1000,
     signal: new AbortController().signal,
+    ...budget,
   });
 
   expect(reply).toEqual({ ok: false, error: { code: "agent_not_in_room" } });

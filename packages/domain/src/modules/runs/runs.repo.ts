@@ -3,11 +3,14 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { RunStatus } from "../rooms/index.ts";
+import { isRunFailure, isRunLimit, type RunFailure, type RunLimit, type RunStatus } from "../rooms/index.ts";
 import { run } from "./runs.schema.ts";
 
 /** How a done run ended (#19): its reply posted, or why the reply did not enter the Room. */
-export type RunOutcome = "posted" | "requester_lost_access" | "agent_not_in_room" | "held";
+export type DoneOutcome = "posted" | "requester_lost_access" | "agent_not_in_room" | "held";
+
+/** How a finished run ended: done (#19), stopped at a limit or failed (#20). Each value belongs to one status. */
+export type RunOutcome = DoneOutcome | RunLimit | RunFailure;
 
 /** A run as the code reads it. */
 export type RunRecord = {
@@ -39,7 +42,15 @@ const runColumns = {
 
 const asStatus = (status: string): RunStatus => {
   // The check constraint on run.status allows only these.
-  if (status === "queued" || status === "working" || status === "done") return status;
+  if (
+    status === "queued" ||
+    status === "working" ||
+    status === "done" ||
+    status === "limit_reached" ||
+    status === "failed"
+  ) {
+    return status;
+  }
   throw new Error(`run.status has an unknown value: ${status}`);
 };
 
@@ -50,7 +61,9 @@ const asOutcome = (outcome: string | null): RunOutcome | null => {
     outcome === "posted" ||
     outcome === "requester_lost_access" ||
     outcome === "agent_not_in_room" ||
-    outcome === "held"
+    outcome === "held" ||
+    isRunLimit(outcome) ||
+    isRunFailure(outcome)
   ) {
     return outcome;
   }
@@ -92,7 +105,7 @@ export async function findRun(db: Db | Tx, auth: AuthContext, runId: string): Pr
 }
 
 /**
- * Moves the run from `from` to `to`, stamping when it started or finished, and how it ended when it is done; false
+ * Moves the run from `from` to `to`, stamping when it started or finished, and how it ended when it finished; false
  * when it is not in `from` (another step moved it already). A transition of state, so `UPDATE … WHERE status = …
  * RETURNING` and no lock (skill `arquitetura`).
  */
@@ -101,13 +114,13 @@ export async function transitionRun(
   auth: AuthContext,
   change:
     | { runId: string; from: RunStatus; to: "queued" | "working"; at: Date }
-    | { runId: string; from: RunStatus; to: "done"; at: Date; outcome: RunOutcome },
+    | { runId: string; from: RunStatus; to: "done" | "limit_reached" | "failed"; at: Date; outcome: RunOutcome },
 ): Promise<boolean> {
   const stamp =
-    change.to === "working"
-      ? { startedAt: change.at }
-      : change.to === "done"
-        ? { finishedAt: change.at, outcome: change.outcome }
+    "outcome" in change
+      ? { finishedAt: change.at, outcome: change.outcome }
+      : change.to === "working"
+        ? { startedAt: change.at }
         : {};
   const rows = await tx
     .update(run)

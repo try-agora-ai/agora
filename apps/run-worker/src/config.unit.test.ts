@@ -7,9 +7,10 @@ const required = {
   OPENAI_API_KEY: "sk-test",
 };
 
-// fails if: the starting values of #18 (items 9 and 11) are not the ones the worker runs with when nothing is set, or
-// a run left queued without its workflow waits longer than a few seconds to be launched again (ADR-0034)
-it("with only the required variables, a run uses the starting values of #18", () => {
+// fails if: the starting values of #18 (items 9 and 11) and of #20 (the limits, and 4 attempts waiting from 2 seconds)
+// are not the ones the worker runs with when nothing is set, or a run left queued without its workflow waits longer
+// than a few seconds to be launched again (ADR-0034)
+it("with only the required variables, a run uses the starting values of #18 and #20", () => {
   expect(loadConfig(required)).toEqual({
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
     redisUrl: "redis://cache.internal:6379",
@@ -24,8 +25,11 @@ it("with only the required variables, a run uses the starting values of #18", ()
       heartbeatIntervalMs: 2_000,
       heartbeatTimeoutMs: 30_000,
       modelTimeoutMs: 600_000,
-      modelMaxAttempts: 3,
+      modelMaxAttempts: 4,
+      modelRetryInitialMs: 2_000,
       contextTokens: 16_000,
+      limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostUsd: 5 },
+      maxDurationMs: 2_700_000,
     },
   });
 });
@@ -37,6 +41,29 @@ it.each(["OPENAI_API_KEY", "API_DATABASE_URL", "REDIS_URL"])("refuses to start w
 
   expect(() => loadConfig(env)).toThrow(ConfigError);
   expect(() => loadConfig(env)).toThrow(`${name} is required`);
+});
+
+// fails if: the limits are not read from the environment, so changing them needs a change of code (#20)
+it("reads a run's limits from the environment", () => {
+  const config = loadConfig({
+    ...required,
+    RUN_MAX_STEPS: "2",
+    RUN_MAX_ACTIVE_MS: "60000",
+    RUN_MAX_COST_USD: "0.25",
+    RUN_MAX_DURATION_MS: "120000",
+  });
+
+  expect(config.run.limits).toEqual({ maxSteps: 2, maxActiveMs: 60_000, maxCostUsd: 0.25 });
+  expect(config.run.maxDurationMs).toBe(120_000);
+});
+
+// fails if: the safety net of a run's total time can be set below its limit of active work, so a run within its limits
+// is ended as timed out (#20, item 6)
+it("refuses a run's total time that is not longer than its active time", () => {
+  const env = { ...required, RUN_MAX_ACTIVE_MS: "60000", RUN_MAX_DURATION_MS: "60000" };
+
+  expect(() => loadConfig(env)).toThrow(ConfigError);
+  expect(() => loadConfig(env)).toThrow("RUN_MAX_DURATION_MS is invalid");
 });
 
 // fails if: Temporal Cloud's settings are read wrong, so the worker connects without TLS or to another namespace

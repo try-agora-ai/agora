@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
 import { type AuthContext, createTemporalRunLauncher, listRoomEvents, queueRuns } from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, roomWithAgent, testWorkerConnections } from "@agora/domain/testing";
+import { defaultPayloadConverter } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { defaultSettings, runWorkerFor, startTemporal } from "../testing/temporal.ts";
@@ -62,13 +63,20 @@ async function runStatuses(deps: TestDeps, owner: AuthContext, roomId: string): 
 }
 
 /** Starts the doomed worker in its own process; resolves with it and a function that waits for one of its lines. */
-async function startDoomedWorker(heartbeatTimeoutMs: number) {
+async function startDoomedWorker(
+  heartbeatTimeoutMs: number,
+  {
+    settings = {},
+    modelCalls = 0,
+  }: { settings?: Partial<ReturnType<typeof defaultSettings>>; modelCalls?: number } = {},
+) {
   const script = fileURLToPath(new URL("../testing/doomed-worker.ts", import.meta.url));
   const input = {
     address: env.address,
     namespace: env.namespace ?? "default",
     ...testWorkerConnections(),
-    settings: { ...defaultSettings(), heartbeatTimeoutMs },
+    settings: { ...defaultSettings(), heartbeatTimeoutMs, ...settings },
+    modelCalls,
   };
   const child = spawn(process.execPath, [script, JSON.stringify(input)], { stdio: ["ignore", "pipe", "inherit"] });
   children.push(child);
@@ -133,4 +141,33 @@ it("a worker shut down during the generation stops it at once, and another worke
   expect(reply).toEqual({ outcome: "posted" });
   expect(await agentReplies(deps, owner, roomId)).toEqual(["from the worker that stayed"]);
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
+});
+
+// fails if: what a run spent is kept only in the memory of the worker that ran it, so a worker that dies resets its
+// steps and the run gets its whole limit again (#20)
+it("killing the worker in the middle of a run keeps its steps: the next worker only makes the ones left", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  const limits = { ...defaultSettings().limits, maxSteps: 5 };
+  const doomed = await startDoomedWorker(3_000, { settings: { limits }, modelCalls: 3 });
+  await launcher.launch(request);
+  await doomed.said("generating");
+  // Killed only once the server holds the three steps in the attempt's heartbeat: before that they were not durable.
+  const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+  const heartbeatSteps = async () => {
+    const [payload] = (await handle.describe()).raw.pendingActivities?.[0]?.heartbeatDetails?.payloads ?? [];
+    return payload ? defaultPayloadConverter.fromPayload<{ steps: number }>(payload).steps : 0;
+  };
+  await expect.poll(heartbeatSteps, { timeout: 10_000 }).toBe(3);
+
+  doomed.child.kill("SIGKILL");
+  await once(doomed.child, "exit");
+  const survivor = new FakeAgentRuntime().willWork(5, "never posted", { costUsd: 0.01 });
+  const worker = await runWorkerFor(env, survivor, { deps, settings: { limits } });
+  const end = await worker.runUntil(handle.result());
+
+  expect(end).toEqual({ outcome: "step_limit" });
+  expect(survivor.modelCalls).toBe(2);
+  expect(await agentReplies(deps, owner, roomId)).toEqual([]);
+  expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "limit_reached"]);
 });

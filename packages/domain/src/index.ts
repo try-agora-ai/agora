@@ -61,6 +61,8 @@ export {
   type RoomEvent,
   type RoomFollow,
   type RoomView,
+  type RunFailure,
+  type RunLimit,
   removeFromWorkspace,
   removeRoomAgent,
   removeRoomMember,
@@ -76,6 +78,8 @@ export {
   postMessageAndRequestRuns,
   postRunReply,
   queueRuns,
+  type RunOutcome,
+  type RunSpent,
   relaunchQueuedRuns,
   reportStuckRuns,
 } from "./modules/runs/index.ts";

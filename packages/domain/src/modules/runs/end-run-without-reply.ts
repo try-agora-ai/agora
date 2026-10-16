@@ -1,38 +1,48 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { isRunFailure, isRunLimit, type RunFailure, type RunLimit } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { findRun, type RunOutcome, type RunRecord } from "./runs.repo.ts";
 
 type EndDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 
-/** The run is done: what it ended with, and whether an earlier call had already ended it. */
+/** The run finished: what it ended with, and whether an earlier call had already ended it. */
 export type Ended = { outcome: RunOutcome; resent: boolean };
 
 /**
- * The run ends without posting, and says why (#19): the reason is recorded in the run, never its content. Ends the
- * agent's writing. Repeating it answers how the run ended, `resent`.
+ * The run ends without posting, and says why: done, when whoever asked lost the Room or the agent left it (#19);
+ * limit_reached or failed, with the limit or the failure (#20). The reason is recorded in the run, never its content.
+ * Ends the agent's writing. Repeating it answers how the run ended, `resent`.
  */
 export async function endRunWithoutReply(
   deps: EndDeps,
   auth: AuthContext,
-  input: { runId: string; outcome: "requester_lost_access" | "agent_not_in_room" },
+  input: { runId: string; outcome: "requester_lost_access" | "agent_not_in_room" | RunLimit | RunFailure },
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
   return endRun(deps, auth, run, input.outcome);
 }
 
-/** Moves the run to done with `outcome`, for a run that posts nothing; `postRunReply` ends a held reply here too. */
+/** Moves the run to its final state for `outcome`, for a run that posts nothing; `postRunReply` ends a held reply here. */
 export async function endRun(
   deps: EndDeps,
   auth: AuthContext,
   run: RunRecord,
   outcome: Exclude<RunOutcome, "posted">,
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
-  const ended = await changeRunState(deps, auth, { runId: run.id, status: "done", outcome });
+  const ended = await changeRunState(
+    deps,
+    auth,
+    isRunLimit(outcome)
+      ? { runId: run.id, status: "limit_reached", outcome }
+      : isRunFailure(outcome)
+        ? { runId: run.id, status: "failed", outcome }
+        : { runId: run.id, status: "done", outcome },
+  );
   if (!ended.ok && ended.error.code === "run_not_found") return err(ended.error);
-  const done = await findRun(deps.db, auth, run.id);
-  if (done?.status !== "done" || done.outcome === null) throw new Error("An ended run is not done");
-  return ok({ outcome: done.outcome, resent: !ended.ok || done.outcome !== outcome });
+  const finished = await findRun(deps.db, auth, run.id);
+  if (finished === undefined || finished.outcome === null) throw new Error("An ended run is not finished");
+  return ok({ outcome: finished.outcome, resent: !ended.ok || ended.value.resent || finished.outcome !== outcome });
 }

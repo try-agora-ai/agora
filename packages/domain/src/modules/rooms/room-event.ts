@@ -20,13 +20,38 @@ type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: st
 /** An admin renamed the Room (#115): its name from this event on. */
 type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
 
-/** Where a run of an agent is (#18): asked for, generating, finished. */
-export type RunStatus = "queued" | "working" | "done";
+/**
+ * Where a run of an agent is (#18): asked for, generating, finished; or, posting nothing, stopped at one of its limits
+ * or failed (#20).
+ */
+export type RunStatus = "queued" | "working" | "done" | "failed" | "limit_reached";
 
-/** A run changed state (#18); `triggerSeq` is the seq of the message that asked for it. */
+const RUN_LIMITS = ["step_limit", "active_time_limit", "cost_limit"] as const;
+const RUN_FAILURES = ["model_unavailable", "model_refused", "timeout", "unexpected_error"] as const;
+
+/** The limit a run stopped at (#20). */
+export type RunLimit = (typeof RUN_LIMITS)[number];
+
+/** Why a run failed (#20): never the provider's words, which may echo the conversation (ADR-0014). */
+export type RunFailure = (typeof RUN_FAILURES)[number];
+
+export const isRunLimit = (reason: unknown): reason is RunLimit => RUN_LIMITS.some((limit) => limit === reason);
+
+export const isRunFailure = (reason: unknown): reason is RunFailure =>
+  RUN_FAILURES.some((failure) => failure === reason);
+
+type RunPayload = { runId: string; agentId: string; triggerSeq: number };
+
+/**
+ * A run changed state (#18); `triggerSeq` is the seq of the message that asked for it. A run that stopped at a limit
+ * or failed says why, and who asked for it: they may dismiss the Room's line of it (#20).
+ */
 type RunStateChanged = {
   type: "run.state_changed";
-  payload: { runId: string; agentId: string; status: RunStatus; triggerSeq: number };
+  payload:
+    | (RunPayload & { status: "queued" | "working" | "done" })
+    | (RunPayload & { status: "limit_reached"; reason: RunLimit; requestedBy: string })
+    | (RunPayload & { status: "failed"; reason: RunFailure; requestedBy: string });
 };
 
 /**
