@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, USER, WORKSPACE } from "./testing/render-app.tsx";
 
 const UNAUTHENTICATED = {
@@ -190,9 +190,9 @@ const PEOPLE = {
 
 // fails if: a development build does not offer the sample people, or signing in as one loses the page being opened
 it("in development, Sign in as… lists the people and signs in as the one chosen", async () => {
-  const { visited } = renderApp({ "/api/me": UNAUTHENTICATED, "/api/auth/people": PEOPLE }, "/rooms/42", {
-    directSignIn: true,
-  });
+  vi.stubEnv("DEV", true);
+  vi.stubEnv("PROD", false);
+  const { visited } = renderApp({ "/api/me": UNAUTHENTICATED, "/api/auth/people": PEOPLE }, "/rooms/42");
 
   const list = await screen.findByRole("region", { name: "Sign in as…" });
   expect(
@@ -208,6 +208,8 @@ it("in development, Sign in as… lists the people and signs in as the one chose
 
 // fails if: Sign in as… shows up where the API does not offer it, as in production
 it("Sign in as… does not appear when the API answers 404", async () => {
+  vi.stubEnv("DEV", true);
+  vi.stubEnv("PROD", false);
   renderApp(
     {
       "/api/me": UNAUTHENTICATED,
@@ -217,7 +219,6 @@ it("Sign in as… does not appear when the API answers 404", async () => {
       },
     },
     "/",
-    { directSignIn: true },
   );
 
   expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
@@ -226,6 +227,9 @@ it("Sign in as… does not appear when the API answers 404", async () => {
 
 // fails if: a production build asks the API for people to sign in as
 it("a production build never asks for the people one can sign in as", async () => {
+  // The build condition itself, as `vite build` sets it, and not a flag the test hands to the app.
+  vi.stubEnv("DEV", false);
+  vi.stubEnv("PROD", true);
   const { api } = renderApp({ "/api/me": UNAUTHENTICATED, "/api/auth/people": PEOPLE });
 
   expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();

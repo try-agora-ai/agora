@@ -1,6 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
+
+// Each test renders the build that ships, as `vite build` makes it; a test of the development build stubs `DEV` back.
+// `unstubEnvs` in the configuration restores the real values after each test.
+beforeEach(() => {
+  vi.stubEnv("DEV", false);
+  vi.stubEnv("PROD", true);
+});
 
 afterEach(() => {
   cleanup();

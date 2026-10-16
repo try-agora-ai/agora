@@ -39,10 +39,9 @@ export const sidebar = () => screen.getByRole("navigation", { name: "Sidebar" })
 
 /**
  * The whole app at `path`, with the API faked at the network edge; `visited` collects full-page navigations and
- * `live` is the tab's realtime connection. `directSignIn` stands for a development build, which asks the API for
- * the people one can sign in as.
+ * `live` is the tab's realtime connection.
  */
-export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/", { directSignIn = false } = {}) {
+export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/") {
   const api = fakeApiFetch(routes);
   const visited: string[] = [];
   const live = fakeRealtime();
@@ -53,7 +52,6 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
       realtime={live.realtime}
       location={{ pathname: url.pathname, search: url.search }}
       navigate={(to) => visited.push(to)}
-      directSignIn={directSignIn}
     />,
   );
   return { api, visited, live };

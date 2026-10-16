@@ -39,8 +39,6 @@ type Props = {
   location?: { pathname: string; search: string };
   /** Leaves the web for the login; only tests pass it. */
   navigate?: (url: string) => void;
-  /** Asks the API for people to sign in as without a provider; only a development build does (#133). */
-  directSignIn?: boolean;
 };
 
 export default function App({
@@ -48,7 +46,6 @@ export default function App({
   realtime,
   location = window.location,
   navigate = (url) => window.location.assign(url),
-  directSignIn = import.meta.env.DEV,
 }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const signedOut = useCallback(() => setState({ kind: "signed-out" }), []);
@@ -67,7 +64,8 @@ export default function App({
   const [people, setPeople] = useState<SignInPeopleResponse["people"]>([]);
   const signedOutNow = state.kind === "signed-out";
   useEffect(() => {
-    if (!signedOutNow || !directSignIn) return;
+    // #133: only a development build asks for people to sign in as without a provider; `vite build` drops this.
+    if (!signedOutNow || !import.meta.env.DEV) return;
     let current = true;
     // Any failure, the 404 of an API that does not offer it included, leaves the page with the providers only.
     void fetchSignInPeople(client).then((result) => {
@@ -76,7 +74,7 @@ export default function App({
     return () => {
       current = false;
     };
-  }, [signedOutNow, directSignIn, client]);
+  }, [signedOutNow, client]);
 
   if (state.kind === "loading") return <Skeleton className="m-6 h-24" />;
   if (state.kind === "failed") {
