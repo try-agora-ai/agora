@@ -1,4 +1,4 @@
-# ADR-0031: Os emails saem pelo Resend, chamado por HTTP atrás da porta Mailer, e a produção não sobe sem a chave
+# ADR-0032: Os emails saem pelo Resend, chamado por HTTP atrás da porta Mailer, e a produção não sobe sem a chave
 
 Status: proposta
 Data: 2026-10-16

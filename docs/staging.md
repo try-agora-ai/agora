@@ -36,7 +36,7 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `api` | `BETTER_AUTH_SECRET` | Gerado só para o staging: `openssl rand -base64 32` |
 | `api` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Clients próprios do staging, com os retornos `https://staging.tryagora.ai/api/auth/callback/google` e `…/callback/microsoft` |
 | `api` | `NODE_ENV` | `production` (a imagem já define; `staging` impede a partida) |
-| `api` | `RESEND_API_KEY` | Chave do Resend só de envio ("Sending access"), restrita ao domínio `tryagora.ai`. Sem ela a API não sobe (ADR-0031) |
+| `api` | `RESEND_API_KEY` | Chave do Resend só de envio ("Sending access"), restrita ao domínio `tryagora.ai`. Sem ela a API não sobe (ADR-0032) |
 | `api` | `RESEND_FROM` | `Ágora <no-reply@tryagora.ai>` |
 | `api` | `PORT`, `HOST` | Não definir: `3000` e `::`, que escuta em IPv6 e IPv4 |
 | `api` | `RAILWAY_DOCKERFILE_PATH` | `apps/api/Dockerfile` |

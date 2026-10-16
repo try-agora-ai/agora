@@ -50,13 +50,14 @@ export function createResendMailer(options: {
           }),
           signal: AbortSignal.timeout(timeoutMs),
         });
+        // Read to the end so the connection goes back to the pool; the body is not used. Inside the try: the timeout
+        // also covers a body that stops arriving.
+        await response.arrayBuffer();
       } catch (error) {
         throw new ResendError(
           error instanceof DOMException && error.name === "TimeoutError" ? "TIMEOUT" : "UNREACHABLE",
         );
       }
-      // Read to the end so the connection goes back to the pool; the body is not used.
-      await response.arrayBuffer();
       if (!response.ok) throw new ResendError(`HTTP_${response.status}`);
       return "sent";
     },

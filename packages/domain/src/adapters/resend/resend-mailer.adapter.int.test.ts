@@ -106,6 +106,17 @@ it("rejects with TIMEOUT when Resend does not answer in time", async () => {
   expect(resend.received).toHaveLength(1);
 });
 
+// fails if: reading the answer escapes the timeout's translation, so the failure is logged without its reason
+it("rejects with TIMEOUT when Resend sends the headers and never finishes the body", async () => {
+  const resend = await fakeResend((res) => {
+    res.writeHead(200, { "content-type": "application/json", "content-length": "100" });
+    res.write('{"id":');
+  });
+  const mailer = createResendMailer({ apiKey: API_KEY, from: FROM, baseUrl: resend.baseUrl, timeoutMs: 100 });
+
+  await expect(mailer.send(email)).rejects.toMatchObject({ code: "TIMEOUT" });
+});
+
 // fails if: a Resend that cannot be reached is not told apart from one that refused the email
 it("rejects with UNREACHABLE when nothing listens at Resend's address", async () => {
   const resend = await fakeResend(json(200, {}));
