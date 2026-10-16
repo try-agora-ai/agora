@@ -26,8 +26,25 @@ async function shutdown(server: Server, deps: Pick<Deps, "db" | "redis" | "logge
   return failed ? 1 : 0;
 }
 
-/** Register before accepting connections, including TCP clients that have sent no HTTP request. */
-export function createShutdown(server: Server, deps: Pick<Deps, "db" | "redis" | "logger">, timeoutMs = 10_000) {
+type StartTimer = (ms: number, onExpire: () => void) => { cancel(): void };
+
+// Unreferenced, so a pending deadline never keeps the process alive by itself.
+const nodeTimer: StartTimer = (ms, onExpire) => {
+  const handle = setTimeout(onExpire, ms);
+  handle.unref();
+  return { cancel: () => clearTimeout(handle) };
+};
+
+/**
+ * Register before accepting connections, including TCP clients that have sent no HTTP request.
+ * `startTimer` lets a test decide when the deadline passes.
+ */
+export function createShutdown(
+  server: Server,
+  deps: Pick<Deps, "db" | "redis" | "logger">,
+  timeoutMs = 10_000,
+  startTimer: StartTimer = nodeTimer,
+) {
   const connections = new Map<Socket, number>();
   let closing: Promise<number> | undefined;
   server.on("connection", (socket) => {
@@ -47,13 +64,12 @@ export function createShutdown(server: Server, deps: Pick<Deps, "db" | "redis" |
   return () => {
     if (closing !== undefined) return closing;
     const deadline = Promise.withResolvers<number>();
-    // One unreferenced deadline also bounds dependencies that never finish closing.
-    const timer = setTimeout(() => {
+    // One deadline also bounds dependencies that never finish closing.
+    const timer = startTimer(timeoutMs, () => {
       deps.logger.warn("shutdown timed out", { timeoutMs, openConnections: connections.size });
       deadline.resolve(1);
-    }, timeoutMs);
-    timer.unref();
-    closing = Promise.race([shutdown(server, deps), deadline.promise]).finally(() => clearTimeout(timer));
+    });
+    closing = Promise.race([shutdown(server, deps), deadline.promise]).finally(() => timer.cancel());
     for (const [socket, active] of connections) {
       if (active === 0) socket.destroy();
     }
