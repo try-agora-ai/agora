@@ -7,6 +7,7 @@ import { changeWorkspaceRole, resolveViewer } from "../identity/index.ts";
 import { createRoom } from "./create-room.ts";
 import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { followRoom, type RoomFollow } from "./follow-room.ts";
+import { listAccessLog } from "./list-access-log.ts";
 import { postMessage } from "./post-message.ts";
 import type { RoomEvent } from "./room-event.ts";
 import { readRoomLiveState, renewPresence, signalTyping } from "./room-live.ts";
@@ -104,6 +105,26 @@ it("an Owner following a Room they are not in receives new messages and stays ou
   expect((await renewPresence(deps, olga, { streamId: STREAM, roomIds: [roomId] })).ok).toBe(true);
   expect((await readRoomLiveState(deps, roomId)).present).toEqual([]);
   await follow.stop();
+});
+
+// fails if: an Owner opens a stream of a Room they are not in, without first reading its history, and nothing is
+// recorded in the log of audit
+it("an Owner who opens a stream of a Room they are not in records one owner.room_opened entry", async () => {
+  const deps = makeTestDeps();
+  const { ada, olga, roomId } = await scenario(deps);
+
+  const follow = await open(deps, olga, roomId);
+  await follow.stop();
+
+  const log = await listAccessLog(deps, olga, {});
+  expect(log.ok ? log.value.map((entry) => [entry.ownerName, entry.roomId]) : log.error.code).toEqual([
+    ["Olga", roomId],
+  ]);
+  // A member following the Room records nothing.
+  const followed = await open(deps, ada, roomId);
+  await followed.stop();
+  const after = await listAccessLog(deps, olga, {});
+  expect(after.ok ? after.value.length : after.error.code).toBe(1);
 });
 
 // fails if: an Owner who only reads a Room shows in its "typing"
