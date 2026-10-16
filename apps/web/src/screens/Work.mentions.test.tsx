@@ -154,6 +154,58 @@ it("a read the API did not take is sent again ten seconds later", async () => {
   await waitFor(() => expect(reads(api.requests)).toHaveLength(2));
 });
 
+// fails if: a read the API did not take keeps counting the Room as seen after the person left it, and hides the @
+// that every later list reports
+it("a read the API did not take, with the Room left before the next try, lets the list show its @", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": [listed(true), listed(true)],
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: { status: 200, body: { events: [message(1), message(2)], lastSeq: 2 } },
+      [`POST /api/rooms/${ROOM_B.id}/read`]: { status: 503, body: null },
+      "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  expect(await screen.findByText("message 2")).toBeVisible();
+  await waitFor(() => expect(reads(api.requests)).toHaveLength(1));
+  expect(marked()).toEqual([]);
+
+  fireEvent.click(screen.getByLabelText("Library"));
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(reads(api.requests)).toHaveLength(1);
+});
+
+// fails if: a list asked before a mention arrived live, and answered after, takes the "@" of that mention away
+it("a list asked before a live mention, and answered after it, keeps the @", async () => {
+  const list = held();
+  const { live } = renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": [listed(false), list.reply],
+    [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+    [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+  });
+  expect(await screen.findByRole("link", { name: "Design team" })).toBeVisible();
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  fireEvent.click(screen.getByRole("link", { name: "Product launch" }));
+  await screen.findByRole("heading", { level: 1, name: "Product launch" });
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  act(() => live.latest().emit("room.mentioned", { roomId: ROOM_B.id }));
+  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+
+  await act(async () => list.release(listed(false)));
+
+  expect(marked()).toEqual([`/rooms/${ROOM_B.id}`]);
+});
+
 const listReads = (requests: string[]) => requests.filter((request) => request === "GET /api/rooms");
 
 // fails if: on the home screen, with no Room open and so no realtime connection, a new mention needs a reload

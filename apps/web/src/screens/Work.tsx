@@ -80,19 +80,21 @@ export function Work({
     [],
   );
 
-  // #17: the Rooms this tab created and read, with the tick of `clock` at which the API took each. A list asked for
-  // before was answered with the Room as it was, and does not undo it. A read is `pending` until the API took it:
-  // until then the Room counts as seen.
+  // #17: the "@" of a Room follows what this tab learned last about it, in the order of `clock`. A mention heard live
+  // or a read the API took is newer than a list asked for before it, so that list does not undo it; a list asked for
+  // after replaces it. A read on its way (`at: null`) counts the Room as seen until the API answers; refused, it is
+  // dropped and the next list decides. Neither the list nor `room.mentioned` carries a seq, so this order stands in for
+  // "the highest seq wins".
   const clock = useRef(0);
-  const reads = useRef(new Map<string, "pending" | number>());
+  const known = useRef(new Map<string, { mentioned: boolean; at: number | null }>());
   const created = useRef(new Map<string, number>());
   /** The list the API answered for a request made at `askedAt`, with the changes it could not know yet. */
   const fromList = useCallback(
     (listed: RoomListResponse["rooms"], askedAt: number, shown: RoomListResponse["rooms"]) => {
-      const after = (at: number | undefined) => at !== undefined && at > askedAt;
+      const after = (at: number | null | undefined) => at !== undefined && (at === null || at > askedAt);
       const fresh = listed.map((other) => {
-        const read = reads.current.get(other.id);
-        return { ...other, mentioned: other.mentioned && !(read === "pending" || after(read)) };
+        const fact = known.current.get(other.id);
+        return fact && after(fact.at) ? { ...other, mentioned: fact.mentioned } : other;
       });
       // A Room created since is newer than the list: it stays first, as addRoom put it.
       const createdSince = shown.filter(
@@ -104,11 +106,15 @@ export function Work({
   );
   const seen = useCallback(
     async (id: string, seq: number) => {
-      reads.current.set(id, "pending");
+      const reading = { mentioned: false, at: null };
+      known.current.set(id, reading);
       markMentioned(id, false);
       const told = await markRoomRead(client, id, seq);
-      // A mention that arrived meanwhile took the Room out of `reads`: it stays mentioned.
-      if (told && reads.current.get(id) === "pending") reads.current.set(id, ++clock.current);
+      // A mention heard meanwhile replaced this read: it stays the newest.
+      if (known.current.get(id) === reading) {
+        if (told) known.current.set(id, { mentioned: false, at: ++clock.current });
+        else known.current.delete(id);
+      }
       return told;
     },
     [client, markMentioned],
@@ -121,7 +127,7 @@ export function Work({
     () =>
       realtime.onMention((mentionedIn) => {
         if (mentionedIn === openRoomId.current && document.visibilityState === "visible") return;
-        reads.current.delete(mentionedIn);
+        known.current.set(mentionedIn, { mentioned: true, at: ++clock.current });
         markMentioned(mentionedIn, true);
       }),
     [realtime, markMentioned],
