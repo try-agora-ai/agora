@@ -142,9 +142,14 @@ it("an admin adds a person of the workspace: the person sees the Room and its hi
   expect((await listRooms(deps, bea)).map((room) => room.name)).toEqual(["Product launch"]);
   const history = await listRoomEvents(deps, bea, { roomId, limit: 50 });
   if (!history.ok) throw new Error(history.error.code);
-  expect(history.value.events.map((event) => [event.seq, event.type, event.author.id, event.payload])).toEqual([
-    [1, "member.added", ada.userId, { userId: bea.userId, name: "Bea" }],
-  ]);
+  expect(
+    history.value.events.map((event) => [
+      event.seq,
+      event.type,
+      "id" in event.author && event.author.id,
+      event.payload,
+    ]),
+  ).toEqual([[1, "member.added", ada.userId, { userId: bea.userId, name: "Bea" }]]);
 });
 
 // fails if: a person of another workspace enters the Room, or the refusal is not counted by reason
@@ -324,7 +329,7 @@ it("a member leaves the Room: member.removed is in the log, and they no longer s
     log.value.events.map((event) => [
       event.seq,
       event.type,
-      event.author.id,
+      "id" in event.author && event.author.id,
       "userId" in event.payload && event.payload.userId,
     ]),
   ).toEqual([

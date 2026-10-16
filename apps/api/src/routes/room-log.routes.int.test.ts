@@ -92,7 +92,7 @@ it("two members of the same Room read the same messages in the same order, with 
   ]);
   expect(seenByBea).toEqual(seenByAda);
   expect(seenByAda.lastSeq).toBe(3);
-  const authors = seenByAda.events.map((event) => event.author.id);
+  const authors = seenByAda.events.map((event) => "id" in event.author && event.author.id);
   expect(authors[0]).toBe(authors[2]);
   expect(authors[1]).not.toBe(authors[0]);
 });

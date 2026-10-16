@@ -62,7 +62,7 @@ async function roomAsSeenBy(deps: TestDeps, reader: AuthContext, roomId: string)
   return {
     members: room.value.members.map((person) => `${person.name}:${person.role}`).sort(),
     events: log.value.events.map((event) =>
-      event.type === "message.posted" ? event.type : `${event.type}:${event.payload.name}`,
+      event.type === "message.posted" ? event.type : `${event.type}:${"name" in event.payload && event.payload.name}`,
     ),
   };
 }
