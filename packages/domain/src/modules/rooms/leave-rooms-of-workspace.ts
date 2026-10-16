@@ -23,8 +23,9 @@ import {
  * `member.removed`. A Room never stays without an admin (glossary): when they were its only admin, the oldest
  * member left becomes admin, with `member.promoted`; a Room left with nobody goes to the Owner removing them, or,
  * when an Owner removes themselves, to the oldest Owner who stays, with `member.added` and `member.promoted`.
- * Runs in the caller's transaction, so the removal and its events commit together; the Rooms are locked in id
- * order, before the workspace row, so two removals do not deadlock. Returns what to announce after the commit.
+ * Runs in the caller's transaction, which already holds the workspace row (ADR-0026): no other removal can hand
+ * the person a Room after the list below is read. The removal and its events commit together, and the Rooms are
+ * locked in id order. Returns what to announce after the commit.
  */
 export async function leaveRoomsOfWorkspace(
   tx: Tx,

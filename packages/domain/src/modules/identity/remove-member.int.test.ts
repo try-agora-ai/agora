@@ -243,3 +243,54 @@ it("a removal refused with last_owner leaves the Room's members and log as they 
     events: [],
   });
 });
+
+/** How many transactions of this database Postgres shows waiting on a lock. */
+async function lockWaiters(): Promise<number> {
+  // Through the pool: inside a transaction pg_stat_activity is a snapshot that never changes.
+  const { rows } = await testWorker().db.$client.query<{ n: number }>(
+    `select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+  );
+  return rows[0]?.n ?? 0;
+}
+
+// fails if: a removal lists the person's Rooms before the removals of the workspace take turns, so a Room handed to
+// them by another removal in the meantime stays with a person who is no longer in the workspace (review of #132)
+it("an Owner leaving while another hands them a Room: the Room goes to the Owner who stays", async () => {
+  const deps = makeTestDeps();
+  const first = await ownerOfNewWorkspace(deps, ada);
+  const second = await personIn(deps, first.auth.workspaceId, grace, "owner");
+  const staying = await personIn(deps, first.auth.workspaceId, alan, "owner");
+  const firstRoom = await createRoom(deps, first.auth, { name: "First" });
+  const secondRoom = await createRoom(deps, second.auth, { name: "Second" });
+  if (!firstRoom.ok || !secondRoom.ok) throw new Error("a Room was not created");
+
+  // The barrier: a test connection holds the first Owner's Room, so their removal stops at it, after anything it
+  // read before locking the Room.
+  const holder = await testWorker().db.$client.connect();
+  let results: Awaited<ReturnType<typeof removeFromWorkspace>>[];
+  try {
+    await holder.query("begin");
+    await holder.query("select id from room where id = $1 for update", [firstRoom.value.id]);
+    const firstLeaving = removeFromWorkspace(deps, first.auth, { userId: first.auth.userId });
+    await expect.poll(lockWaiters, { timeout: 5_000, interval: 10 }).toBe(1);
+    // The second Owner leaves meanwhile: either it finishes, or it waits for the first removal to end.
+    let secondDone = false;
+    const secondLeaving = removeFromWorkspace(deps, second.auth, { userId: second.auth.userId }).finally(() => {
+      secondDone = true;
+    });
+    await expect
+      .poll(async () => secondDone || (await lockWaiters()) === 2, { timeout: 5_000, interval: 10 })
+      .toBe(true);
+    await holder.query("commit");
+    results = await Promise.all([firstLeaving, secondLeaving]);
+  } finally {
+    holder.release();
+  }
+
+  expect(results).toEqual([
+    { ok: true, value: null },
+    { ok: true, value: null },
+  ]);
+  expect((await listRooms(deps, staying.auth)).map((room) => room.name).sort()).toEqual(["First", "Second"]);
+  expect(await roomAsSeenBy(deps, staying.auth, secondRoom.value.id)).toMatchObject({ members: ["Alan:admin"] });
+});

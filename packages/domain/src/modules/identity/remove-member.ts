@@ -4,7 +4,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canManageWorkspace } from "../policy/index.ts";
 import { audit } from "./audit.ts";
-import { expireSessionsInWorkspace, isLastOwnerRefusal, markMemberRemoved } from "./member.repo.ts";
+import { expireSessionsInWorkspace, isLastOwnerRefusal, lockWorkspace, markMemberRemoved } from "./member.repo.ts";
 
 export type RemoveMemberError = { code: "forbidden" } | { code: "member_not_found" } | { code: "last_owner" };
 
@@ -24,6 +24,10 @@ export async function removeMember<T>(
   let removed: { left: T } | undefined;
   try {
     removed = await deps.db.transaction(async (tx) => {
+      // ADR-0026: the removals of a workspace take turns, from before `leaveRooms` lists the person's Rooms. A
+      // removal running beside this one could otherwise hand them a Room after the list was read (the person who
+      // leaves a Room alone hands it to an Owner who stays), and that Room would stay with someone removed.
+      await lockWorkspace(tx, auth);
       const left = await leaveRooms(tx);
       const now = deps.clock.now();
       if (!(await markMemberRemoved(tx, auth, input.userId, now))) return undefined;

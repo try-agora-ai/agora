@@ -3,7 +3,7 @@ import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts"
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { session, user, workspaceMember } from "./identity.schema.ts";
+import { session, user, workspace, workspaceMember } from "./identity.schema.ts";
 
 export type MemberRecord = {
   userId: string;
@@ -102,6 +102,15 @@ export async function findOldestOwnerOtherThan(tx: Tx, auth: AuthContext, userId
     .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id))
     .limit(1);
   return row?.userId;
+}
+
+/**
+ * Locks the caller's workspace row until the transaction ends, so the removals of one workspace take turns
+ * (ADR-0026). `FOR NO KEY UPDATE` is the lock the last-Owner trigger takes on the same row, so a removal never has
+ * to upgrade it; it does not block inserts that only reference the workspace (Rooms, members, invites).
+ */
+export async function lockWorkspace(tx: Tx, auth: AuthContext): Promise<void> {
+  await tx.select({ id: workspace.id }).from(workspace).where(inWorkspace(workspace.id, auth)).for("no key update");
 }
 
 /**
