@@ -1,8 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { dangerouslyFindMembershipOfUser, type WorkspaceView } from "./identity.repo.ts";
+import { dangerouslyFindMembershipOfUser, insertWorkspace, type WorkspaceView } from "./identity.repo.ts";
+import { isSecondWorkspaceRefusal } from "./invite.repo.ts";
+import { insertOwner } from "./member.repo.ts";
 import type { Viewer } from "./resolve-viewer.ts";
 
 type CreateWorkspaceError = { code: "workspace_name_required" } | { code: "already_in_workspace" };
@@ -23,24 +28,40 @@ function slugFor(name: string): string {
 
 /**
  * The first access: the person creates their workspace and becomes its Owner. Belonging to several workspaces
- * is out of scope (#9), so a person who already belongs to one is refused.
+ * is out of scope (#9), so a person who already belongs to one is refused. The workspace, its Owner and what
+ * `startRooms` writes (the default Room, passed by the rooms module, which depends on this one) commit together
+ * (ADR-0029): a workspace never exists without them. The session needs no change: it acts in the workspace the
+ * person belongs to (`resolveViewer`), and a new login lands in it.
  */
-export async function createWorkspace(
-  deps: Pick<Deps, "db" | "identity" | "logger">,
+export async function createWorkspace<T>(
+  deps: Pick<Deps, "db" | "clock" | "logger">,
   viewer: Viewer,
-  headers: Headers,
   input: { name: string },
-): Promise<Result<WorkspaceView, CreateWorkspaceError>> {
+  startRooms: (tx: Tx, auth: AuthContext) => Promise<T>,
+): Promise<Result<{ workspace: WorkspaceView; started: T }, CreateWorkspaceError>> {
   const name = input.name.trim();
   if (name === "") return err({ code: "workspace_name_required" });
   // A readable refusal; the unique index on workspace_member.user_id is what holds under concurrency.
   if (await dangerouslyFindMembershipOfUser(deps.db, viewer.user.id)) return err({ code: "already_in_workspace" });
 
+  const now = deps.clock.now();
+  const auth: AuthContext = { userId: viewer.user.id, workspaceId: uuidv7(now), role: "owner" };
   const slug = slugFor(name);
-  const { workspaceId } = await deps.identity.createWorkspace(headers, { name, slug });
+  let started: T;
+  try {
+    started = await deps.db.transaction(async (tx) => {
+      await insertWorkspace(tx, auth, { name, slug });
+      await insertOwner(tx, auth, uuidv7(now));
+      return startRooms(tx, auth);
+    });
+  } catch (error) {
+    // Two creations at once, or an invite accepted meanwhile: the database decides, with the same answer.
+    if (isSecondWorkspaceRefusal(error)) return err({ code: "already_in_workspace" });
+    throw error;
+  }
   deps.logger.info("workspace created", {
-    userId: toPublicId("user", viewer.user.id),
-    workspaceId: toPublicId("workspace", workspaceId),
+    userId: toPublicId("user", auth.userId),
+    workspaceId: toPublicId("workspace", auth.workspaceId),
   });
-  return ok({ id: workspaceId, name, slug });
+  return ok({ workspace: { id: auth.workspaceId, name, slug }, started });
 }

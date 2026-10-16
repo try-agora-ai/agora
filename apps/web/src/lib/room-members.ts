@@ -12,7 +12,8 @@ type Agent = RoomResponse["agents"][number];
 export function membersAfter(opened: Member[], events: RoomEvent[]): Member[] {
   let members = opened;
   for (const event of events) {
-    if (event.type === "message.posted" || event.type === "agent.added" || event.type === "agent.removed") continue;
+    if (event.type === "message.posted" || event.type === "room.renamed") continue;
+    if (event.type === "agent.added" || event.type === "agent.removed") continue;
     const { userId, name } = event.payload;
     if (event.type === "member.removed") {
       members = members.filter((member) => member.userId !== userId);
@@ -39,4 +40,15 @@ export function agentsAfter(opened: Agent[], events: RoomEvent[]): Agent[] {
     }
   }
   return agents;
+}
+
+/**
+ * The Room's name: the one it opened with, then the last rename of the log (#115). The last rename in the log is
+ * the latest one, whether it happened before the Room was read or after.
+ */
+export function nameAfter(opened: string, events: RoomEvent[]): string {
+  const renamed = events.findLast(
+    (event): event is Extract<RoomEvent, { type: "room.renamed" }> => event.type === "room.renamed",
+  );
+  return renamed?.payload.name ?? opened;
 }

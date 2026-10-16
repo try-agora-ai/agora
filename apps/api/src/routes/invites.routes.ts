@@ -9,7 +9,7 @@ import {
   type WorkspaceResponse,
 } from "@agora/contracts";
 import {
-  acceptInvite,
+  acceptInviteIntoDefaultRoom,
   type Deps,
   type InviteRefusal,
   invitePerson,
@@ -103,7 +103,7 @@ export const inviteRoutes = (deps: Deps) =>
       return c.json(body, 200);
     })
     .post("/accept", validate("json", InviteTokenBody), async (c) => {
-      const result = await acceptInvite(
+      const result = await acceptInviteIntoDefaultRoom(
         { ...deps, logger: c.get("logger") },
         c.get("viewer"),
         c.req.valid("json").token,

@@ -1,13 +1,26 @@
 import type { RoomEvent } from "@agora/contracts";
-import { Bot, BotOff, LogOut, type LucideIcon, ShieldMinus, ShieldPlus, UserMinus, UserPlus } from "lucide-react";
+import {
+  Bot,
+  BotOff,
+  LogOut,
+  type LucideIcon,
+  Pencil,
+  ShieldMinus,
+  ShieldPlus,
+  UserMinus,
+  UserPlus,
+} from "lucide-react";
 
-type RoomChange = Exclude<RoomEvent, { type: "message.posted" }>;
+type SystemEvent = Exclude<RoomEvent, { type: "message.posted" }>;
 
 /**
- * What a change of members (#14) or of agents (#17) reads as in the conversation, and the icon of its kind (pen.dev
- * Event=…; the agent lines are not drawn yet and follow the members').
+ * What a change of members (#14), of agents (#17) or of the Room's name (#115) reads as in the conversation, and the
+ * icon of its kind (pen.dev Event=…; the rename has no design of its own and follows the others).
  */
-function lineOf(event: RoomChange, authorName: string): { icon: LucideIcon; text: string } {
+function lineOf(event: SystemEvent, authorName: string): { icon: LucideIcon; text: string } {
+  if (event.type === "room.renamed") {
+    return { icon: Pencil, text: `${authorName} renamed the Room to ${event.payload.name}` };
+  }
   const person = event.payload.name;
   switch (event.type) {
     case "agent.added":
@@ -33,7 +46,7 @@ function lineOf(event: RoomChange, authorName: string): { icon: LucideIcon; text
  * pen.dev: Conversation / System line (Event=Added|Removed|Left|Promoted|Demoted, #138). A discreet centered line in
  * the conversation for an event of the Room that is not a message.
  */
-export function SystemLine({ event, authorName }: { event: RoomChange; authorName: string }) {
+export function SystemLine({ event, authorName }: { event: SystemEvent; authorName: string }) {
   const { icon: Icon, text } = lineOf(event, authorName);
   return (
     <p

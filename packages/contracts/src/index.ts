@@ -56,6 +56,7 @@ export {
   PostMessageBody,
   RemoveRoomAgentBody,
   RemoveRoomMemberBody,
+  RenameRoomBody,
   RoomAgentParam,
   RoomCandidatesResponse,
   RoomCreatedResponse,

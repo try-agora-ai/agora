@@ -71,14 +71,22 @@ async function roomsWithMessages(app: ReturnType<typeof createApp>, email: strin
   return named.sort(([a], [b]) => a.localeCompare(b));
 }
 
-/** Every sample person with the Rooms they see and the messages in each: the whole sample data. */
+/**
+ * Every sample person with the Rooms they see and the messages in each: the whole sample data. The Owners also see
+ * the default Room of their workspace (#115); the members join the workspace through the direct sign-in, not an
+ * invite, so they are not in it.
+ */
 const SAMPLE_ROOMS = {
   "ana@acme.test": [
+    ["General", 0],
     ["Launch plan", 3],
     ["Weekly sync", 3],
   ],
   "bruno@acme.test": [["Design review", 3]],
-  "carla@globex.test": [["Hiring", 3]],
+  "carla@globex.test": [
+    ["General", 0],
+    ["Hiring", 3],
+  ],
   "davi@globex.test": [["Onboarding", 3]],
 };
 

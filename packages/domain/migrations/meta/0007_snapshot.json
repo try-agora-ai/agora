@@ -1,5 +1,5 @@
 {
-  "id": "2223ff47-41d8-4662-8879-31f196446901",
+  "id": "c9c22554-0e35-484d-bcb8-36c47406e96e",
   "prevId": "6096299b-474f-46c4-b05d-e8694656f3e2",
   "version": "7",
   "dialect": "postgresql",
@@ -1066,9 +1066,33 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "is_default": {
+          "name": "is_default",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "room_workspace_id_default_key": {
+          "name": "room_workspace_id_default_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"room\".\"is_default\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "room_workspace_id_workspace_id_fk": {
           "name": "room_workspace_id_workspace_id_fk",
@@ -1110,166 +1134,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.room_agent": {
-      "name": "room_agent",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_by": {
-          "name": "added_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "room_agent_room_id_agent_id_active_key": {
-          "name": "room_agent_room_id_agent_id_active_key",
-          "columns": [
-            {
-              "expression": "room_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"room_agent\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "room_agent_workspace_id_agent_id_idx": {
-          "name": "room_agent_workspace_id_agent_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "room_agent_room_fk": {
-          "name": "room_agent_room_fk",
-          "tableFrom": "room_agent",
-          "tableTo": "room",
-          "columnsFrom": [
-            "workspace_id",
-            "room_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "room_agent_agent_fk": {
-          "name": "room_agent_agent_fk",
-          "tableFrom": "room_agent",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "room_agent_added_by_fk": {
-          "name": "room_agent_added_by_fk",
-          "tableFrom": "room_agent",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "added_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "room_agent_status_check": {
-          "name": "room_agent_status_check",
-          "value": "\"room_agent\".\"status\" in ('active', 'removed')"
-        },
-        "room_agent_removed_at_check": {
-          "name": "room_agent_removed_at_check",
-          "value": "(\"room_agent\".\"status\" = 'removed') = (\"room_agent\".\"removed_at\" is not null)"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.room_event": {
@@ -1472,13 +1336,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "last_read_seq": {
-          "name": "last_read_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
         }
       },
       "indexes": {

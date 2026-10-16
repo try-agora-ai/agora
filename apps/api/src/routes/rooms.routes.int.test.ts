@@ -101,7 +101,9 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     name: "Product launch",
     createdAt: "2026-01-01T00:00:00.000Z",
   });
-  expect(list).toEqual({ rooms: [{ ...created, mentioned: false }] });
+  // Beside the workspace's default Room (#115), created at the same instant of the test clock.
+  expect(list.rooms.map((room) => room.name).sort()).toEqual(["General", "Product launch"]);
+  expect(list.rooms).toContainEqual({ ...created, mentioned: false });
   expect(opened).toEqual({
     ...created,
     members: [{ userId: expect.stringMatching(/^user_/), name: "Ada", role: "admin" }],
@@ -130,7 +132,8 @@ it("a person with role member in the workspace creates a Room and is its admin, 
   const ownerList = await expectJson(await app.request("/rooms", { headers: acme.session }), 200, RoomListResponse);
 
   expect(opened.members).toEqual([{ userId: expect.stringMatching(/^user_/), name: "Bea", role: "admin" }]);
-  expect(ownerList).toEqual({ rooms: [] });
+  // Only the workspace's default Room (#115).
+  expect(ownerList.rooms.map((room) => room.name)).toEqual(["General"]);
 });
 
 // fails if: a person of another workspace reads a Room by its id, or sees it in their list
@@ -147,7 +150,8 @@ it("a person of another workspace gets 404 for the Room, the same as for a Room 
 
   expect((await expectJson(other, 404, Problem)).code).toBe("not_found");
   expect((await expectJson(missing, 404, Problem)).code).toBe("not_found");
-  expect(list).toEqual({ rooms: [] });
+  // Only the default Room of Globex itself (#115).
+  expect(list.rooms.map((room) => room.name)).toEqual(["General"]);
 });
 
 // fails if: an empty, blank or too long name creates a Room, or the refusal does not say what to fix
@@ -164,9 +168,9 @@ it.each([
 
   expect(problem.code).toBe("validation_failed");
   expect(problem.detail).toBe(detail);
-  expect(await expectJson(await app.request("/rooms", { headers: acme.session }), 200, RoomListResponse)).toEqual({
-    rooms: [],
-  });
+  const list = await expectJson(await app.request("/rooms", { headers: acme.session }), 200, RoomListResponse);
+  // Only the workspace's default Room (#115).
+  expect(list.rooms.map((room) => room.name)).toEqual(["General"]);
 });
 
 // fails if: the limit of 80 characters refuses a name of exactly 80, or counts the spaces around it
@@ -191,7 +195,8 @@ it("two Rooms can have the same name", async () => {
 
   const list = await expectJson(await app.request("/rooms", { headers: acme.session }), 200, RoomListResponse);
   expect(first.id).not.toBe(second.id);
-  expect(list.rooms.map((room) => room.name)).toEqual(["General", "General"]);
+  // The workspace's default Room is a General too (#115).
+  expect(list.rooms.map((room) => room.name)).toEqual(["General", "General", "General"]);
 });
 
 // fails if: the list is not ordered by the most recent activity (the creation, for now)
@@ -200,6 +205,7 @@ it("the list shows the most recently created Room first", async () => {
   const deps = makeTestDeps({ clock: { now: () => new Date(now) } });
   const app = createApp(deps);
   const acme = await owner(app, deps, ada, "Acme");
+  now += 60_000;
 
   for (const name of ["First", "Second", "Third"]) {
     await createRoom(app, acme.session, name);
@@ -208,9 +214,11 @@ it("the list shows the most recently created Room first", async () => {
 
   const list = await expectJson(await app.request("/rooms", { headers: acme.session }), 200, RoomListResponse);
   expect(list.rooms.map((room) => [room.name, room.createdAt])).toEqual([
-    ["Third", "2026-03-01T10:02:00.000Z"],
-    ["Second", "2026-03-01T10:01:00.000Z"],
-    ["First", "2026-03-01T10:00:00.000Z"],
+    ["Third", "2026-03-01T10:03:00.000Z"],
+    ["Second", "2026-03-01T10:02:00.000Z"],
+    ["First", "2026-03-01T10:01:00.000Z"],
+    // The workspace's default Room (#115), created with it.
+    ["General", "2026-03-01T10:00:00.000Z"],
   ]);
 });
 

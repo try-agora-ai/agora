@@ -4,10 +4,11 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createWorkspace, resolveViewer } from "../identity/index.ts";
+import { resolveViewer } from "../identity/index.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { changeMemberRole } from "./change-member-role.ts";
 import { createRoom } from "./create-room.ts";
+import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { getRoom } from "./get-room.ts";
 import { listRoomCandidates } from "./list-room-candidates.ts";
 import { listRoomEvents } from "./list-room-events.ts";
@@ -41,7 +42,7 @@ async function scenario(deps: TestDeps) {
   const adaSession = await signIn(deps, "google", { subject: "google-ada", email: "ada@acme.test", name: "Ada" });
   const viewer = await resolveViewer(deps, adaSession);
   if (!viewer) throw new Error("no viewer after signing in");
-  const workspace = await createWorkspace(deps, viewer, adaSession, { name: "Acme" });
+  const workspace = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Acme" });
   if (!workspace.ok) throw new Error(workspace.error.code);
   const ada = await authOf(deps, adaSession);
   const room = await createRoom(deps, ada, { name: "Product launch" });
@@ -153,14 +154,15 @@ it("adding a person of another workspace is refused, and canJoin's refusal is lo
   const zedSession = await signIn(deps, "google", { subject: "google-zed", email: "zed@other.test", name: "Zed" });
   const zedViewer = await resolveViewer(deps, zedSession);
   if (!zedViewer) throw new Error("no viewer after signing in");
-  const other = await createWorkspace(deps, zedViewer, zedSession, { name: "Other" });
+  const other = await createWorkspaceWithDefaultRoom(deps, zedViewer, { name: "Other" });
   if (!other.ok) throw new Error(other.error.code);
   const zed = await authOf(deps, zedSession);
 
   expect(codeOf(await add(deps, ada, roomId, zed))).toBe("person_not_found");
 
   expect(await membersSeenBy(deps, ada, roomId)).toEqual(["Ada:admin"]);
-  expect(await listRooms(deps, zed)).toEqual([]);
+  // Only the default Room of Zed's own workspace (#115).
+  expect((await listRooms(deps, zed)).map((room) => room.name)).toEqual(["General"]);
   expect(deps.logger.lines.filter((line) => line.msg === "room join refused").map((line) => line.reason)).toEqual([
     "not_in_workspace",
   ]);
@@ -293,7 +295,7 @@ it("a person of another workspace gets not found for every change", async () => 
   const zedSession = await signIn(deps, "google", { subject: "google-zed", email: "zed@other.test", name: "Zed" });
   const zedViewer = await resolveViewer(deps, zedSession);
   if (!zedViewer) throw new Error("no viewer after signing in");
-  const other = await createWorkspace(deps, zedViewer, zedSession, { name: "Other" });
+  const other = await createWorkspaceWithDefaultRoom(deps, zedViewer, { name: "Other" });
   if (!other.ok) throw new Error(other.error.code);
   const zed = await authOf(deps, zedSession);
 

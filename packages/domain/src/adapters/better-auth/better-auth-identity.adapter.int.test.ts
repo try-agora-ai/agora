@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { makeTestDeps, testIdentity } from "../../testing/deps.ts";
+import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { cookiesOf, signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createAuth } from "./better-auth-identity.ts";
@@ -182,17 +183,14 @@ it("an expired session no longer reads", async () => {
   expect(await deps.identity.readSession(headers)).toBeNull();
 });
 
-// fails if: creating the workspace does not make the person its Owner in the session, or a new login forgets it
-it("a created workspace becomes the session's workspace, and the next login lands in it", async () => {
+// fails if: a new login of a person who has a workspace does not act in it
+it("the next login of a person who created a workspace lands in it", async () => {
   const deps = makeTestDeps();
-  const headers = await signIn(deps, "google", ada);
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
 
-  const { workspaceId } = await deps.identity.createWorkspace(headers, { name: "Acme", slug: "acme-1a2b3c" });
-
-  expect(workspaceId).toMatch(UUID_V7);
-  expect((await deps.identity.readSession(headers))?.activeWorkspaceId).toBe(workspaceId);
   const later = await signIn(deps, "google", ada);
-  expect((await deps.identity.readSession(later))?.activeWorkspaceId).toBe(workspaceId);
+
+  expect((await deps.identity.readSession(later))?.activeWorkspaceId).toBe(auth.workspaceId);
 });
 
 // fails if: the Drizzle tables drift from the models Better Auth reads and writes

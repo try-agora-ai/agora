@@ -5,3 +5,4 @@ export { canManageRoomAgents } from "./can-manage-room-agents.ts";
 export { canManageWorkspace } from "./can-manage-workspace.ts";
 export { canPostMessage } from "./can-post-message.ts";
 export { canReadRoom } from "./can-read-room.ts";
+export { canRenameRoom } from "./can-rename-room.ts";

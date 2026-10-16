@@ -252,10 +252,16 @@ it("the list marks the Room for the person mentioned until they mark it read", a
     RoomEvent,
   );
 
-  expect((await listRooms(app, bea.session)).map((room) => [room.name, room.mentioned])).toEqual([["Launch", true]]);
-  expect((await listRooms(app, ada.session)).map((room) => [room.name, room.mentioned])).toEqual([["Launch", false]]);
+  // Ada also has the workspace's default Room (#115), where nobody was mentioned.
+  const marks = async (session: Record<string, string>) =>
+    (await listRooms(app, session)).map((room) => [room.name, room.mentioned]).sort();
+  expect(await marks(bea.session)).toEqual([["Launch", true]]);
+  expect(await marks(ada.session)).toEqual([
+    ["General", false],
+    ["Launch", false],
+  ]);
   expect((await markRead(app, bea.session, roomId, posted.seq)).status).toBe(204);
-  expect((await listRooms(app, bea.session)).map((room) => room.mentioned)).toEqual([false]);
+  expect(await marks(bea.session)).toEqual([["Launch", false]]);
 });
 
 // fails if: a person outside the Room marks it read or learns that it exists

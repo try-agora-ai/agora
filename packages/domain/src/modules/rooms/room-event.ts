@@ -17,6 +17,9 @@ export type MentionSpan = Mention & { start: number; end: number };
 export type AgentChangeType = "agent.added" | "agent.removed";
 type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: string } };
 
+/** An admin renamed the Room (#115): its name from this event on. */
+type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
+
 /**
  * The events this code writes. A new type is added here in the pull request that first writes it. A message without
  * mentions has only its text, as every message before #17: the log's format only grows.
@@ -24,7 +27,8 @@ type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: st
 type RoomEventBody =
   | { type: "message.posted"; payload: { text: string; mentions?: Mention[]; mentionSpans?: MentionSpan[] } }
   | MemberChange
-  | AgentChange;
+  | AgentChange
+  | RoomRenamed;
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;

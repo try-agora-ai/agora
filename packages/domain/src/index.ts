@@ -17,9 +17,7 @@ export {
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
-  acceptInvite,
   changeWorkspaceRole,
-  createWorkspace,
   getMe,
   getWorkspace,
   type InviteRefusal,
@@ -37,10 +35,12 @@ export {
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {
+  acceptInviteIntoDefaultRoom,
   addRoomAgent,
   addRoomMember,
   changeMemberRole,
   createRoom,
+  createWorkspaceWithDefaultRoom,
   followMentions,
   followRoom,
   getRoom,
@@ -58,6 +58,7 @@ export {
   removeFromWorkspace,
   removeRoomAgent,
   removeRoomMember,
+  renameRoom,
   renewPresence,
   signalTyping,
 } from "./modules/rooms/index.ts";
