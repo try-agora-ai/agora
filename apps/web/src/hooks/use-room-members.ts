@@ -44,6 +44,9 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   const [memberError, setMemberError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  // The agent whose removal waits for the admin to confirm it (pen.dev: Room / Members / Remove an agent).
+  const [removingAgent, setRemovingAgent] = useState<Agent | null>(null);
+  const [removeAgentError, setRemoveAgentError] = useState<string | null>(null);
   // The eventId of each change of members whose last attempt got no definite answer, by action and person.
   const uncertain = useRef(new Map<string, string>());
   // Read through a ref, so a new callback from the parent does not reload the candidates.
@@ -133,9 +136,17 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     return failureOf(result.failure);
   }
 
-  /** "Remove from Room" on an agent; a refusal shows in the panel's notice. */
-  async function removeAgent(agent: Agent) {
+  /** "Remove from Room" on an agent: it waits for the confirmation. */
+  function removeAgent(agent: Agent) {
     setMemberError(null);
+    setRemoveAgentError(null);
+    setRemovingAgent(agent);
+  }
+
+  /** The removal confirmed; a failure stays in the confirmation, which can be tried again. */
+  async function confirmRemoveAgent() {
+    if (!removingAgent) return;
+    const agent = removingAgent;
     setBusyAgent(agent.agentId);
     const result = await attempt(`remove-agent:${agent.agentId}`, (eventId) =>
       removeRoomAgent(client, room.id, agent.agentId, { eventId }),
@@ -143,14 +154,14 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     setBusyAgent(null);
     if (result.ok) {
       log.record(result.value);
+      setRemovingAgent(null);
       return;
     }
     if (result.failure === "unauthenticated") {
       onSignedOut();
       return;
     }
-    const why = result.failure === "refused" ? result.message : failureOf(result.failure);
-    setMemberError(`Couldn't remove ${agent.name}. ${why}`);
+    setRemoveAgentError(result.failure === "refused" ? result.message : failureOf(result.failure));
   }
 
   /** Runs a change of members; resolves with what to show when it was refused, or `null`. */
@@ -220,6 +231,10 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     loadAgentCandidates,
     addAgent,
     removeAgent,
+    removingAgent,
+    removeAgentError,
+    confirmRemoveAgent,
+    cancelRemoveAgent: () => setRemovingAgent(null),
     memberError,
     confirming,
     confirmError,

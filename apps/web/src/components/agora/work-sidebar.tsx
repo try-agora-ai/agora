@@ -222,10 +222,10 @@ function RoomsGroup({ rooms, roomsError, selectedRoomId, onOpenRoom, onNewRoom }
                   >
                     <Hash aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{room.name}</span>
-                    {/* #17: a message the person has not seen mentions them, until they open the Room. */}
+                    {/* pen.dev, Navigation / Room item, Mentioned=Yes (#17): a mention not seen yet, until the Room opens. */}
                     {room.mentioned && (
                       <>
-                        <span aria-hidden className="shrink-0 text-[13px] leading-5 font-semibold text-primary">
+                        <span aria-hidden className="shrink-0 text-[13px] leading-5 font-semibold text-sidebar-primary">
                           @
                         </span>
                         <span className="sr-only">, mentioned</span>

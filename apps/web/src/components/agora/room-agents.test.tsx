@@ -142,8 +142,8 @@ it("Add agent offers the catalog's active agents not in the Room, and adds the c
   expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace added Scout");
 });
 
-// fails if: removing an agent does not ask the API, or leaves it in the panel
-it("Remove from Room takes the agent out, with a line for everyone", async () => {
+// fails if: removing an agent does not ask first, does not ask the API, or leaves it in the panel
+it("Remove from Room asks first, then takes the agent out, with a line for everyone", async () => {
   const api = renderRoom(
     {
       [EVENTS]: page([], 0),
@@ -159,10 +159,39 @@ it("Remove from Room takes the agent out, with a line for everyone", async () =>
 
   fireEvent.keyDown(within(section).getByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
   fireEvent.click(screen.getByRole("menuitem", { name: /Remove from Room/ }));
+  // pen.dev: Room / Members / Remove an agent.
+  const alert = await screen.findByRole("alertdialog", { name: "Remove Atlas from Product launch?" });
+  expect(alert).toHaveTextContent(
+    "Atlas stops being available to mention in Product launch. An admin can add it again later.",
+  );
+  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([]);
+  fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
 
   await waitFor(() => expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual([]));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(RemoveRoomAgentBody.parse(api.bodies.at(-1))).toBeTruthy();
   expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace removed Atlas");
+});
+
+// fails if: a removal that failed closes the confirmation, or does not say why
+it("a removal that failed keeps the confirmation open with the reason", async () => {
+  renderRoom(
+    { [EVENTS]: page([], 0), [`DELETE /api/rooms/${ROOM_ID}/agents/${ATLAS}`]: new TypeError("Failed to fetch") },
+    ADA,
+    [{ agentId: ATLAS, name: "Atlas", archived: false }],
+  );
+  const section = agentsSection(await openMembers());
+  fireEvent.keyDown(within(section).getByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: /Remove from Room/ }));
+
+  const alert = await screen.findByRole("alertdialog", { name: "Remove Atlas from Product launch?" });
+  fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
+
+  // pen.dev: Room / Members / Removing an agent failed.
+  expect(await within(alert).findByText("Could not reach Agora.")).toBeVisible();
+  fireEvent.click(within(alert).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual(["ATAtlasAgent"]);
 });
 
 // fails if: a mention shows as plain text, an agent mention misses its badge, or an old message keeps an old name

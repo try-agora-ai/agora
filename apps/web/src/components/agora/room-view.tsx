@@ -116,6 +116,7 @@ export function RoomView({
   const confirmingName = confirming?.member.name ?? "";
   // pen.dev, Room / Members / Remove from Room: the consequence names the person by the first name.
   const firstName = confirmingName.split(" ")[0] ?? "";
+  const removingAgentName = people.removingAgent?.name ?? "";
   const present = new Set(log.present);
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
@@ -352,13 +353,13 @@ export function RoomView({
           agents={people.agents}
           busyAgent={people.busyAgent}
           onAddAgent={() => setAddingAgents(true)}
-          onRemoveAgent={(agent) => void people.removeAgent(agent)}
+          onRemoveAgent={people.removeAgent}
         />
       )}
       <AddAgentDialog
         open={addingAgents}
         onClose={() => setAddingAgents(false)}
-        roomName={room.name}
+        roomName={roomName}
         loadCandidates={people.loadAgentCandidates}
         onAdd={people.addAgent}
       />
@@ -386,6 +387,18 @@ export function RoomView({
         onConfirm={() => void people.confirm()}
         submitting={people.busy !== null && confirming !== null}
         submitError={people.confirmError}
+      />
+      <ConfirmDialog
+        open={people.removingAgent !== null}
+        onClose={people.cancelRemoveAgent}
+        title={`Remove ${removingAgentName} from ${roomName}?`}
+        description={`${removingAgentName} stops being available to mention in ${roomName}. An admin can add it again later.`}
+        confirmLabel="Remove"
+        submittingLabel="Removing…"
+        submittingText={`Removing ${removingAgentName}…`}
+        onConfirm={() => void people.confirmRemoveAgent()}
+        submitting={people.busyAgent !== null}
+        submitError={people.removeAgentError}
       />
     </div>
   );

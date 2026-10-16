@@ -22,8 +22,9 @@ const labelOf = (count: number) => {
 };
 
 /**
- * "Add agent" (#17), on Overlay / Dialog (Kind=Form, Size=Medium), as Add people: search, the catalog's active agents
- * outside the Room, each with its avatar, the Agent badge and its description. Not drawn on its own in pen.dev yet.
+ * pen.dev: Room / Add agent (#17), on Overlay / Dialog (Kind=Form, Size=Medium): search, then the catalog's active
+ * agents outside the Room as Agents / Mention option, with the description as the secondary line and a check when
+ * chosen.
  */
 export function AddAgentDialog({ open, onClose, roomName, loadCandidates, onAdd }: Props) {
   const [agents, setAgents] = useState<AgentResponse[] | null>(null);

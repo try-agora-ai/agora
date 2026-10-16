@@ -16,9 +16,9 @@ type Props = {
 };
 
 /**
- * The list of who can be mentioned, over the composer (#17). Figma: Agents / Mention option for each row; the list
- * itself is not drawn yet and is a popover of the library's look. The textarea keeps the focus: arrows move the
- * active row, Enter or Tab chooses it, Esc closes.
+ * pen.dev: Conversation / Mention list (State=Default|No agents, #17). Who can be mentioned, over the composer and as
+ * wide as it, one Agents / Mention option per row. The textarea keeps the focus: arrows move the active row, Enter or
+ * Tab chooses it, Esc closes.
  */
 export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onViewMembers }: Props) {
   const noAgent = !options.some((option) => option.type === "agent");

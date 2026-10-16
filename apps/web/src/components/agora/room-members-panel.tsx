@@ -103,14 +103,14 @@ export function RoomMembersPanel({
           />
         ))}
       </ul>
-      {/* #17: not drawn in pen.dev yet; it follows the people's list, under a heading of its own. */}
+      {/* pen.dev, Room / Members / Agents, admin view (#17): the agents under a heading of their own. */}
       <section aria-labelledby="room-agents-heading" className="flex min-h-0 flex-col gap-2">
         <div className="flex items-center gap-2">
           <h2 id="room-agents-heading" className="flex-1 text-xs leading-[18px] font-medium text-muted-foreground">
             Agents
           </h2>
           {isAdmin && (
-            <Button variant="outline" size="sm" onClick={onAddAgent}>
+            <Button variant="outline" onClick={onAddAgent}>
               <Bot aria-hidden />
               Add agent
             </Button>

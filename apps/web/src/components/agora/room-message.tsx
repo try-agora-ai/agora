@@ -35,7 +35,7 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
     const name = nameOf?.(span);
     parts.push(
       <span key={span.start} className="inline-flex items-baseline gap-1">
-        <span data-mention={span.type} className="rounded-sm bg-primary/10 px-0.5 font-medium text-primary">
+        <span data-mention={span.type} className="rounded-sm bg-accent px-0.5 font-medium text-accent-foreground">
           {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
         </span>
         {span.type === "agent" && <AgentBadge />}
@@ -85,7 +85,7 @@ export function RoomMessage({
             "flex max-w-full flex-col gap-2 rounded-lg px-5 py-3",
             side === "end" ? "bg-secondary" : "bg-muted",
             delivery?.status === "failed" && "border border-destructive",
-            // #17: not drawn in pen.dev yet; a ring of the primary color, as the focus of the composer.
+            // pen.dev: Conversation / Message bubble, State=Mentions you (#17): a ring of the primary color.
             mentionsYou && "ring-1 ring-primary",
           )}
         >

@@ -1,6 +1,5 @@
 import { Ellipsis, UserMinus } from "lucide-react";
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,8 +23,8 @@ type Props = {
 };
 
 /**
- * An agent in the Members panel (#17). Not drawn in pen.dev yet: it follows Room / Member row, with the Agent badge
- * in place of the role and the menu of the admin with "Remove from Room".
+ * pen.dev: Room / Agent row (State=Default|Active, #17). An agent in the Members panel: the name with the Agent badge,
+ * the Archived one for an agent archived in Library, and the admin's menu with "Remove from Room".
  */
 export function AgentRow({ name, archived, canRemove, busy, onRemove }: Props) {
   const [open, setOpen] = useState(false);
@@ -35,11 +34,7 @@ export function AgentRow({ name, archived, canRemove, busy, onRemove }: Props) {
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <span className="truncate text-sm leading-[21px] font-medium">{name}</span>
         <AgentBadge />
-        {archived && (
-          <Badge variant="outline" className="h-4.5 rounded-md px-1.5 text-[11px] leading-4 font-medium">
-            Archived
-          </Badge>
-        )}
+        {archived && <AgentBadge kind="archived" />}
       </span>
       {canRemove && (
         <DropdownMenu open={open} onOpenChange={setOpen}>

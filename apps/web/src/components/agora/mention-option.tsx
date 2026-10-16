@@ -9,7 +9,7 @@ type Props = {
   detail?: string;
 };
 
-/** Figma: Agents / Mention option (Kind=Person|Agent, State=Default). One row: avatar, name and a secondary line. */
+/** pen.dev: Agents / Mention option (Kind=Agent|Person, #17). One row: avatar, name and a secondary line. */
 export function MentionOption({ kind, name, detail }: Props) {
   return (
     <span className="flex h-13 min-w-0 flex-1 items-center gap-3 px-3 py-2">

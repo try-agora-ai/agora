@@ -86,7 +86,7 @@ function MentionHighlights({ draft, scrollTop }: { draft: Draft; scrollTop: numb
   for (const mention of draft.mentions) {
     parts.push(draft.text.slice(from, mention.start));
     parts.push(
-      <mark key={mention.start} data-draft-mention={mention.type} className="rounded-sm bg-primary/15 text-transparent">
+      <mark key={mention.start} data-draft-mention={mention.type} className="rounded-sm bg-accent text-transparent">
         {draft.text.slice(mention.start, mention.end)}
       </mark>,
     );
@@ -282,8 +282,8 @@ export function RoomComposer({ roomName, onSend, onDraftChange, typingNames, can
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="size-9 rounded-[10px] text-muted-foreground"
+            size="icon-sm"
+            className="text-muted-foreground"
             aria-label="Mention someone"
             onClick={openMention}
           >
