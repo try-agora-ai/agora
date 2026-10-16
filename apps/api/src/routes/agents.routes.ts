@@ -1,0 +1,147 @@
+import {
+  AgentBody,
+  type AgentListResponse,
+  AgentParam,
+  type AgentResponse,
+  fromPublicId,
+  type ModelListResponse,
+  RestoreAgentBody,
+  toPublicId,
+} from "@agora/contracts";
+import {
+  type AgentView,
+  archiveAgent,
+  createAgent,
+  type Deps,
+  editAgent,
+  getAgent,
+  listAgents,
+  listSupportedModels,
+  restoreAgent,
+} from "@agora/domain";
+import type { Context } from "hono";
+import { factory } from "../http/factory.ts";
+import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
+import { problem } from "../http/problem.ts";
+import { validate } from "../http/validate.ts";
+
+const toAgentDto = (agent: AgentView): AgentResponse => ({
+  id: toPublicId("agent", agent.id),
+  name: agent.name,
+  description: agent.description,
+  instructions: agent.instructions,
+  model: { id: agent.model.id, name: agent.model.name },
+  version: agent.version,
+  archived: agent.archived,
+  createdBy: { id: toPublicId("user", agent.createdBy.id), name: agent.createdBy.name },
+  editedBy: { id: toPublicId("user", agent.editedBy.id), name: agent.editedBy.name },
+  canManage: agent.canManage,
+});
+
+const assertNever = (value: never): never => {
+  throw new Error(`Unhandled error code: ${JSON.stringify(value)}`);
+};
+
+type AgentError =
+  | { code: "agent_not_found" }
+  | { code: "forbidden" }
+  | { code: "agent_archived" }
+  | { code: "model_not_supported" }
+  | { code: "agent_name_taken" };
+
+// The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
+function agentProblem(c: Context, error: AgentError) {
+  switch (error.code) {
+    case "agent_not_found":
+      return problem(c, { status: 404, code: "not_found", title: "Not found" });
+    // The person is in the workspace and sees the catalog: 403, not 404 (#16).
+    case "forbidden":
+      return problem(c, {
+        status: 403,
+        code: "forbidden",
+        title: "Only Owners, and people they allow, manage agents",
+        detail: "Ask an Owner of the workspace.",
+      });
+    case "agent_archived":
+      return problem(c, {
+        status: 409,
+        code: "agent_archived",
+        title: "The agent is archived",
+        detail: "Restore it before editing.",
+      });
+    case "model_not_supported":
+      return problem(c, {
+        status: 400,
+        code: "model_not_supported",
+        title: "The model is not available",
+        detail: "model: Choose one of the models offered.",
+      });
+    case "agent_name_taken":
+      return problem(c, {
+        status: 409,
+        code: "agent_name_taken",
+        title: "The name is taken",
+        detail: "name: Another agent in this workspace has this name.",
+      });
+    default:
+      return assertNever(error);
+  }
+}
+
+// The schema already checked the prefix; the conversion cannot fail here.
+const agentIdOf = (param: { agentId: string }) => fromPublicId("agent", param.agentId) ?? "";
+
+export const agentRoutes = (deps: Deps) =>
+  factory
+    .createApp()
+    .use(requireSession(deps), requireWorkspace)
+    .get("/", async (c) => {
+      const { agents, canCreate } = await listAgents(deps, c.get("auth"));
+      const body: AgentListResponse = { agents: agents.map(toAgentDto), canCreate };
+      return c.json(body, 200);
+    })
+    // A literal path before `/:agentId`, or it would be read as an agent id.
+    .get("/models", async (c) => {
+      const body: ModelListResponse = { models: await listSupportedModels(deps) };
+      return c.json(body, 200);
+    })
+    .post("/", validate("json", AgentBody), async (c) => {
+      const result = await createAgent({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"));
+      if (!result.ok) return agentProblem(c, result.error);
+      return c.json(toAgentDto(result.value), 201);
+    })
+    .get("/:agentId", validate("param", AgentParam), async (c) => {
+      const result = await getAgent(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
+      if (!result.ok) return agentProblem(c, result.error);
+      return c.json(toAgentDto(result.value), 200);
+    })
+    .put("/:agentId", validate("param", AgentParam), validate("json", AgentBody), async (c) => {
+      const result = await editAgent(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        agentIdOf(c.req.valid("param")),
+        c.req.valid("json"),
+      );
+      if (!result.ok) return agentProblem(c, result.error);
+      return c.json(toAgentDto(result.value), 200);
+    })
+    .post("/:agentId/archive", validate("param", AgentParam), async (c) => {
+      const result = await archiveAgent(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        agentIdOf(c.req.valid("param")),
+      );
+      if (!result.ok) return agentProblem(c, result.error);
+      return c.json(toAgentDto(result.value), 200);
+    })
+    .post("/:agentId/restore", validate("param", AgentParam), validate("json", RestoreAgentBody), async (c) => {
+      const { name } = c.req.valid("json");
+      const result = await restoreAgent(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        agentIdOf(c.req.valid("param")),
+        name === undefined ? {} : { name },
+      );
+      if (!result.ok) return agentProblem(c, result.error);
+      return c.json(toAgentDto(result.value), 200);
+    });

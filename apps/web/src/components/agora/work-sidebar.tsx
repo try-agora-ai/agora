@@ -16,6 +16,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { initialsOf } from "@/lib/initials.ts";
 import { roomPath } from "@/lib/route.ts";
+import { cn } from "@/lib/utils.ts";
 
 type Props = {
   user: MeResponse["user"];
@@ -26,6 +27,10 @@ type Props = {
   roomsError: string | null;
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
+  /** Whether Library is the area open: Library → Agents (#16). */
+  libraryOpen: boolean;
+  onOpenLibrary: () => void;
+  onOpenWork: () => void;
   onNewRoom: () => void;
   onSignOut: () => void;
   signingOut: boolean;
@@ -43,6 +48,9 @@ export function WorkSidebar({
   roomsError,
   selectedRoomId,
   onOpenRoom,
+  libraryOpen,
+  onOpenLibrary,
+  onOpenWork,
   onNewRoom,
   onSignOut,
   signingOut,
@@ -66,22 +74,31 @@ export function WorkSidebar({
         <p className="font-[Instrument_Serif] text-[38px] leading-11">Agora</p>
         <div className="flex gap-1">
           <Button
-            variant="secondary"
-            className="h-10 w-31 gap-2 rounded-lg text-[13px] text-foreground"
-            aria-current="page"
+            variant={libraryOpen ? "ghost" : "secondary"}
+            className={cn(
+              "h-10 gap-2 rounded-lg text-[13px]",
+              libraryOpen ? "w-10 text-sidebar-foreground" : "w-31 text-foreground",
+            )}
+            aria-label={libraryOpen ? "Work" : undefined}
+            aria-current={libraryOpen ? undefined : "page"}
+            onClick={libraryOpen ? onOpenWork : undefined}
           >
             <PanelsTopLeft className="size-5" />
-            Work
+            {!libraryOpen && "Work"}
           </Button>
-          {/* Library and Manage come with their own issues; Manage is for Owners only (glossary). */}
+          {/* Library holds Agents for now (#16); Manage comes with its own issue and is for Owners only (glossary). */}
           <Button
-            variant="ghost"
-            size="icon"
-            className="size-10 rounded-lg text-sidebar-foreground"
-            aria-label="Library"
-            disabled
+            variant={libraryOpen ? "secondary" : "ghost"}
+            className={cn(
+              "h-10 gap-2 rounded-lg text-[13px]",
+              libraryOpen ? "w-31 text-foreground" : "w-10 text-sidebar-foreground",
+            )}
+            aria-label={libraryOpen ? undefined : "Library"}
+            aria-current={libraryOpen ? "page" : undefined}
+            onClick={onOpenLibrary}
           >
             <Library className="size-5" />
+            {libraryOpen && "Library"}
           </Button>
           {workspace.role === "owner" && (
             <Button

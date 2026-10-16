@@ -5,6 +5,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { factory } from "./http/factory.ts";
 import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
+import { agentRoutes } from "./routes/agents.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
@@ -51,7 +52,8 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
     .route("/rooms", roomRoutes(deps))
     .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
     .route("/members", memberRoutes(deps))
-    .route("/invites", inviteRoutes(deps));
+    .route("/invites", inviteRoutes(deps))
+    .route("/agents", agentRoutes(deps));
 }
 
 export type AppType = ReturnType<typeof createApp>;

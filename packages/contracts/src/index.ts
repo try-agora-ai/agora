@@ -1,3 +1,12 @@
+export {
+  AgentBody,
+  AgentListResponse,
+  AgentName,
+  AgentParam,
+  AgentResponse,
+  ModelListResponse,
+  RestoreAgentBody,
+} from "./agents.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
 export { HealthResponse } from "./health.ts";
 export {

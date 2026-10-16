@@ -1,0 +1,221 @@
+import type { AgentBody, AgentResponse, ModelListResponse } from "@agora/contracts";
+import { Search } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  type AgentRefusal,
+  type ApiClient,
+  type ApiFailure,
+  archiveAgent,
+  createAgent,
+  editAgent,
+  fetchAgents,
+  fetchModels,
+  restoreAgent,
+} from "@/lib/api.ts";
+import { AgentCard } from "./agent-card.tsx";
+import { AgentFormDialog, type AgentSaveRefusal } from "./agent-form-dialog.tsx";
+import { AgentList, type AgentTab } from "./agent-list.tsx";
+import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { RestoreWithNameDialog } from "./restore-name-dialog.tsx";
+import { WorkHeader } from "./work-header.tsx";
+
+type Props = {
+  client: ApiClient;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
+};
+
+type Catalog = { agents: AgentResponse[]; canCreate: boolean; models: ModelListResponse["models"] };
+
+type ChangeResult = Awaited<ReturnType<typeof archiveAgent>>;
+
+const matches = (agent: AgentResponse, query: string) => {
+  const needle = query.trim().toLocaleLowerCase();
+  return (
+    needle === "" ||
+    agent.name.toLocaleLowerCase().includes(needle) ||
+    agent.description.toLocaleLowerCase().includes(needle)
+  );
+};
+
+const byName = (a: AgentResponse, b: AgentResponse) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+
+/**
+ * Library → Agents (#16): the agents of the workspace in two tabs, Workspace and Archived, with search by name and
+ * description. Anyone in the workspace sees it; "New agent", "Edit", "Archive" and "Restore" show only to who may use
+ * them, and the API decides again. No screen was designed for it yet (founder's decision of 2026-10-15): it is built
+ * from the library's components, and the design is pending.
+ */
+export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props) {
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [tab, setTab] = useState<AgentTab>("workspace");
+  const [query, setQuery] = useState("");
+  /** The form: `null` closed, "new" creating, an agent editing it. */
+  const [form, setForm] = useState<"new" | AgentResponse | null>(null);
+  const [card, setCard] = useState<AgentResponse | null>(null);
+  const [archiving, setArchiving] = useState<AgentResponse | null>(null);
+  const [renaming, setRenaming] = useState<AgentResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    void Promise.all([fetchAgents(client), fetchModels(client)]).then(([agents, models]) => {
+      if (!current) return;
+      if (agents.ok && models.ok) {
+        setCatalog({ agents: agents.value.agents, canCreate: agents.value.canCreate, models: models.value.models });
+        return;
+      }
+      const failure = agents.ok ? (models.ok ? null : models.failure) : agents.failure;
+      if (failure === "unauthenticated") onSignedOut();
+      else if (failure !== null) setLoadError(failureText(failure));
+    });
+    return () => {
+      current = false;
+    };
+  }, [client, failureText, onSignedOut]);
+
+  function replace(agent: AgentResponse) {
+    setCatalog((current) =>
+      current === null
+        ? current
+        : { ...current, agents: [...current.agents.filter((other) => other.id !== agent.id), agent].sort(byName) },
+    );
+  }
+
+  /** The message of a failed change, or `null` when it went through and the list has the new agent. */
+  function settle(result: ChangeResult | AgentRefusal): string | null {
+    if (result.ok) {
+      replace(result.value);
+      return null;
+    }
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return failureText(result.failure);
+  }
+
+  async function save(body: AgentBody): Promise<AgentSaveRefusal | null> {
+    const result =
+      form === null || form === "new" ? await createAgent(client, body) : await editAgent(client, form.id, body);
+    if (!result.ok && result.failure === "refused") return { field: result.field, message: result.message };
+    const message = settle(result);
+    return message === null ? null : { field: null, message };
+  }
+
+  async function archive(agent: AgentResponse) {
+    setBusy(true);
+    const message = settle(await archiveAgent(client, agent.id));
+    setBusy(false);
+    if (message === null) setArchiving(null);
+    else setActionError(message);
+  }
+
+  async function restore(agent: AgentResponse) {
+    setActionError(null);
+    const result = await restoreAgent(client, agent.id);
+    // Another agent took the name while this one was archived: ask for a new one.
+    if (!result.ok && result.failure === "refused" && result.field === "name") setRenaming(agent);
+    else {
+      const message = settle(result);
+      if (message !== null) setActionError(message);
+    }
+  }
+
+  const listed = (catalog?.agents ?? []).filter(
+    (agent) => agent.archived === (tab === "archived") && matches(agent, query),
+  );
+
+  return (
+    <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
+      <WorkHeader title="Agents">
+        {catalog?.canCreate && <Button onClick={() => setForm("new")}>New agent</Button>}
+      </WorkHeader>
+      {banner}
+      {loadError !== null && <p role="alert">{loadError}</p>}
+      {catalog === null && loadError === null && <Skeleton className="h-13" />}
+      {catalog !== null && (
+        <>
+          <div className="flex items-center gap-3">
+            <Tabs value={tab} onValueChange={(value) => setTab(value === "archived" ? "archived" : "workspace")}>
+              <TabsList>
+                <TabsTrigger value="workspace">Workspace</TabsTrigger>
+                <TabsTrigger value="archived">Archived</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <div className="relative ml-auto w-64">
+              <Search aria-hidden className="absolute top-2 left-2.5 size-4 text-muted-foreground" />
+              <Input
+                type="search"
+                aria-label="Search agents"
+                placeholder="Search agents"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="pl-8"
+              />
+            </div>
+          </div>
+          {actionError !== null && (
+            <p role="alert" className="text-xs text-destructive">
+              {actionError}
+            </p>
+          )}
+          <AgentList
+            agents={listed}
+            tab={tab}
+            searching={query.trim() !== ""}
+            onOpen={setCard}
+            onEdit={setForm}
+            onArchive={(agent) => {
+              setActionError(null);
+              setArchiving(agent);
+            }}
+            onRestore={(agent) => void restore(agent)}
+          />
+          {form !== null && (
+            <AgentFormDialog
+              agent={form === "new" ? null : form}
+              models={catalog.models}
+              onClose={() => setForm(null)}
+              onSave={save}
+            />
+          )}
+        </>
+      )}
+      <AgentCard agent={card} onClose={() => setCard(null)} />
+      <ConfirmDialog
+        open={archiving !== null}
+        onClose={() => setArchiving(null)}
+        title={`Archive ${archiving?.name ?? ""}?`}
+        // The Rooms it is in are listed here once agents can be added to Rooms (#17).
+        description="It stops answering mentions in the Rooms it is in. It stays in those Rooms, marked Archived, and restoring it brings it back in the same Rooms."
+        confirmLabel="Archive"
+        submittingLabel="Archiving…"
+        submittingText={`Archiving ${archiving?.name ?? ""}…`}
+        onConfirm={() => archiving && void archive(archiving)}
+        submitting={busy}
+        submitError={archiving === null ? null : actionError}
+      />
+      {renaming !== null && (
+        <RestoreWithNameDialog
+          agent={renaming}
+          onClose={() => setRenaming(null)}
+          onRestore={async (name) => {
+            const result = await restoreAgent(client, renaming.id, name);
+            if (!result.ok && result.failure === "refused") return result.message;
+            return settle(result);
+          }}
+        />
+      )}
+    </div>
+  );
+}

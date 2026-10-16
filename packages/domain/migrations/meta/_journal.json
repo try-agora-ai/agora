@@ -43,6 +43,13 @@
       "when": 1792114971856,
       "tag": "0005_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792118844760,
+      "tag": "0006_agent_catalog",
+      "breakpoints": true
     }
   ]
 }

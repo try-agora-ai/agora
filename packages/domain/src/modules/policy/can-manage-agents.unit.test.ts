@@ -1,0 +1,31 @@
+import { expect, it } from "vitest";
+import { type AgentManagerFacts, canManageAgents } from "./can-manage-agents.ts";
+
+const ADA = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
+const GRACE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5";
+
+const owner: AgentManagerFacts = { userId: ADA, role: "owner", canManageAgents: false };
+const allowed: AgentManagerFacts = { userId: ADA, role: "member", canManageAgents: true };
+const notAllowed: AgentManagerFacts = { userId: ADA, role: "member", canManageAgents: false };
+
+// fails if: creating ignores the role or the authorization an Owner gives (#10, #16)
+it.each([
+  { name: "an Owner without the flag", person: owner, expected: true },
+  { name: "an Owner with the flag", person: { ...owner, canManageAgents: true }, expected: true },
+  { name: "a member allowed by an Owner", person: allowed, expected: true },
+  { name: "a member not allowed", person: notAllowed, expected: false },
+])("creating an agent, $name: $expected", ({ person, expected }) => {
+  expect(canManageAgents(person)).toBe(expected);
+});
+
+// fails if: an allowed member changes someone else's agent, or a creator keeps the right after losing the authorization
+it.each([
+  { name: "an Owner, on an agent someone else created", person: owner, createdBy: GRACE, expected: true },
+  { name: "an Owner, on their own agent", person: owner, createdBy: ADA, expected: true },
+  { name: "an allowed member, on their own agent", person: allowed, createdBy: ADA, expected: true },
+  { name: "an allowed member, on someone else's agent", person: allowed, createdBy: GRACE, expected: false },
+  { name: "the creator, no longer allowed", person: notAllowed, createdBy: ADA, expected: false },
+  { name: "a member not allowed, on someone else's agent", person: notAllowed, createdBy: GRACE, expected: false },
+])("changing an agent, $name: $expected", ({ person, createdBy, expected }) => {
+  expect(canManageAgents(person, { createdBy })).toBe(expected);
+});

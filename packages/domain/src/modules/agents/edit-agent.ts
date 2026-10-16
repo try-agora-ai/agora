@@ -1,0 +1,88 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { holdAgentManager } from "../identity/index.ts";
+import { canManageAgents } from "../policy/index.ts";
+import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
+import { type AgentView, toAgentView } from "./agent-view.ts";
+import {
+  type AgentFields,
+  type AgentRecord,
+  type AgentVersionRecord,
+  countActiveAgents,
+  findWrittenAgentRecord,
+  insertVersion,
+  isAgentNameConflict,
+  isAgentNameTaken,
+  lockAgentRecord,
+  setCurrentVersion,
+} from "./agents.repo.ts";
+import { listSupportedModels } from "./models.ts";
+
+type EditAgentError =
+  | { code: "agent_not_found" }
+  | { code: "forbidden" }
+  | { code: "agent_archived" }
+  | { code: "model_not_supported" }
+  | { code: "agent_name_taken" };
+
+type Saved = { version: number; activeAgents: number; renamed: boolean } | "unchanged";
+type Outcome = { ok: true; record: AgentRecord; saved: Saved } | { ok: false; error: EditAgentError };
+
+const unchanged = (current: AgentVersionRecord, fields: AgentFields) =>
+  current.name === fields.name &&
+  current.description === fields.description &&
+  current.instructions === fields.instructions &&
+  current.model === fields.model;
+
+/**
+ * The creator, while still allowed, or an Owner saves the agent's fields (#16). A change writes a new version and
+ * points the agent at it, with its name, in one transaction; the earlier versions stay as they were. Saving without
+ * a change writes nothing. Mentions keep the agent's id, so a new name shows in past messages too.
+ */
+export async function editAgent(
+  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders">,
+  auth: AuthContext,
+  agentId: string,
+  fields: AgentFields,
+): Promise<Result<AgentView, EditAgentError>> {
+  // Outside the transaction: a provider may answer slowly, and nothing is locked yet.
+  const models = await listSupportedModels(deps);
+  const now = deps.clock.now();
+  let outcome: Outcome;
+  try {
+    outcome = await deps.db.transaction(async (tx) => {
+      // ADR-0026, order of locks: the workspace row, where the authorization is read, before the agent's row.
+      const actor = await holdAgentManager(tx, auth);
+      const agent = await lockAgentRecord(tx, auth, agentId);
+      if (!agent) return { ok: false, error: { code: "agent_not_found" } } as const;
+      if (!actor || !canManageAgents(actor, agent)) return { ok: false, error: { code: "forbidden" } } as const;
+      if (agent.status === "archived") return { ok: false, error: { code: "agent_archived" } } as const;
+      if (!models.some((model) => model.id === fields.model)) {
+        return { ok: false, error: { code: "model_not_supported" } } as const;
+      }
+      if (unchanged(agent.current, fields)) return { ok: true, record: agent, saved: "unchanged" } as const;
+      // Its own name in other capitals is not taken; another active agent's is. The unique index guarantees it.
+      if (await isAgentNameTaken(tx, auth, fields.name, agentId)) {
+        return { ok: false, error: { code: "agent_name_taken" } } as const;
+      }
+      const versionId = uuidv7(now);
+      const version = agent.current.number + 1;
+      await insertVersion(tx, auth, { agentId, versionId, number: version, fields, now });
+      await setCurrentVersion(tx, auth, agentId, { versionId, name: fields.name });
+      const record = await findWrittenAgentRecord(tx, auth, agentId);
+      const activeAgents = await countActiveAgents(tx, auth);
+      return { ok: true, record, saved: { version, activeAgents, renamed: agent.name !== fields.name } } as const;
+    });
+  } catch (error) {
+    if (isAgentNameConflict(error)) return err({ code: "agent_name_taken" });
+    throw error;
+  }
+  if (!outcome.ok) {
+    if (outcome.error.code === "forbidden") logAgentRefusal(deps, auth, "edit", agentId);
+    return outcome;
+  }
+  if (outcome.saved !== "unchanged") logAgentChange(deps, auth, "edit", { agentId, ...outcome.saved });
+  return ok(await toAgentView(deps, auth, outcome.record));
+}

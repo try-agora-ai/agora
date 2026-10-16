@@ -271,7 +271,7 @@ model {
       }
 
       catalog = modulo 'Agents & Skills' {
-        #typescript #v1 #proprio #e1 #e5
+        #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
           Agents com versões imutáveis, Skills, Tools (incluindo conexões de
           servidores MCP) e conhecimento configurado. Só agents adicionados à Room
@@ -666,6 +666,7 @@ model {
   agora.api.authz -> agora.api.policy 'eventos de acesso (access.revoked, access.granted)'
   agora.api.authz -[dados]-> agora.postgres 'pessoas, grants, outbox'
   agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills'
+  agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
   agora.api.library -> agora.core.index 'confere que os nós escolhidos existem; remove data source'
   agora.api.library -> agora.oauth 'inicia conexões de fontes'

@@ -1,0 +1,100 @@
+import { sql } from "drizzle-orm";
+import {
+  check,
+  foreignKey,
+  integer,
+  type PgTableExtraConfigValue,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { workspace, workspaceMember } from "../identity/index.ts";
+
+/**
+ * An agent of the workspace's catalog (#16). `name` is the current one, the one people mention with `@name`; each
+ * version keeps the name it had. Archiving marks the row and keeps it (ADR-0024).
+ */
+export const agent = pgTable(
+  "agent",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // The version in use. Written in the same transaction as the version it points to: the foreign key below is
+    // checked at commit (DEFERRABLE INITIALLY DEFERRED in migration 0006), because the agent and its first version
+    // point at each other.
+    currentVersionId: uuid("current_version_id").notNull(),
+    createdBy: uuid("created_by").notNull(),
+    // Set from deps.clock, not by the database default: tests control it.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  // Typed: the agent and its versions reference each other, and inferring the type would go around in a circle.
+  (table): PgTableExtraConfigValue[] => [
+    // The target of agent_version's composite foreign key: a version always sits in its agent's workspace.
+    unique("agent_workspace_id_id_key").on(table.workspaceId, table.id),
+    // Only a person of the workspace creates an agent in it; a person removed later keeps the row (ADR-0024).
+    foreignKey({
+      name: "agent_created_by_fk",
+      columns: [table.workspaceId, table.createdBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // The current version is one of this agent's own.
+    foreignKey({
+      name: "agent_current_version_fk",
+      columns: [table.id, table.currentVersionId],
+      foreignColumns: [agentVersion.agentId, agentVersion.id],
+    }),
+    // People mention an agent by its name, so it is unique in the workspace without regard to case. An archived
+    // agent does not hold it: restoring one whose name was taken in the meantime asks for a new name.
+    uniqueIndex("agent_workspace_id_name_active_key")
+      .on(table.workspaceId, sql`lower(${table.name})`)
+      .where(sql`${table.status} = 'active'`),
+    check("agent_status_check", sql`${table.status} in ('active', 'archived')`),
+    check("agent_archived_at_check", sql`(${table.status} = 'archived') = (${table.archivedAt} is not null)`),
+  ],
+);
+
+/**
+ * One saved configuration of an agent. Insert only: a trigger in migration 0006 refuses any update or delete, so
+ * a run can always tell which instructions and model it used.
+ */
+export const agentVersion = pgTable(
+  "agent_version",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    number: integer("number").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    instructions: text("instructions").notNull(),
+    /** The model's id as the model providers list it (`ModelProvider`). */
+    model: text("model").notNull(),
+    createdBy: uuid("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    foreignKey({
+      name: "agent_version_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "agent_version_created_by_fk",
+      columns: [table.workspaceId, table.createdBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // Two edits at the same time cannot both become version n + 1.
+    uniqueIndex("agent_version_agent_id_number_key").on(table.agentId, table.number),
+    // The target of agent.current_version_id's foreign key.
+    unique("agent_version_agent_id_id_key").on(table.agentId, table.id),
+    check("agent_version_number_check", sql`${table.number} > 0`),
+  ],
+);
