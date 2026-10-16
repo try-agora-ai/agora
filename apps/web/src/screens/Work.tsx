@@ -2,7 +2,6 @@ import type { MeResponse, RoomListResponse, RoomResponse } from "@agora/contract
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
 import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
-import { AllRooms } from "@/components/agora/all-rooms.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
@@ -16,7 +15,7 @@ import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { AGENTS_PATH, ALL_ROOMS_PATH, roomPath, routeOf } from "@/lib/route.ts";
+import { AGENTS_PATH, roomPath, routeOf } from "@/lib/route.ts";
 
 type Props = {
   client: ApiClient;
@@ -30,6 +29,8 @@ type Props = {
   onSignedOut: () => void;
   /** Resolves with the message to show when the session was not ended, or `null` when it was. */
   onSignOut: () => Promise<string | null>;
+  /** Manage → Members, for an Owner. */
+  onOpenManage: () => void;
 };
 
 // Figma: the AppSidebar is 272 px wide.
@@ -42,7 +43,17 @@ type RoomState =
   | { kind: "failed"; roomId: string; message: string };
 
 /** Work: the sidebar with the person's Rooms and, in the center, the Room the address points to. */
-export function Work({ client, realtime, user, workspace, initialPath, failureText, onSignedOut, onSignOut }: Props) {
+export function Work({
+  client,
+  realtime,
+  user,
+  workspace,
+  initialPath,
+  failureText,
+  onSignedOut,
+  onSignOut,
+  onOpenManage,
+}: Props) {
   const [path, setPath] = useState(initialPath);
   const [rooms, setRooms] = useState<RoomListResponse["rooms"] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -177,16 +188,17 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
       <WorkSidebar
+        area="work"
+        onOpenManage={onOpenManage}
         user={user}
         workspace={workspace}
         rooms={rooms}
         roomsError={roomsError}
         selectedRoomId={roomId}
         onOpenRoom={openRoom}
-        area={route.kind === "agents" ? "library" : route.kind === "all-rooms" ? "manage" : "work"}
+        libraryOpen={route.kind === "agents"}
         onOpenLibrary={() => go(AGENTS_PATH)}
         onOpenWork={() => go("/")}
-        onOpenManage={() => go(ALL_ROOMS_PATH)}
         onNewRoom={() => setCreatingRoom(true)}
         onSignOut={signOut}
         signingOut={signingOut}
@@ -212,52 +224,40 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
         {route.kind === "agents" && (
           <AgentCatalog client={client} failureText={failureText} onSignedOut={onSignedOut} banner={banner} />
         )}
-        {route.kind === "all-rooms" && (
-          <AllRooms
-            client={client}
-            workspaceName={workspace.name}
-            failureText={failureText}
-            onSignedOut={onSignedOut}
-            onOpenRoom={openRoom}
-            banner={banner}
-          />
-        )}
-        {route.kind !== "agents" &&
-          route.kind !== "all-rooms" &&
-          (room === null || notFound || room.kind === "failed") && (
-            <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-              <WorkHeader title="Work" />
-              {banner}
-              <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-                {notFound && (
-                  <WorkEmptyState
-                    icon={LockKeyhole}
-                    title="Room not found"
-                    description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
-                  />
-                )}
-                {room?.kind === "failed" && <p role="alert">{room.message}</p>}
-                {route.kind === "home" && rooms?.length === 0 && (
-                  <WorkEmptyState
-                    icon={MessageSquare}
-                    title="No Rooms yet"
-                    description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
-                  >
-                    {newRoom("default")}
-                  </WorkEmptyState>
-                )}
-                {route.kind === "home" && rooms !== null && rooms.length > 0 && reopen === null && (
-                  <WorkEmptyState
-                    icon={Hash}
-                    title="Choose a Room"
-                    description="Pick a Room from the list to continue, or start a new one."
-                  >
-                    {newRoom("outline")}
-                  </WorkEmptyState>
-                )}
-              </div>
+        {route.kind !== "agents" && (room === null || notFound || room.kind === "failed") && (
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
+            <WorkHeader title="Work" />
+            {banner}
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+              {notFound && (
+                <WorkEmptyState
+                  icon={LockKeyhole}
+                  title="Room not found"
+                  description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
+                />
+              )}
+              {room?.kind === "failed" && <p role="alert">{room.message}</p>}
+              {route.kind === "home" && rooms?.length === 0 && (
+                <WorkEmptyState
+                  icon={MessageSquare}
+                  title="No Rooms yet"
+                  description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
+                >
+                  {newRoom("default")}
+                </WorkEmptyState>
+              )}
+              {route.kind === "home" && rooms !== null && rooms.length > 0 && reopen === null && (
+                <WorkEmptyState
+                  icon={Hash}
+                  title="Choose a Room"
+                  description="Pick a Room from the list to continue, or start a new one."
+                >
+                  {newRoom("outline")}
+                </WorkEmptyState>
+              )}
             </div>
-          )}
+          </div>
+        )}
       </main>
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
     </SidebarProvider>

@@ -1,10 +1,11 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { joinRoom } from "../../testing/join-room.ts";
-import { lockWaiters } from "../../testing/locks.ts";
+import { holdingWorkspace, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createRoom, getRoom, listRoomEvents, listRooms, removeFromWorkspace } from "../rooms/index.ts";
+import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { listMembers } from "./list-members.ts";
 import { resolveViewer } from "./resolve-viewer.ts";
 
@@ -285,4 +286,56 @@ it("an Owner leaving while another hands them a Room: the Room goes to the Owner
   ]);
   expect((await listRooms(deps, staying.auth)).map((room) => room.name).sort()).toEqual(["First", "Second"]);
   expect(await roomAsSeenBy(deps, staying.auth, secondRoom.value.id)).toMatchObject({ members: ["Alan:admin"] });
+});
+
+// fails if: the removal decides with the role the Owner had when the request started, so an Owner demoted while
+// their removal waits for the workspace still removes someone (#153)
+it("an Owner demoted while their removal of a member waits for the workspace gets forbidden, and nobody leaves", async () => {
+  const deps = makeTestDeps();
+  const demoted = await ownerOfNewWorkspace(deps, ada);
+  const demoter = await personIn(deps, demoted.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, demoted.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the demotion queues at it first, the removal second,
+  // so the removal takes the row after the demotion committed.
+  const [demoting, removing] = await holdingWorkspace(demoted.auth.workspaceId, async () => {
+    const { pending: demoting } = await startAndWait(1, () =>
+      changeWorkspaceRole(deps, demoter.auth, { userId: demoted.auth.userId, role: "member" }),
+    );
+    const { pending: removing } = await startAndWait(2, () =>
+      removeFromWorkspace(deps, demoted.auth, { userId: member.auth.userId }),
+    );
+    return [demoting, removing];
+  });
+
+  expect((await demoting).ok).toBe(true);
+  expect(await removing).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(await namesIn(deps, demoter.auth)).toEqual(["Ada", "Grace", "Alan"]);
+  expect(await resolveViewer(deps, member.headers)).not.toBeNull();
+});
+
+// fails if: the role read after the lock includes the Owner's row marked removed (ADR-0024), so an Owner removed
+// while their removal waits for the workspace still removes someone (#153)
+it("an Owner removed while their removal of a member waits for the workspace gets forbidden, and nobody else leaves", async () => {
+  const deps = makeTestDeps();
+  const removed = await ownerOfNewWorkspace(deps, ada);
+  const remover = await personIn(deps, removed.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, removed.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the Owner's removal queues at it first, their own
+  // removal of the member second, so the second takes the row after the first committed.
+  const [removingOwner, removingMember] = await holdingWorkspace(removed.auth.workspaceId, async () => {
+    const { pending: removingOwner } = await startAndWait(1, () =>
+      removeFromWorkspace(deps, remover.auth, { userId: removed.auth.userId }),
+    );
+    const { pending: removingMember } = await startAndWait(2, () =>
+      removeFromWorkspace(deps, removed.auth, { userId: member.auth.userId }),
+    );
+    return [removingOwner, removingMember];
+  });
+
+  expect(await removingOwner).toEqual({ ok: true, value: null });
+  expect(await removingMember).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(await namesIn(deps, remover.auth)).toEqual(["Grace", "Alan"]);
+  expect(await resolveViewer(deps, member.headers)).not.toBeNull();
 });

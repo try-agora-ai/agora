@@ -33,10 +33,22 @@ export async function startAndWait<T>(waiters: number, operation: () => Promise<
  * operations, not their results, so they finish after the row is let go.
  */
 export async function holdingRoom<T>(roomId: string, race: () => Promise<T>): Promise<T> {
+  return holdingRow("select id from room where id = $1 for update", roomId, race);
+}
+
+/**
+ * The same as `holdingRoom`, on the workspace's row, with the lock every change to its people takes first
+ * (ADR-0026, order of locks). Postgres hands the row to the operations waiting for it in the order they arrived.
+ */
+export async function holdingWorkspace<T>(workspaceId: string, race: () => Promise<T>): Promise<T> {
+  return holdingRow("select id from workspace where id = $1 for no key update", workspaceId, race);
+}
+
+async function holdingRow<T>(lockSql: string, id: string, race: () => Promise<T>): Promise<T> {
   const holder = await testWorker().db.$client.connect();
   try {
     await holder.query("begin");
-    await holder.query("select id from room where id = $1 for update", [roomId]);
+    await holder.query(lockSql, [id]);
     let raced: T;
     try {
       raced = await race();

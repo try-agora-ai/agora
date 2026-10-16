@@ -1,0 +1,145 @@
+import type { MeResponse } from "@agora/contracts";
+import { UserPlus } from "lucide-react";
+import { type CSSProperties, useState } from "react";
+import { InviteLinkDialog } from "@/components/agora/invite-link-dialog.tsx";
+import { InvitePeopleDialog } from "@/components/agora/invite-people-dialog.tsx";
+import { MembersConfirmation } from "@/components/agora/members-confirmation.tsx";
+import { PendingInvites, PeopleList } from "@/components/agora/members-lists.tsx";
+import { Notice } from "@/components/agora/notice.tsx";
+import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
+import { Button } from "@/components/ui/button";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import { useMembers } from "@/lib/use-members.ts";
+
+type Props = {
+  client: ApiClient;
+  user: MeResponse["user"];
+  workspace: NonNullable<MeResponse["workspace"]>;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  /** Resolves with the message to show when the session was not ended, or `null` when it was. */
+  onSignOut: () => Promise<string | null>;
+  onOpenWork: () => void;
+  onOpenLibrary: () => void;
+  /** Manage → All rooms (#21). */
+  onOpenAllRooms: () => void;
+  /** The person left the workspace or stopped being an Owner: who they are has to be read again. */
+  onOwnAccessChanged: () => void;
+};
+
+// Figma: the AppSidebar is 272 px wide.
+const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sidebar-width": "17rem" };
+
+/**
+ * pen.dev: Manage / Members (`members.pen`). The people of the workspace and the pending invites, with what an Owner
+ * may do to each. Only Owners reach it (#123): the caller decides by the session's role, and the API refuses the rest.
+ */
+export function Members({
+  client,
+  user,
+  workspace,
+  failureText,
+  onSignedOut,
+  onSignOut,
+  onOpenWork,
+  onOpenLibrary,
+  onOpenAllRooms,
+  onOwnAccessChanged,
+}: Props) {
+  const list = useMembers({ client, user, workspace, failureText, onSignedOut, onOwnAccessChanged });
+  const { members, error } = list;
+  const [inviting, setInviting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  async function signOut() {
+    setSigningOut(true);
+    setSignOutError(await onSignOut());
+    setSigningOut(false);
+  }
+
+  return (
+    <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
+      <WorkSidebar
+        area="manage"
+        page="members"
+        onOpenMembers={() => undefined}
+        onOpenAllRooms={onOpenAllRooms}
+        user={user}
+        workspace={workspace}
+        onOpenWork={onOpenWork}
+        onOpenLibrary={onOpenLibrary}
+        onOpenManage={() => undefined}
+        onSignOut={signOut}
+        signingOut={signingOut}
+        signOutError={signOutError}
+      />
+      <main className="min-w-0 flex-1 bg-background">
+        <div className="flex flex-col gap-8 px-12 pt-10 pb-12">
+          <header className="flex items-start gap-4">
+            <div className="flex flex-1 flex-col gap-1">
+              <h1 className="text-2xl leading-9 font-semibold">Members</h1>
+              <p className="text-sm text-muted-foreground">
+                People in {workspace.name} and the invites waiting for an answer.
+              </p>
+            </div>
+            <Button onClick={() => setInviting(true)} disabled={members === null}>
+              <UserPlus aria-hidden />
+              Invite people
+            </Button>
+          </header>
+          {error !== null && <Notice>{error}</Notice>}
+          {members === null && error === null && <Skeleton className="h-40" />}
+          {members !== null && (
+            <>
+              <PeopleList
+                people={members.members}
+                userId={user.id}
+                workspaceName={workspace.name}
+                busy={list.busy}
+                onAsk={list.ask}
+                onAllowAgents={(person, allowed) => void list.allowAgents(person, allowed)}
+              />
+              {members.invites.length > 0 && (
+                <PendingInvites
+                  invites={members.invites}
+                  resentAt={list.resentAt}
+                  userName={user.name}
+                  busy={list.busy}
+                  onResend={(invite) => void list.resend(invite)}
+                  onAsk={list.ask}
+                />
+              )}
+            </>
+          )}
+        </div>
+      </main>
+      {members !== null && (
+        <InvitePeopleDialog
+          open={inviting}
+          onClose={() => setInviting(false)}
+          workspaceName={workspace.name}
+          memberEmails={members.members.map((person) => person.email.toLowerCase())}
+          pendingEmails={members.invites.map((invite) => invite.email)}
+          invite={list.invite}
+          onInvited={() => void list.reload()}
+        />
+      )}
+      <InviteLinkDialog
+        open={list.resentLink !== null}
+        onClose={list.closeResentLink}
+        links={list.resentLink === null ? [] : [list.resentLink]}
+      />
+      <MembersConfirmation
+        confirming={list.confirming}
+        workspaceName={workspace.name}
+        submitting={list.submitting}
+        submitError={list.submitError}
+        onConfirm={() => void list.confirm()}
+        onClose={list.cancel}
+      />
+    </SidebarProvider>
+  );
+}

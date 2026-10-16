@@ -78,4 +78,4 @@ As capturas do app (`implemented/`, 1440×900, dados de exemplo de `bun run dev`
 | `implemented/room-read-only-members-panel.png` | `png/room-read-only-members-panel.png` | `Feedback / Notice` (Info) → `notice.tsx` |
 | `implemented/room-read-only-joined.png` | `png/room-read-only-joined.png` | `Conversation / System line` (Added) → `system-line.tsx` |
 
-Em Manage, o item "Members" do desenho não aparece: a tela Members é da #127 (pull request #156, ainda aberto).
+Em Manage, "All rooms" fica ao lado de "Members" (#127), como no desenho; as capturas são anteriores à entrada da tela Members na `development` e mostram só "All rooms".

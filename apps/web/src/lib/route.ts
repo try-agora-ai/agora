@@ -1,25 +1,19 @@
 /**
  * Where in Work the address points: the home, one Room by its public id, a Room address whose id cannot be read,
- * which is shown like a Room that does not exist, Library → Agents, or Manage → All rooms (#21).
+ * which is shown like a Room that does not exist, or Library → Agents.
  */
 export type Route =
   | { kind: "home" }
   | { kind: "room"; roomId: string }
   | { kind: "room-not-found" }
-  | { kind: "agents" }
-  | { kind: "all-rooms" };
+  | { kind: "agents" };
 
 export const AGENTS_PATH = "/library/agents";
-
-/** Manage → All rooms, only for Owners (#21); `/manage` opens it too, the only page Manage has here. */
-export const ALL_ROOMS_PATH = "/manage/rooms";
 
 const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
 
 export function routeOf(pathname: string): Route {
-  const path = pathname.replace(/\/$/, "");
-  if (path === AGENTS_PATH) return { kind: "agents" };
-  if (path === ALL_ROOMS_PATH || path === "/manage") return { kind: "all-rooms" };
+  if (pathname.replace(/\/$/, "") === AGENTS_PATH) return { kind: "agents" };
   const match = ROOM_PATH.exec(pathname);
   if (!match?.[1]) return { kind: "home" };
   try {
@@ -31,3 +25,15 @@ export function routeOf(pathname: string): Route {
 }
 
 export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;
+
+/** Manage → Members, only for Owners (#127). */
+export const MEMBERS_PATH = "/manage/members";
+
+/** Manage → All rooms, only for Owners (#21). */
+export const ALL_ROOMS_PATH = "/manage/rooms";
+
+/** Manage is for Owners only; All rooms has its address, and any other address under Manage opens Members. */
+export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
+
+/** Where an invite link lands, with the token in the fragment (ADR-0026). */
+export const INVITE_PATH = "/invite";

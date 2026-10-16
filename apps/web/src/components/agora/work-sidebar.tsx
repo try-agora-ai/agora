@@ -1,5 +1,5 @@
 import type { MeResponse, RoomListResponse } from "@agora/contracts";
-import { Hash, Library, MessagesSquare, PanelsTopLeft, Plus, Settings2 } from "lucide-react";
+import { Hash, Library, MessagesSquare, PanelsTopLeft, Plus, Settings2, Users } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,67 +15,67 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { initialsOf } from "@/lib/initials.ts";
-import { ALL_ROOMS_PATH, roomPath } from "@/lib/route.ts";
+import { ALL_ROOMS_PATH, MEMBERS_PATH, roomPath } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 
-type Props = {
+type Common = {
   user: MeResponse["user"];
   workspace: NonNullable<MeResponse["workspace"]>;
+  onOpenWork: () => void;
+  /** Library → Agents (#16). */
+  onOpenLibrary: () => void;
+  /** Only Owners have Manage (glossary). */
+  onOpenManage: () => void;
+  onSignOut: () => void;
+  signingOut: boolean;
+  signOutError: string | null;
+};
+
+type WorkArea = {
+  area: "work";
   /** `null` while the list loads. */
   rooms: RoomListResponse["rooms"] | null;
   /** Message to show when the list could not be loaded. */
   roomsError: string | null;
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
-  /** The area open: Work, Library → Agents (#16) or Manage → All rooms (#21), which only Owners have. */
-  area: "work" | "library" | "manage";
-  onOpenLibrary: () => void;
-  onOpenWork: () => void;
-  onOpenManage: () => void;
+  /** Whether Library is the area open: Library → Agents (#16) shows the Rooms beside it, as Work does. */
+  libraryOpen: boolean;
   onNewRoom: () => void;
-  onSignOut: () => void;
-  signingOut: boolean;
-  signOutError: string | null;
 };
 
-const AREA_BUTTON = "h-10 gap-2 rounded-lg text-[13px]";
+type ManageArea = {
+  area: "manage";
+  /** The page of Manage open: Members (#127) or All rooms (#21). */
+  page: "members" | "all-rooms";
+  onOpenMembers: () => void;
+  onOpenAllRooms: () => void;
+};
+
+type Props = Common & (WorkArea | ManageArea);
+
+/** A plain click stays in the page; a click with a modifier opens a new tab, as any link. */
+const inPage = (go: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+  event.preventDefault();
+  go();
+};
+
 const NAV_ITEM =
   "h-9 gap-2 rounded-lg p-2 text-[13px] font-medium data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground [&_svg]:size-5";
 
 /**
- * Figma: Navigation / AppSidebar (Area=Work, State=Expanded, Rooms=Some|Empty) with Navigation / Item for each Room
- * and the "+" that opens New room. In Manage (pen.dev, #21: Manage / All rooms), the pages of Manage instead. The
- * button of the area open shows its name; the others are icons.
+ * Figma: Navigation / AppSidebar (Area=Work|Library|Manage, State=Expanded, Rooms=Some|Empty). In Work, Navigation / Item
+ * for each Room and the "+" that opens New room; in Manage (pen.dev, #123 and #21), its pages. The button of the
+ * current area shows its name; the others are icons.
  */
-export function WorkSidebar({
-  user,
-  workspace,
-  rooms,
-  roomsError,
-  selectedRoomId,
-  onOpenRoom,
-  area,
-  onOpenLibrary,
-  onOpenWork,
-  onOpenManage,
-  onNewRoom,
-  onSignOut,
-  signingOut,
-  signOutError,
-}: Props) {
-  // A plain click stays in the page; a click with a modifier opens a new tab, as any link.
-  const inPage = (go: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-    event.preventDefault();
-    go();
-  };
-  const open = (roomId: string) => inPage(() => onOpenRoom(roomId));
-  const areaButton = (name: string, current: boolean) => ({
-    variant: current ? ("secondary" as const) : ("ghost" as const),
-    className: cn(AREA_BUTTON, current ? "w-31 text-foreground" : "w-10 text-sidebar-foreground"),
-    "aria-label": current ? undefined : name,
-    "aria-current": current ? ("page" as const) : undefined,
-  });
+export function WorkSidebar(props: Props) {
+  const { user, workspace, onOpenWork, onOpenLibrary, onOpenManage, onSignOut, signingOut, signOutError } = props;
+  const current = props.area === "manage" ? "manage" : props.libraryOpen ? "library" : "work";
+  const areaButton = (area: typeof current) =>
+    current === area
+      ? "h-10 gap-2 rounded-lg text-[13px] text-foreground w-31"
+      : "size-10 rounded-lg text-sidebar-foreground";
 
   return (
     <Sidebar
@@ -87,20 +87,40 @@ export function WorkSidebar({
       <SidebarHeader className="gap-4 p-0">
         <p className="font-[Instrument_Serif] text-[38px] leading-11">Agora</p>
         <div className="flex gap-1">
-          <Button {...areaButton("Work", area === "work")} onClick={area === "work" ? undefined : onOpenWork}>
+          <Button
+            variant={current === "work" ? "secondary" : "ghost"}
+            size={current === "work" ? "default" : "icon"}
+            className={areaButton("work")}
+            aria-current={current === "work" ? "page" : undefined}
+            aria-label={current === "work" ? undefined : "Work"}
+            onClick={current === "work" ? undefined : onOpenWork}
+          >
             <PanelsTopLeft className="size-5" />
-            {area === "work" && "Work"}
+            {current === "work" && "Work"}
           </Button>
           {/* Library holds Agents for now (#16). */}
-          <Button {...areaButton("Library", area === "library")} onClick={onOpenLibrary}>
+          <Button
+            variant={current === "library" ? "secondary" : "ghost"}
+            size={current === "library" ? "default" : "icon"}
+            className={areaButton("library")}
+            aria-current={current === "library" ? "page" : undefined}
+            aria-label={current === "library" ? undefined : "Library"}
+            onClick={onOpenLibrary}
+          >
             <Library className="size-5" />
-            {area === "library" && "Library"}
+            {current === "library" && "Library"}
           </Button>
-          {/* Manage is for Owners only (glossary); the API refuses anyone else again. */}
           {workspace.role === "owner" && (
-            <Button {...areaButton("Manage", area === "manage")} onClick={onOpenManage}>
+            <Button
+              variant={current === "manage" ? "secondary" : "ghost"}
+              size={current === "manage" ? "default" : "icon"}
+              className={cn(areaButton("manage"), current === "manage" && "w-auto px-3")}
+              aria-current={current === "manage" ? "page" : undefined}
+              aria-label={current === "manage" ? undefined : "Manage"}
+              onClick={current === "manage" ? undefined : onOpenManage}
+            >
               <Settings2 className="size-5" />
-              {area === "manage" && "Manage"}
+              {current === "manage" && "Manage"}
             </Button>
           )}
         </div>
@@ -115,7 +135,9 @@ export function WorkSidebar({
         </div>
       </SidebarHeader>
       <SidebarContent className="gap-1">
-        {area === "manage" && (
+        {props.area === "work" ? (
+          <RoomsGroup {...props} />
+        ) : (
           <SidebarGroup className="gap-1 p-0">
             <SidebarGroupLabel
               id="manage-label"
@@ -123,67 +145,32 @@ export function WorkSidebar({
             >
               Manage
             </SidebarGroupLabel>
-            {/* Members comes with its own issue (#127); All rooms is the page of #21. */}
             <SidebarMenu aria-labelledby="manage-label" className="gap-1">
               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive className={NAV_ITEM}>
-                  <a href={ALL_ROOMS_PATH} aria-current="page" onClick={inPage(onOpenManage)}>
+                <SidebarMenuButton asChild isActive={props.page === "members"} className={NAV_ITEM}>
+                  <a
+                    href={MEMBERS_PATH}
+                    aria-current={props.page === "members" ? "page" : undefined}
+                    onClick={inPage(props.onOpenMembers)}
+                  >
+                    <Users aria-hidden />
+                    <span>Members</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={props.page === "all-rooms"} className={NAV_ITEM}>
+                  <a
+                    href={ALL_ROOMS_PATH}
+                    aria-current={props.page === "all-rooms" ? "page" : undefined}
+                    onClick={inPage(props.onOpenAllRooms)}
+                  >
                     <MessagesSquare aria-hidden />
                     <span>All rooms</span>
                   </a>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
-          </SidebarGroup>
-        )}
-        {area !== "manage" && (
-          <SidebarGroup className="gap-1 p-0">
-            <div className="flex items-center">
-              <SidebarGroupLabel
-                id="rooms-label"
-                className="h-auto flex-1 px-0 text-xs leading-[18px] font-normal text-sidebar-foreground"
-              >
-                Rooms
-              </SidebarGroupLabel>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg:not([class*='size-'])]:size-6"
-                aria-label="New room"
-                onClick={onNewRoom}
-              >
-                <Plus />
-              </Button>
-            </div>
-            {roomsError !== null && (
-              <p role="alert" className="text-xs">
-                {roomsError}
-              </p>
-            )}
-            {rooms === null && roomsError === null && <Skeleton className="h-9 bg-sidebar-accent" />}
-            {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}
-            {rooms?.length === 0 && <p className="text-xs leading-[18px] text-sidebar-foreground/64">No Rooms yet</p>}
-            {rooms !== null && (
-              <SidebarMenu aria-labelledby="rooms-label" className="gap-1">
-                {rooms.map((room) => {
-                  const selected = room.id === selectedRoomId;
-                  return (
-                    <SidebarMenuItem key={room.id}>
-                      <SidebarMenuButton asChild isActive={selected} className={NAV_ITEM}>
-                        <a
-                          href={roomPath(room.id)}
-                          aria-current={selected ? "page" : undefined}
-                          onClick={open(room.id)}
-                        >
-                          <Hash aria-hidden />
-                          <span>{room.name}</span>
-                        </a>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            )}
           </SidebarGroup>
         )}
       </SidebarContent>
@@ -213,5 +200,59 @@ export function WorkSidebar({
         </div>
       </SidebarFooter>
     </Sidebar>
+  );
+}
+
+/** Work: the person's Rooms and the "+" that opens New room. */
+function RoomsGroup({ rooms, roomsError, selectedRoomId, onOpenRoom, onNewRoom }: WorkArea) {
+  return (
+    <SidebarGroup className="gap-1 p-0">
+      <div className="flex items-center">
+        <SidebarGroupLabel
+          id="rooms-label"
+          className="h-auto flex-1 px-0 text-xs leading-[18px] font-normal text-sidebar-foreground"
+        >
+          Rooms
+        </SidebarGroupLabel>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg:not([class*='size-'])]:size-6"
+          aria-label="New room"
+          onClick={onNewRoom}
+        >
+          <Plus />
+        </Button>
+      </div>
+      {roomsError !== null && (
+        <p role="alert" className="text-xs">
+          {roomsError}
+        </p>
+      )}
+      {rooms === null && roomsError === null && <Skeleton className="h-9 bg-sidebar-accent" />}
+      {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}
+      {rooms?.length === 0 && <p className="text-xs leading-[18px] text-sidebar-foreground/64">No Rooms yet</p>}
+      {rooms !== null && (
+        <SidebarMenu aria-labelledby="rooms-label" className="gap-1">
+          {rooms.map((room) => {
+            const selected = room.id === selectedRoomId;
+            return (
+              <SidebarMenuItem key={room.id}>
+                <SidebarMenuButton asChild isActive={selected} className={NAV_ITEM}>
+                  <a
+                    href={roomPath(room.id)}
+                    aria-current={selected ? "page" : undefined}
+                    onClick={inPage(() => onOpenRoom(room.id))}
+                  >
+                    <Hash aria-hidden />
+                    <span>{room.name}</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            );
+          })}
+        </SidebarMenu>
+      )}
+    </SidebarGroup>
   );
 }

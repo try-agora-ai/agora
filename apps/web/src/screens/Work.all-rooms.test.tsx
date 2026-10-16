@@ -52,10 +52,6 @@ const READ_ONLY_ROOM = {
   status: 200,
   body: { ...ROOM_A, members: [{ userId: BEA_ID, name: "Bea Souza", role: "admin" }] },
 };
-const problem = (status: number, code: string, detail: string) => ({
-  status,
-  body: { type: "about:blank", title: "Refused", status, code, detail },
-});
 
 const roomRows = () =>
   within(screen.getByRole("list", { name: "Rooms of the workspace" }))
@@ -68,14 +64,21 @@ const logRows = () =>
 
 // fails if: Manage does not lead an Owner to All rooms, or it misses a Room they are not in, an admin, the count of
 // members or which Rooms they are a member of
-it("Manage opens All rooms with every Room of the workspace, its admins, how many members and the Owner's own", async () => {
-  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": MY_ROOMS, "/api/rooms/all": ALL_ROOMS });
+it("Manage leads to All rooms, with every Room of the workspace, its admins, how many members and the Owner's own", async () => {
+  renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": MY_ROOMS,
+    "/api/members": { status: 200, body: { members: [], invites: [] } },
+    "/api/rooms/all": ALL_ROOMS,
+  });
 
   await screen.findByRole("navigation", { name: "Sidebar" });
   fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  fireEvent.click(await within(sidebar()).findByRole("link", { name: "All rooms" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "All rooms" })).toBeVisible();
   expect(window.location.pathname).toBe("/manage/rooms");
+  expect(within(sidebar()).getByRole("link", { name: "All rooms" })).toHaveAttribute("aria-current", "page");
   expect(
     screen.getByText("Every Room in Acme. Opening a Room you're not in is recorded in the Access log."),
   ).toBeVisible();
@@ -223,17 +226,12 @@ it("the Access log tab lists who opened which Room and when, filtered by Room an
 });
 
 // fails if: a member of the workspace reaches All rooms by its address, or sees Manage
-it("a member of the workspace has no Manage, and the address of All rooms says it is for Owners only", async () => {
-  renderApp(
-    {
-      "/api/me": AS_MEMBER,
-      "/api/rooms": MY_ROOMS,
-      "/api/rooms/all": problem(403, "forbidden", "Only workspace Owners see all the Rooms of the workspace."),
-    },
-    "/manage/rooms",
-  );
+it("a member of the workspace has no Manage, and the address of All rooms gives them Work", async () => {
+  const { api } = renderApp({ "/api/me": AS_MEMBER, "/api/rooms": MY_ROOMS }, "/manage/rooms");
 
-  expect(await screen.findByText("Only workspace Owners see all the Rooms of the workspace.")).toBeVisible();
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(await within(nav).findByRole("link", { name: "Design team" })).toBeVisible();
   expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
-  expect(screen.queryByRole("list", { name: "Rooms of the workspace" })).toBeNull();
+  expect(screen.queryByRole("heading", { level: 1, name: "All rooms" })).toBeNull();
+  expect(api.requests).not.toContain("GET /api/rooms/all");
 });

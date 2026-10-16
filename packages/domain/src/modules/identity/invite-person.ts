@@ -16,8 +16,16 @@ export const inviteExpiry = (now: Date): Date => new Date(now.getTime() + INVITE
 
 type InvitePersonError = { code: "forbidden" } | { code: "already_a_member" };
 
-/** `resent`: the email had a pending invite, which was renewed. `emailSent`: the provider accepted the email. */
-export type InviteSent = { invite: InviteView; resent: boolean; emailSent: boolean };
+/**
+ * `resent`: the email had a pending invite, which was renewed. `emailSent`: the provider accepted the email.
+ * `link`: only when the email did not go out, the link for the Owner to share another way; a sent invite keeps it
+ * in the email alone.
+ */
+export type InviteSent = { invite: InviteView; resent: boolean; emailSent: boolean; link: string | null };
+
+/** The link handed back to the Owner: only when the email carrying it was not sent. */
+export const linkUnlessSent = (deps: Pick<Deps, "webOrigin">, emailSent: boolean, token: string) =>
+  emailSent ? null : inviteLink(deps.webOrigin, token);
 
 type MailDeps = Pick<Deps, "db" | "logger" | "mailer" | "webOrigin">;
 
@@ -82,5 +90,10 @@ export async function invitePerson(
 
   if (saved.created) audit(deps, auth, "invite.created", { inviteId: saved.record.id });
   const emailSent = await sendInviteEmail(deps, auth, { ...saved.record, token });
-  return ok({ invite: toInviteView(saved.record, now), resent: !saved.created, emailSent });
+  return ok({
+    invite: toInviteView(saved.record, now),
+    resent: !saved.created,
+    emailSent,
+    link: linkUnlessSent(deps, emailSent, token),
+  });
 }

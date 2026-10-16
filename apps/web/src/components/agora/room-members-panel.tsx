@@ -1,5 +1,5 @@
 import type { RoomResponse } from "@agora/contracts";
-import { UserPlus } from "lucide-react";
+import { Eye, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.tsx";
 import { Notice } from "./notice.tsx";
@@ -72,7 +72,7 @@ export function RoomMembersPanel({
     <aside aria-label="Members" className="flex h-svh w-86 shrink-0 flex-col gap-4 border-l border-border p-4">
       <SidePanelHeader active="members" onClose={onClose} />
       {/* #21: every member knows the access exists; never who opened the Room, nor when. */}
-      <Notice variant="info" label="Room access">
+      <Notice variant="info" label="Room access" icon={Eye}>
         Workspace Owners can read this conversation.
       </Notice>
       {isAdmin && (
