@@ -131,6 +131,27 @@ test("own mode gets its own compose project, free infrastructure ports and URLs 
   assert.equal(updates.COMPOSE_FILE, undefined);
 });
 
+// fails if: two worktrees with their own infrastructure both publish Temporal on the same port, or the worker and the
+// API of a worktree look for Temporal on another port than the one it publishes (#18)
+test("own mode gives Temporal its own ports and points TEMPORAL_ADDRESS at them", () => {
+  const updates = plan({ ownInfra: true, reserved: [3110, 5183, 5544, 6390, 7234] });
+  assert.deepEqual(
+    { port: updates.TEMPORAL_PORT, ui: updates.TEMPORAL_UI_PORT, address: updates.TEMPORAL_ADDRESS },
+    { port: "7235", ui: "8234", address: "localhost:7235" },
+  );
+});
+
+// fails if: a worktree in shared mode starts a second Temporal instead of using the main checkout's
+test("shared mode uses the Temporal of the main checkout", () => {
+  const updates = plan({
+    mainEnv: { ...mainEnv, TEMPORAL_PORT: "7300", TEMPORAL_UI_PORT: "8300", TEMPORAL_ADDRESS: "localhost:7300" },
+  });
+  assert.deepEqual(
+    { port: updates.TEMPORAL_PORT, ui: updates.TEMPORAL_UI_PORT, address: updates.TEMPORAL_ADDRESS },
+    { port: "7300", ui: "8300", address: "localhost:7300" },
+  );
+});
+
 // fails if: the compose project name carries characters compose refuses, or repeats the prefix
 for (const [name, project] of [
   ["agora-wt-room-list", "agora-wt-room-list"],

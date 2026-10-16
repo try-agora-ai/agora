@@ -1,0 +1,86 @@
+import { z } from "zod";
+
+// The only file of the run worker that reads environment variables. All configuration arrives through them.
+
+const ms = (fallback: number) => z.coerce.number().int().min(1).max(2_147_483_647).default(fallback);
+
+const WorkerEnv = z.object({
+  /** ADR-0004: the worker and the API are one service for data, through @agora/domain: the same database. */
+  API_DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1),
+  /** `host:port` of Temporal: the local development server, or Temporal Cloud's (ADR-0021). */
+  TEMPORAL_ADDRESS: z.string().min(1).default("localhost:7233"),
+  TEMPORAL_NAMESPACE: z.string().min(1).default("default"),
+  /** Temporal Cloud's API key; it turns TLS on. Unset only for the local development server. */
+  TEMPORAL_API_KEY: z.string().min(1).optional(),
+  /** The key of the model provider; the worker refuses to start without it. */
+  OPENAI_API_KEY: z.string().min(1),
+  /** An endpoint that speaks OpenAI's API in its place; unset, OpenAI's own. */
+  OPENAI_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  // #18, items 9 and 11: starting values, to calibrate. Temporal hands a cancellation to an activity only in the
+  // answer to a heartbeat, so the time to stop is up to the longer of the two heartbeat intervals.
+  RUN_HEARTBEAT_INTERVAL_MS: ms(2_000),
+  RUN_HEARTBEAT_TIMEOUT_MS: ms(30_000),
+  RUN_MAX_HEARTBEAT_THROTTLE_MS: ms(2_000),
+  RUN_MODEL_TIMEOUT_MS: ms(600_000),
+  RUN_MODEL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(3),
+  /** #18 decision: the budget of the conversation sent to the model, in tokens. */
+  RUN_CONTEXT_TOKENS: z.coerce.number().int().min(1).default(16_000),
+  /** A run queued or working longer than this raises the alert "run stuck". */
+  RUN_STUCK_AFTER_MS: ms(600_000),
+  RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
+  /**
+   * ADR-0034: a run still queued this long after it was asked for, with no workflow, is launched again. Longer than
+   * the API's own launch takes, so the sweep does not race it for nothing.
+   */
+  RUN_RELAUNCH_AFTER_MS: ms(5_000),
+  RUN_RELAUNCH_CHECK_INTERVAL_MS: ms(5_000),
+  /** How long a shutdown waits for activities in flight before cancelling them; 0 hands them to another worker. */
+  SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
+});
+
+export type Env = Record<string, string | undefined>;
+
+export class ConfigError extends Error {
+  override name = "ConfigError";
+}
+
+export function loadConfig(env: Env = process.env) {
+  // A variable set to an empty string counts as missing.
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ""));
+  const result = WorkerEnv.safeParse(present);
+  if (!result.success) {
+    const problems = result.error.issues.map((issue) => {
+      const name = String(issue.path[0]);
+      return name in present ? `${name} is invalid (${issue.message})` : `${name} is required`;
+    });
+    throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
+  }
+  const parsed = result.data;
+  return {
+    databaseUrl: parsed.API_DATABASE_URL,
+    redisUrl: parsed.REDIS_URL,
+    temporal: {
+      address: parsed.TEMPORAL_ADDRESS,
+      namespace: parsed.TEMPORAL_NAMESPACE,
+      apiKey: parsed.TEMPORAL_API_KEY,
+    },
+    openai: { apiKey: parsed.OPENAI_API_KEY, baseUrl: parsed.OPENAI_BASE_URL },
+    logLevel: parsed.LOG_LEVEL,
+    maxHeartbeatThrottleMs: parsed.RUN_MAX_HEARTBEAT_THROTTLE_MS,
+    shutdownGraceMs: parsed.SHUTDOWN_GRACE_MS,
+    stuck: { afterMs: parsed.RUN_STUCK_AFTER_MS, checkEveryMs: parsed.RUN_STUCK_CHECK_INTERVAL_MS },
+    relaunch: { afterMs: parsed.RUN_RELAUNCH_AFTER_MS, checkEveryMs: parsed.RUN_RELAUNCH_CHECK_INTERVAL_MS },
+    run: {
+      heartbeatIntervalMs: parsed.RUN_HEARTBEAT_INTERVAL_MS,
+      heartbeatTimeoutMs: parsed.RUN_HEARTBEAT_TIMEOUT_MS,
+      modelTimeoutMs: parsed.RUN_MODEL_TIMEOUT_MS,
+      modelMaxAttempts: parsed.RUN_MODEL_MAX_ATTEMPTS,
+      contextTokens: parsed.RUN_CONTEXT_TOKENS,
+    },
+  };
+}
+
+/** How a run is executed: the part of the configuration the workflow and its activities follow. */
+export type RunSettings = ReturnType<typeof loadConfig>["run"];

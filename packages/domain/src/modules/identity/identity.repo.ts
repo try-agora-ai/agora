@@ -82,8 +82,8 @@ export async function findPeopleNames(db: Db | Tx, auth: AuthContext, userIds: s
 }
 
 /**
- * The names of people who are or were in the caller's workspace. Only the audit log reads it: who did something
- * stays known after they leave (ADR-0024).
+ * The names of people who are or were in the caller's workspace. The audit log and the context of a run read it:
+ * who did or wrote something stays known after they leave (ADR-0024).
  */
 export async function findPeopleNamesEverInWorkspace(
   db: Db | Tx,

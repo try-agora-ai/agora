@@ -50,7 +50,9 @@ async function renamesSeenBy(deps: TestDeps, reader: AuthContext, roomId: string
     name: room.value.name,
     listed: (await listRooms(deps, reader)).find((listed) => listed.id === roomId)?.name,
     renames: log.value.events.flatMap((event) =>
-      event.type === "room.renamed" ? [`${event.type}:${event.payload.name}:${event.author.id}`] : [],
+      event.type === "room.renamed"
+        ? [`${event.type}:${event.payload.name}:${"id" in event.author && event.author.id}`]
+        : [],
     ),
   };
 }

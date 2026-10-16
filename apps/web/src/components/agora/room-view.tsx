@@ -334,8 +334,10 @@ export function RoomView({
           {log.olderFailed && !log.loadingOlder && (
             <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
           )}
+          {/* A run's state (#18) has no line of its own in the conversation yet: what the Room shows of a run is
+              designed with the reply (#19). */}
           {log.events.map((event) =>
-            event.type === "message.posted" ? (
+            event.type === "run.state_changed" ? null : event.type === "message.posted" ? (
               <RoomMessage
                 key={event.seq}
                 side={event.author.id === user.id ? "end" : "start"}

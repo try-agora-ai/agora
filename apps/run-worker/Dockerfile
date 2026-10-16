@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+# Build context: the repository root.
+#   docker build -f apps/run-worker/Dockerfile -t agora-run-worker .
+# Bun installs and bundles; Node runs (ADR-0019). The version is the one in `packageManager` of package.json.
+# Debian (glibc) in every stage, not alpine: Temporal's native binary is built for glibc only, and on musl it does not
+# load (spike #7).
+FROM oven/bun:1.4.3-slim@sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288 AS bun
+
+FROM node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5 AS manifests
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+WORKDIR /repo
+COPY package.json bun.lock ./
+COPY apps/api/package.json apps/api/
+COPY apps/run-worker/package.json apps/run-worker/
+COPY apps/web/package.json apps/web/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/domain/package.json packages/domain/
+COPY packages/telemetry/package.json packages/telemetry/
+
+FROM manifests AS build
+RUN bun install --frozen-lockfile
+COPY tsconfig.base.json ./
+COPY packages packages
+COPY apps/run-worker apps/run-worker
+# The workflows bundled ahead, and the entry bundled with everything but @temporalio/*: the worker resolves files of
+# its own package and loads its native binary from disk, so it cannot be one file like the API (#18, item 14).
+RUN bun run --cwd apps/run-worker build
+
+# The worker's production dependencies, from the same lockfile. Only @temporalio/* is read from here at run time.
+FROM manifests AS deps
+RUN bun install --frozen-lockfile --production --filter @agora/run-worker
+COPY apps/run-worker/prune-dependencies.ts apps/run-worker/
+RUN node apps/run-worker/prune-dependencies.ts . apps/run-worker/node_modules/@temporalio/*
+
+FROM node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=deps /repo/node_modules ./node_modules
+COPY --from=deps /repo/apps/run-worker/node_modules ./apps/run-worker/node_modules
+COPY --from=build /repo/apps/run-worker/dist ./apps/run-worker/dist
+WORKDIR /app/apps/run-worker
+USER node
+CMD ["node", "--enable-source-maps", "dist/main.mjs"]
