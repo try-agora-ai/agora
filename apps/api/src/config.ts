@@ -34,6 +34,13 @@ const ApiEnv = DatabaseEnv.extend({
     .default(30 * 60_000),
   /** Signing in as a sample person without Google or Microsoft (#133). Never in production: see the refinement. */
   DEV_SIGN_IN: z.enum(["true", "false"]).default("false"),
+  /** Sends the invite and sign-in emails through Resend (#134). Without it, outside production, they are only logged. */
+  RESEND_API_KEY: z.string().min(1).optional(),
+  /** The sender, `Name <address>` or a bare address, on a domain verified in Resend. */
+  RESEND_FROM: z
+    .string()
+    .regex(/^(?:[^<>]+ <[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)$/, "not an email sender")
+    .optional(),
 })
   .refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
     path: ["LOG_ERROR_STACK_FULL"],
@@ -43,6 +50,15 @@ const ApiEnv = DatabaseEnv.extend({
   .refine((env) => env.DEV_SIGN_IN !== "true" || env.NODE_ENV === "development", {
     path: ["DEV_SIGN_IN"],
     message: "Signing in without a provider requires NODE_ENV=development; it never runs in production",
+  })
+  // Without it production would answer every invite with "email not sent" and nobody could sign in by email.
+  .refine((env) => env.RESEND_API_KEY !== undefined || env.NODE_ENV !== "production", {
+    path: ["RESEND_API_KEY"],
+    message: "in production the emails are sent through Resend",
+  })
+  .refine((env) => env.RESEND_FROM !== undefined || env.RESEND_API_KEY === undefined, {
+    path: ["RESEND_FROM"],
+    message: "Resend needs a sender",
   });
 
 const MigrateEnv = DatabaseEnv.extend({
@@ -64,7 +80,9 @@ function parseEnv<S extends z.ZodType>(schema: S, env: Env): z.infer<S> {
 
   const problems = result.error.issues.map((issue) => {
     const name = String(issue.path[0]);
-    return name in present ? `${name} is invalid (${issue.message})` : `${name} is required`;
+    if (name in present) return `${name} is invalid (${issue.message})`;
+    // A refinement says when a variable that is optional elsewhere is required.
+    return issue.code === "custom" ? `${name} is required (${issue.message})` : `${name} is required`;
   });
   throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
 }
@@ -87,6 +105,11 @@ export function loadConfig(env: Env = process.env) {
     fullErrorStack: parsed.LOG_ERROR_STACK_FULL === "true",
     devSignIn: parsed.DEV_SIGN_IN === "true",
     ownerOpeningWindowMs: parsed.OWNER_OPENING_WINDOW_MS,
+    // The refinements make RESEND_FROM present whenever the key is.
+    resend:
+      parsed.RESEND_API_KEY && parsed.RESEND_FROM
+        ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }
+        : undefined,
   };
 }
 

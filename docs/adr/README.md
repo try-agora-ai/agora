@@ -50,3 +50,4 @@ O índice é mantido à mão e conferido na revisão do pull request.
 | [0029](0029-workspace-criado-pelo-dominio-com-a-room-padrao.md) | O workspace é criado por um caso de uso nosso, junto com a Room padrão, e o aceite do convite põe a pessoa nela na mesma transação | aceita | 2026-10-16 |
 | [0030](0030-reenvio-de-event-id-so-para-o-mesmo-autor-e-operacao.md) | O reenvio de um `event_id` só devolve o evento gravado a quem ainda pode fazer a operação, sendo do mesmo autor e do mesmo tipo | aceita | 2026-10-16 |
 | [0031](0031-leitura-do-owner-registrada-no-log-de-auditoria.md) | O Owner lê toda Room com o papel lido a cada leitura, e cada abertura vai a um log de auditoria só de inserções, uma por janela | proposta | 2026-10-16 |
+| [0032](0032-emails-pelo-resend-por-http.md) | Os emails saem pelo Resend, chamado por HTTP atrás da porta Mailer, e a produção não sobe sem a chave | proposta | 2026-10-16 |
