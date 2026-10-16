@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, UserId } from "./ids.ts";
+import { AgentId, RoomId, UserId } from "./ids.ts";
 
 // The catalog of agents of the workspace (#16): Library → Agents.
 
@@ -70,3 +70,13 @@ export const AgentListResponse = z.strictObject({
   canCreate: z.boolean(),
 });
 export type AgentListResponse = z.infer<typeof AgentListResponse>;
+
+/**
+ * Response of `GET /agents/:agentId/rooms`: the Rooms the agent is in that the person is a member of, and how many
+ * others there are (#17). The confirmation of archiving names the first and only counts the others.
+ */
+export const AgentRoomsResponse = z.strictObject({
+  rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
+  otherRooms: z.number().int().min(0),
+});
+export type AgentRoomsResponse = z.infer<typeof AgentRoomsResponse>;

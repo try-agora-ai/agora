@@ -43,7 +43,7 @@ const g=fr(s,"Rooms",{width:"fill_container",layout:"vertical",gap:S(1)});
 tx(g,"Label","Rooms",12,"400","sidebar-foreground",{opacity:0.64});
 for(const n of ROOMS){const on=n===ROOMS[0],busy=(cfg.working||[]).includes(n);
 // #176 proposal: the sidebar Room as a library component, with the working dots.
-if(cfg.working){const id="room-item-"+(on?"active":"default")+(busy?"-working":"");ref(g,"Room item / "+n,id,{[id+"-name"]:{content:n}},{width:"fill_container"});continue}
+if(cfg.working){const id="room-item-"+(on?"selected":"default")+(busy?"-working":"-plain");ref(g,"Room item / "+n,id,{[id+"-name"]:{content:n}},{width:"fill_container"});continue}
 const it=fr(g,"Room item / "+n,{width:"fill_container",height:36,gap:S(2),padding:S(2),alignItems:"center",cornerRadius:R("lg"),...(on?{fill:C("sidebar-accent")}:{})});
 ic(it,"hash",18,"sidebar-foreground");tx(it,"Name",n,13,on?"500":"400","sidebar-foreground")}
 fr(s,"Spacer",{width:"fill_container",height:"fill_container"});
@@ -54,10 +54,12 @@ tx(f,"Sign out","Sign out",13,"500","sidebar-foreground")};
 const message=(p,who,text)=>{const own=who==="maya",v=own?"message-end-default":"message-start-default";
 const d={[v+"-text"]:{content:text},[v+"-avatar-initials"]:{content:PEOPLE[who][1]}};if(!own)d[v+"-author"]={content:PEOPLE[who][0]};
 return ref(p,"Message / "+PEOPLE[who][0],v,d,{width:"fill_container"})};
-// The answer enters whole at the end; the quote of the request sits on top of it, over the bubble.
+// The answer enters whole at the end; the quote of the request sits on top of it, over the bubble. The bubble is drawn
+// at its 540 px maximum (#111); a short answer hugs its text, as in the approved screens.
+const HUG={"message-agent-default-bubble":{width:"fit_content"}};
 const answer=(p,quote,text)=>{const a=fr(p,"Answer / Atlas",{width:"fill_container",layout:"vertical",gap:S(2)});
 const q=fr(a,"Quote",{padding:[0,0,0,S(10)]});ref(q,"Reply quote","reply-quote",{"reply-quote-author":{content:quote[0]},"reply-quote-excerpt":{content:quote[1]}});
-ref(a,"Message / Atlas","message-agent-default",{"message-agent-default-text":{content:text}});return a};
+ref(a,"Message / Atlas","message-agent-default",{...HUG,"message-agent-default-text":{content:text,textGrowth:"auto",width:"fit_content"}});return a};
 // The working line lines up with the bubbles, after the avatar column.
 const line=(p,id,d)=>{const w=fr(p,"Working line",{width:"fill_container",padding:[0,0,0,S(10)]});return ref(w,"Working line",id,d)};
 const day=(p,label)=>{const w=fr(p,"Day / "+label,{width:"fill_container",justifyContent:"center"});tx(w,"Label",label,12,"400","muted-foreground")};
@@ -191,6 +193,8 @@ const set=(screen,layout,gap,pad)=>{const f=fr(screen,"Set",{x:0,y:0,layout,gap,
 const all=(p,ids)=>ids.forEach(id=>ref(p,id,id));
 const rows=(screen,ids,perRow,gap)=>{const f=set(screen,"vertical",gap,S(4));for(let i=0;i<ids.length;i+=perRow){const r=fr(f,"Row",{layout:"horizontal",gap});all(r,ids.slice(i,i+perRow))}};
 `;
+const LONG_ANSWER =
+  "Three risks remain before the review: onboarding drop-off at step 3 is still above target, the pricing page copy is not approved yet, and support has no runbook for the new plan. I would start with the runbook, because the other two already have an owner and a date, and the support team needs at least two days to rehearse it before Thursday.";
 const STATES = ["one", "several", "with-queue", "stopped", "failed"];
 const ITEMS = ["working", "working-expanded", "queued", "done", "stopped", "failed"];
 const setScreens = [
@@ -210,7 +214,12 @@ const setScreens = [
   ["Set / Conversation / Reply quote", `const f=set(screen,"vertical",0,0);all(f,["reply-quote"])`],
   [
     "Set / Conversation / Message bubble · Actor=Agent",
-    `const f=set(screen,"vertical",0,0);all(f,["message-agent-default"])`,
+    `const f=set(screen,"vertical",0,0);ref(f,"message-agent-default","message-agent-default",{"message-agent-default-bubble":{width:"fit_content"},"message-agent-default-text":{textGrowth:"auto",width:"fit_content"}})`,
+  ],
+  // #111: the agent bubble stops at 540 px and wraps, even in a column wider than that.
+  [
+    "Set / Conversation / Message bubble · Actor=Agent, long answer in an 800 px column",
+    `const f=set(screen,"vertical",0,S(4));const c=fr(f,"Column",{width:800,layout:"vertical",fill:C("background")});ref(c,"Message / Atlas","message-agent-default",{"message-agent-default-text":{content:${JSON.stringify(LONG_ANSWER)}}})`,
   ],
   [
     "Set / Work / Side panel header · Active=Activity",
@@ -219,16 +228,18 @@ const setScreens = [
 ];
 
 // #176 proposals, founder's acceptance pending: the working dots in the sidebar list, the "n people · n agents"
-// summary and the Agents section of the Members panel (#17), with the "Agent" badge of #16.
+// summary and the Agents section of the Members panel (#17), with the "Agent" badge of #16. The summary leaves the
+// agents archived in Library out (the orchestrator's default answer on #182, open to the founder's acceptance).
 const members = (agents) => {
   const people = [
     ["gabriel", "Admin"],
     ["maya", "Admin"],
     ["alex", "Member"],
   ];
+  const active = agents.filter(([, archived]) => !archived).length;
   return `{name:"Members panel",draw:pn=>{
 ref(pn,"Side panel header","side-panel-header-members");
-tx(pn,"Summary",${JSON.stringify(`${people.length} people · ${agents.length} ${agents.length === 1 ? "agent" : "agents"}`)},12,"400","muted-foreground");
+tx(pn,"Summary",${JSON.stringify(`${people.length} people · ${active} ${active === 1 ? "agent" : "agents"}`)},12,"400","muted-foreground");
 btn(pn,"outline","Add people",{icon:"user-plus"});
 const ps=fr(pn,"People",{width:"fill_container",layout:"vertical",gap:S(1)});
 tx(ps,"Label","People",12,"500","foreground");
@@ -240,7 +251,7 @@ tx(head,"Label","Agents",12,"500","foreground",{textGrowth:"fixed-width",width:"
 btn(head,"ghost","Add agent",{icon:"bot",height:32});
 const agents=${JSON.stringify(agents)};
 if(agents.length===0)tx(as,"Empty","No agents yet. Add one to make it available to mention.",13,"400","muted-foreground",{textGrowth:"fixed-width",width:"fill_container",lineHeight:1.5});
-for(const[who,archived]of agents){const P="agent-row-default";
+for(const[who,archived]of agents){const P="agent-row-default-description";
 ref(as,AGENTS[who][0],P,{[P+"-name"]:{content:AGENTS[who][0]},[P+"-description"]:{content:AGENTS[who][2]},[P+"-archived"]:{enabled:!!archived},[P+"-avatar/avatar-agent-initials"]:{content:AGENTS[who][1]}},{width:"fill_container"})}
 }}`;
 };
@@ -316,7 +327,7 @@ function build(file) {
 
 // The library components this issue added, one PNG each, so they can be reviewed on their own.
 const NEW_COMPONENTS =
-  /^(avatar-agent|working-dots|step-pulse|run-step-|reply-quote|badge-agent|message-agent-|working-line-|activity-item-|activity-queue-|side-panel-header-activity|room-item-|agent-row-)/;
+  /^(avatar-agent|working-dots|step-pulse|run-step-|reply-quote|badge-agent|message-agent-|working-line-|activity-item-|activity-queue-|side-panel-header-activity|room-item-.*-working|agent-row-.*-description)/;
 function components() {
   const lib = join(here, "../spike-pen/agora.lib.pen");
   const ids = JSON.parse(readFileSync(lib, "utf8"))

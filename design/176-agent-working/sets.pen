@@ -3,7 +3,7 @@
   "children": [
     {
       "type": "frame",
-      "id": "ZHz2R",
+      "id": "CrGhH",
       "x": 0,
       "y": 0,
       "name": "Set / Conversation / Working line",
@@ -12,7 +12,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "U6Bxi",
+          "id": "hm0PY",
           "name": "Set",
           "fill": "$agora:color/muted",
           "layout": "vertical",
@@ -20,61 +20,61 @@
           "padding": "$agora:spacing/4",
           "children": [
             {
-              "id": "Z5U8C6",
+              "id": "WaljL",
               "type": "ref",
               "ref": "agora:working-line-one-inline",
               "name": "working-line-one-inline"
             },
             {
-              "id": "qk06U",
+              "id": "fXi8D",
               "type": "ref",
               "ref": "agora:working-line-several-inline",
               "name": "working-line-several-inline"
             },
             {
-              "id": "eH6vI",
+              "id": "qgjIE",
               "type": "ref",
               "ref": "agora:working-line-with-queue-inline",
               "name": "working-line-with-queue-inline"
             },
             {
-              "id": "HwY58",
+              "id": "gQiK5",
               "type": "ref",
               "ref": "agora:working-line-stopped-inline",
               "name": "working-line-stopped-inline"
             },
             {
-              "id": "y2fnAM",
+              "id": "T0ysS",
               "type": "ref",
               "ref": "agora:working-line-failed-inline",
               "name": "working-line-failed-inline"
             },
             {
-              "id": "l8LYk",
+              "id": "HHyiW",
               "type": "ref",
               "ref": "agora:working-line-one-pinned",
               "name": "working-line-one-pinned"
             },
             {
-              "id": "a9rWZT",
+              "id": "uqn4S",
               "type": "ref",
               "ref": "agora:working-line-several-pinned",
               "name": "working-line-several-pinned"
             },
             {
-              "id": "I5XwfW",
+              "id": "Jivuc",
               "type": "ref",
               "ref": "agora:working-line-with-queue-pinned",
               "name": "working-line-with-queue-pinned"
             },
             {
-              "id": "o1Fsu",
+              "id": "evOb9",
               "type": "ref",
               "ref": "agora:working-line-stopped-pinned",
               "name": "working-line-stopped-pinned"
             },
             {
-              "id": "rlzu3",
+              "id": "r8sRKx",
               "type": "ref",
               "ref": "agora:working-line-failed-pinned",
               "name": "working-line-failed-pinned"
@@ -85,7 +85,7 @@
     },
     {
       "type": "frame",
-      "id": "P6r6m1",
+      "id": "gHi90",
       "x": 1600,
       "y": 0,
       "name": "Set / Work / Activity queue item",
@@ -94,7 +94,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "zlOyp",
+          "id": "NXEdB",
           "name": "Set",
           "fill": "$agora:color/muted",
           "layout": "vertical",
@@ -103,24 +103,24 @@
           "children": [
             {
               "type": "frame",
-              "id": "LhZhG",
+              "id": "Ctl4F",
               "name": "Row",
               "gap": "$agora:spacing/6",
               "children": [
                 {
-                  "id": "J1lLIu",
+                  "id": "odGcz",
                   "type": "ref",
                   "ref": "agora:activity-item-working",
                   "name": "activity-item-working"
                 },
                 {
-                  "id": "KFURB",
+                  "id": "hIt1D",
                   "type": "ref",
                   "ref": "agora:activity-item-working-expanded",
                   "name": "activity-item-working-expanded"
                 },
                 {
-                  "id": "OeH0A",
+                  "id": "lUihV",
                   "type": "ref",
                   "ref": "agora:activity-item-queued",
                   "name": "activity-item-queued"
@@ -129,24 +129,24 @@
             },
             {
               "type": "frame",
-              "id": "VbgsE",
+              "id": "u0VQI",
               "name": "Row",
               "gap": "$agora:spacing/6",
               "children": [
                 {
-                  "id": "kLQuj",
+                  "id": "c9bvDR",
                   "type": "ref",
                   "ref": "agora:activity-item-done",
                   "name": "activity-item-done"
                 },
                 {
-                  "id": "vNivS",
+                  "id": "SIo4m",
                   "type": "ref",
                   "ref": "agora:activity-item-stopped",
                   "name": "activity-item-stopped"
                 },
                 {
-                  "id": "l3lgF",
+                  "id": "Q0WvxH",
                   "type": "ref",
                   "ref": "agora:activity-item-failed",
                   "name": "activity-item-failed"
@@ -159,7 +159,7 @@
     },
     {
       "type": "frame",
-      "id": "X3Lfy5",
+      "id": "CcMrE",
       "x": 3200,
       "y": 0,
       "name": "Set / Work / Activity queue",
@@ -168,7 +168,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "rJO6u",
+          "id": "LOZmu",
           "name": "Set",
           "fill": "$agora:color/muted",
           "layout": "vertical",
@@ -177,30 +177,30 @@
           "children": [
             {
               "type": "frame",
-              "id": "PRurI",
+              "id": "IssKF",
               "name": "Row",
               "gap": "$agora:spacing/8",
               "children": [
                 {
-                  "id": "oVl5V",
+                  "id": "hWk1N",
                   "type": "ref",
                   "ref": "agora:activity-queue-epic-1",
                   "name": "activity-queue-epic-1"
                 },
                 {
-                  "id": "XnOeo",
+                  "id": "tBVcb",
                   "type": "ref",
                   "ref": "agora:activity-queue-epic-4",
                   "name": "activity-queue-epic-4"
                 },
                 {
-                  "id": "PgsEz",
+                  "id": "JJkKd",
                   "type": "ref",
                   "ref": "agora:activity-queue-stopped",
                   "name": "activity-queue-stopped"
                 },
                 {
-                  "id": "vrXaP",
+                  "id": "d28Ilo",
                   "type": "ref",
                   "ref": "agora:activity-queue-failed",
                   "name": "activity-queue-failed"
@@ -213,7 +213,7 @@
     },
     {
       "type": "frame",
-      "id": "XuSLl",
+      "id": "j8vt9Y",
       "x": 4800,
       "y": 0,
       "name": "Set / Conversation / Run step",
@@ -222,7 +222,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "aeEKu",
+          "id": "bxbds",
           "name": "Set",
           "fill": "$agora:color/muted",
           "layout": "vertical",
@@ -230,13 +230,13 @@
           "padding": "$agora:spacing/3",
           "children": [
             {
-              "id": "weScf",
+              "id": "TUDM2",
               "type": "ref",
               "ref": "agora:run-step-done",
               "name": "run-step-done"
             },
             {
-              "id": "dC75k",
+              "id": "Tz21X",
               "type": "ref",
               "ref": "agora:run-step-current",
               "name": "run-step-current"
@@ -247,7 +247,7 @@
     },
     {
       "type": "frame",
-      "id": "C9mFw",
+      "id": "ctxYt",
       "x": 0,
       "y": 1120,
       "name": "Set / Conversation / Reply quote",
@@ -256,13 +256,13 @@
       "children": [
         {
           "type": "frame",
-          "id": "tXDZV",
+          "id": "Ak6lo",
           "name": "Set",
           "fill": "$agora:color/muted",
           "layout": "vertical",
           "children": [
             {
-              "id": "vXUpv",
+              "id": "UBVYO",
               "type": "ref",
               "ref": "agora:reply-quote",
               "name": "reply-quote"
@@ -273,7 +273,7 @@
     },
     {
       "type": "frame",
-      "id": "BqW8e",
+      "id": "c1dRwA",
       "x": 1600,
       "y": 1120,
       "name": "Set / Conversation / Message bubble · Actor=Agent",
@@ -282,16 +282,25 @@
       "children": [
         {
           "type": "frame",
-          "id": "Fo71g",
+          "id": "H0i8u",
           "name": "Set",
           "fill": "$agora:color/muted",
           "layout": "vertical",
           "children": [
             {
-              "id": "r3pN1B",
+              "id": "fAIAg",
               "type": "ref",
               "ref": "agora:message-agent-default",
-              "name": "message-agent-default"
+              "name": "message-agent-default",
+              "descendants": {
+                "agora:message-agent-default-bubble": {
+                  "width": "fit_content"
+                },
+                "agora:message-agent-default-text": {
+                  "textGrowth": "auto",
+                  "width": "fit_content(0)"
+                }
+              }
             }
           ]
         }
@@ -299,8 +308,50 @@
     },
     {
       "type": "frame",
-      "id": "icZ6V",
+      "id": "NBrlf",
       "x": 3200,
+      "y": 1120,
+      "name": "Set / Conversation / Message bubble · Actor=Agent, long answer in an 800 px column",
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "OnqhA",
+          "name": "Set",
+          "fill": "$agora:color/muted",
+          "layout": "vertical",
+          "padding": "$agora:spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "FNGHv",
+              "name": "Column",
+              "width": 800,
+              "fill": "$agora:color/background",
+              "layout": "vertical",
+              "children": [
+                {
+                  "id": "yblPK",
+                  "type": "ref",
+                  "ref": "agora:message-agent-default",
+                  "name": "Message / Atlas",
+                  "descendants": {
+                    "agora:message-agent-default-text": {
+                      "content": "Three risks remain before the review: onboarding drop-off at step 3 is still above target, the pricing page copy is not approved yet, and support has no runbook for the new plan. I would start with the runbook, because the other two already have an owner and a date, and the support team needs at least two days to rehearse it before Thursday."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Y96llJ",
+      "x": 4800,
       "y": 1120,
       "name": "Set / Work / Side panel header · Active=Activity",
       "fill": "$agora:color/background",
@@ -308,13 +359,13 @@
       "children": [
         {
           "type": "frame",
-          "id": "L8vBpm",
+          "id": "UxazG",
           "name": "Set",
           "fill": "$agora:color/muted",
           "layout": "vertical",
           "children": [
             {
-              "id": "CfSA2",
+              "id": "N8wfz",
               "type": "ref",
               "ref": "agora:side-panel-header-activity",
               "name": "side-panel-header-activity"
@@ -327,5 +378,5 @@
   "imports": {
     "agora": "../spike-pen/agora.lib.pen"
   },
-  "fileToken": "42d49055-a5a1-4e39-b98b-8122bd859cd7"
+  "fileToken": "bc050de1-0c6d-4a2f-9091-a7bf551b8201"
 }

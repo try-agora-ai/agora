@@ -11,6 +11,9 @@ design/170-sign-in-brand/sign-in.pen: ok
 design/176-agent-working/agent-working.pen: ok
 design/176-agent-working/proposals.pen: ok
 design/176-agent-working/sets.pen: ok
+design/17-agents/add-agent.pen: ok
+design/17-agents/members-agents.pen: ok
+design/17-agents/mentions.pen: ok
 design/21-owner-rooms/all-rooms.pen: ok
 design/21-owner-rooms/room-read-only.pen: ok
 design/members-panel/conversation.pen: ok

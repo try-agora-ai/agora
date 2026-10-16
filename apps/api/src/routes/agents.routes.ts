@@ -3,6 +3,7 @@ import {
   type AgentListResponse,
   AgentParam,
   type AgentResponse,
+  type AgentRoomsResponse,
   fromPublicId,
   type ModelListResponse,
   RestoreAgentBody,
@@ -15,6 +16,7 @@ import {
   type Deps,
   editAgent,
   getAgent,
+  listAgentRooms,
   listAgents,
   listSupportedModels,
   restoreAgent,
@@ -114,6 +116,16 @@ export const agentRoutes = (deps: Deps) =>
       const result = await getAgent(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
       if (!result.ok) return agentProblem(c, result.error);
       return c.json(toAgentDto(result.value), 200);
+    })
+    // #17: the Rooms the agent is in, for the confirmation of archiving it.
+    .get("/:agentId/rooms", validate("param", AgentParam), async (c) => {
+      const result = await listAgentRooms(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
+      if (!result.ok) return agentProblem(c, result.error);
+      const body: AgentRoomsResponse = {
+        rooms: result.value.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
+        otherRooms: result.value.otherRooms,
+      };
+      return c.json(body, 200);
     })
     .put("/:agentId", validate("param", AgentParam), validate("json", AgentBody), async (c) => {
       const result = await editAgent(

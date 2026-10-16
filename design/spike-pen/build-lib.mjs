@@ -154,8 +154,10 @@ const bubbles = [
   ["End", "Default"],
   ["End", "Sending"],
   ["End", "Not sent"],
+  // #17: a message that mentions the person reading it, ringed with the primary color.
+  ["Start", "Mentions you"],
 ].map(([side, state]) => {
-  const id = `message-${side}-${state}`.toLowerCase().replace(" ", "-");
+  const id = `message-${side}-${state}`.toLowerCase().replaceAll(" ", "-");
   const bubble = {
     type: "frame",
     id: `${id}-bubble`,
@@ -166,7 +168,8 @@ const bubbles = [
     padding: ["$spacing/3", "$spacing/4.5"],
     cornerRadius: "$radius/2xl",
     fill: side === "End" ? "$color/secondary" : "$color/muted",
-    ...(state !== "Default" && { opacity: 0.7 }),
+    ...((state === "Sending" || state === "Not sent") && { opacity: 0.7 }),
+    ...(state === "Mentions you" && { stroke: "$color/primary", strokeWidth: 1 }),
     children: [
       ...(side === "Start" ? [text(`${id}-author`, "Author", "Ana", 13, "500", "$color/foreground")] : []),
       text(`${id}-text`, "Text", "Message text", 14, "400", "$color/foreground", {
@@ -185,7 +188,7 @@ const bubbles = [
     alignItems: side === "End" ? "end" : "start",
     children: [
       bubble,
-      ...(state === "Default"
+      ...(statusText[state] === undefined
         ? []
         : [text(`${id}-status`, "Status", statusText[state], 12, "400", "$color/muted-foreground")]),
     ],
@@ -1501,6 +1504,8 @@ const agentBadge = component(
 );
 
 // The agent's message (#111): the bubble hugs its text up to 540 px, the badge follows the name, no agent version.
+// A .pen frame has no maximum width, so the bubble is drawn at its maximum, 540 px like the person bubble, and the text
+// wraps inside it; a screen with a short answer hugs it by setting the bubble to fit_content and the text to auto.
 const agentBubble = component(
   "message-agent-default",
   "Conversation",
@@ -1521,6 +1526,7 @@ const agentBubble = component(
         type: "frame",
         id: "message-agent-default-bubble",
         name: "Bubble",
+        width: 540,
         layout: "vertical",
         gap: "$spacing/2",
         padding: ["$spacing/3", "$spacing/5"],
@@ -1548,7 +1554,7 @@ const agentBubble = component(
             14,
             "400",
             "$color/foreground",
-            { lineHeight: LINE_12 },
+            { textGrowth: "fixed-width", width: "fill_container", lineHeight: LINE_12 },
           ),
         ],
       },
@@ -1614,6 +1620,9 @@ const workingLines = ["Inline", "Pinned"].flatMap((placement) =>
           fill: "$color/background",
           stroke: "$color/border",
           strokeWidth: 1,
+          // Figma 380:23138: black at 6 %, 2 px down, 8 px blur. apps/web/src/index.css has no shadow token yet, so
+          // the colour is the literal of the approved design (README, "Diferenças").
+          effect: { type: "shadow", shadowType: "outer", color: "#0000000f", offset: { x: 0, y: 2 }, blur: 8 },
         }),
         children: [
           look.glyph
@@ -1937,61 +1946,15 @@ const activityHeader = component(
   },
 );
 
-// #176 (proposal, founder's acceptance pending): a Room of the sidebar list. Working=Yes puts the working dots after
-// the name while an agent has a run in that Room, in the sidebar's own colour so they read on the dark surface.
-const roomItems = ["Default", "Active"].flatMap((state) =>
-  ["No", "Yes"].map((working) => {
-    const id = `room-item-${state.toLowerCase()}${working === "Yes" ? "-working" : ""}`;
-    const active = state === "Active";
-    return component(
-      id,
-      "Navigation",
-      "Room item",
-      { State: state, Working: working },
-      {
-        width: 240,
-        height: 36,
-        layout: "horizontal",
-        gap: "$spacing/2",
-        padding: "$spacing/2",
-        alignItems: "center",
-        cornerRadius: "$radius/lg",
-        ...(active && { fill: "$color/sidebar-accent" }),
-        children: [
-          icon(`${id}-icon`, "hash", 18, "$color/sidebar-foreground"),
-          text(`${id}-name`, "Name", "launch-plan", 13, active ? "500" : "400", "$color/sidebar-foreground", {
-            textGrowth: "fixed-width",
-            width: "fill_container",
-          }),
-          ...(working === "Yes"
-            ? [
-                {
-                  type: "ref",
-                  id: `${id}-dots`,
-                  name: "Working dots",
-                  ref: "working-dots",
-                  descendants: Object.fromEntries(
-                    [1, 2, 3].map((n) => [`working-dots-dot-${n}`, { fill: "$color/sidebar-foreground" }]),
-                  ),
-                },
-              ]
-            : []),
-        ],
-      },
-    );
-  }),
-);
-
-// #176 (proposal, founder's acceptance pending): one agent of the Room in the Members panel (#17), beside
-// Room / Member row: the badge after the name, the description as the secondary line, Archived when the catalogue
-// archived it, and the menu with what an admin may do.
-const agentRows = ["Default", "Active"].map((state) => {
-  const id = `agent-row-${state.toLowerCase()}`;
+// #176 (proposal, founder's acceptance pending): Detail=Description of the #17 Agent row, with the catalogue
+// description as the secondary line, the agent avatar and the Agent badge of the #111 bubble.
+const describedAgentRows = ["Default", "Active"].map((state) => {
+  const id = `agent-row-${state.toLowerCase()}-description`;
   return component(
     id,
     "Room",
     "Agent row",
-    { State: state },
+    { State: state, Detail: "Description" },
     {
       width: 312,
       layout: "horizontal",
@@ -2023,10 +1986,9 @@ const agentRows = ["Default", "Active"].map((state) => {
                 {
                   type: "ref",
                   id: `${id}-archived`,
-                  name: "Archived",
-                  ref: "badge-outline",
+                  name: "Archived badge",
+                  ref: "agent-badge-archived",
                   enabled: false,
-                  descendants: { "badge-outline-label": { content: "Archived" } },
                 },
               ],
             },
@@ -2057,6 +2019,428 @@ const agentRows = ["Default", "Active"].map((state) => {
 });
 
 // Lay the components out in rows so the library is readable on the canvas.
+// #17: agents in a Room and mentions. Proposals, named by what they are; the screens are in design/17-agents/.
+// The mark beside an agent's name wherever it shows (#16), and the one of an agent archived in Library.
+const agentBadgeLook = {
+  Agent: { fill: "$color/secondary", label: "Agent" },
+  Archived: { stroke: "$color/border", label: "Archived" },
+};
+const agentBadges = Object.entries(agentBadgeLook).map(([kind, look]) => {
+  const id = `agent-badge-${kind.toLowerCase()}`;
+  return component(
+    id,
+    "Agents",
+    "Agent badge",
+    { Kind: kind },
+    {
+      height: 18,
+      layout: "horizontal",
+      padding: [0, "$spacing/1.5"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      ...(look.fill && { fill: look.fill }),
+      ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
+      children: [text(`${id}-label`, "Label", look.label, 11, "500", "$color/foreground")],
+    },
+  );
+});
+
+// An agent in the Members panel, after Room / Member row: one line with the name and the Agent badge; the Archived
+// badge turns on for an agent archived in Library. Only an admin has the menu, with "Remove from Room".
+const agentRows = ["Default", "Active"].map((state) => {
+  const id = `agent-row-${state.toLowerCase()}`;
+  return component(
+    id,
+    "Room",
+    "Agent row",
+    { State: state, Detail: "None" },
+    {
+      width: 312,
+      height: 52,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: ["$spacing/2", "$spacing/3"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      ...(state === "Active" && { fill: "$color/muted" }),
+      children: [
+        {
+          type: "ref",
+          id: `${id}-avatar`,
+          name: "Avatar",
+          ref: "avatar-person",
+          descendants: { "avatar-person-initials": { content: "AT" } },
+        },
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "horizontal",
+          gap: "$spacing/1.5",
+          alignItems: "center",
+          children: [
+            text(`${id}-name`, "Name", "Atlas", 14, "500", "$color/foreground"),
+            { type: "ref", id: `${id}-badge`, name: "Agent badge", ref: "agent-badge-agent" },
+            { type: "ref", id: `${id}-archived`, name: "Archived badge", ref: "agent-badge-archived", enabled: false },
+          ],
+        },
+        {
+          type: "ref",
+          id: `${id}-menu`,
+          name: "Row menu",
+          ref: "button-ghost-icon",
+          ...(state === "Active" && { fill: "$color/secondary" }),
+        },
+      ],
+    },
+  );
+});
+
+// Someone who can be mentioned, in the list over the composer and in Add agent: avatar, name, the Agent badge for an
+// agent, and a secondary line (off in the mention list). Add agent turns the check on for an agent chosen.
+const mentionOptions = ["Agent", "Person"].flatMap((kind) =>
+  ["Default", "Active"].map((state) => {
+    const id = `mention-option-${kind}-${state}`.toLowerCase();
+    return component(
+      id,
+      "Agents",
+      "Mention option",
+      { Kind: kind, State: state },
+      {
+        width: 336,
+        height: 52,
+        layout: "horizontal",
+        gap: "$spacing/3",
+        padding: ["$spacing/2", "$spacing/3"],
+        alignItems: "center",
+        cornerRadius: "$radius/md",
+        ...(state === "Active" && { fill: "$color/muted" }),
+        children: [
+          {
+            type: "ref",
+            id: `${id}-avatar`,
+            name: "Avatar",
+            ref: "avatar-person",
+            descendants: { "avatar-person-initials": { content: kind === "Agent" ? "AT" : "AS" } },
+          },
+          {
+            type: "frame",
+            id: `${id}-texts`,
+            name: "Texts",
+            width: "fill_container",
+            layout: "vertical",
+            children: [
+              {
+                type: "frame",
+                id: `${id}-title`,
+                name: "Title",
+                layout: "horizontal",
+                gap: "$spacing/1.5",
+                alignItems: "center",
+                children: [
+                  text(`${id}-name`, "Name", kind === "Agent" ? "Atlas" : "Ana Souza", 14, "500", "$color/foreground"),
+                  ...(kind === "Agent"
+                    ? [{ type: "ref", id: `${id}-badge`, name: "Agent badge", ref: "agent-badge-agent" }]
+                    : []),
+                ],
+              },
+              text(`${id}-detail`, "Detail", "What it does.", 12, "400", "$color/muted-foreground", {
+                enabled: false,
+              }),
+            ],
+          },
+          icon(`${id}-check`, "check", 20, "$color/primary", { enabled: false }),
+        ],
+      },
+    );
+  }),
+);
+
+// The list of who can be mentioned, over the composer and as wide as it: agents first, then people; a line says when
+// the Room has no agent to mention; "View Room members" at the foot.
+const mentionLists = ["Default", "No agents"].map((state) => {
+  const id = `mention-list-${state}`.toLowerCase().replaceAll(" ", "-");
+  const option = (n, kind, active, name, initials) => ({
+    type: "ref",
+    id: `${id}-option-${n}`,
+    name: "Option",
+    ref: `mention-option-${kind}-${active ? "active" : "default"}`,
+    width: "fill_container",
+    descendants: {
+      [`mention-option-${kind}-${active ? "active" : "default"}-name`]: { content: name },
+      [`mention-option-${kind}-${active ? "active" : "default"}-avatar/avatar-person-initials`]: { content: initials },
+    },
+  });
+  const options =
+    state === "Default"
+      ? [
+          option(1, "agent", true, "Atlas", "AT"),
+          option(2, "agent", false, "Nova", "NO"),
+          option(3, "person", false, "Ana Souza", "AS"),
+          option(4, "person", false, "Bruno Lima", "BL"),
+        ]
+      : [option(1, "person", true, "Ana Souza", "AS"), option(2, "person", false, "Bruno Lima", "BL")];
+  return component(
+    id,
+    "Conversation",
+    "Mention list",
+    { State: state },
+    {
+      width: 720,
+      layout: "vertical",
+      cornerRadius: "$radius/lg",
+      fill: "$color/popover",
+      stroke: "$color/border",
+      strokeWidth: 1,
+      children: [
+        {
+          type: "frame",
+          id: `${id}-options`,
+          name: "Options",
+          width: "fill_container",
+          layout: "vertical",
+          padding: "$spacing/1",
+          children: [
+            ...(state === "No agents"
+              ? [
+                  {
+                    type: "frame",
+                    id: `${id}-note`,
+                    name: "Note",
+                    width: "fill_container",
+                    padding: ["$spacing/2", "$spacing/3"],
+                    children: [
+                      text(
+                        `${id}-note-text`,
+                        "Text",
+                        "No agents in this Room yet.",
+                        12,
+                        "400",
+                        "$color/muted-foreground",
+                      ),
+                    ],
+                  },
+                ]
+              : []),
+            ...options,
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-rule`,
+          name: "Separator",
+          width: "fill_container",
+          height: 1,
+          fill: "$color/border",
+        },
+        {
+          type: "frame",
+          id: `${id}-footer`,
+          name: "Footer",
+          width: "fill_container",
+          padding: "$spacing/1",
+          children: [
+            {
+              type: "ref",
+              id: `${id}-members`,
+              name: "View Room members",
+              ref: "button-ghost",
+              width: "fill_container",
+              justifyContent: "start",
+              descendants: {
+                "button-ghost-label": { content: "View Room members" },
+                "button-ghost-leading": { enabled: true, icon: "users", name: "Icon / Lucide / users" },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  );
+});
+
+// A mention in a message: the name highlighted, with the Agent badge after an agent. In the composer, only the
+// highlight behind the text being written.
+const mentions = ["Agent", "Person"].flatMap((kind) =>
+  ["Message", "Composer"].map((place) => {
+    const id = `mention-${kind}-${place}`.toLowerCase();
+    const chip = {
+      type: "frame",
+      id: `${id}-chip`,
+      name: "Highlight",
+      layout: "horizontal",
+      padding: [0, "$spacing/0.5"],
+      cornerRadius: "$radius/sm",
+      fill: "$color/accent",
+      children: [
+        text(
+          `${id}-name`,
+          "Name",
+          kind === "Agent" ? "@Atlas" : "@Ana Souza",
+          14,
+          place === "Message" ? "500" : "400",
+          place === "Message" ? "$color/accent-foreground" : "$color/foreground",
+          { lineHeight: 1.5 },
+        ),
+      ],
+    };
+    return component(
+      id,
+      "Conversation",
+      "Mention",
+      { Kind: kind, Place: place },
+      {
+        layout: "horizontal",
+        gap: "$spacing/1",
+        alignItems: "center",
+        children: [
+          chip,
+          ...(kind === "Agent" && place === "Message"
+            ? [{ type: "ref", id: `${id}-badge`, name: "Agent badge", ref: "agent-badge-agent" }]
+            : []),
+        ],
+      },
+    );
+  }),
+);
+
+// The composer with the mention button: "@" opens the list, as typing "@" does.
+const mentionComposer = component(
+  "composer-with-mention-button",
+  "Room",
+  "Composer",
+  { State: "With mention button" },
+  {
+    width: 720,
+    height: 112,
+    layout: "vertical",
+    gap: "$spacing/4",
+    padding: "$spacing/4",
+    cornerRadius: "$radius/composer",
+    fill: "$color/background",
+    stroke: "$color/border",
+    strokeWidth: 1,
+    children: [
+      text(
+        "composer-with-mention-button-placeholder",
+        "Placeholder",
+        "Message #general…",
+        14,
+        "400",
+        "$color/muted-foreground",
+      ),
+      {
+        type: "frame",
+        id: "composer-with-mention-button-actions",
+        name: "Actions",
+        width: "fill_container",
+        height: 36,
+        layout: "horizontal",
+        gap: "$spacing/3",
+        alignItems: "center",
+        justifyContent: "space_between",
+        children: [
+          {
+            type: "ref",
+            id: "composer-with-mention-button-mention",
+            name: "Mention someone",
+            ref: "button-ghost-icon",
+            descendants: { "button-ghost-icon-glyph": { icon: "at-sign", name: "Icon / Lucide / at-sign" } },
+          },
+          { type: "ref", id: "composer-with-mention-button-send", name: "Send", ref: "button-icon" },
+        ],
+      },
+    ],
+  },
+);
+
+// An agent put in the Room or taken out of it, as the other changes of the Room: the icon tells which.
+const agentLines = [
+  ["Agent added", "bot", "Ana Souza added Atlas"],
+  ["Agent removed", "bot-off", "Ana Souza removed Atlas"],
+].map(([event, glyph, line]) => {
+  const id = `system-line-${event.toLowerCase().replace(" ", "-")}`;
+  return component(
+    id,
+    "Conversation",
+    "System line",
+    { Event: event },
+    {
+      width: 720,
+      layout: "horizontal",
+      gap: "$spacing/1.5",
+      padding: ["$spacing/1", 0],
+      alignItems: "center",
+      justifyContent: "center",
+      children: [
+        icon(`${id}-icon`, glyph, 14, "$color/muted-foreground"),
+        text(`${id}-text`, "Text", line, 12, "400", "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// A Room in the sidebar's list: Selected is the Room open; Mentioned=Yes puts the "@" of a mention not seen yet.
+// #176 (proposal, founder's acceptance pending): Working=Yes puts the working dots after the name while an agent has a
+// run in that Room, in the sidebar's own colour so they read on the dark surface.
+const roomItems = ["Default", "Selected"].flatMap((state) =>
+  [
+    ["No", "No"],
+    ["Yes", "No"],
+    ["No", "Yes"],
+  ].map(([mentioned, working]) => {
+    const kind = working === "Yes" ? "working" : mentioned === "Yes" ? "mentioned" : "plain";
+    const id = `room-item-${state}-${kind}`.toLowerCase();
+    return component(
+      id,
+      "Navigation",
+      "Room item",
+      { State: state, Mentioned: mentioned, Working: working },
+      {
+        width: 240,
+        height: 36,
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: "$spacing/2",
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        ...(state === "Selected" && { fill: "$color/sidebar-accent" }),
+        children: [
+          icon(`${id}-icon`, "hash", 18, "$color/sidebar-foreground"),
+          text(
+            `${id}-name`,
+            "Name",
+            "launch-plan",
+            13,
+            state === "Selected" ? "500" : "400",
+            "$color/sidebar-foreground",
+            {
+              textGrowth: "fixed-width",
+              width: "fill_container",
+            },
+          ),
+          ...(mentioned === "Yes" ? [text(`${id}-mention`, "Mention", "@", 13, "600", "$color/sidebar-primary")] : []),
+          ...(working === "Yes"
+            ? [
+                {
+                  type: "ref",
+                  id: `${id}-dots`,
+                  name: "Working dots",
+                  ref: "working-dots",
+                  descendants: Object.fromEntries(
+                    [1, 2, 3].map((n) => [`working-dots-dot-${n}`, { fill: "$color/sidebar-foreground" }]),
+                  ),
+                },
+              ]
+            : []),
+        ],
+      },
+    );
+  }),
+);
+
+// Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
   [...badges, ...avatars, onlineAvatar, ...chips],
@@ -2072,6 +2456,11 @@ const rows = [
   systemLines.slice(0, 3),
   [...systemLines.slice(3), ...typingLines],
   connectionBanners.slice(4),
+  [...agentBadges, ...agentRows, ...roomItems],
+  mentionOptions,
+  [...mentionLists],
+  [...mentions, mentionComposer],
+  agentLines,
   readOnlyBars.slice(0, 2),
   [readOnlyBars[2], ...tabs, ...selects],
   roomRows,
@@ -2088,8 +2477,7 @@ const rows = [
   queueItems.slice(3),
   queues,
   [],
-  [activityHeader, ...agentRows],
-  roomItems,
+  [activityHeader, ...describedAgentRows],
 ];
 let y = 0;
 for (const row of rows) {

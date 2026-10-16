@@ -38,6 +38,7 @@ Cada linha põe a captura do node aprovado ao lado do PNG do pen.dev, no mesmo t
 | `Work / Activity queue` (`380:23671`): Epic 1, Epic 4, Stopped, Failed | ![](figma/work-activity-queue.png) | ![](png/sets/set-work-activity-queue.png) |
 | `Work / Side panel header`, `Active=Activity` (`364:14991`) | ![](figma/work-side-panel-header-activity.png) | ![](png/sets/set-work-side-panel-header-active-activity.png) |
 | `Conversation / Message bubble`, `Actor=Agent, State=Sent` (`380:23269`) | ![](figma/conversation-message-bubble-agent-sent.png) | ![](png/sets/set-conversation-message-bubble-actor-agent.png) |
+| O mesmo balão com uma resposta longa numa coluna de 800 px: para em 540 px e quebra o texto, como pede a #111 | (sem node: a regra é do texto da #111) | ![](png/sets/set-conversation-message-bubble-actor-agent-long-answer-in-an-800-px-column.png) |
 | `Conversation / Reply quote` (`372:17977`) | ![](figma/conversation-reply-quote.png) | ![](png/sets/set-conversation-reply-quote.png) |
 | `Conversation / Run step` (`363:14858`): Done, Current | ![](figma/conversation-run-step.png) | ![](png/sets/set-conversation-run-step.png) |
 | `Conversation / Step pulse` (`363:14845`) | ![](figma/conversation-step-pulse.png) | ![](png/components/step-pulse.png) |
@@ -69,6 +70,11 @@ Textos, cores, tipografia, estados e ordem dos componentes são os do Figma. As 
 2. O raio de 8 px da `Reply quote` e do badge "Agent" virou `radius/sm` (7,2 px). Não há raio de 8 px: `radius/md` tem 9,6 px.
 3. O badge "Agent" tem 1 × 6 px de padding no Figma. Aqui ele tem padding de 0 × 6 px e altura fixa de 20 px, o que dá o mesmo tamanho sem um passo de 1 px.
 
+**O que o `.pen` não expressa:**
+
+1. **Largura máxima do balão de agent.** Na #111, o balão abraça o texto até 540 px. O `.pen` não tem largura máxima. Por isso o componente é desenhado no máximo, com 540 px e o texto quebrando, como o balão de pessoa. Uma tela com resposta curta abraça o texto trocando a largura do balão por `fit_content` e o texto por `auto`, como fazem as telas desta pasta. Prova: a resposta longa numa coluna de 800 px sai com o balão de 540 px (medido no PNG, pixel a pixel). Antes, o mesmo conjunto saía com 2.342 px e o editor acusava `partially clipped`.
+2. **Sombra das cinco variantes Pinned.** O Figma usa uma sombra preta a 6 %, 2 px para baixo, com 8 px de desfoque. O `index.css` ainda não tem token de sombra, então a cor fica literal no `effect` (`#0000000f`). O check dos `.pen` não confere `effect`. Quando o código da #19 criar o token, a biblioteca passa a usá-lo.
+
 **Partes do Figma que o app ainda não tem.** As telas usam o esqueleto da Room do app, como as da #138 (`room-view.tsx`). Por isso ficam fora:
 
 - da sidebar: Metis, Chats, a troca de workspace e a busca;
@@ -85,9 +91,9 @@ O mesmo vale para outras duas partes:
 - O título da Room é "Product launch", como na lista da sidebar. O cabeçalho do Figma escreve "Product Launch".
 - Na tela "Scrolled up, line pinned", a linha presa fica no fluxo, entre a conversa e o compositor. No Figma, ela fica por cima da última mensagem, que aparece cortada. A posição e o aspecto da linha são os mesmos.
 
-**A biblioteca só recebeu acréscimos.** Uma única mudança toca o que já existia. `Conversation / Message bubble` ganhou o eixo `Actor` do conjunto aprovado na #111 (`Actor=Self|Person|Agent`): as quatro variantes antigas passam a ser `Side=Start, …, Actor=Person` e `Side=End, …, Actor=Self`. Os ids, o desenho e as telas que as usam não mudam, como na entrada do eixo `Presence` em `People / Avatar` na #138.
+**A biblioteca só recebeu acréscimos.** Três mudanças tocam o que já existia, todas eixos novos, sem mudar ids nem desenho: `Working` e `Detail` nos conjuntos da #17 (veja "Junto com a #17") e esta. `Conversation / Message bubble` ganhou o eixo `Actor` do conjunto aprovado na #111 (`Actor=Self|Person|Agent`): as quatro variantes antigas passam a ser `Side=Start, …, Actor=Person` e `Side=End, …, Actor=Self`. Os ids, o desenho e as telas que as usam não mudam, como na entrada do eixo `Presence` em `People / Avatar` na #138.
 
-Ficou de fora a aba Activity inativa que o Figma acrescentou às variantes Metis, Context e Members do `Work / Side panel header`. Ela mudaria `Active=Members` e as telas da #138. A decisão fica no pull request.
+Ficou de fora a aba Activity inativa que o Figma acrescentou às variantes Metis, Context e Members do `Work / Side panel header`. Ela mudaria `Active=Members` e as telas da #138. A resposta padrão é acrescentá-la (pergunta 4), num pull request próprio.
 
 ### Componentes migrados na biblioteca
 
@@ -113,20 +119,25 @@ Nada disto está nas telas da #103 nem da #111. Cada tela leva no nome "· pendi
 | Tela | O que propõe |
 | --- | --- |
 | ![](png/room-sidebar-agent-working-pending-founder-approval.png) `Room / Sidebar / Agent working` | O ponto de agent trabalhando na lista da sidebar, que o protótipo tem. São os mesmos três pontos da linha de trabalho, depois do nome, na cor da sidebar, enquanto algum agent tem um run naquela Room. Aqui aparecem na Room aberta e em "Design team" |
-| ![](png/room-members-people-and-agents-pending-founder-approval.png) `Room / Members / People and agents` | O resumo "3 people · 2 agents" sob o cabeçalho do painel Members e as seções People e Agents (#17). Cada agent tem o avatar de agent, o nome com o badge "Agent", a descrição e o menu. Um agent arquivado leva também a marca "Archived". "Add agent" fica no título da seção, só para admins |
+| ![](png/room-members-people-and-agents-pending-founder-approval.png) `Room / Members / People and agents` | O resumo "3 people · 1 agent" (o agent arquivado não conta) sob o cabeçalho do painel Members e as seções People e Agents (#17). Cada agent tem o avatar de agent, o nome com o badge "Agent", a descrição e o menu. Um agent arquivado leva também a marca "Archived". "Add agent" fica no título da seção, só para admins |
 | ![](png/room-members-no-agents-yet-pending-founder-approval.png) `Room / Members / No agents yet` | A seção Agents vazia, com o texto da #17: "No agents yet. Add one to make it available to mention." |
 
 | Componente novo (proposta) | Variantes | Para quê |
 | --- | --- | --- |
-| `Navigation / Room item` | `State=Default\|Active` × `Working=No\|Yes` | Uma Room da sidebar; até aqui, as telas a desenhavam à mão |
-| `Room / Agent row` | `State=Default\|Active` | Um agent no painel Members, ao lado de `Room / Member row` |
+| `Navigation / Room item` | `Working=Yes` (eixo novo no conjunto da #17), com `State=Default\|Selected` | A Room da sidebar com os pontos; ids `room-item-default-working` e `room-item-selected-working` |
+| `Room / Agent row` | `Detail=Description` (eixo novo no conjunto da #17), com `State=Default\|Active` | O agent no painel Members com a descrição do catálogo; ids `agent-row-default-description` e `agent-row-active-description` |
 | `Controls / Badge` | `Variant=Agent` (novo valor) | O badge "Agent" da #16 como variante própria |
 
-**O badge "Agent".** O `Actor=Agent` aprovado já traz o badge, ao lado do nome, dentro do balão. Ele não foi redesenhado: virou a variante `Controls / Badge`, `Variant=Agent`, com o mesmo aspecto, e o balão passou a usá-la. A proposta é usá-la onde quer que um agent apareça, como pede a #16. Aqui ela aparece no painel Members.
+**Junto com a #17.** O #164 (#17) entrou na `development` com `Navigation / Room item` (`Mentioned=No|Yes`), `Room / Agent row` (uma linha, sem descrição) e `Agents / Agent badge`. Para não haver dois conjuntos com o mesmo nome nem ids repetidos, as propostas daqui viraram eixos novos dos conjuntos da #17: `Working` no Room item e `Detail` no Agent row. As variantes da #17 ganharam `Working=No` e `Detail=None`, sem mudar ids nem desenho, como o eixo `Actor` do balão. O selo Archived da proposta é o `agent-badge-archived` da #17.
+
+**O badge "Agent".** O `Actor=Agent` aprovado já traz o badge, ao lado do nome, dentro do balão. Ele não foi redesenhado: virou a variante `Controls / Badge`, `Variant=Agent`, com o mesmo aspecto, e o balão passou a usá-la. A proposta é usá-la onde quer que um agent apareça, como pede a #16. Aqui ela aparece no painel Members. A #17 desenhou outro selo "Agent" (`Agents / Agent badge`, em `color/secondary`), que é o do código hoje e, como diz o README da #17, quase some dentro da própria mensagem. Qual dos dois fica é decisão do fundador.
 
 ### Perguntas para o fundador
 
-1. Os pontos na sidebar aparecem para todos os membros da Room enquanto houver um run trabalhando nela? Proposta: sim, e só enquanto trabalha. Um run parado ou que falhou não marca a sidebar; o aviso fica na linha e no painel.
-2. O resumo do painel conta os agents arquivados? Proposta: sim, porque eles continuam na Room (#16, #17).
-3. A segunda linha do agent no painel é a descrição do catálogo (proposta) ou quem o adicionou?
-4. `Active=Members` ganha a aba Activity inativa, como no Figma? Isso muda as telas da #138.
+O orquestrador deu uma resposta padrão a cada pergunta, no pull request #182, para não travar a #19. O fundador pode trocar qualquer uma no aceite do desenho.
+
+1. Os pontos na sidebar aparecem para todos os membros da Room enquanto houver um run trabalhando nela? **Padrão: sim, para todos e só enquanto o agent trabalha.** Um run parado ou que falhou não marca a sidebar; o aviso fica na linha e no painel.
+2. O resumo "n people · n agents" conta os agents arquivados? **Padrão: não.** A tela mostra "3 people · 1 agent", com Nova arquivado.
+3. A segunda linha do agent no painel é a descrição do catálogo ou quem o adicionou? **Padrão: a descrição do catálogo** (`Detail=Description`).
+4. `Active=Members` ganha a aba Activity inativa, como no Figma? **Padrão: sim, por consistência.** Fica para um pull request próprio, porque muda as telas da #138.
+5. Qual selo "Agent" fica: o da #111 (`Controls / Badge`, `Variant=Agent`) ou o da #17 (`Agents / Agent badge`)?

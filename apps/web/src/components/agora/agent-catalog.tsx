@@ -1,4 +1,4 @@
-import type { AgentBody, AgentResponse, ModelListResponse } from "@agora/contracts";
+import type { AgentBody, AgentResponse, AgentRoomsResponse, ModelListResponse } from "@agora/contracts";
 import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   archiveAgent,
   createAgent,
   editAgent,
+  fetchAgentRooms,
   fetchAgents,
   fetchModels,
   restoreAgent,
@@ -52,6 +53,27 @@ const byName = (a: AgentResponse, b: AgentResponse) => a.name.localeCompare(b.na
  * them, and the API decides again. No screen was designed for it yet (founder's decision of 2026-10-15): it is built
  * from the library's components, and the design is pending.
  */
+/** "A, B and C". */
+const listOf = (items: string[]) =>
+  items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+/**
+ * What archiving does, naming the Rooms the agent is in that the person is a member of and counting the others, which
+ * the person does not see (#16, #17). Before the Rooms are read, or if reading fails, it says the same without names.
+ */
+function archiveConsequence(rooms: AgentRoomsResponse | null): string {
+  const keeps = "It stays in those Rooms, marked Archived, and restoring it brings it back in the same Rooms.";
+  if (rooms === null) return `It stops answering mentions in the Rooms it is in. ${keeps}`;
+  if (rooms.rooms.length === 0 && rooms.otherRooms === 0) {
+    return "It isn't in any Room. Restoring it brings it back to the catalog as it was.";
+  }
+  const others =
+    rooms.otherRooms === 0
+      ? []
+      : [`${rooms.otherRooms} other ${rooms.otherRooms === 1 ? "Room" : "Rooms"} you're not in`];
+  return `It stops answering mentions in ${listOf([...rooms.rooms.map((room) => room.name), ...others])}. ${keeps}`;
+}
+
 export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -61,6 +83,8 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
   const [form, setForm] = useState<"new" | AgentResponse | null>(null);
   const [card, setCard] = useState<AgentResponse | null>(null);
   const [archiving, setArchiving] = useState<AgentResponse | null>(null);
+  /** The Rooms of the agent being archived, once read (#17); `null` while reading or when it failed. */
+  const [archivingRooms, setArchivingRooms] = useState<(AgentRoomsResponse & { agentId: string }) | null>(null);
   const [renaming, setRenaming] = useState<AgentResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -178,6 +202,11 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
             onArchive={(agent) => {
               setActionError(null);
               setArchiving(agent);
+              setArchivingRooms(null);
+              void fetchAgentRooms(client, agent.id).then((result) => {
+                // Shown only while this agent is the one being confirmed; a failure keeps the general text.
+                if (result.ok) setArchivingRooms({ ...result.value, agentId: agent.id });
+              });
             }}
             onRestore={(agent) => void restore(agent)}
           />
@@ -196,8 +225,7 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
         open={archiving !== null}
         onClose={() => setArchiving(null)}
         title={`Archive ${archiving?.name ?? ""}?`}
-        // The Rooms it is in are listed here once agents can be added to Rooms (#17).
-        description="It stops answering mentions in the Rooms it is in. It stays in those Rooms, marked Archived, and restoring it brings it back in the same Rooms."
+        description={archiveConsequence(archivingRooms?.agentId === archiving?.id ? archivingRooms : null)}
         confirmLabel="Archive"
         submittingLabel="Archiving…"
         submittingText={`Archiving ${archiving?.name ?? ""}…`}

@@ -13,22 +13,22 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Conversation / Working line": "ZHz2R" (= screen)
-"Set": "U6Bxi"
-"working-line-one-inline": "Z5U8C6"
-"working-line-several-inline": "qk06U"
-"working-line-with-queue-inline": "eH6vI"
-"working-line-stopped-inline": "HwY58"
-"working-line-failed-inline": "y2fnAM"
-"working-line-one-pinned": "l8LYk"
-"working-line-several-pinned": "a9rWZT"
-"working-line-with-queue-pinned": "I5XwfW"
-"working-line-stopped-pinned": "o1Fsu"
-"working-line-failed-pinned": "rlzu3"
+"Set / Conversation / Working line": "CrGhH" (= screen)
+"Set": "hm0PY"
+"working-line-one-inline": "WaljL"
+"working-line-several-inline": "fXi8D"
+"working-line-with-queue-inline": "qgjIE"
+"working-line-stopped-inline": "gQiK5"
+"working-line-failed-inline": "T0ysS"
+"working-line-one-pinned": "HHyiW"
+"working-line-several-pinned": "uqn4S"
+"working-line-with-queue-pinned": "Jivuc"
+"working-line-stopped-pinned": "evOb9"
+"working-line-failed-pinned": "r8sRKx"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'U6Bxi' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'hm0PY' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -41,20 +41,20 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Work / Activity queue item": "P6r6m1" (= screen)
-"Set": "zlOyp"
-"Row": "LhZhG"
-"activity-item-working": "J1lLIu"
-"activity-item-working-expanded": "KFURB"
-"activity-item-queued": "OeH0A"
-"Row": "VbgsE"
-"activity-item-done": "kLQuj"
-"activity-item-stopped": "vNivS"
-"activity-item-failed": "l3lgF"
+"Set / Work / Activity queue item": "gHi90" (= screen)
+"Set": "NXEdB"
+"Row": "Ctl4F"
+"activity-item-working": "odGcz"
+"activity-item-working-expanded": "hIt1D"
+"activity-item-queued": "lUihV"
+"Row": "u0VQI"
+"activity-item-done": "c9bvDR"
+"activity-item-stopped": "SIo4m"
+"activity-item-failed": "Q0WvxH"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'zlOyp' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'NXEdB' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -67,17 +67,17 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Work / Activity queue": "X3Lfy5" (= screen)
-"Set": "rJO6u"
-"Row": "PRurI"
-"activity-queue-epic-1": "oVl5V"
-"activity-queue-epic-4": "XnOeo"
-"activity-queue-stopped": "PgsEz"
-"activity-queue-failed": "vrXaP"
+"Set / Work / Activity queue": "CcMrE" (= screen)
+"Set": "LOZmu"
+"Row": "IssKF"
+"activity-queue-epic-1": "hWk1N"
+"activity-queue-epic-4": "tBVcb"
+"activity-queue-stopped": "JJkKd"
+"activity-queue-failed": "d28Ilo"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'rJO6u' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'LOZmu' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -90,14 +90,14 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Conversation / Run step": "XuSLl" (= screen)
-"Set": "aeEKu"
-"run-step-done": "weScf"
-"run-step-current": "dC75k"
+"Set / Conversation / Run step": "j8vt9Y" (= screen)
+"Set": "bxbds"
+"run-step-done": "TUDM2"
+"run-step-current": "Tz21X"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'aeEKu' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'bxbds' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -110,13 +110,13 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Conversation / Reply quote": "C9mFw" (= screen)
-"Set": "tXDZV"
-"reply-quote": "vXUpv"
+"Set / Conversation / Reply quote": "ctxYt" (= screen)
+"Set": "Ak6lo"
+"reply-quote": "UBVYO"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'tXDZV' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'Ak6lo' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -129,13 +129,14 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Conversation / Message bubble · Actor=Agent": "BqW8e" (= screen)
-"Set": "Fo71g"
-"message-agent-default": "r3pN1B"
+"Set / Conversation / Message bubble · Actor=Agent": "c1dRwA" (= screen)
+"Set": "H0i8u"
+"message-agent-default": "fAIAg"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'Fo71g' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'H0i8u' because it is inside a flexbox layout.
+- Node 'agora:message-agent-default-text' has 'fit_content' sizing but does not have flexbox layout enabled. Set 'layout' property to enable layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -148,13 +149,33 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Work / Side panel header · Active=Activity": "icZ6V" (= screen)
-"Set": "L8vBpm"
-"side-panel-header-activity": "CfSA2"
+"Set / Conversation / Message bubble · Actor=Agent, long answer in an 800 px column": "NBrlf" (= screen)
+"Set": "OnqhA"
+"Column": "FNGHv"
+"Message / Atlas": "yblPK"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'L8vBpm' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'OnqhA' because it is inside a flexbox layout.
+
+
+Review these issues and attempt to resolve them in subsequent calls.
+
+
+OK
+
+Global variables (e.g. screen) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Set / Work / Side panel header · Active=Activity": "Y96llJ" (= screen)
+"Set": "UxazG"
+"side-panel-header-activity": "N8wfz"
+```
+
+## issues detected:
+- Properties 'x' and 'y' are ignored on node 'UxazG' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -165,13 +186,14 @@ OK
 Global variables (e.g. ids) carry over to subsequent calls!
 
 ## Print output
-Exported /tmp/pen-sets-cjJzfi/ZHz2R.png  
-Exported /tmp/pen-sets-cjJzfi/P6r6m1.png  
-Exported /tmp/pen-sets-cjJzfi/X3Lfy5.png  
-Exported /tmp/pen-sets-cjJzfi/XuSLl.png  
-Exported /tmp/pen-sets-cjJzfi/C9mFw.png  
-Exported /tmp/pen-sets-cjJzfi/BqW8e.png  
-Exported /tmp/pen-sets-cjJzfi/icZ6V.png
+Exported /tmp/pen-sets-ZSqnJB/CrGhH.png  
+Exported /tmp/pen-sets-ZSqnJB/gHi90.png  
+Exported /tmp/pen-sets-ZSqnJB/CcMrE.png  
+Exported /tmp/pen-sets-ZSqnJB/j8vt9Y.png  
+Exported /tmp/pen-sets-ZSqnJB/ctxYt.png  
+Exported /tmp/pen-sets-ZSqnJB/c1dRwA.png  
+Exported /tmp/pen-sets-ZSqnJB/NBrlf.png  
+Exported /tmp/pen-sets-ZSqnJB/Y96llJ.png
 
 
 Saved /home/acer-nitro/work/agora-wt-176/design/176-agent-working/sets.pen
