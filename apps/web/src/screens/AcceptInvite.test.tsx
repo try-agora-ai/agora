@@ -67,6 +67,27 @@ it("back from the login at /invite, the invite opened before the login is shown"
   expect(InviteTokenBody.parse(api.bodies[0])).toEqual({ token: "tok_123" });
 });
 
+// fails if: a new sign-in link asked from the expired-link page loses the invite opened before
+it("a new link asked after an expired sign-in link still comes back to the invite", async () => {
+  renderApp({ "/api/me": UNAUTHENTICATED }, LINK);
+  await screen.findByRole("note");
+  cleanup();
+
+  const { api, visited } = renderApp(
+    { "/api/me": UNAUTHENTICATED, "POST /api/auth/email-link": { status: 204, body: null } },
+    "/sign-in?error=INVALID_TOKEN",
+  );
+  expect(await screen.findByRole("heading", { name: "This sign-in link has expired" })).toBeVisible();
+  fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "ada@example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: "Email me a new link" }));
+
+  expect(await screen.findByRole("heading", { name: "Check your email" })).toBeVisible();
+  expect(EmailSignInBody.parse(api.bodies.at(-1))).toEqual({ email: "ada@example.com", returnTo: "/invite" });
+  fireEvent.click(screen.getByRole("button", { name: "Use a different email" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+  expect(visited).toEqual(["/api/auth/sign-in/google?returnTo=%2Finvite"]);
+});
+
 // fails if: a link that cannot be used shows the join button, or the same message for every reason
 it.each([
   {

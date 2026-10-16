@@ -32,6 +32,8 @@ type Props = {
   onEmailLink: (email: string) => Promise<EmailLinkOutcome>;
   /** Pen.dev "From an invite": why the person is asked to sign in. */
   notice?: string;
+  /** The address the last link went to, filled in on the expired-link page. */
+  lastEmail?: string | null;
   /** People one can sign in as without a provider; only a local API offers any (#133). */
   people: SignInPeopleResponse["people"];
   onSignInAs: (userId: string) => void;
@@ -58,10 +60,10 @@ function StateIcon({ children, tone }: { children: ReactNode; tone: "accent" | "
  * pen.dev: Auth / Sign in (`sign-in.pen`). Google, Microsoft, or a link emailed to the address (#10). The email
  * field asks only where to send the link: there is no password.
  */
-export function SignIn({ error, onSignIn, onEmailLink, notice, people, onSignInAs }: Props) {
+export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people, onSignInAs }: Props) {
   const fieldId = useId();
   const [step, setStep] = useState<Step>(error === EXPIRED_LINK ? { kind: "expired" } : { kind: "form" });
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(error === EXPIRED_LINK ? (lastEmail ?? "") : "");
   const [invalid, setInvalid] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(

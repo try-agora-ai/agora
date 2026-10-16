@@ -15,10 +15,11 @@ import {
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { INVITE_PATH, isManagePath, MEMBERS_PATH } from "@/lib/route.ts";
+import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
 import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
 import { Members } from "@/screens/Members.tsx";
-import { SignIn } from "@/screens/SignIn.tsx";
+import { type EmailLinkOutcome, SignIn } from "@/screens/SignIn.tsx";
 import { Work } from "@/screens/Work.tsx";
 
 const failureText: Record<Exclude<ApiFailure, "unauthenticated">, string> = {
@@ -75,8 +76,10 @@ export default function App({
 
   const load = useCallback(async () => {
     const result = await fetchMe(client);
-    if (result.ok) setState({ kind: "signed-in", me: result.value });
-    else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
+    if (result.ok) {
+      forgetSignInEmail();
+      setState({ kind: "signed-in", me: result.value });
+    } else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
     else setState({ kind: "failed", failure: result.failure });
   }, [client]);
 
@@ -99,6 +102,15 @@ export default function App({
     };
   }, [signedOutNow, client]);
 
+  async function emailLink(email: string, returnTo: string): Promise<EmailLinkOutcome> {
+    const result = await sendSignInLink(client, email, returnTo);
+    if (result.ok) {
+      rememberSignInEmail(email);
+      return "sent";
+    }
+    return result.failure === "rate_limited" ? "rate_limited" : "failed";
+  }
+
   if (state.kind === "loading") return <Skeleton className="m-6 h-24" />;
   if (state.kind === "failed") {
     return (
@@ -111,9 +123,11 @@ export default function App({
   if (state.kind === "signed-out") {
     const onSignInPage = path === SIGN_IN_PATH;
     const invited = path === INVITE_PATH;
-    // After the login the person comes back to the page they were opening; from the sign-in page itself, home. The
-    // invite's token stays out of the address (ADR-0026).
-    const returnTo = onSignInPage ? "/" : invited ? INVITE_PATH : `${path}${location.search}`;
+    // After the login the person comes back to the page they were opening; from the sign-in page itself (a login
+    // that did not finish, or an expired link), to the invite still kept in the browser, else home. The invite's token
+    // stays out of the address (ADR-0026).
+    const home = readInviteToken() === null ? "/" : INVITE_PATH;
+    const returnTo = onSignInPage ? home : invited ? INVITE_PATH : `${path}${location.search}`;
     const error = onSignInPage ? new URLSearchParams(location.search).get("error") : null;
     return (
       <SignIn
@@ -124,11 +138,8 @@ export default function App({
             : undefined
         }
         onSignIn={(provider) => navigate(signInUrl(provider, returnTo))}
-        onEmailLink={async (email) => {
-          const result = await sendSignInLink(client, email, returnTo);
-          if (result.ok) return "sent";
-          return result.failure === "rate_limited" ? "rate_limited" : "failed";
-        }}
+        lastEmail={readSignInEmail()}
+        onEmailLink={(email) => emailLink(email, returnTo)}
         people={people}
         onSignInAs={(userId) => navigate(signInAsUrl(userId, returnTo))}
       />
@@ -167,11 +178,7 @@ export default function App({
           leaveTo("/");
         }}
         onSignOut={endSession}
-        onEmailLink={async (email) => {
-          const result = await sendSignInLink(client, email, INVITE_PATH);
-          if (result.ok) return "sent";
-          return result.failure === "rate_limited" ? "rate_limited" : "failed";
-        }}
+        onEmailLink={(email) => emailLink(email, INVITE_PATH)}
       />
     );
   }

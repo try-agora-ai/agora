@@ -1,7 +1,7 @@
 import { EmailSignInBody } from "@agora/contracts";
-import { fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { renderApp } from "@/testing/render-app.tsx";
+import { NO_ROOMS, renderApp, SIGNED_IN } from "@/testing/render-app.tsx";
 
 const UNAUTHENTICATED = {
   status: 401,
@@ -85,6 +85,26 @@ it("back from an expired link, says so and emails a new one", async () => {
 
   expect(await screen.findByRole("heading", { name: "Check your email" })).toBeVisible();
   expect(EmailSignInBody.parse(api.bodies[0])).toEqual({ email: "joao@acme.com", returnTo: "/" });
+});
+
+// fails if: the expired page asks again for the address the link was sent to, or keeps it after the person signed in
+it("back from an expired link, the address the link went to is already filled in until the person signs in", async () => {
+  renderApp({ "/api/me": UNAUTHENTICATED, [LINK]: SENT });
+  await screen.findByRole("textbox", { name: "Email" });
+  askForLink("joao@acme.com");
+  await screen.findByRole("heading", { name: "Check your email" });
+  cleanup();
+
+  renderApp({ "/api/me": UNAUTHENTICATED }, "/sign-in?error=INVALID_TOKEN");
+  expect(await screen.findByRole("textbox", { name: "Email" })).toHaveValue("joao@acme.com");
+  cleanup();
+
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS });
+  await screen.findByRole("list", { name: "Rooms" });
+  cleanup();
+
+  renderApp({ "/api/me": UNAUTHENTICATED }, "/sign-in?error=INVALID_TOKEN");
+  expect(await screen.findByRole("textbox", { name: "Email" })).toHaveValue("");
 });
 
 // fails if: the expired page traps the person away from the other ways in
