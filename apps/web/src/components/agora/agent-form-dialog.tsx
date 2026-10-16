@@ -197,6 +197,9 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
         title="Discard changes?"
         description="What you changed in this agent will be lost."
         confirmLabel="Discard"
+        // Discarding is immediate: it never shows as on its way.
+        submittingLabel="Discarding…"
+        submittingText="Discarding the changes…"
         onConfirm={onClose}
         submitting={false}
         submitError={null}

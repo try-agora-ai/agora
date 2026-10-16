@@ -196,6 +196,8 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
         // The Rooms it is in are listed here once agents can be added to Rooms (#17).
         description="It stops answering mentions in the Rooms it is in. It stays in those Rooms, marked Archived, and restoring it brings it back in the same Rooms."
         confirmLabel="Archive"
+        submittingLabel="Archiving…"
+        submittingText={`Archiving ${archiving?.name ?? ""}…`}
         onConfirm={() => archiving && void archive(archiving)}
         submitting={busy}
         submitError={archiving === null ? null : actionError}
