@@ -39,10 +39,12 @@ type Props = {
   onRenamed?: (name: string) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
-  /** The person saw the Room up to this seq, with it open and visible (#17). */
-  onSeen?: (seq: number) => void;
+  /** The person saw the Room up to this seq, with it open and visible (#17); resolves with whether the API took it. */
+  onSeen?: (seq: number) => Promise<boolean>;
 };
 
+// How long a read the API did not take waits before it is sent again (#17).
+const SEEN_RETRY_MS = 10_000;
 // How close to the top the conversation must be scrolled to fetch older messages.
 const LOAD_OLDER_THRESHOLD_PX = 48;
 
@@ -139,18 +141,42 @@ export function RoomView({
   ];
 
   // #17: the last seq on screen counts as seen while the tab is visible; a hidden tab tells it when it shows again.
+  // It counts as told only once the API took it: a failure is sent again when the tab shows again, with the next
+  // message or after SEEN_RETRY_MS, and one telling at a time.
   const lastShown = log.events.at(-1)?.seq ?? 0;
+  const shown = useRef(lastShown);
+  shown.current = lastShown;
   const toldSeen = useRef(0);
+  const telling = useRef(false);
+  const mounted = useRef(false);
+  const retrySeen = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tellSeen = useCallback(async () => {
+    const seq = shown.current;
+    if (telling.current || document.visibilityState !== "visible" || seq <= toldSeen.current) return;
+    telling.current = true;
+    const told = (await seenRef.current?.(seq)) ?? true;
+    telling.current = false;
+    if (!mounted.current) return;
+    if (told) toldSeen.current = Math.max(toldSeen.current, seq);
+    if (!told) retrySeen.current = setTimeout(() => void tellSeen(), SEEN_RETRY_MS);
+    else if (shown.current > seq) void tellSeen();
+  }, []);
   useEffect(() => {
-    const tell = () => {
-      if (document.visibilityState !== "visible" || lastShown <= toldSeen.current) return;
-      toldSeen.current = lastShown;
-      seenRef.current?.(lastShown);
+    void tellSeen();
+  }, [lastShown, tellSeen]);
+  useEffect(() => {
+    mounted.current = true;
+    const onVisible = () => {
+      clearTimeout(retrySeen.current);
+      void tellSeen();
     };
-    tell();
-    document.addEventListener("visibilitychange", tell);
-    return () => document.removeEventListener("visibilitychange", tell);
-  }, [lastShown]);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      mounted.current = false;
+      document.removeEventListener("visibilitychange", onVisible);
+      clearTimeout(retrySeen.current);
+    };
+  }, [tellSeen]);
 
   useLayoutEffect(() => {
     const element = conversation.current;

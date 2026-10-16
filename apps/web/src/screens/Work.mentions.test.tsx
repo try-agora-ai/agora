@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { ROOM_A, ROOM_B, renderApp, roomDetail, SIGNED_IN } from "../testing/render-app.tsx";
 
 const listed = (mentionedB: boolean) => ({
@@ -15,6 +15,10 @@ const message = (seq: number) => ({
   createdAt: "2026-10-02T10:00:00.000Z",
 });
 const NO_CONTENT = { status: 204, body: null };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** The Rooms of the sidebar that show the "@" of a mention. */
 const marked = () =>
@@ -70,4 +74,82 @@ it("with another Room open, a mention arriving live shows the @ without reloadin
   // A mention in the Room already open and visible is seen at once: no mark.
   act(() => live.latest().emit("room.mentioned", { roomId: ROOM_A.id }));
   expect(marked()).toEqual([`/rooms/${ROOM_B.id}`]);
+});
+
+function held() {
+  const { promise, resolve } = Promise.withResolvers<{ status: number; body: unknown } | Error>();
+  return { reply: promise, release: resolve };
+}
+const reads = (requests: string[]) => requests.filter((request) => request === `POST /api/rooms/${ROOM_B.id}/read`);
+
+// fails if: a list read before the Room was marked read, and answered after, puts the "@" back on the Room seen
+it("the list answering after the Room was marked read does not bring back its @", async () => {
+  const list = held();
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": list.reply,
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: { status: 200, body: { events: [message(1), message(2)], lastSeq: 2 } },
+      [`POST /api/rooms/${ROOM_B.id}/read`]: NO_CONTENT,
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  expect(await screen.findByText("message 2")).toBeVisible();
+  await waitFor(() => expect(reads(api.requests)).toHaveLength(1));
+
+  await act(async () => list.release(listed(true)));
+
+  expect(await screen.findByRole("link", { name: /^Design team/ })).toBeVisible();
+  expect(marked()).toEqual([]);
+});
+
+// fails if: a failed read counts as told, so the API keeps the mention and nothing tries again
+it("a read the API did not take is sent again when the tab shows again", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": listed(true),
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: { status: 200, body: { events: [message(1), message(2)], lastSeq: 2 } },
+      [`POST /api/rooms/${ROOM_B.id}/read`]: [new TypeError("Failed to fetch"), NO_CONTENT],
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  expect(await screen.findByText("message 2")).toBeVisible();
+  await waitFor(() => expect(reads(api.requests)).toHaveLength(1));
+
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+
+  await waitFor(() => expect(reads(api.requests)).toHaveLength(2));
+  expect(api.bodies.filter((body) => JSON.stringify(body) === '{"seq":2}')).toHaveLength(2);
+  // Taken by the API: showing the tab again tells nothing new.
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(reads(api.requests)).toHaveLength(2);
+});
+
+// fails if: with the tab left visible and no new message, a read the API did not take is never sent again
+it("a read the API did not take is sent again ten seconds later", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": listed(true),
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: { status: 200, body: { events: [message(1), message(2)], lastSeq: 2 } },
+      [`POST /api/rooms/${ROOM_B.id}/read`]: [{ status: 503, body: null }, NO_CONTENT],
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  expect(await screen.findByText("message 2")).toBeVisible();
+  await waitFor(() => expect(reads(api.requests)).toHaveLength(1));
+
+  await act(() => vi.advanceTimersByTimeAsync(9_000));
+  expect(reads(api.requests)).toHaveLength(1);
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  await waitFor(() => expect(reads(api.requests)).toHaveLength(2));
 });

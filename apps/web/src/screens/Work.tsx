@@ -77,6 +77,31 @@ export function Work({
     [],
   );
 
+  // #17: the reads of this tab, by Room. `pending` until the API took it; then the tick of `clock` at which it did. A
+  // list asked for before a read was taken may still say "mentioned": it does not bring the "@" back.
+  const clock = useRef(0);
+  const reads = useRef(new Map<string, "pending" | number>());
+  const withReads = useCallback(
+    (listed: RoomListResponse["rooms"], askedAt: number) =>
+      listed.map((other) => {
+        const read = reads.current.get(other.id);
+        const seen = read === "pending" || (read !== undefined && read > askedAt);
+        return seen && other.mentioned ? { ...other, mentioned: false } : other;
+      }),
+    [],
+  );
+  const seen = useCallback(
+    async (id: string, seq: number) => {
+      reads.current.set(id, "pending");
+      markMentioned(id, false);
+      const told = await markRoomRead(client, id, seq);
+      // A mention that arrived meanwhile took the Room out of `reads`: it stays mentioned.
+      if (told && reads.current.get(id) === "pending") reads.current.set(id, ++clock.current);
+      return told;
+    },
+    [client, markMentioned],
+  );
+
   // The Room open and visible sees its mentions at once; read through a ref, so the listener is set once.
   const openRoomId = useRef<string | null>(null);
   openRoomId.current = roomId;
@@ -84,6 +109,7 @@ export function Work({
     () =>
       realtime.onMention((mentionedIn) => {
         if (mentionedIn === openRoomId.current && document.visibilityState === "visible") return;
+        reads.current.delete(mentionedIn);
         markMentioned(mentionedIn, true);
       }),
     [realtime, markMentioned],
@@ -104,10 +130,11 @@ export function Work({
 
   useEffect(() => {
     let current = true;
+    const askedAt = clock.current;
     void fetchRooms(client).then((result) => {
       if (!current) return;
       if (result.ok) {
-        const listed = result.value.rooms;
+        const listed = withReads(result.value.rooms, askedAt);
         // A Room created before this answer arrived is newer than the list: keep it first, as addRoom put it.
         setRooms((created) => [
           ...(created ?? []).filter((room) => !listed.some((other) => other.id === room.id)),
@@ -119,7 +146,7 @@ export function Work({
     return () => {
       current = false;
     };
-  }, [client, failureText, onSignedOut]);
+  }, [client, failureText, onSignedOut, withReads]);
 
   useEffect(() => {
     if (roomId === null) {
@@ -230,10 +257,7 @@ export function Work({
             onRemoved={() => leftRoom(room.room.id)}
             onRenamed={(name) => renamedRoom(room.room.id, name)}
             // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
-            onSeen={(seq) => {
-              markMentioned(room.room.id, false);
-              void markRoomRead(client, room.room.id, seq);
-            }}
+            onSeen={(seq) => seen(room.room.id, seq)}
             banner={banner}
           />
         )}
