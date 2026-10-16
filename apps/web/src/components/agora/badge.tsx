@@ -7,6 +7,8 @@ const LOOK = {
   outline: "border-border bg-transparent text-muted-foreground",
   accent: "bg-accent text-accent-foreground",
   destructive: "border-destructive bg-transparent text-destructive",
+  // #176 (#111): beside an agent's name in its message; 20 px high, as Figma's 1 × 6 px padding on an 18 px line.
+  agent: "h-5 rounded-sm bg-agent-tint px-1.5 font-normal text-primary",
 };
 
 type Props = {
@@ -16,7 +18,7 @@ type Props = {
   children: string;
 };
 
-/** pen.dev: Controls / Badge (Variant=Secondary|Outline|Accent|Destructive), a short state next to a row. */
+/** pen.dev: Controls / Badge (Variant=Secondary|Outline|Accent|Destructive|Agent), a short state next to a row. */
 export function Badge({ variant, icon: Icon, children }: Props) {
   return (
     <BadgePrimitive className={cn("h-5.5 rounded-full px-2 text-xs leading-[18px] font-medium", LOOK[variant])}>

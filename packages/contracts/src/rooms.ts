@@ -50,8 +50,8 @@ export const RoomResponse = RoomSummary.extend({
 export type RoomResponse = z.infer<typeof RoomResponse>;
 
 /**
- * Every type of event the log of the Room holds. The list comes whole from #12, ahead of the writers: only
- * `message.posted` is written so far, and each other type gets its payload in the issue that first writes it.
+ * Every type of event the log of the Room holds. The list comes whole from #12, ahead of the writers; each type gets
+ * its payload in the issue that first writes it.
  */
 export const RoomEventType = z.enum([
   "message.posted",
@@ -139,16 +139,24 @@ export const RoomEventsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
+/**
+ * A message of a person, or the reply of an agent's run (#19). Only a message that mentions someone has mentions
+ * (#17); one without, and every one before, has only the text. Only an agent's reply has `replyToSeq`: the seq of the
+ * message that asked for it, which the reply shows above itself.
+ */
 const MessagePosted = z.strictObject({
   seq: z.number().int().positive(),
   eventId: z.uuid(),
   type: z.literal("message.posted"),
-  author: z.strictObject({ type: z.literal("user"), id: UserId }),
-  // Only a message that mentions someone has them (#17); one without, and every one before, has only the text.
+  author: z.discriminatedUnion("type", [
+    z.strictObject({ type: z.literal("user"), id: UserId }),
+    z.strictObject({ type: z.literal("agent"), id: AgentId }),
+  ]),
   payload: z.strictObject({
     text: z.string(),
     mentions: z.array(Mention).optional(),
     mentionSpans: z.array(MentionSpan).optional(),
+    replyToSeq: z.number().int().positive().optional(),
   }),
   createdAt: z.iso.datetime(),
 });

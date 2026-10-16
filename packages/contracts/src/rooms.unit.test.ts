@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PostMessageBody } from "./rooms.ts";
+import { PostMessageBody, RoomEvent } from "./rooms.ts";
 
 const eventId = "0199e5c2-7f3a-7b4c-8d5e-000000000001";
 const atlas = "agent_0199e5c2-7f3a-7b4c-8d5e-0000000000a1";
@@ -71,5 +71,37 @@ describe("PostMessageBody mentions", () => {
     expect(PostMessageBody.safeParse({ eventId, text: "@Atlas and @Nova, ask @Maya", ...mentions }).success).toBe(
       false,
     );
+  });
+});
+
+describe("RoomEvent message.posted", () => {
+  const message = {
+    seq: 5,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+    type: "message.posted",
+    createdAt: "2026-10-02T10:00:00.000Z",
+  };
+  const atlas = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
+
+  // fails if: the reply of an agent's run (#19) cannot travel to the web, or loses the request it answers
+  it("an agent's reply reads with the agent as its author and the seq of the request", () => {
+    const reply = { ...message, author: { type: "agent", id: atlas }, payload: { text: "Friday.", replyToSeq: 2 } };
+
+    expect(RoomEvent.parse(reply)).toEqual(reply);
+  });
+
+  // fails if: an agent id passes for a person's, or a person's message claims to answer a request
+  it.each([
+    [{ type: "user", id: atlas }, { text: "hi" }],
+    [
+      { type: "agent", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4" },
+      { text: "hi", replyToSeq: 2 },
+    ],
+    [
+      { type: "agent", id: atlas },
+      { text: "hi", replyToSeq: 0 },
+    ],
+  ])("a message by %j with %j is refused", (author, payload) => {
+    expect(RoomEvent.safeParse({ ...message, author, payload }).success).toBe(false);
   });
 });

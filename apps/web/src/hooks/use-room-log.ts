@@ -28,6 +28,8 @@ type Options = {
 };
 
 const NOT_FOUND_TEXT = "Room not found.";
+// How long a quoted request the API did not answer waits before it is fetched again (#19).
+const QUOTE_RETRY_MS = 5_000;
 
 /** Adds events to a list kept in ascending seq, once each: the order is the Room's, never the browser's clock. */
 function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
@@ -50,6 +52,12 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
   const [loadingOlder, setLoadingOlder] = useState(false);
   // An older page failed: it waits for "Try again" instead of being asked again on every scroll.
   const [olderFailed, setOlderFailed] = useState(false);
+  // #19: requests that replies quote and that are older than the loaded history, fetched one by one.
+  const [quoted, setQuoted] = useState<ReadonlyMap<number, RoomEvent>>(new Map());
+  const askedQuoted = useRef(new Set<number>());
+  const quoteRetries = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
   const syncOfRoom = useRef<ReturnType<typeof createRoomSync> | null>(null);
   // Read through refs, so a new callback from the parent does not reload the Room.
@@ -70,6 +78,9 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     setPending([]);
     setTyping([]);
     setPresent([]);
+    setQuoted(new Map());
+    askedQuoted.current = new Set();
+    const retries = quoteRetries.current;
     setHistory({ kind: "loading" });
 
     const addEvents = (incoming: RoomEvent[]) => {
@@ -155,6 +166,10 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
       closeOutbox();
       queueOfRoom.current = null;
       syncOfRoom.current = null;
+      for (const timer of retries) clearTimeout(timer);
+      retries.clear();
+      // A quoted request still on its way answers into a set nobody reads, so it neither shows nor tries again.
+      askedQuoted.current = new Set();
     };
   }, [client, realtime, roomId, failureMessage]);
 
@@ -171,6 +186,59 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     else if (failureMessage(result.failure) !== null) setOlderFailed(true);
     setLoadingOlder(false);
   }, [client, roomId, firstSeq, hasOlder, loadingOlder, failureMessage]);
+
+  /** The event at `seq` for the quote of a reply (#19), fetched alone when the history does not reach it yet. */
+  const fetchQuoted = useCallback(
+    async (seq: number) => {
+      if (askedQuoted.current.has(seq)) return;
+      askedQuoted.current.add(seq);
+      const asked = askedQuoted.current;
+      const result = await fetchRoomEvents(client, roomId, { after: seq - 1, limit: 1 });
+      // The Room closed or another opened meanwhile: this answer is not its.
+      if (asked !== askedQuoted.current) return;
+      if (result.ok) {
+        const event = result.value.events.find((candidate) => candidate.seq === seq);
+        if (event) setQuoted((known) => new Map(known).set(seq, event));
+        return;
+      }
+      if (result.failure === "unauthenticated") {
+        callbacks.current.onSignedOut();
+        return;
+      }
+      // Nothing re-renders the reply when only its quote failed: the request is fetched again by itself.
+      if (result.failure !== "unreachable" && result.failure !== "unexpected") return;
+      const timer = setTimeout(() => {
+        quoteRetries.current.delete(timer);
+        asked.delete(seq);
+        void fetchQuoted(seq);
+      }, QUOTE_RETRY_MS);
+      quoteRetries.current.add(timer);
+    },
+    [client, roomId],
+  );
+
+  /**
+   * Loads older pages until the history reaches `seq` (#19: a quote leads to its request); resolves with whether it
+   * did.
+   */
+  const loadThrough = useCallback(
+    async (seq: number): Promise<boolean> => {
+      let first = eventsRef.current[0]?.seq;
+      while (first !== undefined && first > seq) {
+        const result = await fetchRoomEvents(client, roomId, { before: first });
+        if (!result.ok) {
+          failureMessage(result.failure);
+          return false;
+        }
+        const page = result.value.events;
+        if (page.length === 0) return false;
+        setEvents((shown) => mergeBySeq(shown, page));
+        first = page[0]?.seq;
+      }
+      return first !== undefined;
+    },
+    [client, roomId, failureMessage],
+  );
 
   /** Queues the message; it shows at once as sending and is retried until stored. */
   const send = useCallback((text: string, mentions?: MessageMentions) => {
@@ -197,6 +265,9 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     loadingOlder,
     olderFailed,
     loadOlder,
+    quoted,
+    fetchQuoted,
+    loadThrough,
     send,
     retry,
     record,

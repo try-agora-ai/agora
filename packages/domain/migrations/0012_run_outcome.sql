@@ -1,0 +1,2 @@
+ALTER TABLE "run" ADD COLUMN "outcome" text;--> statement-breakpoint
+ALTER TABLE "run" ADD CONSTRAINT "run_outcome_check" CHECK ("run"."outcome" is null or ("run"."status" = 'done' and "run"."outcome" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')));

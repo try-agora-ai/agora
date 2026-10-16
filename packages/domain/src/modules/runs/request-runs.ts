@@ -1,5 +1,7 @@
+import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { errorFields } from "../../platform/logger.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { listRoomAgentIds, postMessage, type RoomEvent } from "../rooms/index.ts";
 import { queueRuns } from "./queue-runs.ts";
@@ -30,16 +32,25 @@ async function requestRuns(deps: PostMessageDeps, auth: AuthContext, roomId: str
   const runs = await queueRuns(deps, auth, { roomId, triggerSeq: event.seq, agentIds });
   for (const run of runs) {
     if (run.status !== "queued") continue;
-    // ADR-0034: the fast path. A launch that fails rejects and the request fails; the run's row stays queued, and the
-    // worker's sweep (`relaunchQueuedRuns`) launches it again even when the client never resends.
-    await deps.runLauncher.launch({
-      runId: run.runId,
-      roomId,
-      agentId: run.agentId,
-      workspaceId: auth.workspaceId,
-      requestedBy: auth.userId,
-      role: auth.role,
-    });
+    // ADR-0034: the fast path. A launch that fails leaves the run's row queued, and the worker's sweep
+    // (`relaunchQueuedRuns`) launches it again; the message is stored, so the request still succeeds (orchestrator's
+    // decision on #19). The client's resend launches it too.
+    try {
+      await deps.runLauncher.launch({
+        runId: run.runId,
+        roomId,
+        agentId: run.agentId,
+        workspaceId: auth.workspaceId,
+        requestedBy: auth.userId,
+        role: auth.role,
+      });
+    } catch (error) {
+      deps.logger.warn("run launch failed", {
+        runId: toPublicId("run", run.runId),
+        roomId: toPublicId("room", roomId),
+        ...errorFields(error),
+      });
+    }
   }
 }
 

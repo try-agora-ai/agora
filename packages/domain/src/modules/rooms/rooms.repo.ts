@@ -409,10 +409,11 @@ type EventRow = {
 };
 
 function authorOf(row: EventRow): RoomEventAuthor {
-  if (row.authorType === "user" && row.authorId) return { type: "user", id: row.authorId };
+  if ((row.authorType === "user" || row.authorType === "agent") && row.authorId) {
+    return { type: row.authorType, id: row.authorId };
+  }
   if (row.authorType === "system") return { type: "system" };
-  // `agent` has no writer yet; it arrives with the issue that writes it.
-  throw new Error(`room_event has an author this code does not read yet: ${row.authorType}`);
+  throw new Error(`room_event has an author this code does not read: ${row.authorType}`);
 }
 
 const MEMBER_CHANGES: ReadonlySet<string> = new Set<MemberChangeType>([
@@ -462,6 +463,11 @@ function toRoomEvent(row: EventRow): RoomEvent {
   if (row.type === "message.posted") {
     const text = field("text");
     if (typeof text !== "string") throw new Error("A message.posted event has no text");
+    const replyToSeq = field("replyToSeq");
+    if (replyToSeq !== undefined) {
+      if (typeof replyToSeq !== "number") throw new Error("A message.posted event has a replyToSeq that is no seq");
+      return { ...base, type: "message.posted", payload: { text, replyToSeq } };
+    }
     const mentions = field("mentions");
     if (mentions === undefined) return { ...base, type: "message.posted", payload: { text } };
     return {

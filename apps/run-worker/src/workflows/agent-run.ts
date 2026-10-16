@@ -1,15 +1,16 @@
 import type { RunRequest } from "@agora/contracts";
 import { ActivityCancellationType, proxyActivities, proxyLocalActivities } from "@temporalio/workflow";
-import type { RunActivities, RunReply } from "../activities/index.ts";
+import type { RunActivities, RunEnd } from "../activities/index.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
-const { markRunWorking, markRunDone } = proxyActivities<RunActivities>({ startToCloseTimeout: "30 seconds" });
+const { markRunWorking, postReply, endRun } = proxyActivities<RunActivities>({ startToCloseTimeout: "30 seconds" });
 
 /**
- * One run of an agent (#18): working, the model's turn, done. Its id is the run's (`run_…`). It returns the reply
- * for the step that posts it, which comes with #19.
+ * One run of an agent (#18, #19): working, the model's turn, then the reply posted whole, once, or the run ended
+ * without posting when whoever asked can no longer read the Room or the agent left it. Its id is the run's (`run_…`).
+ * The reply is held in the run's state, here, until it is posted: nothing of it reaches the Room before.
  */
-export async function agentRunWorkflow(request: RunRequest): Promise<RunReply> {
+export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
   const settings = await runSettings();
   const { generateReply } = proxyActivities<RunActivities>({
     startToCloseTimeout: settings.modelTimeoutMs,
@@ -20,7 +21,7 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunReply> {
     retry: { maximumAttempts: settings.modelMaxAttempts },
   });
   await markRunWorking(request);
-  const reply = await generateReply(request);
-  await markRunDone(request);
-  return reply;
+  const generated = await generateReply(request);
+  if (generated.kind === "ended") return endRun(request, generated.outcome);
+  return postReply(request, generated.text);
 }

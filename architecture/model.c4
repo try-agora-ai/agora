@@ -217,6 +217,9 @@ model {
           owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
           janela de leitura, e "Join Room" o põe na Room pelo mesmo canJoin, com
           member.added de autoria dele (#21, ADR-0031).
+          A indicação de agent escrevendo (#19) vive só no Redis, com expiração curta
+          renovada pelo Run Worker enquanto o run trabalha, como presença e digitando,
+          e chega a todos que leem a Room; nada dela entra no log.
         '''
         metadata {
           inspiracao 'Modelo de eventos do Matrix e vocabulário de Pods da Dust'
@@ -401,11 +404,15 @@ model {
       }
 
       gate = modulo 'Room Output Gate' {
-        #typescript #v1 #proprio #gate #e1
+        #typescript #v1 #proprio #gate #e1 #construindo
         description '''
           Garante que um agent só apresenta na Room o que as permissões declaradas da
           Room permitem. Etapas G0 a G5. Só a parte determinística libera; o
           classificador só segura ou alerta. A resposta fica retida até passar.
+          No épico 1 (#19, ADR-0035), a resposta fica retida no workflow do run;
+          checkBeforePost, no módulo runs do domínio, é o ponto único entre a resposta
+          pronta e o post e ainda libera tudo. Antes de gerar e de postar, o run confere
+          que quem pediu ainda lê a Room e que o agent ainda está nela.
         '''
         metadata {
           regras 'ROOM-02, ROOM-04, ROOM-13, ROOM-14 (DEC-050, DEC-051)'
@@ -434,7 +441,7 @@ model {
           description 'Roda a cada tool call, dentro do loop do G3, no Tool Gateway. Resultado de tool incompatível não volta ao modelo; o modelo recebe um aviso tipado de indisponibilidade.'
         }
         g3 = etapa 'G3 · Geração' {
-          #e1
+          #e1 #entregue
           description 'O modelo gera a resposta em buffer interno. A Room vê só a indicação de digitação.'
         }
         g4 = etapa 'G4 · Checagem pós-geração' {
@@ -450,8 +457,11 @@ model {
           '''
         }
         g5 = etapa 'G5 · Post atômico' {
-          #gate #e1
+          #gate #e1 #construindo
           description '''
+            No épico 1 (#19): o message.posted do agent, com reply_to_seq, e a passagem
+            do run a done na mesma transação do escritor único, idempotente pelo eventId
+            derivado do run_id; sem a versão das permissões, que vem no épico 3.
             Envia ao Room Engine append(mensagem, versão esperada, eventId derivado do
             run_id). Na mesma transação do escritor único, o Room Engine compara a
             versão esperada com a vigente (compare-and-set): se mudou, recusa e o run

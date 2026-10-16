@@ -127,7 +127,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
               async typing(roomId, authors) {
                 const data: RealtimeTyping = {
                   roomId: toPublicId("room", roomId),
-                  typing: authors.map((author) => ({ type: author.type, id: toPublicId("user", author.id) })),
+                  typing: authors.map((author) => ({ type: author.type, id: toPublicId(author.type, author.id) })),
                 };
                 await stream.writeSSE({ event: "room.typing", data: JSON.stringify(data) });
               },

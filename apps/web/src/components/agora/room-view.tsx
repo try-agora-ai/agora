@@ -1,5 +1,5 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
-import { Hash, Pencil, Users } from "lucide-react";
+import { Pencil, Users } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -13,15 +13,12 @@ import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentDialog } from "./add-agent-dialog.tsx";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
-import { HistoryLoader } from "./history-loader.tsx";
 import { OnlinePeople } from "./online-people.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { RenameRoomDialog } from "./rename-room-dialog.tsx";
 import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
+import { RoomConversation } from "./room-conversation.tsx";
 import { RoomMembersPanel } from "./room-members-panel.tsx";
-import { RoomMessage } from "./room-message.tsx";
-import { SystemLine } from "./system-line.tsx";
-import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
 type Props = {
@@ -48,8 +45,6 @@ type Props = {
 
 // How long a read the API did not take waits before it is sent again (#17).
 const SEEN_RETRY_MS = 10_000;
-// How close to the top the conversation must be scrolled to fetch older messages.
-const LOAD_OLDER_THRESHOLD_PX = 48;
 
 /**
  * Figma: Journey / 01 / Room ready, Work · current and Room / Empty / New room. The header, the conversation by seq,
@@ -130,9 +125,10 @@ export function RoomView({
   const readOnly = !people.members.some((member) => member.userId === user.id);
   // An Owner removed by an admin keeps reading, so their stream does not end (#21): the removal read in the log is
   // what takes the Room out of their Work sidebar. The entry read in the log is what puts it there, whether this tab
-  // joined or another one did.
+  // joined or another one did. A layout effect, so the parent hears it in the commit that swaps the band and the
+  // composer, not in a passive effect React may run a task later.
   const wasMember = useRef(!readOnly);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (wasMember.current && readOnly) removed();
     if (!wasMember.current && !readOnly) joinedRef.current?.();
     wasMember.current = !readOnly;
@@ -164,9 +160,6 @@ export function RoomView({
   const firstName = confirmingName.split(" ")[0] ?? "";
   const removingAgentName = people.removingAgent?.name ?? "";
   const present = new Set(log.present);
-  const conversation = useRef<HTMLElement>(null);
-  // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
-  const keepFromBottom = useRef<number | null>(null);
   const stickToBottom = useRef(true);
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
   // Who left keeps a name in the lines that mention them: the name recorded by each change of members.
@@ -177,6 +170,14 @@ export function RoomView({
   }
   // #17: the current name of each agent in the Room; one removed since shows as its mention was written.
   const agentNames = new Map(people.agents.map((agent) => [agent.agentId, agent.name]));
+  // #19: the reply of an agent taken out of the Room since keeps the name its last change of the Room recorded.
+  const formerAgentNames = new Map<string, string>();
+  for (const event of log.events) {
+    if (event.type === "agent.added" || event.type === "agent.removed") {
+      formerAgentNames.set(event.payload.agentId, event.payload.name);
+    }
+  }
+  const agentName = (agentId: string) => agentNames.get(agentId) ?? formerAgentNames.get(agentId) ?? "Agent";
   const nameOf = (mention: { type: "agent" | "user"; id: string }) =>
     mention.type === "agent" ? agentNames.get(mention.id) : names.get(mention.id);
   mentionName.current = nameOf;
@@ -225,21 +226,6 @@ export function RoomView({
     };
   }, [tellSeen]);
 
-  useLayoutEffect(() => {
-    const element = conversation.current;
-    if (!element) return;
-    if (log.loadingOlder) {
-      // Measured with the loading line already on top, so it shows (#111) and only the older page is compensated.
-      keepFromBottom.current ??= element.scrollHeight - element.scrollTop;
-    } else if (keepFromBottom.current !== null) {
-      // The older page is on screen: the message being read stays where it was (#111).
-      element.scrollTop = element.scrollHeight - keepFromBottom.current;
-      keepFromBottom.current = null;
-    } else if (stickToBottom.current) {
-      element.scrollTop = element.scrollHeight;
-    }
-  });
-
   /** Renames the Room; resolves with what to show when it was not renamed, or `null`. */
   async function rename(name: string): Promise<string | null> {
     const trimmed = name.trim();
@@ -260,15 +246,6 @@ export function RoomView({
       return null;
     }
     return failureText(result.failure);
-  }
-
-  function onScroll() {
-    const element = conversation.current;
-    if (!element) return;
-    stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < LOAD_OLDER_THRESHOLD_PX;
-    if (element.scrollTop <= LOAD_OLDER_THRESHOLD_PX && log.hasOlder && !log.loadingOlder && !log.olderFailed) {
-      void log.loadOlder();
-    }
   }
 
   return (
@@ -301,75 +278,27 @@ export function RoomView({
           </Button>
         </WorkHeader>
         {banner}
-        <section
-          ref={conversation}
-          role="log"
-          aria-label="Conversation"
-          onScroll={onScroll}
-          className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto"
-        >
-          {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
-          {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
-          {log.history.kind === "loaded" && log.events.length === 0 && log.pending.length === 0 && (
-            <div className="flex flex-1 items-center justify-center">
-              <WorkEmptyState
-                icon={Hash}
-                title={`This is the start of ${roomName}`}
-                description="Add people and agents to work together here. Everyone in the Room sees the whole conversation."
-              >
-                {people.isAdmin && (
-                  <>
-                    <Button variant="outline" onClick={() => setAddingPeople(true)}>
-                      Add people
-                    </Button>
-                    <Button variant="outline" onClick={() => setAddingAgents(true)}>
-                      Add agent
-                    </Button>
-                  </>
-                )}
-              </WorkEmptyState>
-            </div>
-          )}
-          {log.loadingOlder && <HistoryLoader kind="earlier" />}
-          {log.olderFailed && !log.loadingOlder && (
-            <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
-          )}
-          {/* A run's state (#18) has no line of its own in the conversation yet: what the Room shows of a run is
-              designed with the reply (#19). */}
-          {log.events.map((event) =>
-            event.type === "run.state_changed" ? null : event.type === "message.posted" ? (
-              <RoomMessage
-                key={event.seq}
-                side={event.author.id === user.id ? "end" : "start"}
-                authorName={names.get(event.author.id) ?? "Unknown person"}
-                text={event.payload.text}
-                mentionSpans={event.payload.mentionSpans}
-                nameOf={nameOf}
-                mentionsYou={
-                  event.author.id !== user.id &&
-                  (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id)
-                }
-              />
-            ) : (
-              <SystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
-            ),
-          )}
-          {log.pending.map((message) => (
-            <RoomMessage
-              key={message.eventId}
-              side="end"
-              authorName={user.name}
-              text={message.text}
-              mentionSpans={message.mentions?.mentionSpans}
-              nameOf={nameOf}
-              delivery={{
-                status: message.status,
-                writtenAt: message.writtenAt,
-                onRetry: () => log.retry(message.eventId),
-              }}
-            />
-          ))}
-        </section>
+        <RoomConversation
+          log={log}
+          user={user}
+          roomName={roomName}
+          names={names}
+          agentName={agentName}
+          nameOf={nameOf}
+          stickToBottom={stickToBottom}
+          emptyActions={
+            people.isAdmin && (
+              <>
+                <Button variant="outline" onClick={() => setAddingPeople(true)}>
+                  Add people
+                </Button>
+                <Button variant="outline" onClick={() => setAddingAgents(true)}>
+                  Add agent
+                </Button>
+              </>
+            )
+          }
+        />
         {readOnly ? (
           <ReadOnlyBar state={joining} onJoin={() => void join()} />
         ) : (
@@ -377,8 +306,8 @@ export function RoomView({
             ref={composer}
             roomName={roomName}
             onDraftChange={(text) => typingSignal.changed(text)}
-            typingNames={log.typing.map(
-              (author) => names.get(author.id) ?? (author.type === "agent" ? "An agent" : "Someone"),
+            typingNames={log.typing.flatMap((author) =>
+              author.type === "user" ? [names.get(author.id) ?? "Someone"] : [],
             )}
             candidates={mentionCandidates}
             onViewMembers={() => setShowMembers(true)}

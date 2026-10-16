@@ -7,7 +7,7 @@ import { room } from "../rooms/index.ts";
 /**
  * One piece of work of an agent (#18): a person mentioned it in a message, and it answers that message. Never
  * deleted (ADR-0024). `status` goes queued → working → done; each change enters the Room's log as
- * `run.state_changed` in the same transaction.
+ * `run.state_changed` in the same transaction. `outcome` says how a done run ended (#19), without its content.
  */
 export const run = pgTable(
   "run",
@@ -26,6 +26,9 @@ export const run = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
+    // #19: posted, or why the reply did not enter the Room. Empty while the run is not done, and for the runs done
+    // before #19, which ended without posting.
+    outcome: text("outcome"),
   },
   (table) => [
     foreignKey({
@@ -56,6 +59,10 @@ export const run = pgTable(
     check("run_status_check", sql`${table.status} in ('queued', 'working', 'done')`),
     check("run_started_at_check", sql`(${table.status} = 'queued') = (${table.startedAt} is null)`),
     check("run_finished_at_check", sql`(${table.status} = 'done') = (${table.finishedAt} is not null)`),
+    check(
+      "run_outcome_check",
+      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held'))`,
+    ),
     check("run_trigger_seq_check", sql`${table.triggerSeq} > 0`),
   ],
 );

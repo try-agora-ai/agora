@@ -5,10 +5,11 @@ import {
   listRoomEvents,
   postMessageAndRequestRuns,
   queueRuns,
+  removeRoomAgent,
 } from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, mentionOf, roomWithAgent } from "@agora/domain/testing";
 import { WorkflowFailedError } from "@temporalio/client";
-import { CancelledFailure } from "@temporalio/common";
+import { CancelledFailure, defaultPayloadConverter } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { runWorkerFor, startTemporal } from "../testing/temporal.ts";
@@ -53,6 +54,15 @@ async function queuedRun(deps: TestDeps): Promise<{ request: RunRequest; owner: 
 const queueOf = (request: RunRequest) =>
   env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId));
 
+/** The texts of the agents' messages in the Room, in the log's order: each reply of a run (#19). */
+async function agentReplies(deps: TestDeps, owner: AuthContext, roomId: string): Promise<string[]> {
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  if (!log.ok) throw new Error(log.error.code);
+  return log.value.events.flatMap((event) =>
+    event.type === "message.posted" && event.author.type === "agent" ? [event.payload.text] : [],
+  );
+}
+
 /** The statuses of the run.state_changed events of the Room, in the log's order. */
 async function runStatuses(deps: TestDeps, owner: AuthContext, roomId: string): Promise<string[]> {
   const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
@@ -85,13 +95,14 @@ it("a mention of an agent of the Room creates a queued run and a workflow with t
     await env.client.workflow.getHandle(agentQueueWorkflowId(roomId, agentId)).result();
     return env.client.workflow.getHandle(`run_${runId}`).result();
   });
-  expect(reply.text).toBe("Friday.");
+  expect(reply).toEqual({ outcome: "posted" });
+  expect(await agentReplies(deps, owner, roomId)).toEqual(["Friday."]);
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
 });
 
-// fails if: the launched run has no workflow with its id, its states are not queued, working, done in this order, or
-// the reply the model's activity built is not what the workflow returns
-it("a launched run runs as the workflow with the run's id, goes queued, working, done, and returns the reply whole", async () => {
+// fails if: the launched run has no workflow with its id, its states are not queued, working, done in this order, the
+// reply the model's activity built is not plain, or the reply posted is not the model's, whole
+it("a launched run runs as the workflow with the run's id, goes queued, working, done, and posts the reply whole", async () => {
   const deps = makeTestDeps();
   const { request, owner, roomId } = await queuedRun(deps);
   const runtime = new FakeAgentRuntime().willReply("Olá, Ágora — ação, 日本語, 🙂.", {
@@ -109,7 +120,17 @@ it("a launched run runs as the workflow with the run's id, goes queued, working,
   });
 
   expect(runWorkflowId(request.runId)).toBe(`run_${request.runId}`);
-  expect(reply).toStrictEqual({
+  expect(reply).toStrictEqual({ outcome: "posted" });
+  expect(await agentReplies(deps, owner, roomId)).toEqual(["Olá, Ágora — ação, 日本語, 🙂."]);
+  const history = await env.client.workflow.getHandle(runWorkflowId(request.runId)).fetchHistory();
+  const results = (history.events ?? []).flatMap((event) =>
+    (event.activityTaskCompletedEventAttributes?.result?.payloads ?? []).map((payload) =>
+      defaultPayloadConverter.fromPayload(payload),
+    ),
+  );
+  // What crosses Temporal's serialization from the model's turn (#18, item 12): small and plain.
+  expect(results).toContainEqual({
+    kind: "reply",
     text: "Olá, Ágora — ação, 日本語, 🙂.",
     usage: {
       inputTokens: 29,
@@ -225,7 +246,8 @@ it("a 5xx followed by a reply ends the run with the reply", async () => {
 
   const reply = await worker.runUntil(async () => (await launched(request)).result());
 
-  expect(reply.text).toBe("second time");
+  expect(reply).toEqual({ outcome: "posted" });
+  expect(await agentReplies(deps, owner, roomId)).toEqual(["second time"]);
   expect(runtime.calls).toHaveLength(2);
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
 });
@@ -247,7 +269,8 @@ it("with the launcher's connection gone during the generation, as when the API r
     return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
   });
 
-  expect(reply.text).toBe("done anyway");
+  expect(reply).toEqual({ outcome: "posted" });
+  expect(await agentReplies(deps, owner, roomId)).toEqual(["done anyway"]);
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
 });
 
@@ -282,6 +305,53 @@ it("a generation longer than the heartbeat timeout stays alive by the clock and 
     return handle.result();
   });
 
-  expect(reply.text).toBe("long answer");
+  expect(reply).toEqual({ outcome: "posted" });
   expect(runtime.calls).toHaveLength(1);
+});
+
+// fails if: an agent taken out of the Room while the model generates still posts there (orchestrator's decision on
+// #19: the access is checked again before the post)
+it("an agent taken out of the Room during the generation posts nothing, and its run ends", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  const generation = Promise.withResolvers<void>();
+  const runtime = new FakeAgentRuntime().willReplyAfter(generation.promise, "for nobody");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  const end = await worker.runUntil(async () => {
+    const handle = await launched(request);
+    await runtime.callStarted(1);
+    const removed = await removeRoomAgent(deps, owner, {
+      roomId,
+      eventId: crypto.randomUUID(),
+      agentId: request.agentId,
+    });
+    if (!removed.ok) throw new Error(removed.error.code);
+    generation.resolve();
+    return handle.result();
+  });
+
+  expect(end).toEqual({ outcome: "agent_not_in_room" });
+  expect(await agentReplies(deps, owner, roomId)).toEqual([]);
+  expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
+});
+
+// fails if: the model is called, and paid, for an agent that left the Room before its run started
+it("an agent taken out of the Room before its run starts is never called, and the run ends", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  const removed = await removeRoomAgent(deps, owner, {
+    roomId,
+    eventId: crypto.randomUUID(),
+    agentId: request.agentId,
+  });
+  if (!removed.ok) throw new Error(removed.error.code);
+  const runtime = new FakeAgentRuntime();
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  const end = await worker.runUntil(async () => (await launched(request)).result());
+
+  expect(end).toEqual({ outcome: "agent_not_in_room" });
+  expect(runtime.calls).toEqual([]);
+  expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
 });

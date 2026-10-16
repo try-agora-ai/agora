@@ -244,7 +244,8 @@ docker run -d --name "$id-worker" --network "$id" \
   -e OTEL_BSP_SCHEDULE_DELAY=200 "agora-run-worker:$id" >/dev/null
 wait_for "the run worker" sh -c "docker logs '$id-worker' 2>&1 | grep -q 'run worker started'"
 
-# A workspace with an agent, a message that mentions it and its run, queued: what the API writes before it launches.
+# A workspace with an agent in its Room, a message that mentions it and its run, queued: what the API writes before it
+# launches.
 ids=(
   0199e5c2-0000-7000-8000-000000000001 # person
   0199e5c2-0000-7000-8000-000000000002 # workspace
@@ -263,6 +264,8 @@ insert into agent (id, workspace_id, name, current_version_id, created_by, creat
   values ('${ids[3]}', '${ids[1]}', 'Atlas', '${ids[4]}', '${ids[0]}', now(), 'active');
 insert into agent_version (id, workspace_id, agent_id, number, name, description, instructions, model, created_by, created_at)
   values ('${ids[4]}', '${ids[1]}', '${ids[3]}', 1, 'Atlas', '', 'Answer with one word.', 'gpt-4.1-nano', '${ids[0]}', now());
+insert into room_agent (id, workspace_id, room_id, agent_id, added_by, created_at, status)
+  values (gen_random_uuid(), '${ids[1]}', '${ids[2]}', '${ids[3]}', '${ids[0]}', now(), 'active');
 insert into room_event (id, workspace_id, room_id, seq, event_id, type, author_type, author_id, payload, created_at)
   values (gen_random_uuid(), '${ids[1]}', '${ids[2]}', 1, gen_random_uuid(), 'message.posted', 'user', '${ids[0]}', '{"text": "@Atlas ping"}', now());
 insert into run (id, workspace_id, room_id, agent_id, agent_version_id, trigger_seq, requested_by, status, created_at)
@@ -273,8 +276,13 @@ request="{\"runId\":\"${ids[5]}\",\"roomId\":\"${ids[2]}\",\"agentId\":\"${ids[3
 result=$(docker exec "$id-temporal" temporal workflow execute --address 127.0.0.1:7233 --type agentRunWorkflow \
   --task-queue agent-runs --workflow-id "run_${ids[5]}" --input "$request" --output json 2>&1) ||
   { echo "the run's workflow did not conclude; got: $result" >&2; docker logs "$id-worker" >&2; exit 1; }
-echo "$result" | grep -q '"pong"' ||
-  { echo "the run's workflow did not return the model's reply; got: $result" >&2; exit 1; }
+echo "$result" | grep -q '"outcome": *"posted"' ||
+  { echo "the run's workflow did not post the model's reply; got: $result" >&2; exit 1; }
+# #19: the reply enters the Room's log as one message of the agent, pointing at the request.
+reply=$(docker exec "$id-postgres" psql -U agora -d agora_api -tA -c \
+  "select author_type || ':' || (payload->>'text') || ':' || (payload->>'replyToSeq') from room_event where type = 'message.posted' and author_type = 'agent'")
+echo "$reply" | grep -q '^agent:.*pong.*:1$' ||
+  { echo "the Room's log must have the agent's reply to seq 1; got: $reply" >&2; exit 1; }
 states=$(docker exec "$id-postgres" psql -U agora -d agora_api -tA -c \
   "select string_agg(payload->>'status', ',' order by seq) from room_event where type = 'run.state_changed'")
 [ "$states" = "working,done" ] ||

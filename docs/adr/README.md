@@ -53,3 +53,4 @@ O índice é mantido à mão e conferido na revisão do pull request.
 | [0032](0032-emails-pelo-resend-por-http.md) | Os emails saem pelo Resend, chamado por HTTP atrás da porta Mailer, e a produção não sobe sem a chave | proposta | 2026-10-16 |
 | [0033](0033-otlp-direto-para-o-grafana-cloud.md) | Os serviços enviam traces e logs direto ao Grafana Cloud por OTLP/HTTP, sem coletor, por um pacote único de telemetria | proposta | 2026-10-16 |
 | [0034](0034-fila-de-runs-por-agent-e-room-no-temporal.md) | Todo run entra por uma fila do agent na Room, que é um workflow do Temporal e inicia o run com o id dele | proposta | 2026-10-16 |
+| [0035](0035-resposta-do-run-postada-com-o-done-e-escrita-efemera.md) | A resposta do run fica retida no workflow e entra na Room com o done, numa transação, e a indicação de escrita é efêmera e renovada pelo heartbeat | proposta | 2026-10-16 |
