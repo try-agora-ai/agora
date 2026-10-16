@@ -1,6 +1,7 @@
 export {
   AgentBody,
   AgentListResponse,
+  AgentName,
   AgentParam,
   AgentResponse,
   ModelListResponse,

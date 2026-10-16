@@ -1,6 +1,7 @@
 import type { MeResponse, RoomListResponse, RoomResponse } from "@agora/contracts";
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
+import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
@@ -12,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { roomPath, routeOf } from "@/lib/route.ts";
+import { AGENTS_PATH, roomPath, routeOf } from "@/lib/route.ts";
 
 type Props = {
   client: ApiClient;
@@ -105,11 +106,12 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
     };
   }, [client, roomId, user.id, workspace.id, failureText, onSignedOut]);
 
-  function openRoom(id: string) {
-    const next = roomPath(id);
+  function go(next: string) {
     window.history.pushState(null, "", next);
     setPath(next);
   }
+
+  const openRoom = (id: string) => go(roomPath(id));
 
   async function addRoom(name: string): Promise<string | null> {
     const result = await createRoom(client, name);
@@ -157,6 +159,9 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
         roomsError={roomsError}
         selectedRoomId={roomId}
         onOpenRoom={openRoom}
+        libraryOpen={route.kind === "agents"}
+        onOpenLibrary={() => go(AGENTS_PATH)}
+        onOpenWork={() => go("/")}
         onNewRoom={() => setCreatingRoom(true)}
         onSignOut={signOut}
         signingOut={signingOut}
@@ -177,7 +182,8 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
             onRemoved={() => leftRoom(room.room.id)}
           />
         )}
-        {(room === null || notFound || room.kind === "failed") && (
+        {route.kind === "agents" && <AgentCatalog client={client} failureText={failureText} onSignedOut={onSignedOut} />}
+        {route.kind !== "agents" && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader title="Work" />
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
