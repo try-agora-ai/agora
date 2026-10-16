@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { createRoom, createWorkspace, type Deps, postMessage, resolveViewer } from "@agora/domain";
+import { createHash } from "node:crypto";
+import { createRoom, createWorkspace, type Deps, listRooms, postMessage, resolveViewer } from "@agora/domain";
 
 // #133: the sample data of a local machine, to look at the screens and at the isolation between two workspaces.
 // It goes through the same use cases as the web; only the people and their workspace membership come from the
@@ -77,15 +77,30 @@ const cookieOf = (response: Response) =>
     .join("; ");
 
 /**
- * Writes the sample workspaces, people, Rooms and messages. Running it again changes nothing. It refuses where the
+ * The same id on every run for the same message, so posting it again returns the stored event instead of a copy.
+ * A UUID of version 8 (custom) from a hash of where the message goes.
+ */
+function messageEventId(email: string, room: string, index: number) {
+  const hex = createHash("sha256").update(`${email}\n${room}\n${index}`).digest("hex");
+  const variant = ((Number.parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Writes the sample workspaces, people, Rooms and messages. Each step first looks for what it would write, so a
+ * run stopped halfway is completed by the next one and running it again changes nothing. It refuses where the
  * identity offers no direct sign-in, which the configuration allows only with DEV_SIGN_IN=true in development.
  */
-export async function seedSampleData(deps: Deps): Promise<{ seeded: boolean }> {
+export async function seedSampleData(deps: Deps): Promise<void> {
   const direct = deps.identity.directSignIn;
   if (!direct) throw new Error("The sample data needs DEV_SIGN_IN=true and NODE_ENV=development");
-  const sampleEmails = new Set(WORKSPACES.flatMap((w) => [w.owner.email, w.member.email]));
-  if ((await direct.listPeople()).some((person) => sampleEmails.has(person.email))) return { seeded: false };
 
+  const personWith = async (sample: SamplePerson) => {
+    const existing = (await direct.listPeople()).find((person) => person.email === sample.email);
+    if (existing) return { userId: existing.id, hasWorkspace: existing.workspaceName !== null };
+    const created = await direct.createPerson(sample);
+    return { userId: created.userId, hasWorkspace: false };
+  };
   const signIn = async (userId: string) => {
     const response = await direct.signInAs(new Request("http://seed.local/"), { userId, returnTo: "/" }, deps.logger);
     if (!response) throw new Error("The sample person just created cannot sign in");
@@ -94,28 +109,39 @@ export async function seedSampleData(deps: Deps): Promise<{ seeded: boolean }> {
   const fill = async (headers: Headers, person: SamplePerson) => {
     const auth = (await resolveViewer(deps, headers))?.auth;
     if (!auth) throw new Error(`${person.email} has no workspace to write the sample Rooms in`);
+    const existing = await listRooms(deps, auth);
     for (const room of person.rooms) {
-      const created = await createRoom(deps, auth, { name: room.name });
-      if (!created.ok) throw new Error(`The sample Room was refused: ${created.error.code}`);
-      for (const text of room.messages) {
-        const posted = await postMessage(deps, auth, { roomId: created.value.id, eventId: randomUUID(), text });
+      let roomId = existing.find((candidate) => candidate.name === room.name)?.id;
+      if (!roomId) {
+        const created = await createRoom(deps, auth, { name: room.name });
+        if (!created.ok) throw new Error(`The sample Room was refused: ${created.error.code}`);
+        roomId = created.value.id;
+      }
+      for (const [index, text] of room.messages.entries()) {
+        const eventId = messageEventId(person.email, room.name, index);
+        const posted = await postMessage(deps, auth, { roomId, eventId, text });
         if (!posted.ok) throw new Error(`The sample message was refused: ${posted.error.code}`);
       }
     }
   };
 
   for (const sample of WORKSPACES) {
-    const owner = await direct.createPerson(sample.owner);
+    const owner = await personWith(sample.owner);
     const ownerSession = await signIn(owner.userId);
     const viewer = await resolveViewer(deps, ownerSession);
     if (!viewer) throw new Error("The session of the sample Owner was not read back");
-    const workspace = await createWorkspace(deps, viewer, ownerSession, { name: sample.name });
-    if (!workspace.ok) throw new Error(`The sample workspace was refused: ${workspace.error.code}`);
+    let workspaceId = viewer.auth?.workspaceId;
+    if (!workspaceId) {
+      const workspace = await createWorkspace(deps, viewer, ownerSession, { name: sample.name });
+      if (!workspace.ok) throw new Error(`The sample workspace was refused: ${workspace.error.code}`);
+      workspaceId = workspace.value.id;
+    }
     await fill(ownerSession, sample.owner);
 
-    const member = await direct.createPerson(sample.member);
-    await direct.addToWorkspace({ userId: member.userId, workspaceId: workspace.value.id, role: "member" });
+    const member = await personWith(sample.member);
+    if (!member.hasWorkspace) {
+      await direct.addToWorkspace({ userId: member.userId, workspaceId, role: "member" });
+    }
     await fill(await signIn(member.userId), sample.member);
   }
-  return { seeded: true };
 }

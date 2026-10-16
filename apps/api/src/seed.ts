@@ -12,8 +12,8 @@ try {
   if (!config.devSignIn) throw new ConfigError("The sample data needs DEV_SIGN_IN=true and NODE_ENV=development");
   const deps = createDeps(config, logger);
   try {
-    const { seeded } = await seedSampleData(deps);
-    logger.info(seeded ? "sample data written" : "sample data already present");
+    await seedSampleData(deps);
+    logger.info("sample data in place");
   } catch (error) {
     logger.error("sample data failed", errorFields(error));
     process.exitCode = 1;
