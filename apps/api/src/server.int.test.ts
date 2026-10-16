@@ -17,6 +17,9 @@ const env = {
   GOOGLE_CLIENT_SECRET: "google-secret",
   MICROSOFT_CLIENT_ID: "microsoft-id",
   MICROSOFT_CLIENT_SECRET: "microsoft-secret",
+  // Production, the default NODE_ENV, requires Resend; the test deps fake the email provider anyway.
+  RESEND_API_KEY: "re_server_test_key",
+  RESEND_FROM: "Ágora <no-reply@tryagora.ai>",
 };
 
 const servers: Server[] = [];
