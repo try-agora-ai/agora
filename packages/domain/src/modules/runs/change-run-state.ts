@@ -32,19 +32,27 @@ export async function changeRunState(
       author: { type: "system" },
       payload: { runId: found.id, agentId: found.agentId, status: input.status, triggerSeq: found.triggerSeq },
     },
-    async (tx) => {
-      const moved = await transitionRun(tx, auth, {
-        runId: found.id,
-        from: PREVIOUS[input.status],
-        to: input.status,
-        at: deps.clock.now(),
-      });
-      return moved ? ok(undefined) : err({ code: "run_not_in_state" });
+    {
+      // The system moves a run it already accepted, whoever is in the Room now (ADR-0030). Whether the reply still
+      // enters the Room is decided when it is posted (#19).
+      authorize: async () => ok(undefined),
+      change: async (tx) => {
+        const moved = await transitionRun(tx, auth, {
+          runId: found.id,
+          from: PREVIOUS[input.status],
+          to: input.status,
+          at: deps.clock.now(),
+        });
+        return moved ? ok(undefined) : err({ code: "run_not_in_state" });
+      },
     },
   );
   if (!outcome.ok) {
-    // The Room is never deleted (ADR-0024) and the run points at it: not finding it is a broken invariant.
-    if (outcome.error.code === "room_not_found") throw new Error("The Room of a run was not found");
+    // The Room is never deleted (ADR-0024) and the run points at it, and the event id is the run's own: either
+    // refusal is a broken invariant.
+    if (outcome.error.code === "room_not_found" || outcome.error.code === "event_id_conflict") {
+      throw new Error(`A run's state could not be written: ${outcome.error.code}`);
+    }
     return err(outcome.error);
   }
   // ADR-0014: ids and state only. `done` is the source of the counter of runs finished.

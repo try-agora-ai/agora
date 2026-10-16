@@ -7,8 +7,12 @@ import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
 import { announceRoomEvent } from "./room-channel.ts";
-import type { NewRoomEvent, RoomEvent } from "./room-event.ts";
+import type { NewRoomEvent, RoomEvent, RoomEventAuthor } from "./room-event.ts";
 import { findEventByEventId, incrementLastSeq, insertEvent, lockRoom } from "./rooms.repo.ts";
+
+/** The system writes as no one in particular: any two of its events have the same author. */
+const sameAuthor = (a: RoomEventAuthor, b: RoomEventAuthor) =>
+  a.type === "system" ? b.type === "system" : b.type !== "system" && a.type === b.type && a.id === b.id;
 
 /** A resent `eventId` that names an event of another type or of another author: the event is not revealed (#162). */
 export type EventIdConflict = { code: "event_id_conflict" };
@@ -100,10 +104,7 @@ export async function appendEventIn<E extends { code: string } = never>(
   const existing = await findEventByEventId(tx, auth, input.roomId, input.eventId);
   if (existing) {
     // Someone else's event, or one of another operation, is not this request's to read (#162).
-    const same =
-      existing.type === input.type &&
-      existing.author.type === input.author.type &&
-      existing.author.id === input.author.id;
+    const same = existing.type === input.type && sameAuthor(existing.author, input.author);
     return same ? ok({ event: existing, resent: true }) : err({ code: "event_id_conflict" });
   }
   if (steps.change) {

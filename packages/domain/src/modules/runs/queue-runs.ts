@@ -4,7 +4,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
-import { appendEvent } from "../rooms/index.ts";
+import { canPostMessage } from "../policy/index.ts";
+import { appendEvent, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { queuedEventId } from "./run-event-id.ts";
 import { insertQueuedRun } from "./runs.repo.ts";
 
@@ -25,7 +26,7 @@ export async function queueRuns(
   for (const agentId of input.agentIds) {
     const now = deps.clock.now();
     const runId = uuidv7(now);
-    const outcome = await appendEvent<{ code: "agent_not_found" }>(
+    const outcome = await appendEvent<{ code: "agent_not_found" } | RoomNotFound>(
       deps,
       auth,
       {
@@ -35,22 +36,28 @@ export async function queueRuns(
         author: { type: "system" },
         payload: { runId, agentId, status: "queued", triggerSeq: input.triggerSeq },
       },
-      async (tx) => {
-        const agent = await findAgentRecord(tx, auth, agentId);
-        if (!agent) return err({ code: "agent_not_found" });
-        const inserted = await insertQueuedRun(tx, auth, {
-          id: runId,
-          roomId: input.roomId,
-          agentId,
-          agentVersionId: agent.current.id,
-          triggerSeq: input.triggerSeq,
-          createdAt: now,
-        });
-        // The run and its queued event are written together, so a run without the event cannot exist.
-        if (!inserted) throw new Error("A run exists for this message and agent without its queued event");
-        return ok(undefined);
+      {
+        // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
+        authorize: (tx) => requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId, canPostMessage),
+        change: async (tx) => {
+          const agent = await findAgentRecord(tx, auth, agentId);
+          if (!agent) return err({ code: "agent_not_found" });
+          const inserted = await insertQueuedRun(tx, auth, {
+            id: runId,
+            roomId: input.roomId,
+            agentId,
+            agentVersionId: agent.current.id,
+            triggerSeq: input.triggerSeq,
+            createdAt: now,
+          });
+          // The run and its queued event are written together, so a run without the event cannot exist.
+          if (!inserted) throw new Error("A run exists for this message and agent without its queued event");
+          return ok(undefined);
+        },
       },
     );
+    // The event id comes from the run's own key (message and agent): another event cannot hold it.
+    if (!outcome.ok && outcome.error.code === "event_id_conflict") throw new Error("A run's queued event id is taken");
     if (!outcome.ok) continue;
     const { event, resent } = outcome.value;
     if (event.type !== "run.state_changed") throw new Error("The queued event of a run has another type");

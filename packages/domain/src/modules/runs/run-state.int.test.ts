@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
-import { listRoomEvents } from "../rooms/index.ts";
+import { addRoomMember, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { queueRuns } from "./queue-runs.ts";
 
@@ -12,6 +14,7 @@ import { queueRuns } from "./queue-runs.ts";
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 
 /** The run.state_changed events of the Room as `status`, in the log's order, as `reader` sees them. */
@@ -98,4 +101,26 @@ it("a run of another workspace is not found", async () => {
 
   expect(moved).toEqual({ ok: false, error: { code: "run_not_found" } });
   expect(await runStates(deps, owner, roomId)).toHaveLength(2);
+});
+
+// fails if: a person who is no longer an active member of the Room still gets an agent to work there
+it("a person removed from the Room before the run is written gets no run", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const member = await personIn(deps, owner.workspaceId, bea, "member");
+  const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.auth.userId });
+  if (!added.ok) throw new Error(added.error.code);
+  const message = await postMessage(deps, member.auth, { roomId, eventId: randomUUID(), text: "@Atlas sum it up" });
+  if (!message.ok) throw new Error(message.error.code);
+  const removed = await removeRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.auth.userId });
+  if (!removed.ok) throw new Error(removed.error.code);
+
+  const queued = await queueRuns(deps, member.auth, {
+    roomId,
+    triggerSeq: message.value.event.seq,
+    agentIds: [agentId],
+  });
+
+  expect(queued).toEqual([]);
+  expect((await runStates(deps, owner, roomId)).filter((event) => event.status !== undefined)).toEqual([]);
 });

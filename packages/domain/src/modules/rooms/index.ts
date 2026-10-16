@@ -13,6 +13,7 @@ export { postMessage } from "./post-message.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
+export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 export type { RoomEvent, RunStatus } from "./room-event.ts";
 export { renewPresence, signalTyping } from "./room-live.ts";
 export { listMessagesUpTo, type RoomMessage, type RoomView } from "./rooms.repo.ts";
