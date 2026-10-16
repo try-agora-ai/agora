@@ -14,6 +14,16 @@ const CONTROL_TABLE = "agora_migrations";
 // Fixed advisory lock key: two instances starting together do not apply at the same time.
 const LOCK_KEY = 4_815_162_342;
 
+/** The database in the URL does not exist. Carries only its name: the URL may hold a password. */
+export class MissingDatabaseError extends Error {
+  override name = "MissingDatabaseError";
+  readonly database: string;
+  constructor(database: string) {
+    super(`Database "${database}" does not exist`);
+    this.database = database;
+  }
+}
+
 type ApplyMigrationsOptions = {
   databaseUrl: string;
   migrationsDir?: string;
@@ -30,7 +40,13 @@ export async function applyMigrations(options: ApplyMigrationsOptions): Promise<
     .sort();
 
   const client = new pg.Client({ connectionString: options.databaseUrl });
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (error) {
+    await client.end();
+    if (isMissingDatabase(error)) throw new MissingDatabaseError(databaseName(client));
+    throw error;
+  }
   try {
     await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);
     await client.query(
@@ -95,22 +111,33 @@ async function applyFile(client: pg.Client, name: string, content: string, check
   }
 }
 
-// 3D000 is the Postgres error code for "database does not exist".
-const isMissingDatabase = (error: unknown): boolean =>
-  typeof error === "object" && error !== null && "code" in error && error.code === "3D000";
+// The database the driver asked Postgres for: the user's name when the URL has none, which the URL alone does not say.
+const databaseName = (client: pg.Client): string => client.database ?? "";
 
-/** Creates the database named in the URL, if it does not exist yet. Meant for the development machine. */
+const hasCode = (error: unknown, ...codes: string[]): boolean =>
+  typeof error === "object" && error !== null && "code" in error && codes.includes(String(error.code));
+
+// 3D000 is the Postgres error code for "database does not exist".
+const isMissingDatabase = (error: unknown): boolean => hasCode(error, "3D000");
+
+// A concurrent CREATE DATABASE of the same name fails with 42P04 (duplicate_database), or with 23505 on
+// pg_database_datname_index when both passed the existence check before either committed.
+const isAlreadyCreated = (error: unknown): boolean => hasCode(error, "42P04", "23505");
+
+/**
+ * Creates the database named in the URL, if it does not exist yet. Only the development flow asks for it (#28):
+ * elsewhere a missing database is a wrong URL, not something to create. Safe to run from several processes at once.
+ */
 export async function ensureDatabase(databaseUrl: string): Promise<boolean> {
-  const target = new URL(databaseUrl);
-  const database = decodeURIComponent(target.pathname.slice(1));
   const probe = new pg.Client({ connectionString: databaseUrl });
+  const database = databaseName(probe);
   try {
     await probe.connect();
     return false;
   } catch (error) {
     if (!isMissingDatabase(error)) throw error;
   } finally {
-    await probe.end().catch(() => undefined);
+    await probe.end();
   }
 
   const maintenance = new URL(databaseUrl);
@@ -120,6 +147,9 @@ export async function ensureDatabase(databaseUrl: string): Promise<boolean> {
   try {
     await admin.query(`CREATE DATABASE ${admin.escapeIdentifier(database)}`);
     return true;
+  } catch (error) {
+    if (isAlreadyCreated(error)) return false;
+    throw error;
   } finally {
     await admin.end();
   }

@@ -1,4 +1,5 @@
 import { AgentBody, type AgentResponse, type ModelListResponse } from "@agora/contracts";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -38,9 +39,9 @@ const DESCRIPTION_MAX = AgentBody.shape.description.maxLength ?? 160;
 const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-[21px] aria-invalid:ring-0 md:text-sm";
 
 /**
- * The form of the agent catalog (#16): create, or edit every field, the name included. No screen was designed for
- * it yet (founder's decision of 2026-10-15): it is built from Overlay / Dialog and the library's fields, and the
- * design is pending. Leaving with changes asks before throwing them away.
+ * The form of the agent catalog (#16): create, or edit every field, the name included, as form.pen of
+ * design/178-agents-library draws it on Overlay / Dialog (Kind=Form, Size=Medium) and Controls / Form field. Leaving
+ * with changes asks before throwing them away.
  */
 export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
   const initial = draftOf(agent);
@@ -97,7 +98,7 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
     </FieldDescription>
   );
   const label = (key: AgentField, text: string) => (
-    <FieldLabel htmlFor={`agent-${key}`} className="text-[13px] leading-5 font-normal">
+    <FieldLabel htmlFor={`agent-${key}`} className="text-[13px] leading-5 font-medium">
       {text}
     </FieldLabel>
   );
@@ -165,28 +166,37 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
               onChange={(event) => change("instructions", event.target.value)}
               placeholder="How the agent should work and answer"
               rows={6}
-              className={cn(FIELD_CLASS, "max-h-60")}
+              className={cn(FIELD_CLASS, "min-h-36 max-h-60")}
             />
             {hint("instructions", "The agent follows these in every Room it is in.")}
           </Field>
           <Field className="gap-2">
             {label("model", "Model")}
-            {/* A native select: the library has no select component yet, and the design is pending. */}
-            <select
-              {...common("model")}
-              disabled={submitting}
-              onChange={(event) => change("model", event.target.value)}
-              className="h-10 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
-            >
-              <option value="" disabled>
-                Choose a model
-              </option>
-              {offered.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.name}
+            {/* Native, drawn as Controls / Select (design/178-agents-library): the library has no select primitive yet. */}
+            <div className="relative">
+              <select
+                {...common("model")}
+                disabled={submitting}
+                onChange={(event) => change("model", event.target.value)}
+                className={cn(
+                  "h-10 w-full appearance-none rounded-lg border border-input bg-transparent pr-9 pl-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive",
+                  draft.model === "" && "text-muted-foreground",
+                )}
+              >
+                <option value="" disabled>
+                  Choose a model
                 </option>
-              ))}
-            </select>
+                {offered.map((model) => (
+                  <option key={model.id} value={model.id} className="text-foreground">
+                    {model.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden
+                className="pointer-events-none absolute top-3 right-3 size-4 text-muted-foreground"
+              />
+            </div>
             {hint("model", "The model that writes the agent's answers.")}
           </Field>
         </div>

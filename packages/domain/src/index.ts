@@ -69,6 +69,6 @@ export {
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";
 export { closeDb, createDb } from "./platform/db/create-db.ts";
-export { applyMigrations, ensureDatabase } from "./platform/db/migrate.ts";
+export { applyMigrations, ensureDatabase, MissingDatabaseError } from "./platform/db/migrate.ts";
 export { createJsonLogger, errorFields, type Logger } from "./platform/logger.ts";
 export { createRedis } from "./platform/redis.ts";

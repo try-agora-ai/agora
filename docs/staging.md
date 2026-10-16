@@ -22,7 +22,7 @@ Os bancos não dormem: o Railway trata o sono deles como "melhor esforço", há 
 - **Imagem por serviço, contexto na raiz.** Os Dockerfiles constroem a partir da raiz do repositório. Em `web` e `api`, o Root Directory fica `/` e a variável de serviço `RAILWAY_DOCKERFILE_PATH` aponta o Dockerfile: `apps/web/Dockerfile` e `apps/api/Dockerfile`.
 - **Origem:** o repositório no GitHub, branch `development`, com "Wait for CI" ligado. O workflow `CI` roda em `push` para `development`; o Railway só publica o commit que passou nele.
 - **Watch paths** (opcional, para não reconstruir à toa): `web` observa `apps/web/**`, `packages/contracts/**`, `apps/api/**` (a web compila contra o tipo da API), `package.json` e `bun.lock`; `api` observa `apps/api/**`, `packages/**`, `package.json` e `bun.lock`.
-- **Migrations antes de cada deploy da API.** O Pre-deploy Command do serviço `api` é `node dist/migrate.mjs`, o comando de migrations embutido na imagem (`MIGRATIONS_DIR` já vem dela). Ele roda num contêiner à parte, com as variáveis e a rede privada do serviço, entre o build e a troca de versão. Se falhar, a versão nova não sobe e a anterior continua no ar. Rodar duas vezes não faz nada (ADR-0003).
+- **Migrations antes de cada deploy da API.** O Pre-deploy Command do serviço `api` é `node dist/migrate.mjs`, o comando de migrations embutido na imagem (`MIGRATIONS_DIR` já vem dela). Ele roda num contêiner à parte, com as variáveis e a rede privada do serviço, entre o build e a troca de versão. Se falhar, a versão nova não sobe e a anterior continua no ar. Rodar duas vezes não faz nada (ADR-0003). O comando não cria o banco (#28): se `agora_api` não existir, ele sai com código 1 e o log mostra `migrations refused to run` com o nome do banco; crie-o como no passo 2 de "Montar do zero" e faça "Redeploy". Não acrescente `--create-database` ao Pre-deploy Command: com ele, um nome errado em `API_DATABASE_URL` criaria um banco vazio e a API subiria sem dado nenhum.
 
 ## Variáveis
 
@@ -109,7 +109,7 @@ Os comandos usam a CLI do Railway logada no projeto `agora`; tudo também está 
 A ordem que o ambiente foi montado, para refazer ou criar outro igual:
 
 1. Projeto `agora`, ambiente `staging`, região US East.
-2. `Postgres` pelo template oficial. Uma vez, crie o banco da API (ADR-0004: um banco por serviço): `CREATE DATABASE agora_api;`.
+2. `Postgres` pelo template oficial. Uma vez, crie o banco da API (ADR-0004: um banco por serviço): `CREATE DATABASE agora_api;`, pelo Data do serviço no painel ou com `psql` na URL do Postgres. O Pre-deploy Command da `api` não cria o banco e falha até ele existir.
 3. `valkey` com a imagem, o volume e o Start Command acima.
 4. `api` e `web` a partir do repositório, com as variáveis da tabela e o Pre-deploy Command da `api`. Instalar o app do Railway no GitHub é um passo único pelo navegador.
 5. Domínio da `web` e registros no Cloudflare.

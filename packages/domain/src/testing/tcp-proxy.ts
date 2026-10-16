@@ -4,11 +4,27 @@ import net from "node:net";
  * A TCP proxy in front of a server, to drop the network in a test: `cut` closes every connection and refuses new
  * ones until `resume`. Killing a client on the server (CLIENT KILL) cannot do this, because the client reconnects
  * at once, before the test can act while it is down.
+ *
+ * `beforeConnect` runs before the `n`-th connection (counting from 1) reaches the server, and the client waits for
+ * it: a barrier that lets a test act between two connections of the code under test.
  */
-export async function tcpProxy(target: string) {
+export async function tcpProxy(
+  target: string,
+  { beforeConnect }: { beforeConnect?: (n: number) => Promise<void> } = {},
+) {
   const upstreamUrl = new URL(target);
   const sockets = new Set<net.Socket>();
-  const server = net.createServer((downstream) => {
+  let connections = 0;
+  const server = net.createServer(async (downstream) => {
+    sockets.add(downstream);
+    const n = ++connections;
+    try {
+      await beforeConnect?.(n);
+    } catch (error) {
+      downstream.destroy(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
+    if (downstream.destroyed) return;
     const upstream = net.connect(Number(upstreamUrl.port || 6379), upstreamUrl.hostname);
     const drop = () => {
       downstream.destroy();

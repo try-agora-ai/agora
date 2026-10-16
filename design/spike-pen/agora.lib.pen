@@ -4022,14 +4022,15 @@
     {
       "type": "frame",
       "id": "message-start-default",
-      "name": "Conversation / Message bubble / Side=Start, State=Default",
+      "name": "Conversation / Message bubble / Side=Start, State=Default, Actor=Person",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Conversation / Message bubble",
         "variant": {
           "Side": "Start",
-          "State": "Default"
+          "State": "Default",
+          "Actor": "Person"
         }
       },
       "layout": "horizontal",
@@ -4115,14 +4116,15 @@
     {
       "type": "frame",
       "id": "message-end-default",
-      "name": "Conversation / Message bubble / Side=End, State=Default",
+      "name": "Conversation / Message bubble / Side=End, State=Default, Actor=Self",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Conversation / Message bubble",
         "variant": {
           "Side": "End",
-          "State": "Default"
+          "State": "Default",
+          "Actor": "Self"
         }
       },
       "layout": "horizontal",
@@ -4199,14 +4201,15 @@
     {
       "type": "frame",
       "id": "message-end-sending",
-      "name": "Conversation / Message bubble / Side=End, State=Sending",
+      "name": "Conversation / Message bubble / Side=End, State=Sending, Actor=Self",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Conversation / Message bubble",
         "variant": {
           "Side": "End",
-          "State": "Sending"
+          "State": "Sending",
+          "Actor": "Self"
         }
       },
       "layout": "horizontal",
@@ -4294,14 +4297,15 @@
     {
       "type": "frame",
       "id": "message-end-not-sent",
-      "name": "Conversation / Message bubble / Side=End, State=Not sent",
+      "name": "Conversation / Message bubble / Side=End, State=Not sent, Actor=Self",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Conversation / Message bubble",
         "variant": {
           "Side": "End",
-          "State": "Not sent"
+          "State": "Not sent",
+          "Actor": "Self"
         }
       },
       "layout": "horizontal",
@@ -4389,14 +4393,15 @@
     {
       "type": "frame",
       "id": "message-start-mentions-you",
-      "name": "Conversation / Message bubble / Side=Start, State=Mentions you",
+      "name": "Conversation / Message bubble / Side=Start, State=Mentions you, Actor=Person",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Conversation / Message bubble",
         "variant": {
           "Side": "Start",
-          "State": "Mentions you"
+          "State": "Mentions you",
+          "Actor": "Person"
         }
       },
       "layout": "horizontal",
@@ -5863,13 +5868,14 @@
     {
       "type": "frame",
       "id": "agent-row-default",
-      "name": "Room / Agent row / State=Default",
+      "name": "Room / Agent row / State=Default, Detail=None",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Room / Agent row",
         "variant": {
-          "State": "Default"
+          "State": "Default",
+          "Detail": "None"
         }
       },
       "width": 312,
@@ -5941,13 +5947,14 @@
     {
       "type": "frame",
       "id": "agent-row-active",
-      "name": "Room / Agent row / State=Active",
+      "name": "Room / Agent row / State=Active, Detail=None",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Room / Agent row",
         "variant": {
-          "State": "Active"
+          "State": "Active",
+          "Detail": "None"
         }
       },
       "width": 312,
@@ -6021,14 +6028,15 @@
     {
       "type": "frame",
       "id": "room-item-default-plain",
-      "name": "Navigation / Room item / State=Default, Mentioned=No",
+      "name": "Navigation / Room item / State=Default, Mentioned=No, Working=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Navigation / Room item",
         "variant": {
           "State": "Default",
-          "Mentioned": "No"
+          "Mentioned": "No",
+          "Working": "No"
         }
       },
       "width": 240,
@@ -6068,14 +6076,15 @@
     {
       "type": "frame",
       "id": "room-item-default-mentioned",
-      "name": "Navigation / Room item / State=Default, Mentioned=Yes",
+      "name": "Navigation / Room item / State=Default, Mentioned=Yes, Working=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Navigation / Room item",
         "variant": {
           "State": "Default",
-          "Mentioned": "Yes"
+          "Mentioned": "Yes",
+          "Working": "No"
         }
       },
       "width": 240,
@@ -6124,15 +6133,156 @@
     },
     {
       "type": "frame",
+      "id": "room-item-default-working",
+      "name": "Navigation / Room item / State=Default, Mentioned=No, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "No",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "room-item-default-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 18,
+          "height": 18,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "room-item-default-working-name",
+          "name": "Name",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "room-item-default-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        }
+      ],
+      "x": 2784,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "room-item-default-mentioned-working",
+      "name": "Navigation / Room item / State=Default, Mentioned=Yes, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "Yes",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "room-item-default-mentioned-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 18,
+          "height": 18,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "room-item-default-mentioned-working-name",
+          "name": "Name",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "room-item-default-mentioned-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "room-item-default-mentioned-working-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary"
+        }
+      ],
+      "x": 3104,
+      "y": 5600
+    },
+    {
+      "type": "frame",
       "id": "room-item-selected-plain",
-      "name": "Navigation / Room item / State=Selected, Mentioned=No",
+      "name": "Navigation / Room item / State=Selected, Mentioned=No, Working=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Navigation / Room item",
         "variant": {
           "State": "Selected",
-          "Mentioned": "No"
+          "Mentioned": "No",
+          "Working": "No"
         }
       },
       "width": 240,
@@ -6167,20 +6317,21 @@
           "width": "fill_container"
         }
       ],
-      "x": 2784,
+      "x": 3424,
       "y": 5600
     },
     {
       "type": "frame",
       "id": "room-item-selected-mentioned",
-      "name": "Navigation / Room item / State=Selected, Mentioned=Yes",
+      "name": "Navigation / Room item / State=Selected, Mentioned=Yes, Working=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Navigation / Room item",
         "variant": {
           "State": "Selected",
-          "Mentioned": "Yes"
+          "Mentioned": "Yes",
+          "Working": "No"
         }
       },
       "width": 240,
@@ -6225,7 +6376,149 @@
           "fill": "$color/sidebar-primary"
         }
       ],
-      "x": 3104,
+      "x": 3744,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "room-item-selected-working",
+      "name": "Navigation / Room item / State=Selected, Mentioned=No, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room item",
+        "variant": {
+          "State": "Selected",
+          "Mentioned": "No",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-accent",
+      "children": [
+        {
+          "type": "icon",
+          "id": "room-item-selected-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 18,
+          "height": 18,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "room-item-selected-working-name",
+          "name": "Name",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "room-item-selected-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        }
+      ],
+      "x": 4064,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "room-item-selected-mentioned-working",
+      "name": "Navigation / Room item / State=Selected, Mentioned=Yes, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room item",
+        "variant": {
+          "State": "Selected",
+          "Mentioned": "Yes",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-accent",
+      "children": [
+        {
+          "type": "icon",
+          "id": "room-item-selected-mentioned-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 18,
+          "height": 18,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "room-item-selected-mentioned-working-name",
+          "name": "Name",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "room-item-selected-mentioned-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "room-item-selected-mentioned-working-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary"
+        }
+      ],
+      "x": 4384,
       "y": 5600
     },
     {
@@ -8178,6 +8471,3986 @@
       ],
       "x": 2080,
       "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "agent-catalog-row-workspace-default",
+      "name": "Agents / Agent catalog row / Kind=Workspace, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent catalog row",
+        "variant": {
+          "Kind": "Workspace",
+          "State": "Default"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-workspace-default-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-catalog-row-workspace-default-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-catalog-row-workspace-default-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-catalog-row-workspace-default-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-catalog-row-workspace-default-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-catalog-row-workspace-default-badge",
+                      "name": "Agent badge",
+                      "ref": "agent-badge-agent"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-catalog-row-workspace-default-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-workspace-default-model",
+          "name": "Model",
+          "width": 160,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "agent-catalog-row-workspace-default-model-text",
+              "name": "Model",
+              "content": "GPT-5",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-catalog-row-workspace-default-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon"
+        }
+      ],
+      "x": 2550,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "agent-catalog-row-workspace-active",
+      "name": "Agents / Agent catalog row / Kind=Workspace, State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent catalog row",
+        "variant": {
+          "Kind": "Workspace",
+          "State": "Active"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-workspace-active-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-catalog-row-workspace-active-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-catalog-row-workspace-active-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-catalog-row-workspace-active-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-catalog-row-workspace-active-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-catalog-row-workspace-active-badge",
+                      "name": "Agent badge",
+                      "ref": "agent-badge-agent"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-catalog-row-workspace-active-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-workspace-active-model",
+          "name": "Model",
+          "width": 160,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "agent-catalog-row-workspace-active-model-text",
+              "name": "Model",
+              "content": "GPT-5",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-catalog-row-workspace-active-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "fill": "$color/secondary"
+        }
+      ],
+      "x": 3510,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "agent-catalog-row-archived-default",
+      "name": "Agents / Agent catalog row / Kind=Archived, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent catalog row",
+        "variant": {
+          "Kind": "Archived",
+          "State": "Default"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-archived-default-who",
+          "name": "Who",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-catalog-row-archived-default-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-catalog-row-archived-default-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-catalog-row-archived-default-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-catalog-row-archived-default-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-catalog-row-archived-default-badge",
+                      "name": "Agent badge",
+                      "ref": "agent-badge-agent"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-catalog-row-archived-default-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-catalog-row-archived-default-model",
+          "name": "Model",
+          "width": 160,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "agent-catalog-row-archived-default-model-text",
+              "name": "Model",
+              "content": "GPT-5",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-catalog-row-archived-default-restore",
+          "name": "Restore",
+          "ref": "button-outline",
+          "descendants": {
+            "button-outline-label": {
+              "content": "Restore"
+            }
+          }
+        }
+      ],
+      "x": 4470,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "agent-profile-workspace",
+      "name": "Agents / Agent profile / Kind=Workspace",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent profile",
+        "variant": {
+          "Kind": "Workspace"
+        }
+      },
+      "width": 400,
+      "height": 720,
+      "layout": "vertical",
+      "gap": "$spacing/6",
+      "padding": "$spacing/6",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-profile-workspace-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-profile-workspace-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-profile-workspace-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-profile-workspace-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-profile-workspace-badge",
+                      "name": "Agent badge",
+                      "ref": "agent-badge-agent"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "agent-profile-workspace-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-workspace-facts",
+          "name": "Facts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-model",
+              "name": "Model",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-model-label",
+                  "name": "Label",
+                  "content": "Model",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-model-value",
+                  "name": "Value",
+                  "content": "GPT-5",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-version",
+              "name": "Current version",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-version-label",
+                  "name": "Label",
+                  "content": "Current version",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-version-value",
+                  "name": "Value",
+                  "content": "Version 3",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-created",
+              "name": "Created by",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-created-label",
+                  "name": "Label",
+                  "content": "Created by",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-created-value",
+                  "name": "Value",
+                  "content": "Ana Souza",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-edited",
+              "name": "Last edited by",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-edited-label",
+                  "name": "Label",
+                  "content": "Last edited by",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-workspace-edited-value",
+                  "name": "Value",
+                  "content": "Bruno Lima",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-workspace-spacer",
+          "name": "Spacer",
+          "width": "fill_container",
+          "height": "fill_container"
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-workspace-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-workspace-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "agent-profile-workspace-archive",
+                  "name": "Archive",
+                  "ref": "button-outline",
+                  "descendants": {
+                    "button-outline-label": {
+                      "content": "Archive"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "agent-profile-workspace-edit",
+                  "name": "Edit",
+                  "ref": "button-default",
+                  "descendants": {
+                    "button-default-label": {
+                      "content": "Edit"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 5430,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "agent-profile-archived",
+      "name": "Agents / Agent profile / Kind=Archived",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent profile",
+        "variant": {
+          "Kind": "Archived"
+        }
+      },
+      "width": 400,
+      "height": 720,
+      "layout": "vertical",
+      "gap": "$spacing/6",
+      "padding": "$spacing/6",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "agent-profile-archived-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "ref",
+              "id": "agent-profile-archived-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person",
+              "descendants": {
+                "avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-texts",
+              "name": "Texts",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agent-profile-archived-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agent-profile-archived-name",
+                      "name": "Name",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600",
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-profile-archived-badge",
+                      "name": "Agent badge",
+                      "ref": "agent-badge-agent"
+                    },
+                    {
+                      "type": "ref",
+                      "id": "agent-profile-archived-archived",
+                      "name": "Archived badge",
+                      "ref": "agent-badge-archived"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-description",
+                  "name": "Description",
+                  "content": "Summarizes the Room",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "agent-profile-archived-close",
+              "name": "Close",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "x"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-archived-facts",
+          "name": "Facts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-model",
+              "name": "Model",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-model-label",
+                  "name": "Label",
+                  "content": "Model",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-model-value",
+                  "name": "Value",
+                  "content": "GPT-5",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-version",
+              "name": "Current version",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-version-label",
+                  "name": "Label",
+                  "content": "Current version",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-version-value",
+                  "name": "Value",
+                  "content": "Version 3",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-created",
+              "name": "Created by",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-created-label",
+                  "name": "Label",
+                  "content": "Created by",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-created-value",
+                  "name": "Value",
+                  "content": "Ana Souza",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-edited",
+              "name": "Last edited by",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/6",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-edited-label",
+                  "name": "Label",
+                  "content": "Last edited by",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": 120
+                },
+                {
+                  "type": "text",
+                  "id": "agent-profile-archived-edited-value",
+                  "name": "Value",
+                  "content": "Bruno Lima",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-archived-spacer",
+          "name": "Spacer",
+          "width": "fill_container",
+          "height": "fill_container"
+        },
+        {
+          "type": "frame",
+          "id": "agent-profile-archived-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-rule",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$color/border"
+            },
+            {
+              "type": "frame",
+              "id": "agent-profile-archived-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "agent-profile-archived-restore",
+                  "name": "Restore",
+                  "ref": "button-default",
+                  "descendants": {
+                    "button-default-label": {
+                      "content": "Restore"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 5910,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "avatar-agent",
+      "name": "People / Avatar / Kind=Agent, Presence=None",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "People / Avatar",
+        "variant": {
+          "Kind": "Agent",
+          "Presence": "None"
+        }
+      },
+      "width": 32,
+      "height": 32,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/agent-tint",
+      "children": [
+        {
+          "type": "text",
+          "id": "avatar-agent-initials",
+          "name": "Initials",
+          "content": "AT",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/primary"
+        }
+      ],
+      "x": 0,
+      "y": 10400
+    },
+    {
+      "type": "frame",
+      "id": "working-dots",
+      "name": "Conversation / Working dots / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working dots",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "working-dots-dot-1",
+          "name": "Dot",
+          "width": 5,
+          "height": 5,
+          "cornerRadius": "$radius/full",
+          "fill": "$color/muted-foreground",
+          "opacity": 1
+        },
+        {
+          "type": "frame",
+          "id": "working-dots-dot-2",
+          "name": "Dot",
+          "width": 5,
+          "height": 5,
+          "cornerRadius": "$radius/full",
+          "fill": "$color/muted-foreground",
+          "opacity": 0.55
+        },
+        {
+          "type": "frame",
+          "id": "working-dots-dot-3",
+          "name": "Dot",
+          "width": 5,
+          "height": 5,
+          "cornerRadius": "$radius/full",
+          "fill": "$color/muted-foreground",
+          "opacity": 0.25
+        }
+      ],
+      "x": 112,
+      "y": 10400
+    },
+    {
+      "type": "frame",
+      "id": "step-pulse",
+      "name": "Conversation / Step pulse / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Step pulse",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 14,
+      "height": 14,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "step-pulse-halo",
+          "name": "Halo",
+          "x": 0,
+          "y": 0,
+          "width": 14,
+          "height": 14,
+          "cornerRadius": "$radius/full",
+          "fill": "$color/primary",
+          "opacity": 0.18
+        },
+        {
+          "type": "frame",
+          "id": "step-pulse-core",
+          "name": "Core",
+          "x": 4,
+          "y": 4,
+          "width": 6,
+          "height": 6,
+          "cornerRadius": "$radius/full",
+          "fill": "$color/primary"
+        }
+      ],
+      "x": 792,
+      "y": 10400
+    },
+    {
+      "type": "frame",
+      "id": "run-step-done",
+      "name": "Conversation / Run step / State=Done",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run step",
+        "variant": {
+          "State": "Done"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "run-step-done-marker",
+          "name": "Icon / Lucide / check",
+          "library": "lucide",
+          "icon": "check",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "run-step-done-label",
+          "name": "Label",
+          "content": "Searched the Library · 4 results",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 886,
+      "y": 10400
+    },
+    {
+      "type": "frame",
+      "id": "run-step-current",
+      "name": "Conversation / Run step / State=Current",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run step",
+        "variant": {
+          "State": "Current"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "run-step-current-marker",
+          "name": "Marker",
+          "ref": "step-pulse"
+        },
+        {
+          "type": "text",
+          "id": "run-step-current-label",
+          "name": "Label",
+          "content": "Searched the Library · 4 results",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 1566,
+      "y": 10400
+    },
+    {
+      "type": "frame",
+      "id": "reply-quote",
+      "name": "Conversation / Reply quote / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Reply quote",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/1",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "icon",
+          "id": "reply-quote-icon",
+          "name": "Icon / Lucide / reply",
+          "library": "lucide",
+          "icon": "reply",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "reply-quote-author",
+          "name": "Author",
+          "content": "Gabriel",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "reply-quote-excerpt",
+          "name": "Excerpt",
+          "content": "summarize the launch risks",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 2246,
+      "y": 10400
+    },
+    {
+      "type": "frame",
+      "id": "badge-agent",
+      "name": "Controls / Badge / Variant=Agent",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Badge",
+        "variant": {
+          "Variant": "Agent"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/1.5"
+      ],
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/agent-tint",
+      "children": [
+        {
+          "type": "icon",
+          "id": "badge-agent-icon",
+          "name": "Icon / Lucide / bot",
+          "library": "lucide",
+          "icon": "bot",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/primary",
+          "enabled": false
+        },
+        {
+          "type": "text",
+          "id": "badge-agent-label",
+          "name": "Label",
+          "content": "Agent",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/primary"
+        }
+      ],
+      "x": 2926,
+      "y": 10400
+    },
+    {
+      "type": "frame",
+      "id": "message-agent-default",
+      "name": "Conversation / Message bubble / Side=Start, State=Default, Actor=Agent",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Message bubble",
+        "variant": {
+          "Side": "Start",
+          "State": "Default",
+          "Actor": "Agent"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "children": [
+        {
+          "type": "ref",
+          "id": "message-agent-default-avatar",
+          "name": "Avatar",
+          "ref": "avatar-agent",
+          "descendants": {
+            "avatar-agent-initials": {
+              "fill": "$color/foreground"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "message-agent-default-bubble",
+          "name": "Bubble",
+          "width": 540,
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": [
+            "$spacing/3",
+            "$spacing/5"
+          ],
+          "cornerRadius": "$radius/lg",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "message-agent-default-author-row",
+              "name": "Author",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "message-agent-default-author",
+                  "name": "Author name",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "ref",
+                  "id": "message-agent-default-badge",
+                  "name": "Agent badge",
+                  "ref": "badge-agent"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "message-agent-default-text",
+              "name": "Text",
+              "content": "Can you check the remaining risks before Thursday?",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 3606,
+      "y": 10400
+    },
+    {
+      "type": "frame",
+      "id": "working-line-one-inline",
+      "name": "Conversation / Working line / State=One, Placement=Inline",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "One",
+          "Placement": "Inline"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "working-line-one-inline-dots",
+          "name": "Working dots",
+          "ref": "working-dots"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-one-inline-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-one-inline-agent",
+              "name": "Agent",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-one-inline-activity",
+              "name": "Activity",
+              "content": "is reading Launch brief",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-one-inline-time",
+              "name": "Time",
+              "content": "· 0:18",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-one-inline-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 0,
+      "y": 10800
+    },
+    {
+      "type": "frame",
+      "id": "working-line-several-inline",
+      "name": "Conversation / Working line / State=Several, Placement=Inline",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "Several",
+          "Placement": "Inline"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "working-line-several-inline-dots",
+          "name": "Working dots",
+          "ref": "working-dots"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-several-inline-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-several-inline-agent",
+              "name": "Agent",
+              "content": "Atlas and Nova",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-several-inline-activity",
+              "name": "Activity",
+              "content": "are working · 2 tasks",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-several-inline-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 680,
+      "y": 10800
+    },
+    {
+      "type": "frame",
+      "id": "working-line-with-queue-inline",
+      "name": "Conversation / Working line / State=With queue, Placement=Inline",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "With queue",
+          "Placement": "Inline"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "working-line-with-queue-inline-dots",
+          "name": "Working dots",
+          "ref": "working-dots"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-with-queue-inline-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-with-queue-inline-agent",
+              "name": "Agent",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-with-queue-inline-activity",
+              "name": "Activity",
+              "content": "is working · 2 waiting",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-with-queue-inline-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 1360,
+      "y": 10800
+    },
+    {
+      "type": "frame",
+      "id": "working-line-stopped-inline",
+      "name": "Conversation / Working line / State=Stopped, Placement=Inline",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "Stopped",
+          "Placement": "Inline"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "working-line-stopped-inline-icon",
+          "name": "Icon / Lucide / octagon-pause",
+          "library": "lucide",
+          "icon": "octagon-pause",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-stopped-inline-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-stopped-inline-agent",
+              "name": "Agent",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-stopped-inline-activity",
+              "name": "Activity",
+              "content": "stopped at the step limit · nothing was posted",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-stopped-inline-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "working-line-stopped-inline-dismiss",
+          "name": "Dismiss",
+          "content": "Dismiss",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 2040,
+      "y": 10800
+    },
+    {
+      "type": "frame",
+      "id": "working-line-failed-inline",
+      "name": "Conversation / Working line / State=Failed, Placement=Inline",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "Failed",
+          "Placement": "Inline"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "working-line-failed-inline-icon",
+          "name": "Icon / Lucide / circle-alert",
+          "library": "lucide",
+          "icon": "circle-alert",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/destructive"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-failed-inline-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-failed-inline-agent",
+              "name": "Agent",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-failed-inline-activity",
+              "name": "Activity",
+              "content": "couldn't finish: Google Drive didn't respond · nothing was posted",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-failed-inline-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "working-line-failed-inline-dismiss",
+          "name": "Dismiss",
+          "content": "Dismiss",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 2720,
+      "y": 10800
+    },
+    {
+      "type": "frame",
+      "id": "working-line-one-pinned",
+      "name": "Conversation / Working line / State=One, Placement=Pinned",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "One",
+          "Placement": "Pinned"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "ref",
+          "id": "working-line-one-pinned-dots",
+          "name": "Working dots",
+          "ref": "working-dots"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-one-pinned-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-one-pinned-agent",
+              "name": "Agent",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-one-pinned-activity",
+              "name": "Activity",
+              "content": "is reading Launch brief",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-one-pinned-time",
+              "name": "Time",
+              "content": "· 0:18",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-one-pinned-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 0,
+      "y": 11200
+    },
+    {
+      "type": "frame",
+      "id": "working-line-several-pinned",
+      "name": "Conversation / Working line / State=Several, Placement=Pinned",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "Several",
+          "Placement": "Pinned"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "ref",
+          "id": "working-line-several-pinned-dots",
+          "name": "Working dots",
+          "ref": "working-dots"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-several-pinned-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-several-pinned-agent",
+              "name": "Agent",
+              "content": "Atlas and Nova",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-several-pinned-activity",
+              "name": "Activity",
+              "content": "are working · 2 tasks",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-several-pinned-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 680,
+      "y": 11200
+    },
+    {
+      "type": "frame",
+      "id": "working-line-with-queue-pinned",
+      "name": "Conversation / Working line / State=With queue, Placement=Pinned",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "With queue",
+          "Placement": "Pinned"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "ref",
+          "id": "working-line-with-queue-pinned-dots",
+          "name": "Working dots",
+          "ref": "working-dots"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-with-queue-pinned-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-with-queue-pinned-agent",
+              "name": "Agent",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-with-queue-pinned-activity",
+              "name": "Activity",
+              "content": "is working · 2 waiting",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-with-queue-pinned-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 1360,
+      "y": 11200
+    },
+    {
+      "type": "frame",
+      "id": "working-line-stopped-pinned",
+      "name": "Conversation / Working line / State=Stopped, Placement=Pinned",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "Stopped",
+          "Placement": "Pinned"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "icon",
+          "id": "working-line-stopped-pinned-icon",
+          "name": "Icon / Lucide / octagon-pause",
+          "library": "lucide",
+          "icon": "octagon-pause",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-stopped-pinned-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-stopped-pinned-agent",
+              "name": "Agent",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-stopped-pinned-activity",
+              "name": "Activity",
+              "content": "stopped at the step limit · nothing was posted",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-stopped-pinned-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "working-line-stopped-pinned-dismiss",
+          "name": "Dismiss",
+          "content": "Dismiss",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 2040,
+      "y": 11200
+    },
+    {
+      "type": "frame",
+      "id": "working-line-failed-pinned",
+      "name": "Conversation / Working line / State=Failed, Placement=Pinned",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Working line",
+        "variant": {
+          "State": "Failed",
+          "Placement": "Pinned"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "icon",
+          "id": "working-line-failed-pinned-icon",
+          "name": "Icon / Lucide / circle-alert",
+          "library": "lucide",
+          "icon": "circle-alert",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/destructive"
+        },
+        {
+          "type": "frame",
+          "id": "working-line-failed-pinned-text",
+          "name": "Text",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "working-line-failed-pinned-agent",
+              "name": "Agent",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "working-line-failed-pinned-activity",
+              "name": "Activity",
+              "content": "couldn't finish: Google Drive didn't respond · nothing was posted",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "working-line-failed-pinned-action",
+          "name": "Action",
+          "content": "View",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "working-line-failed-pinned-dismiss",
+          "name": "Dismiss",
+          "content": "Dismiss",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 2720,
+      "y": 11200
+    },
+    {
+      "type": "frame",
+      "id": "activity-item-working",
+      "name": "Work / Activity queue item / State=Working",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue item",
+        "variant": {
+          "State": "Working"
+        }
+      },
+      "width": 344,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": "$spacing/3",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "activity-item-working-avatar",
+          "name": "Avatar",
+          "ref": "avatar-agent"
+        },
+        {
+          "type": "frame",
+          "id": "activity-item-working-content",
+          "name": "Content",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-item-working-head",
+              "name": "Agent and status",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "activity-item-working-dots",
+                  "name": "Working dots",
+                  "ref": "working-dots"
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-working-agent",
+                  "name": "Agent",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-working-status",
+                  "name": "Status",
+                  "content": "· reading Launch brief · 0:18",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-item-working-quote",
+              "name": "Reply quote",
+              "ref": "reply-quote",
+              "descendants": {
+                "reply-quote-author": {
+                  "content": "Gabriel"
+                },
+                "reply-quote-excerpt": {
+                  "content": "summarize the launch risks"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "activity-item-working-meta",
+              "name": "Meta",
+              "content": "Asked at 9:14 · step 3 of up to 12",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "activity-item-working-actions",
+              "name": "Actions",
+              "layout": "horizontal",
+              "gap": "$spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-item-working-action-1",
+                  "name": "Action / View steps",
+                  "content": "View steps",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-working-action-2",
+                  "name": "Action / Stop",
+                  "content": "Stop",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 11600
+    },
+    {
+      "type": "frame",
+      "id": "activity-item-working-expanded",
+      "name": "Work / Activity queue item / State=Working expanded",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue item",
+        "variant": {
+          "State": "Working expanded"
+        }
+      },
+      "width": 344,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": "$spacing/3",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "activity-item-working-expanded-avatar",
+          "name": "Avatar",
+          "ref": "avatar-agent"
+        },
+        {
+          "type": "frame",
+          "id": "activity-item-working-expanded-content",
+          "name": "Content",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-item-working-expanded-head",
+              "name": "Agent and status",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "activity-item-working-expanded-dots",
+                  "name": "Working dots",
+                  "ref": "working-dots"
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-working-expanded-agent",
+                  "name": "Agent",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-working-expanded-status",
+                  "name": "Status",
+                  "content": "· reading Launch brief · 0:18",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-item-working-expanded-quote",
+              "name": "Reply quote",
+              "ref": "reply-quote",
+              "descendants": {
+                "reply-quote-author": {
+                  "content": "Gabriel"
+                },
+                "reply-quote-excerpt": {
+                  "content": "summarize the launch risks"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "activity-item-working-expanded-meta",
+              "name": "Meta",
+              "content": "Asked at 9:14 · step 3 of up to 12",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "activity-item-working-expanded-steps",
+              "name": "Steps",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "activity-item-working-expanded-step-1",
+                  "name": "Run step",
+                  "ref": "run-step-done",
+                  "descendants": {
+                    "run-step-done-label": {
+                      "content": "Read the conversation"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "activity-item-working-expanded-step-2",
+                  "name": "Run step",
+                  "ref": "run-step-done",
+                  "descendants": {
+                    "run-step-done-label": {
+                      "content": "Searched the Library · 4 results"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "activity-item-working-expanded-step-3",
+                  "name": "Run step",
+                  "ref": "run-step-current",
+                  "descendants": {
+                    "run-step-current-label": {
+                      "content": "Reading Launch brief"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "activity-item-working-expanded-actions",
+              "name": "Actions",
+              "layout": "horizontal",
+              "gap": "$spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-item-working-expanded-action-1",
+                  "name": "Action / Hide steps",
+                  "content": "Hide steps",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-working-expanded-action-2",
+                  "name": "Action / Stop",
+                  "content": "Stop",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 424,
+      "y": 11600
+    },
+    {
+      "type": "frame",
+      "id": "activity-item-queued",
+      "name": "Work / Activity queue item / State=Queued",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue item",
+        "variant": {
+          "State": "Queued"
+        }
+      },
+      "width": 344,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": "$spacing/3",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "activity-item-queued-avatar",
+          "name": "Avatar",
+          "ref": "avatar-agent"
+        },
+        {
+          "type": "frame",
+          "id": "activity-item-queued-content",
+          "name": "Content",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-item-queued-head",
+              "name": "Agent and status",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-item-queued-agent",
+                  "name": "Agent",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-queued-status",
+                  "name": "Status",
+                  "content": "· next in line",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-item-queued-quote",
+              "name": "Reply quote",
+              "ref": "reply-quote",
+              "descendants": {
+                "reply-quote-author": {
+                  "content": "Maya"
+                },
+                "reply-quote-excerpt": {
+                  "content": "draft the support FAQ from the brief"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "activity-item-queued-meta",
+              "name": "Meta",
+              "content": "Asked at 9:16",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "activity-item-queued-actions",
+              "name": "Actions",
+              "layout": "horizontal",
+              "gap": "$spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-item-queued-action-1",
+                  "name": "Action / Cancel",
+                  "content": "Cancel",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 848,
+      "y": 11600
+    },
+    {
+      "type": "frame",
+      "id": "activity-item-done",
+      "name": "Work / Activity queue item / State=Done",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue item",
+        "variant": {
+          "State": "Done"
+        }
+      },
+      "width": 344,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": "$spacing/3",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "activity-item-done-avatar",
+          "name": "Avatar",
+          "ref": "avatar-agent"
+        },
+        {
+          "type": "frame",
+          "id": "activity-item-done-content",
+          "name": "Content",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-item-done-head",
+              "name": "Agent and status",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-item-done-agent",
+                  "name": "Agent",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-done-status",
+                  "name": "Status",
+                  "content": "· answered at 9:12 · 0:38",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-item-done-quote",
+              "name": "Reply quote",
+              "ref": "reply-quote",
+              "descendants": {
+                "reply-quote-author": {
+                  "content": "Alex"
+                },
+                "reply-quote-excerpt": {
+                  "content": "compare onboarding feedback"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "activity-item-done-meta",
+              "name": "Meta",
+              "content": "4 steps · read 2 sources",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "activity-item-done-actions",
+              "name": "Actions",
+              "layout": "horizontal",
+              "gap": "$spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-item-done-action-1",
+                  "name": "Action / Go to answer",
+                  "content": "Go to answer",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 12000
+    },
+    {
+      "type": "frame",
+      "id": "activity-item-stopped",
+      "name": "Work / Activity queue item / State=Stopped",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue item",
+        "variant": {
+          "State": "Stopped"
+        }
+      },
+      "width": 344,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": "$spacing/3",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "activity-item-stopped-avatar",
+          "name": "Avatar",
+          "ref": "avatar-agent"
+        },
+        {
+          "type": "frame",
+          "id": "activity-item-stopped-content",
+          "name": "Content",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-item-stopped-head",
+              "name": "Agent and status",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "activity-item-stopped-icon",
+                  "name": "Icon / Lucide / octagon-pause",
+                  "library": "lucide",
+                  "icon": "octagon-pause",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-stopped-agent",
+                  "name": "Agent",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-stopped-status",
+                  "name": "Status",
+                  "content": "· stopped at the step limit",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-item-stopped-quote",
+              "name": "Reply quote",
+              "ref": "reply-quote",
+              "descendants": {
+                "reply-quote-author": {
+                  "content": "Gabriel"
+                },
+                "reply-quote-excerpt": {
+                  "content": "summarize the launch risks"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "activity-item-stopped-meta",
+              "name": "Meta",
+              "content": "12 of 12 steps · nothing was posted",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "activity-item-stopped-actions",
+              "name": "Actions",
+              "layout": "horizontal",
+              "gap": "$spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-item-stopped-action-1",
+                  "name": "Action / Try again",
+                  "content": "Try again",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-stopped-action-2",
+                  "name": "Action / Dismiss",
+                  "content": "Dismiss",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 424,
+      "y": 12000
+    },
+    {
+      "type": "frame",
+      "id": "activity-item-failed",
+      "name": "Work / Activity queue item / State=Failed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue item",
+        "variant": {
+          "State": "Failed"
+        }
+      },
+      "width": 344,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": "$spacing/3",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "activity-item-failed-avatar",
+          "name": "Avatar",
+          "ref": "avatar-agent"
+        },
+        {
+          "type": "frame",
+          "id": "activity-item-failed-content",
+          "name": "Content",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-item-failed-head",
+              "name": "Agent and status",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "activity-item-failed-icon",
+                  "name": "Icon / Lucide / circle-alert",
+                  "library": "lucide",
+                  "icon": "circle-alert",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-failed-agent",
+                  "name": "Agent",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-failed-status",
+                  "name": "Status",
+                  "content": "· couldn't finish",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/destructive",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-item-failed-quote",
+              "name": "Reply quote",
+              "ref": "reply-quote",
+              "descendants": {
+                "reply-quote-author": {
+                  "content": "Gabriel"
+                },
+                "reply-quote-excerpt": {
+                  "content": "summarize the launch risks"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "activity-item-failed-meta",
+              "name": "Meta",
+              "content": "Google Drive didn't respond · nothing was posted",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "activity-item-failed-actions",
+              "name": "Actions",
+              "layout": "horizontal",
+              "gap": "$spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-item-failed-action-1",
+                  "name": "Action / Try again",
+                  "content": "Try again",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "activity-item-failed-action-2",
+                  "name": "Action / Dismiss",
+                  "content": "Dismiss",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/primary",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 848,
+      "y": 12000
+    },
+    {
+      "type": "frame",
+      "id": "activity-queue-epic-1",
+      "name": "Work / Activity queue / Queue=Epic 1",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue",
+        "variant": {
+          "Queue": "Epic 1"
+        }
+      },
+      "width": 344,
+      "layout": "vertical",
+      "gap": "$spacing/6",
+      "children": [
+        {
+          "type": "frame",
+          "id": "activity-queue-epic-1-working",
+          "name": "Group / Working",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-queue-epic-1-working-header",
+              "name": "Group header",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-1-working-label",
+                  "name": "Label",
+                  "content": "Working",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-1-working-count",
+                  "name": "Count",
+                  "content": "2",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-epic-1-working-item-1",
+              "name": "Activity queue item",
+              "ref": "activity-item-working",
+              "width": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-epic-1-working-item-2",
+              "name": "Activity queue item",
+              "ref": "activity-item-working",
+              "width": "fill_container",
+              "descendants": {
+                "activity-item-working-avatar/avatar-agent-initials": {
+                  "content": "NV"
+                },
+                "activity-item-working-agent": {
+                  "content": "Nova"
+                },
+                "activity-item-working-status": {
+                  "content": "· searching the Library · 0:06"
+                },
+                "activity-item-working-quote/reply-quote-author": {
+                  "content": "Alex"
+                },
+                "activity-item-working-quote/reply-quote-excerpt": {
+                  "content": "draft the review agenda"
+                },
+                "activity-item-working-meta": {
+                  "content": "Asked at 9:15 · step 1 of up to 12"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "activity-queue-epic-1-done-today",
+          "name": "Group / Done today",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-queue-epic-1-done-today-header",
+              "name": "Group header",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-1-done-today-label",
+                  "name": "Label",
+                  "content": "Done today",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-1-done-today-count",
+                  "name": "Count",
+                  "content": "1",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-epic-1-done-today-item-1",
+              "name": "Activity queue item",
+              "ref": "activity-item-done",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 12400
+    },
+    {
+      "type": "frame",
+      "id": "activity-queue-epic-4",
+      "name": "Work / Activity queue / Queue=Epic 4",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue",
+        "variant": {
+          "Queue": "Epic 4"
+        }
+      },
+      "width": 344,
+      "layout": "vertical",
+      "gap": "$spacing/6",
+      "children": [
+        {
+          "type": "frame",
+          "id": "activity-queue-epic-4-working",
+          "name": "Group / Working",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-queue-epic-4-working-header",
+              "name": "Group header",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-4-working-label",
+                  "name": "Label",
+                  "content": "Working",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-4-working-count",
+                  "name": "Count",
+                  "content": "1",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-epic-4-working-item-1",
+              "name": "Activity queue item",
+              "ref": "activity-item-working",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "activity-queue-epic-4-queued",
+          "name": "Group / Queued",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-queue-epic-4-queued-header",
+              "name": "Group header",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-4-queued-label",
+                  "name": "Label",
+                  "content": "Queued",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-4-queued-count",
+                  "name": "Count",
+                  "content": "2",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-4-queued-hint",
+                  "name": "Hint",
+                  "content": "· Atlas takes them in order",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-epic-4-queued-item-1",
+              "name": "Activity queue item",
+              "ref": "activity-item-queued",
+              "width": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-epic-4-queued-item-2",
+              "name": "Activity queue item",
+              "ref": "activity-item-queued",
+              "width": "fill_container",
+              "descendants": {
+                "activity-item-queued-status": {
+                  "content": "· 2nd in line"
+                },
+                "activity-item-queued-quote/reply-quote-author": {
+                  "content": "Alex"
+                },
+                "activity-item-queued-quote/reply-quote-excerpt": {
+                  "content": "compare pricing with the last launch"
+                },
+                "activity-item-queued-meta": {
+                  "content": "Asked at 9:17"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "activity-queue-epic-4-done-today",
+          "name": "Group / Done today",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-queue-epic-4-done-today-header",
+              "name": "Group header",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-4-done-today-label",
+                  "name": "Label",
+                  "content": "Done today",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-epic-4-done-today-count",
+                  "name": "Count",
+                  "content": "1",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-epic-4-done-today-item-1",
+              "name": "Activity queue item",
+              "ref": "activity-item-done",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 424,
+      "y": 12400
+    },
+    {
+      "type": "frame",
+      "id": "activity-queue-stopped",
+      "name": "Work / Activity queue / Queue=Stopped",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue",
+        "variant": {
+          "Queue": "Stopped"
+        }
+      },
+      "width": 344,
+      "layout": "vertical",
+      "gap": "$spacing/6",
+      "children": [
+        {
+          "type": "frame",
+          "id": "activity-queue-stopped-needs-attention",
+          "name": "Group / Needs attention",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-queue-stopped-needs-attention-header",
+              "name": "Group header",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-queue-stopped-needs-attention-label",
+                  "name": "Label",
+                  "content": "Needs attention",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-stopped-needs-attention-count",
+                  "name": "Count",
+                  "content": "1",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-stopped-needs-attention-item-1",
+              "name": "Activity queue item",
+              "ref": "activity-item-stopped",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "activity-queue-stopped-done-today",
+          "name": "Group / Done today",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-queue-stopped-done-today-header",
+              "name": "Group header",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-queue-stopped-done-today-label",
+                  "name": "Label",
+                  "content": "Done today",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-stopped-done-today-count",
+                  "name": "Count",
+                  "content": "1",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-stopped-done-today-item-1",
+              "name": "Activity queue item",
+              "ref": "activity-item-done",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 848,
+      "y": 12400
+    },
+    {
+      "type": "frame",
+      "id": "activity-queue-failed",
+      "name": "Work / Activity queue / Queue=Failed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Activity queue",
+        "variant": {
+          "Queue": "Failed"
+        }
+      },
+      "width": 344,
+      "layout": "vertical",
+      "gap": "$spacing/6",
+      "children": [
+        {
+          "type": "frame",
+          "id": "activity-queue-failed-needs-attention",
+          "name": "Group / Needs attention",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-queue-failed-needs-attention-header",
+              "name": "Group header",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-queue-failed-needs-attention-label",
+                  "name": "Label",
+                  "content": "Needs attention",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-failed-needs-attention-count",
+                  "name": "Count",
+                  "content": "1",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-failed-needs-attention-item-1",
+              "name": "Activity queue item",
+              "ref": "activity-item-failed",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "activity-queue-failed-done-today",
+          "name": "Group / Done today",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "frame",
+              "id": "activity-queue-failed-done-today-header",
+              "name": "Group header",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "activity-queue-failed-done-today-label",
+                  "name": "Label",
+                  "content": "Done today",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "text",
+                  "id": "activity-queue-failed-done-today-count",
+                  "name": "Count",
+                  "content": "1",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "activity-queue-failed-done-today-item-1",
+              "name": "Activity queue item",
+              "ref": "activity-item-done",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 1272,
+      "y": 12400
+    },
+    {
+      "type": "frame",
+      "id": "side-panel-header-activity",
+      "name": "Work / Side panel header / Active=Activity",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Side panel header",
+        "variant": {
+          "Active": "Activity"
+        }
+      },
+      "width": 344,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "side-panel-header-activity-members",
+          "name": "Members",
+          "layout": "horizontal",
+          "padding": "$spacing/2",
+          "alignItems": "center",
+          "cornerRadius": "$radius/lg",
+          "children": [
+            {
+              "type": "icon",
+              "id": "side-panel-header-activity-members-icon",
+              "name": "Icon / Lucide / users",
+              "library": "lucide",
+              "icon": "users",
+              "width": 18,
+              "height": 18,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "side-panel-header-activity-tab",
+          "name": "Tab",
+          "height": 36,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "padding": [
+            0,
+            "$spacing/2"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/lg",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "side-panel-header-activity-icon",
+              "name": "Icon / Lucide / bot",
+              "library": "lucide",
+              "icon": "bot",
+              "width": 18,
+              "height": 18,
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "side-panel-header-activity-label",
+              "name": "Label",
+              "content": "Activity",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "side-panel-header-activity-spacer",
+          "name": "Spacer",
+          "width": "fill_container",
+          "height": 1
+        },
+        {
+          "type": "ref",
+          "id": "side-panel-header-activity-close",
+          "name": "Close",
+          "ref": "button-ghost-icon",
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "x",
+              "name": "Icon / Lucide / x"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 13200
+    },
+    {
+      "type": "frame",
+      "id": "agent-row-default-description",
+      "name": "Room / Agent row / State=Default, Detail=Description",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Agent row",
+        "variant": {
+          "State": "Default",
+          "Detail": "Description"
+        }
+      },
+      "width": 312,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "agent-row-default-description-avatar",
+          "name": "Avatar",
+          "ref": "avatar-agent"
+        },
+        {
+          "type": "frame",
+          "id": "agent-row-default-description-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-row-default-description-title",
+              "name": "Title",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-row-default-description-name",
+                  "name": "Name",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "ref",
+                  "id": "agent-row-default-description-badge",
+                  "name": "Agent badge",
+                  "ref": "badge-agent"
+                },
+                {
+                  "type": "ref",
+                  "id": "agent-row-default-description-archived",
+                  "name": "Archived badge",
+                  "ref": "agent-badge-archived",
+                  "enabled": false
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "agent-row-default-description-description",
+              "name": "Description",
+              "content": "Summarizes threads and drafts from the Library",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-row-default-description-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon"
+        }
+      ],
+      "x": 424,
+      "y": 13200
+    },
+    {
+      "type": "frame",
+      "id": "agent-row-active-description",
+      "name": "Room / Agent row / State=Active, Detail=Description",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Agent row",
+        "variant": {
+          "State": "Active",
+          "Detail": "Description"
+        }
+      },
+      "width": 312,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "ref",
+          "id": "agent-row-active-description-avatar",
+          "name": "Avatar",
+          "ref": "avatar-agent"
+        },
+        {
+          "type": "frame",
+          "id": "agent-row-active-description-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agent-row-active-description-title",
+              "name": "Title",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agent-row-active-description-name",
+                  "name": "Name",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "ref",
+                  "id": "agent-row-active-description-badge",
+                  "name": "Agent badge",
+                  "ref": "badge-agent"
+                },
+                {
+                  "type": "ref",
+                  "id": "agent-row-active-description-archived",
+                  "name": "Archived badge",
+                  "ref": "agent-badge-archived",
+                  "enabled": false
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "agent-row-active-description-description",
+              "name": "Description",
+              "content": "Summarizes threads and drafts from the Library",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-row-active-description-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "fill": "$color/secondary"
+        }
+      ],
+      "x": 816,
+      "y": 13200
     }
   ]
 }

@@ -113,10 +113,21 @@ export function loadConfig(env: Env = process.env) {
   };
 }
 
-/** The migrations command only needs to know where the database is. */
-export function loadMigrateConfig(env: Env = process.env) {
+/** Asks the migrations command to create a missing database. Only the development flow passes it (#28). */
+const CREATE_DATABASE_FLAG = "--create-database";
+
+/** The migrations command only needs to know where the database is, and whether it may create it. */
+export function loadMigrateConfig(env: Env = process.env, args: readonly string[] = process.argv.slice(2)) {
+  const unknown = args.filter((arg) => arg !== CREATE_DATABASE_FLAG);
+  if (unknown.length > 0) {
+    throw new ConfigError(`Unknown argument: ${unknown.join(" ")}. The only one accepted is ${CREATE_DATABASE_FLAG}`);
+  }
   const parsed = parseEnv(MigrateEnv, env);
-  return { databaseUrl: parsed.API_DATABASE_URL, migrationsDir: parsed.MIGRATIONS_DIR };
+  return {
+    databaseUrl: parsed.API_DATABASE_URL,
+    migrationsDir: parsed.MIGRATIONS_DIR,
+    createDatabase: args.includes(CREATE_DATABASE_FLAG),
+  };
 }
 
 /**
