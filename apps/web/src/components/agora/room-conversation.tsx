@@ -28,6 +28,9 @@ type Props = {
 // How close to the top the conversation must be scrolled to fetch older messages.
 const LOAD_OLDER_THRESHOLD_PX = 48;
 
+/** The id the skip link of Work points to (#179). */
+export const CONVERSATION_ID = "conversation";
+
 /**
  * The conversation by seq, or the start of the Room while it has no messages: the history pages, the messages and
  * lines of the log, what this person is still sending, and the agents working (#19), after the last message or pinned
@@ -83,10 +86,13 @@ export function RoomConversation({
     <>
       <section
         ref={conversation}
+        id={CONVERSATION_ID}
+        // Focusable only by the skip link (#179), never by Tab; the focus has no ring: the whole log would be framed.
+        tabIndex={-1}
         role="log"
         aria-label="Conversation"
         onScroll={onScroll}
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto outline-none"
       >
         {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
         {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}

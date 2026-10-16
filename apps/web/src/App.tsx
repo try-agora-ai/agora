@@ -209,6 +209,7 @@ export default function App({
     return (
       <ManageAllRooms
         client={client}
+        realtime={realtime}
         user={me.user}
         workspace={me.workspace}
         failureText={textOf}
@@ -225,6 +226,7 @@ export default function App({
     return (
       <Members
         client={client}
+        realtime={realtime}
         user={me.user}
         workspace={me.workspace}
         failureText={textOf}

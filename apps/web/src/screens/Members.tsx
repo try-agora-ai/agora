@@ -1,6 +1,7 @@
 import type { MeResponse } from "@agora/contracts";
 import { UserPlus } from "lucide-react";
 import { type CSSProperties, useState } from "react";
+import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { InviteLinkDialog } from "@/components/agora/invite-link-dialog.tsx";
 import { InvitePeopleDialog } from "@/components/agora/invite-people-dialog.tsx";
 import { MembersConfirmation } from "@/components/agora/members-confirmation.tsx";
@@ -10,11 +11,15 @@ import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import type { Realtime } from "@/lib/realtime.ts";
 import { useMembers } from "@/lib/use-members.ts";
 
 type Props = {
   client: ApiClient;
+  /** Only for the connection band (#121): Manage follows no Room, so it shows the browser being offline. */
+  realtime: Realtime;
   user: MeResponse["user"];
   workspace: NonNullable<MeResponse["workspace"]>;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
@@ -38,6 +43,7 @@ const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sideba
  */
 export function Members({
   client,
+  realtime,
   user,
   workspace,
   failureText,
@@ -50,6 +56,7 @@ export function Members({
 }: Props) {
   const list = useMembers({ client, user, workspace, failureText, onSignedOut, onOwnAccessChanged });
   const { members, error } = list;
+  const connection = useConnectionBanner(realtime);
   const [inviting, setInviting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -90,6 +97,8 @@ export function Members({
               Invite people
             </Button>
           </header>
+          {/* #121: under the header of every area, in the page flow. */}
+          {connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
           {error !== null && <Notice>{error}</Notice>}
           {members === null && error === null && <Skeleton className="h-40" />}
           {members !== null && (
