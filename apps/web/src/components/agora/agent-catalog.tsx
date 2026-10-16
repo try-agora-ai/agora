@@ -1,8 +1,7 @@
-import { type AgentBody, AgentName, type AgentResponse, type ModelListResponse } from "@agora/contracts";
-import { Bot, Search } from "lucide-react";
+import type { AgentBody, AgentResponse, ModelListResponse } from "@agora/contracts";
+import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,14 +16,11 @@ import {
   fetchModels,
   restoreAgent,
 } from "@/lib/api.ts";
-import { cn } from "@/lib/utils.ts";
-import { AgentBadge } from "./agent-badge.tsx";
 import { AgentCard } from "./agent-card.tsx";
 import { AgentFormDialog, type AgentSaveRefusal } from "./agent-form-dialog.tsx";
+import { AgentList, type AgentTab } from "./agent-list.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
-import { FormDialog } from "./form-dialog.tsx";
-import { PersonAvatar } from "./person-avatar.tsx";
-import { WorkEmptyState } from "./work-empty-state.tsx";
+import { RestoreWithNameDialog } from "./restore-name-dialog.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
 type Props = {
@@ -32,8 +28,6 @@ type Props = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
 };
-
-type Tab = "workspace" | "archived";
 
 type Catalog = { agents: AgentResponse[]; canCreate: boolean; models: ModelListResponse["models"] };
 
@@ -59,7 +53,7 @@ const byName = (a: AgentResponse, b: AgentResponse) => a.name.localeCompare(b.na
 export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("workspace");
+  const [tab, setTab] = useState<AgentTab>("workspace");
   const [query, setQuery] = useState("");
   /** The form: `null` closed, "new" creating, an agent editing it. */
   const [form, setForm] = useState<"new" | AgentResponse | null>(null);
@@ -86,7 +80,6 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
     };
   }, [client, failureText, onSignedOut]);
 
-  /** Puts the agent the API answered in the list, in place of the one with its id. */
   function replace(agent: AgentResponse) {
     setCatalog((current) =>
       current === null
@@ -173,80 +166,18 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
               {actionError}
             </p>
           )}
-          {listed.length === 0 ? (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-              <WorkEmptyState
-                icon={Bot}
-                title={
-                  query.trim() !== ""
-                    ? "No matching agents"
-                    : tab === "archived"
-                      ? "No archived agents"
-                      : "No agents yet"
-                }
-                description={
-                  query.trim() !== ""
-                    ? "Try another name or description."
-                    : tab === "archived"
-                      ? "Archived agents show here, and can be restored."
-                      : "Agents work with people in Rooms when someone mentions them."
-                }
-              />
-            </div>
-          ) : (
-            <ul
-              aria-label={tab === "archived" ? "Archived agents" : "Workspace agents"}
-              className="flex min-h-0 flex-col gap-1 overflow-y-auto"
-            >
-              {listed.map((agent) => (
-                <li
-                  key={agent.id}
-                  aria-label={agent.name}
-                  className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-accent"
-                >
-                  <button
-                    type="button"
-                    aria-label={`Open ${agent.name}`}
-                    onClick={() => setCard(agent)}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                  >
-                    <PersonAvatar name={agent.name} />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="flex items-center gap-2">
-                        <span className="truncate text-sm leading-[21px] font-medium">{agent.name}</span>
-                        <AgentBadge />
-                      </span>
-                      <span className={cn("truncate text-xs leading-[18px] text-muted-foreground")}>
-                        {agent.description}
-                      </span>
-                    </span>
-                  </button>
-                  {agent.canManage && !agent.archived && (
-                    <>
-                      <Button variant="ghost" size="sm" onClick={() => setForm(agent)}>
-                        Edit
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setActionError(null);
-                          setArchiving(agent);
-                        }}
-                      >
-                        Archive
-                      </Button>
-                    </>
-                  )}
-                  {agent.canManage && agent.archived && (
-                    <Button variant="ghost" size="sm" onClick={() => void restore(agent)}>
-                      Restore
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+          <AgentList
+            agents={listed}
+            tab={tab}
+            searching={query.trim() !== ""}
+            onOpen={setCard}
+            onEdit={setForm}
+            onArchive={(agent) => {
+              setActionError(null);
+              setArchiving(agent);
+            }}
+            onRestore={(agent) => void restore(agent)}
+          />
           {form !== null && (
             <AgentFormDialog
               agent={form === "new" ? null : form}
@@ -281,74 +212,5 @@ export function AgentCatalog({ client, failureText, onSignedOut }: Props) {
         />
       )}
     </div>
-  );
-}
-
-/** Asks for a new name when another agent took this one's while it was archived. */
-function RestoreWithNameDialog({
-  agent,
-  onClose,
-  onRestore,
-}: {
-  agent: AgentResponse;
-  onClose: () => void;
-  onRestore: (name: string) => Promise<string | null>;
-}) {
-  const [name, setName] = useState(agent.name);
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  async function submit() {
-    const checked = AgentName.safeParse(name);
-    if (!checked.success) {
-      setRefusal(checked.error.issues[0]?.message ?? "Check the name.");
-      return;
-    }
-    setSubmitting(true);
-    const failure = await onRestore(checked.data);
-    setSubmitting(false);
-    if (failure === null) onClose();
-    else setRefusal(failure);
-  }
-
-  return (
-    <FormDialog
-      open
-      onClose={onClose}
-      title="Choose a new name"
-      description={`Another agent took the name "${agent.name}" while this one was archived.`}
-      submitLabel="Restore"
-      submittingText="Restoring…"
-      onSubmit={submit}
-      submitting={submitting}
-      dirty={name !== agent.name}
-      submitError={null}
-    >
-      <Field className="gap-2">
-        <FieldLabel htmlFor="restore-name" className="text-[13px] leading-5 font-normal">
-          Name
-        </FieldLabel>
-        <Input
-          id="restore-name"
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value);
-            setRefusal(null);
-          }}
-          aria-invalid={refusal !== null}
-          aria-describedby="restore-name-hint"
-          readOnly={submitting}
-          autoComplete="off"
-          className="h-auto px-3 py-2 text-sm leading-[21px] aria-invalid:ring-0 md:text-sm"
-        />
-        <FieldDescription
-          id="restore-name-hint"
-          role={refusal === null ? undefined : "alert"}
-          className={cn("text-xs leading-[18px]", refusal !== null && "text-destructive")}
-        >
-          {refusal ?? "People will mention this agent with @name."}
-        </FieldDescription>
-      </Field>
-    </FormDialog>
   );
 }
