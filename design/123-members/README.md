@@ -12,8 +12,6 @@ Telas da [issue #123](https://github.com/try-agora-ai/agora/issues/123), desenha
 
 Os PNG ficam em `png/<tela>.png` (escala 1), e os dos componentes novos da biblioteca em `png/components/`.
 
-As telas implementadas na #127 estão em `implemented/<tela>.png`: o PNG do design à esquerda e a captura do app à direita, na mesma largura, reduzidos a 75%. As capturas do app foram feitas com o Vite apontado para uma API falsa que responde os dados destas telas.
-
 ## Como refazer
 
 ```console
