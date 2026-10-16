@@ -109,9 +109,18 @@ export async function findOldestOwnerOtherThan(tx: Tx, auth: AuthContext, userId
  * the changes to who is in the workspace, and with which role, take turns. `FOR NO KEY UPDATE` is the lock the
  * last-Owner trigger takes on the same row, so the change never has to upgrade it; it does not block inserts that
  * only reference the workspace (Rooms, members, invites).
+ *
+ * Returns the caller as they are after the lock, `undefined` when they are no longer in the workspace: the role in
+ * `auth` was read when the request started, and a change that waited here may have taken it away (#153). No other
+ * change of role or removal reaches the caller until the transaction ends, so the permission is decided with this.
  */
-export async function lockWorkspace(tx: Tx, auth: AuthContext): Promise<void> {
+export async function lockWorkspaceAndReadCaller(tx: Tx, auth: AuthContext): Promise<AuthContext | undefined> {
   await tx.select({ id: workspace.id }).from(workspace).where(inWorkspace(workspace.id, auth)).for("no key update");
+  const [row] = await tx
+    .select({ role: workspaceMember.role })
+    .from(workspaceMember)
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, auth.userId), isActive));
+  return row && { ...auth, role: asRole(row.role) };
 }
 
 /**

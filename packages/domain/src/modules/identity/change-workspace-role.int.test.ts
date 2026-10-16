@@ -2,11 +2,12 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { joinRoom } from "../../testing/join-room.ts";
-import { holdingRoom, startAndWait } from "../../testing/locks.ts";
+import { holdingRoom, holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createRoom, removeFromWorkspace } from "../rooms/index.ts";
 import { changeWorkspaceRole } from "./change-workspace-role.ts";
+import { listMembers } from "./list-members.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
@@ -107,5 +108,35 @@ it("an Owner removed while another demotes them: both answer from the domain, an
   expect(await Promise.allSettled([removing, demoting])).toEqual([
     { status: "fulfilled", value: { ok: true, value: null } },
     { status: "fulfilled", value: { ok: false, error: { code: "member_not_found" } } },
+  ]);
+});
+
+// fails if: the change of role decides with the role the Owner had when the request started, so an Owner demoted
+// while their promotion of a member waits for the workspace still promotes them (#153)
+it("an Owner demoted while their promotion of a member waits for the workspace gets forbidden, and nothing changes", async () => {
+  const deps = makeTestDeps();
+  const demoted = await ownerOfNewWorkspace(deps, ada);
+  const demoter = await personIn(deps, demoted.auth.workspaceId, grace, "owner");
+  const member = await personIn(deps, demoted.auth.workspaceId, alan, "member");
+
+  // The barrier: a test connection holds the workspace row; the demotion queues at it first, the promotion second,
+  // so the promotion takes the row after the demotion committed.
+  const [demoting, promoting] = await holdingWorkspace(demoted.auth.workspaceId, async () => {
+    const { pending: demoting } = await startAndWait(1, () =>
+      changeWorkspaceRole(deps, demoter.auth, { userId: demoted.auth.userId, role: "member" }),
+    );
+    const { pending: promoting } = await startAndWait(2, () =>
+      changeWorkspaceRole(deps, demoted.auth, { userId: member.auth.userId, role: "owner" }),
+    );
+    return [demoting, promoting];
+  });
+
+  expect((await demoting).ok).toBe(true);
+  expect(await promoting).toEqual({ ok: false, error: { code: "forbidden" } });
+  const members = await listMembers(deps, demoter.auth);
+  expect(members.ok && members.value.members.map((person) => `${person.name}:${person.role}`)).toEqual([
+    "Ada:member",
+    "Grace:owner",
+    "Alan:member",
   ]);
 });
