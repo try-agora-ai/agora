@@ -1,7 +1,7 @@
 import type { RoomEvent } from "@agora/contracts";
 import { LogOut, type LucideIcon, Pencil, ShieldMinus, ShieldPlus, UserMinus, UserPlus } from "lucide-react";
 
-type SystemEvent = Exclude<RoomEvent, { type: "message.posted" }>;
+type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "run.state_changed" }>;
 
 /**
  * What a change of members (#14) or of the Room's name (#115) reads as in the conversation, and the icon of its kind

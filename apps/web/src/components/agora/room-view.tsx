@@ -101,7 +101,7 @@ export function RoomView({
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
   // Who left keeps a name in the lines that mention them: the name recorded by each change of members.
   for (const event of log.events) {
-    if (event.type !== "message.posted" && event.type !== "room.renamed" && !names.has(event.payload.userId)) {
+    if ("userId" in event.payload && !names.has(event.payload.userId)) {
       names.set(event.payload.userId, event.payload.name);
     }
   }
@@ -216,8 +216,10 @@ export function RoomView({
           {log.olderFailed && !log.loadingOlder && (
             <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
           )}
+          {/* A run's state (#18) has no line of its own in the conversation yet: what the Room shows of a run is
+              designed with the reply (#19). */}
           {log.events.map((event) =>
-            event.type === "message.posted" ? (
+            event.type === "run.state_changed" ? null : event.type === "message.posted" ? (
               <RoomMessage
                 key={event.seq}
                 side={event.author.id === user.id ? "end" : "start"}

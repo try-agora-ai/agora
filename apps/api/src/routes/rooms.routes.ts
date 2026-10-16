@@ -53,12 +53,23 @@ const toRoomDto = (room: RoomDetail): RoomResponse => ({
 });
 
 export function toRoomEventDto(event: RoomEvent): RoomEventDto {
-  const base = {
-    seq: event.seq,
-    eventId: event.eventId,
-    author: { type: event.author.type, id: toPublicId("user", event.author.id) },
-    createdAt: event.createdAt.toISOString(),
-  };
+  const header = { seq: event.seq, eventId: event.eventId, createdAt: event.createdAt.toISOString() };
+  if (event.type === "run.state_changed") {
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: {
+        runId: toPublicId("run", event.payload.runId),
+        agentId: toPublicId("agent", event.payload.agentId),
+        status: event.payload.status,
+        triggerSeq: event.payload.triggerSeq,
+      },
+    };
+  }
+  // Every other event is written by a person.
+  if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
+  const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
   if (event.type === "message.posted") return { ...base, type: event.type, payload: { text: event.payload.text } };
   if (event.type === "room.renamed") return { ...base, type: event.type, payload: { name: event.payload.name } };
   return {

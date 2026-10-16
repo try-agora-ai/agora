@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RoomId, UserId } from "./ids.ts";
+import { AgentId, RoomId, RunId, UserId } from "./ids.ts";
 
 const RoomName = z
   .string()
@@ -109,6 +109,25 @@ const RoomRenamed = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/**
+ * A run of an agent changed state (#18): `queued` when a person's mention asked for it, `working` while the model
+ * generates, `done` when the reply is ready. `triggerSeq` is the seq of the message that asked for it. Nobody typed
+ * it, so its author is the system.
+ */
+const RunStateChanged = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: z.uuid(),
+  type: z.literal("run.state_changed"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({
+    runId: RunId,
+    agentId: AgentId,
+    status: z.enum(["queued", "working", "done"]),
+    triggerSeq: z.number().int().positive(),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
@@ -117,6 +136,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   memberChange("member.promoted"),
   memberChange("member.demoted"),
   RoomRenamed,
+  RunStateChanged,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 

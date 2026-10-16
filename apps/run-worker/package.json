@@ -1,0 +1,29 @@
+{
+  "name": "@agora/run-worker",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env src/main.ts",
+    "start": "node --enable-source-maps dist/main.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "node build.ts"
+  },
+  "dependencies": {
+    "@agora/contracts": "workspace:*",
+    "@agora/domain": "workspace:*",
+    "@temporalio/activity": "catalog:",
+    "@temporalio/common": "catalog:",
+    "@temporalio/worker": "catalog:",
+    "@temporalio/workflow": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@temporalio/client": "catalog:",
+    "@temporalio/testing": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

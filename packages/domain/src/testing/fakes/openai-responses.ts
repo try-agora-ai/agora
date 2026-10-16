@@ -1,0 +1,103 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+
+/** What the fake answers to one request, in the order they arrive. */
+export type FakeOpenAiAnswer =
+  | { kind: "reply"; text: string; usage: { input: number; output: number; cached?: number } }
+  | { kind: "status"; status: number }
+  /** Streams the text a piece at a time and never finishes: the caller has to abort. */
+  | { kind: "endless"; piece: string };
+
+type ReceivedRequest = { path: string; authorization: string | undefined; body: unknown };
+
+/**
+ * OpenAI's Responses API faked at the network edge: a local HTTP server that speaks its streaming format, so the
+ * real adapter and the real provider SDK run against it (skill `testes`, "Adaptador"). It fails loudly on a
+ * request it was not told to expect.
+ */
+export class FakeOpenAiResponses {
+  readonly requests: ReceivedRequest[] = [];
+  /** Requests whose connection the client closed before the answer ended. */
+  closedEarly = 0;
+  private readonly answers: FakeOpenAiAnswer[] = [];
+  private readonly server = createServer((request, response) => void this.handle(request, response));
+  private readonly streams = new Set<ServerResponse>();
+
+  willAnswer(...answers: FakeOpenAiAnswer[]): this {
+    this.answers.push(...answers);
+    return this;
+  }
+
+  /** The base URL to give the adapter (`…/v1`). */
+  async start(): Promise<string> {
+    await new Promise<void>((resolve) => this.server.listen(0, "127.0.0.1", resolve));
+    const address = this.server.address();
+    if (address === null || typeof address === "string") throw new Error("the fake OpenAI is not on a TCP port");
+    return `http://127.0.0.1:${address.port}/v1`;
+  }
+
+  async stop(): Promise<void> {
+    for (const stream of this.streams) stream.destroy();
+    this.server.closeAllConnections();
+    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+  }
+
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    this.requests.push({
+      path: request.url ?? "",
+      authorization: request.headers.authorization,
+      body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
+    });
+    const answer = this.answers.shift();
+    if (!answer) {
+      response.writeHead(500, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: "FakeOpenAiResponses: unscripted request", type: "test" } }));
+      return;
+    }
+    if (answer.kind === "status") {
+      response.writeHead(answer.status, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: `fake status ${answer.status}`, type: "test", code: null } }));
+      return;
+    }
+    response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+    this.streams.add(response);
+    response.on("close", () => {
+      this.streams.delete(response);
+      if (!response.writableFinished) this.closedEarly += 1;
+    });
+    const send = (event: Record<string, unknown>) => response.write(`data: ${JSON.stringify(event)}\n\n`);
+    const item = { id: "msg_fake", type: "message", role: "assistant", status: "in_progress", content: [] };
+    send({ type: "response.created", response: { id: "resp_fake", status: "in_progress" } });
+    send({ type: "response.output_item.added", output_index: 0, item });
+    if (answer.kind === "endless") {
+      const timer = setInterval(() => {
+        send({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: answer.piece });
+      }, 20);
+      response.on("close", () => clearInterval(timer));
+      return;
+    }
+    send({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: answer.text });
+    send({
+      type: "response.output_item.done",
+      output_index: 0,
+      item: { ...item, status: "completed", content: [{ type: "output_text", text: answer.text, annotations: [] }] },
+    });
+    const cached = answer.usage.cached ?? 0;
+    send({
+      type: "response.completed",
+      response: {
+        id: "resp_fake",
+        status: "completed",
+        usage: {
+          input_tokens: answer.usage.input + cached,
+          input_tokens_details: { cached_tokens: cached },
+          output_tokens: answer.usage.output,
+          output_tokens_details: { reasoning_tokens: 0 },
+          total_tokens: answer.usage.input + cached + answer.usage.output,
+        },
+      },
+    });
+    response.end();
+  }
+}

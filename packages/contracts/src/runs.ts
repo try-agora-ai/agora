@@ -1,0 +1,20 @@
+import { toPublicId } from "./ids.ts";
+
+// The names that whoever starts a run and the worker that executes it must agree on (#18). Pure values only:
+// the workflow code imports this file.
+
+/** The task queue of the run worker, apart from any other worker's. */
+export const RUN_TASK_QUEUE = "agent-runs";
+
+/** The workflow of one run of an agent. Its id is the run's id (`run_…`). */
+export const RUN_WORKFLOW = "agentRunWorkflow";
+
+/** The queue of the runs of one agent (ADR-0030): every run enters through it. */
+export const AGENT_QUEUE_WORKFLOW = "agentQueueWorkflow";
+
+/** The signal that puts a run in its agent's queue. */
+export const ENQUEUE_RUN_SIGNAL = "enqueueRun";
+
+export const runWorkflowId = (runId: string): string => toPublicId("run", runId);
+
+export const agentQueueWorkflowId = (agentId: string): string => `queue_${toPublicId("agent", agentId)}`;

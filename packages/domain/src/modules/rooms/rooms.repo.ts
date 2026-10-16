@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, lte, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { MemberChangeType, RoomEvent, RoomEventAuthor } from "./room-event.ts";
+import type { MemberChangeType, RoomEvent, RoomEventAuthor, RunStatus } from "./room-event.ts";
 import { room, roomEvent, roomMember } from "./rooms.schema.ts";
 
 export type RoomRole = "admin" | "member";
@@ -272,7 +272,8 @@ type EventRow = {
 
 function authorOf(row: EventRow): RoomEventAuthor {
   if (row.authorType === "user" && row.authorId) return { type: "user", id: row.authorId };
-  // `agent` and `system` have no writer yet; each arrives with the issue that writes it.
+  if (row.authorType === "system") return { type: "system" };
+  // `agent` has no writer yet; it arrives with the issue that writes it.
   throw new Error(`room_event has an author this code does not read yet: ${row.authorType}`);
 }
 
@@ -283,6 +284,9 @@ const MEMBER_CHANGES: ReadonlySet<string> = new Set<MemberChangeType>([
   "member.demoted",
 ]);
 const isMemberChange = (type: string): type is MemberChangeType => MEMBER_CHANGES.has(type);
+
+const isRunStatus = (status: unknown): status is RunStatus =>
+  status === "queued" || status === "working" || status === "done";
 
 function toRoomEvent(row: EventRow): RoomEvent {
   const base = { seq: row.seq, eventId: row.eventId, author: authorOf(row), createdAt: row.createdAt };
@@ -304,6 +308,21 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const name = field("name");
     if (typeof name !== "string") throw new Error("A room.renamed event has no name");
     return { ...base, type: "room.renamed", payload: { name } };
+  }
+  if (row.type === "run.state_changed") {
+    const runId = field("runId");
+    const agentId = field("agentId");
+    const status = field("status");
+    const triggerSeq = field("triggerSeq");
+    if (
+      typeof runId !== "string" ||
+      typeof agentId !== "string" ||
+      !isRunStatus(status) ||
+      typeof triggerSeq !== "number"
+    ) {
+      throw new Error("A run.state_changed event has no run");
+    }
+    return { ...base, type: "run.state_changed", payload: { runId, agentId, status, triggerSeq } };
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
@@ -338,7 +357,7 @@ export async function insertEvent(
       eventId: event.eventId,
       type: event.type,
       authorType: event.author.type,
-      authorId: event.author.id,
+      authorId: event.author.type === "system" ? null : event.author.id,
       payload: event.payload,
       createdAt: event.createdAt,
     })
@@ -372,4 +391,36 @@ export async function listEvents(
     .limit(page.limit);
   const events = rows.map(toRoomEvent);
   return fromTheEnd ? events.reverse() : events;
+}
+
+/** A message of the log as a run reads it: who wrote it and its text. */
+export type RoomMessage = { seq: number; author: RoomEventAuthor; text: string };
+
+/**
+ * The messages of the Room with seq up to `upTo`, the newest first, `limit` at a time: what a run reads back from
+ * its request until its budget is full (#18). Other events are left out.
+ */
+export async function listMessagesUpTo(
+  db: Db | Tx,
+  auth: AuthContext,
+  page: { roomId: string; upTo: number; limit: number },
+): Promise<RoomMessage[]> {
+  const rows = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, page.roomId),
+        eq(roomEvent.type, "message.posted"),
+        lte(roomEvent.seq, page.upTo),
+      ),
+    )
+    .orderBy(desc(roomEvent.seq))
+    .limit(page.limit);
+  return rows
+    .map(toRoomEvent)
+    .flatMap((event) =>
+      event.type === "message.posted" ? [{ seq: event.seq, author: event.author, text: event.payload.text }] : [],
+    );
 }

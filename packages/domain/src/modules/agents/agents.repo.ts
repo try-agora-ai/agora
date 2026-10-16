@@ -231,3 +231,17 @@ export function isAgentNameConflict(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : undefined;
   return typeof cause === "object" && cause !== null && "constraint" in cause && cause.constraint === NAME_CONSTRAINT;
 }
+
+/** One version of an agent of the caller's workspace, by its id; `undefined` when it is not in the workspace. */
+export async function findAgentVersionById(
+  db: Db | Tx,
+  auth: AuthContext,
+  versionId: string,
+): Promise<AgentVersionRecord | undefined> {
+  const [row] = await db
+    .select(versionColumns)
+    .from(agentVersion)
+    .where(and(inWorkspace(agentVersion.workspaceId, auth), eq(agentVersion.id, versionId)))
+    .limit(1);
+  return row;
+}

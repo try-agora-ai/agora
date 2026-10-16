@@ -1,8 +1,8 @@
 /**
- * Who wrote an event. The table also accepts `agent` and `system` (a change of state nobody typed); they enter
- * here with the first event they write.
+ * Who wrote an event: a person, or the system for a change of state nobody typed (#18). The table also accepts
+ * `agent`; it enters here with the first event an agent writes.
  */
-export type RoomEventAuthor = { type: "user"; id: string };
+export type RoomEventAuthor = { type: "user"; id: string } | { type: "system" };
 
 /** A change of the Room's members: who it is about, and their name when it happened (#14). */
 export type MemberChangeType = "member.added" | "member.removed" | "member.promoted" | "member.demoted";
@@ -11,8 +11,21 @@ type MemberChange = { type: MemberChangeType; payload: { userId: string; name: s
 /** An admin renamed the Room (#115): its name from this event on. */
 type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
 
+/** Where a run of an agent is (#18): asked for, generating, finished. */
+export type RunStatus = "queued" | "working" | "done";
+
+/** A run changed state (#18); `triggerSeq` is the seq of the message that asked for it. */
+type RunStateChanged = {
+  type: "run.state_changed";
+  payload: { runId: string; agentId: string; status: RunStatus; triggerSeq: number };
+};
+
 /** The events this code writes. A new type is added here in the pull request that first writes it. */
-type RoomEventBody = { type: "message.posted"; payload: { text: string } } | MemberChange | RoomRenamed;
+type RoomEventBody =
+  | { type: "message.posted"; payload: { text: string } }
+  | MemberChange
+  | RoomRenamed
+  | RunStateChanged;
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;

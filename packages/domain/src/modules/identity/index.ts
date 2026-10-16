@@ -6,6 +6,7 @@ export { getWorkspace } from "./get-workspace.ts";
 export {
   dangerouslyFindMembershipOfUser,
   dangerouslyListPeople,
+  findNamesOfAuthors,
   findPeopleNames,
   listPeople,
   type Person,
