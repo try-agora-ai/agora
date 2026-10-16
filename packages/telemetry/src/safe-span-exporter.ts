@@ -7,12 +7,14 @@ import {
   ATTR_DB_COLLECTION_NAME,
   ATTR_DB_OPERATION_NAME,
   ATTR_DB_QUERY_TEXT,
+  GEN_AI_OPERATION_CHAT,
   HTTP_METHOD_OTHER,
   HTTP_METHODS,
   PG_CONNECTION_SPANS,
   PG_QUERY_SPAN_PREFIX,
   SQL_OPERATION_OTHER,
   SQL_OPERATIONS,
+  TEMPORAL_SPAN_OPERATIONS,
   UNKNOWN_SPAN_NAME,
 } from "./names.ts";
 
@@ -28,6 +30,23 @@ function isServerSpanName(name: string): boolean {
   if (method === undefined || rest.length > 0) return false;
   if (!HTTP_METHODS.has(method) && method !== HTTP_METHOD_OTHER) return false;
   return route === undefined || ROUTE_PATTERN.test(route);
+}
+
+// The type of a workflow, activity or signal: an identifier of the code.
+const TEMPORAL_TYPE = /^[A-Za-z][\w-]*$/;
+
+function isTemporalSpanName(name: string): boolean {
+  const [operation, type, ...rest] = name.split(":");
+  if (operation === undefined || rest.length > 0 || !TEMPORAL_SPAN_OPERATIONS.has(operation)) return false;
+  return type === undefined || TEMPORAL_TYPE.test(type);
+}
+
+// A model's id as the providers list it (`gpt-4.1-mini`, `openai/gpt-5`); the API refuses an id off that list.
+const MODEL_ID = /^[\w.\-:/]+$/;
+
+function isModelSpanName(name: string): boolean {
+  const [operation, model, ...rest] = name.split(" ");
+  return operation === GEN_AI_OPERATION_CHAT && model !== undefined && rest.length === 0 && MODEL_ID.test(model);
 }
 
 // Drizzle quotes every identifier; the table is the first one after the keyword that names it.
@@ -57,7 +76,12 @@ function sanitizeSpan(span: ReadableSpan): ReadableSpan {
     const query = describeQuery(span.attributes[ATTR_DB_QUERY_TEXT]);
     attributes = { ...attributes, ...query };
     name = [query[ATTR_DB_OPERATION_NAME], query[ATTR_DB_COLLECTION_NAME]].filter(Boolean).join(" ");
-  } else if (!PG_CONNECTION_SPANS.has(name) && !isServerSpanName(name)) {
+  } else if (
+    !PG_CONNECTION_SPANS.has(name) &&
+    !isServerSpanName(name) &&
+    !isTemporalSpanName(name) &&
+    !isModelSpanName(name)
+  ) {
     name = UNKNOWN_SPAN_NAME;
   }
   const context = span.spanContext();

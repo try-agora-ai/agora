@@ -19,6 +19,7 @@
     "@earendil-works/pi-ai": "catalog:",
     "@redis/client": "catalog:",
     "@temporalio/client": "catalog:",
+    "@temporalio/interceptors-opentelemetry-v2": "catalog:",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "pg": "catalog:"

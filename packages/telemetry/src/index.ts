@@ -1,1 +1,9 @@
-export { exportLog, shutdownTelemetry, startTelemetry, traceFields, traceRequest } from "./telemetry.ts";
+export {
+  exportLog,
+  shutdownTelemetry,
+  startTelemetry,
+  traceFields,
+  traceModelCall,
+  traceRequest,
+  workflowSpans,
+} from "./telemetry.ts";

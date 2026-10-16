@@ -3,9 +3,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { bundleWorkflowCode } from "@temporalio/worker";
-import { workflowsPath } from "./src/worker.ts";
+import { workflowInterceptorModules, workflowsPath } from "./src/worker.ts";
 
 const out = fileURLToPath(new URL("./dist/workflow-bundle.js", import.meta.url));
 mkdirSync(fileURLToPath(new URL("./dist/", import.meta.url)), { recursive: true });
-const { code } = await bundleWorkflowCode({ workflowsPath });
+const { code } = await bundleWorkflowCode({ workflowsPath, workflowInterceptorModules });
 writeFileSync(out, code);

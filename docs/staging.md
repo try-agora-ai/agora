@@ -49,7 +49,7 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `web` | `RAILWAY_DOCKERFILE_PATH` | `apps/web/Dockerfile` |
 | `valkey` | `VALKEY_PASSWORD` | Gerada só para o staging |
 
-As chaves da OpenAI e do Temporal Cloud entram nas variáveis da `api` (e do Run Worker) quando o código que as lê entrar, com os nomes que a issue de cada um definir.
+As chaves da OpenAI e do Temporal Cloud entram nas variáveis da `api` (e do Run Worker) quando o código que as lê entrar, com os nomes que a issue de cada um definir. O Run Worker, quando for implantado, usa as mesmas quatro variáveis `OTEL_*` da `api`, com `OTEL_SERVICE_NAME=agora-run-worker`.
 
 ### Domínio de envio no Resend
 

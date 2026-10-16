@@ -4,18 +4,20 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=../../.env src/main.ts",
-    "start": "node --enable-source-maps dist/main.mjs",
+    "dev": "node --env-file-if-exists=../../.env --import ./src/instrument.ts src/main.ts",
+    "start": "node --enable-source-maps --import ./dist/instrument.mjs dist/main.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "node bundle-workflows.ts && bun build src/main.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@temporalio/*' --external=pg-native"
+    "build": "node bundle-workflows.ts && bun build src/main.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@temporalio/*' --external=pg-native"
   },
   "dependencies": {
     "@agora/contracts": "workspace:*",
     "@agora/domain": "workspace:*",
+    "@agora/telemetry": "workspace:*",
     "@temporalio/activity": "catalog:",
     "@temporalio/client": "catalog:",
     "@temporalio/common": "catalog:",
+    "@temporalio/interceptors-opentelemetry-v2": "catalog:",
     "@temporalio/worker": "catalog:",
     "@temporalio/workflow": "catalog:",
     "zod": "catalog:"

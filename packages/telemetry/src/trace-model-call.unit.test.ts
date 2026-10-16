@@ -1,0 +1,57 @@
+import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
+import { afterEach, expect, it } from "vitest";
+import { safeSpanExporter } from "./safe-span-exporter.ts";
+import { traceModelCall } from "./telemetry.ts";
+
+// The global provider, as startTelemetry registers it, with its spans reaching memory through the safe exporter.
+const memory = new InMemorySpanExporter();
+trace.setGlobalTracerProvider(
+  new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(safeSpanExporter(memory))] }),
+);
+afterEach(() => memory.reset());
+
+const canary = "zzcanary-private-content";
+
+// fails if: the model's call leaves no span, or one without the model, the tokens, the cost or its duration
+it("a model's call becomes a client span with the model, the tokens and the cost", async () => {
+  const reply = await traceModelCall("gpt-4.1-mini", async () => ({
+    text: canary,
+    usage: { inputTokens: 1000, outputTokens: 500, costUsd: 0.0061 },
+  }));
+
+  expect(reply.text).toBe(canary);
+  const [span] = memory.getFinishedSpans();
+  expect(span?.name).toBe("chat gpt-4.1-mini");
+  expect(span?.kind).toBe(SpanKind.CLIENT);
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "chat",
+    "gen_ai.request.model": "gpt-4.1-mini",
+    "gen_ai.usage.input_tokens": 1000,
+    "gen_ai.usage.output_tokens": 500,
+    "agora.gen_ai.cost_usd": 0.0061,
+  });
+  expect(span?.status).toEqual({ code: SpanStatusCode.UNSET });
+  expect(span?.ended).toBe(true);
+  expect(JSON.stringify(span)).not.toContain(canary);
+});
+
+// fails if: a failed call leaves its span without the error status and a type for it, or the call's error is lost
+it.each([
+  { error: Object.assign(new Error(canary), { name: "AgentRuntimeError", status: 503 }), type: "503" },
+  { error: Object.assign(new Error(canary), { name: "AgentRuntimeError" }), type: "AgentRuntimeError" },
+  { error: canary, type: "_OTHER" },
+])("a failed call marks its span with the error and error.type $type", async ({ error, type }) => {
+  const failed = await traceModelCall("gpt-4.1-mini", () => Promise.reject(error)).catch((thrown: unknown) => thrown);
+
+  expect(failed).toBe(error);
+  const [span] = memory.getFinishedSpans();
+  expect(span?.name).toBe("chat gpt-4.1-mini");
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "chat",
+    "gen_ai.request.model": "gpt-4.1-mini",
+    "error.type": type,
+  });
+  expect(span?.status).toEqual({ code: SpanStatusCode.ERROR });
+  expect(JSON.stringify(span).toLowerCase()).not.toContain(canary);
+});

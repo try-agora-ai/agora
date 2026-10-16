@@ -12,9 +12,13 @@ import {
   reportStuckRuns,
   systemClock,
 } from "@agora/domain";
+import { exportLog, shutdownTelemetry, traceFields } from "@agora/telemetry";
 import { NativeConnection } from "@temporalio/worker";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createRunWorker, workflowsPath } from "./worker.ts";
+
+// How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
+const TELEMETRY_SHUTDOWN_MS = 3_000;
 
 function readConfig() {
   try {
@@ -28,7 +32,8 @@ function readConfig() {
 }
 
 const config = readConfig();
-const logger = createJsonLogger({ level: config.logLevel });
+// Each line carries its trace and goes to OTLP too when the telemetry is on (`instrument.ts`), as in the API.
+const logger = createJsonLogger({ level: config.logLevel, context: traceFields, forward: exportLog });
 const db = createDb({
   url: config.databaseUrl,
   onPoolError: (error) => logger.error("postgres pool error", errorFields(error)),
@@ -105,4 +110,5 @@ try {
   stopRelaunch();
   await connection.close();
   await Promise.allSettled([deps.runLauncher.close(), closeDb(db), redis.close()]);
+  await shutdownTelemetry(TELEMETRY_SHUTDOWN_MS);
 }

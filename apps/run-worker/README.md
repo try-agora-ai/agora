@@ -8,7 +8,9 @@ O worker de execução durável dos agents, sobre o Temporal (#18). É uma casca
 | --- | --- |
 | `src/main.ts` | Lê a configuração, conecta ao Temporal e sobe o worker. O SDK encerra o worker em `SIGTERM` e `SIGINT`. |
 | `src/config.ts` | Único lugar que lê variáveis de ambiente. A lista está no README da raiz, em "Configuração". |
-| `src/worker.ts` | Monta o worker: fila de tarefas `agent-runs`, activities e workflows (do código-fonte ou pré-empacotados). |
+| `src/instrument.ts` | Carregado com `node --import` antes do worker: liga a telemetria quando há `OTEL_EXPORTER_OTLP_ENDPOINT` (ADR-0033). |
+| `src/worker.ts` | Monta o worker: fila de tarefas `agent-runs`, activities e workflows (do código-fonte ou pré-empacotados), com o interceptor do Temporal para OpenTelemetry e o sink dos spans dos workflows. |
+| `src/traced-agent-runtime.ts` | Põe cada resposta do modelo no span `chat <modelo>`, com tokens, custo e duração (#173). |
 | `src/workflows/` | `agentQueueWorkflow`, a fila do agent na Room (ADR-0034), e `agentRunWorkflow`, o run: `working`, a vez do modelo, `done`. Só importam tipos do domínio e das activities: o lint recusa um valor (`biome/workflow-value-imports.grit`). |
 | `src/activities/` | Mudam o estado do run e chamam o modelo pela porta `AgentRuntime`, com heartbeat por relógio. |
 | `bundle-workflows.ts` | Pré-empacota os workflows no build, para a imagem. |

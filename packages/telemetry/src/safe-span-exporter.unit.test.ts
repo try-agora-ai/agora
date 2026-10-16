@@ -54,12 +54,70 @@ it.each([
   { name: `summarize ${canary}`, expected: "span" },
   { name: `GET /rooms/${canary} now`, expected: "span" },
   { name: `pg.query:${canary.toUpperCase()} agora_api`, expected: "QUERY" },
+  // The Temporal interceptor's spans: an operation, and the type of workflow, activity or signal it acts on.
+  { name: "SignalWithStartWorkflow:agentQueueWorkflow", expected: "SignalWithStartWorkflow:agentQueueWorkflow" },
+  { name: "HandleSignal:enqueueRun", expected: "HandleSignal:enqueueRun" },
+  { name: "StartChildWorkflow:agentRunWorkflow", expected: "StartChildWorkflow:agentRunWorkflow" },
+  { name: "RunWorkflow:agentRunWorkflow", expected: "RunWorkflow:agentRunWorkflow" },
+  { name: "StartActivity:generateReply", expected: "StartActivity:generateReply" },
+  { name: "RunActivity:generateReply", expected: "RunActivity:generateReply" },
+  { name: "DescribeWorkflow", expected: "DescribeWorkflow" },
+  { name: `RunActivity:${canary} now`, expected: "span" },
+  { name: `Summarize:${canary}`, expected: "span" },
+  // The model's call, named by the convention: the operation and the model, an id from the providers' list.
+  { name: "chat gpt-4.1-mini", expected: "chat gpt-4.1-mini" },
+  { name: `chat ${canary} now`, expected: "span" },
 ])("the span named $name leaves as $expected", ({ name, expected }) => {
   const { tracer, exported } = tracerThroughSafeExporter();
 
   tracer.startSpan(name).end();
 
   expect(exported()[0]?.name).toBe(expected);
+});
+
+// fails if: the Temporal interceptor's attributes leave beyond the workflow's id, which leads to it in Temporal: the
+// sink of the workflow spans copies the whole workflow info into them, memo and search attributes included
+it("a Temporal span leaves with the workflow's id only", () => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+
+  const span = tracer.startSpan("RunWorkflow:agentRunWorkflow");
+  span.setAttributes({
+    temporalWorkflowId: "run_0199e5c2-0000-7000-8000-000000000006",
+    run_id: "0199e5c2-0000-7000-8000-00000000000a",
+    temporalActivityId: "1",
+    taskQueue: "agent-runs",
+    memo: canary,
+    searchAttributes: canary,
+  });
+  span.end();
+
+  expect(exported()[0]?.attributes).toEqual({ temporalWorkflowId: "run_0199e5c2-0000-7000-8000-000000000006" });
+});
+
+// fails if: the model, the tokens or the cost of the model's call do not leave, or something else does with them
+it("the model's span leaves with the model, the tokens and the cost", () => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+
+  const span = tracer.startSpan("chat gpt-4.1-mini", { kind: SpanKind.CLIENT });
+  span.setAttributes({
+    "gen_ai.operation.name": "chat",
+    "gen_ai.request.model": "gpt-4.1-mini",
+    "gen_ai.usage.input_tokens": 1000,
+    "gen_ai.usage.output_tokens": 500,
+    "agora.gen_ai.cost_usd": 0.0061,
+    "gen_ai.input.messages": canary,
+    "gen_ai.output.messages": canary,
+    "gen_ai.system_instructions": canary,
+  });
+  span.end();
+
+  expect(exported()[0]?.attributes).toEqual({
+    "gen_ai.operation.name": "chat",
+    "gen_ai.request.model": "gpt-4.1-mini",
+    "gen_ai.usage.input_tokens": 1000,
+    "gen_ai.usage.output_tokens": 500,
+    "agora.gen_ai.cost_usd": 0.0061,
+  });
 });
 
 // fails if: the SQL text leaves the process, or the operation and the table are lost with it

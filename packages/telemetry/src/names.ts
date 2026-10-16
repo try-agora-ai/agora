@@ -10,10 +10,50 @@ export const ATTR_HTTP_REQUEST_METHOD = "http.request.method";
 export const ATTR_HTTP_ROUTE = "http.route";
 export const ATTR_HTTP_RESPONSE_STATUS_CODE = "http.response.status_code";
 export const ATTR_ERROR_TYPE = "error.type";
+/** The convention's `error.type` when nothing names the failure. */
+export const ERROR_TYPE_OTHER = "_OTHER";
 export const ATTR_DB_OPERATION_NAME = "db.operation.name";
 export const ATTR_DB_COLLECTION_NAME = "db.collection.name";
 /** Emitted by the pg instrumentation and never exported: it is read only to find the operation and the table. */
 export const ATTR_DB_QUERY_TEXT = "db.query.text";
+
+/**
+ * The model's call, by the generative AI convention (still in development: these are the names that move). Never
+ * `gen_ai.input.messages`, `gen_ai.output.messages` nor `gen_ai.system_instructions`, which hold the conversation.
+ */
+export const GEN_AI_OPERATION_CHAT = "chat";
+export const ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name";
+export const ATTR_GEN_AI_REQUEST_MODEL = "gen_ai.request.model";
+export const ATTR_GEN_AI_USAGE_INPUT_TOKENS = "gen_ai.usage.input_tokens";
+export const ATTR_GEN_AI_USAGE_OUTPUT_TOKENS = "gen_ai.usage.output_tokens";
+/** The convention has no name for the cost; ours, in US dollars, as the provider prices the call. */
+export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
+
+/**
+ * The workflow's id, set by the Temporal interceptor (`@temporalio/interceptors-opentelemetry-v2`): `run_…` or the
+ * queue's, ids only, and what finds the workflow in Temporal.
+ */
+const ATTR_TEMPORAL_WORKFLOW_ID = "temporalWorkflowId";
+/**
+ * The operations the Temporal interceptor names its spans by, followed by `:` and the type of the workflow, activity
+ * or signal, which are names in our code. The ones of updates and of Nexus are left out: we use neither.
+ */
+export const TEMPORAL_SPAN_OPERATIONS: ReadonlySet<string> = new Set([
+  "StartWorkflow",
+  "SignalWorkflow",
+  "SignalWithStartWorkflow",
+  "QueryWorkflow",
+  "DescribeWorkflow",
+  "CancelWorkflow",
+  "TerminateWorkflow",
+  "HandleSignal",
+  "HandleQuery",
+  "RunWorkflow",
+  "StartChildWorkflow",
+  "StartActivity",
+  "RunActivity",
+  "ContinueAsNew",
+]);
 
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
@@ -32,6 +72,13 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   // Where a call went: host and port, never a path nor a query string.
   "server.address",
   "server.port",
+  ATTR_TEMPORAL_WORKFLOW_ID,
+  // The model's call: which model, how many tokens and how much it cost; never what was said.
+  ATTR_GEN_AI_OPERATION_NAME,
+  ATTR_GEN_AI_REQUEST_MODEL,
+  ATTR_GEN_AI_USAGE_INPUT_TOKENS,
+  ATTR_GEN_AI_USAGE_OUTPUT_TOKENS,
+  ATTR_AGORA_GEN_AI_COST_USD,
 ]);
 
 /** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */
