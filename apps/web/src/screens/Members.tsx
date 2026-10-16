@@ -3,6 +3,7 @@ import { Bot, BotOff, CircleX, LogOut, RefreshCw, ShieldMinus, ShieldPlus, UserM
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/agora/confirm-dialog.tsx";
 import { FormDialog } from "@/components/agora/form-dialog.tsx";
+import { InviteLinkDialog } from "@/components/agora/invite-link-dialog.tsx";
 import { type InviteOutcome, InvitePeopleDialog } from "@/components/agora/invite-people-dialog.tsx";
 import { InviteRow } from "@/components/agora/invite-row.tsx";
 import { MenuItem } from "@/components/agora/menu-item.tsx";
@@ -40,8 +41,8 @@ type Props = {
   /** Resolves with the message to show when the session was not ended, or `null` when it was. */
   onSignOut: () => Promise<string | null>;
   onOpenWork: () => void;
-  /** The person left the workspace: who they are has to be read again. */
-  onLeft: () => void;
+  /** The person left the workspace or stopped being an Owner: who they are has to be read again. */
+  onOwnAccessChanged: () => void;
 };
 
 // Figma: the AppSidebar is 272 px wide.
@@ -72,7 +73,16 @@ type Confirmation =
  * pen.dev: Manage / Members (`members.pen`). The people of the workspace and the pending invites, with what an Owner
  * may do to each. Only Owners reach it (#123): the caller decides by the session's role, and the API refuses the rest.
  */
-export function Members({ client, user, workspace, failureText, onSignedOut, onSignOut, onOpenWork, onLeft }: Props) {
+export function Members({
+  client,
+  user,
+  workspace,
+  failureText,
+  onSignedOut,
+  onSignOut,
+  onOpenWork,
+  onOwnAccessChanged,
+}: Props) {
   const [members, setMembers] = useState<MembersResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -81,6 +91,7 @@ export function Members({ client, user, workspace, failureText, onSignedOut, onS
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
+  const [resentLink, setResentLink] = useState<{ email: string; link: string } | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
@@ -138,6 +149,7 @@ export function Members({ client, user, workspace, failureText, onSignedOut, onS
       () => resendInvite(client, invite.id),
       (sent) => {
         setResentAt((current) => ({ ...current, [invite.id]: Date.now() }));
+        if (sent.link !== null) setResentLink({ email: sent.invite.email, link: sent.link });
         setMembers(
           (current) =>
             current && {
@@ -180,7 +192,9 @@ export function Members({ client, user, workspace, failureText, onSignedOut, onS
       return;
     }
     setConfirming(null);
-    if (target.kind === "leave") return onLeft();
+    if (target.kind === "leave" || (target.kind === "change-to-member" && target.person.userId === user.id)) {
+      return onOwnAccessChanged();
+    }
     if (target.kind === "revoke") {
       setMembers(
         (current) =>
@@ -438,6 +452,11 @@ export function Members({ client, user, workspace, failureText, onSignedOut, onS
           onInvited={() => void load()}
         />
       )}
+      <InviteLinkDialog
+        open={resentLink !== null}
+        onClose={() => setResentLink(null)}
+        links={resentLink === null ? [] : [resentLink]}
+      />
       {/* pen.dev: "Make owner" confirms on Overlay / Dialog (Kind=Form) with the primary button, not as an alert. */}
       <FormDialog
         open={promoting !== null}

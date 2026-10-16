@@ -219,6 +219,52 @@ it("Change to member refused as the last Owner says why in the dialog and keeps 
   expect(await rowOf("Bruno Lima")).toHaveTextContent("Owner");
 });
 
+// fails if: Change to member sends another role, does not call the API, or the row keeps Owner
+it("Change to member asks to confirm, sends the Member role and the row shows Member", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [MEMBERS]: ACME,
+      [`PUT ${MEMBERS}/${BRUNO}/role`]: { status: 200, body: { ...bruno, role: "member" } },
+    },
+    PATH,
+  );
+  await openActions(await rowOf("Bruno Lima"), "Bruno Lima");
+  choose("Change to member");
+
+  const dialog = await screen.findByRole("alertdialog", { name: "Change Bruno Lima to Member?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Change to member" }));
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(await rowOf("Bruno Lima")).toHaveTextContent("BLBruno Limabruno@acme.comMemberCan create agents");
+  expect(api.requests).toContain(`PUT ${MEMBERS}/${BRUNO}/role`);
+  expect(ChangeRoleBody.parse(api.bodies.at(-1))).toEqual({ role: "member" });
+});
+
+// fails if: an Owner who changes themself to Member keeps seeing Manage and the Owner's actions
+it("an Owner who changes themself to Member is taken to Work, without Manage", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": [SIGNED_IN, { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } }],
+      "/api/rooms": NO_ROOMS,
+      [MEMBERS]: ACME,
+      [`PUT ${MEMBERS}/${USER.id}/role`]: { status: 200, body: { ...ada, role: "member" } },
+    },
+    PATH,
+  );
+  await openActions(await rowOf("Ada Lovelace (you)"), "Ada Lovelace (you)");
+  choose("Change to member");
+
+  const dialog = await screen.findByRole("alertdialog", { name: "Change Ada Lovelace to Member?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Change to member" }));
+
+  expect(await screen.findByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("heading", { name: "Members" })).toBeNull();
+  expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
+  expect(ChangeRoleBody.parse(api.bodies.at(-1))).toEqual({ role: "member" });
+});
+
 // fails if: Allow creating agents asks to confirm, does not call the API, or the badge does not follow
 it("Allow and Stop allowing creating agents act at once and the badge follows", async () => {
   const { api } = renderApp(
@@ -303,6 +349,33 @@ it("Resend invite renews the row at once; Revoke invite asks to confirm and take
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(screen.queryByRole("listitem", { name: "fabio@acme.com" })).toBeNull();
   expect(await inviteRowOf("gabriela@partner.com")).toBeVisible();
+});
+
+// fails if: a resent invite whose email did not go out leaves the Owner without its new link
+it("Resend invite whose email was not sent shows the new link to copy", async () => {
+  const link = "http://web.test/invite#token=renewed";
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [MEMBERS]: ACME,
+      [`POST /api/invites/${FABIO_INVITE}/resend`]: sent(invite(FABIO_INVITE, "fabio@acme.com", "Ada Lovelace", 0), {
+        resent: true,
+        link,
+      }),
+    },
+    PATH,
+  );
+
+  await openActions(await inviteRowOf("fabio@acme.com"), "fabio@acme.com");
+  choose("Resend invite");
+
+  const linkDialog = await screen.findByRole("dialog", { name: "Share the invite link" });
+  expect(linkDialog).toHaveTextContent("The email to fabio@acme.com wasn't sent. Send this link another way.");
+  expect(within(linkDialog).getByRole("textbox", { name: "Invite link for fabio@acme.com" })).toHaveValue(link);
+  fireEvent.click(within(linkDialog).getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(await inviteRowOf("fabio@acme.com")).toHaveTextContent("Sent again by Ada Lovelace · just now");
 });
 
 /** Types into the Emails field of the invite dialog and leaves it, so the last address becomes a chip. */

@@ -207,7 +207,7 @@ export default function App({
         onSignedOut={signedOut}
         onSignOut={endSession}
         onOpenWork={() => go("/")}
-        onLeft={() => {
+        onOwnAccessChanged={() => {
           go("/");
           void load();
         }}
