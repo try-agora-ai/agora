@@ -82,9 +82,21 @@ Quem escreveu não revisa, e o revisor é de outra ferramenta que o autor: o que
 
 ## Antes do merge
 
-- **O que mudou depois da revisão é conferido.** Se um merge com `development` mudou código do pull request depois da última rodada (conflito resolvido, chamador novo de uma função alterada), chame o revisor de novo só para esse intervalo: `Conferência do merge no pull request #<pr>, seguindo docs/REVIEW.md. Confira só o que mudou entre <commit da última rodada> e <commit do merge>: diga se o merge trouxe defeito novo.` Essa conferência não reabre as duas rodadas: achado bloqueante que ela trouxer volta ao autor e, se ficar aberto, vai para "Precisa da sua decisão". Merge sem mudança de código (só arquivos que o pull request não toca) dispensa a conferência.
+- **O que mudou depois da revisão é conferido.** Se um merge com `development` mudou código do pull request depois da última rodada (conflito resolvido, chamador novo de uma função alterada), chame o revisor de novo só para esse intervalo: `Conferência do merge no pull request #<pr>, seguindo docs/REVIEW.md. Confira só o que mudou entre <commit da última rodada> e <commit do merge>: diga se o merge trouxe defeito novo.` Essa conferência não reabre as duas rodadas: achado bloqueante que ela trouxer volta ao autor e, se ficar aberto, vai para "Precisa da sua decisão". Só dispensa a conferência o merge sem conflito num pull request que não muda código, só documentos. Num pull request que muda código, a conferência é feita mesmo quando o merge toca só arquivos fora dele: um chamador novo, num arquivo que o pull request não toca, passa a usar o código que ele mudou.
 - **Número repetido de migration ou de ADR.** Quando dois pull requests abertos criam o mesmo número, quem entra por último renumera, depois de trazer a `development`:
-  - Migration: volte `packages/domain/migrations` ao estado da `development` (`git checkout origin/development -- packages/domain/migrations` e `git rm` do seu arquivo `.sql`) e gere de novo com `bun run db:generate`. A pasta `meta` sai do gerador, nunca da mão.
+  - Migration: as migrations da `development` ficam como estão, e a sua é gerada de novo por cima delas. A sua e a da `development` podem ter o mesmo nome de arquivo, e então apagar "o seu `.sql`" apaga o da `development`. Rode num comando só, porque a lista dos seus arquivos é feita antes do merge (se você já trouxe a `development`, troque `HEAD` por `HEAD^1` na primeira linha e pule o `git merge`):
+
+    ```bash
+    mine=$(git diff --name-only --diff-filter=A origin/development...HEAD -- packages/domain/migrations)
+    git merge origin/development   # conflict in migrations/ is expected
+    git checkout origin/development -- packages/domain/migrations
+    for f in $mine; do git cat-file -e "origin/development:$f" 2>/dev/null || git rm -fq "$f"; done
+    bun run db:generate --name <name>
+    git add packages/domain/migrations
+    git diff --cached --name-status origin/development -- packages/domain/migrations
+    ```
+
+    O `checkout` devolve os arquivos da `development`, inclusive os de mesmo nome que os seus; o laço apaga só os seus que a `development` não tem; o `db:generate` gera, com o próximo número, só a diferença entre o último snapshot da `development` e o seu schema. A última linha tem de mostrar só `A` (o seu `.sql` e o snapshot novo) e `M` no `meta/_journal.json`: um `D`, ou um `M` num `.sql`, quer dizer que uma migration da `development` foi apagada ou mudada, e você recomeça do `checkout`. Se você tinha editado o SQL gerado à mão, refaça a edição no arquivo novo. A pasta `meta` sai do gerador, nunca da mão.
   - ADR: renomeie o arquivo para o próximo número livre e troque o número em todo lugar que o cita (`git grep -n <número>` acha o `ADR-<número>` e os links para o arquivo).
 
 ## Limpeza
