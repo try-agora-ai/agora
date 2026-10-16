@@ -7,6 +7,7 @@ import {
   RoomEventsResponse,
   RoomListResponse,
   RoomResponse,
+  SignInPeopleResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
 import { hc } from "hono/client";
@@ -156,3 +157,11 @@ export type SignInProvider = "google" | "microsoft";
 /** The address that starts the login; the browser navigates to it and comes back to `returnTo`. */
 export const signInUrl = (provider: SignInProvider, returnTo: string) =>
   `${API_BASE}/auth/sign-in/${provider}?returnTo=${encodeURIComponent(returnTo)}`;
+
+/** The people one can sign in as without a provider. Where the API does not offer it, it answers 404 (`unexpected`). */
+export const fetchSignInPeople = (client: ApiClient) =>
+  read(() => client.auth.people.$get(), 200, SignInPeopleResponse);
+
+/** The address that signs in as a person and comes back to `returnTo`. */
+export const signInAsUrl = (userId: string, returnTo: string) =>
+  `${API_BASE}/auth/sign-in-as/${userId}?returnTo=${encodeURIComponent(returnTo)}`;

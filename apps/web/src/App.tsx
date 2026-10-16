@@ -1,7 +1,16 @@
-import type { MeResponse } from "@agora/contracts";
+import type { MeResponse, SignInPeopleResponse } from "@agora/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type ApiClient, type ApiFailure, createWorkspace, fetchMe, signInUrl, signOut } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  createWorkspace,
+  fetchMe,
+  fetchSignInPeople,
+  signInAsUrl,
+  signInUrl,
+  signOut,
+} from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
 import { SignIn } from "@/screens/SignIn.tsx";
@@ -30,6 +39,8 @@ type Props = {
   location?: { pathname: string; search: string };
   /** Leaves the web for the login; only tests pass it. */
   navigate?: (url: string) => void;
+  /** Asks the API for people to sign in as without a provider; only a development build does (#133). */
+  directSignIn?: boolean;
 };
 
 export default function App({
@@ -37,6 +48,7 @@ export default function App({
   realtime,
   location = window.location,
   navigate = (url) => window.location.assign(url),
+  directSignIn = import.meta.env.DEV,
 }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const signedOut = useCallback(() => setState({ kind: "signed-out" }), []);
@@ -52,6 +64,20 @@ export default function App({
     void load();
   }, [load]);
 
+  const [people, setPeople] = useState<SignInPeopleResponse["people"]>([]);
+  const signedOutNow = state.kind === "signed-out";
+  useEffect(() => {
+    if (!signedOutNow || !directSignIn) return;
+    let current = true;
+    // Any failure, the 404 of an API that does not offer it included, leaves the page with the providers only.
+    void fetchSignInPeople(client).then((result) => {
+      if (current && result.ok) setPeople(result.value.people);
+    });
+    return () => {
+      current = false;
+    };
+  }, [signedOutNow, directSignIn, client]);
+
   if (state.kind === "loading") return <Skeleton className="m-6 h-24" />;
   if (state.kind === "failed") {
     return (
@@ -66,7 +92,14 @@ export default function App({
     // After the login the person comes back to the page they were opening; from the sign-in page itself, home.
     const returnTo = onSignInPage ? "/" : `${location.pathname}${location.search}`;
     const error = onSignInPage ? new URLSearchParams(location.search).get("error") : null;
-    return <SignIn error={error} onSignIn={(provider) => navigate(signInUrl(provider, returnTo))} />;
+    return (
+      <SignIn
+        error={error}
+        onSignIn={(provider) => navigate(signInUrl(provider, returnTo))}
+        people={people}
+        onSignInAs={(userId) => navigate(signInAsUrl(userId, returnTo))}
+      />
+    );
   }
 
   const { me } = state;
