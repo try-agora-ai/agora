@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { closeDb, createDb, type Db } from "../platform/db/create-db.ts";
 import { createRedisClient } from "../platform/redis.ts";
@@ -8,7 +9,7 @@ export type TestWorkerContext = {
   databaseUrl: string;
   /** Admin connection, used to create scratch databases. */
   adminUrl: string;
-  /** Name of this worker's scratch database. */
+  /** Prefix of the names of the databases this worker creates in tests (createScratchDatabase, missingDatabase). */
   scratchDatabase: string;
   redisUrl: string;
   /** This worker's prefix for Redis keys and Pub/Sub channels. */
@@ -109,18 +110,28 @@ async function deleteRedisKeys(url: string, prefix: string): Promise<void> {
   }
 }
 
-/** Creates (or recreates) this worker's scratch database, empty, and returns its URL. */
+/** Creates an empty database for this worker, under a new name (see missingDatabase), and returns its URL. */
 export async function createScratchDatabase(): Promise<string> {
-  const { adminUrl, scratchDatabase } = testWorker();
-  const admin = new pg.Client({ connectionString: adminUrl });
+  const { url, name } = missingDatabase();
+  const admin = new pg.Client({ connectionString: testWorker().adminUrl });
   await admin.connect();
   try {
-    await admin.query(`DROP DATABASE IF EXISTS ${scratchDatabase} WITH (FORCE)`); // the name is a constant
-    await admin.query(`CREATE DATABASE ${scratchDatabase}`);
+    await admin.query(`CREATE DATABASE ${name}`); // the name is built by missingDatabase
   } finally {
     await admin.end();
   }
-  return urlForDatabase(adminUrl, scratchDatabase);
+  return url;
+}
+
+/**
+ * A database of this worker that does not exist: a new name on each call. Making a name missing by dropping it would
+ * cost a DROP DATABASE, which waits for a checkpoint and takes seconds under load. The global setup drops what the
+ * tests created, at the next run.
+ */
+export function missingDatabase(): { url: string; name: string } {
+  const { adminUrl, scratchDatabase } = testWorker();
+  const name = `${scratchDatabase}_${randomBytes(4).toString("hex")}`;
+  return { url: urlForDatabase(adminUrl, name), name };
 }
 
 export function urlForDatabase(baseUrl: string, database: string): string {

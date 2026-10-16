@@ -21,7 +21,8 @@ ensureEnv();
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 run("docker", ["compose", "up", "-d", "--wait", "postgres", "redis"]);
-run("bun", ["run", "db:migrate"]);
+// Only here may the migrations create a missing database (#28): an old volume, or one whose init script did not run.
+run("bun", ["run", "db:migrate", "--create-database"]);
 // The sign-in without a provider (#133) comes with the sample people to sign in as; the seed runs once.
 if (process.env.DEV_SIGN_IN === "true") run("bun", ["run", "db:seed"]);
 
