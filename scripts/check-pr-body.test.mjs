@@ -242,6 +242,15 @@ test("a code block or a <details> still counts as the text of its section", () =
   assert.deepEqual(checkPrBody(body), []);
 });
 
+// fails if: a tag written as inline code, which GitHub shows as text, folds the rest of the description away
+test("a <details> or a fence written as inline code does not hide what follows", () => {
+  const body = filled().replace(
+    "## O que mudou\n\nTexto.",
+    "## O que mudou\n\nTítulo em `<details>` não conta, nem dentro de ` ``` `.",
+  );
+  assert.deepEqual(checkPrBody(body), []);
+});
+
 // fails if: a second "## Critérios de aceite" goes unnoticed and only the first one is read
 test("a required section that appears twice fails", () => {
   const body = filled().replace("## O que não foi feito", "## Critérios de aceite\n\nMais.\n\n## O que não foi feito");

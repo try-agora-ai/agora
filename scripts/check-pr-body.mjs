@@ -71,8 +71,10 @@ function structuralLines(lines) {
       fence = open[1];
       return false;
     }
-    const opened = (line.match(/<details\b/gi) ?? []).length;
-    const closed = (line.match(/<\/details>/gi) ?? []).length;
+    // A tag inside inline code is shown as text: `<details>` in a sentence folds nothing.
+    const html = line.replace(/(`+)[^`][\s\S]*?\1/g, "");
+    const opened = (html.match(/<details\b/gi) ?? []).length;
+    const closed = (html.match(/<\/details>/gi) ?? []).length;
     const outside = details === 0 && opened === 0;
     details = Math.max(0, details + opened - closed);
     return outside;
