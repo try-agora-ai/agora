@@ -30,6 +30,12 @@ const WorkerEnv = z.object({
   /** A run queued or working longer than this raises the alert "run stuck". */
   RUN_STUCK_AFTER_MS: ms(600_000),
   RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
+  /**
+   * ADR-0034: a run still queued this long after it was asked for, with no workflow, is launched again. Longer than
+   * the API's own launch takes, so the sweep does not race it for nothing.
+   */
+  RUN_RELAUNCH_AFTER_MS: ms(5_000),
+  RUN_RELAUNCH_CHECK_INTERVAL_MS: ms(5_000),
   /** How long a shutdown waits for activities in flight before cancelling them; 0 hands them to another worker. */
   SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
 });
@@ -65,6 +71,7 @@ export function loadConfig(env: Env = process.env) {
     maxHeartbeatThrottleMs: parsed.RUN_MAX_HEARTBEAT_THROTTLE_MS,
     shutdownGraceMs: parsed.SHUTDOWN_GRACE_MS,
     stuck: { afterMs: parsed.RUN_STUCK_AFTER_MS, checkEveryMs: parsed.RUN_STUCK_CHECK_INTERVAL_MS },
+    relaunch: { afterMs: parsed.RUN_RELAUNCH_AFTER_MS, checkEveryMs: parsed.RUN_RELAUNCH_CHECK_INTERVAL_MS },
     run: {
       heartbeatIntervalMs: parsed.RUN_HEARTBEAT_INTERVAL_MS,
       heartbeatTimeoutMs: parsed.RUN_HEARTBEAT_TIMEOUT_MS,

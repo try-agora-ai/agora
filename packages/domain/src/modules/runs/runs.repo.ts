@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, or } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -88,20 +88,30 @@ export async function transitionRun(
   return rows.length > 0;
 }
 
+/** A place in the order of runs by when they were asked for, then by id: where a sweep across workspaces stopped. */
+export type RunCursor = { createdAt: Date; id: string };
+
 /**
- * Runs still queued or working that were asked for before `before`, of every workspace: the worker's alert of a
- * stuck run reads them without anyone acting in a workspace. Only ids and state, no content.
+ * Runs in one of `statuses` that were asked for before `before`, of every workspace, in the order of when they were
+ * asked for, and only those after `after` in that order: the worker's sweeps read them without anyone acting in a
+ * workspace. Only ids and state, no content.
  */
-export async function dangerouslyFindUnfinishedRunsAcrossWorkspaces(
+export async function dangerouslyFindRunsAcrossWorkspaces(
   db: Db,
-  before: Date,
-  limit: number,
+  query: { statuses: RunStatus[]; before: Date; after?: RunCursor | undefined; limit: number },
 ): Promise<RunRecord[]> {
+  const { after } = query;
   const rows = await db
     .select(runColumns)
     .from(run)
-    .where(and(inArray(run.status, ["queued", "working"]), lt(run.createdAt, before)))
+    .where(
+      and(
+        inArray(run.status, query.statuses),
+        lt(run.createdAt, query.before),
+        after && or(gt(run.createdAt, after.createdAt), and(eq(run.createdAt, after.createdAt), gt(run.id, after.id))),
+      ),
+    )
     .orderBy(asc(run.createdAt), asc(run.id))
-    .limit(limit);
+    .limit(query.limit);
   return rows.map(toRecord);
 }

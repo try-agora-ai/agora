@@ -4,8 +4,9 @@ import {
   ENQUEUE_RUN_SIGNAL,
   RUN_TASK_QUEUE,
   type RunRequest,
+  runWorkflowId,
 } from "@agora/contracts";
-import { Client, Connection } from "@temporalio/client";
+import { Client, Connection, WorkflowNotFoundError } from "@temporalio/client";
 import type { RunLauncher } from "../../ports/run-launcher.ts";
 
 // #18: the only place outside apps/run-worker that imports Temporal, and only its client (ADR-0034).
@@ -38,6 +39,15 @@ export function createTemporalRunLauncher(options: TemporalOptions): RunLauncher
         signal: ENQUEUE_RUN_SIGNAL,
         signalArgs: [request],
       });
+    },
+    async isLaunched(runId: string) {
+      try {
+        await client.workflow.getHandle(runWorkflowId(runId)).describe();
+        return true;
+      } catch (error) {
+        if (error instanceof WorkflowNotFoundError) return false;
+        throw error;
+      }
     },
     close: () => connection.close(),
   };

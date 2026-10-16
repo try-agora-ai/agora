@@ -7,7 +7,8 @@ const required = {
   OPENAI_API_KEY: "sk-test",
 };
 
-// fails if: the starting values of #18 (items 9 and 11) are not the ones the worker runs with when nothing is set
+// fails if: the starting values of #18 (items 9 and 11) are not the ones the worker runs with when nothing is set, or
+// a run left queued without its workflow waits longer than a few seconds to be launched again (ADR-0034)
 it("with only the required variables, a run uses the starting values of #18", () => {
   expect(loadConfig(required)).toEqual({
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
@@ -18,6 +19,7 @@ it("with only the required variables, a run uses the starting values of #18", ()
     maxHeartbeatThrottleMs: 2_000,
     shutdownGraceMs: 0,
     stuck: { afterMs: 600_000, checkEveryMs: 60_000 },
+    relaunch: { afterMs: 5_000, checkEveryMs: 5_000 },
     run: {
       heartbeatIntervalMs: 2_000,
       heartbeatTimeoutMs: 30_000,

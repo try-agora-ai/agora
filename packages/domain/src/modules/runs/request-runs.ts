@@ -10,8 +10,8 @@ type PostMessageDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLaun
 /**
  * What the Room Orchestrator does after a message is stored (#18, items 1 and 2): the agents of the Room it mentions,
  * each asked for a run, queued, and each run launched. A run still queued is launched again when the same message is
- * processed again (a resend after a lost answer, or after a launch that failed); one that already started or ended
- * is not, so the agent never runs twice for one message.
+ * processed again (a resend after a lost answer), and by the worker's sweep when its launch was lost (ADR-0034); one
+ * that already started or ended is not, so the agent never runs twice for one message.
  */
 async function requestRuns(deps: PostMessageDeps, auth: AuthContext, roomId: string, event: RoomEvent): Promise<void> {
   if (event.type !== "message.posted") return;
@@ -30,7 +30,8 @@ async function requestRuns(deps: PostMessageDeps, auth: AuthContext, roomId: str
   const runs = await queueRuns(deps, auth, { roomId, triggerSeq: event.seq, agentIds });
   for (const run of runs) {
     if (run.status !== "queued") continue;
-    // A launch that fails rejects: the request fails, and the client's resend of the message launches it again.
+    // ADR-0034: the fast path. A launch that fails rejects and the request fails; the run's row stays queued, and the
+    // worker's sweep (`relaunchQueuedRuns`) launches it again even when the client never resends.
     await deps.runLauncher.launch({
       runId: run.runId,
       roomId,

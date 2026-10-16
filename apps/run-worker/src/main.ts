@@ -6,7 +6,9 @@ import {
   createJsonLogger,
   createPiAgentRuntime,
   createRedis,
+  createTemporalRunLauncher,
   errorFields,
+  relaunchQueuedRuns,
   reportStuckRuns,
   systemClock,
 } from "@agora/domain";
@@ -41,6 +43,8 @@ const deps = {
   clock: systemClock,
   logger,
   agentRuntime: createPiAgentRuntime({ apiKey: config.openai.apiKey, baseUrl: config.openai.baseUrl }),
+  // For the sweep that launches again a run whose launch by the API was lost (ADR-0034).
+  runLauncher: createTemporalRunLauncher(config.temporal),
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.
@@ -59,12 +63,37 @@ const worker = await createRunWorker({
   workflows: existsSync(bundle) ? { workflowBundle: { codePath: bundle } } : { workflowsPath },
 });
 
-// The alert of a run stuck in queued or working (#18, observability), as a warning line.
-const stuckCheck = setInterval(() => {
-  reportStuckRuns(deps, { stuckAfterMs: config.stuck.afterMs }).catch((error: unknown) =>
-    logger.error("stuck run check failed", errorFields(error)),
-  );
-}, config.stuck.checkEveryMs);
+/** Runs `sweep` every `everyMs`, one at a time: a slow sweep delays the next one instead of overlapping it. */
+function every(everyMs: number, failure: string, sweep: () => Promise<void>): () => void {
+  let stopped = false;
+  let timer: NodeJS.Timeout | undefined;
+  const next = () => {
+    timer = setTimeout(async () => {
+      try {
+        await sweep();
+      } catch (error) {
+        logger.error(failure, errorFields(error));
+      }
+      if (!stopped) next();
+    }, everyMs);
+  };
+  next();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
+// The alert of a run stuck in queued or working (#18, observability), as a warning line. Each sweep goes on from
+// where the one before stopped, so each stuck run is reported once.
+let reportedUpTo: Parameters<typeof reportStuckRuns>[1]["after"];
+const stopStuckCheck = every(config.stuck.checkEveryMs, "stuck run check failed", async () => {
+  reportedUpTo = (await reportStuckRuns(deps, { stuckAfterMs: config.stuck.afterMs, after: reportedUpTo })).after;
+});
+// ADR-0034: the run's row is the outbox of its launch; the API's launch is the fast path, this sweep the safe one.
+const stopRelaunch = every(config.relaunch.checkEveryMs, "run relaunch failed", async () => {
+  await relaunchQueuedRuns(deps, { queuedForMs: config.relaunch.afterMs });
+});
 
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
@@ -72,7 +101,8 @@ try {
   await worker.run();
   logger.info("run worker stopped");
 } finally {
-  clearInterval(stuckCheck);
+  stopStuckCheck();
+  stopRelaunch();
   await connection.close();
-  await Promise.allSettled([closeDb(db), redis.close()]);
+  await Promise.allSettled([deps.runLauncher.close(), closeDb(db), redis.close()]);
 }

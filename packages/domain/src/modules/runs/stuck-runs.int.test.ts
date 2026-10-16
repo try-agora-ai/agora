@@ -44,8 +44,8 @@ it("runs queued or working for longer than the limit are reported, from every wo
     { stuckAfterMs: 600_000 },
   );
 
-  expect(tooSoon).toBe(0);
-  expect(late).toBe(2);
+  expect(tooSoon.reported).toBe(0);
+  expect(late.reported).toBe(2);
   const alerts = deps.logger.lines.filter((line) => line.msg === "run stuck");
   // Both were created at the same instant: their order between them is not part of the behavior.
   const byStatus = alerts
@@ -55,4 +55,31 @@ it("runs queued or working for longer than the limit are reported, from every wo
     ["warn", `run_${queued?.runId}`, "queued"],
     ["warn", `run_${working?.runId}`, "working"],
   ]);
+});
+
+// fails if: a sweep reports only the oldest page of stuck runs, so the ones after it are never reported while the
+// first ones stay stuck, or a sweep reports again a run an earlier one reported
+it("every one of 101 stuck runs is reported once, and the next sweep reports only the run that got stuck since", async () => {
+  const deps = makeTestDeps(); // its clock stays at 2026-01-01T00:00:00Z: every run below is created then
+  const acme = await roomWithAgent(deps, ada);
+  const queued = await Promise.all(
+    Array.from({ length: 101 }, (_, index) =>
+      queueRuns(deps, acme.owner, { roomId: acme.roomId, triggerSeq: 1_000 + index, agentIds: [acme.agentId] }),
+    ),
+  );
+  const at = (iso: string) => ({ ...deps, clock: { now: () => new Date(iso) } });
+
+  const first = await reportStuckRuns(at("2026-01-01T00:10:01.000Z"), { stuckAfterMs: 600_000 });
+  const second = await reportStuckRuns(at("2026-01-01T00:11:01.000Z"), { stuckAfterMs: 600_000, after: first.after });
+  const [late] = await queueRuns(at("2026-01-01T00:05:00.000Z"), acme.owner, {
+    roomId: acme.roomId,
+    triggerSeq: 2_000,
+    agentIds: [acme.agentId],
+  });
+  const third = await reportStuckRuns(at("2026-01-01T00:15:01.000Z"), { stuckAfterMs: 600_000, after: second.after });
+
+  expect([first.reported, second.reported, third.reported]).toEqual([101, 0, 1]);
+  const alerted = deps.logger.lines.filter((line) => line.msg === "run stuck").map((line) => line.runId);
+  expect(alerted).toHaveLength(102);
+  expect(new Set(alerted)).toEqual(new Set([...queued.flat(), late].map((run) => `run_${run?.runId}`)));
 });

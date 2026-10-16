@@ -709,6 +709,7 @@ model {
   agora.runWorker.gate.g4 -[async]-> agora.classifier 'v1 em modo sombra: pontua fora do caminho crítico e só registra; ao sair da sombra passa a ser síncrono (segura ou alerta, nunca libera)'
   agora.runWorker.gate.g5 -> agora.api.roomEngine 'post atômico, condicional à versão (CAS) e idempotente por run_id'
   agora.runWorker.runExecutor -[dados]-> agora.postgres 'runs, steps, rótulos, ações pendentes'
+  agora.runWorker.runExecutor -[async]-> temporal 'relança o run que ficou queued sem workflow (a linha do run é a fila de saída, ADR-0034)'
   agora.runWorker.runExecutor -[async]-> agora.redis 'progresso e digitação'
   agora.runWorker.runExecutor -> agora.api.attention 'pede aprovação, avisa conclusão'
   agora.runWorker.toolGateway -> agora.runWorker.runExecutor 'esperar por outro run da Room'

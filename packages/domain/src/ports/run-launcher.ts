@@ -9,6 +9,11 @@ export type RunLauncher = {
    * even one already finished, is a success that runs nothing again. Rejects when the launch could not be made.
    */
   launch(request: RunRequest): Promise<void>;
+  /**
+   * Whether the run's workflow exists, started or finished: false for a run whose launch was lost, or has not
+   * reached the run yet. Rejects when it could not be asked.
+   */
+  isLaunched(runId: string): Promise<boolean>;
   /** Ends the connection; for the shutdown of whoever holds the launcher. */
   close(): Promise<void>;
 };

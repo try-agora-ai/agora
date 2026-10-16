@@ -73,6 +73,7 @@ export {
   generateRunReply,
   postMessageAndRequestRuns,
   queueRuns,
+  relaunchQueuedRuns,
   reportStuckRuns,
 } from "./modules/runs/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
