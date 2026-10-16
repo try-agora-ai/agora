@@ -5,8 +5,10 @@ import type { RunRequest } from "@agora/contracts";
 
 export type RunLauncher = {
   /**
-   * Puts the run in its agent's queue, which starts it (ADR-0032). Launching a run already launched, even one
-   * already finished, is a success that runs nothing again.
+   * Puts the run in its agent's queue in the Room, which starts it (ADR-0032). Launching a run already launched,
+   * even one already finished, is a success that runs nothing again. Rejects when the launch could not be made.
    */
   launch(request: RunRequest): Promise<void>;
+  /** Ends the connection; for the shutdown of whoever holds the launcher. */
+  close(): Promise<void>;
 };

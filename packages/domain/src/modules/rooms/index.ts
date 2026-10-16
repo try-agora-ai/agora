@@ -21,5 +21,5 @@ export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 export type { Mention, RoomEvent, RunStatus } from "./room-event.ts";
 export { renewPresence, signalTyping } from "./room-live.ts";
-export { listMessagesUpTo, type RoomMessage, type RoomView } from "./rooms.repo.ts";
+export { listMessagesUpTo, listRoomAgentIds, type RoomMessage, type RoomView } from "./rooms.repo.ts";
 export { room } from "./rooms.schema.ts";

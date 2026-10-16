@@ -1,6 +1,12 @@
 import { agentQueueWorkflowId, RUN_WORKFLOW, type RunRequest, runWorkflowId } from "@agora/contracts";
-import { type AuthContext, connectTemporal, createTemporalRunLauncher, listRoomEvents, queueRuns } from "@agora/domain";
-import { FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
+import {
+  type AuthContext,
+  createTemporalRunLauncher,
+  listRoomEvents,
+  postMessageAndRequestRuns,
+  queueRuns,
+} from "@agora/domain";
+import { FakeAgentRuntime, makeTestDeps, mentionOf, roomWithAgent } from "@agora/domain/testing";
 import { WorkflowFailedError } from "@temporalio/client";
 import { CancelledFailure } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
@@ -14,10 +20,13 @@ type TestDeps = ReturnType<typeof makeTestDeps>;
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
 let env: TestWorkflowEnvironment;
+let launcher: ReturnType<typeof createTemporalRunLauncher>;
 beforeAll(async () => {
   env = await startTemporal();
+  launcher = createTemporalRunLauncher({ address: env.address, namespace: env.namespace ?? "default" });
 });
 afterAll(async () => {
+  await launcher?.close();
   await env?.teardown();
 });
 
@@ -51,6 +60,35 @@ async function runStatuses(deps: TestDeps, owner: AuthContext, roomId: string): 
   return log.value.events.flatMap((event) => (event.type === "run.state_changed" ? [event.payload.status] : []));
 }
 
+// fails if: a person's mention of an agent of the Room does not become a queued run and a workflow whose id is the
+// run's (the first test of #18)
+it("a mention of an agent of the Room creates a queued run and a workflow with the same id", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "we ship on Friday");
+  const runtime = new FakeAgentRuntime().willReply("Friday.");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  // The API's path: the message, then its runs launched on Temporal.
+  const posted = await postMessageAndRequestRuns({ ...deps, runLauncher: launcher }, owner, {
+    roomId,
+    eventId: crypto.randomUUID(),
+    text: "@Atlas when do we ship?",
+    ...mentionOf("@Atlas when do we ship?", agentId),
+  });
+
+  expect(posted.ok).toBe(true);
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const queued = log.ok ? log.value.events.filter((event) => event.type === "run.state_changed") : [];
+  expect(queued.map((event) => event.type === "run.state_changed" && event.payload.status)).toEqual(["queued"]);
+  const runId = queued[0]?.type === "run.state_changed" ? queued[0].payload.runId : "";
+  const reply = await worker.runUntil(async () => {
+    await env.client.workflow.getHandle(agentQueueWorkflowId(roomId, agentId)).result();
+    return env.client.workflow.getHandle(`run_${runId}`).result();
+  });
+  expect(reply.text).toBe("Friday.");
+  expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);
+});
+
 // fails if: the launched run has no workflow with its id, its states are not queued, working, done in this order, or
 // the reply the model's activity built is not what the workflow returns
 it("a launched run runs as the workflow with the run's id, goes queued, working, done, and returns the reply whole", async () => {
@@ -65,7 +103,7 @@ it("a launched run runs as the workflow with the run's id, goes queued, working,
   const worker = await runWorkerFor(env, runtime, { deps });
 
   const reply = await worker.runUntil(async () => {
-    await createTemporalRunLauncher(env.client).launch(request);
+    await launcher.launch(request);
     await queueOf(request).result();
     return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
   });
@@ -95,7 +133,6 @@ it("launching a run again after it finished runs nothing again, and is a success
   const { request, owner, roomId } = await queuedRun(deps);
   const runtime = new FakeAgentRuntime().willReply("once");
   const worker = await runWorkerFor(env, runtime, { deps });
-  const launcher = createTemporalRunLauncher(env.client);
 
   await worker.runUntil(async () => {
     await launcher.launch(request);
@@ -117,7 +154,7 @@ it("launching a run again after it finished runs nothing again, and is a success
 
 /** Launches the run and waits for its queue to have started it; the run's workflow handle. */
 async function launched(request: RunRequest) {
-  await createTemporalRunLauncher(env.client).launch(request);
+  await launcher.launch(request);
   await queueOf(request).result();
   return env.client.workflow.getHandle(runWorkflowId(request.runId));
 }
@@ -202,8 +239,8 @@ it("with the launcher's connection gone during the generation, as when the API r
   const worker = await runWorkerFor(env, runtime, { deps });
 
   const reply = await worker.runUntil(async () => {
-    const api = await connectTemporal({ address: env.address, namespace: env.namespace ?? "default" });
-    await createTemporalRunLauncher(api.client).launch(request);
+    const api = createTemporalRunLauncher({ address: env.address, namespace: env.namespace ?? "default" });
+    await api.launch(request);
     await runtime.callStarted(1);
     await api.close();
     generation.resolve();

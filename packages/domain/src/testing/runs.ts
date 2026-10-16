@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createAgent } from "../modules/agents/create-agent.ts";
+import { addRoomAgent } from "../modules/rooms/add-room-agent.ts";
 import { listRooms } from "../modules/rooms/list-rooms.ts";
 import { postMessage } from "../modules/rooms/post-message.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
@@ -17,9 +18,17 @@ export const ATLAS = {
   model: "test-small",
 };
 
+/** The mention of `agentId` in `text`, where "@Atlas" is written in it; none when it is not. */
+export function mentionOf(text: string, agentId: string) {
+  const start = text.indexOf(`@${ATLAS.name}`);
+  if (start < 0) return {};
+  const mention = { type: "agent" as const, id: agentId };
+  return { mentions: [mention], mentionSpans: [{ ...mention, start, end: start + ATLAS.name.length + 1 }] };
+}
+
 /**
- * A new workspace of `account`, with the agent Atlas, and a message of its Owner in the default Room: the message
- * a run answers (`requestSeq`).
+ * A new workspace of `account`, with the agent Atlas in its default Room, and a message of its Owner there: the
+ * message a run answers (`requestSeq`). "@Atlas" in `text` is a mention of Atlas.
  */
 export async function roomWithAgent(
   deps: TestDeps,
@@ -31,7 +40,14 @@ export async function roomWithAgent(
   if (!room) throw new Error("the workspace has no default Room");
   const agent = await createAgent(deps, owner, ATLAS);
   if (!agent.ok) throw new Error(agent.error.code);
-  const message = await postMessage(deps, owner, { roomId: room.id, eventId: randomUUID(), text });
+  const added = await addRoomAgent(deps, owner, { roomId: room.id, eventId: randomUUID(), agentId: agent.value.id });
+  if (!added.ok) throw new Error(added.error.code);
+  const message = await postMessage(deps, owner, {
+    roomId: room.id,
+    eventId: randomUUID(),
+    text,
+    ...mentionOf(text, agent.value.id),
+  });
   if (!message.ok) throw new Error(message.error.code);
   return { owner, roomId: room.id, agentId: agent.value.id, requestSeq: message.value.event.seq };
 }

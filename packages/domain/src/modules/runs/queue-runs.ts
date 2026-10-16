@@ -5,11 +5,11 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
 import { canPostMessage } from "../policy/index.ts";
-import { appendEvent, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
+import { appendEvent, type RoomNotFound, type RunStatus, requireRoomAccess } from "../rooms/index.ts";
 import { queuedEventId } from "./run-event-id.ts";
-import { insertQueuedRun } from "./runs.repo.ts";
+import { findRun, insertQueuedRun } from "./runs.repo.ts";
 
-export type QueuedRun = { runId: string; agentId: string; created: boolean };
+export type QueuedRun = { runId: string; agentId: string; created: boolean; status: RunStatus };
 
 /**
  * Asks each agent for a run answering the message at `triggerSeq` (#18, item 1): the run row, queued, with the
@@ -61,7 +61,9 @@ export async function queueRuns(
     if (!outcome.ok) continue;
     const { event, resent } = outcome.value;
     if (event.type !== "run.state_changed") throw new Error("The queued event of a run has another type");
-    queued.push({ runId: event.payload.runId, agentId, created: !resent });
+    // A run asked for before may have moved on since; its state is read back for the caller.
+    const status = resent ? ((await findRun(deps.db, auth, event.payload.runId))?.status ?? "queued") : "queued";
+    queued.push({ runId: event.payload.runId, agentId, created: !resent, status });
     // ADR-0014: ids and state only. The source of the counter of runs created.
     if (!resent) {
       deps.logger.info("run created", {

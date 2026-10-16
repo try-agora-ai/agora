@@ -17,15 +17,17 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 
-/** The run.state_changed events of the Room as `status`, in the log's order, as `reader` sees them. */
+/** The messages and run states of the Room's log, in its order, as `reader` sees them; agent.added is left out. */
 async function runStates(deps: TestDeps, reader: AuthContext, roomId: string): Promise<Record<string, unknown>[]> {
   const log = await listRoomEvents(deps, reader, { roomId, limit: 50 });
   if (!log.ok) throw new Error(log.error.code);
-  return log.value.events.map((event) =>
-    event.type === "run.state_changed"
-      ? { seq: event.seq, author: event.author.type, ...event.payload }
-      : { seq: event.seq, type: event.type },
-  );
+  return log.value.events
+    .flatMap((event) => (event.type === "agent.added" ? [] : [event]))
+    .map((event) =>
+      event.type === "run.state_changed"
+        ? { seq: event.seq, author: event.author.type, ...event.payload }
+        : { seq: event.seq, type: event.type },
+    );
 }
 
 // fails if: queueing a run does not write the queued state into the Room's log with the run's ids
@@ -37,8 +39,8 @@ it("a queued run enters the Room's log as run.state_changed queued, after the me
 
   expect(queued).toMatchObject({ agentId, created: true });
   expect(await runStates(deps, owner, roomId)).toEqual([
-    { seq: 1, type: "message.posted" },
-    { seq: 2, author: "system", runId: queued?.runId, agentId, status: "queued", triggerSeq: 1 },
+    { seq: 2, type: "message.posted" },
+    { seq: 3, author: "system", runId: queued?.runId, agentId, status: "queued", triggerSeq: 2 },
   ]);
 });
 
@@ -54,8 +56,8 @@ it("queueing the same message for the same agent again, also at the same time, k
   expect(new Set(again.flat().map((run) => run.runId))).toEqual(new Set([first?.runId]));
   expect(again.flat().every((run) => !run.created)).toBe(true);
   expect(await runStates(deps, owner, roomId)).toEqual([
-    { seq: 1, type: "message.posted" },
-    { seq: 2, author: "system", runId: first?.runId, agentId, status: "queued", triggerSeq: 1 },
+    { seq: 2, type: "message.posted" },
+    { seq: 3, author: "system", runId: first?.runId, agentId, status: "queued", triggerSeq: 2 },
   ]);
 });
 

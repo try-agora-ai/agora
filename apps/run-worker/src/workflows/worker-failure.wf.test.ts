@@ -17,14 +17,17 @@ type TestDeps = ReturnType<typeof makeTestDeps>;
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
 let env: TestWorkflowEnvironment;
+let launcher: ReturnType<typeof createTemporalRunLauncher>;
 const children: ChildProcess[] = [];
 beforeAll(async () => {
   env = await startTemporal();
+  launcher = createTemporalRunLauncher({ address: env.address, namespace: env.namespace ?? "default" });
 });
 afterEach(() => {
   for (const child of children.splice(0)) child.kill("SIGKILL");
 });
 afterAll(async () => {
+  await launcher?.close();
   await env?.teardown();
 });
 
@@ -79,7 +82,7 @@ it("killing the worker during the generation leads another worker to finish the 
   const { request, owner, roomId } = await queuedRun(deps);
   // The heartbeat timeout is what tells Temporal the worker is gone: short here, so the test does not wait 30 s.
   const doomed = await startDoomedWorker(3_000);
-  await createTemporalRunLauncher(env.client).launch(request);
+  await launcher.launch(request);
   await doomed.said("generating");
 
   doomed.child.kill("SIGKILL");
@@ -106,7 +109,7 @@ it("a worker shut down during the generation stops it at once, and another worke
   const leaving = new FakeAgentRuntime().willGenerateUntilAborted();
   const first = await runWorkerFor(env, leaving, { deps });
   const firstRunning = first.run();
-  await createTemporalRunLauncher(env.client).launch(request);
+  await launcher.launch(request);
   await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
   await leaving.callStarted(1);
 

@@ -4,7 +4,7 @@ export { createDevIdentity } from "./adapters/better-auth/dev-identity.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
-export { connectTemporal, createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
+export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export type { Deps } from "./deps.ts";
 export {
   type AgentView,
@@ -64,7 +64,13 @@ export {
   renewPresence,
   signalTyping,
 } from "./modules/rooms/index.ts";
-export { changeRunState, generateRunReply, queueRuns, reportStuckRuns } from "./modules/runs/index.ts";
+export {
+  changeRunState,
+  generateRunReply,
+  postMessageAndRequestRuns,
+  queueRuns,
+  reportStuckRuns,
+} from "./modules/runs/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";
 export { closeDb, createDb } from "./platform/db/create-db.ts";
