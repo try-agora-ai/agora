@@ -75,6 +75,5 @@ export function loadConfig(env: Env = process.env) {
   };
 }
 
-export type WorkerConfig = ReturnType<typeof loadConfig>;
 /** How a run is executed: the part of the configuration the workflow and its activities follow. */
-export type RunSettings = WorkerConfig["run"];
+export type RunSettings = ReturnType<typeof loadConfig>["run"];

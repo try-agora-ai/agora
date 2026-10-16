@@ -1,4 +1,4 @@
-// Single development command: .env, Postgres and Redis, migrations, API and web.
+// Single development command: .env, Postgres, Redis and Temporal, migrations, API, web and the run worker.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,7 @@ ensureEnv();
 // Variables already set in the environment take precedence over the file.
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
-run("docker", ["compose", "up", "-d", "--wait", "postgres", "redis"]);
+run("docker", ["compose", "up", "-d", "--wait", "postgres", "redis", "temporal"]);
 run("bun", ["run", "db:migrate"]);
 // The sign-in without a provider (#133) comes with the sample people to sign in as; the seed runs once.
 if (process.env.DEV_SIGN_IN === "true") run("bun", ["run", "db:seed"]);
@@ -31,6 +31,7 @@ supervise(
   [
     { name: "@agora/api", dir: "apps/api" },
     { name: "@agora/web", dir: "apps/web" },
+    { name: "@agora/run-worker", dir: "apps/run-worker" },
   ].map(({ name, dir }) => ({ name, command: "bun", args: ["run", "--cwd", dir, "dev"] })),
   // `kill -9` on `bun run dev` ends Bun without a word to this process: that is why it is watched.
   { cwd: root, watchPids: launcherChain() },

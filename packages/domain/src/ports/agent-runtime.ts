@@ -13,7 +13,7 @@ export type AgentRuntimeInput = {
 };
 
 /** The usage of every call to the model in one reply, summed. */
-export type AgentUsage = {
+type AgentUsage = {
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;

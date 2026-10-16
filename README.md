@@ -16,9 +16,9 @@ bun run dev
 O `bun run dev` faz tudo, nesta ordem:
 
 1. cria o `.env` a partir do `.env.example`, se ele não existir (e acrescenta as variáveis que faltarem num `.env` que já existe, sem mexer nas outras);
-2. sobe Postgres e Valkey com `docker compose` e espera os dois ficarem prontos;
+2. sobe Postgres, Valkey e o servidor de desenvolvimento do Temporal com `docker compose` e espera os três ficarem prontos (a interface do Temporal fica em `http://localhost:8233`);
 3. aplica as migrations no banco da API;
-4. sobe a API em `http://localhost:3000` e a web em `http://localhost:5173`, as duas recarregando a cada mudança.
+4. sobe a API em `http://localhost:3000` e a web em `http://localhost:5173`, as duas recarregando a cada mudança, e o run worker, que executa os runs dos agents. O worker não recarrega sozinho (o SDK do Temporal cai com `node --watch`): depois de mudar o código dele, reinicie o `bun run dev`. Sem uma `OPENAI_API_KEY` de verdade no `.env`, todo run termina com erro na chamada ao modelo.
 
 Abra `http://localhost:5173`: sem sessão aparece a página de entrada, com Google e Microsoft; depois do login, a criação do workspace no primeiro acesso ou a página inicial do workspace. Com os valores `set-me` do `.env.example` os botões levam à página de erro do provedor; para entrar de verdade, cadastre os clientes OAuth (veja "Configuração"). Para conferir a API direto: `curl -i http://localhost:3000/health`.
 
@@ -32,13 +32,13 @@ NODE_ENV=development DEV_SIGN_IN=true bun run dev
 
 Além dos passos acima, o comando grava os dados de exemplo (`bun run db:seed`; rodar de novo completa o que uma execução interrompida deixou e não duplica nada): dois workspaces, Acme e Globex, cada um com uma Owner ou um Owner e um member, e Rooms com mensagens. A página de entrada ganha "Sign in as…" com essas pessoas; um clique entra como ela e leva à página inicial do workspace dela. Entrar como Ana (Acme) e abrir o endereço de uma Room de Globex responde "Room not found": é o isolamento entre workspaces. A API loga um aviso ao subir assim, e recusa subir com `DEV_SIGN_IN=true` em qualquer `NODE_ENV` que não seja `development` ([ADR-0027](docs/adr/0027-entrada-sem-provedor-so-em-desenvolvimento.md)).
 
-`Ctrl+C` encerra a API e a web, e `kill` no `bun run dev` também: nenhuma das duas fica para trás segurando a porta. Se uma delas cai, a outra é encerrada e o comando sai com erro. Postgres e Valkey continuam no ar; `bun run infra:down` derruba os dois.
+`Ctrl+C` encerra a API, a web e o run worker, e `kill` no `bun run dev` também: nenhum fica para trás segurando a porta. Se um deles cai, os outros são encerrados e o comando sai com erro. Postgres, Valkey e Temporal continuam no ar; `bun run infra:down` derruba todos.
 
 Ao receber `SIGTERM` ou `SIGINT`, a API para de aceitar conexões, fecha as ociosas e deixa os requests em andamento terminarem antes de fechar Postgres e Valkey. `SHUTDOWN_TIMEOUT_MS` define um único prazo para toda essa sequência (padrão: 10.000 ms; inteiro de 1 a 2.147.483.647). Encerramento limpo sai com código 0; falha ou prazo esgotado sai com código 1. No prazo esgotado, o log registra o limite e o número de conexões HTTP ainda abertas. Sinais repetidos mantêm o primeiro prazo.
 
 O servidor de chave-valor é o [Valkey](https://valkey.io), que fala o mesmo protocolo do Redis ([ADR-0017](docs/adr/0017-valkey-no-lugar-do-redis.md)). A biblioteca de conexão continua sendo `@redis/client`, e por enquanto o serviço do `compose.yaml`, as variáveis (`REDIS_URL`, `REDIS_PORT`, `TEST_REDIS_URL`), os arquivos e a resposta de `/health` ainda dizem "Redis": a renomeação vem num pull request próprio. Onde este documento diz Redis, o servidor é o Valkey.
 
-Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
+Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `TEMPORAL_PORT`, `TEMPORAL_UI_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
 
 Num git worktree, rode `bun run worktree:env` antes do `bun run dev`: ele escolhe portas livres para a API e a web e aponta o worktree para o Postgres e o Valkey do checkout principal. Para um Postgres e um Valkey só do worktree, use `bun run worktree:env --own-infra`. As regras estão em [`docs/ORCHESTRATION.md`](docs/ORCHESTRATION.md).
 
@@ -73,7 +73,7 @@ bun run verify                                    # o que o CI roda: lint, front
 | `node scripts/figma-comments.mjs reply <file-key> <section.json> <root-comment-id> <message.txt>` | Responde a um thread aberto da mesma seção com o texto do arquivo. Recusa comentário de outra seção, resposta, thread resolvido e texto vazio, e nunca repete um POST que falhou. |
 | `bun run typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
 | `bun run test` | `bun run test:scripts` e depois o Vitest em todos os pacotes, um por vez. |
-| `bun run build` | Bundle da API (`apps/api/dist`) e build da web (`apps/web/dist`). |
+| `bun run build` | Bundle da API (`apps/api/dist`), do run worker com os workflows pré-empacotados (`apps/run-worker/dist`) e build da web (`apps/web/dist`). |
 | `bun run db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `bun run db:migrate` | Aplica as migrations pendentes no banco da API. |
 
@@ -154,12 +154,12 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 
 | Variável | Quem usa | Obrigatória | Para quê |
 | --- | --- | --- | --- |
-| `API_DATABASE_URL` | API | sim | Endereço do banco da API. |
-| `REDIS_URL` | API | sim | Endereço do Valkey (o esquema da URL continua `redis://`). |
+| `API_DATABASE_URL` | API e run worker | sim | Endereço do banco da API, que o run worker divide com ela pelo domínio ([ADR-0004](docs/adr/0004-um-banco-por-servico.md)). |
+| `REDIS_URL` | API e run worker | sim | Endereço do Valkey (o esquema da URL continua `redis://`). |
 | `PORT` | API | não (3000) | Porta HTTP. |
 | `HOST` | API | não (`::`) | Endereço IP em que a API escuta; `::` aceita IPv6 e IPv4. |
 | `SHUTDOWN_TIMEOUT_MS` | API | não (10000) | Prazo único, em ms, para encerrar HTTP, Postgres e Valkey. Inteiro de 1 a 2.147.483.647. |
-| `LOG_LEVEL` | API | não (`info`) | `debug`, `info`, `warn` ou `error`. |
+| `LOG_LEVEL` | API e run worker | não (`info`) | `debug`, `info`, `warn` ou `error`. |
 | `BETTER_AUTH_URL` | API | sim | As rotas do login como o navegador e os provedores as veem: a origem da web mais `/api/auth` ([ADR-0020](docs/adr/0020-better-auth-no-lugar-do-workos.md)). |
 | `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | sim | Cliente OAuth do Google; o endereço de retorno é `<BETTER_AUTH_URL>/callback/google`. |
@@ -167,11 +167,21 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |
+| `TEMPORAL_ADDRESS` | API e run worker | não (`localhost:7233`) | `host:porta` do Temporal: o servidor de desenvolvimento do `compose.yaml` ou o do Temporal Cloud ([ADR-0021](docs/adr/0021-railway-production-hosting.md)). |
+| `TEMPORAL_NAMESPACE` | API e run worker | não (`default`) | Namespace do Temporal. |
+| `TEMPORAL_API_KEY` | API e run worker | no Temporal Cloud, sim | Chave de API do Temporal Cloud; liga o TLS. Vazia, a conexão é sem TLS (só o servidor de desenvolvimento). |
+| `OPENAI_API_KEY` | run worker | sim | Chave do provedor de modelos. Os testes simulam o provedor e não usam chave. |
+| `OPENAI_BASE_URL` | run worker | não | Um endereço que fala a API da OpenAI no lugar dela; o teste da imagem aponta para um provedor simulado. |
+| `RUN_HEARTBEAT_INTERVAL_MS`, `RUN_HEARTBEAT_TIMEOUT_MS`, `RUN_MAX_HEARTBEAT_THROTTLE_MS` | run worker | não (2000, 30000, 2000) | Heartbeat da activity do modelo. O cancelamento só chega numa resposta de heartbeat: o tempo de parada é de até o maior dos dois intervalos (#18). |
+| `RUN_MODEL_TIMEOUT_MS`, `RUN_MODEL_MAX_ATTEMPTS` | run worker | não (600000, 3) | Tempo máximo de uma tentativa da activity do modelo e número máximo de tentativas. |
+| `RUN_CONTEXT_TOKENS` | run worker | não (16000) | Orçamento, em tokens, das mensagens da Room enviadas ao modelo: entram as mais recentes que couberem, sempre com a do pedido. |
+| `RUN_STUCK_AFTER_MS`, `RUN_STUCK_CHECK_INTERVAL_MS` | run worker | não (600000, 60000) | Um run parado em `queued` ou `working` além desse tempo gera o aviso `run stuck`; a conferência roda a cada intervalo. |
+| `SHUTDOWN_GRACE_MS` | run worker | não (0) | Quanto o encerramento espera as activities em andamento; com 0, elas são canceladas e o Temporal as repete em outro worker. |
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `NGINX_RESOLVER` | web | na imagem, sim | Servidor DNS com que o nginx resolve `API_ORIGIN` de novo a cada 10 s, para achar a API depois de um redeploy: `127.0.0.11` numa rede do Docker. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
 | `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Valkey dos testes. |
-| `POSTGRES_PORT`, `REDIS_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
+| `POSTGRES_PORT`, `REDIS_PORT`, `TEMPORAL_PORT`, `TEMPORAL_UI_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
 
 A API valida as variáveis ao subir. Se faltar uma obrigatória, ela não sobe e a mensagem diz o nome: `Invalid environment: API_DATABASE_URL is required`.
 
@@ -184,6 +194,7 @@ Cada serviço tem a sua imagem, construída a partir da raiz do repositório, e 
 ```bash
 docker build -f apps/api/Dockerfile -t agora-api .
 docker build -f apps/web/Dockerfile -t agora-web .
+docker build -f apps/run-worker/Dockerfile -t agora-run-worker .
 
 docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations
 docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... agora-api
