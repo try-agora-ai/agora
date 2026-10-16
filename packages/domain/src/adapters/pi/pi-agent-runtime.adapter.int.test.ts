@@ -22,6 +22,7 @@ const input = (overrides: { model?: string; signal?: AbortSignal } = {}) => ({
   messages: ["[Maya]: what did we agree on?", "[Atlas]: to ship on Friday.", "[Maya]: sum it up"],
   model: overrides.model ?? "gpt-4.1",
   signal: overrides.signal ?? new AbortController().signal,
+  afterModelCall: () => true,
 });
 
 const textsOf = (body: unknown): string[] => JSON.stringify(body).match(/\[(Maya|Atlas)\]: [^"]*/g) ?? [];
@@ -35,6 +36,7 @@ describe("the pi agent runtime", () => {
     const reply = await runtime.reply(input());
 
     expect(reply).toEqual({
+      kind: "finished",
       text: "We ship on Friday.",
       usage: {
         inputTokens: 1000,
@@ -45,6 +47,29 @@ describe("the pi agent runtime", () => {
         costUsd: 0.0061,
       },
     });
+  });
+
+  // fails if: the run is not told each call to the model and its cost as it ends, so its limits are never checked
+  // (#20, item 2)
+  it("tells afterModelCall the usage of each call to the model, a failed one included", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "reply", text: "We ship on Friday.", usage: { input: 1000, output: 500, cached: 200 } },
+      { kind: "status", status: 503 },
+    );
+    const heard: Array<{ totalTokens: number; costUsd: number }> = [];
+    const afterModelCall = (usage: { totalTokens: number; costUsd: number }) => {
+      heard.push({ totalTokens: usage.totalTokens, costUsd: usage.costUsd });
+      return true;
+    };
+
+    await runtime.reply({ ...input(), afterModelCall });
+    await runtime.reply({ ...input(), afterModelCall }).catch(() => undefined);
+
+    expect(heard).toEqual([
+      { totalTokens: 1700, costUsd: 0.0061 },
+      { totalTokens: 0, costUsd: 0 },
+    ]);
   });
 
   // fails if: the instructions, the messages, their order, the model or the key do not reach the provider

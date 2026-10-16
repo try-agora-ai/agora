@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Button } from "@/components/ui/button";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
+import { useRunsNeedingAttention } from "@/hooks/use-runs-needing-attention.ts";
 import { type ApiClient, type ApiFailure, joinRoom, type RefusedMention, renameRoom } from "@/lib/api.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -178,6 +179,19 @@ export function RoomView({
     }
   }
   const agentName = (agentId: string) => agentNames.get(agentId) ?? formerAgentNames.get(agentId) ?? "Agent";
+  // #20: a line for each run that stopped or failed, for everyone; Dismiss for who asked and the Room's admins, whom
+  // the API checks again.
+  const attention = useRunsNeedingAttention({ client, roomId: room.id, events: log.events });
+  const notices = attention.runs.map((run) => ({
+    runId: run.runId,
+    status: run.status,
+    reason: run.reason,
+    agent: agentName(run.agentId),
+    onDismiss:
+      !readOnly && (people.isAdmin || run.requestedBy === user.id)
+        ? () => void attention.dismiss(run.runId)
+        : undefined,
+  }));
   const nameOf = (mention: { type: "agent" | "user"; id: string }) =>
     mention.type === "agent" ? agentNames.get(mention.id) : names.get(mention.id);
   mentionName.current = nameOf;
@@ -284,6 +298,7 @@ export function RoomView({
           roomName={roomName}
           names={names}
           agentName={agentName}
+          notices={notices}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
           emptyActions={

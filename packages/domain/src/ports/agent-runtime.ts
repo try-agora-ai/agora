@@ -10,10 +10,15 @@ export type AgentRuntimeInput = {
   model: string;
   /** Aborting it stops the call to the model. */
   signal: AbortSignal;
+  /**
+   * #20: told the usage of each call to the model as it ends, failed ones included. Answering false stops the reply
+   * before the next call: the run reached one of its limits.
+   */
+  afterModelCall: (usage: AgentUsage) => boolean;
 };
 
-/** The usage of every call to the model in one reply, summed. */
-type AgentUsage = {
+/** The usage of one call to the model, or of every call in one reply, summed. */
+export type AgentUsage = {
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -22,10 +27,14 @@ type AgentUsage = {
   costUsd: number;
 };
 
-export type AgentReply = { text: string; usage: AgentUsage };
+/**
+ * The agent's final text (`finished`), or that `afterModelCall` stopped it before it finished (`stopped`), with no
+ * text: nothing of a stopped reply is posted (#20).
+ */
+export type AgentReply = { kind: "finished"; text: string; usage: AgentUsage } | { kind: "stopped"; usage: AgentUsage };
 
 export type AgentRuntime = {
-  /** Resolves with the final text, or throws `AgentRuntimeError` when the model fails. */
+  /** Resolves with the reply, or throws `AgentRuntimeError` when the model fails. */
   reply(input: AgentRuntimeInput): Promise<AgentReply>;
 };
 

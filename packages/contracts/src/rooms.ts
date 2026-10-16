@@ -63,6 +63,8 @@ export const RoomEventType = z.enum([
   "agent.added",
   "agent.removed",
   "run.state_changed",
+  // #20: added after #12's list, as the log's format only grows.
+  "run.dismissed",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -198,22 +200,54 @@ const RoomRenamed = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+const runOf = { runId: RunId, agentId: AgentId, triggerSeq: z.number().int().positive() };
+
+/** #20: a run that reached one of its limits, why, and who asked for it. It posted nothing. */
+const LimitReachedRun = z.strictObject({
+  ...runOf,
+  status: z.literal("limit_reached"),
+  reason: z.enum(["step_limit", "active_time_limit", "cost_limit"]),
+  requestedBy: UserId,
+});
+
+/** #20: a run that failed, why in a closed list (never the provider's words), and who asked for it. */
+const FailedRun = z.strictObject({
+  ...runOf,
+  status: z.literal("failed"),
+  reason: z.enum(["model_unavailable", "model_refused", "timeout", "unexpected_error"]),
+  requestedBy: UserId,
+});
+
 /**
  * A run of an agent changed state (#18): `queued` when a person's mention asked for it, `working` while the model
  * generates, `done` when the reply is ready. `triggerSeq` is the seq of the message that asked for it. Nobody typed
- * it, so its author is the system.
+ * it, so its author is the system. #20: a run that posted nothing because it reached one of its limits
+ * (`limit_reached`) or failed (`failed`) says why and who asked for it: the Room shows a line of it until that person
+ * or an admin of the Room dismisses it.
  */
 const RunStateChanged = z.strictObject({
   seq: z.number().int().positive(),
   eventId: z.uuid(),
   type: z.literal("run.state_changed"),
   author: z.strictObject({ type: z.literal("system") }),
-  payload: z.strictObject({
-    runId: RunId,
-    agentId: AgentId,
-    status: z.enum(["queued", "working", "done"]),
-    triggerSeq: z.number().int().positive(),
-  }),
+  payload: z.discriminatedUnion("status", [
+    z.strictObject({ ...runOf, status: z.enum(["queued", "working", "done"]) }),
+    LimitReachedRun,
+    FailedRun,
+  ]),
+  createdAt: z.iso.datetime(),
+});
+
+/**
+ * A person dismissed, for everyone in the Room, the line of a run that stopped at a limit or failed (#20): who asked
+ * for it or an admin of the Room. The author is who dismissed it.
+ */
+const RunDismissed = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: z.uuid(),
+  type: z.literal("run.dismissed"),
+  author: z.strictObject({ type: z.literal("user"), id: UserId }),
+  payload: z.strictObject({ runId: RunId, agentId: AgentId }),
   createdAt: z.iso.datetime(),
 });
 
@@ -228,6 +262,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   agentChange("agent.removed"),
   RoomRenamed,
   RunStateChanged,
+  RunDismissed,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 
@@ -312,3 +347,21 @@ export const AccessLogResponse = z.strictObject({
   owners: z.array(z.strictObject({ userId: UserId, name: z.string() })),
 });
 export type AccessLogResponse = z.infer<typeof AccessLogResponse>;
+
+/** The ids of a run of a Room in a route (#20). */
+export const RoomRunParam = z.strictObject({ roomId: RoomId, runId: RunId });
+
+/**
+ * Body of `POST /rooms/:roomId/runs/:runId/dismiss` (#20): who asked for a run that stopped or failed, or an admin of
+ * the Room, dismisses its line for everyone in the Room. `eventId` as in a message.
+ */
+export const DismissRunBody = z.strictObject({ eventId: z.uuid() });
+
+/**
+ * Response of `GET /rooms/:roomId/runs/attention` (#20): the runs of the Room that stopped or failed and whose line
+ * nobody dismissed, in the order they were asked for. The web shows a line for each until it is dismissed.
+ */
+export const RunsNeedingAttentionResponse = z.strictObject({
+  runs: z.array(z.discriminatedUnion("status", [LimitReachedRun, FailedRun])),
+});
+export type RunsNeedingAttentionResponse = z.infer<typeof RunsNeedingAttentionResponse>;

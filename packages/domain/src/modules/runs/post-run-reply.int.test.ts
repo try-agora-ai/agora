@@ -14,6 +14,7 @@ import {
   removeRoomMember,
 } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
+import { endRunWithoutReply } from "./end-run-without-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 
@@ -253,3 +254,20 @@ it("a run that ends without posting stops its agent writing too", async () => {
   await view.until([]);
   await view.stop();
 });
+
+// fails if: a run that stops at a limit or fails leaves its agent writing in the Room (#20, item 6)
+it.each(["step_limit", "model_unavailable"] as const)(
+  "a run that ends with %s stops its agent writing",
+  async (outcome) => {
+    const deps = makeTestDeps();
+    const { owner, roomId, agentId, runId } = await adaAsked(deps);
+    const view = await writingSeenBy(deps, owner, roomId);
+    await view.until([{ type: "agent", id: agentId }]);
+
+    await endRunWithoutReply(deps, owner, { runId, outcome });
+
+    await view.until([]);
+    expect(view.lists.at(-1)).toEqual([]);
+    await view.stop();
+  },
+);

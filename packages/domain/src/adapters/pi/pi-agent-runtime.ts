@@ -1,7 +1,7 @@
 import { Agent } from "@earendil-works/pi-agent-core";
 import { type AssistantMessage, createModels, type UserMessage } from "@earendil-works/pi-ai";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import { type AgentReply, type AgentRuntime, AgentRuntimeError } from "../../ports/agent-runtime.ts";
+import { type AgentReply, type AgentRuntime, AgentRuntimeError, type AgentUsage } from "../../ports/agent-runtime.ts";
 
 // #18: the only place that imports pi (@earendil-works/*), pinned at 1.1.0. The catalog comes from createModels()
 // with the provider registered on it; the loose getModel and streamSimple of pi-ai/compat are not used.
@@ -30,6 +30,15 @@ function failureOf(message: AssistantMessage): AgentRuntimeError {
 const textOf = (message: AssistantMessage) =>
   message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
 
+const usageOf = (message: AssistantMessage): AgentUsage => ({
+  inputTokens: message.usage.input,
+  outputTokens: message.usage.output,
+  cacheReadTokens: message.usage.cacheRead,
+  cacheWriteTokens: message.usage.cacheWrite,
+  totalTokens: message.usage.totalTokens,
+  costUsd: message.usage.cost.total,
+});
+
 const userMessage = (text: string): UserMessage => ({
   role: "user",
   content: [{ type: "text", text }],
@@ -47,10 +56,19 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       if (!listed) throw new AgentRuntimeError("The model is not offered by the provider", { retryable: false });
       const model = options.baseUrl === undefined ? listed : { ...listed, baseUrl: options.baseUrl };
 
+      let stopped = false;
       const agent = new Agent({
         initialState: { systemPrompt: input.systemPrompt, model, tools: [] },
         streamFn: models.streamSimple.bind(models),
         getApiKey: () => options.apiKey,
+        // #20: each call to the model ends here, a failed one too, before pi makes the next. A no from the run, while
+        // the agent still has tool results to answer, ends the loop without that call.
+        finishTurn: (turn) => {
+          const mayGoOn = input.afterModelCall(usageOf(turn.message));
+          if (mayGoOn || turn.toolResults.length === 0) return undefined;
+          stopped = true;
+          return { action: "end" };
+        },
       });
       const assistants: AssistantMessage[] = [];
       const unsubscribe = agent.subscribe((event) => {
@@ -74,19 +92,15 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       if (!last) throw new AgentRuntimeError("The model produced no reply", { retryable: true });
       if (last.stopReason === "error" || last.stopReason === "aborted") throw failureOf(last);
 
-      const sum = (pick: (message: AssistantMessage) => number) =>
-        assistants.reduce((total, message) => total + pick(message), 0);
-      return {
-        text: textOf(last),
-        usage: {
-          inputTokens: sum((message) => message.usage.input),
-          outputTokens: sum((message) => message.usage.output),
-          cacheReadTokens: sum((message) => message.usage.cacheRead),
-          cacheWriteTokens: sum((message) => message.usage.cacheWrite),
-          totalTokens: sum((message) => message.usage.totalTokens),
-          costUsd: sum((message) => message.usage.cost.total),
-        },
-      };
+      const usage = assistants.map(usageOf).reduce((total, call) => ({
+        inputTokens: total.inputTokens + call.inputTokens,
+        outputTokens: total.outputTokens + call.outputTokens,
+        cacheReadTokens: total.cacheReadTokens + call.cacheReadTokens,
+        cacheWriteTokens: total.cacheWriteTokens + call.cacheWriteTokens,
+        totalTokens: total.totalTokens + call.totalTokens,
+        costUsd: total.costUsd + call.costUsd,
+      }));
+      return stopped ? { kind: "stopped", usage } : { kind: "finished", text: textOf(last), usage };
     },
   };
 }

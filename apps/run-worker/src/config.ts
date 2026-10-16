@@ -24,7 +24,24 @@ const WorkerEnv = z.object({
   RUN_HEARTBEAT_TIMEOUT_MS: ms(30_000),
   RUN_MAX_HEARTBEAT_THROTTLE_MS: ms(2_000),
   RUN_MODEL_TIMEOUT_MS: ms(600_000),
-  RUN_MODEL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(3),
+  // #20 decision: 4 attempts, the wait doubling from 2 seconds (2, 4, 8 s), for a failure of the provider for now.
+  RUN_MODEL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(4),
+  RUN_MODEL_RETRY_INITIAL_MS: ms(2_000),
+  // #20: a run's limits, starting values to calibrate. A step is one call to the model; active time is the time spent
+  // in the model's turn, not the waits between its attempts.
+  RUN_MAX_STEPS: z.coerce.number().int().min(1).max(10_000).default(64),
+  RUN_MAX_ACTIVE_MS: ms(1_800_000),
+  // In dollars here, a whole number of millionths of a dollar from then on (ADR-0036). Rounded here and not by the
+  // domain's helper: `instrument.ts` loads this file before the worker, and importing @agora/domain would load `pg`
+  // before its instrumentation.
+  RUN_MAX_COST_USD: z.coerce
+    .number()
+    .positive()
+    .max(10_000)
+    .default(5)
+    .transform((usd) => Math.round(usd * 1_000_000)),
+  /** #20, item 6: the safety net of a run's whole time, longer than its active time; past it the run fails. */
+  RUN_MAX_DURATION_MS: ms(2_700_000),
   /** #18 decision: the budget of the conversation sent to the model, in tokens. */
   RUN_CONTEXT_TOKENS: z.coerce.number().int().min(1).default(16_000),
   /** A run queued or working longer than this raises the alert "run stuck". */
@@ -58,6 +75,11 @@ export function loadConfig(env: Env = process.env) {
     throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
   }
   const parsed = result.data;
+  if (parsed.RUN_MAX_DURATION_MS <= parsed.RUN_MAX_ACTIVE_MS) {
+    throw new ConfigError(
+      "Invalid environment: RUN_MAX_DURATION_MS is invalid (it must be longer than RUN_MAX_ACTIVE_MS)",
+    );
+  }
   return {
     databaseUrl: parsed.API_DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
@@ -77,7 +99,14 @@ export function loadConfig(env: Env = process.env) {
       heartbeatTimeoutMs: parsed.RUN_HEARTBEAT_TIMEOUT_MS,
       modelTimeoutMs: parsed.RUN_MODEL_TIMEOUT_MS,
       modelMaxAttempts: parsed.RUN_MODEL_MAX_ATTEMPTS,
+      modelRetryInitialMs: parsed.RUN_MODEL_RETRY_INITIAL_MS,
       contextTokens: parsed.RUN_CONTEXT_TOKENS,
+      limits: {
+        maxSteps: parsed.RUN_MAX_STEPS,
+        maxActiveMs: parsed.RUN_MAX_ACTIVE_MS,
+        maxCostMicroUsd: parsed.RUN_MAX_COST_USD,
+      },
+      maxDurationMs: parsed.RUN_MAX_DURATION_MS,
     },
   };
 }

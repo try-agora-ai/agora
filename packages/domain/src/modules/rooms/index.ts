@@ -22,7 +22,15 @@ export { removeRoomAgent } from "./remove-room-agent.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
-export type { Mention, RoomEvent, RunStatus } from "./room-event.ts";
+export {
+  isRunFailure,
+  isRunLimit,
+  type Mention,
+  type RoomEvent,
+  type RunFailure,
+  type RunLimit,
+  type RunStatus,
+} from "./room-event.ts";
 export { renewAgentWriting, renewPresence, signalTyping, startAgentWriting, stopAgentWriting } from "./room-live.ts";
 export { listMessagesUpTo, listRoomAgentIds, type RoomMessage, type RoomView } from "./rooms.repo.ts";
 export { room } from "./rooms.schema.ts";

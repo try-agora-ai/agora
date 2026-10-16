@@ -2,25 +2,54 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { appendEvent, startAgentWriting, stopAgentWriting } from "../rooms/index.ts";
+import {
+  appendEvent,
+  type RoomEvent,
+  type RunFailure,
+  type RunLimit,
+  startAgentWriting,
+  stopAgentWriting,
+} from "../rooms/index.ts";
 import { stateEventId } from "./run-event-id.ts";
-import { findRun, type RunOutcome, transitionRun } from "./runs.repo.ts";
+import { type DoneOutcome, findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 
 type ChangeRunStateError = { code: "run_not_found" } | { code: "run_not_in_state" };
 
+/** Where the run goes, and how it ended once it finished. */
+type RunChange =
+  | { runId: string; status: "working" }
+  | { runId: string; status: "done"; outcome: Exclude<DoneOutcome, "posted"> }
+  | { runId: string; status: "limit_reached"; outcome: RunLimit }
+  | { runId: string; status: "failed"; outcome: RunFailure };
+
+/** The event of the run's new state. A run that stopped or failed says why, and who asked for it (#20). */
+function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type: "run.state_changed" }>["payload"] {
+  const base = { runId: run.id, agentId: run.agentId, triggerSeq: run.triggerSeq };
+  switch (change.status) {
+    case "working":
+    case "done":
+      return { ...base, status: change.status };
+    case "limit_reached":
+      return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
+    case "failed":
+      return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
+    default:
+      throw new Error(`A change of run state this code does not know: ${JSON.stringify(change satisfies never)}`);
+  }
+}
+
 /**
- * The run starts working or is done (#18, item 4): the row and `run.state_changed` change in one transaction, under
- * the Room's lock. Repeating a change that already happened (a retried activity) returns ok and writes nothing; a
- * change out of order (done before working) is refused. `outcome` says how a done run ended (#19); a run whose reply
- * was posted is moved by `postRunReply`, with its message, before it comes here.
+ * The run starts working or finishes (#18, item 4): the row and `run.state_changed` change in one transaction, under
+ * the Room's lock. Repeating a change that already happened (a retried activity) writes nothing and answers
+ * `resent`; a change out of order (done before working) is refused. `outcome` says how the run ended (#19); a run
+ * ends done, or limit_reached or failed, which post nothing (#20). A run whose reply was posted is moved by
+ * `postRunReply`, with its message, before it comes here.
  */
 export async function changeRunState(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input:
-    | { runId: string; status: "working" }
-    | { runId: string; status: "done"; outcome: Exclude<RunOutcome, "posted"> },
-): Promise<Result<void, ChangeRunStateError>> {
+  input: RunChange,
+): Promise<Result<{ resent: boolean }, ChangeRunStateError>> {
   const found = await findRun(deps.db, auth, input.runId);
   if (!found) return err({ code: "run_not_found" });
   const outcome = await appendEvent<ChangeRunStateError>(
@@ -31,7 +60,7 @@ export async function changeRunState(
       eventId: stateEventId(found.id, input.status),
       type: "run.state_changed",
       author: { type: "system" },
-      payload: { runId: found.id, agentId: found.agentId, status: input.status, triggerSeq: found.triggerSeq },
+      payload: payloadOf(found, input),
     },
     {
       // The system moves a run it already accepted, whoever is in the Room now (ADR-0030). Whether the reply still
@@ -44,7 +73,7 @@ export async function changeRunState(
           auth,
           input.status === "working"
             ? { runId: found.id, from: "queued", to: "working", at }
-            : { runId: found.id, from: "working", to: "done", at, outcome: input.outcome },
+            : { runId: found.id, from: "working", to: input.status, at, outcome: input.outcome },
         );
         return moved ? ok(undefined) : err({ code: "run_not_in_state" });
       },
@@ -58,19 +87,19 @@ export async function changeRunState(
     }
     return err(outcome.error);
   }
-  // ADR-0014: ids and state only. `done` is the source of the counter of runs finished.
+  // ADR-0014: ids and state only. A finished status is the source of the counter of runs by final state and reason.
   if (!outcome.value.resent) {
     deps.logger.info("run state changed", {
       runId: toPublicId("run", found.id),
       roomId: toPublicId("room", found.roomId),
       agentId: toPublicId("agent", found.agentId),
       status: input.status,
-      ...(input.status === "done" && { outcome: input.outcome }),
+      ...(input.status !== "working" && { outcome: input.outcome }),
     });
   }
   // #19, item 2: after the commit, and again on a repeated change, so a retried step puts back a signal it lost.
   const writing = { roomId: found.roomId, agentId: found.agentId, runId: found.id };
   if (input.status === "working") await startAgentWriting(deps, writing);
   else await stopAgentWriting(deps, writing);
-  return ok(undefined);
+  return ok({ resent: outcome.value.resent });
 }

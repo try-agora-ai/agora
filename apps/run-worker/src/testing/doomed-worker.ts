@@ -1,5 +1,6 @@
 // A run worker in a process of its own, for the test that kills it with SIGKILL in the middle of a generation
-// (#18): its agent runtime generates until aborted, and it says "generating" on stdout when the call started.
+// (#18): its agent runtime makes `modelCalls` calls to the model (#20), then generates until aborted, and it says
+// "generating" on stdout when the reply started.
 // The test passes everything as one JSON argument; it reads no environment.
 import { closeDb, createDb, createJsonLogger, createRedis, systemClock } from "@agora/domain";
 import { FakeAgentRuntime } from "@agora/domain/testing";
@@ -14,10 +15,11 @@ type DoomedWorkerInput = {
   redisUrl: string;
   redisPrefix: string;
   settings: RunSettings;
+  modelCalls?: number;
 };
 
 const input: DoomedWorkerInput = JSON.parse(process.argv[2] ?? "{}");
-const runtime = new FakeAgentRuntime().willGenerateUntilAborted();
+const runtime = new FakeAgentRuntime().willGenerateUntilAborted(input.modelCalls ?? 0, { costUsd: 0.01 });
 void runtime.callStarted(1).then(() => process.stdout.write("generating\n"));
 const db = createDb({ url: input.databaseUrl });
 const redis = createRedis({ url: input.redisUrl, keyPrefix: input.redisPrefix });
