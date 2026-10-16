@@ -23,7 +23,8 @@ RUN bun run --cwd apps/web build
 # Static files served by nginx, which also forwards /api to the API.
 FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 ENV PORT=8080
-# API_ORIGIN is required at startup (for example http://api:3000); without it nginx does not start.
+# API_ORIGIN (for example http://api:3000) and NGINX_RESOLVER (for example 127.0.0.11) are required at startup;
+# without them nginx does not start.
 COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html

@@ -41,7 +41,7 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - Code Connect: https://developers.figma.com/docs/code-connect/; a documentação o oferece no Professional com uma biblioteca e um framework ativos, mas a Figma recusou o mapeamento no PR #120 e ele fica suspenso enquanto o time estiver no Pro ([ADR-0023](adr/0023-code-connect-suspenso-no-plano-pro.md)).
 - Cota do MCP no plano Professional, assento Full: "Up to 200 per day, 10 per minute", compartilhada entre os agentes; ferramentas que escrevem no Figma, como `add_code_connect_map`, `create_new_file`, `generate_figma_design`, e `whoami` são isentas. Fonte: https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/, consultada em 2026-10-15 ([DESIGN.md](DESIGN.md#cota-do-mcp)).
 - Comentários: https://developers.figma.com/docs/rest-api/comments-endpoints/; credencial REST, recorte por seção e comandos em [DESIGN.md](DESIGN.md#ler-e-responder-comentários).
-- Decisão: [ADR-0022](adr/0022-figma-como-fonte-do-design.md) e [ADR-0023](adr/0023-code-connect-suspenso-no-plano-pro.md). Organização, nomes, tokens e aprovação de telas: [DESIGN.md](DESIGN.md).
+- Decisão: [ADR-0022](adr/0022-figma-como-fonte-do-design.md), [ADR-0023](adr/0023-code-connect-suspenso-no-plano-pro.md) e [ADR-0028](adr/0028-pen-dev-no-design-e-figma-como-doc-viva.md), que faz do Figma a documentação viva do que está em produção. Organização, nomes, tokens e aprovação de telas: [DESIGN.md](DESIGN.md).
 
 ### Claude Code
 

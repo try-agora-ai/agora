@@ -1,56 +1,73 @@
 import type { RoomResponse } from "@agora/contracts";
-import { Ellipsis, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { MentionOption } from "./mention-option.tsx";
+import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.tsx";
+import { Notice } from "./notice.tsx";
 import { SidePanelHeader } from "./side-panel-header.tsx";
 
 type Member = RoomResponse["members"][number];
-export type MemberAction = "make-admin" | "remove-admin-role" | "remove" | "leave";
 
 type Props = {
+  roomName: string;
   members: Member[];
+  /** Who has the Room open now (#15), the person included. */
+  present: ReadonlySet<string>;
   userId: string;
   /** Whether the person is an admin of the Room: only then are Add people and the admin actions shown. */
   isAdmin: boolean;
   /** The userId of the row whose action is on its way. */
   busy: string | null;
-  /** Why the last action was refused. */
+  /** Why the last change of role failed. */
   error: string | null;
   onAddPeople: () => void;
   onAction: (action: MemberAction, member: Member) => void;
   onClose: () => void;
 };
 
-const LABELS: Record<MemberAction, string> = {
-  "make-admin": "Make admin",
-  "remove-admin-role": "Remove admin role",
-  remove: "Remove from Room",
-  leave: "Leave Room",
-};
-
 /**
  * What a person may do on a row (#14). An admin: "Make admin" on a member, "Remove admin role" on any admin,
- * themself included, and "Remove from Room" on anyone else. Everyone: "Leave Room" on their own row. The API
- * decides again; the Room never ends without an admin, and the refusal says so.
+ * themself included, and "Remove from Room" on anyone else. Everyone: "Leave Room" on their own row. The only admin
+ * sees their role and their leaving turned off, with the reason (#138); the API decides again, and a refusal in a
+ * race with another admin still shows.
  */
-function actionsFor(member: Member, userId: string, isAdmin: boolean): MemberAction[] {
+function itemsFor(member: Member, userId: string, isAdmin: boolean, onlyAdmin: boolean, roomName: string) {
   const own = member.userId === userId;
-  if (!isAdmin) return own ? ["leave"] : [];
-  return [member.role === "member" ? "make-admin" : "remove-admin-role", own ? "leave" : "remove"];
+  if (!isAdmin) return own ? [{ action: "leave" as const }] : [];
+  const lastAdmin = onlyAdmin && member.role === "admin";
+  const items: MemberRowItem[] = [
+    member.role === "member"
+      ? { action: "make-admin" }
+      : lastAdmin
+        ? {
+            action: "remove-admin-role",
+            unavailable: `${roomName} needs at least one admin. Make someone else an admin first.`,
+          }
+        : { action: "remove-admin-role" },
+  ];
+  if (!own) items.push({ action: "remove" });
+  else if (lastAdmin) items.push({ action: "leave", unavailable: `You're the only admin of ${roomName}.` });
+  else items.push({ action: "leave" });
+  return items;
 }
 
 /**
- * The Members panel of a Room: part of the layout, beside the conversation, not an overlay (docs/DESIGN.md). It is
- * built from Work / Side panel header and Agents / Mention option; the panel itself has no approved screen yet.
+ * The Members panel of a Room (pen.dev, #138: Room / Members): part of the layout, beside the conversation, not an
+ * overlay (docs/DESIGN.md). Work / Side panel header, Add people for an admin, the failure of a change of role in a
+ * Feedback / Notice, and a Room / Member row per person.
  */
-export function RoomMembersPanel({ members, userId, isAdmin, busy, error, onAddPeople, onAction, onClose }: Props) {
+export function RoomMembersPanel({
+  roomName,
+  members,
+  present,
+  userId,
+  isAdmin,
+  busy,
+  error,
+  onAddPeople,
+  onAction,
+  onClose,
+}: Props) {
+  const onlyAdmin = members.filter((member) => member.role === "admin").length === 1;
   return (
     <aside aria-label="Members" className="flex h-svh w-86 shrink-0 flex-col gap-4 border-l border-border p-4">
       <SidePanelHeader active="members" onClose={onClose} />
@@ -60,49 +77,19 @@ export function RoomMembersPanel({ members, userId, isAdmin, busy, error, onAddP
           Add people
         </Button>
       )}
-      {error !== null && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      )}
+      {error !== null && <Notice>{error}</Notice>}
       <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto">
-        {members.map((member) => {
-          const name = member.userId === userId ? `${member.name} (you)` : member.name;
-          const actions = actionsFor(member, userId, isAdmin);
-          return (
-            <li key={member.userId} aria-label={name} className="flex items-center gap-2">
-              <MentionOption kind="person" name={name} detail={member.role === "admin" ? "Admin" : "Member"} />
-              {actions.length > 0 && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Actions for ${name}`}
-                      disabled={busy === member.userId}
-                      className="text-foreground"
-                    >
-                      <Ellipsis />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuGroup>
-                      {actions.map((action) => (
-                        <DropdownMenuItem
-                          key={action}
-                          variant={action === "remove" || action === "leave" ? "destructive" : "default"}
-                          onSelect={() => onAction(action, member)}
-                        >
-                          {LABELS[action]}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </li>
-          );
-        })}
+        {members.map((member) => (
+          <MemberRow
+            key={member.userId}
+            name={member.userId === userId ? `${member.name} (you)` : member.name}
+            role={member.role}
+            presence={present.has(member.userId) ? "online" : "none"}
+            items={itemsFor(member, userId, isAdmin, onlyAdmin, roomName)}
+            busy={busy === member.userId}
+            onAction={(action) => onAction(action, member)}
+          />
+        ))}
       </ul>
     </aside>
   );

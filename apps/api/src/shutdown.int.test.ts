@@ -1,10 +1,11 @@
-import { EventEmitter, once } from "node:events";
+import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import { connect } from "node:net";
 import { closeDb, createDb } from "@agora/domain";
 import { createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createShutdown, exitOnSignals } from "./shutdown.ts";
+import { fakeProcess } from "./testing/fake-process.ts";
 
 async function listeningServer() {
   const server = createServer();
@@ -280,23 +281,6 @@ it("preserves every in-flight request sharing one HTTP connection", async () => 
     await closing;
   }
 });
-
-// Stands in for the Node process: the test sends the signals and sees the exit code without ending the test runner.
-function fakeProcess() {
-  const signals = new EventEmitter();
-  const exited = Promise.withResolvers<number>();
-  const codes: number[] = [];
-  return {
-    on: (signal: NodeJS.Signals, listener: () => void) => signals.on(signal, listener),
-    exit: (code: number) => {
-      codes.push(code);
-      exited.resolve(code);
-    },
-    send: (signal: NodeJS.Signals) => signals.emit(signal),
-    exited: exited.promise,
-    codes,
-  };
-}
 
 // fails if: a supported signal does not start the shutdown or a clean shutdown exits nonzero
 it.each(["SIGTERM", "SIGINT"] satisfies NodeJS.Signals[])(

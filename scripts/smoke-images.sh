@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 id="agora-smoke-$$"
 env_probe_dir=""
 cleanup() {
-  docker rm -f "$id-web" "$id-api" "$id-postgres" "$id-redis" >/dev/null 2>&1 || true
+  docker rm -f "$id-web" "$id-api" "$id-holder" "$id-postgres" "$id-redis" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" >/dev/null 2>&1 || true
   if [ -n "$env_probe_dir" ]; then rm -rf -- "$env_probe_dir"; fi
@@ -67,13 +67,18 @@ for _ in 1 2; do
 done
 
 echo "== api and web up"
-docker run -d --name "$id-api" --network "$id" --network-alias api -p 127.0.0.1::3000 \
-  -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
-  -e BETTER_AUTH_URL=http://localhost:8080/api/auth -e BETTER_AUTH_SECRET=smoke-test-secret-of-at-least-32-chars \
-  -e GOOGLE_CLIENT_ID=smoke -e GOOGLE_CLIENT_SECRET=smoke -e MICROSOFT_CLIENT_ID=smoke -e MICROSOFT_CLIENT_SECRET=smoke \
-  "agora-api:$id" >/dev/null
+start_api() {
+  docker run -d --name "$id-api" --network "$id" --network-alias api -p 127.0.0.1::3000 \
+    -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
+    -e BETTER_AUTH_URL=http://localhost:8080/api/auth -e BETTER_AUTH_SECRET=smoke-test-secret-of-at-least-32-chars \
+    -e GOOGLE_CLIENT_ID=smoke -e GOOGLE_CLIENT_SECRET=smoke -e MICROSOFT_CLIENT_ID=smoke -e MICROSOFT_CLIENT_SECRET=smoke \
+    "agora-api:$id" >/dev/null
+}
+api_ip() { docker inspect -f "{{(index .NetworkSettings.Networks \"$id\").IPAddress}}" "$id-api"; }
+start_api
+# 127.0.0.11 is Docker's own DNS on a user-defined network.
 docker run -d --name "$id-web" --network "$id" -p 127.0.0.1::8080 \
-  -e API_ORIGIN=http://api:3000 "agora-web:$id" >/dev/null
+  -e API_ORIGIN=http://api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
 api="http://$(docker port "$id-api" 3000/tcp | head -n1)"
 web="http://$(docker port "$id-web" 8080/tcp | head -n1)"
 
@@ -84,6 +89,28 @@ curl -fsS "$web/" | grep -q '<div id="root">' ||
   { echo "the web did not serve the home page; check the web image build and its server config" >&2; exit 1; }
 curl -fsS "$web/api/health" | grep -q '"status":"ok"' ||
   { echo "the web did not proxy /api to the API; check API_ORIGIN and the proxy config" >&2; exit 1; }
+
+# fails if: the proxy stops removing the /api prefix on the stream route, which then answers 404 instead of 401
+echo "== web: /api prefix removed on the realtime route"
+problem=$(curl -s "$web/api/realtime?room=room_smoke")
+echo "$problem" | grep -q '"status":401' ||
+  { echo "/api/realtime through the web must reach the API's /realtime and get its 401; got: $problem" >&2; exit 1; }
+
+# fails if: nginx keeps the address it resolved at startup and loses the API after it is redeployed elsewhere
+echo "== web: finds the API again after it comes back on another address"
+old_ip=$(api_ip)
+docker rm -f "$id-api" >/dev/null
+# A container started in between takes the freed address, or the allocator moves past it: either way the new API
+# gets a different one.
+docker run -d --name "$id-holder" --network "$id" "$valkey_image" >/dev/null
+start_api
+new_ip=$(api_ip)
+[ "$new_ip" != "$old_ip" ] || { echo "the API came back on the same address; the check proves nothing" >&2; exit 1; }
+api="http://$(docker port "$id-api" 3000/tcp | head -n1)"
+wait_for "GET /health on the new api" curl -fsS "$api/health"
+wait_for "GET /api/health through the web after the API moved from $old_ip to $new_ip" \
+  sh -c "curl -fsS '$web/api/health' | grep -q '\"status\":\"ok\"'"
+docker rm -f "$id-holder" >/dev/null
 
 # fails if: a location loses security headers through nginx inheritance, or the API enables CORS/HSTS
 expect_header() {

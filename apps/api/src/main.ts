@@ -1,20 +1,14 @@
-import { createServer } from "node:http";
 import { createJsonLogger } from "@agora/domain";
-import { getRequestListener } from "@hono/node-server";
-import { createApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createDeps } from "./deps.ts";
-import { createShutdown, exitOnSignals } from "./shutdown.ts";
+import { startServer } from "./server.ts";
 
 function start() {
   const config = loadConfig();
   const logger = createJsonLogger({ level: config.logLevel });
-  const errorOptions = { fullErrorStack: config.fullErrorStack };
   const deps = createDeps(config, logger);
 
-  const server = createServer(getRequestListener(createApp(deps, errorOptions).fetch));
-  exitOnSignals(createShutdown(server, deps, config.shutdownTimeoutMs), logger);
-  server.listen(config.port, () => logger.info("api listening", { port: config.port }));
+  startServer(deps, config);
 }
 
 try {

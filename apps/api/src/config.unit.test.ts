@@ -61,6 +61,7 @@ it("rejects a PORT that is not a number", () => {
 
 it("uses the defaults when only the required variables are set", () => {
   expect(loadConfig(valid)).toEqual({
+    host: "::",
     port: 3000,
     shutdownTimeoutMs: 10_000,
     logLevel: "info",
@@ -101,6 +102,17 @@ it("rejects an unsupported NODE_ENV when full error stacks are disabled", () => 
 
 it("reads PORT and LOG_LEVEL from the environment", () => {
   expect(loadConfig({ ...valid, PORT: "8080", LOG_LEVEL: "debug" })).toMatchObject({ port: 8080, logLevel: "debug" });
+});
+
+// fails if: the API listens on IPv4 only and a private network that resolves to IPv6 cannot reach it
+it("listens on every IPv6 and IPv4 address unless HOST says otherwise", () => {
+  expect(loadConfig(valid).host).toBe("::");
+  expect(loadConfig({ ...valid, HOST: "0.0.0.0" }).host).toBe("0.0.0.0");
+});
+
+// fails if: a bracketed or mistyped address reaches the server and only fails when it tries to listen
+it.each(["[::]", "0.0.0", "api.internal"])("rejects HOST=%s, which is not an IP address", (host) => {
+  expect(() => loadConfig({ ...valid, HOST: host })).toThrow("HOST");
 });
 
 it("the migrations command only requires the database URL", () => {

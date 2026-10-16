@@ -1,9 +1,9 @@
 # Design no Figma
 
-Como o arquivo de design do Ágora é organizado e como pessoas e agentes trabalham nele. Vale para quem lê, cria ou move qualquer coisa no Figma. O épico é o #83.
+Como o arquivo de design do Ágora é organizado e como pessoas e agentes trabalham nele. Vale para quem lê, cria ou move qualquer coisa no Figma, e para quem desenha uma tela nova no pen.dev. O épico é o #83.
 
 - **Arquivo:** [Ágora — Jornadas e wireframes](https://www.figma.com/design/LbWnGY1tdO9Iy66enamdfS), do time ÁGORA COMPANY.
-- **Sentido:** o Figma é a fonte do design e o código segue o Figma. O código não escreve no Figma.
+- **Sentido (ADR-0028):** tela e componente novos são desenhados no pen.dev, e o `.pen` aprovado no repositório é a fonte; o código segue o `.pen`. O Figma é a documentação viva do que está em produção e foi validado no staging: só recebe a tela pela sincronização (veja "Feature com tela"), e nenhuma implementação o lê para decidir o que construir.
 - **Acesso de agentes:** pelo MCP remoto da Figma (configuração em [LIBRARIES.md](LIBRARIES.md#figma-na-esteira-de-agentes)). As skills oficiais vêm do próprio MCP (`skill://figma/<nome>/SKILL.md`). Carregue `figma-use` antes de qualquer script no arquivo e `figma-design-to-code` antes de ler um componente para implementar.
 - **Ligação com o código:** pelo nome do componente (veja "Nomes"); o Code Connect fica suspenso enquanto o time estiver no plano Pro da Figma ([ADR-0023](adr/0023-code-connect-suspenso-no-plano-pro.md)). O fluxo está na skill `componentes`.
 
@@ -24,9 +24,9 @@ A ordem e os nomes são estes. Página nova só entra mudando esta tabela.
 | `00 / Context` | Leitura do produto e o porquê do design | Tela, componente |
 | `10 / Research` | Pesquisa de referência (capturas comentadas de outros produtos) | Design do Ágora |
 | `20 / Foundations` | Cores, tipografia, espaçamento e raio do Ágora, e a direção de marca | Componente, tela |
-| `30 / Components` | Só componentes e conjuntos de variantes publicáveis, um por nome | Frame de revisão, exemplo, tela, instância solta |
-| `40 / Screens` | Telas aceitas, agrupadas em seções por área ou jornada | Exploração, alternativa descartada |
-| `50 / Explorations` | Explorações, alternativas, revisões de componente e de tela, com data ou versão | Componente usado por tela aceita |
+| `30 / Components` | Só componentes e conjuntos de variantes publicáveis, um por nome, sincronizados da biblioteca do pen.dev | Frame de revisão, exemplo, tela, instância solta |
+| `40 / Screens` | Telas em produção e validadas no staging, sincronizadas do `.pen`, agrupadas em seções por área ou jornada | Tela que ainda não está em produção, exploração, alternativa descartada |
+| `50 / Explorations` | Explorações e revisões de antes do ADR-0028, com data ou versão | Revisão nova (vai no pull request), componente usado por tela aceita |
 | `90 / Archive` | Legado e exemplos que saíram de uso, guardados para consulta | Nada que esteja em revisão |
 
 ## Nomes
@@ -48,7 +48,7 @@ Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do pr
 
 As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay`, `People` (pessoas do workspace e convites, #123) e `Work`. Área nova entra nesta lista no mesmo pull request.
 
-O nome do componente é também a ligação com o código (ADR-0023): `Conversation / Message bubble` é `MessageBubble`, em `apps/web/src/components/agora/message-bubble.tsx`. Renomear no Figma pede renomear no código no mesmo pull request.
+O nome do componente é também a ligação com o código (ADR-0023): `Conversation / Message bubble` é `MessageBubble`, em `apps/web/src/components/agora/message-bubble.tsx`. Renomear na biblioteca do pen.dev (`design/spike-pen/build-lib.mjs`) pede renomear no código no mesmo pull request, e a sincronização leva o nome novo ao Figma. O pull request do componente prova a ligação com o caminho do `.pen` e do PNG e o nome na biblioteca, não com o link do Figma (ADR-0028).
 
 ### Variáveis
 
@@ -78,17 +78,18 @@ A unificação das variáveis e dos estilos atuais para estes nomes é a #86.
 
 ## Feature com tela: o design vem antes do código
 
-Decisão do fundador (2026-10-15). Toda feature que cria ou muda uma tela passa por três passos, nesta ordem:
+Decisões do fundador (2026-10-15; o lugar do design é o ADR-0028). Toda feature que cria ou muda uma tela passa por quatro passos, nesta ordem:
 
-1. **Design no Figma.** Um agente (ou uma pessoa) desenha a tela em `50 / Explorations`, numa seção com o número da issue, usando só componentes de `30 / Components` e variáveis de `Tokens`. Componente que falta é desenhado na mesma seção e marcado como novo.
-2. **Revisão humana.** O fundador comenta no próprio Figma. O agente responde cada comentário atendido com o que mudou (veja "Ler e responder comentários"), e o fundador marca como resolvido o que confere. O passo termina quando o fundador escreve o ok na issue de design.
-3. **Código.** Só depois do ok a tela aprovada sobe para `40 / Screens`, o componente novo sobe para `30 / Components`, e a issue de código é liberada. Diferença entre o código e a tela aprovada é defeito, não escolha do agente.
+1. **Design no pen.dev.** Um agente desenha a tela em `design/<issue>-<assunto>/`, com um `build.mjs` que escreve cada `.pen` pelo editor sem interface (`pen interactive -o`, nunca o MCP do app), usando só instâncias de `design/spike-pen/agora.lib.pen` e variáveis `$agora:`. Componente que falta entra em `design/spike-pen/build-lib.mjs`, marcado como proposta, e a biblioteca é gerada pelo script. O PNG de cada estado é exportado para `png/`, e `node design/spike-pen/check-pen.mjs` passa nos `.pen`. Os modelos são `design/123-members/` e `design/121-reconnect/`; o fluxo e as armadilhas estão em `docs/research/pen-dev.md`.
+2. **Revisão humana no GitHub.** O fundador comenta no pull request da issue de design, no PNG, no `.pen` ou na conversa. O agente responde cada comentário atendido com o que mudou e o PNG novo. O passo termina com o ok do fundador no pull request.
+3. **Código.** Depois do ok, a issue de código é liberada e segue o `.pen` e o PNG do repositório. Diferença entre o código e a tela aprovada é defeito, não escolha do agente.
+4. **Sincronização com o Figma.** Quando o fundador valida a tela no staging, a issue de código ganha uma tarefa de sincronização: um agente sobe a tela para `40 / Screens` e o componente novo para `30 / Components` pelo MCP da Figma, com instâncias e variáveis do próprio arquivo, e registra o link na issue. O orçamento é de 3 a 6 chamadas por tela (`docs/research/pen-dev.md`, seção 5), num lote por dia, seguindo "Cota do MCP"; com erro de cota, o agente para e anota na issue o que falta.
 
 A captura da tela no pull request vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada (README, "Entrar sem OAuth, só na sua máquina"); não monte uma prévia falsa com a API de teste.
 
 ### Ler e responder comentários
 
-O MCP oficial não lê nem responde comentários. Use `node scripts/figma-comments.mjs`, que chama a [API REST de comentários](https://developers.figma.com/docs/rest-api/comments-endpoints/). O OAuth do MCP e o token REST são credenciais diferentes.
+Vale para comentários no Figma, que agora é a documentação do que está em produção; a revisão de tela nova é no pull request. O MCP oficial não lê nem responde comentários. Use `node scripts/figma-comments.mjs`, que chama a [API REST de comentários](https://developers.figma.com/docs/rest-api/comments-endpoints/). O OAuth do MCP e o token REST são credenciais diferentes.
 
 O fundador guarda seu personal access token, com os escopos `file_comments:read` e `file_comments:write`, em `~/.config/agora/figma-token`, fora do repositório, com permissão `600`. `FIGMA_TOKEN_FILE` troca **o caminho do arquivo**, nunca contém o token. O script lê esse arquivo diretamente: não copie a credencial para `.env`, argumento de comando, prompt, comentário ou log. Não precisa de escopo de leitura do conteúdo do arquivo.
 
@@ -116,7 +117,7 @@ Pins sem `node_id` ficam fora por padrão. Se a posição foi conferida na pági
 
 O script só usa GET e POST no host oficial, recusa redirects e encerra cada request em 20 segundos. Em 403, confira validade e escopos; em 429, respeite o intervalo indicado pelo Figma antes de tentar de novo. Em falha de POST, confira o thread antes de repetir: a conexão pode ter caído depois da gravação. Não há retry automático. Apague os recortes e os textos de resposta temporários ao terminar; mantenha o token no local do fundador.
 
-Na quebra em issues, a tela vira uma issue de design (`mode: hitl`, rótulo `needs: design`) que bloqueia a issue de código.
+Na quebra em issues, a tela vira uma issue de design (`mode: hitl`, rótulo `needs: design`) que bloqueia a issue de código, e a issue de código leva o passo de sincronização com o Figma no fim.
 
 ## Diálogo, Sheet, popover ou página
 
@@ -158,9 +159,9 @@ A Room é vista só pelos membros. "Create your first Room", nos estados vazios 
 
 ## Regras
 
-- **Componente nasce em `30 / Components` quando vai para o código.** Até lá, ele vive na exploração que o propôs.
+- **Componente chega a `30 / Components` pela sincronização**, depois que a tela que o usa é validada no staging. Até lá, ele vive em `design/spike-pen/build-lib.mjs`.
 - **Uma variante é parte do conjunto.** Variante solta, fora do conjunto do componente, não fica em `30 / Components`: entra no conjunto ou vai para `90 / Archive` com o nome `Archive / Loose variant / <nome>`.
-- **Revisão de componente ou de tela é uma seção em `50 / Explorations`**, com versão ou data no nome. Quando aprovada, o componente sobe para `30 / Components` e a tela para `40 / Screens`; a seção de revisão fica onde está.
+- **Revisão de componente ou de tela é o pull request da issue de design** (ADR-0028). As seções de `50 / Explorations` ficam onde estão, como registro.
 - **Nada em uso é apagado.** O que sai de uso vai para `90 / Archive`. Antes de apagar qualquer componente, confira que ele não tem instâncias.
 - **Antes de reorganizar, salve uma versão no histórico** (`Ctrl+Alt+S`, com o número da issue no nome). A API do Figma não salva versões: um agente pede isso a uma pessoa e espera.
 - **Só componentes e variáveis do próprio arquivo.** Bibliotecas da comunidade (Material, iOS, macOS) não são ligadas ao arquivo.
