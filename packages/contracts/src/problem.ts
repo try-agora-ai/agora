@@ -36,6 +36,8 @@ export const ProblemCode = z.enum([
   "model_not_supported",
   // #16: an archived agent is restored before it is edited.
   "agent_archived",
+  // #162: the eventId was already used in the Room by another person or for another operation; the event is not sent.
+  "event_id_conflict",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
