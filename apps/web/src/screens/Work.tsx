@@ -26,6 +26,8 @@ type Props = {
   onSignedOut: () => void;
   /** Resolves with the message to show when the session was not ended, or `null` when it was. */
   onSignOut: () => Promise<string | null>;
+  /** Manage → Members, for an Owner. */
+  onOpenManage: () => void;
 };
 
 // Figma: the AppSidebar is 272 px wide.
@@ -38,7 +40,17 @@ type RoomState =
   | { kind: "failed"; roomId: string; message: string };
 
 /** Work: the sidebar with the person's Rooms and, in the center, the Room the address points to. */
-export function Work({ client, realtime, user, workspace, initialPath, failureText, onSignedOut, onSignOut }: Props) {
+export function Work({
+  client,
+  realtime,
+  user,
+  workspace,
+  initialPath,
+  failureText,
+  onSignedOut,
+  onSignOut,
+  onOpenManage,
+}: Props) {
   const [path, setPath] = useState(initialPath);
   const [rooms, setRooms] = useState<RoomListResponse["rooms"] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -105,11 +117,12 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
     };
   }, [client, roomId, user.id, workspace.id, failureText, onSignedOut]);
 
-  function openRoom(id: string) {
-    const next = roomPath(id);
+  function openPath(next: string) {
     window.history.pushState(null, "", next);
     setPath(next);
   }
+
+  const openRoom = (id: string) => openPath(roomPath(id));
 
   async function addRoom(name: string): Promise<string | null> {
     const result = await createRoom(client, name);
@@ -151,6 +164,9 @@ export function Work({ client, realtime, user, workspace, initialPath, failureTe
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
       <WorkSidebar
+        area="work"
+        onOpenWork={() => openPath("/")}
+        onOpenManage={onOpenManage}
         user={user}
         workspace={workspace}
         rooms={rooms}

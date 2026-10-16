@@ -18,7 +18,8 @@ export function fakeApiFetch(routes: Record<string, Reply | Promise<Reply> | Arr
     const reply = await (Array.isArray(scripted) ? scripted.shift() : scripted);
     if (reply === undefined) throw new Error(`fakeApiFetch: unscripted call to ${call}. Add it to the routes.`);
     if (reply instanceof Error) throw reply;
-    return new Response(JSON.stringify(reply.body), {
+    // A 204 has no body; the Response constructor refuses one.
+    return new Response(reply.status === 204 ? null : JSON.stringify(reply.body), {
       status: reply.status,
       headers: { "content-type": "application/json" },
     });

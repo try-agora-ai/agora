@@ -3,7 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type ApiClient, type ApiFailure, createWorkspace, fetchMe, signInUrl, signOut } from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
+import { isManagePath, MEMBERS_PATH } from "@/lib/route.ts";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
+import { Members } from "@/screens/Members.tsx";
 import { SignIn } from "@/screens/SignIn.tsx";
 import { Work } from "@/screens/Work.tsx";
 
@@ -39,7 +41,19 @@ export default function App({
   navigate = (url) => window.location.assign(url),
 }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [path, setPath] = useState(location.pathname);
   const signedOut = useCallback(() => setState({ kind: "signed-out" }), []);
+
+  useEffect(() => {
+    const onPopState = () => setPath(window.location.pathname);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const go = useCallback((next: string) => {
+    window.history.pushState(null, "", next);
+    setPath(next);
+  }, []);
 
   const load = useCallback(async () => {
     const result = await fetchMe(client);
@@ -90,23 +104,45 @@ export default function App({
     );
   }
 
+  async function endSession() {
+    const result = await signOut(client);
+    // Only a confirmed sign-out shows the sign-in page; otherwise the session may still be open.
+    if (!result.ok)
+      return result.failure === "unreachable" ? failureText.unreachable : "Could not sign out. Try again.";
+    setState({ kind: "signed-out" });
+    return null;
+  }
+
+  // #123: only Owners see Manage; a member at its address gets Work, as if it did not exist.
+  if (me.workspace.role === "owner" && isManagePath(path)) {
+    return (
+      <Members
+        client={client}
+        user={me.user}
+        workspace={me.workspace}
+        failureText={textOf}
+        onSignedOut={signedOut}
+        onSignOut={endSession}
+        onOpenWork={() => go("/")}
+        onLeft={() => {
+          go("/");
+          void load();
+        }}
+      />
+    );
+  }
+
   return (
     <Work
       client={client}
       realtime={realtime}
       user={me.user}
       workspace={me.workspace}
-      initialPath={location.pathname}
+      initialPath={path}
       failureText={textOf}
       onSignedOut={signedOut}
-      onSignOut={async () => {
-        const result = await signOut(client);
-        // Only a confirmed sign-out shows the sign-in page; otherwise the session may still be open.
-        if (!result.ok)
-          return result.failure === "unreachable" ? failureText.unreachable : "Could not sign out. Try again.";
-        setState({ kind: "signed-out" });
-        return null;
-      }}
+      onSignOut={endSession}
+      onOpenManage={() => go(MEMBERS_PATH)}
     />
   );
 }

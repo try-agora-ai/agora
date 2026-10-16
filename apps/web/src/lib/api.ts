@@ -1,5 +1,9 @@
 import type { AppType } from "@agora/api/client";
 import {
+  InvitePreviewResponse,
+  InviteSentResponse,
+  MemberResponse,
+  MembersResponse,
   MeResponse,
   Problem,
   RoomCandidatesResponse,
@@ -217,6 +221,96 @@ export async function createWorkspace(client: ApiClient, name: string): Promise<
   }
   if (res.status === 400 || res.status === 409) return refusal(res);
   return read(async () => res, 201, WorkspaceResponse);
+}
+
+/** A refusal of the API, by `code` (the web decides by it, ADR-0011), with the message to show. */
+export type Refused = { ok: false; failure: "refused"; code: Problem["code"]; message: string };
+
+/** Like `refusal`, keeping the problem's `code` for a screen that shows something different for each. */
+async function refusedWithCode(res: Response): Promise<Refused | { ok: false; failure: "unexpected" }> {
+  const problem = Problem.safeParse(await res.json().catch(() => undefined));
+  if (!problem.success) return { ok: false, failure: "unexpected" };
+  return { ok: false, failure: "refused", code: problem.data.code, message: problem.data.detail ?? problem.data.title };
+}
+
+/** Sends the request; a 403, 404, 409 or 410 is a refusal with its code, any other answer goes to `then`. */
+async function act<T>(
+  request: () => Promise<Response>,
+  then: (res: Response) => Promise<ApiResult<T>>,
+): Promise<ApiResult<T> | Refused> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([403, 404, 409, 410].includes(res.status)) return refusedWithCode(res);
+  return then(res);
+}
+
+/** The answer of `act` read by `schema`, when its status is one of `accepted`. */
+const answer =
+  <T>(accepted: number[], schema: Schema<T>) =>
+  (res: Response) =>
+    read(async () => res, accepted.includes(res.status) ? res.status : (accepted[0] ?? 0), schema);
+
+/** An answer of `act` with no body. */
+const noContent = async (res: Response): Promise<ApiResult<null>> => {
+  if (res.status === 401) return { ok: false, failure: "unauthenticated" };
+  return res.status === 204 ? { ok: true, value: null } : { ok: false, failure: "unexpected" };
+};
+
+/** Manage → Members: the people of the workspace and the pending invites, for an Owner. */
+export const fetchMembers = (client: ApiClient) => read(() => client.members.$get(), 200, MembersResponse);
+
+/** "Make owner" (`owner`) or "Change to member" (`member`). */
+export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "member") =>
+  act(() => client.members[":userId"].role.$put({ param: { userId }, json: { role } }), answer([200], MemberResponse));
+
+/** "Allow creating agents" (`true`) or "Stop allowing creating agents" (`false`). */
+export const setAgentPermission = (client: ApiClient, userId: string, allowed: boolean) =>
+  act(
+    () => client.members[":userId"]["agent-permission"].$put({ param: { userId }, json: { allowed } }),
+    answer([200], MemberResponse),
+  );
+
+/** "Remove from workspace", or "Leave workspace" when `userId` is the person's own. */
+export const removeFromWorkspace = (client: ApiClient, userId: string) =>
+  act(() => client.members[":userId"].$delete({ param: { userId } }), noContent);
+
+/** Invites one email: 201 for a new invite, 200 when a pending invite of the email was renewed. */
+export const inviteEmail = (client: ApiClient, email: string) =>
+  act(() => client.invites.$post({ json: { email } }), answer([201, 200], InviteSentResponse));
+
+/** "Resend invite": 7 more days and a new link. */
+export const resendInvite = (client: ApiClient, inviteId: string) =>
+  act(() => client.invites[":inviteId"].resend.$post({ param: { inviteId } }), answer([200], InviteSentResponse));
+
+/** "Revoke invite": its link stops working. */
+export const revokeInvite = (client: ApiClient, inviteId: string) =>
+  act(() => client.invites[":inviteId"].revoke.$post({ param: { inviteId } }), noContent);
+
+/** The invite behind a link, for the screen with "Join workspace"; a refusal says why it cannot be used. */
+export const previewInvite = (client: ApiClient, token: string) =>
+  act(() => client.invites.preview.$post({ json: { token } }), answer([200], InvitePreviewResponse));
+
+/** "Join workspace". */
+export const acceptInvite = (client: ApiClient, token: string) =>
+  act(() => client.invites.accept.$post({ json: { token } }), answer([200], WorkspaceResponse));
+
+/** Emails a sign-in link to `email`. The API answers the same whether or not the address has an account. */
+export async function sendSignInLink(
+  client: ApiClient,
+  email: string,
+  returnTo: string,
+): Promise<ApiResult<null> | { ok: false; failure: "rate_limited" }> {
+  try {
+    const res = await client.auth["email-link"].$post({ json: { email, returnTo } });
+    if (res.status === 429) return { ok: false, failure: "rate_limited" };
+    return res.status === 204 ? { ok: true, value: null } : { ok: false, failure: "unexpected" };
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
 }
 
 /** Ends the session on the server. */
