@@ -3,7 +3,9 @@ export { HealthResponse } from "./health.ts";
 export {
   CreateWorkspaceBody,
   MeResponse,
+  SignInAsParam,
   SignInParam,
+  SignInPeopleResponse,
   SignInQuery,
   WorkspaceParam,
   WorkspaceResponse,

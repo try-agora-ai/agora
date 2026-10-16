@@ -12,6 +12,17 @@ export const SignInQuery = z.strictObject({
     .optional(),
 });
 
+/** `GET /auth/sign-in-as/:userId`: signing in as a person without a provider, where the API offers it. */
+export const SignInAsParam = z.strictObject({ userId: UserId });
+
+/** Response of `GET /auth/people`: who one can sign in as. The API answers 404 where it does not offer it. */
+export const SignInPeopleResponse = z.strictObject({
+  people: z.array(
+    z.strictObject({ id: UserId, name: z.string(), email: z.string(), workspaceName: z.string().nullable() }),
+  ),
+});
+export type SignInPeopleResponse = z.infer<typeof SignInPeopleResponse>;
+
 const WorkspaceRole = z.enum(["owner", "member"]);
 
 export const WorkspaceResponse = z.strictObject({
