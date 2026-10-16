@@ -62,6 +62,7 @@ it("rejects a PORT that is not a number", () => {
 it("uses the defaults when only the required variables are set", () => {
   expect(loadConfig(valid)).toEqual({
     port: 3000,
+    shutdownTimeoutMs: 10_000,
     logLevel: "info",
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
     redisUrl: "redis://cache.internal:6379",
@@ -107,4 +108,13 @@ it("the migrations command only requires the database URL", () => {
     migrationsDir: undefined,
   });
   expect(() => loadMigrateConfig({})).toThrow("API_DATABASE_URL");
+});
+
+// fails if: operators cannot bound shutdown or Node silently clamps an invalid timer
+it("reads the shutdown deadline from the environment", () => {
+  expect(loadConfig({ ...valid, SHUTDOWN_TIMEOUT_MS: "200" }).shutdownTimeoutMs).toBe(200);
+});
+
+it.each(["0", "-1", "1.5", "abc", "2147483648"])("rejects shutdown deadline %s", (value) => {
+  expect(() => loadConfig({ ...valid, SHUTDOWN_TIMEOUT_MS: value })).toThrow("SHUTDOWN_TIMEOUT_MS");
 });

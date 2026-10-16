@@ -161,12 +161,15 @@ it("an unknown provider is refused with 400", async () => {
   expect((await expectJson(res, 400, Problem)).code).toBe("validation_failed");
 });
 
-// fails if: a route of the login library other than the three of the product is reachable
+// fails if: a route of the login library other than the five of the product is reachable
 it.each([
   { method: "GET", path: "/auth/get-session" },
   { method: "GET", path: "/auth/ok" },
   { method: "POST", path: "/auth/sign-in/social" },
   { method: "POST", path: "/auth/sign-in/email" },
+  { method: "POST", path: "/auth/sign-in/magic-link" },
+  { method: "POST", path: "/auth/organization/invite-member" },
+  { method: "POST", path: "/auth/organization/accept-invitation" },
   { method: "POST", path: "/auth/sign-up/email" },
   { method: "POST", path: "/auth/organization/create" },
 ])("$method $path answers 404", async ({ method, path }) => {
@@ -179,4 +182,50 @@ it.each([
   });
 
   expect(res.status).toBe(404);
+});
+
+const emailLink = (app: ReturnType<typeof createApp>, body: unknown) =>
+  app.request("/auth/email-link", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+/** The link as the browser opens it: the web's /api/auth/... reaches the API's /auth/... */
+const apiPathOf = (link: string) => {
+  const url = new URL(link);
+  return `${url.pathname.replace(/^\/api/, "")}${url.search}`;
+};
+
+// fails if: the email link does not reach the address, or opening it does not sign the person in
+it("POST /auth/email-link emails a link that signs the person in once and lands on returnTo", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+
+  const sent = await emailLink(app, { email: " Ada@Example.com ", returnTo: "/rooms" });
+  expect(sent.status).toBe(204);
+  const link = apiPathOf(deps.mailer.lastLinkTo("ada@example.com"));
+
+  const opened = await app.request(link);
+  const again = await app.request(link);
+
+  expect(opened.headers.get("location")).toBe("http://web.test/rooms");
+  const me = await expectJson(await app.request("/me", { headers: { cookie: cookiesOf(opened) } }), 200, MeResponse);
+  expect(me.user.email).toBe("ada@example.com");
+  expect(again.headers.get("location")).toBe("http://web.test/sign-in?error=INVALID_TOKEN");
+  expect(cookiesOf(again)).not.toContain("session_token");
+});
+
+// fails if: an invalid address or a returnTo to another site reaches the login library
+it.each([
+  { name: "an invalid address", body: { email: "not-an-email" } },
+  { name: "a returnTo to another site", body: { email: "ada@example.com", returnTo: "//evil.test/" } },
+])("POST /auth/email-link with $name is refused with 400 and sends nothing", async ({ body }) => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+
+  const res = await emailLink(app, body);
+
+  expect((await expectJson(res, 400, Problem)).code).toBe("validation_failed");
+  expect(deps.mailer.sent).toEqual([]);
 });

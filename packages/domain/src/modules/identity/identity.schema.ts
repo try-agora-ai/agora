@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // ADR-0020: Better Auth reads and writes these tables through its Drizzle adapter. Their columns follow the
 // models it expects (`user`, `session`, `account`, `verification` and the organization plugin, renamed to
@@ -23,6 +23,9 @@ export const workspace = pgTable("workspace", {
   id: uuid("id").primaryKey(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
+  // The plugin's model has them; the product shows no logo and keeps no metadata yet.
+  logo: text("logo"),
+  metadata: jsonb("metadata"),
   createdAt: createdAt(),
 });
 
@@ -37,14 +40,61 @@ export const workspaceMember = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     role: text("role").notNull(),
+    /** An Owner allowed this member to create agents. An Owner always can, whatever this says (#10). */
+    canManageAgents: boolean("can_manage_agents").notNull().default(false),
+    createdAt: createdAt(),
+    // Soft delete (ADR-0024): removing a person from the workspace keeps the row, marked `removed`
+    // with the date, and every read takes only `active` rows. The login library inserts without a status.
+    status: text("status").notNull().default("active"),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    // Also the target of room_member's foreign key, so it covers removed rows: a person who comes back to the
+    // workspace gets their row back instead of a second one.
+    uniqueIndex("workspace_member_workspace_id_user_id_key").on(table.workspaceId, table.userId),
+    // A person belongs to one workspace until belonging to several is built (out of scope in #9); a workspace
+    // they were removed from does not count.
+    uniqueIndex("workspace_member_user_id_key").on(table.userId).where(sql`${table.status} = 'active'`),
+    // The plugin's `admin` role is not used: the workspace has Owners and members only.
+    check("workspace_member_role_check", sql`${table.role} in ('owner', 'member')`),
+    check("workspace_member_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("workspace_member_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
+ * An invitation of an email to the workspace: the plugin's `invitation` model, renamed. The rules are ours
+ * (ADR-0026): the link carries a random token stored only as its SHA-256, and `expired` is derived from
+ * `expires_at` instead of stored.
+ */
+export const invite = pgTable(
+  "invite",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    /** Lowercase, so that the same address in other letters is the same invite. */
+    email: text("email").notNull(),
+    role: text("role").notNull(),
+    status: text("status").notNull(),
+    inviterId: uuid("inviter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
   (table) => [
-    uniqueIndex("workspace_member_workspace_id_user_id_key").on(table.workspaceId, table.userId),
-    // A person belongs to one workspace until belonging to several is built (out of scope in #9).
-    uniqueIndex("workspace_member_user_id_key").on(table.userId),
-    // The plugin's `admin` role is not used: the workspace has Owners and members only.
-    check("workspace_member_role_check", sql`${table.role} in ('owner', 'member')`),
+    // One open invite per address: inviting it again renews this one instead of creating another, also when two
+    // Owners invite at the same time.
+    uniqueIndex("invite_workspace_id_email_pending_key")
+      .on(table.workspaceId, table.email)
+      .where(sql`${table.status} = 'pending'`),
+    // An invite makes a member; Owners are promoted by an Owner afterwards.
+    check("invite_role_check", sql`${table.role} in ('member')`),
+    check("invite_status_check", sql`${table.status} in ('pending', 'accepted', 'revoked')`),
+    check("invite_email_check", sql`${table.email} = lower(${table.email})`),
   ],
 );
 

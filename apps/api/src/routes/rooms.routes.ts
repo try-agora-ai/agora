@@ -140,6 +140,9 @@ export const roomRoutes = (deps: Deps) =>
               title: "Invalid request",
               detail: "name: Use at most 80 characters for the Room name.",
             });
+          // Removed from the workspace while the request ran: the same answer as their next request gets.
+          case "not_in_workspace":
+            return problem(c, { status: 401, code: "unauthorized", title: "Sign in to continue" });
           default:
             return assertNever(result.error);
         }
