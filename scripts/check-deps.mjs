@@ -19,7 +19,7 @@ export const BOUNDARIES = {
     dependencies: { only: [/^zod$/] },
   },
   "packages/domain": {
-    // ADR-0030: of Temporal, only the client, for the adapter that launches runs; the worker is apps/run-worker.
+    // ADR-0032: of Temporal, only the client, for the adapter that launches runs; the worker is apps/run-worker.
     dependencies: { never: [/^hono$/, /^@hono\//, /^@temporalio\/(?!client$)/, /^@agora\/(api|web)$/] },
   },
   "apps/api": {

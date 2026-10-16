@@ -34,6 +34,7 @@ async function queuedRun(deps: TestDeps): Promise<{ request: RunRequest; owner: 
   if (!run) throw new Error("no run was queued");
   const request = {
     runId: run.runId,
+    roomId,
     agentId,
     workspaceId: owner.workspaceId,
     requestedBy: owner.userId,
@@ -106,7 +107,7 @@ it("a worker shut down during the generation stops it at once, and another worke
   const first = await runWorkerFor(env, leaving, { deps });
   const firstRunning = first.run();
   await createTemporalRunLauncher(env.client).launch(request);
-  await env.client.workflow.getHandle(agentQueueWorkflowId(request.agentId)).result();
+  await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
   await leaving.callStarted(1);
 
   first.shutdown();

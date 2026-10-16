@@ -201,7 +201,7 @@ insert into run (id, workspace_id, room_id, agent_id, agent_version_id, trigger_
   values ('${ids[5]}', '${ids[1]}', '${ids[2]}', '${ids[3]}', '${ids[4]}', 1, '${ids[0]}', 'queued', now());
 commit;
 SQL
-request="{\"runId\":\"${ids[5]}\",\"agentId\":\"${ids[3]}\",\"workspaceId\":\"${ids[1]}\",\"requestedBy\":\"${ids[0]}\",\"role\":\"owner\"}"
+request="{\"runId\":\"${ids[5]}\",\"roomId\":\"${ids[2]}\",\"agentId\":\"${ids[3]}\",\"workspaceId\":\"${ids[1]}\",\"requestedBy\":\"${ids[0]}\",\"role\":\"owner\"}"
 result=$(docker exec "$id-temporal" temporal workflow execute --address 127.0.0.1:7233 --type agentRunWorkflow \
   --task-queue agent-runs --workflow-id "run_${ids[5]}" --input "$request" --output json 2>&1) ||
   { echo "the run's workflow did not conclude; got: $result" >&2; docker logs "$id-worker" >&2; exit 1; }

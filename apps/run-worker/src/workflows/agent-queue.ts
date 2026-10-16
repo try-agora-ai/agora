@@ -14,7 +14,7 @@ import {
 const enqueueRun = defineSignal<[RunRequest]>(ENQUEUE_RUN_SIGNAL);
 
 /**
- * The queue of the runs of one agent (ADR-0030). Every run enters through it, by signal; the queue starts the run's
+ * The queue of the runs of one agent in one Room (ADR-0032). Every run enters through it, by signal; the queue starts the run's
  * workflow with the run's id, refusing a duplicate, so a run enqueued again, even after it finished, runs nothing
  * again. In epic 1 nothing waits: each run starts as soon as it arrives, and runs of the same agent go side by side.
  */

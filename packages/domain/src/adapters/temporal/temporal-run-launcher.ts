@@ -8,7 +8,7 @@ import {
 import { Client, Connection } from "@temporalio/client";
 import type { RunLauncher } from "../../ports/run-launcher.ts";
 
-// #18: the only place outside apps/run-worker that imports Temporal, and only its client (ADR-0030).
+// #18: the only place outside apps/run-worker that imports Temporal, and only its client (ADR-0032).
 
 export type TemporalOptions = {
   /** `host:port` of the Temporal server. */
@@ -28,14 +28,14 @@ export async function connectTemporal(options: TemporalOptions): Promise<{ clien
 }
 
 /**
- * Puts the run in its agent's queue by signal-with-start (ADR-0030): the signal starts the queue when it is not
+ * Puts the run in its agent's queue by signal-with-start (ADR-0032): the signal starts the queue when it is not
  * running, and the queue starts the run's workflow, whose id is the run's, refusing a duplicate.
  */
 export function createTemporalRunLauncher(client: Client): RunLauncher {
   return {
     async launch(request: RunRequest) {
       await client.workflow.signalWithStart(AGENT_QUEUE_WORKFLOW, {
-        workflowId: agentQueueWorkflowId(request.agentId),
+        workflowId: agentQueueWorkflowId(request.roomId, request.agentId),
         taskQueue: RUN_TASK_QUEUE,
         args: [],
         signal: ENQUEUE_RUN_SIGNAL,

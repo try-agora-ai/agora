@@ -301,7 +301,7 @@
                       "@agora/api/*",
                       "@agora/web"
                     ],
-                    "message": "packages/domain/src/adapters/temporal imports only Temporal's client (ADR-0030): the worker, the workflows and the activities live in apps/run-worker."
+                    "message": "packages/domain/src/adapters/temporal imports only Temporal's client (ADR-0032): the worker, the workflows and the activities live in apps/run-worker."
                   },
                   {
                     "group": ["@redis/*"],
@@ -349,7 +349,7 @@
                   },
                   {
                     "group": ["@temporalio/*"],
-                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0030); Temporal's client is imported only in packages/domain/src/adapters/temporal."
+                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0032); Temporal's client is imported only in packages/domain/src/adapters/temporal."
                   }
                 ]
               }
@@ -389,7 +389,7 @@
                   },
                   {
                     "group": ["@temporalio/*"],
-                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0030); Temporal's client is imported only in packages/domain/src/adapters/temporal."
+                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0032); Temporal's client is imported only in packages/domain/src/adapters/temporal."
                   }
                 ]
               }
