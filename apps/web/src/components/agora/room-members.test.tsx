@@ -82,17 +82,24 @@ function openActions(panel: HTMLElement, name: string): string[] {
   fireEvent.keyDown(within(rowOf(panel, name)).getByRole("button", { name: `Actions for ${name}` }), { key: "Enter" });
   return screen.getAllByRole("menuitem").map((item) => item.textContent ?? "");
 }
-const choose = (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: item }));
+const choose = (item: string | RegExp) => fireEvent.click(screen.getByRole("menuitem", { name: item }));
 
 // fails if: the panel misses a member or a role, or an admin does not see the actions of an admin
 it("an admin sees the members with their roles, Add people, and the admin actions on each row", async () => {
-  renderRoom({ [EVENTS]: EMPTY });
+  const cy = member(CY_ID, "Cy Prado", "admin");
+  renderRoom(
+    { [EVENTS]: EMPTY },
+    ADA,
+    roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "member"), cy),
+  );
 
   const panel = await openMembers();
 
-  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember"]);
+  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoAdmin"]);
   expect(within(panel).getByRole("button", { name: "Add people" })).toBeEnabled();
   expect(openActions(panel, "Bea Souza")).toEqual(["Make admin", "Remove from Room"]);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  expect(openActions(panel, "Cy Prado")).toEqual(["Remove admin role", "Remove from Room"]);
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   expect(openActions(panel, "Ada Lovelace (you)")).toEqual(["Remove admin role", "Leave Room"]);
 });
@@ -173,25 +180,59 @@ it("Make admin promotes the member, and the panel shows them as Admin", async ()
   ).toEqual(["admin"]);
 });
 
-// fails if: the refusal to leave the Room without an admin is not shown to the person
-it("removing the last admin's own role shows why it was refused", async () => {
-  renderRoom({
-    [EVENTS]: EMPTY,
-    [memberRoute("PATCH", ADA.id)]: refused(
-      409,
-      "last_admin",
-      "A Room always keeps an admin. Make another member an admin first.",
-    ),
-  });
+// fails if: the only admin can choose an action that would leave the Room without an admin, or is not told why not
+it("the only admin sees Remove admin role and Leave Room turned off on their own row, each with the reason", async () => {
+  const api = renderRoom({ [EVENTS]: EMPTY });
+  const panel = await openMembers();
+
+  expect(openActions(panel, "Ada Lovelace (you)")).toEqual([
+    "Remove admin roleProduct launch needs at least one admin. Make someone else an admin first.",
+    "Leave RoomYou're the only admin of Product launch.",
+  ]);
+  expect(screen.getAllByRole("menuitem").map((item) => item.getAttribute("aria-disabled"))).toEqual(["true", "true"]);
+  choose(/Remove admin role/);
+  choose(/Leave Room/);
+
+  expect(api.requests.filter((call) => !call.startsWith("GET"))).toEqual([]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+// fails if: a change of role the API refuses (another admin left at the same moment) is not shown to the person
+it("when the API refuses a change of role anyway, the panel says which change failed and why", async () => {
+  renderRoom(
+    {
+      [EVENTS]: EMPTY,
+      [memberRoute("PATCH", ADA.id)]: refused(
+        409,
+        "last_admin",
+        "A Room always keeps an admin. Make another member an admin first.",
+      ),
+    },
+    ADA,
+    roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "admin")),
+  );
   const panel = await openMembers();
 
   openActions(panel, "Ada Lovelace (you)");
   choose("Remove admin role");
 
   expect(await within(panel).findByRole("alert")).toHaveTextContent(
-    "A Room always keeps an admin. Make another member an admin first.",
+    "Couldn't remove your admin role. A Room always keeps an admin. Make another member an admin first.",
   );
-  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember"]);
+  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaAdmin"]);
+});
+
+// fails if: a failed promotion does not name the person it was for
+it("a promotion that cannot reach the API says who could not be made an admin", async () => {
+  renderRoom({ [EVENTS]: EMPTY, [memberRoute("PATCH", BEA.id)]: new Error("connection lost") });
+  const panel = await openMembers();
+
+  openActions(panel, "Bea Souza");
+  choose("Make admin");
+
+  expect(await within(panel).findByRole("alert")).toHaveTextContent(
+    "Couldn't make Bea Souza an admin. Could not reach Agora.",
+  );
 });
 
 // fails if: Remove from Room acts without confirmation, or does not remove the person

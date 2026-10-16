@@ -10,6 +10,7 @@ import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
+import { OnlinePeople } from "./online-people.tsx";
 import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
 import { RoomMembersPanel } from "./room-members-panel.tsx";
 import { RoomMessage } from "./room-message.tsx";
@@ -61,6 +62,7 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
   });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: onRemoved });
   const { confirming } = people;
+  const present = new Set(log.present);
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
   const keepFromBottom = useRef<number | null>(null);
@@ -101,10 +103,13 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
     <div className="flex h-svh">
       <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
         <WorkHeader title={room.name}>
+          <OnlinePeople
+            people={people.members.filter((member) => member.userId !== user.id && present.has(member.userId))}
+          />
           <Button
             variant="ghost"
             size="icon"
-            className="size-9"
+            className="size-9 aria-expanded:bg-secondary"
             aria-label="Members"
             aria-expanded={showMembers}
             onClick={() => setShowMembers((shown) => !shown)}
@@ -188,7 +193,9 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
       </div>
       {showMembers && (
         <RoomMembersPanel
+          roomName={room.name}
           members={people.members}
+          present={present}
           userId={user.id}
           isAdmin={people.isAdmin}
           busy={people.busy}
