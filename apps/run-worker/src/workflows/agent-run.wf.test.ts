@@ -41,7 +41,8 @@ async function queuedRun(deps: TestDeps): Promise<{ request: RunRequest; owner: 
 }
 
 /** The agent's queue: it ends once it started the runs it was given. */
-const queueOf = (request: RunRequest) => env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId));
+const queueOf = (request: RunRequest) =>
+  env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId));
 
 /** The statuses of the run.state_changed events of the Room, in the log's order. */
 async function runStatuses(deps: TestDeps, owner: AuthContext, roomId: string): Promise<string[]> {
