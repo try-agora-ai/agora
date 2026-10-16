@@ -1,0 +1,2 @@
+ALTER TABLE "room_event" DROP CONSTRAINT "room_event_type_check";--> statement-breakpoint
+ALTER TABLE "room_event" ADD CONSTRAINT "room_event_type_check" CHECK ("room_event"."type" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed'));

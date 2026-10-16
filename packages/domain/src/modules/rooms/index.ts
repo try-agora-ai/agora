@@ -11,6 +11,7 @@ export { listRooms } from "./list-rooms.ts";
 export { postMessage } from "./post-message.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
+export { renameRoom } from "./rename-room.ts";
 export type { RoomEvent } from "./room-event.ts";
 export { renewPresence, signalTyping } from "./room-live.ts";
 export type { RoomView } from "./rooms.repo.ts";

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -197,7 +197,6 @@ export async function findOldestMember(tx: Tx, auth: AuthContext, roomId: string
   return row?.userId;
 }
 
-/** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
 /**
  * Locks the default Room of the caller's workspace, as `lockRoom` does; its id, or `undefined` for a workspace
  * created before default Rooms existed (#115).
@@ -211,12 +210,23 @@ export async function lockDefaultRoom(tx: Tx, auth: AuthContext): Promise<string
   return row?.id;
 }
 
+/** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
 export async function lockRoom(tx: Tx, auth: AuthContext, roomId: string): Promise<boolean> {
   const rows = await tx
     .select({ id: room.id })
     .from(room)
     .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
     .for("update");
+  return rows.length > 0;
+}
+
+/** Gives the Room a new name; `false` when it already had that name, and nothing changed. */
+export async function updateRoomName(tx: Tx, auth: AuthContext, roomId: string, name: string): Promise<boolean> {
+  const rows = await tx
+    .update(room)
+    .set({ name })
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId), ne(room.name, name)))
+    .returning({ id: room.id });
   return rows.length > 0;
 }
 
@@ -289,6 +299,11 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const name = field("name");
     if (typeof userId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no person`);
     return { ...base, type: row.type, payload: { userId, name } };
+  }
+  if (row.type === "room.renamed") {
+    const name = field("name");
+    if (typeof name !== "string") throw new Error("A room.renamed event has no name");
+    return { ...base, type: "room.renamed", payload: { name } };
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);

@@ -20,6 +20,8 @@ export const ProblemCode = z.enum([
   // The person is already in the workspace (an invite) or in the Room (adding them).
   "already_a_member",
   "role_unchanged",
+  // #115: the Room already has the name it would be renamed to.
+  "room_name_unchanged",
   "invite_not_pending",
   // The invite link cannot be used, and why: the web shows a message for each.
   "invite_email_mismatch",

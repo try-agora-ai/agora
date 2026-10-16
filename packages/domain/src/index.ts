@@ -52,6 +52,7 @@ export {
   type RoomView,
   removeFromWorkspace,
   removeRoomMember,
+  renameRoom,
   renewPresence,
   signalTyping,
 } from "./modules/rooms/index.ts";
