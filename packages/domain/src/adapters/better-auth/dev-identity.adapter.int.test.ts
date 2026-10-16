@@ -6,6 +6,12 @@ const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 
 const request = () => new Request("http://api.test/auth/sign-in-as/x");
 
+/** The cookie of a sign-in that must have opened a session. */
+function sessionOf(response: Response | null): Headers {
+  if (!response) throw new Error("the sign-in opened no session");
+  return new Headers({ cookie: cookiesOf(response) });
+}
+
 /** The provider with the sign-in without Google or Microsoft; the test fails loudly if it is missing. */
 function devDeps() {
   const deps = makeTestDeps({}, { directSignIn: true });
@@ -19,7 +25,7 @@ it("signing in as a person opens their session in their workspace and goes back 
   const { deps, direct } = devDeps();
   const { userId } = await direct.createPerson({ name: "Ana Lima", email: "ana@acme.test" });
   const first = await direct.signInAs(request(), { userId, returnTo: "/" }, deps.logger);
-  const { workspaceId } = await deps.identity.createWorkspace(new Headers({ cookie: cookiesOf(first as Response) }), {
+  const { workspaceId } = await deps.identity.createWorkspace(sessionOf(first), {
     name: "Acme",
     slug: "acme",
   });
@@ -28,7 +34,7 @@ it("signing in as a person opens their session in their workspace and goes back 
 
   expect(response?.status).toBe(302);
   expect(response?.headers.get("location")).toBe("/rooms");
-  const session = await deps.identity.readSession(new Headers({ cookie: cookiesOf(response as Response) }));
+  const session = await deps.identity.readSession(sessionOf(response));
   expect(session).toEqual({
     user: { id: userId, name: "Ana Lima", email: "ana@acme.test" },
     activeWorkspaceId: workspaceId,
@@ -43,10 +49,7 @@ it("lists every person with the workspace they belong to", async () => {
   const bruno = await direct.createPerson({ name: "Bruno Costa", email: "bruno@acme.test" });
   const carla = await direct.createPerson({ name: "Carla Dias", email: "carla@globex.test" });
   const anaSession = await direct.signInAs(request(), { userId: ana.userId, returnTo: "/" }, deps.logger);
-  const { workspaceId } = await deps.identity.createWorkspace(
-    new Headers({ cookie: cookiesOf(anaSession as Response) }),
-    { name: "Acme", slug: "acme" },
-  );
+  const { workspaceId } = await deps.identity.createWorkspace(sessionOf(anaSession), { name: "Acme", slug: "acme" });
   await direct.addToWorkspace({ userId: bruno.userId, workspaceId, role: "member" });
 
   expect(await direct.listPeople()).toEqual([

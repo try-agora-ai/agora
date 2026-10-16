@@ -16,11 +16,11 @@ const valid = {
   MICROSOFT_CLIENT_SECRET: "microsoft-secret",
 };
 
-/** Starts the API as `bun run --cwd apps/api dev` does, with only `env`, and waits for it to exit. */
+/** Starts the API as `bun run --cwd apps/api dev` does, with only the variables of `env`, and waits for it to exit. */
 function startApi(env: Record<string, string>) {
   return spawnSync(process.execPath, ["src/main.ts"], {
     cwd: API_DIR,
-    env: { PATH: process.env.PATH ?? "", ...env },
+    env,
     encoding: "utf8",
     timeout: 20_000,
   });

@@ -11,7 +11,8 @@ async function withAna() {
   if (!direct) throw new Error("the development identity offers no direct sign-in");
   const { userId } = await direct.createPerson({ name: "Ana Lima", email: "ana@acme.test" });
   const opened = await direct.signInAs(new Request("http://api.test/"), { userId, returnTo: "/" }, deps.logger);
-  const { workspaceId } = await deps.identity.createWorkspace(new Headers({ cookie: cookiesOf(opened as Response) }), {
+  if (!opened) throw new Error("the sign-in as Ana opened no session");
+  const { workspaceId } = await deps.identity.createWorkspace(new Headers({ cookie: cookiesOf(opened) }), {
     name: "Acme",
     slug: "acme",
   });
