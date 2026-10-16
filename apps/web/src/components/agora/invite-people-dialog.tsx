@@ -130,8 +130,9 @@ export function InvitePeopleDialog({
     setChips((current) => current.filter((chip) => chip.email === null || !done.includes(chip.email)));
     if (done.length > 0) onInvited();
     if (failed) setSendError("The invites weren't sent. Check your connection and try again.");
-    else if (notEmailed.length > 0) setLinks(notEmailed);
-    else if (done.length === sendable.length) close();
+    // The links of the invites already made come first, even when others failed: they are not shown again.
+    if (notEmailed.length > 0) setLinks(notEmailed);
+    else if (!failed && done.length === sendable.length) close();
   }
 
   const count = sendable.length;
@@ -149,7 +150,11 @@ export function InvitePeopleDialog({
   // The design lists the refusals first, then the invites that go again.
   messages.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "error" ? -1 : 1));
 
-  if (links.length > 0) return <InviteLinkDialog open={open} onClose={close} links={links} />;
+  if (links.length > 0) {
+    // Done goes back to the emails that were not invited, if any are left, to fix or try them again.
+    const done = chips.length === 0 ? close : () => setLinks([]);
+    return <InviteLinkDialog open={open} onClose={done} links={links} />;
+  }
 
   return (
     <FormDialog

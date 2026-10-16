@@ -492,6 +492,41 @@ it("an invite whose email was not sent shows its link to copy instead of closing
   expect(await inviteRowOf("helena@acme.com")).toBeVisible();
 });
 
+// fails if: when one invite of a batch fails, the links of the invites already made are lost
+it("when one invite of a batch fails, the links already made are shown and the failed email stays to try again", async () => {
+  const helena = invite("invite_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e3", "helena@acme.com", "Ada Lovelace", 0);
+  const link = "http://web.test/invite#token=helena";
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [MEMBERS]: [ACME, list([ada, bruno, carla, diego], [helena, fabio, gabriela])],
+      "POST /api/invites": [sent(helena, { link }), new TypeError("Failed to fetch")],
+    },
+    PATH,
+  );
+  await peopleList();
+  fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+  const dialog = await screen.findByRole("dialog", { name: "Invite people" });
+
+  typeEmails(dialog, "helena@acme.com igor@acme.com");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Send 2 invites" }));
+
+  const linkDialog = await screen.findByRole("dialog", { name: "Share the invite link" });
+  expect(within(linkDialog).getByRole("textbox", { name: "Invite link for helena@acme.com" })).toHaveValue(link);
+  fireEvent.click(within(linkDialog).getByRole("button", { name: "Done" }));
+
+  const again = await screen.findByRole("dialog", { name: "Invite people" });
+  expect(within(again).getByRole("alert")).toHaveTextContent(
+    "The invites weren't sent. Check your connection and try again.",
+  );
+  expect(
+    within(within(again).getByRole("list", { name: "Emails to invite" }))
+      .getAllByRole("listitem")
+      .map((chip) => chip.textContent),
+  ).toEqual(["igor@acme.com"]);
+});
+
 // fails if: the Owner leaves the list for Work without the sidebar's Work button
 it("Work in the sidebar goes back to Work from Members", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME }, PATH);
