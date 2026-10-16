@@ -245,13 +245,35 @@ it("Remove from Room asks for confirmation, then removes the person", async () =
 
   openActions(panel, "Bea Souza");
   choose("Remove from Room");
-  const alert = await screen.findByRole("alertdialog", { name: "Remove Bea Souza from this Room?" });
+  const alert = await screen.findByRole("alertdialog", { name: "Remove Bea Souza from Product launch?" });
+  expect(alert).toHaveAccessibleDescription(
+    "Bea loses access to Product launch and its conversation right away. An admin can add Bea again later.",
+  );
   expect(within(alert).getByRole("button", { name: "Cancel" })).toHaveFocus();
   expect(api.requests.filter((call) => call.startsWith("DELETE"))).toEqual([]);
   fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
 
   await waitFor(() => expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin"]));
   expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+// fails if: the alert does not show that the removal is on its way, or lets the person cancel or confirm it twice
+it("while a removal is on its way, the alert says so and its buttons wait", async () => {
+  const answer = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderRoom({ [EVENTS]: EMPTY, [memberRoute("DELETE", BEA.id)]: answer.promise });
+  const panel = await openMembers();
+  openActions(panel, "Bea Souza");
+  choose("Remove from Room");
+  const alert = await screen.findByRole("alertdialog", { name: "Remove Bea Souza from Product launch?" });
+
+  fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
+
+  expect(await within(alert).findByRole("status")).toHaveTextContent("Removing Bea Souza…");
+  expect(within(alert).getByRole("button", { name: "Removing…" })).toBeDisabled();
+  expect(within(alert).getByRole("button", { name: "Cancel" })).toBeDisabled();
+  expect(within(alert).getByRole("button", { name: "Close" })).toBeDisabled();
+  await act(async () => answer.resolve(stored(1, "member.removed", BEA)));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 });
 
 // fails if: leaving the Room keeps it open for the person who left
@@ -262,6 +284,9 @@ it("Leave Room, once confirmed, takes the person out and closes the Room for the
   openActions(panel, "Bea Souza (you)");
   choose("Leave Room");
   const alert = await screen.findByRole("alertdialog", { name: "Leave Product launch?" });
+  expect(alert).toHaveAccessibleDescription(
+    "You stop seeing Product launch and its conversation right away. An admin can add you again later.",
+  );
   fireEvent.click(within(alert).getByRole("button", { name: "Leave" }));
 
   await waitFor(() => expect(api.removed).toEqual([ROOM_ID]));
