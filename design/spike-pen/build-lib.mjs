@@ -279,13 +279,56 @@ const badges = Object.entries(badgeLook).map(([kind, look]) => {
   );
 });
 
+// #138: Presence=Online puts a dot on the face of a person who has the Room open. There is no green token in the
+// CSS, so the dot is the primary color, ringed with the background so it reads on any surface.
+const onlineAvatar = component(
+  "avatar-person-online",
+  "People",
+  "Avatar",
+  { Kind: "Person", Presence: "Online" },
+  {
+    width: 32,
+    height: 32,
+    layout: "none",
+    children: [
+      {
+        type: "frame",
+        id: "avatar-person-online-face",
+        name: "Face",
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 32,
+        layout: "horizontal",
+        justifyContent: "center",
+        alignItems: "center",
+        cornerRadius: "$radius/full",
+        fill: "$color/secondary",
+        children: [text("avatar-person-online-initials", "Initials", "AN", 12, "500", "$color/foreground")],
+      },
+      {
+        type: "frame",
+        id: "avatar-person-online-dot",
+        name: "Presence",
+        x: 22,
+        y: 22,
+        width: 10,
+        height: 10,
+        cornerRadius: "$radius/full",
+        fill: "$color/primary",
+        stroke: "$color/background",
+        strokeWidth: 2,
+      },
+    ],
+  },
+);
 const avatars = ["Person", "Invite"].map((kind) => {
   const id = `avatar-${kind.toLowerCase()}`;
   return component(
     id,
     "People",
     "Avatar",
-    { Kind: kind },
+    { Kind: kind, Presence: "None" },
     {
       width: 32,
       height: 32,
@@ -556,6 +599,188 @@ const notices = Object.entries(noticeLook).map(([kind, look]) => {
   );
 });
 
+// #138: the Members panel of a Room, beside the conversation (docs/DESIGN.md: a panel, not an overlay).
+const panelHeader = component(
+  "side-panel-header-members",
+  "Work",
+  "Side panel header",
+  { Active: "Members" },
+  {
+    width: 312,
+    height: 52,
+    layout: "horizontal",
+    gap: "$spacing/2",
+    alignItems: "center",
+    children: [
+      {
+        type: "frame",
+        id: "side-panel-header-members-tab",
+        name: "Tab",
+        height: 36,
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: [0, "$spacing/2"],
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        fill: "$color/muted",
+        children: [
+          icon("side-panel-header-members-icon", "users", 18, "$color/foreground"),
+          text("side-panel-header-members-label", "Label", "Members", 14, "400", "$color/foreground"),
+        ],
+      },
+      { type: "frame", id: "side-panel-header-members-spacer", name: "Spacer", width: "fill_container", height: 1 },
+      {
+        type: "ref",
+        id: "side-panel-header-members-close",
+        name: "Close",
+        ref: "button-ghost-icon",
+        descendants: { "button-ghost-icon-glyph": { icon: "x", name: "Icon / Lucide / x" } },
+      },
+    ],
+  },
+);
+
+// One person of the Room: the role is the secondary line, and the menu holds what the viewer may do to them.
+// A row without actions turns the menu off; State=Active is the row whose menu is open.
+const memberRows = ["Default", "Active"].map((state) => {
+  const id = `member-row-${state.toLowerCase()}`;
+  return component(
+    id,
+    "Room",
+    "Member row",
+    { State: state },
+    {
+      width: 312,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: ["$spacing/2", "$spacing/3"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      ...(state === "Active" && { fill: "$color/muted" }),
+      children: [
+        { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: "avatar-person" },
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/0.5",
+          children: [
+            text(`${id}-name`, "Name", "Ana Souza", 14, "500", "$color/foreground"),
+            text(`${id}-role`, "Role", "Member", 12, "400", "$color/muted-foreground"),
+          ],
+        },
+        {
+          type: "ref",
+          id: `${id}-menu`,
+          name: "Row menu",
+          ref: "button-ghost-icon",
+          ...(state === "Active" && { fill: "$color/secondary" }),
+        },
+      ],
+    },
+  );
+});
+
+// A change of members in the conversation: one discreet centered line, its icon telling the kind of change.
+const systemGlyph = {
+  Added: ["user-plus", "Ana Souza added Bruno Lima"],
+  Removed: ["user-minus", "Ana Souza removed Bruno Lima"],
+  Left: ["log-out", "Bruno Lima left the Room"],
+  Promoted: ["shield-plus", "Bruno Lima is now an admin"],
+  Demoted: ["shield-minus", "Bruno Lima is no longer an admin"],
+};
+const systemLines = Object.entries(systemGlyph).map(([event, [glyph, line]]) => {
+  const id = `system-line-${event.toLowerCase()}`;
+  return component(
+    id,
+    "Conversation",
+    "System line",
+    { Event: event },
+    {
+      width: 720,
+      layout: "horizontal",
+      gap: "$spacing/1.5",
+      padding: ["$spacing/1", 0],
+      alignItems: "center",
+      justifyContent: "center",
+      children: [
+        icon(`${id}-icon`, glyph, 14, "$color/muted-foreground"),
+        text(`${id}-text`, "Text", line, 12, "400", "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// Who is typing, above the composer, after Conversation / Working line (Placement=Inline): the pulsing dots, the
+// names in Medium and the rest muted. From three people on, two names and how many others, so the line never wraps.
+const typingWords = {
+  One: [
+    ["name", "Ana Souza"],
+    ["rest", "is typing…"],
+  ],
+  Two: [
+    ["name", "Ana Souza"],
+    ["rest", "and"],
+    ["name", "Bruno Lima"],
+    ["rest", "are typing…"],
+  ],
+  Many: [
+    ["name", "Ana Souza,"],
+    ["name", "Bruno Lima"],
+    ["rest", "and"],
+    ["name", "3 others"],
+    ["rest", "are typing…"],
+  ],
+};
+const typingLines = Object.entries(typingWords).map(([count, words]) => {
+  const id = `typing-line-${count.toLowerCase()}`;
+  return component(
+    id,
+    "Conversation",
+    "Typing line",
+    { Count: count },
+    {
+      layout: "horizontal",
+      gap: "$spacing/1",
+      alignItems: "center",
+      children: [
+        {
+          type: "frame",
+          id: `${id}-dots`,
+          name: "Working dots",
+          layout: "horizontal",
+          gap: "$spacing/1",
+          padding: [0, "$spacing/1"],
+          alignItems: "center",
+          // The dots pulse one after the other; the drawing freezes them at three steps of the pulse.
+          children: [1, 0.6, 0.3].map((opacity, i) => ({
+            type: "frame",
+            id: `${id}-dot-${i + 1}`,
+            name: "Dot",
+            width: 6,
+            height: 6,
+            cornerRadius: "$radius/full",
+            fill: "$color/muted-foreground",
+            opacity,
+          })),
+        },
+        ...words.map(([kind, content], i) =>
+          text(
+            `${id}-word-${i + 1}`,
+            kind === "name" ? "Name" : "Text",
+            content,
+            13,
+            kind === "name" ? "500" : "400",
+            kind === "name" ? "$color/foreground" : "$color/muted-foreground",
+          ),
+        ),
+      ],
+    },
+  );
+});
+
 // Overlay / Dialog as in Figma (380:23027) and docs/DESIGN.md: the body is a slot the screen replaces; an Alert has none.
 const dialogs = [
   ["Form", "Small"],
@@ -687,7 +912,7 @@ const dialogs = [
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
-  [...badges, ...avatars, ...chips],
+  [...badges, ...avatars, onlineAvatar, ...chips],
   rowsOfPeople.slice(0, 2),
   rowsOfPeople.slice(2),
   menuItems,
@@ -696,6 +921,9 @@ const rows = [
   dialogs.slice(6),
   bubbles,
   composers,
+  [panelHeader, ...memberRows],
+  systemLines.slice(0, 3),
+  [...systemLines.slice(3), ...typingLines],
 ];
 let y = 0;
 for (const row of rows) {
