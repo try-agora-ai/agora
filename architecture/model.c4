@@ -211,7 +211,7 @@ model {
       }
 
       orchestrator = modulo 'Room Orchestrator' {
-        #typescript #v1 #proprio #e1
+        #typescript #v1 #proprio #e1 #construindo
         description '''
           Decide quem responde sem usar LLM no v1: menções ∩ agents da Room.
           Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022).
@@ -305,7 +305,7 @@ model {
     // ── Execução dos agents (TypeScript, Temporal worker) ──
 
     runWorker = servico 'Run Worker' {
-      #typescript #v1 #proprio #e1
+      #typescript #v1 #proprio #e1 #construindo
       technology 'Node.js, Temporal TypeScript SDK'
       description '''
         Executa os runs de agents como workflows duráveis do Temporal:
@@ -318,7 +318,7 @@ model {
       }
 
       runExecutor = modulo 'Run Executor' {
-        #typescript #v1 #proprio #e1 #e5
+        #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
           Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
           postada e a Room recebe um registro do que já foi executado), espera por
@@ -334,7 +334,7 @@ model {
       }
 
       agentRuntime = modulo 'Agent Runtime' {
-        #typescript #v1 #adotado #e1 #e5
+        #typescript #v1 #adotado #e1 #e5 #construindo
         technology 'pi-ai + pi-agent-core'
         description '''
           Adotado do pi (MIT): pi-ai e pi-agent-core, com loop, streaming, tool calls,
