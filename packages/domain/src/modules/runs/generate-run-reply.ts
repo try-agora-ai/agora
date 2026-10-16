@@ -7,7 +7,7 @@ import type { RunLimit } from "../rooms/index.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
-import { findRun } from "./runs.repo.ts";
+import { findRun, recordRunSpent } from "./runs.repo.ts";
 
 /** The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20). */
 type GeneratedRunReply =
@@ -23,18 +23,47 @@ type GeneratedRunReply =
  * with its limits; one reached, the reply stops there. A reply whose last call passed a limit is not posted either
  * (ADR-0036). `onSpent` hears every change of it, so the caller keeps it durable: a failed attempt, or one whose
  * worker died, still counts.
+ *
+ * #22: what the run spent is written to it as the attempt ends, however it ends: the Owner's Runs read it there.
  */
 export async function generateRunReply(
   deps: Pick<Deps, "db" | "logger" | "clock"> & { agentRuntime: AgentRuntime },
   auth: AuthContext,
-  input: {
-    runId: string;
-    contextTokens: number;
-    signal: AbortSignal;
-    limits: RunLimits;
-    spent: RunSpent;
-    onSpent: (spent: RunSpent) => void;
-  },
+  input: GenerateInput,
+): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
+  let spent = input.spent;
+  // This attempt's tokens; the ones read from or written to the cache count as input, as the telemetry counts them.
+  const tokens = { inputTokens: 0, outputTokens: 0 };
+  try {
+    return await generate(deps, auth, {
+      ...input,
+      onSpent: (next) => {
+        spent = next;
+        input.onSpent(next);
+      },
+      onUsage: (usage) => {
+        tokens.inputTokens += usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
+        tokens.outputTokens += usage.outputTokens;
+      },
+    });
+  } finally {
+    await recordRunSpent(deps.db, auth, { runId: input.runId, spent, ...tokens });
+  }
+}
+
+type GenerateInput = {
+  runId: string;
+  contextTokens: number;
+  signal: AbortSignal;
+  limits: RunLimits;
+  spent: RunSpent;
+  onSpent: (spent: RunSpent) => void;
+};
+
+async function generate(
+  deps: Pick<Deps, "db" | "logger" | "clock"> & { agentRuntime: AgentRuntime },
+  auth: AuthContext,
+  input: GenerateInput & { onUsage: (usage: AgentUsage) => void },
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
   // Active time is this attempt's from its start, as the activity's heartbeat counts it, added to what the attempts
   // before spent: the waits between them do not count.
@@ -59,6 +88,7 @@ export async function generateRunReply(
       ...context.value,
       signal: input.signal,
       afterModelCall: (usage) => {
+        input.onUsage(usage);
         record(afterModelCall(spent, usage));
         return reachedLimit(spent, input.limits) === null;
       },

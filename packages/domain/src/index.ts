@@ -78,6 +78,7 @@ export {
   endRunWithoutReply,
   generateRunReply,
   listRunsNeedingAttention,
+  listWorkspaceRuns,
   postMessageAndRequestRuns,
   postRunReply,
   queueRuns,

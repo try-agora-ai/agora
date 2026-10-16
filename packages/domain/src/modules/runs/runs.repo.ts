@@ -1,9 +1,11 @@
-import { and, asc, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { isRunFailure, isRunLimit, type RunFailure, type RunLimit, type RunStatus } from "../rooms/index.ts";
+import { agent, agentVersion } from "../agents/index.ts";
+import { isRunFailure, isRunLimit, type RunFailure, type RunLimit, type RunStatus, room } from "../rooms/index.ts";
+import type { RunSpent } from "./run-budget.ts";
 import { run } from "./runs.schema.ts";
 
 /** How a done run ended (#19): its reply posted, or why the reply did not enter the Room. */
@@ -130,6 +132,28 @@ export async function transitionRun(
   return rows.length > 0;
 }
 
+/**
+ * Keeps what the run spent at the end of one attempt of its model's turn (#22). `spent` is the run's whole, carried
+ * from attempt to attempt by the heartbeat (ADR-0036): it only grows, so `greatest` keeps a late write of an attempt
+ * Temporal already gave up on from lowering it. The tokens are this attempt's own, added.
+ */
+export async function recordRunSpent(
+  db: Db,
+  auth: AuthContext,
+  input: { runId: string; spent: RunSpent; inputTokens: number; outputTokens: number },
+): Promise<void> {
+  await db
+    .update(run)
+    .set({
+      steps: sql`greatest(${run.steps}, ${input.spent.steps})`,
+      activeMs: sql`greatest(${run.activeMs}, ${input.spent.activeMs})`,
+      costMicroUsd: sql`greatest(${run.costMicroUsd}, ${input.spent.costMicroUsd})`,
+      inputTokens: sql`${run.inputTokens} + ${input.inputTokens}`,
+      outputTokens: sql`${run.outputTokens} + ${input.outputTokens}`,
+    })
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, input.runId)));
+}
+
 /** A place in the order of runs by when they were asked for, then by id: where a sweep across workspaces stopped. */
 export type RunCursor = { createdAt: Date; id: string };
 
@@ -201,4 +225,109 @@ export async function markRunDismissed(
     )
     .returning({ id: run.id });
   return rows.length > 0;
+}
+
+/** What the Owner's Runs filter by (#22): when the runs were asked for, `from` included and `to` not, and where. */
+export type WorkspaceRunFilter = {
+  from?: Date | undefined;
+  to?: Date | undefined;
+  roomId?: string | undefined;
+  agentId?: string | undefined;
+  status?: RunStatus | undefined;
+};
+
+/** A run as the Owner's Runs show it: ids, names, state and what it spent; never anything of the conversation. */
+export type WorkspaceRunRow = {
+  id: string;
+  roomId: string;
+  roomName: string;
+  agentId: string;
+  agentName: string;
+  agentVersionId: string;
+  model: string;
+  requestedBy: string;
+  status: RunStatus;
+  outcome: RunOutcome | null;
+  createdAt: Date;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+  steps: number;
+  activeMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  costMicroUsd: number;
+};
+
+const whereWorkspaceRuns = (auth: AuthContext, filter: WorkspaceRunFilter) =>
+  and(
+    inWorkspace(run.workspaceId, auth),
+    filter.from === undefined ? undefined : gte(run.createdAt, filter.from),
+    filter.to === undefined ? undefined : lt(run.createdAt, filter.to),
+    filter.roomId === undefined ? undefined : eq(run.roomId, filter.roomId),
+    filter.agentId === undefined ? undefined : eq(run.agentId, filter.agentId),
+    filter.status === undefined ? undefined : eq(run.status, filter.status),
+  );
+
+/**
+ * The workspace's runs that pass `filter`, newest first, and only those before `before` in that order: a page of the
+ * Owner's Runs (#22). The agent's name is its current one; the model is its version's, the one the run used.
+ */
+export async function findWorkspaceRuns(
+  db: Db,
+  auth: AuthContext,
+  query: WorkspaceRunFilter & { before?: RunCursor | undefined; limit: number },
+): Promise<WorkspaceRunRow[]> {
+  const { before } = query;
+  const rows = await db
+    .select({
+      id: run.id,
+      roomId: run.roomId,
+      roomName: room.name,
+      agentId: run.agentId,
+      agentName: agent.name,
+      agentVersionId: run.agentVersionId,
+      model: agentVersion.model,
+      requestedBy: run.requestedBy,
+      status: run.status,
+      outcome: run.outcome,
+      createdAt: run.createdAt,
+      startedAt: run.startedAt,
+      finishedAt: run.finishedAt,
+      steps: run.steps,
+      activeMs: run.activeMs,
+      inputTokens: run.inputTokens,
+      outputTokens: run.outputTokens,
+      costMicroUsd: run.costMicroUsd,
+    })
+    .from(run)
+    // The foreign keys of run make every join find its row, in the same workspace.
+    .innerJoin(room, and(eq(room.workspaceId, run.workspaceId), eq(room.id, run.roomId)))
+    .innerJoin(agent, and(eq(agent.workspaceId, run.workspaceId), eq(agent.id, run.agentId)))
+    .innerJoin(agentVersion, and(eq(agentVersion.agentId, run.agentId), eq(agentVersion.id, run.agentVersionId)))
+    .where(
+      and(
+        whereWorkspaceRuns(auth, query),
+        before &&
+          or(lt(run.createdAt, before.createdAt), and(eq(run.createdAt, before.createdAt), lt(run.id, before.id))),
+      ),
+    )
+    .orderBy(desc(run.createdAt), desc(run.id))
+    .limit(query.limit);
+  return rows.map((row) => ({ ...row, status: asStatus(row.status), outcome: asOutcome(row.outcome) }));
+}
+
+/** How many of the workspace's runs pass `filter`, and what they cost in all: the total of the Owner's period. */
+export async function sumWorkspaceRuns(
+  db: Db,
+  auth: AuthContext,
+  filter: WorkspaceRunFilter,
+): Promise<{ count: number; costMicroUsd: number }> {
+  const [row] = await db
+    .select({
+      count: sql<number>`count(*)`.mapWith(Number),
+      costMicroUsd: sql<number>`coalesce(sum(${run.costMicroUsd}), 0)`.mapWith(Number),
+    })
+    .from(run)
+    .where(whereWorkspaceRuns(auth, filter));
+  return row ?? { count: 0, costMicroUsd: 0 };
 }
