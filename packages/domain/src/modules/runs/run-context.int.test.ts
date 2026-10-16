@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { personIn } from "../../testing/people.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { editAgent } from "../agents/index.ts";
 import { addRoomMember, postMessage } from "../rooms/index.ts";
 import { queueRuns } from "./queue-runs.ts";
@@ -93,8 +94,20 @@ it("over the budget, the newest messages that fit go, and the request always goe
 it("a conversation longer than a page of the log is read whole when it fits", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId, post } = await conversation(deps);
-  let requestSeq = 0;
-  for (let index = 1; index <= 120; index += 1) requestSeq = await post(owner, `m${index}`);
+  // m1 to m119 in one statement, as appendEvent would leave them (the next seqs, and last_seq after them). Written
+  // directly because 119 calls to appendEvent took this test past Vitest's limit in the full suite; what is under
+  // test is reading the log in pages, not the writer. The request itself goes through postMessage.
+  await testWorker().db.$client.query(
+    `with page as (
+       insert into room_event (id, workspace_id, room_id, seq, event_id, type, author_type, author_id, payload, created_at)
+       select gen_random_uuid(), workspace_id, id, last_seq + n, gen_random_uuid(),
+         'message.posted', 'user', $2, jsonb_build_object('text', 'm' || n), now()
+       from room, generate_series(1, 119) as n where room.id = $1
+     )
+     update room set last_seq = last_seq + 119 where id = $1`,
+    [roomId, owner.userId],
+  );
+  const requestSeq = await post(owner, "m120");
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
 
   const context = await buildRunContext(deps, owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
