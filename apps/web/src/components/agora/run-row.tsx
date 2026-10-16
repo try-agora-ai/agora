@@ -17,7 +17,7 @@ const STATE: Record<Run["status"], { label: string; variant: "secondary" | "outl
 };
 
 /** pen.dev: "1m 12s", "18s", "1h 4m"; a run not finished yet has no duration. */
-export function formatDuration(ms: number | null): string {
+function formatDuration(ms: number | null): string {
   if (ms === null) return "—";
   const seconds = Math.round(ms / 1000);
   if (seconds < 60) return `${seconds}s`;
