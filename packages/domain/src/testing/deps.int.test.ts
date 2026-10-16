@@ -29,6 +29,28 @@ it("closing a test's resources waits for the queries its dependencies still run,
   });
 });
 
+// fails if: the cleanup takes a pool that is still ending, as the API shutdown leaves it while a query runs, for one
+// already ended, and the next test's TRUNCATE starts with that query still in flight
+it("closing a test's resources waits for a pool the test started ending to finish", async () => {
+  const deps = makeTestDeps();
+  const holder = await testWorker().db.$client.connect();
+  const order: string[] = [];
+  try {
+    await holder.query("begin");
+    await holder.query("lock table room in access exclusive mode");
+    const { pending } = await startAndWait(1, () => deps.db.execute(sql`select count(*) from room`));
+    const query = pending.then(() => order.push("query"));
+    const ending = deps.db.$client.end();
+    const closing = closeTestResources().then(() => order.push("closed"));
+    await holder.query("commit");
+    await Promise.all([query, ending, closing]);
+  } finally {
+    holder.release();
+  }
+
+  expect(order).toEqual(["query", "closed"]);
+});
+
 // fails if: a test that ends its dependencies' pool itself, as the API shutdown does, makes the cleanup reject with a
 // second end() and needs a database of its own to avoid it
 it("closing a test's resources accepts a pool the test already ended", async () => {
