@@ -79,8 +79,8 @@ it("a person not allowed sees the catalog without New agent, Edit or Archive", a
 
   const atlas = await screen.findByRole("listitem", { name: "Atlas" });
   expect(screen.queryByRole("button", { name: "New agent" })).toBeNull();
-  expect(within(atlas).queryByRole("button", { name: "Edit" })).toBeNull();
-  expect(within(atlas).queryByRole("button", { name: "Archive" })).toBeNull();
+  // #178: Edit and Archive live in the row menu, so the menu itself is what must not show.
+  expect(within(atlas).queryByRole("button", { name: "Actions for Atlas" })).toBeNull();
 });
 
 // fails if: search ignores the description, or keeps agents that do not match
@@ -161,9 +161,11 @@ it("Archive asks first, then moves the agent to the Archived tab", async () => {
     "/library/agents",
   );
 
-  fireEvent.click(
-    within(await screen.findByRole("listitem", { name: "Atlas" })).getByRole("button", { name: "Archive" }),
+  fireEvent.pointerDown(
+    within(await screen.findByRole("listitem", { name: "Atlas" })).getByRole("button", { name: "Actions for Atlas" }),
+    { button: 0, ctrlKey: false },
   );
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Archive Atlas?" });
   expect(within(confirm).getByText(/stops answering mentions/)).toBeVisible();
   fireEvent.click(within(confirm).getByRole("button", { name: "Archive" }));

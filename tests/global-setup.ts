@@ -3,7 +3,7 @@ import { urlForDatabase } from "@agora/domain/testing";
 import pg from "pg";
 import type { TestProject } from "vitest/node";
 import { loadTestEnv } from "./config.ts";
-import { scratchDb, templateDb, workerDb, workerIds } from "./constants.ts";
+import { templateDb, testDbPrefix, workerDb, workerIds } from "./constants.ts";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -49,9 +49,14 @@ export default async function setup(project: TestProject): Promise<void> {
     throw new Error(`Test Postgres is unreachable. ${HOW_TO}`, { cause: error });
   }
   try {
-    const stale = [templateDb(scope), ...workerIds().flatMap((id) => [workerDb(scope, id), scratchDb(scope, id)])];
-    for (const name of stale) {
-      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); // the names are constants
+    // Every database of this package from the last run: the template, the workers', the scratch ones and those the
+    // tests created under the scratch name (missingDatabase).
+    const { rows: stale } = await admin.query<{ datname: string }>(
+      "select datname from pg_database where datname like $1",
+      [`${testDbPrefix(scope).replaceAll("_", "\\_")}%`],
+    );
+    for (const { datname } of stale) {
+      await admin.query(`DROP DATABASE IF EXISTS ${admin.escapeIdentifier(datname)} WITH (FORCE)`);
     }
     await admin.query(`CREATE DATABASE ${templateDb(scope)}`);
     // Opens and closes its own connection: with a connection open on the template, the copy fails.

@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
 import { expect, it } from "vitest";
-import { createScratchDatabase } from "../../testing/index.ts";
-import { applyMigrations } from "./migrate.ts";
+import { createScratchDatabase, missingDatabase } from "../../testing/index.ts";
+import { tcpProxy } from "../../testing/tcp-proxy.ts";
+import { testWorker } from "../../testing/worker.ts";
+import { applyMigrations, ensureDatabase, MissingDatabaseError } from "./migrate.ts";
 
 function migrationsDir(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "agora-migrations-"));
@@ -124,4 +126,76 @@ it("a file marked as no-transaction creates a valid concurrent index", async () 
     "select indisvalid from pg_index where indexrelid = 'things_label_idx'::regclass",
   );
   expect(index).toEqual([{ indisvalid: true }]);
+});
+
+/** The maintenance database of the server in `databaseUrl`, from which databases are created and looked up. */
+function maintenanceUrl(databaseUrl: string): string {
+  const url = new URL(databaseUrl);
+  url.pathname = "/postgres";
+  return url.toString();
+}
+
+const databaseExists = async (databaseUrl: string, name: string): Promise<boolean> =>
+  (await query(maintenanceUrl(databaseUrl), `select 1 from pg_database where datname = '${name}'`)).length === 1;
+
+// fails if: a database created by someone else between the existence check and CREATE DATABASE (42P04) is an error
+it("a database created by someone else after the check and before the creation counts as already created", async () => {
+  const target = missingDatabase();
+  // The proxy holds the second connection, the one that creates, until the database exists: the first one has
+  // already found it missing.
+  const proxy = await tcpProxy(target.url, {
+    beforeConnect: async (n) => {
+      if (n === 2) await query(maintenanceUrl(target.url), `CREATE DATABASE ${target.name}`); // the name is built by missingDatabase
+    },
+  });
+  try {
+    const created = await ensureDatabase(proxy.url);
+
+    expect(created).toBe(false);
+    expect(await databaseExists(target.url, target.name)).toBe(true);
+  } finally {
+    await proxy.close();
+  }
+});
+
+// fails if: simultaneous creations of the same database race and some fail with 42P04 or 23505
+it("five simultaneous creations and applications of a missing database all succeed and apply each file once", async () => {
+  const target = missingDatabase();
+  const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
+
+  const results = await Promise.all(
+    Array.from({ length: 5 }, async () => {
+      const created = await ensureDatabase(target.url);
+      const { applied } = await applyMigrations({ databaseUrl: target.url, migrationsDir: dir });
+      return { created, applied };
+    }),
+  );
+
+  expect(results.filter((r) => r.created)).toHaveLength(1);
+  expect(results.flatMap((r) => r.applied)).toEqual(["0000_things.sql"]);
+  expect(await appliedNames(target.url)).toEqual(["0000_things.sql"]);
+});
+
+// fails if: applying to a missing database creates it, or fails without saying which database is missing
+it("applying to a database that does not exist is refused by name and creates nothing", async () => {
+  const target = missingDatabase();
+  const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
+
+  const refusal = applyMigrations({ databaseUrl: target.url, migrationsDir: dir });
+
+  await expect(refusal).rejects.toThrow(MissingDatabaseError);
+  await expect(refusal).rejects.toMatchObject({ database: target.name });
+  expect(await databaseExists(target.url, target.name)).toBe(false);
+});
+
+// fails if: with no database in the URL, the refusal names a database other than the one Postgres was asked for
+it("a URL without a database is refused with the name the driver connects to, the user's", async () => {
+  const url = new URL(testWorker().adminUrl);
+  url.pathname = "";
+  const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
+
+  const refusal = applyMigrations({ databaseUrl: url.toString(), migrationsDir: dir });
+
+  // The test servers (compose.yaml, CI) have no database named after the user.
+  await expect(refusal).rejects.toMatchObject({ database: url.username });
 });

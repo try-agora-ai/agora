@@ -144,7 +144,7 @@ Cada serviço é dono do seu banco Postgres e o conhece por uma variável de amb
 
 O esquema é descrito em Drizzle, nos arquivos `<módulo>.schema.ts` de `packages/domain`, reunidos em `packages/domain/src/schema.ts`. `bun run db:generate` gera o SQL em `packages/domain/migrations/`; alguém lê o SQL, e é o arquivo revisado que vale.
 
-`bun run db:migrate` aplica os arquivos pendentes na ordem do nome, um arquivo por transação, e registra cada um na tabela de controle `agora_migrations`. Rodar de novo não faz nada. Um arquivo já aplicado não pode ser editado: o comando compara o conteúdo e recusa. Um arquivo que precisa rodar fora de transação (`CREATE INDEX CONCURRENTLY`) começa com a linha `-- agora:no-transaction`. Na máquina de desenvolvimento, o comando também cria o banco se ele ainda não existir.
+`bun run db:migrate` aplica os arquivos pendentes na ordem do nome, um arquivo por transação, e registra cada um na tabela de controle `agora_migrations`. Rodar de novo não faz nada. Um arquivo já aplicado não pode ser editado: o comando compara o conteúdo e recusa. Um arquivo que precisa rodar fora de transação (`CREATE INDEX CONCURRENTLY`) começa com a linha `-- agora:no-transaction`. Se o banco da URL não existir, o comando sai com código 1 e diz o nome dele, sem criar nada: em produção, um nome digitado errado em `API_DATABASE_URL` criaria um banco vazio e a API subiria sem dado nenhum. Só com `--create-database` o comando cria o banco que falta, e só o `bun run dev` passa essa opção, para o volume antigo em que o init do `compose.yaml` não rodou (`bun run db:migrate --create-database` faz o mesmo à mão). Várias execuções simultâneas com a opção não se atrapalham: o banco é criado uma vez e as migrations aplicadas uma vez.
 
 A migration inicial é vazia de domínio: depois dela só existe a tabela de controle.
 
@@ -154,7 +154,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 
 | Variável | Quem usa | Obrigatória | Para quê |
 | --- | --- | --- | --- |
-| `API_DATABASE_URL` | API e run worker | sim | Endereço do banco da API, que o run worker divide com ela pelo domínio ([ADR-0004](docs/adr/0004-um-banco-por-servico.md)). |
+| `API_DATABASE_URL` | API e run worker | sim | Endereço do banco da API, que o run worker divide com ela pelo domínio ([ADR-0004](docs/adr/0004-um-banco-por-servico.md)). O banco precisa existir: as migrations não o criam, salvo no `bun run dev`. |
 | `REDIS_URL` | API e run worker | sim | Endereço do Valkey (o esquema da URL continua `redis://`). |
 | `PORT` | API | não (3000) | Porta HTTP. |
 | `HOST` | API | não (`::`) | Endereço IP em que a API escuta; `::` aceita IPv6 e IPv4. |
@@ -200,7 +200,7 @@ docker build -f apps/api/Dockerfile -t agora-api .
 docker build -f apps/web/Dockerfile -t agora-web .
 docker build -f apps/run-worker/Dockerfile -t agora-run-worker .
 
-docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations
+docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations; o banco precisa existir
 docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... -e RESEND_API_KEY=... -e RESEND_FROM=... agora-api
 docker run -p 8080:8080 -e API_ORIGIN=http://<endereço-da-api>:3000 -e NGINX_RESOLVER=<servidor-dns> agora-web
 ```

@@ -13,6 +13,7 @@ export {
   closeTestWorker,
   createScratchDatabase,
   initTestWorker,
+  missingDatabase,
   resetTestWorker,
   testWorkerConnections,
   urlForDatabase,

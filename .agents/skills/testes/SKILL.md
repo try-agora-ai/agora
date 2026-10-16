@@ -75,7 +75,7 @@ tests/                            # setup compartilhado pelos pacotes que usam b
   vitest.integration.ts           # integrationTest("<pacote>"), usado no vitest.config.ts do pacote
 packages/domain/src/
   testing/                        # exportado como @agora/domain/testing
-    worker.ts                     # initTestWorker(), resetTestWorker(), closeTestWorker(), createScratchDatabase(), urlForDatabase()
+    worker.ts                     # initTestWorker(), resetTestWorker(), closeTestWorker(), createScratchDatabase(), missingDatabase(), urlForDatabase()
     index.ts                      # o que o pacote exporta: só o que está listado aqui
     deps.ts                       # makeTestDeps(), closeTestResources(), unreachableDb(), unreachableRedis()
     logger.ts                     # logger em memória usado por makeTestDeps(); interno, não exportado

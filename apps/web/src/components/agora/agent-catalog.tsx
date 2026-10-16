@@ -1,5 +1,5 @@
 import type { AgentBody, AgentResponse, AgentRoomsResponse, ModelListResponse } from "@agora/contracts";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,9 +17,9 @@ import {
   fetchModels,
   restoreAgent,
 } from "@/lib/api.ts";
-import { AgentCard } from "./agent-card.tsx";
 import { AgentFormDialog, type AgentSaveRefusal } from "./agent-form-dialog.tsx";
 import { AgentList, type AgentTab } from "./agent-list.tsx";
+import { AgentProfile } from "./agent-profile.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { RestoreWithNameDialog } from "./restore-name-dialog.tsx";
 import { WorkHeader } from "./work-header.tsx";
@@ -47,12 +47,6 @@ const matches = (agent: AgentResponse, query: string) => {
 
 const byName = (a: AgentResponse, b: AgentResponse) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
-/**
- * Library → Agents (#16): the agents of the workspace in two tabs, Workspace and Archived, with search by name and
- * description. Anyone in the workspace sees it; "New agent", "Edit", "Archive" and "Restore" show only to who may use
- * them, and the API decides again. No screen was designed for it yet (founder's decision of 2026-10-15): it is built
- * from the library's components, and the design is pending.
- */
 /** "A, B and C". */
 const listOf = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
@@ -74,6 +68,11 @@ function archiveConsequence(rooms: AgentRoomsResponse | null): string {
   return `It stops answering mentions in ${listOf([...rooms.rooms.map((room) => room.name), ...others])}. ${keeps}`;
 }
 
+/**
+ * Library → Agents (#16), as design/178-agents-library draws it: the agents of the workspace in two tabs, Workspace and
+ * Archived, with search by name and description, and each agent's profile in a Sheet. Anyone in the workspace sees it;
+ * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
+ */
 export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -81,7 +80,7 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
   const [query, setQuery] = useState("");
   /** The form: `null` closed, "new" creating, an agent editing it. */
   const [form, setForm] = useState<"new" | AgentResponse | null>(null);
-  const [card, setCard] = useState<AgentResponse | null>(null);
+  const [profile, setProfile] = useState<AgentResponse | null>(null);
   const [archiving, setArchiving] = useState<AgentResponse | null>(null);
   /** The Rooms of the agent being archived, once read (#17); `null` while reading or when it failed. */
   const [archivingRooms, setArchivingRooms] = useState<(AgentRoomsResponse & { agentId: string }) | null>(null);
@@ -136,6 +135,16 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
     return message === null ? null : { field: null, message };
   }
 
+  function confirmArchive(agent: AgentResponse) {
+    setActionError(null);
+    setArchiving(agent);
+    setArchivingRooms(null);
+    void fetchAgentRooms(client, agent.id).then((result) => {
+      // Shown only while this agent is the one being confirmed; a failure keeps the general text.
+      if (result.ok) setArchivingRooms({ ...result.value, agentId: agent.id });
+    });
+  }
+
   async function archive(agent: AgentResponse) {
     setBusy(true);
     const message = settle(await archiveAgent(client, agent.id));
@@ -162,7 +171,12 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
       <WorkHeader title="Agents">
-        {catalog?.canCreate && <Button onClick={() => setForm("new")}>New agent</Button>}
+        {catalog?.canCreate && (
+          <Button onClick={() => setForm("new")}>
+            <Plus aria-hidden />
+            New agent
+          </Button>
+        )}
       </WorkHeader>
       {banner}
       {loadError !== null && <p role="alert">{loadError}</p>}
@@ -188,7 +202,8 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
               />
             </div>
           </div>
-          {actionError !== null && (
+          {/* A failed archive says so in its confirmation, as Archive · Failed draws it. */}
+          {actionError !== null && archiving === null && (
             <p role="alert" className="text-xs text-destructive">
               {actionError}
             </p>
@@ -196,18 +211,12 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
           <AgentList
             agents={listed}
             tab={tab}
-            searching={query.trim() !== ""}
-            onOpen={setCard}
+            query={query}
+            canCreate={catalog.canCreate}
+            onClearSearch={() => setQuery("")}
+            onOpen={setProfile}
             onEdit={setForm}
-            onArchive={(agent) => {
-              setActionError(null);
-              setArchiving(agent);
-              setArchivingRooms(null);
-              void fetchAgentRooms(client, agent.id).then((result) => {
-                // Shown only while this agent is the one being confirmed; a failure keeps the general text.
-                if (result.ok) setArchivingRooms({ ...result.value, agentId: agent.id });
-              });
-            }}
+            onArchive={confirmArchive}
             onRestore={(agent) => void restore(agent)}
           />
           {form !== null && (
@@ -220,10 +229,28 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
           )}
         </>
       )}
-      <AgentCard agent={card} onClose={() => setCard(null)} />
+      <AgentProfile
+        agent={profile}
+        onClose={() => setProfile(null)}
+        onEdit={(agent) => {
+          setProfile(null);
+          setForm(agent);
+        }}
+        onArchive={(agent) => {
+          setProfile(null);
+          confirmArchive(agent);
+        }}
+        onRestore={(agent) => {
+          setProfile(null);
+          void restore(agent);
+        }}
+      />
       <ConfirmDialog
         open={archiving !== null}
-        onClose={() => setArchiving(null)}
+        onClose={() => {
+          setArchiving(null);
+          setActionError(null);
+        }}
         title={`Archive ${archiving?.name ?? ""}?`}
         description={archiveConsequence(archivingRooms?.agentId === archiving?.id ? archivingRooms : null)}
         confirmLabel="Archive"

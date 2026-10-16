@@ -65,6 +65,16 @@ fi
 echo "$output" | grep -q "API_DATABASE_URL" ||
   { echo "the startup error must name API_DATABASE_URL; got: $output" >&2; exit 1; }
 
+# fails if: the image creates a database that does not exist instead of refusing (#28)
+echo "== api: migrations refuse a database that does not exist"
+if docker run --rm --network "$id" -e API_DATABASE_URL="postgres://agora:agora@postgres:5432/agora_missing" \
+  "agora-api:$id" node dist/migrate.mjs; then
+  echo "the image's migrations ran against a missing database; they must refuse without --create-database" >&2; exit 1
+fi
+if [ -n "$(docker exec "$id-postgres" psql -U agora -d agora_api -tAc "select 1 from pg_database where datname = 'agora_missing'")" ]; then
+  echo "the image's migrations created the missing database; only --create-database may create it" >&2; exit 1
+fi
+
 echo "== api: migrations twice"
 for _ in 1 2; do
   docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" "agora-api:$id" node dist/migrate.mjs
