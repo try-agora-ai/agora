@@ -1,29 +1,31 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { canPostMessage } from "../policy/index.ts";
+import { canAppearInRoom, canPostMessage } from "../policy/index.ts";
 import { appendEvent, type EventIdConflict } from "./append-event.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceMention } from "./room-channel.ts";
 import type { Mention, MentionSpan, RoomEvent } from "./room-event.ts";
-import { findActiveMemberIds, listRoomAgentIds } from "./rooms.repo.ts";
+import { findActiveMemberships, listRoomAgentIds } from "./rooms.repo.ts";
 
 const MAX_TEXT_LENGTH = 20_000;
 
 type PostMessageError =
   | RoomNotFound
   | EventIdConflict
+  | { code: "not_a_member" }
   | { code: "message_text_required" }
   | { code: "message_text_too_long" }
   | { code: "mention_not_available"; mention: Mention };
 
 /**
  * The first mention that cannot be made in the Room now: an agent not in it or archived in the catalog, or a person
- * who is not an active member. Read under the Room's lock, so an agent removed or a person who left at the same time
- * is either still there for the whole message or already gone (#17).
+ * who does not appear in it, as an Owner who only reads it (#21). Read under the Room's lock, so an agent removed or a
+ * person who left at the same time is either still there for the whole message or already gone (#17).
  */
 async function unavailableMention(
   tx: Tx,
@@ -36,19 +38,22 @@ async function unavailableMention(
   const userIds = mentions.filter((mention) => mention.type === "user").map((mention) => mention.id);
   const inRoom = new Set(agentIds.length > 0 ? await listRoomAgentIds(tx, auth, roomId) : []);
   const agents = await findAgentSummaries(tx, auth, agentIds);
-  const members = await findActiveMemberIds(tx, auth, roomId, userIds);
+  const memberships = await findActiveMemberships(tx, auth, roomId, userIds);
   return mentions.find((mention) =>
     mention.type === "agent"
       ? !inRoom.has(mention.id) || agents.get(mention.id)?.archived !== false
-      : !members.has(mention.id),
+      : // The rule reads only the facts of the person named; the author is who asks.
+        !canAppearInRoom(auth, { membership: memberships.get(mention.id) ?? null }),
   );
 }
 
 /**
- * An active member writes a message in the Room. `eventId` comes from the client: a retry with the same one
- * returns the stored message (`resent: true`) instead of writing it twice, and only to its author (#162). `mentions` are ids the client resolved;
- * the text is never read to find who was called (#17), and a mention that cannot be made refuses the whole message.
- * Nothing runs here: a mentioned agent is called by the run of #18, which reads the stored mentions.
+ * An active member writes a message in the Room. An Owner who reads it without being a member sees it but does not
+ * write: `not_a_member`, until they join (#21); anyone else who cannot read it gets `room_not_found`. `eventId` comes
+ * from the client: a retry with the same one returns the stored message (`resent: true`) instead of writing it twice,
+ * and only to its author (#162). `mentions` are ids the client resolved; the text is never read to find who was called
+ * (#17), and a mention that cannot be made refuses the whole message. Nothing runs here: a mentioned agent is called by
+ * the run of #18, which reads the stored mentions.
  */
 export async function postMessage(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
@@ -67,9 +72,21 @@ export async function postMessage(
     end: span.end - lead,
   }));
 
-  // A person outside the Room is turned away before the Room is locked; under the lock it is read again.
-  const access = await requireRoomAccess(deps, auth, input.roomId, canPostMessage);
-  if (!access.ok) return access;
+  // Who may write is decided before the Room is locked and again under the lock (#162), with the same answers.
+  const authorize = async (db: Db | Tx) => {
+    const access = await requireRoomAccess({ db, logger: deps.logger }, auth, input.roomId);
+    if (!access.ok) return access;
+    if (canPostMessage(auth, access.value)) return ok(undefined);
+    // The source of the log of refused writes (#21): ids only.
+    deps.logger.info("room write refused", {
+      reason: "not_a_member",
+      roomId: toPublicId("room", input.roomId),
+      userId: toPublicId("user", auth.userId),
+    });
+    return err({ code: "not_a_member" } as const);
+  };
+  const allowed = await authorize(deps.db);
+  if (!allowed.ok) return allowed;
   const ids = { roomId: toPublicId("room", input.roomId), authorId: toPublicId("user", auth.userId) };
   const outcome = await appendEvent<PostMessageError>(
     deps,
@@ -83,7 +100,7 @@ export async function postMessage(
       payload: mentions.length > 0 ? { text, mentions, mentionSpans } : { text },
     },
     {
-      authorize: (tx) => requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId, canPostMessage),
+      authorize,
       change: async (tx) => {
         const refused = await unavailableMention(tx, auth, input.roomId, mentions);
         return refused ? err({ code: "mention_not_available", mention: refused }) : ok(undefined);

@@ -32,6 +32,8 @@ for (const step of [0.5, 1, 1.5, 2, 3, 4, 4.5, 5, 6, 7, 8, 10, 12, 16]) {
   variables[`spacing/${step}`] = { type: "number", value: step * 4 };
 }
 variables["font/sans"] = { type: "string", value: "DM Sans" };
+// #170: the Branding file sets the wordmark and the brand titles in Instrument Serif (Figma 17:42).
+variables["font/serif"] = { type: "string", value: "Instrument Serif" };
 
 const text = (id, name, content, fontSize, fontWeight, fill, extra = {}) => ({
   type: "text",
@@ -1047,6 +1049,301 @@ const connectionBanners = ["Inline", "Stacked"].flatMap((layout) =>
   }),
 );
 
+// #21 (proposal): a workspace Owner reads a Room they are not in. The band takes the place of the composer, says
+// why nothing can be written and offers to join; Joining and Failed follow the dialogs ("Enviando", "Erro da
+// requisição" in docs/DESIGN.md): the button shows Loading, and the failure replaces the explanation with the reason.
+const readOnlyLook = {
+  Default: {
+    text: "You're reading as a workspace Owner. Join to write and be mentioned.",
+    color: "$color/muted-foreground",
+    button: "button-default",
+    label: "Join Room",
+  },
+  Joining: {
+    text: "You're reading as a workspace Owner. Join to write and be mentioned.",
+    color: "$color/muted-foreground",
+    button: "button-default-loading",
+    label: "Joining…",
+  },
+  Failed: {
+    text: "Couldn't join. Try again.",
+    color: "$color/destructive",
+    button: "button-default",
+    label: "Join Room",
+  },
+};
+const readOnlyBars = Object.entries(readOnlyLook).map(([state, look]) => {
+  const id = `read-only-bar-${state.toLowerCase()}`;
+  return component(
+    id,
+    "Room",
+    "Read-only bar",
+    { State: state },
+    {
+      width: 720,
+      layout: "horizontal",
+      gap: "$spacing/2",
+      padding: ["$spacing/2", "$spacing/2", "$spacing/2", "$spacing/4"],
+      alignItems: "center",
+      cornerRadius: "$radius/composer",
+      fill: "$color/card",
+      stroke: "$color/border",
+      strokeWidth: 1,
+      children: [
+        icon(`${id}-icon`, "eye", 16, "$color/muted-foreground"),
+        text(`${id}-title`, "Title", "Read-only", 13, "500", "$color/foreground"),
+        text(`${id}-separator`, "Separator", "·", 13, "400", "$color/muted-foreground"),
+        text(`${id}-text`, "Text", look.text, 13, "400", look.color, {
+          textGrowth: "fixed-width",
+          width: "fill_container",
+          lineHeight: 1.5,
+        }),
+        {
+          type: "ref",
+          id: `${id}-action`,
+          name: "Join",
+          ref: look.button,
+          descendants: { [`${look.button}-label`]: { content: look.label } },
+        },
+      ],
+    },
+  );
+});
+
+// shadcn Tabs: the screen puts the triggers in a muted frame (TabsList); the active one sits on the background.
+const tabs = ["Default", "Active"].map((state) => {
+  const id = `tab-${state.toLowerCase()}`;
+  const active = state === "Active";
+  return component(
+    id,
+    "Controls",
+    "Tab",
+    { State: state },
+    {
+      height: 30,
+      layout: "horizontal",
+      padding: [0, "$spacing/3"],
+      alignItems: "center",
+      justifyContent: "center",
+      cornerRadius: "$radius/md",
+      ...(active && { fill: "$color/background", stroke: "$color/border", strokeWidth: 1 }),
+      children: [
+        text(`${id}-label`, "Label", "Tab", 13, "500", active ? "$color/foreground" : "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// shadcn Select trigger. The open list is a popover of Overlay / Menu item in the screen, the selected one checked.
+const selects = ["Default", "Open"].map((state) => {
+  const id = `select-${state.toLowerCase()}`;
+  const open = state === "Open";
+  return component(
+    id,
+    "Controls",
+    "Select",
+    { State: state },
+    {
+      width: 200,
+      height: 36,
+      layout: "horizontal",
+      gap: "$spacing/2",
+      padding: [0, "$spacing/3"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      fill: "$color/background",
+      stroke: open ? "$color/ring" : "$color/input",
+      strokeWidth: open ? 2 : 1,
+      children: [
+        text(`${id}-label`, "Label", "Select", 13, "400", "$color/foreground", {
+          textGrowth: "fixed-width",
+          width: "fill_container",
+        }),
+        icon(`${id}-chevron`, "chevron-down", 16, "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// Manage → All rooms: one Room of the workspace, its admins and how many members; the badge marks the Rooms the
+// viewer is a member of, and the screen turns it off on the others. The whole row opens the Room.
+const roomRows = ["Default", "Active"].map((state) => {
+  const id = `room-row-${state.toLowerCase()}`;
+  return component(
+    id,
+    "Room",
+    "Room row",
+    { State: state },
+    {
+      width: 880,
+      // Fixed height so a row with the Member badge is as tall as one without.
+      height: 44,
+      layout: "horizontal",
+      gap: "$spacing/4",
+      padding: ["$spacing/3", "$spacing/3"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      ...(state === "Active" && { fill: "$color/muted" }),
+      children: [
+        cell(`${id}-room`, "Room", "fill_container", [
+          icon(`${id}-icon`, "hash", 16, "$color/muted-foreground"),
+          text(`${id}-name`, "Name", "launch-plan", 13, "500", "$color/foreground"),
+          {
+            type: "ref",
+            id: `${id}-badge`,
+            name: "Badge",
+            ref: "badge-secondary",
+            descendants: { "badge-secondary-label": { content: "Member" } },
+          },
+        ]),
+        cell(`${id}-admins`, "Admins", 280, [
+          text(`${id}-admins-text`, "Admins", "Ana Souza, Bruno Lima", 13, "400", "$color/foreground", {
+            textGrowth: "fixed-width",
+            width: "fill_container",
+          }),
+        ]),
+        cell(`${id}-members`, "Members", 96, [
+          text(`${id}-members-text`, "Members", "5", 13, "400", "$color/foreground"),
+        ]),
+        icon(`${id}-open`, "chevron-right", 16, "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// Manage → All rooms → Access log: who opened which Room without being a member, and when (one audit entry).
+const accessLogRow = component(
+  "access-log-row-default",
+  "Room",
+  "Access log row",
+  { State: "Default" },
+  {
+    width: 880,
+    layout: "horizontal",
+    gap: "$spacing/4",
+    padding: ["$spacing/3", "$spacing/3"],
+    alignItems: "center",
+    cornerRadius: "$radius/md",
+    children: [
+      cell("access-log-row-default-owner", "Owner", "fill_container", [
+        { type: "ref", id: "access-log-row-default-avatar", name: "Avatar", ref: "avatar-person" },
+        text("access-log-row-default-name", "Name", "Ana Souza", 13, "500", "$color/foreground"),
+      ]),
+      cell("access-log-row-default-room", "Room", 240, [
+        icon("access-log-row-default-icon", "hash", 16, "$color/muted-foreground"),
+        text("access-log-row-default-room-name", "Name", "launch-plan", 13, "400", "$color/foreground"),
+      ]),
+      cell("access-log-row-default-when", "Opened", 200, [
+        text("access-log-row-default-opened", "Opened", "Oct 16, 2026 · 10:42", 13, "400", "$color/muted-foreground"),
+      ]),
+    ],
+  },
+);
+
+// #170: the brand of the Branding file (Figma TH3kCy5BjnK2YdBaEINRW1). The wordmark is the typographic logo
+// "Agora / Logotipo" (17:48), ivory on the mineral background and ink on light; the scene is the approved painted
+// landscape of "Agora / Cena 01 / Hero" (58:44), kept as a file of the repository because the CSP allows only the
+// page's own origin.
+const SCENE_IMAGE = "../../apps/web/src/assets/brand/agora-landscape.webp";
+const wordmarkColor = { Ivory: "$color/sidebar-foreground", Ink: "$color/foreground" };
+const wordmarks = Object.entries(wordmarkColor).map(([color, fill]) => {
+  const id = `wordmark-${color.toLowerCase()}`;
+  return component(
+    id,
+    "Brand",
+    "Wordmark",
+    { Color: color },
+    {
+      layout: "horizontal",
+      children: [
+        text(`${id}-text`, "Agora", "Agora", 38, "400", fill, { fontFamily: "$font/serif", lineHeight: 1.02 }),
+      ],
+    },
+  );
+});
+// Side: the left half of a wide auth page, the wordmark above and the brand line below. Top: the band above the
+// form on a narrow screen, with the wordmark only. The shade keeps the ivory text readable on the bright painting.
+const sceneSize = { Side: [640, 800], Top: [390, 184] };
+const scenes = Object.entries(sceneSize).map(([layout, [width, height]]) => {
+  const id = `scene-${layout.toLowerCase()}`;
+  const side = layout === "Side";
+  return component(
+    id,
+    "Brand",
+    "Scene",
+    { Layout: layout },
+    {
+      width,
+      height,
+      clip: true,
+      layout: "vertical",
+      justifyContent: side ? "space_between" : "center",
+      alignItems: side ? "start" : "center",
+      padding: side ? "$spacing/12" : "$spacing/6",
+      fill: { type: "image", url: SCENE_IMAGE, mode: "cover" },
+      children: [
+        {
+          type: "frame",
+          id: `${id}-shade`,
+          name: "Shade",
+          layoutPosition: "absolute",
+          x: 0,
+          y: 0,
+          width,
+          height,
+          fill: "$color/sidebar",
+          opacity: 0.35,
+        },
+        {
+          type: "ref",
+          id: `${id}-wordmark`,
+          name: "Wordmark",
+          ref: "wordmark-ivory",
+          descendants: { "wordmark-ivory-text": { fontSize: side ? 48 : 56 } },
+        },
+        ...(side
+          ? [
+              {
+                type: "frame",
+                id: `${id}-line`,
+                name: "Brand line",
+                width: "fill_container",
+                layout: "vertical",
+                gap: "$spacing/3",
+                children: [
+                  text(
+                    `${id}-title`,
+                    "Title",
+                    "Great work.\nShared intelligence.",
+                    44,
+                    "400",
+                    "$color/sidebar-foreground",
+                    {
+                      fontFamily: "$font/serif",
+                      lineHeight: 1.1,
+                    },
+                  ),
+                  text(
+                    `${id}-caption`,
+                    "Caption",
+                    "People and agents, working together.",
+                    16,
+                    "400",
+                    "$color/sidebar-foreground",
+                    {
+                      lineHeight: 1.45,
+                    },
+                  ),
+                ],
+              },
+            ]
+          : []),
+      ],
+    },
+  );
+});
+
+// Lay the components out in rows so the library is readable on the canvas.
 // #17: agents in a Room and mentions. Proposals, named by what they are; the screens are in design/17-agents/.
 // The mark beside an agent's name wherever it shows (#16), and the one of an agent archived in Library.
 const agentBadgeLook = {
@@ -1469,6 +1766,12 @@ const rows = [
   [...mentionLists],
   [...mentions, mentionComposer],
   agentLines,
+  readOnlyBars.slice(0, 2),
+  [readOnlyBars[2], ...tabs, ...selects],
+  roomRows,
+  [accessLogRow],
+  // Last row: the Side scene is taller than the 400 of a row.
+  [...wordmarks, ...scenes],
 ];
 let y = 0;
 for (const row of rows) {

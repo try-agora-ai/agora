@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 type LogLevel = "debug" | "info" | "warn" | "error";
 export type LogFields = Record<string, unknown>;
 
+/** One logged event, as `forward` receives it. */
+export type LogRecord = { level: LogLevel; time: Date; msg: string; fields: LogFields };
+
 export type Logger = {
   debug(msg: string, fields?: LogFields): void;
   info(msg: string, fields?: LogFields): void;
@@ -20,6 +23,10 @@ export type JsonLoggerOptions = {
   /** Where each line goes; the default is the process's standard output. */
   write?: (line: string) => void;
   now?: () => Date;
+  /** Fields of the moment, read at each line and written first (the trace the line belongs to). */
+  context?: () => LogFields;
+  /** Receives each written record too, without the `context` fields (the telemetry exports it). */
+  forward?: (record: LogRecord) => void;
 };
 
 /** One JSON line per event. The content of Room messages never goes in here. */
@@ -27,13 +34,17 @@ export function createJsonLogger(options: JsonLoggerOptions = {}): Logger {
   const minimum = order[options.level ?? "info"];
   const write = options.write ?? ((line: string) => void process.stdout.write(`${line}\n`));
   const now = options.now ?? (() => new Date());
+  const context = options.context ?? (() => ({}));
 
   const build = (bindings: LogFields): Logger => {
     const log =
       (level: LogLevel) =>
       (msg: string, fields: LogFields = {}) => {
         if (order[level] < minimum) return;
-        write(JSON.stringify({ level, time: now().toISOString(), msg, ...bindings, ...fields }));
+        const time = now();
+        const record = { ...bindings, ...fields };
+        write(JSON.stringify({ level, time: time.toISOString(), msg, ...context(), ...record }));
+        options.forward?.({ level, time, msg, fields: record });
       };
     return {
       debug: log("debug"),

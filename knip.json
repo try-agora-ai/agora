@@ -7,6 +7,7 @@
       "project": ["scripts/**/*.mjs", "tests/**/*.ts"]
     },
     "apps/api": {
+      "entry": ["src/instrument.ts"],
       "includeEntryExports": true
     },
     "apps/run-worker": {
@@ -19,6 +20,9 @@
       "includeEntryExports": true
     },
     "packages/domain": {
+      "includeEntryExports": true
+    },
+    "packages/telemetry": {
       "includeEntryExports": true
     }
   }

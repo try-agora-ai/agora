@@ -9,7 +9,7 @@ export const RUN_TASK_QUEUE = "agent-runs";
 /** The workflow of one run of an agent. Its id is the run's id (`run_…`). */
 export const RUN_WORKFLOW = "agentRunWorkflow";
 
-/** The queue of the runs of one agent in one Room (ADR-0032): every run enters through it. */
+/** The queue of the runs of one agent in one Room (ADR-0034): every run enters through it. */
 export const AGENT_QUEUE_WORKFLOW = "agentQueueWorkflow";
 
 /** The signal that puts a run in its agent's queue. */

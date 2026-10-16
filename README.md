@@ -159,12 +159,13 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `PORT` | API | não (3000) | Porta HTTP. |
 | `HOST` | API | não (`::`) | Endereço IP em que a API escuta; `::` aceita IPv6 e IPv4. |
 | `SHUTDOWN_TIMEOUT_MS` | API | não (10000) | Prazo único, em ms, para encerrar HTTP, Postgres e Valkey. Inteiro de 1 a 2.147.483.647. |
+| `OWNER_OPENING_WINDOW_MS` | API | não (1800000) | Janela, em ms, em que uma nova leitura de uma Room por um Owner que não é membro dela não grava outra abertura no log de auditoria (#21): reconexões, recargas e páginas do histórico. Inteiro de 1 em diante. |
 | `LOG_LEVEL` | API e run worker | não (`info`) | `debug`, `info`, `warn` ou `error`. |
 | `BETTER_AUTH_URL` | API | sim | As rotas do login como o navegador e os provedores as veem: a origem da web mais `/api/auth` ([ADR-0020](docs/adr/0020-better-auth-no-lugar-do-workos.md)). |
 | `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | sim | Cliente OAuth do Google; o endereço de retorno é `<BETTER_AUTH_URL>/callback/google`. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | API | sim | Cliente OAuth da Microsoft (Entra); o endereço de retorno é `<BETTER_AUTH_URL>/callback/microsoft`. |
-| `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. |
+| `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. O `.env.example` traz `development`, para a máquina local subir sem a chave do Resend. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |
 | `TEMPORAL_ADDRESS` | API e run worker | não (`localhost:7233`) | `host:porta` do Temporal: o servidor de desenvolvimento do `compose.yaml` ou o do Temporal Cloud ([ADR-0021](docs/adr/0021-railway-production-hosting.md)). |
@@ -177,6 +178,8 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `RUN_CONTEXT_TOKENS` | run worker | não (16000) | Orçamento, em tokens, das mensagens da Room enviadas ao modelo: entram as mais recentes que couberem, sempre com a do pedido. |
 | `RUN_STUCK_AFTER_MS`, `RUN_STUCK_CHECK_INTERVAL_MS` | run worker | não (600000, 60000) | Um run parado em `queued` ou `working` além desse tempo gera o aviso `run stuck`; a conferência roda a cada intervalo. |
 | `SHUTDOWN_GRACE_MS` | run worker | não (0) | Quanto o encerramento espera as activities em andamento; com 0, elas são canceladas e o Temporal as repete em outro worker. |
+| `RESEND_API_KEY` | API | em produção, sim | Chave do Resend que envia o convite e o link de entrada por email (#134). Sem ela, fora de produção, o email não sai: a API registra no log que não enviou, e o convite devolve o link para copiar. Com `NODE_ENV=production` (o padrão), a API recusa subir sem ela. Nunca vai para o log. |
+| `RESEND_FROM` | API | com `RESEND_API_KEY`, sim | Remetente, `Nome <endereço>` ou só o endereço, num domínio verificado no Resend: `Ágora <no-reply@tryagora.ai>`. |
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `NGINX_RESOLVER` | web | na imagem, sim | Servidor DNS com que o nginx resolve `API_ORIGIN` de novo a cada 10 s, para achar a API depois de um redeploy: `127.0.0.11` numa rede do Docker. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
@@ -197,7 +200,7 @@ docker build -f apps/web/Dockerfile -t agora-web .
 docker build -f apps/run-worker/Dockerfile -t agora-run-worker .
 
 docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations
-docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... agora-api
+docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... -e RESEND_API_KEY=... -e RESEND_FROM=... agora-api
 docker run -p 8080:8080 -e API_ORIGIN=http://<endereço-da-api>:3000 -e NGINX_RESOLVER=<servidor-dns> agora-web
 ```
 

@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
-import { findNamesOfAuthors } from "../identity/index.ts";
+import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { listMessagesUpTo, type RoomMessage } from "../rooms/index.ts";
 import { findRun } from "./runs.repo.ts";
 
@@ -45,7 +45,8 @@ export async function buildRunContext(
     const unknown = page.flatMap((message) =>
       message.author.type === "user" && !names.has(message.author.id) ? [message.author.id] : [],
     );
-    for (const [id, name] of await findNamesOfAuthors(deps.db, auth, [...new Set(unknown)])) names.set(id, name);
+    for (const [id, name] of await findPeopleNamesEverInWorkspace(deps.db, auth, [...new Set(unknown)]))
+      names.set(id, name);
     for (const message of page) {
       const line = lineOf(message);
       if (lines.length > 0 && tokens + tokensOf(line) > input.contextTokens) break reading;

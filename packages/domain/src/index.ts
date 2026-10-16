@@ -4,6 +4,7 @@ export { createDevIdentity } from "./adapters/better-auth/dev-identity.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
+export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export type { Deps } from "./deps.ts";
 export {
@@ -46,7 +47,10 @@ export {
   followMentions,
   followRoom,
   getRoom,
+  joinRoom,
+  listAccessLog,
   listAgentRooms,
+  listAllRooms,
   listRoomCandidates,
   listRoomEvents,
   listRooms,

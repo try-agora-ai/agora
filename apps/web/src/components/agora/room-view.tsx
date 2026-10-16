@@ -4,7 +4,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Button } from "@/components/ui/button";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
-import { type ApiClient, type ApiFailure, type RefusedMention, renameRoom } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, joinRoom, type RefusedMention, renameRoom } from "@/lib/api.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { nameAfter } from "@/lib/room-members.ts";
@@ -15,6 +15,7 @@ import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
 import { OnlinePeople } from "./online-people.tsx";
+import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { RenameRoomDialog } from "./rename-room-dialog.tsx";
 import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
 import { RoomMembersPanel } from "./room-members-panel.tsx";
@@ -35,6 +36,8 @@ type Props = {
   onSignedOut: () => void;
   /** The person is no longer a member: they left, or were removed while the Room was open (#14). */
   onRemoved: () => void;
+  /** An Owner who read the Room joined it (#21), here or in another tab: it now belongs in their Rooms. */
+  onJoined?: () => void;
   /** The Room has a new name, renamed here or by someone else while it was open (#115). */
   onRenamed?: (name: string) => void;
   /** The connection band, under the header (#121). */
@@ -61,6 +64,7 @@ export function RoomView({
   failureText,
   onSignedOut,
   onRemoved,
+  onJoined,
   onRenamed,
   banner,
   onSeen,
@@ -81,11 +85,20 @@ export function RoomView({
   removedRef.current = onRemoved;
   const renamedRef = useRef(onRenamed);
   renamedRef.current = onRenamed;
+  const joinedRef = useRef(onJoined);
+  joinedRef.current = onJoined;
+  // Leaving, the stream ending and the removal read in the log can all tell the same exit: the parent hears it once.
+  const reportedRemoved = useRef(false);
+  const removed = useCallback(() => {
+    if (reportedRemoved.current) return;
+    reportedRemoved.current = true;
+    removedRef.current();
+  }, []);
 
   const seenRef = useRef(onSeen);
   seenRef.current = onSeen;
 
-  const onEnded = useCallback(() => removedRef.current(), []);
+  const onEnded = removed;
   // Names come through a ref: the refusal of a mention says who, by the name the Room knows now (#17).
   const mentionName = useRef<(mention: { type: "agent" | "user"; id: string }) => string | undefined>(() => undefined);
   const onRefused = useCallback((outgoing: Outgoing, message: string, mention?: RefusedMention) => {
@@ -106,12 +119,45 @@ export function RoomView({
     onRefused,
     onEnded,
   });
-  const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: onRemoved });
+  const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;
   const roomName = nameAfter(room.name, log.events);
   useEffect(() => {
     if (roomName !== room.name) renamedRef.current?.(roomName);
   }, [roomName, room.name]);
+  // #21: an Owner who is not among the members reads the Room: no composer, and "Join Room" in its place. Members follow
+  // the log, so joining, leaving or being removed switches it without reloading.
+  const readOnly = !people.members.some((member) => member.userId === user.id);
+  // An Owner removed by an admin keeps reading, so their stream does not end (#21): the removal read in the log is
+  // what takes the Room out of their Work sidebar. The entry read in the log is what puts it there, whether this tab
+  // joined or another one did.
+  const wasMember = useRef(!readOnly);
+  useEffect(() => {
+    if (wasMember.current && readOnly) removed();
+    if (!wasMember.current && !readOnly) joinedRef.current?.();
+    wasMember.current = !readOnly;
+  }, [readOnly, removed]);
+  const [joining, setJoining] = useState<"default" | "joining" | "failed">("default");
+  // The eventId of a join left without a definite answer: trying again with it gets the stored entry back.
+  const joinEventId = useRef<string | null>(null);
+
+  async function join() {
+    setJoining("joining");
+    joinEventId.current ??= crypto.randomUUID();
+    const result = await joinRoom(client, room.id, { eventId: joinEventId.current });
+    if (result.ok) {
+      joinEventId.current = null;
+      log.record(result.value);
+      setJoining("default");
+      return;
+    }
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return;
+    }
+    if (result.failure !== "unreachable" && result.failure !== "unexpected") joinEventId.current = null;
+    setJoining("failed");
+  }
   const leaving = confirming?.action === "leave";
   const confirmingName = confirming?.member.name ?? "";
   // pen.dev, Room / Members / Remove from Room: the consequence names the person by the first name.
@@ -324,21 +370,25 @@ export function RoomView({
             />
           ))}
         </section>
-        <RoomComposer
-          ref={composer}
-          roomName={roomName}
-          onDraftChange={(text) => typingSignal.changed(text)}
-          typingNames={log.typing.map(
-            (author) => names.get(author.id) ?? (author.type === "agent" ? "An agent" : "Someone"),
-          )}
-          candidates={mentionCandidates}
-          onViewMembers={() => setShowMembers(true)}
-          onSend={(text, mentions) => {
-            stickToBottom.current = true;
-            // Never waits for the network: the message joins the conversation as sending and is retried by itself (#13).
-            log.send(text, mentions.mentions.length > 0 ? mentions : undefined);
-          }}
-        />
+        {readOnly ? (
+          <ReadOnlyBar state={joining} onJoin={() => void join()} />
+        ) : (
+          <RoomComposer
+            ref={composer}
+            roomName={roomName}
+            onDraftChange={(text) => typingSignal.changed(text)}
+            typingNames={log.typing.map(
+              (author) => names.get(author.id) ?? (author.type === "agent" ? "An agent" : "Someone"),
+            )}
+            candidates={mentionCandidates}
+            onViewMembers={() => setShowMembers(true)}
+            onSend={(text, mentions) => {
+              stickToBottom.current = true;
+              // Never waits for the network: the message joins the conversation as sending and is retried by itself (#13).
+              log.send(text, mentions.mentions.length > 0 ? mentions : undefined);
+            }}
+          />
+        )}
       </div>
       {showMembers && (
         <RoomMembersPanel

@@ -2,6 +2,7 @@ import type {
   addRoomAgent,
   addRoomMember,
   changeMemberRole,
+  joinRoom,
   removeRoomAgent,
   removeRoomMember,
   renameRoom,
@@ -22,7 +23,12 @@ export const assertNever = (value: never): never => {
 };
 
 type MemberChangeError = Exclude<
-  Awaited<ReturnType<typeof addRoomMember> | ReturnType<typeof changeMemberRole> | ReturnType<typeof removeRoomMember>>,
+  Awaited<
+    | ReturnType<typeof addRoomMember>
+    | ReturnType<typeof changeMemberRole>
+    | ReturnType<typeof removeRoomMember>
+    | ReturnType<typeof joinRoom>
+  >,
   { ok: true }
 >["error"];
 
@@ -36,6 +42,13 @@ export function memberChangeProblem(error: MemberChangeError): ProblemInput<404 
       return { status: 404, code: "not_found", title: "Not found", detail: "This person is not in the Room." };
     case "not_room_admin":
       return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can do this." };
+    case "not_owner":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only workspace Owners can join a Room on their own. Ask an admin of the Room to add you.",
+      };
     case "already_a_member":
       return {
         status: 409,

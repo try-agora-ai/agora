@@ -9,7 +9,7 @@ O worker de execução durável dos agents, sobre o Temporal (#18). É uma casca
 | `src/main.ts` | Lê a configuração, conecta ao Temporal e sobe o worker. O SDK encerra o worker em `SIGTERM` e `SIGINT`. |
 | `src/config.ts` | Único lugar que lê variáveis de ambiente. A lista está no README da raiz, em "Configuração". |
 | `src/worker.ts` | Monta o worker: fila de tarefas `agent-runs`, activities e workflows (do código-fonte ou pré-empacotados). |
-| `src/workflows/` | `agentQueueWorkflow`, a fila do agent na Room (ADR-0032), e `agentRunWorkflow`, o run: `working`, a vez do modelo, `done`. Só importam tipos do domínio e das activities: o lint recusa um valor (`biome/workflow-value-imports.grit`). |
+| `src/workflows/` | `agentQueueWorkflow`, a fila do agent na Room (ADR-0034), e `agentRunWorkflow`, o run: `working`, a vez do modelo, `done`. Só importam tipos do domínio e das activities: o lint recusa um valor (`biome/workflow-value-imports.grit`). |
 | `src/activities/` | Mudam o estado do run e chamam o modelo pela porta `AgentRuntime`, com heartbeat por relógio. |
 | `bundle-workflows.ts` | Pré-empacota os workflows no build, para a imagem. |
 | `prune-dependencies.ts` | Na imagem, deixa no `node_modules` só o que o bundle não leva: `@temporalio/*`. |

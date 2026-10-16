@@ -1,12 +1,12 @@
 import { EmailSignInBody, type SignInPeopleResponse } from "@agora/contracts";
 import { Hourglass, Mail, MailCheck } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
+import { AuthHeader, AuthPage } from "@/components/agora/auth-page.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import type { SignInProvider } from "@/lib/api.ts";
-import { cn } from "@/lib/utils.ts";
 
 const TOO_MANY = "Too many sign-in attempts. Wait a minute and try again.";
 
@@ -41,24 +41,9 @@ type Props = {
 
 type Step = { kind: "form" } | { kind: "expired" } | { kind: "sent"; email: string };
 
-/** The circle with the glyph above a heading (pen.dev: `sign-in.pen`, "Check your email" and "Link expired"). */
-function StateIcon({ children, tone }: { children: ReactNode; tone: "accent" | "muted" }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-12 items-center justify-center self-center rounded-full",
-        tone === "accent" ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground",
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
 /**
- * pen.dev: Auth / Sign in (`sign-in.pen`). Google, Microsoft, or a link emailed to the address (#10). The email
- * field asks only where to send the link: there is no password.
+ * pen.dev: Auth / Sign in (`design/170-sign-in-brand/sign-in.pen`), on the brand page. Google, Microsoft, or a link
+ * emailed to the address (#10). The email field asks only where to send the link: there is no password.
  */
 export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people, onSignInAs }: Props) {
   const fieldId = useId();
@@ -87,28 +72,14 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
     if (checked.success) void send(checked.data);
   }
 
-  const brand = (
-    <header className="flex flex-col gap-2 text-center">
-      <h1 className="font-[Instrument_Serif] text-5xl">Agora</h1>
-      <p className="text-muted-foreground">People and agents working together.</p>
-    </header>
-  );
-
   if (step.kind === "sent") {
     return (
-      <main className="mx-auto flex min-h-screen max-w-108 flex-col justify-center gap-8 p-6">
-        {brand}
-        <div className="flex flex-col gap-2 text-center">
-          <StateIcon tone="accent">
-            <MailCheck className="size-5" />
-          </StateIcon>
-          <h2 className="mt-2 text-xl font-semibold">Check your email</h2>
-          <p className="text-sm text-muted-foreground">
-            We sent a sign-in link to {step.email}. It works once and expires in {LINK_MINUTES} minutes.
-          </p>
-        </div>
+      <AuthPage>
+        <AuthHeader title="Check your email" icon={{ glyph: MailCheck, tone: "accent" }}>
+          We sent a sign-in link to {step.email}. It works once and expires in {LINK_MINUTES} minutes.
+        </AuthHeader>
         <Button
-          size="lg"
+          className="h-10"
           variant="outline"
           onClick={() => {
             setEmail("");
@@ -118,7 +89,8 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
           Use a different email
         </Button>
         {failure !== null && <Notice>{failure}</Notice>}
-        <p className="text-center text-[13px] text-muted-foreground">
+        {/* pen.dev "Check your email · 390": the link takes its own line on a narrow screen. */}
+        <p className="flex flex-col items-start gap-2 text-[13px] text-muted-foreground md:block">
           Didn't get it? Check your spam folder, or{" "}
           <Button
             variant="link"
@@ -129,7 +101,7 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
             resend the link
           </Button>
         </p>
-      </main>
+      </AuthPage>
     );
   }
 
@@ -157,7 +129,7 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
           </p>
         )}
       </div>
-      <Button type="submit" size="lg" disabled={sending}>
+      <Button type="submit" className="h-10" disabled={sending}>
         {sending ? <Spinner aria-hidden="true" /> : <Mail aria-hidden />}
         {sending ? "Sending link…" : label}
       </Button>
@@ -166,36 +138,29 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
 
   if (step.kind === "expired") {
     return (
-      <main className="mx-auto flex min-h-screen max-w-108 flex-col justify-center gap-8 p-6">
-        {brand}
-        <div className="flex flex-col gap-2 text-center">
-          <StateIcon tone="muted">
-            <Hourglass className="size-5" />
-          </StateIcon>
-          <h2 className="mt-2 text-xl font-semibold">This sign-in link has expired</h2>
-          <p className="text-sm text-muted-foreground">
-            Sign-in links work once and expire after {LINK_MINUTES} minutes. Get a new one to continue.
-          </p>
-        </div>
+      <AuthPage>
+        <AuthHeader title="This sign-in link has expired" icon={{ glyph: Hourglass, tone: "muted" }}>
+          Sign-in links work once and expire after {LINK_MINUTES} minutes. Get a new one to continue.
+        </AuthHeader>
         {failure !== null && <Notice>{failure}</Notice>}
         {emailForm("Email me a new link")}
         <Button variant="link" className="self-center" onClick={() => setStep({ kind: "form" })}>
           Back to sign in
         </Button>
-      </main>
+      </AuthPage>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-108 flex-col justify-center gap-8 p-6">
-      {brand}
+    <AuthPage>
+      <AuthHeader title="Welcome to Agora">Sign in to work with your team and its agents.</AuthHeader>
       {notice !== undefined && <Notice variant="info">{notice}</Notice>}
       {failure !== null && <Notice>{failure}</Notice>}
       <div className="flex flex-col gap-3">
-        <Button size="lg" variant="outline" onClick={() => onSignIn("google")}>
+        <Button className="h-10" variant="outline" onClick={() => onSignIn("google")}>
           Continue with Google
         </Button>
-        <Button size="lg" variant="outline" onClick={() => onSignIn("microsoft")}>
+        <Button className="h-10" variant="outline" onClick={() => onSignIn("microsoft")}>
           Continue with Microsoft
         </Button>
       </div>
@@ -225,6 +190,6 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
           ))}
         </section>
       )}
-    </main>
+    </AuthPage>
   );
 }

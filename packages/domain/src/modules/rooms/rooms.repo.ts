@@ -238,16 +238,19 @@ export async function advanceLastReadSeq(db: Db, auth: AuthContext, roomId: stri
     .where(activeMember(auth, roomId, auth.userId));
 }
 
-/** Which of `userIds` are active members of the Room. Under the Room's lock, nobody joins or leaves meanwhile. */
-export async function findActiveMemberIds(
+/**
+ * The active membership in the Room of each of `userIds` who has one; the others are not in the map. Under the Room's
+ * lock, nobody joins or leaves meanwhile.
+ */
+export async function findActiveMemberships(
   tx: Tx,
   auth: AuthContext,
   roomId: string,
   userIds: string[],
-): Promise<Set<string>> {
-  if (userIds.length === 0) return new Set();
+): Promise<Map<string, { role: RoomRole; status: "active" }>> {
+  if (userIds.length === 0) return new Map();
   const rows = await tx
-    .select({ userId: roomMember.userId })
+    .select({ userId: roomMember.userId, role: roomMember.role })
     .from(roomMember)
     .where(
       and(
@@ -257,7 +260,7 @@ export async function findActiveMemberIds(
         inArray(roomMember.userId, userIds),
       ),
     );
-  return new Set(rows.map((row) => row.userId));
+  return new Map(rows.map((row) => [row.userId, { role: asRole(row.role), status: "active" }]));
 }
 
 const activeRoomAgent = (auth: AuthContext, roomId: string) =>
@@ -598,4 +601,26 @@ export async function listMessagesUpTo(
     .flatMap((event) =>
       event.type === "message.posted" ? [{ seq: event.seq, author: event.author, text: event.payload.text }] : [],
     );
+}
+
+/** Every Room of the caller's workspace, the most recent first: "All rooms", only for an Owner (#21). */
+export async function listRoomsOfWorkspace(db: Db, auth: AuthContext): Promise<RoomView[]> {
+  return db
+    .select({ id: room.id, name: room.name, createdAt: room.createdAt })
+    .from(room)
+    .where(inWorkspace(room.workspaceId, auth))
+    .orderBy(desc(room.createdAt), desc(room.id));
+}
+
+/** The active members of every Room of the caller's workspace, in the order they joined. */
+export async function listMembersOfWorkspaceRooms(
+  db: Db,
+  auth: AuthContext,
+): Promise<Array<{ roomId: string; userId: string; role: RoomRole }>> {
+  const rows = await db
+    .select({ roomId: roomMember.roomId, userId: roomMember.userId, role: roomMember.role })
+    .from(roomMember)
+    .where(and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.status, "active")))
+    .orderBy(asc(roomMember.createdAt), asc(roomMember.id));
+  return rows.map((row) => ({ ...row, role: asRole(row.role) }));
 }

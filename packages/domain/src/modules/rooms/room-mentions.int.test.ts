@@ -8,6 +8,8 @@ import { addRoomAgent } from "./add-room-agent.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { createRoom } from "./create-room.ts";
 import { followMentions } from "./follow-mentions.ts";
+import { getRoom } from "./get-room.ts";
+import { joinRoom } from "./join-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 import { listRooms } from "./list-rooms.ts";
 import { markRoomRead } from "./mark-room-read.ts";
@@ -28,6 +30,7 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const maya = { subject: "google-maya", email: "maya@acme.test", name: "Maya" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const zed = { subject: "google-zed", email: "zed@other.test", name: "Zed" };
+const olga = { subject: "google-olga", email: "olga@acme.test", name: "Olga" };
 
 async function agentOf(deps: TestDeps, auth: AuthContext, name: string): Promise<string> {
   const created = await createAgent(deps, auth, {
@@ -329,4 +332,29 @@ it("a mention reaches, as it happens, only the person mentioned", async () => {
   expect(heard.get("bea")).toEqual([]);
   expect(heard.get("ada")).toEqual([]);
   await Promise.all(stops.map((stop) => stop()));
+});
+
+// fails if: an Owner who only reads the Room can be mentioned in it, or gets its "@", before they join it (#21)
+it("an Owner who only reads the Room cannot be mentioned in it until they join", async () => {
+  const deps = makeTestDeps();
+  const { ada, maya, roomId } = await scenario(deps);
+  const reader = (await personIn(deps, ada.workspaceId, olga, "owner")).auth;
+  const opened = await getRoom(deps, reader, roomId);
+  if (!opened.ok) throw new Error(opened.error.code);
+  const heard: string[] = [];
+  const stop = await followMentions(deps, reader, (mentionedIn) => heard.push(mentionedIn));
+
+  expect(await post(deps, maya, roomId, [userMention(reader.userId)])).toEqual({
+    ok: false,
+    error: { code: "mention_not_available", mention: { type: "user", id: reader.userId } },
+  });
+  expect(await messages(deps, ada, roomId)).toEqual([]);
+  expect(await marked(deps, reader)).toEqual([]);
+
+  const joined = await joinRoom(deps, reader, { roomId, eventId: nextEventId() });
+  if (!joined.ok) throw new Error(joined.error.code);
+  expect(codeOf(await post(deps, maya, roomId, [userMention(reader.userId)]))).toBe("ok");
+  await expect.poll(() => heard).toEqual([roomId]);
+  expect(await marked(deps, reader)).toEqual(["Launch"]);
+  await stop();
 });

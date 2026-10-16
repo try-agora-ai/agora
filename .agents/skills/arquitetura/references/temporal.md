@@ -38,7 +38,7 @@ export const runWorkflowId = (runId: string): string => toPublicId("run", runId)
 
 - O id não carrega nome, email nem texto de mensagem.
 - Inicie com a política de reuso que rejeita duplicata. Com a política padrão, um início repetido depois que o run terminou executa o agent de novo.
-- O run não é iniciado direto: ele entra pela fila do agent na Room, que o inicia como workflow filho com essa política (ADR-0032).
+- O run não é iniciado direto: ele entra pela fila do agent na Room, que o inicia como workflow filho com essa política (ADR-0034).
 - "Já iniciado" é sucesso, não erro: quem chamou segue em frente.
 
 ## Mudar um workflow que pode estar rodando

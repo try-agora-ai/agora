@@ -8,7 +8,7 @@ import {
 import { Client, Connection } from "@temporalio/client";
 import type { RunLauncher } from "../../ports/run-launcher.ts";
 
-// #18: the only place outside apps/run-worker that imports Temporal, and only its client (ADR-0032).
+// #18: the only place outside apps/run-worker that imports Temporal, and only its client (ADR-0034).
 
 type TemporalOptions = {
   /** `host:port` of the Temporal server. */
@@ -19,7 +19,7 @@ type TemporalOptions = {
 };
 
 /**
- * Puts each run in its agent's queue in the Room by signal-with-start (ADR-0032): the signal starts the queue when it
+ * Puts each run in its agent's queue in the Room by signal-with-start (ADR-0034): the signal starts the queue when it
  * is not running, and the queue starts the run's workflow, whose id is the run's, refusing a duplicate. The
  * connection opens on the first launch, so whoever holds the launcher starts without Temporal being up.
  */

@@ -8,8 +8,8 @@ cd "$(dirname "$0")/.."
 id="agora-smoke-$$"
 env_probe_dir=""
 cleanup() {
-  docker rm -f "$id-web" "$id-api" "$id-holder" "$id-postgres" "$id-redis" "$id-worker" "$id-temporal" \
-    "$id-openai" >/dev/null 2>&1 || true
+  docker rm -f "$id-web" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
+    "$id-temporal" "$id-openai" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" >/dev/null 2>&1 || true
   if [ -n "$env_probe_dir" ]; then rm -rf -- "$env_probe_dir"; fi
@@ -70,12 +70,38 @@ for _ in 1 2; do
   docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" "agora-api:$id" node dist/migrate.mjs
 done
 
+# fails if: pg goes back into the bundle (or leaves the image), and the database spans vanish without an error
+echo "== api: exports a Postgres span to the OTLP endpoint"
+# A receiver that prints a line for each trace export holding a Postgres span; it runs on the API image's Node.
+docker run -d --name "$id-otlp" --network "$id" --network-alias otlp --entrypoint node "agora-api:$id" -e '
+  require("node:http").createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      if (req.url === "/v1/traces" && Buffer.concat(chunks).includes("postgresql")) console.log("postgres span");
+      res.writeHead(200).end();
+    });
+  }).listen(4318);' >/dev/null
+docker run -d --name "$id-otel-api" --network "$id" -p 127.0.0.1::3000 \
+  -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
+  -e BETTER_AUTH_URL=http://localhost:8080/api/auth -e BETTER_AUTH_SECRET=smoke-test-secret-of-at-least-32-chars \
+  -e GOOGLE_CLIENT_ID=smoke -e GOOGLE_CLIENT_SECRET=smoke -e MICROSOFT_CLIENT_ID=smoke -e MICROSOFT_CLIENT_SECRET=smoke \
+  -e RESEND_API_KEY=smoke -e RESEND_FROM="Ágora <no-reply@smoke.test>" \
+  -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp:4318 -e OTEL_SERVICE_NAME=agora-api-smoke -e OTEL_BSP_SCHEDULE_DELAY=200 \
+  "agora-api:$id" >/dev/null
+otel_api="http://$(docker port "$id-otel-api" 3000/tcp | head -n1)"
+wait_for "GET /health on the api with telemetry" curl -fsS "$otel_api/health"
+wait_for "a Postgres span at the OTLP receiver; check the pg external in apps/api build and node_modules in the image" \
+  sh -c "docker logs '$id-otlp' 2>&1 | grep -q 'postgres span'"
+docker rm -f "$id-otel-api" "$id-otlp" >/dev/null
+
 echo "== api and web up"
 start_api() {
   docker run -d --name "$id-api" --network "$id" --network-alias api -p 127.0.0.1::3000 \
     -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
     -e BETTER_AUTH_URL=http://localhost:8080/api/auth -e BETTER_AUTH_SECRET=smoke-test-secret-of-at-least-32-chars \
     -e GOOGLE_CLIENT_ID=smoke -e GOOGLE_CLIENT_SECRET=smoke -e MICROSOFT_CLIENT_ID=smoke -e MICROSOFT_CLIENT_SECRET=smoke \
+    -e RESEND_API_KEY=smoke -e RESEND_FROM="Ágora <no-reply@smoke.test>" \
     "agora-api:$id" >/dev/null
 }
 api_ip() { docker inspect -f "{{(index .NetworkSettings.Networks \"$id\").IPAddress}}" "$id-api"; }

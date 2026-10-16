@@ -15,6 +15,7 @@ COPY apps/run-worker/package.json apps/run-worker/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/domain/package.json packages/domain/
+COPY packages/telemetry/package.json packages/telemetry/
 
 FROM manifests AS build
 RUN bun install --frozen-lockfile

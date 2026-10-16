@@ -1,6 +1,6 @@
 {
-  "id": "466e6466-f066-4d1c-9842-722f06dbb1dd",
-  "prevId": "98ce320a-feb5-4002-bcba-17d6e9b6f813",
+  "id": "409e7af8-280b-42d9-80f2-06c30080908b",
+  "prevId": "4077d75a-0a13-482f-b095-1c4ffb596e6e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1026,6 +1026,146 @@
       },
       "isRLSEnabled": false
     },
+    "public.audit_entry": {
+      "name": "audit_entry",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "audit_entry_workspace_id_created_at_idx": {
+          "name": "audit_entry_workspace_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_entry_workspace_id_actor_id_room_id_created_at_idx": {
+          "name": "audit_entry_workspace_id_actor_id_room_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "actor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "audit_entry_room_fk": {
+          "name": "audit_entry_room_fk",
+          "tableFrom": "audit_entry",
+          "tableTo": "room",
+          "columnsFrom": [
+            "workspace_id",
+            "room_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_entry_workspace_member_fk": {
+          "name": "audit_entry_workspace_member_fk",
+          "tableFrom": "audit_entry",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "actor_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "audit_entry_type_check": {
+          "name": "audit_entry_type_check",
+          "value": "\"audit_entry\".\"type\" in ('owner.room_opened')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.room": {
       "name": "room",
       "schema": "",
@@ -1597,207 +1737,6 @@
         "room_member_removed_at_check": {
           "name": "room_member_removed_at_check",
           "value": "(\"room_member\".\"status\" = 'removed') = (\"room_member\".\"removed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.run": {
-      "name": "run",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_version_id": {
-          "name": "agent_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "trigger_seq": {
-          "name": "trigger_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "run_room_id_trigger_seq_agent_id_key": {
-          "name": "run_room_id_trigger_seq_agent_id_key",
-          "columns": [
-            {
-              "expression": "room_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "trigger_seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "run_unfinished_created_at_idx": {
-          "name": "run_unfinished_created_at_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"run\".\"status\" in ('queued', 'working')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "run_room_fk": {
-          "name": "run_room_fk",
-          "tableFrom": "run",
-          "tableTo": "room",
-          "columnsFrom": [
-            "workspace_id",
-            "room_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "run_agent_fk": {
-          "name": "run_agent_fk",
-          "tableFrom": "run",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "run_agent_version_fk": {
-          "name": "run_agent_version_fk",
-          "tableFrom": "run",
-          "tableTo": "agent_version",
-          "columnsFrom": [
-            "agent_id",
-            "agent_version_id"
-          ],
-          "columnsTo": [
-            "agent_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "run_requested_by_fk": {
-          "name": "run_requested_by_fk",
-          "tableFrom": "run",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "requested_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "run_status_check": {
-          "name": "run_status_check",
-          "value": "\"run\".\"status\" in ('queued', 'working', 'done')"
-        },
-        "run_started_at_check": {
-          "name": "run_started_at_check",
-          "value": "(\"run\".\"status\" = 'queued') = (\"run\".\"started_at\" is null)"
-        },
-        "run_finished_at_check": {
-          "name": "run_finished_at_check",
-          "value": "(\"run\".\"status\" = 'done') = (\"run\".\"finished_at\" is not null)"
-        },
-        "run_trigger_seq_check": {
-          "name": "run_trigger_seq_check",
-          "value": "\"run\".\"trigger_seq\" > 0"
         }
       },
       "isRLSEnabled": false

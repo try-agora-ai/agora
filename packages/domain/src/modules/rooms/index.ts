@@ -8,7 +8,10 @@ export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-
 export { followMentions } from "./follow-mentions.ts";
 export { followRoom, type RoomFollow } from "./follow-room.ts";
 export { getRoom, type RoomDetail } from "./get-room.ts";
+export { joinRoom } from "./join-room.ts";
+export { listAccessLog } from "./list-access-log.ts";
 export { listAgentRooms } from "./list-agent-rooms.ts";
+export { listAllRooms, type RoomOfWorkspace } from "./list-all-rooms.ts";
 export { listRoomCandidates } from "./list-room-candidates.ts";
 export { listRoomEvents } from "./list-room-events.ts";
 export { listRooms } from "./list-rooms.ts";

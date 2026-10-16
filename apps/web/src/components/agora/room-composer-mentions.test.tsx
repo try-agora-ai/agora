@@ -1,5 +1,5 @@
 import { PostMessageBody } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -9,6 +9,7 @@ import { RoomView } from "./room-view.tsx";
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
 const MAYA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const OTHER_MAYA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
+const OLGA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9";
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const NOVA = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
@@ -48,10 +49,11 @@ function renderRoom(
   { people = DEFAULT_PEOPLE, agents = DEFAULT_AGENTS }: { people?: Person[]; agents?: RoomAgent[] } = {},
 ) {
   const api = fakeApiFetch({ [EVENTS]: EMPTY, ...routes });
+  const live = fakeRealtime();
   render(
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
-      realtime={fakeRealtime().realtime}
+      realtime={live.realtime}
       room={{ id: ROOM_ID, name: "Product launch", createdAt: "2026-10-02T10:00:00.000Z", members: people, agents }}
       workspaceName="Acme"
       user={ADA}
@@ -60,7 +62,7 @@ function renderRoom(
       onRemoved={() => undefined}
     />,
   );
-  return { ...api, sent: () => PostMessageBody.array().parse(api.bodies) };
+  return { ...api, live, sent: () => PostMessageBody.array().parse(api.bodies) };
 }
 
 const composer = () => screen.getByRole("textbox", { name: "Message" });
@@ -221,4 +223,49 @@ it("with two people of the same name, the list still offers both to choose from"
 
   expect(highlighted()).toEqual([]);
   expect(options()).toEqual(["MRMaya Reis", "MRMaya Reis"]);
+});
+
+// fails if: an Owner taken out of the Room, who keeps reading it (#21), is still offered in the list or mentioned by
+// their name written by hand
+it("an Owner removed from the Room, who keeps reading it, leaves the list and their name stays text", async () => {
+  const api = renderRoom(
+    { [MESSAGES]: { status: 503, body: {} } },
+    { people: [...DEFAULT_PEOPLE, { userId: OLGA, name: "Olga Prado", role: "member" }], agents: [] },
+  );
+  await screen.findByRole("textbox", { name: "Message" });
+  type("@o");
+  expect(options()).toEqual(["OPOlga Prado"]);
+  type("");
+  await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
+  const source = api.live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+
+  act(() =>
+    source.emit(
+      "room.event",
+      {
+        roomId: ROOM_ID,
+        event: {
+          seq: 1,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+          type: "member.removed",
+          author: { type: "user", id: ADA.id },
+          payload: { userId: OLGA, name: "Olga Prado" },
+          createdAt: "2026-10-02T10:00:00.000Z",
+        },
+      },
+      "1",
+    ),
+  );
+  await screen.findByText("Ada Lovelace removed Olga Prado");
+
+  type("@");
+  expect(options()).toEqual(["ALAda Lovelace", "MRMaya Reis"]);
+  type("@Olga Prado look");
+  expect(highlighted()).toEqual([]);
+  press("Escape");
+  press("Enter");
+
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+  expect(api.sent()[0]).toMatchObject({ text: "@Olga Prado look", mentions: [] });
 });

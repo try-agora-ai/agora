@@ -46,7 +46,7 @@ test("Better Auth is refused in the API and the web, and allowed in the domain",
 });
 
 // fails if: Temporal's worker reaches the domain, or pi and the Temporal client reach the API, or the worker skips
-// the domain for the database or the models (#18, ADR-0032)
+// the domain for the database or the models (#18, ADR-0034)
 test("of Temporal the domain takes only the client; the API takes neither pi nor Temporal; the worker goes through the domain", () => {
   const problems = findBoundaryProblems({
     "packages/domain": {

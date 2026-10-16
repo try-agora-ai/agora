@@ -72,7 +72,7 @@ rust/                      # workspace Cargo: núcleo de dados e cofre de creden
 | Pacote ou pasta | Pode importar | Não pode importar |
 | --- | --- | --- |
 | `packages/contracts` | `zod` | qualquer coisa do repositório |
-| `packages/domain` | `contracts`, `drizzle-orm`, `pg`, cliente Redis; `@temporalio/client` só em `adapters/temporal/` (ADR-0032) | `hono`, os outros `@temporalio/*`, `apps/*` |
+| `packages/domain` | `contracts`, `drizzle-orm`, `pg`, cliente Redis; `@temporalio/client` só em `adapters/temporal/` (ADR-0034) | `hono`, os outros `@temporalio/*`, `apps/*` |
 | `modules/<a>` | `modules/<b>/index.ts`, `platform/`, `ports/` | arquivos internos de outro módulo; `adapters/` |
 | `apps/api` | `domain` (API pública), `contracts`, `hono` | `drizzle-orm`, `pg`, SDK de terceiro, outros `apps/*` |
 | `apps/run-worker/workflows` | `@temporalio/workflow`, `contracts`, `import type` das activities | `domain`, `node:*`, qualquer coisa com I/O |

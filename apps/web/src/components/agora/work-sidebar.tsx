@@ -1,5 +1,5 @@
 import type { MeResponse, RoomListResponse } from "@agora/contracts";
-import { Hash, Library, PanelsTopLeft, Plus, Settings2, Users } from "lucide-react";
+import { Hash, Library, MessagesSquare, PanelsTopLeft, Plus, Settings2, Users } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { initialsOf } from "@/lib/initials.ts";
-import { MEMBERS_PATH, roomPath } from "@/lib/route.ts";
+import { ALL_ROOMS_PATH, MEMBERS_PATH, roomPath } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 
 type Common = {
@@ -44,7 +44,15 @@ type WorkArea = {
   onNewRoom: () => void;
 };
 
-type Props = Common & (WorkArea | { area: "manage" });
+type ManageArea = {
+  area: "manage";
+  /** The page of Manage open: Members (#127) or All rooms (#21). */
+  page: "members" | "all-rooms";
+  onOpenMembers: () => void;
+  onOpenAllRooms: () => void;
+};
+
+type Props = Common & (WorkArea | ManageArea);
 
 /** A plain click stays in the page; a click with a modifier opens a new tab, as any link. */
 const inPage = (go: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
@@ -58,7 +66,7 @@ const NAV_ITEM =
 
 /**
  * Figma: Navigation / AppSidebar (Area=Work|Library|Manage, State=Expanded, Rooms=Some|Empty). In Work, Navigation / Item
- * for each Room and the "+" that opens New room; in Manage (pen.dev, #123), the Members page. The button of the
+ * for each Room and the "+" that opens New room; in Manage (pen.dev, #123 and #21), its pages. The button of the
  * current area shows its name; the others are icons.
  */
 export function WorkSidebar(props: Props) {
@@ -139,10 +147,26 @@ export function WorkSidebar(props: Props) {
             </SidebarGroupLabel>
             <SidebarMenu aria-labelledby="manage-label" className="gap-1">
               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive className={NAV_ITEM}>
-                  <a href={MEMBERS_PATH} aria-current="page">
+                <SidebarMenuButton asChild isActive={props.page === "members"} className={NAV_ITEM}>
+                  <a
+                    href={MEMBERS_PATH}
+                    aria-current={props.page === "members" ? "page" : undefined}
+                    onClick={inPage(props.onOpenMembers)}
+                  >
                     <Users aria-hidden />
                     <span>Members</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={props.page === "all-rooms"} className={NAV_ITEM}>
+                  <a
+                    href={ALL_ROOMS_PATH}
+                    aria-current={props.page === "all-rooms" ? "page" : undefined}
+                    onClick={inPage(props.onOpenAllRooms)}
+                  >
+                    <MessagesSquare aria-hidden />
+                    <span>All rooms</span>
                   </a>
                 </SidebarMenuButton>
               </SidebarMenuItem>

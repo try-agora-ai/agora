@@ -138,6 +138,10 @@
                   {
                     "group": ["@agora/*", "hono", "hono/*", "drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "node:*"],
                     "message": "packages/contracts imports only zod: it is the format shared by the web and the API. Move this code to the package that owns it."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -162,6 +166,10 @@
                   {
                     "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
                     "message": "packages/domain does not know the transport: no Hono, no Temporal, no apps. Move this code to apps/api or apps/run-worker and pass the domain what it needs."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -205,6 +213,10 @@
                   {
                     "group": ["@earendil-works/*"],
                     "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -237,6 +249,10 @@
                   {
                     "group": ["@earendil-works/*"],
                     "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -269,6 +285,10 @@
                   {
                     "group": ["better-auth", "better-auth/*", "@better-auth/*"],
                     "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -301,7 +321,7 @@
                       "@agora/api/*",
                       "@agora/web"
                     ],
-                    "message": "packages/domain/src/adapters/temporal imports only Temporal's client (ADR-0032): the worker, the workflows and the activities live in apps/run-worker."
+                    "message": "packages/domain/src/adapters/temporal imports only Temporal's client (ADR-0034): the worker, the workflows and the activities live in apps/run-worker."
                   },
                   {
                     "group": ["@redis/*"],
@@ -314,6 +334,10 @@
                   {
                     "group": ["@earendil-works/*"],
                     "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -349,7 +373,11 @@
                   },
                   {
                     "group": ["@temporalio/*"],
-                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0032); Temporal's client is imported only in packages/domain/src/adapters/temporal."
+                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0034); Temporal's client is imported only in packages/domain/src/adapters/temporal."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -389,7 +417,11 @@
                   },
                   {
                     "group": ["@temporalio/*"],
-                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0032); Temporal's client is imported only in packages/domain/src/adapters/temporal."
+                    "message": "apps/api starts runs through the RunLauncher of @agora/domain (ADR-0034); Temporal's client is imported only in packages/domain/src/adapters/temporal."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -434,6 +466,10 @@
                   {
                     "group": ["@earendil-works/*"],
                     "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -482,6 +518,10 @@
                   {
                     "group": ["better-auth", "better-auth/*", "@better-auth/*"],
                     "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -511,6 +551,44 @@
                   {
                     "group": ["better-auth", "better-auth/*", "@better-auth/*"],
                     "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/telemetry/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@agora/*",
+                      "hono",
+                      "hono/*",
+                      "@hono/*",
+                      "drizzle-orm",
+                      "drizzle-orm/*",
+                      "pg",
+                      "@redis/*",
+                      "@temporalio/*"
+                    ],
+                    "message": "packages/telemetry depends on no other package of the repository and on no transport: the apps pass it what it needs (ADR-0033)."
                   }
                 ]
               }

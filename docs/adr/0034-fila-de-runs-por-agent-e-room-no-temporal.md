@@ -1,4 +1,4 @@
-# ADR-0032: Todo run entra por uma fila do agent na Room, que é um workflow do Temporal e inicia o run com o id dele
+# ADR-0034: Todo run entra por uma fila do agent na Room, que é um workflow do Temporal e inicia o run com o id dele
 
 Status: proposta
 Data: 2026-10-16

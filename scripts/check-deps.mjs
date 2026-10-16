@@ -19,8 +19,14 @@ export const BOUNDARIES = {
     dependencies: { only: [/^zod$/] },
   },
   "packages/domain": {
-    // ADR-0032: of Temporal, only the client, for the adapter that launches runs; the worker is apps/run-worker.
-    dependencies: { never: [/^hono$/, /^@hono\//, /^@temporalio\/(?!client$)/, /^@agora\/(api|web)$/] },
+    // ADR-0034: of Temporal, only the client, for the adapter that launches runs; the worker is apps/run-worker.
+    dependencies: {
+      never: [/^hono$/, /^@hono\//, /^@temporalio\/(?!client$)/, /^@agora\/(api|web)$/, /^@opentelemetry\//],
+    },
+  },
+  // ADR-0033: the only package that imports OpenTelemetry, and it imports nothing else.
+  "packages/telemetry": {
+    dependencies: { only: [/^@opentelemetry\//] },
   },
   "apps/api": {
     // ADR-0020: Better Auth is a dependency of packages/domain only, where its adapter lives. So are pi and the
@@ -36,6 +42,7 @@ export const BOUNDARIES = {
         /^@better-auth\//,
         /^@earendil-works\//,
         /^@temporalio\//,
+        /^@opentelemetry\//,
       ],
     },
   },
@@ -53,13 +60,22 @@ export const BOUNDARIES = {
         /^better-auth$/,
         /^@better-auth\//,
         /^@earendil-works\//,
+        /^@opentelemetry\//,
       ],
     },
   },
   "apps/web": {
     // The API client type is type-only: it belongs in devDependencies.
     dependencies: {
-      never: [/^@agora\/(domain|api)$/, /^drizzle-orm$/, /^pg$/, /^@redis\//, /^better-auth$/, /^@better-auth\//],
+      never: [
+        /^@agora\/(domain|api|telemetry)$/,
+        /^drizzle-orm$/,
+        /^pg$/,
+        /^@redis\//,
+        /^better-auth$/,
+        /^@better-auth\//,
+        /^@opentelemetry\//,
+      ],
     },
     devDependencies: { never: [/^@agora\/domain$/] },
   },

@@ -6,8 +6,8 @@ export { getWorkspace } from "./get-workspace.ts";
 export {
   dangerouslyFindMembershipOfUser,
   dangerouslyListPeople,
-  findNamesOfAuthors,
   findPeopleNames,
+  findPeopleNamesEverInWorkspace,
   listPeople,
   type Person,
   type WorkspaceView,
@@ -19,9 +19,11 @@ export { listMembers, type MemberView } from "./list-members.ts";
 export { resendInvite, revokeInvite } from "./manage-invite.ts";
 export {
   dangerouslyRestoreMember,
+  findActiveRole,
   findAgentManager,
   findOldestOwnerOtherThan,
   holdActiveMembership,
+  holdActiveRole,
   holdAgentManager,
 } from "./member.repo.ts";
 export { type RemoveMemberError, removeMember } from "./remove-member.ts";

@@ -1,13 +1,21 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { canReadRoom } from "../policy/index.ts";
+import { findActiveRole } from "../identity/index.ts";
+import { canReadRoom, type RoomReadFacts } from "../policy/index.ts";
 import { findRoomWithMembership, type Membership, type RoomView } from "./rooms.repo.ts";
 
 export type RoomNotFound = { code: "room_not_found" };
+
+/**
+ * The Room and the person's place in it. `membership` is `null` for an Owner who reads it without being a member
+ * (#21). `workspaceRole` is their role in the workspace as read now, `null` when they left it; it is read only for
+ * someone outside the Room, since a member reads by their membership, and is `null` for a member.
+ */
+export type RoomAccess = { room: RoomView; membership: Membership | null; workspaceRole: WorkspaceRole | null };
 
 /**
  * The one check every Room route goes through: may this person do this in this Room? It asks the `policy`
@@ -18,11 +26,14 @@ export async function requireRoomAccess(
   deps: { db: Db | Tx; logger: Deps["logger"] },
   auth: AuthContext,
   roomId: string,
-  can: typeof canReadRoom = canReadRoom,
-): Promise<Result<{ room: RoomView; membership: Membership }, RoomNotFound>> {
+  can: (actor: AuthContext, facts: RoomReadFacts) => boolean = canReadRoom,
+): Promise<Result<RoomAccess, RoomNotFound>> {
   const found = await findRoomWithMembership(deps.db, auth, roomId);
   if (!found) return err({ code: "room_not_found" });
-  if (!can(auth, found)) {
+  // Only someone outside the Room needs the role; a member's follow keeps reading only the Room's tables.
+  const workspaceRole = found.membership === null ? await findActiveRole(deps.db, auth, auth.userId) : null;
+  const facts = { ...found, workspaceRole };
+  if (!can(auth, facts)) {
     // The source of the "access denied for not being a member" counter (ADR-0014: ids only, no Room content).
     deps.logger.info("room access denied", {
       reason: "not_a_member",
@@ -32,5 +43,5 @@ export async function requireRoomAccess(
     });
     return err({ code: "room_not_found" });
   }
-  return ok(found);
+  return ok(facts);
 }

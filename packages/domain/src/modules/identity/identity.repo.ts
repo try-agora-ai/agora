@@ -82,10 +82,10 @@ export async function findPeopleNames(db: Db | Tx, auth: AuthContext, userIds: s
 }
 
 /**
- * The names of people of the caller's workspace, those who left it included: what they wrote stays in the Rooms with
- * their name (#18, the context of a run).
+ * The names of people who are or were in the caller's workspace. The audit log and the context of a run read it:
+ * who did or wrote something stays known after they leave (ADR-0024).
  */
-export async function findNamesOfAuthors(
+export async function findPeopleNamesEverInWorkspace(
   db: Db | Tx,
   auth: AuthContext,
   userIds: string[],

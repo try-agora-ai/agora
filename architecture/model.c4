@@ -52,8 +52,8 @@ model {
   }
 
   email = externo 'Provedor de email' {
-    technology 'A escolher (#10)'
-    description 'Entrega o link de entrada por email e o convite para o workspace. Fica atrás da porta Mailer; até o fundador escolher, a implementação só registra no log que um email seria enviado, sem destinatário, texto nem token.'
+    technology 'Resend, pela API HTTP (#134)'
+    description 'Entrega o link de entrada por email e o convite para o workspace, do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
   }
 
   llm = externo 'Provedores de LLM' {
@@ -107,8 +107,9 @@ model {
     description 'Chave mestra do cofre de Connection Credentials fora do Railway; fornecedor a escolher na issue do cofre (ADR-0021).'
   }
 
-  observability = externo 'Backend de observabilidade' {
-    description 'Uma única ferramenta a escolher; recebe telemetria OpenTelemetry sem conteúdo das Rooms (ADR-0014, ADR-0021).'
+  observability = externo 'Grafana Cloud' {
+    technology 'OTLP/HTTP'
+    description 'A única ferramenta de observabilidade (ADR-0014). Recebe traces e logs direto dos serviços, sem coletor nosso, e nunca o conteúdo das Rooms (ADR-0033).'
   }
 
   // ───────────────────────── Ágora ─────────────────────────
@@ -165,7 +166,9 @@ model {
           ela por room.mentioned, sem id, em qualquer Room dela, pelo canal da pessoa no
           Valkey; a marca "@" da lista de Rooms vem do Postgres (last_read_seq, #17).
           Fan-out e retomada por seq só para
-          membros ativos da Room (suspensos não recebem). Todo HTTP e SSE da web
+          membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
+          ser membro, que não entra na presença nem no "digitando", não pode ser
+          mencionado e é cortado assim que perde o cargo (#21). Todo HTTP e SSE da web
           passa por aqui.
         '''
       }
@@ -210,6 +213,10 @@ model {
           vêm por id, nunca lidas do texto, e são conferidas dentro do escritor único
           (agent na Room e não arquivado, pessoa ativa), recusando a mensagem inteira (#17).
           Publica no Redis só após o commit.
+          O Owner lê toda Room do workspace sem ser membro; cada abertura grava
+          owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
+          janela de leitura, e "Join Room" o põe na Room pelo mesmo canJoin, com
+          member.added de autoria dele (#21, ADR-0031).
         '''
         metadata {
           inspiracao 'Modelo de eventos do Matrix e vocabulário de Pods da Dust'
@@ -583,12 +590,6 @@ model {
       }
     }
 
-    telemetryCollector = servico 'OpenTelemetry Collector' {
-      #adotado #v1
-      technology 'OpenTelemetry, OTLP'
-      description 'Coletor no Railway; exporta telemetria para a ferramenta escolhida, sem texto das mensagens, prompts ou segredos (ADR-0014, ADR-0021). Planejado, ainda não implantado.'
-    }
-
     // ── Dados ──
 
     postgres = armazenamento 'Postgres' {
@@ -631,13 +632,12 @@ model {
   // ───────────────────────── Relações ─────────────────────────
 
   agora.oauth -> kms 'protege a chave mestra'
-  agora.api -> agora.telemetryCollector 'OTLP'
-  agora.runWorker -> agora.telemetryCollector 'OTLP'
-  agora.connectors -> agora.telemetryCollector 'OTLP'
-  agora.core -> agora.telemetryCollector 'OTLP'
-  agora.oauth -> agora.telemetryCollector 'OTLP'
-  agora.classifier -> agora.telemetryCollector 'OTLP'
-  agora.telemetryCollector -> observability 'exporta telemetria sem conteúdo das Rooms'
+  agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
+  agora.runWorker -> observability 'OTLP/HTTP'
+  agora.connectors -> observability 'OTLP/HTTP'
+  agora.core -> observability 'OTLP/HTTP'
+  agora.oauth -> observability 'OTLP/HTTP'
+  agora.classifier -> observability 'OTLP/HTTP'
 
   membro -> agora.web 'conversa em Rooms, chats e com o Metis'
   adminRoom -> agora.web 'adiciona e remove pessoas e agents; declara as permissões da Room'
@@ -649,7 +649,7 @@ model {
   agora.api.identity -> microsoft 'troca o código do retorno pela identidade da pessoa'
   agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces e workspace_member'
   agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
-  agora.api.identity -> email 'link de entrada e convite (porta Mailer)'
+  agora.api.identity -> email 'link de entrada e convite (porta Mailer, HTTPS)'
   agora.api.gateway -> agora.api.identity 'login, logout; lê a sessão: pessoa, workspace e papel'
   agora.api.gateway -> agora.api.roomEngine 'criação do workspace e aceite do convite, com a Room padrão'
   owner -> agora.web 'conecta fontes, cria Collections e concede acesso'

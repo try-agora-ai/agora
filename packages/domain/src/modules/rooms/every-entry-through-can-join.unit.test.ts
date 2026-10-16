@@ -18,6 +18,7 @@ it("every use case that inserts a Room member asks canJoin first", () => {
     "add-room-member.ts",
     "create-room.ts",
     "create-workspace-with-default-room.ts",
+    "join-room.ts",
     "leave-rooms-of-workspace.ts",
   ]);
   expect(entries.filter((name) => !/\bcanJoin\(/.test(readFileSync(join(ROOMS, name), "utf8")))).toEqual([]);

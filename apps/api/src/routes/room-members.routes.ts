@@ -2,13 +2,21 @@ import {
   AddRoomMemberBody,
   ChangeRoomMemberRoleBody,
   fromPublicId,
+  JoinRoomBody,
   RemoveRoomMemberBody,
   type RoomCandidatesResponse,
   RoomMemberParam,
   RoomParam,
   toPublicId,
 } from "@agora/contracts";
-import { addRoomMember, changeMemberRole, type Deps, listRoomCandidates, removeRoomMember } from "@agora/domain";
+import {
+  addRoomMember,
+  changeMemberRole,
+  type Deps,
+  joinRoom,
+  listRoomCandidates,
+  removeRoomMember,
+} from "@agora/domain";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -22,7 +30,7 @@ const memberIds = (param: { roomId: string; userId: string }) => ({
   userId: fromPublicId("user", param.userId) ?? "",
 });
 
-/** The members of a Room (#14). Mounted only by `roomRoutes`, behind its session and workspace check. */
+/** The members of a Room (#14, #21). Mounted only by `roomRoutes`, behind its session and workspace check. */
 export const roomMemberRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>()
     .get("/:roomId/candidates", validate("param", RoomParam), async (c) => {
@@ -37,6 +45,15 @@ export const roomMemberRoutes = (deps: Deps) =>
         })),
       };
       return c.json(body, 200);
+    })
+    // "Join Room" (#21): an Owner who reads the Room adds themself, without an admin.
+    .post("/:roomId/join", validate("param", RoomParam), validate("json", JoinRoomBody), async (c) => {
+      const result = await joinRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+        eventId: c.req.valid("json").eventId,
+      });
+      if (!result.ok) return problem(c, memberChangeProblem(result.error));
+      return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
     })
     .post("/:roomId/members", validate("param", RoomParam), validate("json", AddRoomMemberBody), async (c) => {
       const body = c.req.valid("json");
