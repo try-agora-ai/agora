@@ -4,7 +4,7 @@ import { join } from "node:path";
 import pg from "pg";
 import { expect, it } from "vitest";
 import { createScratchDatabase } from "../../testing/index.ts";
-import { applyMigrations } from "./migrate.ts";
+import { applyMigrations, ensureDatabase, MissingDatabaseError } from "./migrate.ts";
 
 function migrationsDir(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "agora-migrations-"));
@@ -122,4 +122,55 @@ it("a file marked as no-transaction creates a valid concurrent index", async () 
     "select indisvalid from pg_index where indexrelid = 'things_label_idx'::regclass",
   );
   expect(index).toEqual([{ indisvalid: true }]);
+});
+
+/** A database that does not exist yet, named after this worker's scratch database; dropped again after the test. */
+async function missingDatabase(): Promise<{ url: string; name: string; drop: () => Promise<void> }> {
+  const scratch = new URL(await createScratchDatabase());
+  const name = `${scratch.pathname.slice(1)}_new`;
+  const admin = new URL(scratch);
+  admin.pathname = "/postgres";
+  const drop = async () => {
+    await query(admin.toString(), `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); // the name is built above
+  };
+  await drop();
+  const url = new URL(scratch);
+  url.pathname = `/${name}`;
+  return { url: url.toString(), name, drop };
+}
+
+// fails if: simultaneous creations of the same database race and some fail with 42P04 or 23505
+it("five simultaneous creations and applications of a missing database all succeed and apply each file once", async () => {
+  const target = await missingDatabase();
+  const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
+  try {
+    const results = await Promise.all(
+      Array.from({ length: 5 }, async () => {
+        const created = await ensureDatabase(target.url);
+        const { applied } = await applyMigrations({ databaseUrl: target.url, migrationsDir: dir });
+        return { created, applied };
+      }),
+    );
+
+    expect(results.filter((r) => r.created)).toHaveLength(1);
+    expect(results.flatMap((r) => r.applied)).toEqual(["0000_things.sql"]);
+    expect(await appliedNames(target.url)).toEqual(["0000_things.sql"]);
+  } finally {
+    await target.drop();
+  }
+});
+
+// fails if: applying to a missing database creates it, or fails without saying which database is missing
+it("applying to a database that does not exist is refused by name and creates nothing", async () => {
+  const target = await missingDatabase();
+  const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
+
+  const refusal = applyMigrations({ databaseUrl: target.url, migrationsDir: dir });
+
+  await expect(refusal).rejects.toThrow(MissingDatabaseError);
+  await expect(refusal).rejects.toMatchObject({ database: target.name });
+  const admin = new URL(target.url);
+  admin.pathname = "/postgres";
+  const found = await query(admin.toString(), `select datname from pg_database where datname = '${target.name}'`);
+  expect(found).toEqual([]);
 });
