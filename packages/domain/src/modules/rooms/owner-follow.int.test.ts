@@ -117,14 +117,14 @@ it("an Owner who opens a stream of a Room they are not in records one owner.room
   await follow.stop();
 
   const log = await listAccessLog(deps, olga, {});
-  expect(log.ok ? log.value.map((entry) => [entry.ownerName, entry.roomId]) : log.error.code).toEqual([
+  expect(log.ok ? log.value.entries.map((entry) => [entry.ownerName, entry.roomId]) : log.error.code).toEqual([
     ["Olga", roomId],
   ]);
   // A member following the Room records nothing.
   const followed = await open(deps, ada, roomId);
   await followed.stop();
   const after = await listAccessLog(deps, olga, {});
-  expect(after.ok ? after.value.length : after.error.code).toBe(1);
+  expect(after.ok ? after.value.entries.length : after.error.code).toBe(1);
 });
 
 // fails if: an Owner who only reads a Room shows in its "typing"

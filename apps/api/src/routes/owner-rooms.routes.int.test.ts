@@ -246,7 +246,8 @@ it("All rooms lists every Room of the workspace for an Owner and is refused to a
   ]);
 });
 
-// fails if: the Access log is shown to someone who is not an Owner, or its filters let other entries through
+// fails if: the Access log is shown to someone who is not an Owner, its filters let other entries through, or the
+// Owners it offers to filter by are only those of the entries shown
 it("the Access log is refused to a member with 403 and filters by Room and by Owner for an Owner", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -260,6 +261,11 @@ it("the Access log is refused to a member with 403 and filters by Room and by Ow
   expect((await expectJson(refused, 403, Problem)).code).toBe("forbidden");
   expect(await accessLog(app, ada.session, `?roomId=${hiring}`)).toEqual(["Ada opened Hiring"]);
   expect(await accessLog(app, ada.session, `?userId=${olga.userId}`)).toEqual(["Olga opened Product launch"]);
+  const filtered = await app.request(`/rooms/access-log?roomId=${hiring}`, { headers: ada.session });
+  expect((await expectJson(filtered, 200, AccessLogResponse)).owners).toEqual([
+    { userId: ada.userId, name: "Ada" },
+    { userId: olga.userId, name: "Olga" },
+  ]);
 });
 
 // fails if: losing the Owner role leaves the reading open

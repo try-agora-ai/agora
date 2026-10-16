@@ -67,3 +67,12 @@ export async function listOwnerOpenings(
     .orderBy(desc(auditEntry.createdAt), desc(auditEntry.id))
     .limit(filter.limit);
 }
+
+/** Every Owner with an `owner.room_opened` entry in the caller's workspace, however old: who the filter offers. */
+export async function listOwnersWithOpenings(db: Db, auth: AuthContext): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ userId: auditEntry.actorId })
+    .from(auditEntry)
+    .where(and(inWorkspace(auditEntry.workspaceId, auth), eq(auditEntry.type, "owner.room_opened")));
+  return rows.map((row) => row.userId);
+}

@@ -79,7 +79,9 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
 async function accessLog(deps: TestDeps, owner: AuthContext, filter: { roomId?: string; userId?: string } = {}) {
   const log = await listAccessLog(deps, owner, filter);
   if (!log.ok) throw new Error(log.error.code);
-  return log.value.map((entry) => `${entry.ownerName} opened ${entry.roomName} at ${entry.openedAt.toISOString()}`);
+  return log.value.entries.map(
+    (entry) => `${entry.ownerName} opened ${entry.roomName} at ${entry.openedAt.toISOString()}`,
+  );
 }
 
 // fails if: an Owner reads a Room they are not in without the opening being recorded, or cannot read it at all
@@ -270,6 +272,31 @@ it("the Access log filters by Room and by Owner, and shows only the workspace's 
     "Olga opened Product launch at 2026-10-16T10:00:00.000Z",
   ]);
   expect(await accessLog(deps, zoe)).toEqual(["Ian opened Globex plans at 2026-10-16T10:00:02.000Z"]);
+});
+
+// fails if: the filter by Owner offers only the Owners of the most recent entries, or of the entries filtered, so an
+// Owner whose openings are all older cannot be chosen
+it("the Access log names every Owner with an entry, even one whose openings are older than the entries shown", async () => {
+  const clock = movableClock("2026-10-16T10:00:00.000Z");
+  const deps = makeTestDeps({ clock, ownerOpeningWindowMs: 1 });
+  const { ada, olga, roomId } = await scenario(deps);
+  await getRoom(deps, olga, roomId);
+  const other = await createRoom(deps, olga, { name: "Hiring" });
+  if (!other.ok) throw new Error(other.error.code);
+  for (let opening = 0; opening < 200; opening += 1) {
+    clock.advance(1_000);
+    await getRoom(deps, ada, other.value.id);
+  }
+
+  const log = await listAccessLog(deps, olga, {});
+  const filtered = await listAccessLog(deps, olga, { roomId: other.value.id });
+
+  expect(log.ok && new Set(log.value.entries.map((entry) => entry.ownerName))).toEqual(new Set(["Ada"]));
+  expect(log.ok && log.value.owners.map((owner) => owner.name)).toEqual(["Ada", "Olga"]);
+  expect(filtered.ok && filtered.value.owners.map((owner) => owner.name)).toEqual(["Ada", "Olga"]);
+  expect(await accessLog(deps, olga, { userId: olga.userId })).toEqual([
+    "Olga opened Product launch at 2026-10-16T10:00:00.000Z",
+  ]);
 });
 
 // fails if: "Join Room" is not one transaction of the membership and its event, the Owner is not the author, or after it

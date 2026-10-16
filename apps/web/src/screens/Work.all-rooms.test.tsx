@@ -39,6 +39,10 @@ const entry = (userId: string, ownerName: string, room: typeof ROOM_A, openedAt:
   roomName: room.name,
   openedAt,
 });
+const OWNERS = [
+  { userId: USER.id, name: USER.name },
+  { userId: OLGA_ID, name: "Olga Prado" },
+];
 const LOG = {
   status: 200,
   body: {
@@ -46,6 +50,7 @@ const LOG = {
       entry(USER.id, USER.name, ROOM_A, "2026-10-16T10:42:00.000Z"),
       entry(OLGA_ID, "Olga Prado", ROOM_B, "2026-10-15T17:08:00.000Z"),
     ],
+    owners: OWNERS,
   },
 };
 const READ_ONLY_ROOM = {
@@ -195,11 +200,11 @@ it("the Access log tab lists who opened which Room and when, filtered by Room an
       "/api/rooms/access-log": LOG,
       [`/api/rooms/access-log?roomId=${encodeURIComponent(ROOM_A.id)}`]: {
         status: 200,
-        body: { entries: [entry(USER.id, USER.name, ROOM_A, "2026-10-16T10:42:00.000Z")] },
+        body: { entries: [entry(USER.id, USER.name, ROOM_A, "2026-10-16T10:42:00.000Z")], owners: OWNERS },
       },
       [`/api/rooms/access-log?roomId=${encodeURIComponent(ROOM_A.id)}&userId=${encodeURIComponent(OLGA_ID)}`]: {
         status: 200,
-        body: { entries: [] },
+        body: { entries: [], owners: OWNERS },
       },
     },
     "/manage/rooms",
@@ -222,6 +227,34 @@ it("the Access log tab lists who opened which Room and when, filtered by Room an
     "GET /api/rooms/access-log",
     `GET /api/rooms/access-log?roomId=${encodeURIComponent(ROOM_A.id)}`,
     `GET /api/rooms/access-log?roomId=${encodeURIComponent(ROOM_A.id)}&userId=${encodeURIComponent(OLGA_ID)}`,
+  ]);
+});
+
+// fails if: the filter by Owner offers only the Owners of the entries shown, so one whose openings are all older than
+// the most recent entries cannot be chosen
+it("the filter by Owner offers every Owner the API names, even one with no entry among those shown", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": MY_ROOMS,
+      "/api/rooms/all": ALL_ROOMS,
+      "/api/rooms/access-log": {
+        status: 200,
+        body: { entries: [entry(USER.id, USER.name, ROOM_A, "2026-10-16T10:42:00.000Z")], owners: OWNERS },
+      },
+    },
+    "/manage/rooms",
+  );
+  await screen.findByRole("heading", { level: 1, name: "All rooms" });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Access log" }));
+  await waitFor(() => expect(logRows()).toEqual(["ALAda LovelaceProduct launchOct 16, 2026 "]));
+
+  fireEvent.keyDown(screen.getByRole("button", { name: "Owner: All Owners" }), { key: "Enter" });
+
+  expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual([
+    "All Owners",
+    "Ada Lovelace",
+    "Olga Prado",
   ]);
 });
 

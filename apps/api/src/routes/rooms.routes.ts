@@ -250,13 +250,14 @@ export const roomRoutes = (deps: Deps) =>
       });
       if (!result.ok) return problem(c, OWNERS_ONLY);
       const body: AccessLogResponse = {
-        entries: result.value.map((entry) => ({
+        entries: result.value.entries.map((entry) => ({
           userId: toPublicId("user", entry.userId),
           ownerName: entry.ownerName,
           roomId: toPublicId("room", entry.roomId),
           roomName: entry.roomName,
           openedAt: entry.openedAt.toISOString(),
         })),
+        owners: result.value.owners.map((owner) => ({ userId: toPublicId("user", owner.userId), name: owner.name })),
       };
       return c.json(body, 200);
     })

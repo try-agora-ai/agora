@@ -90,7 +90,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
   const [rooms, setRooms] = useState<Loaded<AllRoomsResponse["rooms"]>>({ kind: "loading" });
   const [filter, setFilter] = useState<Filter>({});
   const [log, setLog] = useState<Loaded<Entry[]> | null>(null);
-  // The Owners the filter offers: those of the whole log, read without a filter.
+  // The Owners the filter offers: every one the API names, not only those of the entries shown.
   const [owners, setOwners] = useState<Array<{ value: string; name: string }>>([]);
 
   useEffect(() => {
@@ -115,10 +115,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
       if (!current) return;
       if (result.ok) {
         setLog({ kind: "loaded", value: result.value.entries });
-        if (filter.roomId === undefined && filter.userId === undefined) {
-          const byId = new Map(result.value.entries.map((entry) => [entry.userId, entry.ownerName]));
-          setOwners([...byId].map(([value, name]) => ({ value, name })));
-        }
+        setOwners(result.value.owners.map((owner) => ({ value: owner.userId, name: owner.name })));
       } else if (result.failure === "unauthenticated") onSignedOut();
       else if (result.failure === "refused") setLog({ kind: "failed", message: result.message });
       else setLog({ kind: "failed", message: failureText(result.failure) });

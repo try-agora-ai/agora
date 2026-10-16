@@ -175,7 +175,8 @@ export type AccessLogQuery = z.infer<typeof AccessLogQuery>;
 
 /**
  * Response of `GET /rooms/access-log`, only for Owners (#21): the "Access log" tab, each opening of a Room by an Owner
- * who was not a member of it, the most recent first. Who, which Room and when; never what the Room holds.
+ * who was not a member of it, the most recent first. Who, which Room and when; never what the Room holds. `owners` is
+ * every Owner with an entry in the workspace's log, whatever the filter and however old: the choices of the filter.
  */
 export const AccessLogResponse = z.strictObject({
   entries: z.array(
@@ -187,5 +188,6 @@ export const AccessLogResponse = z.strictObject({
       openedAt: z.iso.datetime(),
     }),
   ),
+  owners: z.array(z.strictObject({ userId: UserId, name: z.string() })),
 });
 export type AccessLogResponse = z.infer<typeof AccessLogResponse>;
