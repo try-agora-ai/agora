@@ -11,7 +11,7 @@ import {
 import { getRequestListener } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
-import { createShutdown } from "./shutdown.ts";
+import { createShutdown, exitOnSignals } from "./shutdown.ts";
 
 function start() {
   const config = loadConfig();
@@ -35,25 +35,8 @@ function start() {
   };
 
   const server = createServer(getRequestListener(createApp(deps, errorOptions).fetch));
-  const shutdown = createShutdown(server, deps, config.shutdownTimeoutMs);
+  exitOnSignals(createShutdown(server, deps, config.shutdownTimeoutMs), logger);
   server.listen(config.port, () => logger.info("api listening", { port: config.port }));
-
-  let closing = false;
-  const stop = (signal: string) => {
-    if (closing) return;
-    closing = true;
-    logger.info("shutting down", { signal });
-    // shutdown() logs each failure and resolves with the exit code; the rejection handler covers what it could not foresee.
-    void shutdown().then(
-      (code) => process.exit(code),
-      (error: unknown) => {
-        logger.error("shutdown failed", errorFields(error));
-        process.exit(1);
-      },
-    );
-  };
-  process.on("SIGTERM", () => stop("SIGTERM"));
-  process.on("SIGINT", () => stop("SIGINT"));
 }
 
 try {
