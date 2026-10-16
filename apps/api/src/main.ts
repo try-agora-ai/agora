@@ -1,4 +1,3 @@
-import { createServer } from "node:http";
 import {
   createBetterAuthIdentity,
   createDb,
@@ -9,10 +8,8 @@ import {
   errorFields,
   systemClock,
 } from "@agora/domain";
-import { getRequestListener } from "@hono/node-server";
-import { createApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
-import { createShutdown, exitOnSignals } from "./shutdown.ts";
+import { startServer } from "./server.ts";
 
 function start() {
   const config = loadConfig();
@@ -40,9 +37,7 @@ function start() {
     identity: createBetterAuthIdentity({ db, redis, clock: systemClock, logger, mailer, ...config.auth }),
   };
 
-  const server = createServer(getRequestListener(createApp(deps, errorOptions).fetch));
-  exitOnSignals(createShutdown(server, deps, config.shutdownTimeoutMs), logger);
-  server.listen(config.port, () => logger.info("api listening", { port: config.port }));
+  startServer(deps, config);
 }
 
 try {
