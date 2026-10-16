@@ -12,7 +12,8 @@ export type RoomNotFound = { code: "room_not_found" };
 
 /**
  * The Room and the person's place in it. `membership` is `null` for an Owner who reads it without being a member
- * (#21); `workspaceRole` is their role in the workspace as read now, `null` when they left it.
+ * (#21). `workspaceRole` is their role in the workspace as read now, `null` when they left it; it is read only for
+ * someone outside the Room, since a member reads by their membership, and is `null` for a member.
  */
 export type RoomAccess = { room: RoomView; membership: Membership | null; workspaceRole: WorkspaceRole | null };
 
@@ -29,7 +30,9 @@ export async function requireRoomAccess(
 ): Promise<Result<RoomAccess, RoomNotFound>> {
   const found = await findRoomWithMembership(deps.db, auth, roomId);
   if (!found) return err({ code: "room_not_found" });
-  const facts = { ...found, workspaceRole: await findActiveRole(deps.db, auth, auth.userId) };
+  // Only someone outside the Room needs the role; a member's follow keeps reading only the Room's tables.
+  const workspaceRole = found.membership === null ? await findActiveRole(deps.db, auth, auth.userId) : null;
+  const facts = { ...found, workspaceRole };
   if (!can(auth, facts)) {
     // The source of the "access denied for not being a member" counter (ADR-0014: ids only, no Room content).
     deps.logger.info("room access denied", {

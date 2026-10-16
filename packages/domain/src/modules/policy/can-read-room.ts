@@ -5,7 +5,10 @@ export type RoomAccessFacts = {
   membership: RoomMembershipFact | null;
 };
 
-/** The facts of reading: also the person's role in the workspace as it is now, `null` when they left it. */
+/**
+ * The facts of reading: also the person's role in the workspace as it is now, `null` when they left it or when they
+ * are a member of the Room, whose membership decides.
+ */
 export type RoomReadFacts = RoomAccessFacts & { workspaceRole: WorkspaceRole | null };
 
 export type RoomMembershipFact = { role: "admin" | "member"; status: "active" };
