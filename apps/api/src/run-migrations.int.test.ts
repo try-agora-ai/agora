@@ -1,29 +1,23 @@
 import { closeDb, createDb } from "@agora/domain";
-import { createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
+import { makeTestDeps, missingDatabase } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { runMigrations } from "./run-migrations.ts";
 
-/** A database that does not exist yet, named after this worker's scratch database; dropped again at the end. */
+/** A database of this worker that does not exist yet, and a way to see whether it was created. */
 async function withMissingDatabase(
   test: (url: string, name: string, databases: () => Promise<string[]>) => Promise<void>,
 ) {
-  const scratch = new URL(await createScratchDatabase());
-  const name = `${scratch.pathname.slice(1)}_cli`;
-  const admin = new URL(scratch);
+  const { url, name } = missingDatabase();
+  const admin = new URL(url);
   admin.pathname = "/postgres";
   const adminDb = createDb({ url: admin.toString(), max: 1 });
-  const drop = () => adminDb.$client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); // the name is built above
   const databases = async () =>
     (
       await adminDb.$client.query<{ datname: string }>("select datname from pg_database where datname = $1", [name])
     ).rows.map((row) => row.datname);
-  const url = new URL(scratch);
-  url.pathname = `/${name}`;
-  await drop();
   try {
-    await test(url.toString(), name, databases);
+    await test(url, name, databases);
   } finally {
-    await drop();
     await closeDb(adminDb);
   }
 }

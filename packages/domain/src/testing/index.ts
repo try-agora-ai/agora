@@ -11,6 +11,7 @@ export {
   closeTestWorker,
   createScratchDatabase,
   initTestWorker,
+  missingDatabase,
   resetTestWorker,
   urlForDatabase,
 } from "./worker.ts";

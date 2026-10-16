@@ -43,8 +43,8 @@ export async function applyMigrations(options: ApplyMigrationsOptions): Promise<
   try {
     await client.connect();
   } catch (error) {
-    await client.end().catch(() => undefined);
-    if (isMissingDatabase(error)) throw new MissingDatabaseError(databaseName(options.databaseUrl));
+    await client.end();
+    if (isMissingDatabase(error)) throw new MissingDatabaseError(databaseName(client));
     throw error;
   }
   try {
@@ -111,7 +111,8 @@ async function applyFile(client: pg.Client, name: string, content: string, check
   }
 }
 
-const databaseName = (databaseUrl: string): string => decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
+// The database the driver asked Postgres for: the user's name when the URL has none, which the URL alone does not say.
+const databaseName = (client: pg.Client): string => client.database ?? "";
 
 const hasCode = (error: unknown, ...codes: string[]): boolean =>
   typeof error === "object" && error !== null && "code" in error && codes.includes(String(error.code));
@@ -128,15 +129,15 @@ const isAlreadyCreated = (error: unknown): boolean => hasCode(error, "42P04", "2
  * elsewhere a missing database is a wrong URL, not something to create. Safe to run from several processes at once.
  */
 export async function ensureDatabase(databaseUrl: string): Promise<boolean> {
-  const database = databaseName(databaseUrl);
   const probe = new pg.Client({ connectionString: databaseUrl });
+  const database = databaseName(probe);
   try {
     await probe.connect();
     return false;
   } catch (error) {
     if (!isMissingDatabase(error)) throw error;
   } finally {
-    await probe.end().catch(() => undefined);
+    await probe.end();
   }
 
   const maintenance = new URL(databaseUrl);

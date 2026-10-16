@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { closeDb, createDb, type Db } from "../platform/db/create-db.ts";
 import { createRedisClient } from "../platform/redis.ts";
@@ -121,6 +122,17 @@ export async function createScratchDatabase(): Promise<string> {
     await admin.end();
   }
   return urlForDatabase(adminUrl, scratchDatabase);
+}
+
+/**
+ * A database of this worker that does not exist: a new name on each call. Making a name missing by dropping it would
+ * cost a DROP DATABASE, which waits for a checkpoint and takes seconds under load. The global setup drops what the
+ * tests created, at the next run.
+ */
+export function missingDatabase(): { url: string; name: string } {
+  const { adminUrl, scratchDatabase } = testWorker();
+  const name = `${scratchDatabase}_${randomBytes(4).toString("hex")}`;
+  return { url: urlForDatabase(adminUrl, name), name };
 }
 
 export function urlForDatabase(baseUrl: string, database: string): string {
