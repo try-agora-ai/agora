@@ -108,6 +108,10 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
       else log.record(result.value);
       return null;
     }
+    // pen.dev: Room / Members / Leave refused says what to do, not the server's general rule.
+    if (result.failure === "refused" && action === "leave" && result.code === "last_admin") {
+      return `You're the only admin of ${room.name}. Make someone else an admin before you leave.`;
+    }
     if (result.failure === "refused") return result.message;
     if (result.failure === "unauthenticated") {
       onSignedOut();

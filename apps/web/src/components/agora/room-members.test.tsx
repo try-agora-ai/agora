@@ -296,6 +296,29 @@ it("trying a removal again after a failure replaces the error with the removal o
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 });
 
+// fails if: the only admin trying to leave (another admin left at the same moment) is not told, in the design's words, what to do
+it("when the API refuses to let the last admin leave, the alert says to make someone else an admin first", async () => {
+  const api = renderRoom(
+    {
+      [EVENTS]: EMPTY,
+      [memberRoute("DELETE", ADA.id)]: refused(409, "last_admin", "A Room always keeps an admin."),
+    },
+    ADA,
+    roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "admin")),
+  );
+  const panel = await openMembers();
+  openActions(panel, "Ada Lovelace (you)");
+  choose("Leave Room");
+  const alert = await screen.findByRole("alertdialog", { name: "Leave Product launch?" });
+
+  fireEvent.click(within(alert).getByRole("button", { name: "Leave" }));
+
+  expect(await within(alert).findByRole("alert")).toHaveTextContent(
+    "You're the only admin of Product launch. Make someone else an admin before you leave.",
+  );
+  expect(api.removed).toEqual([]);
+});
+
 // fails if: leaving the Room keeps it open for the person who left
 it("Leave Room, once confirmed, takes the person out and closes the Room for them", async () => {
   const api = renderRoom({ [EVENTS]: EMPTY, [memberRoute("DELETE", BEA.id)]: stored(1, "member.removed", BEA) }, BEA);
