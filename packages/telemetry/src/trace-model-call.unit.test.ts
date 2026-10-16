@@ -17,7 +17,7 @@ const canary = "zzcanary-private-content";
 it("a model's call becomes a client span with the model, the tokens and the cost", async () => {
   const reply = await traceModelCall("gpt-4.1-mini", async () => ({
     text: canary,
-    usage: { inputTokens: 1000, outputTokens: 500, costUsd: 0.0061 },
+    usage: { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.0061 },
   }));
 
   expect(reply.text).toBe(canary);
@@ -29,11 +29,34 @@ it("a model's call becomes a client span with the model, the tokens and the cost
     "gen_ai.request.model": "gpt-4.1-mini",
     "gen_ai.usage.input_tokens": 1000,
     "gen_ai.usage.output_tokens": 500,
+    "gen_ai.usage.cache_read.input_tokens": 0,
+    "gen_ai.usage.cache_write.input_tokens": 0,
     "agora.gen_ai.cost_usd": 0.0061,
   });
   expect(span?.status).toEqual({ code: SpanStatusCode.UNSET });
   expect(span?.ended).toBe(true);
   expect(JSON.stringify(span)).not.toContain(canary);
+});
+
+// fails if: the input tokens leave out those read from or written to the provider's cache, which the convention
+// counts in them (the review of #193: 1,000 new tokens and 2,000 cached were exported as 1,000), or the cached ones
+// are not in their own attributes
+it("the input tokens of a model's call include the cached ones, which also have their own attributes", async () => {
+  await traceModelCall("gpt-4.1-mini", async () => ({
+    text: canary,
+    usage: { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 2000, cacheWriteTokens: 300, costUsd: 0.007 },
+  }));
+
+  const [span] = memory.getFinishedSpans();
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "chat",
+    "gen_ai.request.model": "gpt-4.1-mini",
+    "gen_ai.usage.input_tokens": 3300,
+    "gen_ai.usage.output_tokens": 500,
+    "gen_ai.usage.cache_read.input_tokens": 2000,
+    "gen_ai.usage.cache_write.input_tokens": 300,
+    "agora.gen_ai.cost_usd": 0.007,
+  });
 });
 
 // fails if: a failed call leaves its span without the error status and a type for it, or the call's error is lost

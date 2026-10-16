@@ -112,22 +112,20 @@ function canariesIn(...sources: unknown[]): string[] {
   );
 }
 
-// fails if: the API's request, the Temporal hops and the model's call are not one trace, the model's span lacks the
-// model, the tokens or the cost, the worker's log line is not tied to its span, or any of it carries what the person
-// wrote, the reply, their name or their email
-it("a mention's run is one trace from the API's request to the model's call, without the conversation", async () => {
+/**
+ * A Room with Atlas on `gpt-4.1` in a scratch database, a fake model scripted with `answers`, and the fake receiver
+ * the API and the worker export to. The API starts at once; the worker, when the test calls `startWorker()`.
+ */
+async function startStack(...answers: Parameters<FakeOpenAiResponses["willAnswer"]>) {
   const receiver = await startOtlpReceiver();
   stops.push(receiver.close);
-  const openai = new FakeOpenAiResponses().willAnswer({
-    kind: "reply",
-    text: reply,
-    usage: { input: 1000, output: 500 },
-  });
+  const openai = new FakeOpenAiResponses().willAnswer(...answers);
   const openaiUrl = await openai.start();
   stops.push(() => openai.stop());
   const databaseUrl = await createScratchDatabase();
   await applyMigrations({ databaseUrl });
   const db = createDb({ url: databaseUrl });
+  stops.push(() => closeDb(db));
   const deps = makeTestDeps({ db, modelProviders: [createOpenAiModels()] });
   const { owner, roomId, agentId } = await roomWithAgent(deps, person, "we ship on Friday", { model: "gpt-4.1" });
   const common = {
@@ -137,16 +135,6 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     TEMPORAL_NAMESPACE: env.namespace ?? "default",
     OTEL_EXPORTER_OTLP_ENDPOINT: receiver.endpoint,
   };
-  const worker = await startService(
-    WORKER_DIR,
-    {
-      ...common,
-      OPENAI_API_KEY: "test-key",
-      OPENAI_BASE_URL: openaiUrl,
-      OTEL_SERVICE_NAME: "agora-run-worker-test",
-    },
-    "run worker started",
-  );
   const api = await startService(
     API_DIR,
     {
@@ -166,37 +154,69 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     "api listening",
   );
   const apiUrl = `http://127.0.0.1:${api.line.port}`;
-
   const signedIn = await fetch(`${apiUrl}/auth/sign-in-as/${toPublicId("user", owner.userId)}?returnTo=/`, {
     redirect: "manual",
   });
-  const text = `@Atlas ${message}`;
-  const posted = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/messages`, {
-    method: "POST",
-    headers: { cookie: cookiesOf(signedIn), "content-type": "application/json" },
-    body: JSON.stringify({
-      eventId: crypto.randomUUID(),
-      text,
-      ...publicMentions(mentionOf(text, agentId)),
-    }),
+  return {
+    receiver,
+    openai,
+    api,
+    startWorker: () =>
+      startService(
+        WORKER_DIR,
+        {
+          ...common,
+          OPENAI_API_KEY: "test-key",
+          OPENAI_BASE_URL: openaiUrl,
+          OTEL_SERVICE_NAME: "agora-run-worker-test",
+        },
+        "run worker started",
+      ),
+    /** The person's message mentioning Atlas, through the API; its status. */
+    mention: async (text: string) => {
+      const posted = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/messages`, {
+        method: "POST",
+        headers: { cookie: cookiesOf(signedIn), "content-type": "application/json" },
+        body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentionOf(text, agentId)) }),
+      });
+      return posted.status;
+    },
+    /** Resolves once `count` runs of the Room are done. */
+    runsDone: (count: number) =>
+      expect
+        .poll(
+          async () => {
+            const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+            return log.ok
+              ? log.value.events.filter((e) => e.type === "run.state_changed" && e.payload.status === "done").length
+              : 0;
+          },
+          { timeout: 30_000, interval: 250 },
+        )
+        .toBe(count),
+  };
+}
+
+const REQUEST_SPAN = "POST /rooms/:roomId/messages";
+
+// fails if: the API's request, the Temporal hops and the model's call are not one trace, the model's span lacks the
+// model, the tokens (the cached ones among the input's) or the cost, the worker's log line is not tied to its span, or any of it carries what the person
+// wrote, the reply, their name or their email
+it("a mention's run is one trace from the API's request to the model's call, without the conversation", async () => {
+  // The provider counts the 2,000 cached tokens in its input; pi reports them apart, the convention counts them in.
+  const { receiver, openai, api, startWorker, mention, runsDone } = await startStack({
+    kind: "reply",
+    text: reply,
+    usage: { input: 1000, output: 500, cached: 2000 },
   });
-  expect(posted.status).toBe(201);
-  await expect
-    .poll(
-      async () => {
-        const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
-        return log.ok
-          ? log.value.events.flatMap((e) => (e.type === "run.state_changed" ? [e.payload.status] : []))
-          : [];
-      },
-      { timeout: 30_000, interval: 250 },
-    )
-    .toContain("done");
+  const worker = await startWorker();
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
-  await closeDb(db);
 
-  const request = receiver.spans.find((span) => span.kind === SERVER && span.name === "POST /rooms/:roomId/messages");
+  const request = receiver.spans.find((span) => span.kind === SERVER && span.name === REQUEST_SPAN);
   expect(request?.service).toBe("agora-api-test");
   const trace = receiver.spans.filter((span) => span.traceId === request?.traceId);
   const named = (name: string) => trace.find((span) => span.name === name);
@@ -218,9 +238,11 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     attributes: {
       "gen_ai.operation.name": "chat",
       "gen_ai.request.model": "gpt-4.1",
-      "gen_ai.usage.input_tokens": 1000,
+      "gen_ai.usage.input_tokens": 3000,
       "gen_ai.usage.output_tokens": 500,
-      "agora.gen_ai.cost_usd": 0.006,
+      "gen_ai.usage.cache_read.input_tokens": 2000,
+      "gen_ai.usage.cache_write.input_tokens": 0,
+      "agora.gen_ai.cost_usd": 0.007,
     },
   });
   expect(model?.durationNanos).toBeGreaterThan(0);
@@ -240,6 +262,29 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);
+});
+
+// fails if: a run enqueued while its agent's queue is open goes on in the trace of the request that opened the queue,
+// instead of its own (the review of #193: two mentions before the worker is up became one trace)
+it("each run stays in the trace of the request that asked for it, even when its agent's queue was already open", async () => {
+  const answer = { kind: "reply", text: reply, usage: { input: 1000, output: 500 } } as const;
+  const { receiver, api, startWorker, mention, runsDone } = await startStack(answer, answer);
+
+  // With the worker down, the first mention opens the agent's queue and the second one only signals it.
+  expect(await mention(`@Atlas ${message} one`)).toBe(201);
+  expect(await mention(`@Atlas ${message} two`)).toBe(201);
+  const worker = await startWorker();
+  await runsDone(2);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const requests = receiver.spans.filter((span) => span.kind === SERVER && span.name === REQUEST_SPAN);
+  const runs = receiver.spans.filter((span) => span.name === "RunWorkflow:agentRunWorkflow");
+  expect(new Set(requests.map((span) => span.traceId)).size).toBe(2);
+  expect(runs.map((span) => span.service)).toEqual(["agora-run-worker-test", "agora-run-worker-test"]);
+  for (const request of requests) {
+    expect(runs.filter((run) => run.traceId === request.traceId)).toHaveLength(1);
+  }
 });
 
 /** The mention of the test helper, with the agent's id as the API takes it. */

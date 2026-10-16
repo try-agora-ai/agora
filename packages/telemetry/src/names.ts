@@ -24,8 +24,19 @@ export const ATTR_DB_QUERY_TEXT = "db.query.text";
 export const GEN_AI_OPERATION_CHAT = "chat";
 export const ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name";
 export const ATTR_GEN_AI_REQUEST_MODEL = "gen_ai.request.model";
+/**
+ * Every input token, the cached ones included, as the convention asks
+ * (https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/registry/attributes/gen-ai.md).
+ */
 export const ATTR_GEN_AI_USAGE_INPUT_TOKENS = "gen_ai.usage.input_tokens";
 export const ATTR_GEN_AI_USAGE_OUTPUT_TOKENS = "gen_ai.usage.output_tokens";
+/** Of the input tokens, those served from the provider's cache. */
+export const ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS = "gen_ai.usage.cache_read.input_tokens";
+/**
+ * Of the input tokens, those written to the provider's cache. `gen_ai.usage.cache_creation.input_tokens` before the
+ * convention moved to its own repository; that is still the name in `@opentelemetry/semantic-conventions` 1.43.
+ */
+export const ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS = "gen_ai.usage.cache_write.input_tokens";
 /** The convention has no name for the cost; ours, in US dollars, as the provider prices the call. */
 export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
 
@@ -78,6 +89,8 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_GEN_AI_REQUEST_MODEL,
   ATTR_GEN_AI_USAGE_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_OUTPUT_TOKENS,
+  ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
+  ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_AGORA_GEN_AI_COST_USD,
 ]);
 

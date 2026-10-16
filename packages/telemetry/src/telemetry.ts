@@ -22,6 +22,8 @@ import {
   ATTR_ERROR_TYPE,
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
+  ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
+  ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_OUTPUT_TOKENS,
   ATTR_HTTP_REQUEST_METHOD,
@@ -156,7 +158,16 @@ function errorType(error: unknown): string {
  * the tokens and the cost of the reply, and the call's duration. Nothing of the conversation goes in (ADR-0014).
  */
 export async function traceModelCall<
-  T extends { usage: { inputTokens: number; outputTokens: number; costUsd: number } },
+  T extends {
+    usage: {
+      /** The input tokens neither read from nor written to the cache, as pi counts them. */
+      inputTokens: number;
+      outputTokens: number;
+      cacheReadTokens: number;
+      cacheWriteTokens: number;
+      costUsd: number;
+    };
+  },
 >(model: string, call: () => Promise<T>): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
   return tracer.startActiveSpan(
@@ -168,9 +179,13 @@ export async function traceModelCall<
     async (span) => {
       try {
         const reply = await call();
+        const { inputTokens, cacheReadTokens, cacheWriteTokens } = reply.usage;
         span.setAttributes({
-          [ATTR_GEN_AI_USAGE_INPUT_TOKENS]: reply.usage.inputTokens,
+          // The convention counts the cached tokens in the input's; pi counts them apart.
+          [ATTR_GEN_AI_USAGE_INPUT_TOKENS]: inputTokens + cacheReadTokens + cacheWriteTokens,
           [ATTR_GEN_AI_USAGE_OUTPUT_TOKENS]: reply.usage.outputTokens,
+          [ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]: cacheReadTokens,
+          [ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS]: cacheWriteTokens,
           [ATTR_AGORA_GEN_AI_COST_USD]: reply.usage.costUsd,
         });
         return reply;
