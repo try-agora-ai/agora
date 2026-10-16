@@ -34,7 +34,7 @@ export const room = pgTable(
     lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
     /**
      * The workspace's default Room (#115): created with the workspace, everyone who joins the workspace joins it.
-     * A trigger in migration 0006 refuses to delete it or to take the mark off.
+     * A trigger in migration 0007 refuses to delete it or to take the mark off.
      */
     isDefault: boolean("is_default").notNull().default(false),
   },

@@ -6,8 +6,8 @@ import {
   type RoomEvent,
 } from "@agora/contracts";
 
-/** `offline`: no realtime connection now; it is being reopened on its own. */
-export type RealtimeStatus = "connecting" | "open" | "offline";
+/** `offline`: no realtime connection now; it is being reopened on its own. `idle`: no Room followed, nothing to open. */
+export type RealtimeStatus = "connecting" | "open" | "offline" | "idle";
 
 /** The part of the browser's EventSource used here; tests pass a fake. */
 type EventSourceLike = {
@@ -76,9 +76,11 @@ export function createRealtime({
   let beat: ReturnType<typeof setTimeout> | undefined;
   let wait = FIRST_WAIT_MS;
   let reopenQueued = false;
+  let status: RealtimeStatus = "idle";
 
-  const setStatus = (status: RealtimeStatus) => {
-    for (const listener of listeners) listener(status);
+  const setStatus = (next: RealtimeStatus) => {
+    status = next;
+    for (const listener of listeners) listener(next);
   };
 
   function close() {
@@ -112,7 +114,10 @@ export function createRealtime({
 
   function connect() {
     close();
-    if (followers.size === 0) return;
+    if (followers.size === 0) {
+      if (status !== "idle") setStatus("idle");
+      return;
+    }
     const query = new URLSearchParams();
     for (const [roomId, follower] of followers) {
       const position = follower.position();
@@ -182,6 +187,26 @@ export function createRealtime({
     /** `typing(room_id)`: the composer of the Room started or goes on being written (`true`), or was emptied. */
     typing(roomId: string, typing: boolean): void {
       signals?.typing(roomId, typing);
+    },
+    /**
+     * Opens a connection now instead of at the next attempt, and starts the waits over (#122, "Try now"). `false`:
+     * there was nothing to reopen, the connection being open or no Room followed.
+     */
+    retryNow(): boolean {
+      if (status === "open" || status === "idle") return false;
+      wait = FIRST_WAIT_MS;
+      connect();
+      return true;
+    },
+    /**
+     * Like `retryNow`, but also replaces a connection taken as open: back on the network, the old one may have died
+     * without an error (#122). `false`: no Room followed.
+     */
+    reconnectNow(): boolean {
+      if (followers.size === 0) return false;
+      wait = FIRST_WAIT_MS;
+      connect();
+      return true;
     },
     onStatus(listener: (status: RealtimeStatus) => void): () => void {
       listeners.add(listener);

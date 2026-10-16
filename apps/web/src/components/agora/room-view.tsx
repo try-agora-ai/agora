@@ -1,6 +1,6 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { Hash, Users } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
@@ -29,6 +29,8 @@ type Props = {
   onSignedOut: () => void;
   /** The person is no longer a member: they left, or were removed while the Room was open (#14). */
   onRemoved: () => void;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
 };
 
 // How close to the top the conversation must be scrolled to fetch older messages.
@@ -38,7 +40,17 @@ const LOAD_OLDER_THRESHOLD_PX = 48;
  * Figma: Journey / 01 / Room ready, Work · current and Room / Empty / New room. The header, the conversation by seq,
  * or the start of the Room while it has no messages, and the composer.
  */
-export function RoomView({ client, realtime, room, workspaceName, user, failureText, onSignedOut, onRemoved }: Props) {
+export function RoomView({
+  client,
+  realtime,
+  room,
+  workspaceName,
+  user,
+  failureText,
+  onSignedOut,
+  onRemoved,
+  banner,
+}: Props) {
   const [showMembers, setShowMembers] = useState(false);
   const [addingPeople, setAddingPeople] = useState(false);
   const composer = useRef<RoomComposerHandle>(null);
@@ -121,6 +133,7 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
             <Users className="size-5" />
           </Button>
         </WorkHeader>
+        {banner}
         <section
           ref={conversation}
           role="log"

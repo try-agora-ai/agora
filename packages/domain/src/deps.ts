@@ -4,6 +4,7 @@ import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
 import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { Mailer } from "./ports/mailer.ts";
+import type { ModelProvider } from "./ports/model-provider.ts";
 
 /** Dependencies passed explicitly to every use case. Nothing arrives through a singleton. */
 export type Deps = {
@@ -13,6 +14,8 @@ export type Deps = {
   logger: Logger;
   identity: IdentityProvider;
   mailer: Mailer;
+  /** Every provider of models; the agent form offers the models of all of them (#16). */
+  modelProviders: ModelProvider[];
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
 };

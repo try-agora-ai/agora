@@ -2,7 +2,18 @@
 export { createBetterAuthIdentity } from "./adapters/better-auth/better-auth-identity.ts";
 export { createDevIdentity } from "./adapters/better-auth/dev-identity.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
+export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export type { Deps } from "./deps.ts";
+export {
+  type AgentView,
+  archiveAgent,
+  createAgent,
+  editAgent,
+  getAgent,
+  listAgents,
+  listSupportedModels,
+  restoreAgent,
+} from "./modules/agents/index.ts";
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {

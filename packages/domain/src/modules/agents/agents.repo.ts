@@ -1,0 +1,233 @@
+import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { agent, agentVersion } from "./agents.schema.ts";
+
+type AgentStatus = "active" | "archived";
+
+/** The configuration an agent had at one version (glossary: agent version). */
+export type AgentVersionRecord = {
+  id: string;
+  number: number;
+  name: string;
+  description: string;
+  instructions: string;
+  model: string;
+  createdBy: string;
+};
+
+/** An agent with its current version. */
+export type AgentRecord = {
+  id: string;
+  name: string;
+  status: AgentStatus;
+  createdBy: string;
+  current: AgentVersionRecord;
+};
+
+export type AgentFields = { name: string; description: string; instructions: string; model: string };
+
+const asStatus = (status: string): AgentStatus => {
+  // The check constraint on agent.status allows only these two.
+  if (status === "active" || status === "archived") return status;
+  throw new Error(`agent.status has an unknown value: ${status}`);
+};
+
+const versionColumns = {
+  id: agentVersion.id,
+  number: agentVersion.number,
+  name: agentVersion.name,
+  description: agentVersion.description,
+  instructions: agentVersion.instructions,
+  model: agentVersion.model,
+  createdBy: agentVersion.createdBy,
+};
+
+const agentColumns = {
+  id: agent.id,
+  name: agent.name,
+  status: agent.status,
+  createdBy: agent.createdBy,
+  current: versionColumns,
+};
+
+const toRecord = (row: { id: string; name: string; status: string; createdBy: string; current: AgentVersionRecord }) =>
+  ({ ...row, status: asStatus(row.status) }) satisfies AgentRecord;
+
+const withCurrentVersion = (db: Db | Tx) =>
+  db
+    .select(agentColumns)
+    .from(agent)
+    .innerJoin(
+      agentVersion,
+      and(eq(agentVersion.id, agent.currentVersionId), eq(agentVersion.workspaceId, agent.workspaceId)),
+    );
+
+/** Every agent of the caller's workspace, archived ones included, by name. */
+export async function listAgentRecords(db: Db, auth: AuthContext): Promise<AgentRecord[]> {
+  const rows = await withCurrentVersion(db)
+    .where(inWorkspace(agent.workspaceId, auth))
+    .orderBy(asc(sql`lower(${agent.name})`), asc(agent.id));
+  return rows.map(toRecord);
+}
+
+/** The agent of the caller's workspace; `undefined` when there is none with this id in it. */
+export async function findAgentRecord(
+  db: Db | Tx,
+  auth: AuthContext,
+  agentId: string,
+): Promise<AgentRecord | undefined> {
+  const [row] = await withCurrentVersion(db)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)))
+    .limit(1);
+  return row && toRecord(row);
+}
+
+/**
+ * The agent as this transaction just wrote it. Read inside the transaction, so the answer is this change and not
+ * one another request committed right after it.
+ */
+export async function findWrittenAgentRecord(tx: Tx, auth: AuthContext, agentId: string): Promise<AgentRecord> {
+  const record = await findAgentRecord(tx, auth, agentId);
+  // Written in this same transaction, and agents are never deleted (ADR-0024).
+  if (!record) throw new Error("An agent written by this transaction was not found in it");
+  return record;
+}
+
+/**
+ * The agent, its row locked until the transaction ends: two changes to the same agent take turns, so they never
+ * both become the next version. It comes after the workspace row (ADR-0026, order of locks).
+ */
+export async function lockAgentRecord(tx: Tx, auth: AuthContext, agentId: string): Promise<AgentRecord | undefined> {
+  await tx
+    .select({ id: agent.id })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)))
+    .for("update");
+  return findAgentRecord(tx, auth, agentId);
+}
+
+/** One version of the agent, by its number; `undefined` when the agent or the version is not in the workspace. */
+export async function findAgentVersion(
+  db: Db | Tx,
+  auth: AuthContext,
+  agentId: string,
+  number: number,
+): Promise<AgentVersionRecord | undefined> {
+  const [row] = await db
+    .select(versionColumns)
+    .from(agentVersion)
+    .where(
+      and(
+        inWorkspace(agentVersion.workspaceId, auth),
+        eq(agentVersion.agentId, agentId),
+        eq(agentVersion.number, number),
+      ),
+    )
+    .limit(1);
+  return row;
+}
+
+/** Whether an active agent of the caller's workspace, other than `exceptAgentId`, has this name in any case. */
+export async function isAgentNameTaken(
+  db: Db | Tx,
+  auth: AuthContext,
+  name: string,
+  exceptAgentId?: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: agent.id })
+    .from(agent)
+    .where(
+      and(
+        inWorkspace(agent.workspaceId, auth),
+        eq(agent.status, "active"),
+        sql`lower(${agent.name}) = lower(${name})`,
+        exceptAgentId === undefined ? undefined : ne(agent.id, exceptAgentId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/** Writes the agent and its version 1. Called in one transaction: each points at the other. */
+export async function insertAgent(
+  tx: Tx,
+  auth: AuthContext,
+  input: { agentId: string; versionId: string; fields: AgentFields; now: Date },
+): Promise<void> {
+  await tx.insert(agent).values({
+    id: input.agentId,
+    workspaceId: auth.workspaceId,
+    name: input.fields.name,
+    currentVersionId: input.versionId,
+    createdBy: auth.userId,
+    createdAt: input.now,
+    status: "active",
+  });
+  await insertVersion(tx, auth, {
+    agentId: input.agentId,
+    versionId: input.versionId,
+    number: 1,
+    fields: input.fields,
+    now: input.now,
+  });
+}
+
+/** Writes a version; it is never changed afterwards (a trigger refuses it). */
+export async function insertVersion(
+  tx: Tx,
+  auth: AuthContext,
+  input: { agentId: string; versionId: string; number: number; fields: AgentFields; now: Date },
+): Promise<void> {
+  await tx.insert(agentVersion).values({
+    id: input.versionId,
+    workspaceId: auth.workspaceId,
+    agentId: input.agentId,
+    number: input.number,
+    ...input.fields,
+    createdBy: auth.userId,
+    createdAt: input.now,
+  });
+}
+
+/** Points the agent at a new version, and at the name it has. */
+export async function setCurrentVersion(
+  tx: Tx,
+  auth: AuthContext,
+  agentId: string,
+  input: { versionId: string; name: string },
+): Promise<void> {
+  await tx
+    .update(agent)
+    .set({ currentVersionId: input.versionId, name: input.name })
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)));
+}
+
+/** Archives the agent, or restores it with `null`. Its links to Rooms are not touched (#16). */
+export async function setArchived(tx: Tx, auth: AuthContext, agentId: string, archivedAt: Date | null): Promise<void> {
+  await tx
+    .update(agent)
+    .set(archivedAt === null ? { status: "active", archivedAt: null } : { status: "archived", archivedAt })
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)));
+}
+
+/** How many agents of the caller's workspace are not archived: the source of the "active agents" metric. */
+export async function countActiveAgents(db: Db | Tx, auth: AuthContext): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.status, "active")));
+  return row?.n ?? 0;
+}
+
+// The unique index of migration 0006 that keeps one active agent per name in a workspace.
+const NAME_CONSTRAINT = "agent_workspace_id_name_active_key";
+
+/** Whether `error` is the database refusing a second active agent with the same name. */
+export function isAgentNameConflict(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return typeof cause === "object" && cause !== null && "constraint" in cause && cause.constraint === NAME_CONSTRAINT;
+}
