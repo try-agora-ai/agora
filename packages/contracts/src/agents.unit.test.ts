@@ -19,6 +19,8 @@ it.each([
   { name: "an @", input: "At@las", want: ["name: The name cannot contain @."] },
   { name: "a line break", input: "At\nlas", want: ["name: The name cannot contain line breaks."] },
   { name: "a carriage return", input: "At\rlas", want: ["name: The name cannot contain line breaks."] },
+  { name: "a line break at the end", input: "Atlas\n", want: ["name: The name cannot contain line breaks."] },
+  { name: "a line break at the start", input: "\r\nAtlas", want: ["name: The name cannot contain line breaks."] },
 ])("the agent name: $name", ({ input, want }) => {
   expect(nameError(input)).toEqual(want);
 });

@@ -9,11 +9,12 @@ import { AgentId, UserId } from "./ids.ts";
  */
 export const AgentName = z
   .string()
+  // Before the trim, which would drop a line break at either end and let "Atlas\n" through (#16).
+  .refine((name) => !/[\r\n\u2028\u2029]/.test(name), { error: "The name cannot contain line breaks." })
   .trim()
   .min(1, { error: "Enter a name for the agent." })
   .max(30, { error: "Use at most 30 characters." })
-  .refine((name) => !name.includes("@"), { error: "The name cannot contain @." })
-  .refine((name) => !/[\r\n\u2028\u2029]/.test(name), { error: "The name cannot contain line breaks." });
+  .refine((name) => !name.includes("@"), { error: "The name cannot contain @." });
 
 /** Body of `POST /agents` and `PUT /agents/:agentId`: every field of the agent, also the unchanged ones. */
 export const AgentBody = z.strictObject({

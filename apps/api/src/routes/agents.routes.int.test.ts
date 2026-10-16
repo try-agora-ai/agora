@@ -145,6 +145,11 @@ it.each([
     detail: "name: The name cannot contain line breaks.",
   },
   {
+    name: "a name ending in a line break",
+    body: { ...atlas, name: "Atlas\n" },
+    detail: "name: The name cannot contain line breaks.",
+  },
+  {
     name: "a name of 31 characters",
     body: { ...atlas, name: "a".repeat(31) },
     detail: "name: Use at most 30 characters.",
