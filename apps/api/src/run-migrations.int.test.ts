@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closeDb, createDb } from "@agora/domain";
@@ -83,4 +83,24 @@ it("a MIGRATIONS_DIR without .sql files exits 1 and names the folder", async () 
       reason: `No .sql migration files in ${dir}. Point MIGRATIONS_DIR at the folder with the migrations.`,
     },
   ]);
+});
+
+// fails if: a checksum refusal reaches the command as a plain Error, which throws instead of logging and exiting 1
+it("a migration changed after being applied exits 1 and names the file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "agora-migrations-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const env = { API_DATABASE_URL: await createScratchDatabase(), MIGRATIONS_DIR: dir };
+  const { logger } = makeTestDeps();
+  writeFileSync(join(dir, "0000_things.sql"), "CREATE TABLE things (id integer PRIMARY KEY);");
+  expect(await runMigrations(logger, env, [])).toBe(0);
+  writeFileSync(join(dir, "0000_things.sql"), "CREATE TABLE things (id bigint PRIMARY KEY);");
+
+  const code = await runMigrations(logger, env, []);
+
+  expect(code).toBe(1);
+  expect(logger.lines.at(-1)).toMatchObject({
+    level: "error",
+    msg: "migrations refused to run",
+    reason: "Migration 0000_things.sql was changed after being applied. Add a new file instead.",
+  });
 });
