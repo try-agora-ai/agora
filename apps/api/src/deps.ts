@@ -35,6 +35,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     modelProviders: [createOpenAiModels()],
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,
+    ownerOpeningWindowMs: config.ownerOpeningWindowMs,
     // The configuration turns devSignIn on only with NODE_ENV=development (#133).
     identity: config.devSignIn ? createDevIdentity(identityOptions) : createBetterAuthIdentity(identityOptions),
   };

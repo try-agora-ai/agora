@@ -66,6 +66,7 @@ export function makeTestDeps(overrides: Partial<Omit<Deps, "mailer">> = {}, { di
     db: worker.db,
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
+    ownerOpeningWindowMs: 30 * 60_000,
     modelProviders: [
       new FakeModelProvider([
         { id: "test-small", name: "Test small", provider: "test" },

@@ -14,7 +14,10 @@ function lineOf(event: SystemEvent, authorName: string): { icon: LucideIcon; tex
   const person = event.payload.name;
   switch (event.type) {
     case "member.added":
-      return { icon: UserPlus, text: `${authorName} added ${person}` };
+      // An Owner who joined on their own ("Join Room", #21) reads as any person joining.
+      return event.author.id === event.payload.userId
+        ? { icon: UserPlus, text: `${person} joined` }
+        : { icon: UserPlus, text: `${authorName} added ${person}` };
     case "member.removed":
       return event.author.id === event.payload.userId
         ? { icon: LogOut, text: `${person} left the Room` }

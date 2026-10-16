@@ -373,3 +373,25 @@ export async function listEvents(
   const events = rows.map(toRoomEvent);
   return fromTheEnd ? events.reverse() : events;
 }
+
+/** Every Room of the caller's workspace, the most recent first: "All rooms", only for an Owner (#21). */
+export async function listRoomsOfWorkspace(db: Db, auth: AuthContext): Promise<RoomView[]> {
+  return db
+    .select({ id: room.id, name: room.name, createdAt: room.createdAt })
+    .from(room)
+    .where(inWorkspace(room.workspaceId, auth))
+    .orderBy(desc(room.createdAt), desc(room.id));
+}
+
+/** The active members of every Room of the caller's workspace, in the order they joined. */
+export async function listMembersOfWorkspaceRooms(
+  db: Db,
+  auth: AuthContext,
+): Promise<Array<{ roomId: string; userId: string; role: RoomRole }>> {
+  const rows = await db
+    .select({ roomId: roomMember.roomId, userId: roomMember.userId, role: roomMember.role })
+    .from(roomMember)
+    .where(and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.status, "active")))
+    .orderBy(asc(roomMember.createdAt), asc(roomMember.id));
+  return rows.map((row) => ({ ...row, role: asRole(row.role) }));
+}

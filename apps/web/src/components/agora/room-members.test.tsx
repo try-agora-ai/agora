@@ -374,7 +374,9 @@ it("a member promoted while the Room is open gets Add people without reloading",
   act(() => source.emit("room.event", { roomId: ROOM_ID, event: change(1, "member.promoted", ADA.id, BEA) }, "1"));
 
   expect(await within(panel).findByRole("button", { name: "Add people" })).toBeEnabled();
-  expect(screen.getByRole("note")).toHaveTextContent("Bea Souza is now an admin");
+  expect(within(screen.getByRole("log", { name: "Conversation" })).getByRole("note")).toHaveTextContent(
+    "Bea Souza is now an admin",
+  );
 });
 
 // fails if: a person removed while the Room is open keeps seeing it

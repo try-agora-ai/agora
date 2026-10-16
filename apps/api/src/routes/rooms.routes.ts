@@ -1,8 +1,12 @@
 import {
+  AccessLogQuery,
+  type AccessLogResponse,
   AddRoomMemberBody,
+  type AllRoomsResponse,
   ChangeRoomMemberRoleBody,
   CreateRoomBody,
   fromPublicId,
+  JoinRoomBody,
   PostMessageBody,
   RemoveRoomMemberBody,
   RenameRoomBody,
@@ -22,6 +26,9 @@ import {
   createRoom,
   type Deps,
   getRoom,
+  joinRoom,
+  listAccessLog,
+  listAllRooms,
   listRoomCandidates,
   listRoomEvents,
   listRooms,
@@ -82,7 +89,12 @@ const assertNever = (value: never): never => {
 };
 
 type MemberChangeError = Exclude<
-  Awaited<ReturnType<typeof addRoomMember> | ReturnType<typeof changeMemberRole> | ReturnType<typeof removeRoomMember>>,
+  Awaited<
+    | ReturnType<typeof addRoomMember>
+    | ReturnType<typeof changeMemberRole>
+    | ReturnType<typeof removeRoomMember>
+    | ReturnType<typeof joinRoom>
+  >,
   { ok: true }
 >["error"];
 
@@ -96,6 +108,13 @@ function memberChangeProblem(error: MemberChangeError): ProblemInput<404 | 403 |
       return { status: 404, code: "not_found", title: "Not found", detail: "This person is not in the Room." };
     case "not_room_admin":
       return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can do this." };
+    case "not_owner":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only workspace Owners can join a Room on their own. Ask an admin of the Room to add you.",
+      };
     case "already_a_member":
       return {
         status: 409,
@@ -123,6 +142,14 @@ function memberChangeProblem(error: MemberChangeError): ProblemInput<404 | 403 |
       return assertNever(error);
   }
 }
+
+/** A member of the workspace knows Rooms exist: 403, as for Members (#10), not 404. */
+const OWNERS_ONLY = {
+  status: 403,
+  code: "forbidden",
+  title: "Forbidden",
+  detail: "Only workspace Owners see all the Rooms of the workspace.",
+} as const;
 
 type RenameRoomError = Exclude<Awaited<ReturnType<typeof renameRoom>>, { ok: true }>["error"];
 
@@ -201,6 +228,39 @@ export const roomRoutes = (deps: Deps) =>
       const rooms = await listRooms(deps, c.get("auth"));
       return c.json({ rooms: rooms.map(toRoomSummaryDto) }, 200);
     })
+    // Literal paths before "/:roomId", which would take them as a Room id (skill arquitetura).
+    .get("/all", async (c) => {
+      const result = await listAllRooms(deps, c.get("auth"));
+      if (!result.ok) return problem(c, OWNERS_ONLY);
+      const body: AllRoomsResponse = {
+        rooms: result.value.map((room) => ({
+          ...toRoomSummaryDto(room),
+          admins: room.admins.map((admin) => ({ userId: toPublicId("user", admin.userId), name: admin.name })),
+          memberCount: room.memberCount,
+          isMember: room.isMember,
+        })),
+      };
+      return c.json(body, 200);
+    })
+    .get("/access-log", validate("query", AccessLogQuery), async (c) => {
+      const query = c.req.valid("query");
+      const result = await listAccessLog(deps, c.get("auth"), {
+        roomId: query.roomId === undefined ? undefined : fromPublicId("room", query.roomId),
+        userId: query.userId === undefined ? undefined : fromPublicId("user", query.userId),
+      });
+      if (!result.ok) return problem(c, OWNERS_ONLY);
+      const body: AccessLogResponse = {
+        entries: result.value.entries.map((entry) => ({
+          userId: toPublicId("user", entry.userId),
+          ownerName: entry.ownerName,
+          roomId: toPublicId("room", entry.roomId),
+          roomName: entry.roomName,
+          openedAt: entry.openedAt.toISOString(),
+        })),
+        owners: result.value.owners.map((owner) => ({ userId: toPublicId("user", owner.userId), name: owner.name })),
+      };
+      return c.json(body, 200);
+    })
     .get("/:roomId", validate("param", RoomParam), async (c) => {
       // The schema already checked the prefix; the conversion cannot fail here.
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
@@ -226,6 +286,14 @@ export const roomRoutes = (deps: Deps) =>
         switch (result.error.code) {
           case "room_not_found":
             return problem(c, NOT_FOUND);
+          // An Owner reads the Room without being a member (#21): they see it, so 403, not 404.
+          case "not_a_member":
+            return problem(c, {
+              status: 403,
+              code: "forbidden",
+              title: "Forbidden",
+              detail: "Join the Room to write in it.",
+            });
           case "message_text_required":
             return problem(c, {
               status: 400,
@@ -274,6 +342,15 @@ export const roomRoutes = (deps: Deps) =>
         })),
       };
       return c.json(body, 200);
+    })
+    // "Join Room" (#21): an Owner who reads the Room adds themself, without an admin.
+    .post("/:roomId/join", validate("param", RoomParam), validate("json", JoinRoomBody), async (c) => {
+      const result = await joinRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+        eventId: c.req.valid("json").eventId,
+      });
+      if (!result.ok) return problem(c, memberChangeProblem(result.error));
+      return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
     })
     .post("/:roomId/members", validate("param", RoomParam), validate("json", AddRoomMemberBody), async (c) => {
       const body = c.req.valid("json");

@@ -81,6 +81,24 @@ export async function findPeopleNames(db: Db | Tx, auth: AuthContext, userIds: s
   return new Map(rows.map((row) => [row.id, row.name]));
 }
 
+/**
+ * The names of people who are or were in the caller's workspace. Only the audit log reads it: who did something
+ * stays known after they leave (ADR-0024).
+ */
+export async function findPeopleNamesEverInWorkspace(
+  db: Db | Tx,
+  auth: AuthContext,
+  userIds: string[],
+): Promise<Map<string, string>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: user.id, name: user.name })
+    .from(workspaceMember)
+    .innerJoin(user, eq(user.id, workspaceMember.userId))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), inArray(workspaceMember.userId, userIds)));
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
 export type Person = { id: string; name: string; email: string };
 
 /** Every person of the caller's workspace, by name. A removed person is left out (ADR-0024). */
