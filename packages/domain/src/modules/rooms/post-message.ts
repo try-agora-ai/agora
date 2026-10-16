@@ -5,12 +5,12 @@ import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { canPostMessage } from "../policy/index.ts";
+import { canAppearInRoom, canPostMessage } from "../policy/index.ts";
 import { appendEvent, type EventIdConflict } from "./append-event.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceMention } from "./room-channel.ts";
 import type { Mention, MentionSpan, RoomEvent } from "./room-event.ts";
-import { findActiveMemberIds, listRoomAgentIds } from "./rooms.repo.ts";
+import { findActiveMemberships, listRoomAgentIds } from "./rooms.repo.ts";
 
 const MAX_TEXT_LENGTH = 20_000;
 
@@ -24,8 +24,8 @@ type PostMessageError =
 
 /**
  * The first mention that cannot be made in the Room now: an agent not in it or archived in the catalog, or a person
- * who is not an active member. Read under the Room's lock, so an agent removed or a person who left at the same time
- * is either still there for the whole message or already gone (#17).
+ * who does not appear in it, as an Owner who only reads it (#21). Read under the Room's lock, so an agent removed or a
+ * person who left at the same time is either still there for the whole message or already gone (#17).
  */
 async function unavailableMention(
   tx: Tx,
@@ -38,11 +38,12 @@ async function unavailableMention(
   const userIds = mentions.filter((mention) => mention.type === "user").map((mention) => mention.id);
   const inRoom = new Set(agentIds.length > 0 ? await listRoomAgentIds(tx, auth, roomId) : []);
   const agents = await findAgentSummaries(tx, auth, agentIds);
-  const members = await findActiveMemberIds(tx, auth, roomId, userIds);
+  const memberships = await findActiveMemberships(tx, auth, roomId, userIds);
   return mentions.find((mention) =>
     mention.type === "agent"
       ? !inRoom.has(mention.id) || agents.get(mention.id)?.archived !== false
-      : !members.has(mention.id),
+      : // The rule reads only the facts of the person named; the author is who asks.
+        !canAppearInRoom(auth, { membership: memberships.get(mention.id) ?? null }),
   );
 }
 

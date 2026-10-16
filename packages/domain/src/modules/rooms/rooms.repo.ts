@@ -237,16 +237,19 @@ export async function advanceLastReadSeq(db: Db, auth: AuthContext, roomId: stri
     .where(activeMember(auth, roomId, auth.userId));
 }
 
-/** Which of `userIds` are active members of the Room. Under the Room's lock, nobody joins or leaves meanwhile. */
-export async function findActiveMemberIds(
+/**
+ * The active membership in the Room of each of `userIds` who has one; the others are not in the map. Under the Room's
+ * lock, nobody joins or leaves meanwhile.
+ */
+export async function findActiveMemberships(
   tx: Tx,
   auth: AuthContext,
   roomId: string,
   userIds: string[],
-): Promise<Set<string>> {
-  if (userIds.length === 0) return new Set();
+): Promise<Map<string, { role: RoomRole; status: "active" }>> {
+  if (userIds.length === 0) return new Map();
   const rows = await tx
-    .select({ userId: roomMember.userId })
+    .select({ userId: roomMember.userId, role: roomMember.role })
     .from(roomMember)
     .where(
       and(
@@ -256,7 +259,7 @@ export async function findActiveMemberIds(
         inArray(roomMember.userId, userIds),
       ),
     );
-  return new Set(rows.map((row) => row.userId));
+  return new Map(rows.map((row) => [row.userId, { role: asRole(row.role), status: "active" }]));
 }
 
 const activeRoomAgent = (auth: AuthContext, roomId: string) =>
