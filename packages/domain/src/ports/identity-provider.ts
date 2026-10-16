@@ -14,10 +14,10 @@ export type IdentitySession = {
 };
 
 /** A person one can sign in as directly, with the workspace they belong to (`null` when none). */
-export type DirectSignInPerson = { id: string; name: string; email: string; workspaceName: string | null };
+type DirectSignInPerson = { id: string; name: string; email: string; workspaceName: string | null };
 
 /** Signing in as a person without going through Google or Microsoft. */
-export type DirectSignIn = {
+type DirectSignIn = {
   /** Every person one can sign in as, by workspace and then by name. */
   listPeople(): Promise<DirectSignInPerson[]>;
   /** Opens a session for the person and answers the redirect to `returnTo`; `null` when there is no such person. */
