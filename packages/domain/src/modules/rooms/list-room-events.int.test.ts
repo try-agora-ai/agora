@@ -2,9 +2,10 @@ import { expect, it } from "vitest";
 import { ok } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { signIn } from "../../testing/sign-in.ts";
-import { createWorkspace, resolveViewer } from "../identity/index.ts";
+import { resolveViewer } from "../identity/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
+import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 
 /** These tests write to the log directly: the permission of each operation is decided by its use case. */
@@ -17,7 +18,7 @@ async function roomWithMessages(count: number) {
   const headers = await signIn(deps, "google", ada);
   const viewer = await resolveViewer(deps, headers);
   if (!viewer) throw new Error("no viewer after signing in");
-  const created = await createWorkspace(deps, viewer, headers, { name: "Acme" });
+  const created = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Acme" });
   if (!created.ok) throw new Error(created.error.code);
   const auth = (await resolveViewer(deps, headers))?.auth;
   if (!auth) throw new Error("the Owner must act in their workspace");

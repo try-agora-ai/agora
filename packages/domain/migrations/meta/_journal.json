@@ -50,6 +50,20 @@
       "when": 1792118844760,
       "tag": "0006_agent_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792122953115,
+      "tag": "0007_default_room",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792123226712,
+      "tag": "0008_room_renamed",
+      "breakpoints": true
     }
   ]
 }

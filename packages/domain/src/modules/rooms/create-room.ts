@@ -5,9 +5,8 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { holdActiveMembership } from "../identity/index.ts";
 import { canJoin } from "../policy/index.ts";
+import { checkRoomName } from "./room-name.ts";
 import { insertMember, insertRoom, type RoomView } from "./rooms.repo.ts";
-
-const MAX_NAME_LENGTH = 80;
 
 type CreateRoomError = { code: "room_name_required" } | { code: "room_name_too_long" } | { code: "not_in_workspace" };
 
@@ -22,9 +21,9 @@ export async function createRoom(
   auth: AuthContext,
   input: { name: string },
 ): Promise<Result<RoomView, CreateRoomError>> {
-  const name = input.name.trim();
-  if (name === "") return err({ code: "room_name_required" });
-  if (name.length > MAX_NAME_LENGTH) return err({ code: "room_name_too_long" });
+  const checked = checkRoomName(input.name);
+  if (!checked.ok) return checked;
+  const name = checked.value;
 
   const now = deps.clock.now();
   const created = await deps.db.transaction(async (tx): Promise<Result<RoomView, CreateRoomError>> => {

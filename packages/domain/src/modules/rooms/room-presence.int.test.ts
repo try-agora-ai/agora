@@ -5,8 +5,9 @@ import { joinRoom, leaveRoom } from "../../testing/join-room.ts";
 import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createWorkspace, resolveViewer } from "../identity/index.ts";
+import { resolveViewer } from "../identity/index.ts";
 import { createRoom } from "./create-room.ts";
+import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { followRoom, type RoomFollow } from "./follow-room.ts";
 import { readRoomLiveState, renewPresence, signalTyping } from "./room-live.ts";
 
@@ -45,7 +46,7 @@ async function roomWithBea(deps: TestDeps) {
   const adaSession = await signIn(deps, "google", { subject: "google-ada", email: "ada@acme.test", name: "Ada" });
   const viewer = await resolveViewer(deps, adaSession);
   if (!viewer) throw new Error("no viewer after signing in");
-  const workspace = await createWorkspace(deps, viewer, adaSession, { name: "Acme" });
+  const workspace = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Acme" });
   if (!workspace.ok) throw new Error(workspace.error.code);
   const ada = await authOf(deps, adaSession);
   const room = await createRoom(deps, ada, { name: "Product launch" });
@@ -228,7 +229,7 @@ it("a heartbeat for a Room the person is not a member of is refused and makes no
   const carlSession = await signIn(deps, "google", { subject: "google-carl", email: "carl@globex.test", name: "Carl" });
   const carlViewer = await resolveViewer(deps, carlSession);
   if (!carlViewer) throw new Error("no viewer after signing in");
-  const globex = await createWorkspace(deps, carlViewer, carlSession, { name: "Globex" });
+  const globex = await createWorkspaceWithDefaultRoom(deps, carlViewer, { name: "Globex" });
   if (!globex.ok) throw new Error(globex.error.code);
   const carl = await authOf(deps, carlSession);
   const otherRoom = await createRoom(deps, carl, { name: "Elsewhere" });
@@ -345,7 +346,7 @@ it("a typing signal from a person who is not a member is refused and reaches nob
   const carlSession = await signIn(deps, "google", { subject: "google-carl", email: "carl@globex.test", name: "Carl" });
   const carlViewer = await resolveViewer(deps, carlSession);
   if (!carlViewer) throw new Error("no viewer after signing in");
-  const globex = await createWorkspace(deps, carlViewer, carlSession, { name: "Globex" });
+  const globex = await createWorkspaceWithDefaultRoom(deps, carlViewer, { name: "Globex" });
   if (!globex.ok) throw new Error(globex.error.code);
   const carl = await authOf(deps, carlSession);
 

@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { createRoom, createWorkspace, type Deps, listRooms, postMessage, resolveViewer } from "@agora/domain";
+import {
+  createRoom,
+  createWorkspaceWithDefaultRoom,
+  type Deps,
+  listRooms,
+  postMessage,
+  resolveViewer,
+} from "@agora/domain";
 
 // #133: the sample data of a local machine, to look at the screens and at the isolation between two workspaces.
 // It goes through the same use cases as the web; only the people and their workspace membership come from the
@@ -140,7 +147,7 @@ export async function seedSampleData(deps: Deps): Promise<void> {
       await direct.addToWorkspace({ userId: owner.userId, workspaceId, role: "owner" });
     }
     if (!workspaceId) {
-      const workspace = await createWorkspace(deps, viewer, ownerSession, { name: sample.name });
+      const workspace = await createWorkspaceWithDefaultRoom(deps, viewer, { name: sample.name });
       if (!workspace.ok) throw new Error(`The sample workspace was refused: ${workspace.error.code}`);
       workspaceId = workspace.value.id;
     }

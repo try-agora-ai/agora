@@ -5,9 +5,10 @@ import { joinRoom, leaveRoom } from "../../testing/join-room.ts";
 import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createWorkspace, resolveViewer } from "../identity/index.ts";
+import { resolveViewer } from "../identity/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
+import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { followRoom } from "./follow-room.ts";
 import { postMessage } from "./post-message.ts";
 import { removeRoomMember } from "./remove-room-member.ts";
@@ -29,7 +30,7 @@ async function roomWithBea(deps: TestDeps) {
   const adaSession = await signIn(deps, "google", { subject: "google-ada", email: "ada@acme.test", name: "Ada" });
   const viewer = await resolveViewer(deps, adaSession);
   if (!viewer) throw new Error("no viewer after signing in");
-  const workspace = await createWorkspace(deps, viewer, adaSession, { name: "Acme" });
+  const workspace = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Acme" });
   if (!workspace.ok) throw new Error(workspace.error.code);
   const ada = await authOf(deps, adaSession);
   const room = await createRoom(deps, ada, { name: "Product launch" });
@@ -62,7 +63,19 @@ it("a member removed during a long replay receives nothing after the page in whi
     );
     if (!appended.ok) throw new Error(appended.error.code);
   };
-  for (let n = 1; n <= 200; n += 1) await write(n);
+  // A full page of the log in one statement, as appendEvent would leave it (seq 1 to 200, last_seq 200). Written
+  // directly because 200 calls to appendEvent took this test past Vitest's limit in CI (#160); what is under test
+  // is the replay, not the writer.
+  await testWorker().db.$client.query(
+    `with page as (
+       insert into room_event (id, workspace_id, room_id, seq, event_id, type, author_type, author_id, payload, created_at)
+       select gen_random_uuid(), workspace_id, id, n, ('0199e5c2-7f3a-7b4c-8d5e-' || lpad(n::text, 12, '0'))::uuid,
+         'message.posted', 'user', $2, jsonb_build_object('text', 'message ' || n), now()
+       from room, generate_series(1, 200) as n where room.id = $1
+     )
+     update room set last_seq = 200 where id = $1`,
+    [roomId, ada.userId],
+  );
 
   const follow = await followRoom(deps, bea, { roomId, lastSeenSeq: 0 });
   if (!follow.ok) throw new Error(follow.error.code);

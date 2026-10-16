@@ -8,8 +8,11 @@ export type RoomEventAuthor = { type: "user"; id: string };
 export type MemberChangeType = "member.added" | "member.removed" | "member.promoted" | "member.demoted";
 type MemberChange = { type: MemberChangeType; payload: { userId: string; name: string } };
 
+/** An admin renamed the Room (#115): its name from this event on. */
+type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
+
 /** The events this code writes. A new type is added here in the pull request that first writes it. */
-type RoomEventBody = { type: "message.posted"; payload: { text: string } } | MemberChange;
+type RoomEventBody = { type: "message.posted"; payload: { text: string } } | MemberChange | RoomRenamed;
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;

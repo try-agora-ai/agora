@@ -1,16 +1,18 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
-import { Hash, Users } from "lucide-react";
+import { Hash, Pencil, Users } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
-import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, renameRoom } from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
+import { nameAfter } from "@/lib/room-members.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
 import { OnlinePeople } from "./online-people.tsx";
+import { RenameRoomDialog } from "./rename-room-dialog.tsx";
 import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
 import { RoomMembersPanel } from "./room-members-panel.tsx";
 import { RoomMessage } from "./room-message.tsx";
@@ -29,6 +31,8 @@ type Props = {
   onSignedOut: () => void;
   /** The person is no longer a member: they left, or were removed while the Room was open (#14). */
   onRemoved: () => void;
+  /** The Room has a new name, renamed here or by someone else while it was open (#115). */
+  onRenamed?: (name: string) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -49,9 +53,14 @@ export function RoomView({
   failureText,
   onSignedOut,
   onRemoved,
+  onRenamed,
   banner,
 }: Props) {
   const [showMembers, setShowMembers] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
+  // stored event back; another name is another rename, with an eventId of its own.
+  const pendingRename = useRef<{ eventId: string; name: string } | null>(null);
   const [addingPeople, setAddingPeople] = useState(false);
   const composer = useRef<RoomComposerHandle>(null);
   const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
@@ -60,6 +69,8 @@ export function RoomView({
   // Read through a ref, so a new callback from the parent does not reload the Room.
   const removedRef = useRef(onRemoved);
   removedRef.current = onRemoved;
+  const renamedRef = useRef(onRenamed);
+  renamedRef.current = onRenamed;
 
   const onEnded = useCallback(() => removedRef.current(), []);
   const onRefused = useCallback((text: string, message: string) => composer.current?.giveBack(text, message), []);
@@ -74,6 +85,10 @@ export function RoomView({
   });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: onRemoved });
   const { confirming } = people;
+  const roomName = nameAfter(room.name, log.events);
+  useEffect(() => {
+    if (roomName !== room.name) renamedRef.current?.(roomName);
+  }, [roomName, room.name]);
   const leaving = confirming?.action === "leave";
   const confirmingName = confirming?.member.name ?? "";
   // pen.dev, Room / Members / Remove from Room: the consequence names the person by the first name.
@@ -86,7 +101,7 @@ export function RoomView({
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
   // Who left keeps a name in the lines that mention them: the name recorded by each change of members.
   for (const event of log.events) {
-    if (event.type !== "message.posted" && !names.has(event.payload.userId)) {
+    if (event.type !== "message.posted" && event.type !== "room.renamed" && !names.has(event.payload.userId)) {
       names.set(event.payload.userId, event.payload.name);
     }
   }
@@ -106,6 +121,28 @@ export function RoomView({
     }
   });
 
+  /** Renames the Room; resolves with what to show when it was not renamed, or `null`. */
+  async function rename(name: string): Promise<string | null> {
+    const trimmed = name.trim();
+    if (pendingRename.current?.name !== trimmed)
+      pendingRename.current = { eventId: crypto.randomUUID(), name: trimmed };
+    const result = await renameRoom(client, room.id, { eventId: pendingRename.current.eventId, name });
+    if (result.ok || (result.failure !== "unreachable" && result.failure !== "unexpected")) {
+      pendingRename.current = null;
+    }
+    if (result.ok) {
+      log.record(result.value);
+      return null;
+    }
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "not_found") return "Room not found.";
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return failureText(result.failure);
+  }
+
   function onScroll() {
     const element = conversation.current;
     if (!element) return;
@@ -118,10 +155,21 @@ export function RoomView({
   return (
     <div className="flex h-svh">
       <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
-        <WorkHeader title={room.name}>
+        <WorkHeader title={roomName}>
           <OnlinePeople
             people={people.members.filter((member) => member.userId !== user.id && present.has(member.userId))}
           />
+          {people.isAdmin && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9"
+              aria-label="Rename Room"
+              onClick={() => setRenaming(true)}
+            >
+              <Pencil className="size-5" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -147,7 +195,7 @@ export function RoomView({
             <div className="flex flex-1 items-center justify-center">
               <WorkEmptyState
                 icon={Hash}
-                title={`This is the start of ${room.name}`}
+                title={`This is the start of ${roomName}`}
                 description="Add people and agents to work together here. Everyone in the Room sees the whole conversation."
               >
                 {people.isAdmin && (
@@ -196,7 +244,7 @@ export function RoomView({
         </section>
         <RoomComposer
           ref={composer}
-          roomName={room.name}
+          roomName={roomName}
           onDraftChange={(text) => typingSignal.changed(text)}
           typingNames={log.typing.map(
             (author) => names.get(author.id) ?? (author.type === "agent" ? "An agent" : "Someone"),
@@ -210,7 +258,7 @@ export function RoomView({
       </div>
       {showMembers && (
         <RoomMembersPanel
-          roomName={room.name}
+          roomName={roomName}
           members={people.members}
           present={present}
           userId={user.id}
@@ -225,23 +273,24 @@ export function RoomView({
       <AddPeopleDialog
         open={addingPeople}
         onClose={() => setAddingPeople(false)}
-        roomName={room.name}
+        roomName={roomName}
         workspaceName={workspaceName}
         loadCandidates={people.loadCandidates}
         onAdd={people.addPerson}
       />
+      <RenameRoomDialog open={renaming} onClose={() => setRenaming(false)} roomName={roomName} onRename={rename} />
       <ConfirmDialog
         open={confirming !== null}
         onClose={people.cancelConfirm}
-        title={leaving ? `Leave ${room.name}?` : `Remove ${confirmingName} from ${room.name}?`}
+        title={leaving ? `Leave ${roomName}?` : `Remove ${confirmingName} from ${roomName}?`}
         description={
           leaving
-            ? `You stop seeing ${room.name} and its conversation right away. An admin can add you again later.`
-            : `${firstName} loses access to ${room.name} and its conversation right away. An admin can add ${firstName} again later.`
+            ? `You stop seeing ${roomName} and its conversation right away. An admin can add you again later.`
+            : `${firstName} loses access to ${roomName} and its conversation right away. An admin can add ${firstName} again later.`
         }
         confirmLabel={leaving ? "Leave" : "Remove"}
         submittingLabel={leaving ? "Leaving…" : "Removing…"}
-        submittingText={leaving ? `Leaving ${room.name}…` : `Removing ${confirmingName}…`}
+        submittingText={leaving ? `Leaving ${roomName}…` : `Removing ${confirmingName}…`}
         onConfirm={() => void people.confirm()}
         submitting={people.busy !== null && confirming !== null}
         submitError={people.confirmError}

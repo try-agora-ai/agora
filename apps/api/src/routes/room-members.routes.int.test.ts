@@ -182,7 +182,8 @@ it("adding a person of another workspace is refused with 404", async () => {
 
   expect((await expectJson(res, 404, Problem)).code).toBe("not_found");
   const list = await expectJson(await app.request("/rooms", { headers: z.session }), 200, RoomListResponse);
-  expect(list.rooms).toEqual([]);
+  // Only the default Room of Zed's own workspace (#115).
+  expect(list.rooms.map((room) => room.name)).toEqual(["General"]);
 });
 
 // fails if: the last admin can leave, be demoted, or the refusal does not say what to do

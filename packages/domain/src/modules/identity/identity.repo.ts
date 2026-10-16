@@ -48,6 +48,15 @@ export async function findMembershipInWorkspace(
 
 export type WorkspaceView = { id: string; name: string; slug: string };
 
+/** Writes the workspace of `auth`, which the caller made up for the workspace being created. */
+export async function insertWorkspace(
+  tx: Tx,
+  auth: AuthContext,
+  values: { name: string; slug: string },
+): Promise<void> {
+  await tx.insert(workspace).values({ id: auth.workspaceId, ...values });
+}
+
 export async function findWorkspace(
   db: Db,
   auth: AuthContext,

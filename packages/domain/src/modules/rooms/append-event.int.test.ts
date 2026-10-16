@@ -3,9 +3,10 @@ import { ok } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createWorkspace, resolveViewer } from "../identity/index.ts";
+import { resolveViewer } from "../identity/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
+import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 
@@ -20,7 +21,7 @@ async function roomOfAda(deps: TestDeps) {
   const headers = await signIn(deps, "google", ada);
   const viewer = await resolveViewer(deps, headers);
   if (!viewer) throw new Error("no viewer after signing in");
-  const created = await createWorkspace(deps, viewer, headers, { name: "Acme" });
+  const created = await createWorkspaceWithDefaultRoom(deps, viewer, { name: "Acme" });
   if (!created.ok) throw new Error(created.error.code);
   const auth = (await resolveViewer(deps, headers))?.auth;
   if (!auth) throw new Error("the Owner must act in their workspace");
@@ -140,7 +141,7 @@ it("appendEvent refuses a Room of another workspace without writing to it", asyn
   const carlHeaders = await signIn(deps, "google", { subject: "google-carl", email: "carl@globex.test", name: "Carl" });
   const carlViewer = await resolveViewer(deps, carlHeaders);
   if (!carlViewer) throw new Error("no viewer");
-  await createWorkspace(deps, carlViewer, carlHeaders, { name: "Globex" });
+  await createWorkspaceWithDefaultRoom(deps, carlViewer, { name: "Globex" });
   const carl = (await resolveViewer(deps, carlHeaders))?.auth;
   if (!carl) throw new Error("no workspace for Carl");
 
