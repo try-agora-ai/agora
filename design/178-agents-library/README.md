@@ -69,8 +69,21 @@ As capturas do app (`implemented/`, 1440 × 900, `NODE_ENV=development DEV_SIGN_
 | `implemented/library-agents-new-agent-missing-fields.png` | `png/library-agents-new-agent-missing-fields.png` | `agent-form-dialog.tsx` |
 | `implemented/library-agents-edit-agent.png` | `png/library-agents-edit-agent.png` | `agent-form-dialog.tsx` |
 | `implemented/library-agents-edit-agent-discard-changes.png` | `png/library-agents-edit-agent-discard-changes.png` | `confirm-dialog.tsx` |
+| [`library-agents-no-agents-yet.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-no-agents-yet.png) | `png/library-agents-no-agents-yet.png` | `agent-list.tsx` |
+| [`library-agents-no-agents-yet-member-view.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-no-agents-yet-member-view.png) | `png/library-agents-no-agents-yet-member-view.png` | `agent-list.tsx` |
+| [`library-agents-no-archived-agents.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-no-archived-agents.png) | `png/library-agents-no-archived-agents.png` | `agent-list.tsx` |
+| [`library-agents-archive-in-no-room.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-archive-in-no-room.png) | `png/library-agents-archive-in-no-room.png` | `confirm-dialog.tsx` |
+| [`library-agents-archive-archiving.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-archive-archiving.png) | `png/library-agents-archive-archiving.png` | `confirm-dialog.tsx` |
+| [`library-agents-archive-failed.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-archive-failed.png) | `png/library-agents-archive-failed.png` | `confirm-dialog.tsx`, `agent-catalog.tsx` |
+| [`library-agents-new-agent-name-taken.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-new-agent-name-taken.png) | `png/library-agents-new-agent-name-taken.png` | `agent-form-dialog.tsx` |
+| [`library-agents-new-agent-creating.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-new-agent-creating.png) | `png/library-agents-new-agent-creating.png` | `agent-form-dialog.tsx` |
+| [`library-agents-new-agent-not-created.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-new-agent-not-created.png) | `png/library-agents-new-agent-not-created.png` | `agent-form-dialog.tsx` |
+| [`library-agents-restore-choose-a-new-name.png`](https://github.com/try-agora-ai/agora/raw/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185/library-agents-restore-choose-a-new-name.png) | `png/library-agents-restore-choose-a-new-name.png` | `restore-name-dialog.tsx` |
+
+As dez últimas estão no commit [`8c4d755`](https://github.com/try-agora-ai/agora/tree/8c4d7558eb3a302bf1bc0115e175e8b10710d1d4/.pr-assets/185) e saem da árvore no commit seguinte, como nos pull requests de design. Os vazios são do workspace Globex do `db:seed`, que não tem agents (Carla Dias, Owner, e Davi Rocha, member). Arquivando, criando e as duas falhas são o app de verdade com a requisição segurada na rede pelo navegador da captura (Playwright) e depois cortada, como numa API fora do ar. "Choose a new name" é real: o agent "Recap" foi criado, arquivado e outro "Recap" criado pela API do app antes de clicar em Restore.
 
 Diferenças conhecidas entre as capturas e o desenho:
 
 - Os nomes das Rooms, das pessoas e das versões nas capturas são os dados de exemplo do `db:seed` e os agents criados para a captura, não os do desenho; por isso a confirmação de arquivamento nomeia "Launch plan and Weekly sync" sem "other Rooms you're not in".
-- O fechar do perfil aparece com o anel de foco: o Sheet põe o foco nele ao abrir, como manda o `docs/DESIGN.md` ("Foco e teclado").
+- O fechar do perfil aparece com o anel de foco: o Sheet põe o foco nele ao abrir, como manda o `docs/DESIGN.md` ("Foco e teclado"). Pelo mesmo motivo, o Cancel de "Archive · In no Room" aparece com o anel; na aba Archived vazia, o anel é do clique da captura na aba.
+- "Choose a new name" restaura "Recap", não "Atlas": arquivar o Atlas do seed para a captura o deixaria marcado Archived nas Rooms de exemplo.
