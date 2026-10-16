@@ -36,3 +36,25 @@ export async function announceRoomEvent(deps: Pick<Deps, "redis" | "logger">, no
     });
   }
 }
+
+/** The Pub/Sub channel of one person: what reaches them in any Room they are in, whichever they have open. */
+export const personChannel = (userId: string): string => `person:${userId}`;
+
+/**
+ * Tells the person, on every instance, that a message mentions them. After the commit, like the Room's notice; a lost
+ * one is recovered when their list of Rooms is read again, which computes the mark from Postgres.
+ */
+export async function announceMention(
+  deps: Pick<Deps, "redis" | "logger">,
+  notice: RoomNotice & { userId: string },
+): Promise<void> {
+  try {
+    await deps.redis.publish(personChannel(notice.userId), JSON.stringify({ roomId: notice.roomId, seq: notice.seq }));
+  } catch (error) {
+    deps.logger.warn("room mention announcement failed", {
+      roomId: toPublicId("room", notice.roomId),
+      seq: notice.seq,
+      ...errorFields(error),
+    });
+  }
+}

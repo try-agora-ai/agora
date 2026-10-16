@@ -103,3 +103,30 @@ it("restoring an agent whose name was taken asks for a new name and restores it 
   fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Atlas Classic"]));
 });
+
+// fails if: the confirmation does not name the Rooms the agent is in, or names one the person cannot see
+it("the archive confirmation names the Rooms the agent is in that the person sees, and counts the others", async () => {
+  renderCatalog({
+    "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT], canCreate: true } },
+    [`/api/agents/${ATLAS.id}/rooms`]: {
+      status: 200,
+      body: {
+        rooms: [
+          { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1", name: "Launch" },
+          { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2", name: "Board" },
+        ],
+        otherRooms: 2,
+      },
+    },
+  });
+
+  await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]));
+  fireEvent.click(within(screen.getByRole("listitem", { name: "Atlas" })).getByRole("button", { name: "Archive" }));
+
+  const dialog = screen.getByRole("alertdialog");
+  expect(
+    await within(dialog).findByText(
+      "It stops answering mentions in Launch, Board and 2 other Rooms you're not in. It stays in those Rooms, marked Archived, and restoring it brings it back in the same Rooms.",
+    ),
+  ).toBeVisible();
+});

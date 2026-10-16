@@ -162,10 +162,14 @@ model {
           proxy (ADR-0021); o cliente reconecta com o último seq.
           Presença e "digitando" são efêmeros: só no Valkey, com expiração, e saem
           sem id (room.presence, room.typing); o heartbeat e o sinal de typing chegam
-          por POST /realtime/heartbeat e /realtime/typing. Fan-out e retomada por seq só para
+          por POST /realtime/heartbeat e /realtime/typing. A menção a uma pessoa chega a
+          ela por room.mentioned, sem id, em qualquer Room dela, pelo canal da pessoa no
+          Valkey; a marca "@" da lista de Rooms vem do Postgres (last_read_seq, #17).
+          Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
-          ser membro, que não entra na presença nem no "digitando" e é cortado assim
-          que perde o cargo (#21). Todo HTTP e SSE da web passa por aqui.
+          ser membro, que não entra na presença nem no "digitando", não pode ser
+          mencionado e é cortado assim que perde o cargo (#21). Todo HTTP e SSE da web
+          passa por aqui.
         '''
       }
 
@@ -205,6 +209,9 @@ model {
           lock); leituras dentro dele vão ao Postgres, não ao cache. O append de
           resposta de agent e de rascunho do Metis publicado pela pessoa é
           condicional à versão das permissões (compare-and-set).
+          Agents entram na Room por room_agent (agent.added, agent.removed); as menções
+          vêm por id, nunca lidas do texto, e são conferidas dentro do escritor único
+          (agent na Room e não arquivado, pessoa ativa), recusando a mensagem inteira (#17).
           Publica no Redis só após o commit.
           O Owner lê toda Room do workspace sem ser membro; cada abertura grava
           owner.room_opened no log de auditoria (audit_entry, só inserções), uma por

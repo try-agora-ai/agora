@@ -71,6 +71,13 @@
       "when": 1792126441942,
       "tag": "0009_audit_entry",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792158313426,
+      "tag": "0010_room_agents",
+      "breakpoints": true
     }
   ]
 }

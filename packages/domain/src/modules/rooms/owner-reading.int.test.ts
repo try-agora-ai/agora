@@ -71,7 +71,7 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
       ? `message by ${event.author.id === viewer.userId ? "viewer" : event.author.id}: ${event.payload.text}`
       : event.type === "room.renamed"
         ? `room.renamed ${event.payload.name}`
-        : `${event.type} ${event.payload.name} by ${event.author.id === event.payload.userId ? "themself" : "another"}`,
+        : `${event.type} ${event.payload.name} by ${"userId" in event.payload && event.author.id === event.payload.userId ? "themself" : "another"}`,
   );
 }
 
