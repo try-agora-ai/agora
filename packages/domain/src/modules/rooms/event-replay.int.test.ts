@@ -1,10 +1,8 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { joinWorkspace } from "../../testing/join-workspace.ts";
-import { signIn } from "../../testing/sign-in.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createWorkspace, resolveViewer } from "../identity/index.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { changeMemberRole } from "./change-member-role.ts";
 import { createRoom } from "./create-room.ts";
@@ -12,6 +10,7 @@ import { getRoom } from "./get-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 import { postMessage } from "./post-message.ts";
 import { removeRoomMember } from "./remove-room-member.ts";
+import { renameRoom } from "./rename-room.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -21,32 +20,21 @@ const nextEventId = () => {
   return `0199e5c2-7f3a-7b4c-8d5e-${eventCounter.toString().padStart(12, "0")}`;
 };
 
-async function authOf(deps: TestDeps, session: Headers): Promise<AuthContext> {
-  const auth = (await resolveViewer(deps, session))?.auth;
-  if (!auth) throw new Error("the person must act in a workspace");
-  return auth;
-}
-
-async function person(deps: TestDeps, name: string, workspaceId: string): Promise<AuthContext> {
-  const lower = name.toLowerCase();
-  const session = await signIn(deps, "google", { subject: `google-${lower}`, email: `${lower}@acme.test`, name });
-  await joinWorkspace(deps, session, workspaceId, "member");
-  return authOf(deps, session);
-}
-
 /** Ada's workspace and Room, with Bea and Cy in the workspace but not in the Room yet. */
 async function scenario(deps: TestDeps) {
-  const adaSession = await signIn(deps, "google", { subject: "google-ada", email: "ada@acme.test", name: "Ada" });
-  const viewer = await resolveViewer(deps, adaSession);
-  if (!viewer) throw new Error("no viewer after signing in");
-  const workspace = await createWorkspace(deps, viewer, adaSession, { name: "Acme" });
-  if (!workspace.ok) throw new Error(workspace.error.code);
-  const ada = await authOf(deps, adaSession);
+  const ada = (await ownerOfNewWorkspace(deps, { subject: "google-ada", email: "ada@acme.test", name: "Ada" })).auth;
   const room = await createRoom(deps, ada, { name: "Product launch" });
   if (!room.ok) throw new Error(room.error.code);
   const bea = await person(deps, "Bea", ada.workspaceId);
   const cy = await person(deps, "Cy", ada.workspaceId);
   return { ada, bea, cy, roomId: room.value.id };
+}
+
+async function person(deps: TestDeps, name: string, workspaceId: string): Promise<AuthContext> {
+  const lower = name.toLowerCase();
+  return (
+    await personIn(deps, workspaceId, { subject: `google-${lower}`, email: `${lower}@acme.test`, name }, "member")
+  ).auth;
 }
 
 const add = (deps: TestDeps, actor: AuthContext, roomId: string, target: AuthContext) =>
@@ -107,6 +95,7 @@ const everyWrite = (deps: TestDeps, actor: AuthContext, roomId: string, eventId:
   promote: () => changeMemberRole(deps, actor, { roomId, eventId, userId: cy.userId, role: "admin" }),
   demote: () => changeMemberRole(deps, actor, { roomId, eventId, userId: cy.userId, role: "member" }),
   remove: () => removeRoomMember(deps, actor, { roomId, eventId, userId: actor.userId }),
+  rename: () => renameRoom(deps, actor, { roomId, eventId, name: "Renamed" }),
 });
 
 async function eventCount(deps: TestDeps, viewer: AuthContext, roomId: string) {
@@ -131,6 +120,7 @@ it("a person removed from the Room who resends the eventId of a message gets roo
     promote: codeOf(await writes.promote()),
     demote: codeOf(await writes.demote()),
     remove: codeOf(await writes.remove()),
+    rename: codeOf(await writes.rename()),
   };
 
   expect(answers).toEqual({
@@ -139,6 +129,7 @@ it("a person removed from the Room who resends the eventId of a message gets roo
     promote: "room_not_found",
     demote: "room_not_found",
     remove: "room_not_found",
+    rename: "room_not_found",
   });
   expect(await eventCount(deps, ada, roomId)).toBe(3);
 });
@@ -164,13 +155,35 @@ it("a member who resends the eventId of another type of event, or of another per
     await everyWrite(deps, ada, roomId, added, cy).demote(),
     // Another person's event, by an operation of another type that Bea may do: leaving.
     await everyWrite(deps, bea, roomId, adaMessage, cy).remove(),
+    // A rename by the Room's admin, with her own message and with Bea's.
+    await everyWrite(deps, ada, roomId, adaMessage, cy).rename(),
+    await everyWrite(deps, ada, roomId, beaMessage, cy).rename(),
   ];
 
-  expect(answers).toEqual(Array.from({ length: 6 }, () => ({ ok: false, error: { code: "event_id_conflict" } })));
+  expect(answers).toEqual(Array.from({ length: 8 }, () => ({ ok: false, error: { code: "event_id_conflict" } })));
   // Permission comes first: a member who may not add people is told so, whatever the eventId.
   expect(codeOf(await everyWrite(deps, bea, roomId, beaMessage, cy).add())).toBe("not_room_admin");
   expect(await eventCount(deps, ada, roomId)).toBe(3);
   expect(await membersSeenBy(deps, ada, roomId)).toEqual(["Ada:admin", "Bea:member"]);
+});
+
+// fails if: a rename returns another admin's stored rename for a resent eventId (#162)
+it("an admin who resends the eventId of another admin's rename gets a conflict, and the name stays", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await scenario(deps);
+  expect(codeOf(await add(deps, ada, roomId, bea))).toBe("ok");
+  expect(
+    codeOf(await changeMemberRole(deps, ada, { roomId, eventId: nextEventId(), userId: bea.userId, role: "admin" })),
+  ).toBe("ok");
+  const renamed = nextEventId();
+  expect(codeOf(await renameRoom(deps, ada, { roomId, eventId: renamed, name: "Launch week" }))).toBe("ok");
+
+  const resent = await renameRoom(deps, bea, { roomId, eventId: renamed, name: "Bea's Room" });
+
+  expect(resent).toEqual({ ok: false, error: { code: "event_id_conflict" } });
+  expect(await eventCount(deps, ada, roomId)).toBe(3);
+  const room = await getRoom(deps, bea, roomId);
+  expect(room.ok && room.value.name).toBe("Launch week");
 });
 
 // fails if: checking the author and the type, or the permission before the lookup, breaks a legitimate resend
