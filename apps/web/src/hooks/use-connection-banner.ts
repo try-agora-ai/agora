@@ -24,18 +24,34 @@ export function useConnectionBanner(realtime: Realtime): {
   const [trying, setTrying] = useState(false);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
-  useEffect(
-    () =>
-      realtime.onStatus((next) => {
-        setStatus(next);
-        if (next === "open" || next === "idle") setDownSince(null);
-        else setDownSince((since) => since ?? Date.now());
-        if (next === "open") setEverOpen(true);
-        if (next === "idle") setEverOpen(false);
-        if (next !== "connecting") setTrying(false);
-      }),
-    [realtime],
-  );
+  useEffect(() => {
+    let down = false;
+    let timers: Array<ReturnType<typeof setTimeout>> = [];
+    const stopTimers = () => {
+      for (const timer of timers) clearTimeout(timer);
+      timers = [];
+    };
+    const stopListening = realtime.onStatus((next) => {
+      setStatus(next);
+      if (next === "open" || next === "idle") {
+        down = false;
+        stopTimers();
+        setDownSince(null);
+      } else if (!down) {
+        down = true;
+        setDownSince(Date.now());
+        // Counted from the drop itself, not from the render that follows it, which may come later.
+        timers = [SHOW_AFTER_MS, STILL_AFTER_MS].map((ms) => setTimeout(rerender, ms));
+      }
+      if (next === "open") setEverOpen(true);
+      if (next === "idle") setEverOpen(false);
+      if (next !== "connecting") setTrying(false);
+    });
+    return () => {
+      stopListening();
+      stopTimers();
+    };
+  }, [realtime]);
 
   const tryNow = useCallback(() => {
     if (realtime.retryNow()) setTrying(true);
@@ -55,18 +71,6 @@ export function useConnectionBanner(realtime: Realtime): {
       window.removeEventListener("online", goOnline);
     };
   }, [tryNow]);
-
-  // Renders again when the band is due to appear or to change.
-  useEffect(() => {
-    if (downSince === null) return;
-    const timers = [SHOW_AFTER_MS, STILL_AFTER_MS]
-      .map((ms) => ms - (Date.now() - downSince))
-      .filter((left) => left > 0)
-      .map((left) => setTimeout(rerender, left));
-    return () => {
-      for (const timer of timers) clearTimeout(timer);
-    };
-  }, [downSince]);
 
   return { state: stateOf(), tryNow };
 
