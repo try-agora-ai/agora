@@ -9,7 +9,7 @@ import {
 } from "@agora/domain";
 import { ConfigError, loadConfig } from "./config.ts";
 import { startServer } from "./server.ts";
-import { shutdown } from "./shutdown.ts";
+import { createShutdown, exitOnSignals } from "./shutdown.ts";
 
 function start() {
   const config = loadConfig();
@@ -32,24 +32,7 @@ function start() {
     identity: createBetterAuthIdentity({ db, redis, clock: systemClock, logger, ...config.auth }),
   };
 
-  const server = startServer(deps, config);
-
-  let closing = false;
-  const stop = (signal: string) => {
-    if (closing) return;
-    closing = true;
-    logger.info("shutting down", { signal });
-    // shutdown() logs each failure and resolves with the exit code; the rejection handler covers what it could not foresee.
-    void shutdown(server, deps).then(
-      (code) => process.exit(code),
-      (error: unknown) => {
-        logger.error("shutdown failed", errorFields(error));
-        process.exit(1);
-      },
-    );
-  };
-  process.on("SIGTERM", () => stop("SIGTERM"));
-  process.on("SIGINT", () => stop("SIGINT"));
+  startServer(deps, config, (server) => exitOnSignals(createShutdown(server, deps, config.shutdownTimeoutMs), logger));
 }
 
 try {

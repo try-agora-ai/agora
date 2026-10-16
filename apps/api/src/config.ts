@@ -11,6 +11,7 @@ const ApiEnv = DatabaseEnv.extend({
   /** "::" accepts IPv6 and, on a dual-stack host, IPv4 too: private networks may resolve the API to either. */
   HOST: z.union([z.ipv4(), z.ipv6()]).default("::"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).max(2_147_483_647).default(10_000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   /** Signs the session cookies and encrypts the provider tokens (ADR-0020). Generate: openssl rand -base64 32 */
   BETTER_AUTH_SECRET: z.string().min(32),
@@ -56,6 +57,7 @@ export function loadConfig(env: Env = process.env) {
   return {
     host: parsed.HOST,
     port: parsed.PORT,
+    shutdownTimeoutMs: parsed.SHUTDOWN_TIMEOUT_MS,
     logLevel: parsed.LOG_LEVEL,
     databaseUrl: parsed.API_DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
