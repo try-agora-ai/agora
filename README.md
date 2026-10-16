@@ -145,6 +145,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `API_DATABASE_URL` | API | sim | Endereço do banco da API. |
 | `REDIS_URL` | API | sim | Endereço do Valkey (o esquema da URL continua `redis://`). |
 | `PORT` | API | não (3000) | Porta HTTP. |
+| `HOST` | API | não (`::`) | Endereço IP em que a API escuta; `::` aceita IPv6 e IPv4. |
 | `LOG_LEVEL` | API | não (`info`) | `debug`, `info`, `warn` ou `error`. |
 | `BETTER_AUTH_URL` | API | sim | As rotas do login como o navegador e os provedores as veem: a origem da web mais `/api/auth` ([ADR-0020](docs/adr/0020-better-auth-no-lugar-do-workos.md)). |
 | `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |
@@ -153,6 +154,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
+| `NGINX_RESOLVER` | web | na imagem, sim | Servidor DNS com que o nginx resolve `API_ORIGIN` de novo a cada 10 s, para achar a API depois de um redeploy: `127.0.0.11` numa rede do Docker. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
 | `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Valkey dos testes. |
 | `POSTGRES_PORT`, `REDIS_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
@@ -171,10 +173,10 @@ docker build -f apps/web/Dockerfile -t agora-web .
 
 docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations
 docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... agora-api
-docker run -p 8080:8080 -e API_ORIGIN=http://<endereço-da-api>:3000 agora-web
+docker run -p 8080:8080 -e API_ORIGIN=http://<endereço-da-api>:3000 -e NGINX_RESOLVER=<servidor-dns> agora-web
 ```
 
-A imagem da web serve os arquivos estáticos com nginx e encaminha `/api` para `API_ORIGIN`, de modo que o navegador sempre fala com uma origem só.
+A imagem da web serve os arquivos estáticos com nginx e encaminha `/api` para `API_ORIGIN`, de modo que o navegador sempre fala com uma origem só. O ambiente de staging, e como operá-lo, está em [`docs/staging.md`](docs/staging.md).
 
 ## Observabilidade
 

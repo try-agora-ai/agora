@@ -16,10 +16,10 @@ import { validate } from "../http/validate.ts";
 import { toRoomEventDto } from "./rooms.routes.ts";
 
 export type RealtimeOptions = {
-  /** A comment line this often keeps proxies from closing an idle connection (ADR-0021: 5 minutes on Railway). */
+  /** A comment line this often keeps proxies from closing an idle connection (ADR-0021: the host proxy cuts after 5 idle minutes, Cloudflare after 100 s). */
   heartbeatMs: number;
   /**
-   * The server closes the stream after this long, before the proxy cuts it (ADR-0021: 15 minutes on Railway);
+   * The server closes the stream after this long, before the proxy cuts it (ADR-0021: the host proxy cuts any request at 15 minutes);
    * the client reconnects from its last seq.
    */
   maxStreamMs: number;
