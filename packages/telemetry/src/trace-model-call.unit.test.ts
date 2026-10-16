@@ -39,8 +39,8 @@ it("a model's call becomes a client span with the model, the tokens and the cost
 });
 
 // fails if: the input tokens leave out those read from or written to the provider's cache, which the convention
-// counts in them (the review of #193: 1,000 new tokens and 2,000 cached were exported as 1,000), or the cached ones
-// are not in their own attributes
+// counts in them (1,000 new tokens and 2,000 cached are exported as 1,000), or the cached ones are not in their own
+// attributes
 it("the input tokens of a model's call include the cached ones, which also have their own attributes", async () => {
   await traceModelCall("gpt-4.1-mini", async () => ({
     text: canary,

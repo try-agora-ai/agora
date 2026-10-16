@@ -265,7 +265,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
 });
 
 // fails if: a run enqueued while its agent's queue is open goes on in the trace of the request that opened the queue,
-// instead of its own (the review of #193: two mentions before the worker is up became one trace)
+// instead of its own: two mentions made before the worker is up end in one trace
 it("each run stays in the trace of the request that asked for it, even when its agent's queue was already open", async () => {
   const answer = { kind: "reply", text: reply, usage: { input: 1000, output: 500 } } as const;
   const { receiver, api, startWorker, mention, runsDone } = await startStack(answer, answer);
