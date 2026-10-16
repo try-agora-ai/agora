@@ -77,7 +77,7 @@ export function createShutdown(
   };
 }
 
-type SignalTarget = { on(signal: NodeJS.Signals, listener: () => void): unknown; exit(code: number): void };
+export type SignalTarget = { on(signal: NodeJS.Signals, listener: () => void): unknown; exit(code: number): void };
 
 /** Starts the shutdown on the first SIGTERM or SIGINT and exits with its code; later signals keep the first deadline. */
 export function exitOnSignals(shutdown: () => Promise<number>, logger: Deps["logger"], target: SignalTarget = process) {

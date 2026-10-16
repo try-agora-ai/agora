@@ -1,6 +1,6 @@
 import type { MeResponse, RoomEvent, RoomResponse } from "@agora/contracts";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { MemberAction } from "@/components/agora/room-members-panel.tsx";
+import type { MemberAction } from "@/components/agora/member-row.tsx";
 import {
   type ApiClient,
   type ApiFailure,
@@ -108,12 +108,24 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
       else log.record(result.value);
       return null;
     }
+    // pen.dev: Room / Members / Leave refused says what to do, not the server's general rule.
+    if (result.failure === "refused" && action === "leave" && result.code === "last_admin") {
+      return `You're the only admin of ${room.name}. Make someone else an admin before you leave.`;
+    }
     if (result.failure === "refused") return result.message;
     if (result.failure === "unauthenticated") {
       onSignedOut();
       return null;
     }
     return failureOf(result.failure);
+  }
+
+  /** Which change of role failed, before why (pen.dev: Room / Members / Role change failed). */
+  function roleChangeFailed(action: "make-admin" | "remove-admin-role", member: Member) {
+    if (action === "make-admin") return `Couldn't make ${member.name} an admin.`;
+    return member.userId === user.id
+      ? "Couldn't remove your admin role."
+      : `Couldn't remove ${member.name}'s admin role.`;
   }
 
   /** An action chosen in the panel: removing and leaving wait for a confirmation, the others run at once. */
@@ -125,7 +137,8 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
       return;
     }
     setBusy(member.userId);
-    setMemberError(await runAction(action, member));
+    const failure = await runAction(action, member);
+    setMemberError(failure === null ? null : `${roleChangeFailed(action, member)} ${failure}`);
     setBusy(null);
   }
 

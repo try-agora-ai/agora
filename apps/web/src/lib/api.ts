@@ -6,6 +6,7 @@ import {
   MeResponse,
   ModelListResponse,
   Problem,
+  type ProblemCode,
   RoomCandidatesResponse,
   RoomCreatedResponse,
   RoomEvent,
@@ -142,10 +143,10 @@ export async function sendTyping(client: ApiClient, roomId: string, typing: bool
   await client.realtime.typing.$post({ json: { roomId, typing } }).catch(() => undefined);
 }
 
-/** A change of members the API refused (403, 404 or 409), with the message to show. */
+/** A change of members the API refused (403, 404 or 409), with the message to show and the `code` to decide by. */
 type MemberChangeResult =
   | ApiResult<RoomEvent>
-  | { ok: false; failure: "refused"; message: string }
+  | { ok: false; failure: "refused"; message: string; code: ProblemCode }
   | { ok: false; failure: "not_found" };
 
 async function memberChange(request: () => Promise<Response>): Promise<MemberChangeResult> {
@@ -200,13 +201,16 @@ export const changeMemberRole = (
 export const removeRoomMember = (client: ApiClient, roomId: string, userId: string, body: { eventId: string }) =>
   memberChange(() => client.rooms[":roomId"].members[":userId"].$delete({ param: { roomId, userId }, json: body }));
 
-/** The message of a refusal: the `detail` of the problem, without the field name in front. */
+/** The message of a refusal: the `detail` of the problem, without the field name in front, and its `code`. */
 async function refusal(
   res: Response,
-): Promise<{ ok: false; failure: "refused"; message: string } | { ok: false; failure: "unexpected" }> {
+): Promise<
+  { ok: false; failure: "refused"; message: string; code: ProblemCode } | { ok: false; failure: "unexpected" }
+> {
   const problem = Problem.safeParse(await res.json().catch(() => undefined));
   if (!problem.success) return { ok: false, failure: "unexpected" };
-  return { ok: false, failure: "refused", message: problem.data.detail?.replace(/^\w+: /, "") ?? problem.data.title };
+  const message = problem.data.detail?.replace(/^\w+: /, "") ?? problem.data.title;
+  return { ok: false, failure: "refused", message, code: problem.data.code };
 }
 
 /** A refusal of the API carries the message to show (`detail`, without the field name in front). */

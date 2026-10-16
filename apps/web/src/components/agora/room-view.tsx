@@ -10,10 +10,11 @@ import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
+import { OnlinePeople } from "./online-people.tsx";
 import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
 import { RoomMembersPanel } from "./room-members-panel.tsx";
 import { RoomMessage } from "./room-message.tsx";
-import { RoomSystemLine } from "./room-system-line.tsx";
+import { SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
@@ -61,6 +62,11 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
   });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: onRemoved });
   const { confirming } = people;
+  const leaving = confirming?.action === "leave";
+  const confirmingName = confirming?.member.name ?? "";
+  // pen.dev, Room / Members / Remove from Room: the consequence names the person by the first name.
+  const firstName = confirmingName.split(" ")[0] ?? "";
+  const present = new Set(log.present);
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
   const keepFromBottom = useRef<number | null>(null);
@@ -101,10 +107,13 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
     <div className="flex h-svh">
       <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
         <WorkHeader title={room.name}>
+          <OnlinePeople
+            people={people.members.filter((member) => member.userId !== user.id && present.has(member.userId))}
+          />
           <Button
             variant="ghost"
             size="icon"
-            className="size-9"
+            className="size-9 aria-expanded:bg-secondary"
             aria-label="Members"
             aria-expanded={showMembers}
             onClick={() => setShowMembers((shown) => !shown)}
@@ -155,7 +164,7 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
                 text={event.payload.text}
               />
             ) : (
-              <RoomSystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
+              <SystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
             ),
           )}
           {log.pending.map((message) => (
@@ -188,7 +197,9 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
       </div>
       {showMembers && (
         <RoomMembersPanel
+          roomName={room.name}
           members={people.members}
+          present={present}
           userId={user.id}
           isAdmin={people.isAdmin}
           busy={people.busy}
@@ -209,17 +220,15 @@ export function RoomView({ client, realtime, room, workspaceName, user, failureT
       <ConfirmDialog
         open={confirming !== null}
         onClose={people.cancelConfirm}
-        title={
-          confirming?.action === "leave"
-            ? `Leave ${room.name}?`
-            : `Remove ${confirming?.member.name ?? ""} from this Room?`
-        }
+        title={leaving ? `Leave ${room.name}?` : `Remove ${confirmingName} from ${room.name}?`}
         description={
-          confirming?.action === "leave"
-            ? "You stop seeing this Room and its history. An admin can add you again."
-            : `${confirming?.member.name ?? ""} stops seeing ${room.name} and its history. Messages already posted stay.`
+          leaving
+            ? `You stop seeing ${room.name} and its conversation right away. An admin can add you again later.`
+            : `${firstName} loses access to ${room.name} and its conversation right away. An admin can add ${firstName} again later.`
         }
-        confirmLabel={confirming?.action === "leave" ? "Leave" : "Remove"}
+        confirmLabel={leaving ? "Leave" : "Remove"}
+        submittingLabel={leaving ? "Leaving…" : "Removing…"}
+        submittingText={leaving ? `Leaving ${room.name}…` : `Removing ${confirmingName}…`}
         onConfirm={() => void people.confirm()}
         submitting={people.busy !== null && confirming !== null}
         submitError={people.confirmError}
