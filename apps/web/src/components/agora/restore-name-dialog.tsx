@@ -46,7 +46,7 @@ export function RestoreWithNameDialog({
       submitError={null}
     >
       <Field className="gap-2">
-        <FieldLabel htmlFor="restore-name" className="text-[13px] leading-5 font-normal">
+        <FieldLabel htmlFor="restore-name" className="text-[13px] leading-5 font-medium">
           Name
         </FieldLabel>
         <Input
