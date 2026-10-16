@@ -5,7 +5,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentRuntime, AgentUsage } from "../../ports/agent-runtime.ts";
 import type { RunLimit } from "../rooms/index.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
-import { afterModelCall, afterWork, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
+import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
 import { findRun } from "./runs.repo.ts";
 
@@ -20,8 +20,9 @@ type GeneratedRunReply =
  * called when the person who asked can no longer read the Room or the agent left it (orchestrator's decision on #19).
  *
  * #20: before each call to the model, what the run spent (`spent`, from the attempts before this one) is compared
- * with its limits; one reached, the reply stops there. `onSpent` hears every change of it, so the caller keeps it
- * durable: a failed attempt, or one whose worker died, still counts.
+ * with its limits; one reached, the reply stops there. A reply whose last call passed a limit is not posted either
+ * (ADR-0036). `onSpent` hears every change of it, so the caller keeps it durable: a failed attempt, or one whose
+ * worker died, still counts.
  */
 export async function generateRunReply(
   deps: Pick<Deps, "db" | "logger" | "clock"> & { agentRuntime: AgentRuntime },
@@ -35,6 +36,9 @@ export async function generateRunReply(
     onSpent: (spent: RunSpent) => void;
   },
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
+  // Active time is this attempt's from its start, as the activity's heartbeat counts it, added to what the attempts
+  // before spent: the waits between them do not count.
+  const startedAt = deps.clock.now().getTime();
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
   const allowed = await runMayAnswer(deps, auth, run);
@@ -44,9 +48,7 @@ export async function generateRunReply(
   const context = await buildRunContext(deps, auth, input);
   if (!context.ok) return context;
 
-  const startedAt = deps.clock.now().getTime();
   let spent = input.spent;
-  // Active time is this attempt's, added to what the attempts before spent: the waits between them do not count.
   const record = (next: RunSpent) => {
     spent = afterWork({ ...next, activeMs: input.spent.activeMs }, deps.clock.now().getTime() - startedAt);
     input.onSpent(spent);
@@ -69,6 +71,8 @@ export async function generateRunReply(
     if (limit === null) throw new Error("The agent runtime stopped a reply below every limit");
     return ok(stopped(deps, input.runId, limit, spent));
   }
+  const passed = passedLimit(spent, input.limits);
+  if (passed) return ok(stopped(deps, input.runId, passed, spent));
   // ADR-0014: ids, model and usage; never the context nor the reply.
   deps.logger.info("run reply generated", {
     runId: toPublicId("run", input.runId),

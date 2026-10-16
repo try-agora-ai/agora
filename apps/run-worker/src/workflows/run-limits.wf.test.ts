@@ -103,6 +103,39 @@ it("a run whose calls to the model cost past its reduced limit ends limit_reache
   });
 });
 
+// fails if: a reply whose last call to the model took the run past its limit of cost is posted, because only a
+// runtime that stopped is checked against the limits (review of #198, round 1)
+it("a reply whose last call to the model passes the limit of cost ends limit_reached, without posting", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willReply("bought past the ceiling", { costUsd: 1 });
+  const worker = await runWorkerFor(env, runtime, { deps, settings: withLimits({ maxCostUsd: 0.5 }) });
+
+  const end = await worker.runUntil(runToEnd(request));
+
+  expect(end).toEqual({ outcome: "cost_limit" });
+  expect(await roomLog(deps, owner, roomId)).toEqual({
+    agentMessages: [],
+    states: ["queued", "working", "limit_reached:cost_limit"],
+  });
+});
+
+// fails if: a reply that spent exactly up to a limit, without passing it, is thrown away
+it("a reply whose last call to the model reaches the limit of steps exactly is posted", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willWork(2, "the second step's reply");
+  const worker = await runWorkerFor(env, runtime, { deps, settings: withLimits({ maxSteps: 2 }) });
+
+  const end = await worker.runUntil(runToEnd(request));
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(await roomLog(deps, owner, roomId)).toEqual({
+    agentMessages: ["the second step's reply"],
+    states: ["queued", "working", "done"],
+  });
+});
+
 /** A clock that moves `stepMs` forward each time it is read: each call to the model takes time. */
 const tickingClock = (stepMs: number) => {
   let at = Date.parse("2026-01-01T00:00:00.000Z");

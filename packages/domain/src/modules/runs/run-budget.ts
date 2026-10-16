@@ -18,6 +18,18 @@ export function reachedLimit(spent: RunSpent, limits: RunLimits): RunLimit | nul
   return null;
 }
 
+/**
+ * The limit `spent` has passed, checked when the agent finished (ADR-0036): the last call to the model can take the
+ * run past its time or its cost, which no check before the call can see, and a reply bought past a limit is not
+ * posted. Spending exactly up to a limit is within it, as the 64th step is.
+ */
+export function passedLimit(spent: RunSpent, limits: RunLimits): RunLimit | null {
+  if (spent.steps > limits.maxSteps) return "step_limit";
+  if (spent.activeMs > limits.maxActiveMs) return "active_time_limit";
+  if (spent.costUsd > limits.maxCostUsd) return "cost_limit";
+  return null;
+}
+
 /** `spent` after one more call to the model, which cost `usage`. */
 export const afterModelCall = (spent: RunSpent, usage: Pick<AgentUsage, "costUsd">): RunSpent => ({
   ...spent,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterModelCall, afterWork, reachedLimit } from "./run-budget.ts";
+import { afterModelCall, afterWork, passedLimit, reachedLimit } from "./run-budget.ts";
 
 const limits = { maxSteps: 64, maxActiveMs: 1_800_000, maxCostUsd: 5 };
 
@@ -29,5 +29,16 @@ describe("a run's budget (#20)", () => {
     { spent: { steps: 2, activeMs: 1_800_000, costUsd: 5 }, reached: "active_time_limit" },
   ])("with $spent spent, the limit reached is $reached", ({ spent, reached }) => {
     expect(reachedLimit(spent, limits)).toBe(reached);
+  });
+
+  // fails if: a reply that spent exactly up to a limit is thrown away, or one bought past a limit is posted
+  it.each([
+    { spent: { steps: 64, activeMs: 1_800_000, costUsd: 5 }, passed: null },
+    { spent: { steps: 65, activeMs: 0, costUsd: 0 }, passed: "step_limit" },
+    { spent: { steps: 1, activeMs: 1_800_001, costUsd: 0 }, passed: "active_time_limit" },
+    { spent: { steps: 1, activeMs: 0, costUsd: 5.01 }, passed: "cost_limit" },
+    { spent: { steps: 64, activeMs: 1_800_001, costUsd: 5.01 }, passed: "active_time_limit" },
+  ])("with $spent spent when the agent finished, the limit passed is $passed", ({ spent, passed }) => {
+    expect(passedLimit(spent, limits)).toBe(passed);
   });
 });
