@@ -60,7 +60,7 @@ import {
   METRIC_RUN_TOKEN_USAGE,
   OUTCOME_NONE,
 } from "./names.ts";
-import { safeSpanExporter } from "./safe-span-exporter.ts";
+import { safeSpanExporters } from "./safe-span-exporter.ts";
 
 type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
 type Started = WorkflowSpans & { shutdown(): Promise<unknown> };
@@ -112,7 +112,7 @@ export function startTelemetry(options: { serviceName: string }): void {
   const resource = resourceFromAttributes({ "service.name": options.serviceName }).merge(
     detectResources({ detectors: [envDetector] }),
   );
-  const processor = new BatchSpanProcessor(safeSpanExporter(new OTLPTraceExporter()));
+  const processor = new BatchSpanProcessor(safeSpanExporters([new OTLPTraceExporter()]));
   const tracerProvider = new NodeTracerProvider({ resource, spanProcessors: [new RunIdSpanProcessor(), processor] });
   tracerProvider.register();
   // Log records come only from our logger, whose fields are already the ones a log line may carry.

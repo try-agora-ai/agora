@@ -1,7 +1,7 @@
 import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { expect, it } from "vitest";
-import { safeSpanExporter } from "./safe-span-exporter.ts";
+import { safeSpanExporter, safeSpanExporters } from "./safe-span-exporter.ts";
 
 const canary = "zzcanary-private-content";
 
@@ -189,4 +189,24 @@ it.each([
   const [sent] = exported();
   expect(sent?.attributes["agora.run.id"]).toBe(expected);
   expect(sent?.attributes.workflowId).toBeUndefined();
+});
+
+// fails if: a second exporter registered next to OTLP gets the raw span, outside the list (#22)
+it("every exporter registered behind the list gets the span already filtered", () => {
+  const first = new InMemorySpanExporter();
+  const second = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({
+    spanProcessors: [new SimpleSpanProcessor(safeSpanExporters([first, second]))],
+  });
+
+  const span = provider.getTracer("test").startSpan(`summarize ${canary}`, { attributes: { note: canary } });
+  span.addEvent(`got ${canary}`);
+  span.end();
+
+  for (const exporter of [first, second]) {
+    const [sent] = exporter.getFinishedSpans();
+    expect(sent?.name).toBe("span");
+    expect(sent?.attributes).toEqual({});
+    expect(sent?.events).toEqual([]);
+  }
 });

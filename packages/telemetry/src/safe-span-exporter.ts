@@ -140,3 +140,35 @@ export function safeSpanExporter(inner: SpanExporter): SpanExporter {
     forceFlush: () => inner.forceFlush?.() ?? Promise.resolve(),
   };
 }
+
+type ExportResult = Parameters<Parameters<SpanExporter["export"]>[1]>[0];
+/** `ExportResultCode.SUCCESS` of `@opentelemetry/core`, which this package does not depend on. */
+const SUCCESS: ExportResult = { code: 0 };
+
+/**
+ * #22: every exporter of `exporters` gets the spans already through the list, OTLP and any other registered next to
+ * it. The spans are filtered once; the export ends when every exporter answered, failed if any failed.
+ */
+export function safeSpanExporters(exporters: SpanExporter[]): SpanExporter {
+  const all: SpanExporter = {
+    export: (spans, resultCallback) => {
+      let pending = exporters.length;
+      let failed: ExportResult | undefined;
+      if (pending === 0) resultCallback(SUCCESS);
+      for (const exporter of exporters) {
+        exporter.export(spans, (result) => {
+          if (result.code !== SUCCESS.code) failed ??= result;
+          pending -= 1;
+          if (pending === 0) resultCallback(failed ?? SUCCESS);
+        });
+      }
+    },
+    shutdown: async () => {
+      await Promise.all(exporters.map((exporter) => exporter.shutdown()));
+    },
+    forceFlush: async () => {
+      await Promise.all(exporters.map((exporter) => exporter.forceFlush?.()));
+    },
+  };
+  return safeSpanExporter(all);
+}
