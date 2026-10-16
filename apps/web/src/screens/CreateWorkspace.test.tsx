@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { CreateWorkspace } from "./CreateWorkspace.tsx";
 
@@ -14,7 +14,7 @@ it("welcomes the person on the brand page and says it starts with General", () =
   expect(screen.getByText("Your workspace starts with General, a Room for everyone you invite.")).toBeVisible();
 });
 
-// fails if: Create workspace can be pressed twice while the first request is on its way
+// fails if: Create workspace can be pressed twice while the first request is on its way, or shows no spinner
 it("while the workspace is being created, the button waits and says so", async () => {
   let answer: (message: string | null) => void = () => undefined;
   render(<CreateWorkspace userName="Ana Souza" onCreate={() => new Promise((resolve) => (answer = resolve))} />);
@@ -25,11 +25,15 @@ it("while the workspace is being created, the button waits and says so", async (
   const button = await screen.findByRole("button", { name: "Create workspace" });
   expect(button).toBeDisabled();
   expect(button).toHaveAttribute("aria-busy", "true");
+  // The spinner is aria-hidden: the button's aria-busy is what assistive technology hears.
+  expect(within(button).getByRole("status", { hidden: true })).toBeInTheDocument();
   answer("Couldn't reach Agora. Check your connection and try again.");
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Couldn't reach Agora. Check your connection and try again.",
   );
-  expect(screen.getByRole("button", { name: "Create workspace" })).not.toHaveAttribute("aria-busy", "true");
+  const idle = screen.getByRole("button", { name: "Create workspace" });
+  expect(idle).not.toHaveAttribute("aria-busy", "true");
+  expect(within(idle).queryByRole("status", { hidden: true })).toBeNull();
 });
 
 // fails if: the message about the last name stays on the screen while a corrected name is being created

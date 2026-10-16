@@ -89,7 +89,8 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
           Use a different email
         </Button>
         {failure !== null && <Notice>{failure}</Notice>}
-        <p className="text-[13px] text-muted-foreground">
+        {/* pen.dev "Check your email · 390": the link takes its own line on a narrow screen. */}
+        <p className="flex flex-col items-start gap-2 text-[13px] text-muted-foreground md:block">
           Didn't get it? Check your spam folder, or{" "}
           <Button
             variant="link"

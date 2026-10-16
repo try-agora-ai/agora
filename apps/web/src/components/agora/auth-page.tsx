@@ -23,7 +23,6 @@ type HeaderProps = {
   icon?: { glyph: LucideIcon; tone: "accent" | "muted" };
 };
 
-/** The title of an auth page, in the serif of the brand titles, with what to know below it. */
 export function AuthHeader({ title, children, icon }: HeaderProps) {
   const Glyph = icon?.glyph;
   return (
@@ -40,6 +39,7 @@ export function AuthHeader({ title, children, icon }: HeaderProps) {
         </span>
       )}
       <div className="flex flex-col gap-2">
+        {/* Level 2: the Scene's wordmark is the page's only level-1 heading. */}
         <h2 className="font-serif text-[40px] leading-[1.1]">{title}</h2>
         {children !== undefined && <p className="text-sm leading-normal text-muted-foreground">{children}</p>}
       </div>
