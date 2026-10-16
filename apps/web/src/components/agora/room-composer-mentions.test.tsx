@@ -211,3 +211,14 @@ it("deleting a character of a chosen mention removes it whole", async () => {
   expect(composer()).toHaveValue("hi  ");
   expect(highlighted()).toEqual([]);
 });
+
+// fails if: an ambiguous name leaves no way to mention one of the two people
+it("with two people of the same name, the list still offers both to choose from", async () => {
+  renderRoom({}, { people: [...DEFAULT_PEOPLE, { userId: OTHER_MAYA, name: "Maya Reis", role: "member" }] });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  type("@Maya Reis");
+
+  expect(highlighted()).toEqual([]);
+  expect(options()).toEqual(["MRMaya Reis", "MRMaya Reis"]);
+});
