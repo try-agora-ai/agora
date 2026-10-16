@@ -2,6 +2,7 @@ import {
   fromPublicId,
   RealtimeHeaders,
   RealtimeHeartbeatBody,
+  type RealtimeMentioned,
   type RealtimePresence,
   RealtimeQuery,
   type RealtimeReady,
@@ -11,13 +12,21 @@ import {
   RealtimeTypingBody,
   toPublicId,
 } from "@agora/contracts";
-import { type Deps, errorFields, followRoom, type RoomFollow, renewPresence, signalTyping } from "@agora/domain";
+import {
+  type Deps,
+  errorFields,
+  followMentions,
+  followRoom,
+  type RoomFollow,
+  renewPresence,
+  signalTyping,
+} from "@agora/domain";
 import { streamSSE } from "hono/streaming";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
-import { toRoomEventDto } from "./rooms.routes.ts";
+import { toRoomEventDto } from "./rooms.dto.ts";
 
 export type RealtimeOptions = {
   /** A comment line this often keeps proxies from closing an idle connection (ADR-0021: the host proxy cuts after 5 idle minutes, Cloudflare after 100 s). */
@@ -78,6 +87,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           for (const follow of follows) follow.checkLive();
         }, options.liveCheckMs);
         let open = follows.length;
+        let stopMentions: (() => Promise<void>) | undefined;
         // The source of the open connections metric, with "realtime stream closed".
         logger.info("realtime stream opened", { rooms: follows.length });
         // Errors inside the stream do not reach the app's onError (skill arquitetura), hence the try here.
@@ -86,6 +96,12 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
             rooms: follows.map((follow) => ({ roomId: toPublicId("room", follow.roomId), lastSeq: follow.lastSeq })),
           };
           await stream.writeSSE({ event: "ready", data: JSON.stringify(ready) });
+          // #17: a mention of the person in any of their Rooms, so the list marks it without being read again.
+          // Ephemeral, without `id`: the list's mark itself is computed from Postgres when it is read.
+          stopMentions = await followMentions(deps, c.get("auth"), (roomId) => {
+            const data: RealtimeMentioned = { roomId: toPublicId("room", roomId) };
+            void stream.writeSSE({ event: "room.mentioned", data: JSON.stringify(data) });
+          });
           for (const follow of follows) {
             follow.start({
               async deliver(roomId, events) {
@@ -129,7 +145,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           clearInterval(heartbeat);
           clearTimeout(lifetime);
           clearInterval(liveCheck);
-          await Promise.all(follows.map((follow) => follow.stop())).catch((error: unknown) => {
+          await Promise.all([...follows.map((follow) => follow.stop()), stopMentions?.()]).catch((error: unknown) => {
             logger.warn("realtime unsubscribe failed", errorFields(error));
           });
         }

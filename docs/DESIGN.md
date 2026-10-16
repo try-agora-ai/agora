@@ -46,7 +46,7 @@ Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do pr
 | Exploração ou revisão | `<assunto> · <versão ou data>` | `Library / v0.23 component review` |
 | Item arquivado | `Archive / <motivo> / <nome antigo>` | `Archive / Example / Task / Review launch brief` |
 
-As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay`, `People` (pessoas do workspace e convites, #123) e `Work`. Área nova entra nesta lista no mesmo pull request.
+As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay`, `People` (pessoas do workspace e convites, #123), `Work` e `Brand` (o wordmark e a cena da marca nas páginas de entrada, #170). Área nova entra nesta lista no mesmo pull request.
 
 O nome do componente é também a ligação com o código (ADR-0023): `Conversation / Message bubble` é `MessageBubble`, em `apps/web/src/components/agora/message-bubble.tsx`. Renomear na biblioteca do pen.dev (`design/spike-pen/build-lib.mjs`) pede renomear no código no mesmo pull request, e a sincronização leva o nome novo ao Figma. O pull request do componente prova a ligação com o caminho do `.pen` e do PNG e o nome na biblioteca, não com o link do Figma (ADR-0028).
 
@@ -71,7 +71,7 @@ Os tokens do Figma viram as variáveis CSS da web com o mesmo nome, trocando `/`
 | `Agora / <papel> / <tamanho> <peso>` | `Agora / Body / 14 Regular`, `Agora / Label / 13 Medium`, `Agora / Title / 28 SemiBold` |
 
 - Papéis: `Display`, `Title`, `Heading`, `Body`, `Label`, `Caption` e `Wordmark`.
-- A interface usa DM Sans; Instrument Serif só no `Wordmark`.
+- A interface usa DM Sans; Instrument Serif no `Wordmark` e nos títulos das páginas de entrada (`Brand`, #170), pela variável `font/serif` da biblioteca e pela classe `font-serif` no código.
 - Altura de linha e espaçamento entre letras ficam no estilo, nunca no nome.
 
 A unificação das variáveis e dos estilos atuais para estes nomes é a #86.

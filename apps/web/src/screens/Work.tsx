@@ -1,6 +1,6 @@
 import type { MeResponse, RoomListResponse, RoomResponse } from "@agora/contracts";
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
-import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { AGENTS_PATH, roomPath, routeOf } from "@/lib/route.ts";
@@ -32,6 +32,9 @@ type Props = {
   /** Manage → Members, for an Owner. */
   onOpenManage: () => void;
 };
+
+// How often the list of Rooms is read again while no Room is open (#17).
+const LIST_POLL_MS = 30_000;
 
 // Figma: the AppSidebar is 272 px wide.
 const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sidebar-width": "17rem" };
@@ -72,6 +75,74 @@ export function Work({
   const lastRoomId = readLastRoom(user.id, workspace.id);
   const reopen = route.kind === "home" && rooms?.some((listed) => listed.id === lastRoomId) ? lastRoomId : null;
 
+  /** Sets the "@" of a Room in the list (#17). Only the state setter inside: stable for the effects that call it. */
+  const markMentioned = useCallback(
+    (id: string, mentioned: boolean) =>
+      setRooms((listed) => listed?.map((other) => (other.id === id ? { ...other, mentioned } : other)) ?? null),
+    [],
+  );
+
+  // #17: the "@" of a Room follows what this tab learned last about it, in the order of `clock`. A mention heard live
+  // or a read the API took is newer than a list asked for before it, so that list does not undo it; a list asked for
+  // after replaces it. A read on its way (`at: null`) counts the Room as seen until the API answers; refused, it is
+  // dropped and the next list decides. Neither the list nor `room.mentioned` carries a seq, so this order stands in for
+  // "the highest seq wins".
+  const clock = useRef(0);
+  const known = useRef(new Map<string, { mentioned: boolean; at: number | null }>());
+  // When this tab last saw each Room join its list (created, or joined by an Owner, #21) or leave it.
+  const membership = useRef(new Map<string, { member: boolean; at: number }>());
+  /** The list the API answered for a request made at `askedAt`, with the changes it could not know yet. */
+  const fromList = useCallback(
+    (listed: RoomListResponse["rooms"], askedAt: number, shown: RoomListResponse["rooms"]) => {
+      const after = (at: number | null | undefined) => at !== undefined && (at === null || at > askedAt);
+      const changedSince = (id: string, member: boolean) => {
+        const fact = membership.current.get(id);
+        return fact?.member === member && after(fact.at);
+      };
+      const fresh = listed
+        .filter((other) => !changedSince(other.id, false))
+        .map((other) => {
+          const fact = known.current.get(other.id);
+          return fact && after(fact.at) ? { ...other, mentioned: fact.mentioned } : other;
+        });
+      // A Room created or joined since is newer than the list: it stays first, as it was put there. One left since
+      // stays out.
+      const addedSince = shown.filter(
+        (other) => changedSince(other.id, true) && !fresh.some((listedRoom) => listedRoom.id === other.id),
+      );
+      return [...addedSince, ...fresh];
+    },
+    [],
+  );
+  const seen = useCallback(
+    async (id: string, seq: number) => {
+      const reading = { mentioned: false, at: null };
+      known.current.set(id, reading);
+      markMentioned(id, false);
+      const told = await markRoomRead(client, id, seq);
+      // A mention heard meanwhile replaced this read: it stays the newest.
+      if (known.current.get(id) === reading) {
+        if (told) known.current.set(id, { mentioned: false, at: ++clock.current });
+        else known.current.delete(id);
+      }
+      return told;
+    },
+    [client, markMentioned],
+  );
+
+  // The Room open and visible sees its mentions at once; read through a ref, so the listener is set once.
+  const openRoomId = useRef<string | null>(null);
+  openRoomId.current = roomId;
+  useEffect(
+    () =>
+      realtime.onMention((mentionedIn) => {
+        if (mentionedIn === openRoomId.current && document.visibilityState === "visible") return;
+        known.current.set(mentionedIn, { mentioned: true, at: ++clock.current });
+        markMentioned(mentionedIn, true);
+      }),
+    [realtime, markMentioned],
+  );
+
   useEffect(() => {
     const onPopState = () => setPath(window.location.pathname);
     window.addEventListener("popstate", onPopState);
@@ -85,24 +156,47 @@ export function Work({
     setPath(next);
   }, [reopen]);
 
+  // Answers can arrive out of order: only the latest asked is shown.
+  const asked = useRef(0);
+  const listShown = useRef(false);
+  const loadRooms = useCallback(async () => {
+    const ask = ++asked.current;
+    const askedAt = clock.current;
+    const result = await fetchRooms(client);
+    if (ask !== asked.current) return;
+    if (result.ok) {
+      listShown.current = true;
+      setRoomsError(null);
+      setRooms((shown) => fromList(result.value.rooms, askedAt, shown ?? []));
+    } else if (result.failure === "unauthenticated") onSignedOut();
+    // A list already on screen stays as it is until the next reading.
+    else if (!listShown.current) setRoomsError(failureText(result.failure));
+  }, [client, failureText, onSignedOut, fromList]);
+
   useEffect(() => {
-    let current = true;
-    void fetchRooms(client).then((result) => {
-      if (!current) return;
-      if (result.ok) {
-        const listed = result.value.rooms;
-        // A Room created before this answer arrived is newer than the list: keep it first, as addRoom put it.
-        setRooms((created) => [
-          ...(created ?? []).filter((room) => !listed.some((other) => other.id === room.id)),
-          ...listed,
-        ]);
-      } else if (result.failure === "unauthenticated") onSignedOut();
-      else setRoomsError(failureText(result.failure));
-    });
+    void loadRooms();
+    // Unmounted: an answer still on its way is not shown.
     return () => {
-      current = false;
+      asked.current += 1;
     };
-  }, [client, failureText, onSignedOut]);
+  }, [loadRooms]);
+
+  // #17: the "@" of a mention comes live only through the connection of an open Room. The home screen opens none
+  // (#122): while no Room is open, the list is read again when the tab comes back and every LIST_POLL_MS.
+  useEffect(() => {
+    if (roomId !== null) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadRooms();
+    };
+    const timer = setInterval(refresh, LIST_POLL_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [roomId, loadRooms]);
 
   useEffect(() => {
     if (roomId === null) {
@@ -135,8 +229,12 @@ export function Work({
   async function addRoom(name: string): Promise<string | null> {
     const result = await createRoom(client, name);
     if (result.ok) {
+      membership.current.set(result.value.id, { member: true, at: ++clock.current });
       // The new Room has the most recent activity, so it goes first, as the API would list it.
-      setRooms((listed) => [result.value, ...(listed ?? []).filter((other) => other.id !== result.value.id)]);
+      setRooms((listed) => [
+        { ...result.value, mentioned: false },
+        ...(listed ?? []).filter((other) => other.id !== result.value.id),
+      ]);
       openRoom(result.value.id);
       return null;
     }
@@ -151,9 +249,10 @@ export function Work({
   /**
    * The person left the Room or was taken out of it: it leaves the list, and its address reads "Room not found". An
    * Owner reads every Room (#21), so for them the Room is read again: read-only now, or not found if they also lost the
-   * role.
+   * role. A list asked before does not bring it back.
    */
   function leftRoom(id: string) {
+    membership.current.set(id, { member: false, at: ++clock.current });
     setRooms((listed) => listed?.filter((other) => other.id !== id) ?? null);
     if (workspace.role === "owner") {
       setRoomReads((reads) => reads + 1);
@@ -164,9 +263,14 @@ export function Work({
     );
   }
 
-  /** An Owner joined the Room they were reading (#21): it joins their Rooms, first, as one just created. */
+  /**
+   * An Owner joined the Room they were reading (#21), here or in another tab: it joins their Rooms, first, as one just
+   * created, and a list asked before does not take it out.
+   */
   function joinedRoom(joined: RoomResponse) {
-    const listed = { id: joined.id, name: joined.name, createdAt: joined.createdAt };
+    membership.current.set(joined.id, { member: true, at: ++clock.current });
+    // Nobody could mention them before they joined (#17): the Room comes without the "@".
+    const listed = { id: joined.id, name: joined.name, createdAt: joined.createdAt, mentioned: false };
     setRooms((current) => [listed, ...(current ?? []).filter((other) => other.id !== joined.id)]);
   }
 
@@ -224,6 +328,8 @@ export function Work({
             onRemoved={() => leftRoom(room.room.id)}
             onJoined={() => joinedRoom(room.room)}
             onRenamed={(name) => renamedRoom(room.room.id, name)}
+            // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
+            onSeen={(seq) => seen(room.room.id, seq)}
             banner={banner}
           />
         )}

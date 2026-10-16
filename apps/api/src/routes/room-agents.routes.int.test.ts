@@ -1,0 +1,320 @@
+import {
+  AgentResponse,
+  AgentRoomsResponse,
+  fromPublicId,
+  MeResponse,
+  Problem,
+  RealtimeMentioned,
+  RoomCreatedResponse,
+  RoomEvent,
+  RoomEventsResponse,
+  RoomListResponse,
+  RoomResponse,
+  WorkspaceResponse,
+} from "@agora/contracts";
+import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+import { openSse } from "../testing/read-sse.ts";
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const zed = { subject: "google-zed", email: "zed@globex.test", name: "Zed" };
+
+type App = ReturnType<typeof createApp>;
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const json = (session: Headers) => ({ ...Object.fromEntries(session), "content-type": "application/json" });
+let counter = 0;
+const nextEventId = () => {
+  counter += 1;
+  return `0199e5c2-7f3a-7b4c-8d5e-${counter.toString().padStart(12, "0")}`;
+};
+
+async function userIdOf(app: App, session: Headers): Promise<string> {
+  return (await expectJson(await app.request("/me", { headers: session }), 200, MeResponse)).user.id;
+}
+
+async function owner(app: App, deps: TestDeps, account: typeof ada, workspaceName: string) {
+  const session = await signIn(deps, "google", account);
+  const res = await app.request("/workspaces", {
+    method: "POST",
+    headers: json(session),
+    body: JSON.stringify({ name: workspaceName }),
+  });
+  const workspace = await expectJson(res, 201, WorkspaceResponse);
+  return { session, workspace, userId: await userIdOf(app, session) };
+}
+
+async function createAgent(app: App, session: Headers, name: string): Promise<string> {
+  const res = await app.request("/agents", {
+    method: "POST",
+    headers: json(session),
+    body: JSON.stringify({ name, description: "", instructions: "Be brief.", model: "test-small" }),
+  });
+  return (await expectJson(res, 201, AgentResponse)).id;
+}
+
+async function createRoom(app: App, session: Headers, name: string): Promise<string> {
+  const res = await app.request("/rooms", { method: "POST", headers: json(session), body: JSON.stringify({ name }) });
+  return (await expectJson(res, 201, RoomCreatedResponse)).id;
+}
+
+const addAgent = (app: App, session: Headers, roomId: string, agentId: string) =>
+  app.request(`/rooms/${roomId}/agents`, {
+    method: "POST",
+    headers: json(session),
+    body: JSON.stringify({ eventId: nextEventId(), agentId }),
+  });
+const removeAgent = (app: App, session: Headers, roomId: string, agentId: string) =>
+  app.request(`/rooms/${roomId}/agents/${agentId}`, {
+    method: "DELETE",
+    headers: json(session),
+    body: JSON.stringify({ eventId: nextEventId() }),
+  });
+const postMessage = (app: App, session: Headers, roomId: string, body: object) =>
+  app.request(`/rooms/${roomId}/messages`, {
+    method: "POST",
+    headers: json(session),
+    body: JSON.stringify({ eventId: nextEventId(), ...body }),
+  });
+const markRead = (app: App, session: Headers, roomId: string, seq: number) =>
+  app.request(`/rooms/${roomId}/read`, { method: "POST", headers: json(session), body: JSON.stringify({ seq }) });
+const listRooms = async (app: App, session: Headers) =>
+  (await expectJson(await app.request("/rooms", { headers: session }), 200, RoomListResponse)).rooms;
+const roomOf = async (app: App, session: Headers, roomId: string) =>
+  expectJson(await app.request(`/rooms/${roomId}`, { headers: session }), 200, RoomResponse);
+const eventsOf = async (app: App, session: Headers, roomId: string) =>
+  (await expectJson(await app.request(`/rooms/${roomId}/events`, { headers: session }), 200, RoomEventsResponse))
+    .events;
+
+/** Ada's Room in Acme with Bea as an ordinary member, and Atlas in Acme's catalog; Zed owns Globex. */
+async function scenario(app: App, deps: TestDeps) {
+  const acme = await owner(app, deps, ada, "Acme");
+  const roomId = await createRoom(app, acme.session, "Launch");
+  const beaSession = await signIn(deps, "google", bea);
+  await joinWorkspace(deps, beaSession, fromPublicId("workspace", acme.workspace.id) ?? "", "member");
+  const beaId = await userIdOf(app, beaSession);
+  const added = await app.request(`/rooms/${roomId}/members`, {
+    method: "POST",
+    headers: json(acme.session),
+    body: JSON.stringify({ eventId: nextEventId(), userId: beaId }),
+  });
+  expect(added.status).toBe(201);
+  const atlas = await createAgent(app, acme.session, "Atlas");
+  return {
+    ada: acme,
+    bea: { session: beaSession, userId: beaId },
+    zed: await owner(app, deps, zed, "Globex"),
+    roomId,
+    atlas,
+  };
+}
+
+// fails if: adding an agent does not answer with agent.added, or the Room does not list the agent afterwards
+it("an admin adds an agent: 201 with agent.added, and the Room lists it for every member", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId, atlas } = await scenario(app, deps);
+
+  const added = await expectJson(await addAgent(app, ada.session, roomId, atlas), 201, RoomEvent);
+
+  expect(added).toMatchObject({ type: "agent.added", payload: { agentId: atlas, name: "Atlas" } });
+  expect((await roomOf(app, bea.session, roomId)).agents).toEqual([{ agentId: atlas, name: "Atlas", archived: false }]);
+  expect((await eventsOf(app, bea.session, roomId)).at(-1)).toEqual(added);
+});
+
+// fails if: an ordinary member adds or removes an agent through a direct call
+it("an ordinary member gets 403 adding and removing an agent", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId, atlas } = await scenario(app, deps);
+  await addAgent(app, ada.session, roomId, atlas);
+  const nova = await createAgent(app, ada.session, "Nova");
+
+  expect((await expectJson(await addAgent(app, bea.session, roomId, nova), 403, Problem)).code).toBe("forbidden");
+  expect((await expectJson(await removeAgent(app, bea.session, roomId, atlas), 403, Problem)).code).toBe("forbidden");
+  expect((await roomOf(app, ada.session, roomId)).agents.map((agent) => agent.name)).toEqual(["Atlas"]);
+});
+
+// fails if: an archived agent or one of another workspace is added, or the answers reveal more than they should
+it("an archived agent answers 409 agent_archived, an agent of another workspace 404, and Globex sees no Room", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, zed, roomId } = await scenario(app, deps);
+  const old = await createAgent(app, ada.session, "Old");
+  await app.request(`/agents/${old}/archive`, { method: "POST", headers: json(ada.session) });
+  const foreign = await createAgent(app, zed.session, "Foreign");
+
+  expect((await expectJson(await addAgent(app, ada.session, roomId, old), 409, Problem)).code).toBe("agent_archived");
+  expect((await expectJson(await addAgent(app, ada.session, roomId, foreign), 404, Problem)).code).toBe("not_found");
+  expect((await expectJson(await addAgent(app, zed.session, roomId, foreign), 404, Problem)).code).toBe("not_found");
+  expect((await roomOf(app, ada.session, roomId)).agents).toEqual([]);
+});
+
+// fails if: removing answers anything but agent.removed, or the Room keeps listing the agent
+it("an admin removes an agent: 201 with agent.removed, and removing again answers 404", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, roomId, atlas } = await scenario(app, deps);
+  await addAgent(app, ada.session, roomId, atlas);
+
+  const removed = await expectJson(await removeAgent(app, ada.session, roomId, atlas), 201, RoomEvent);
+  expect(removed).toMatchObject({ type: "agent.removed", payload: { agentId: atlas, name: "Atlas" } });
+  expect((await roomOf(app, ada.session, roomId)).agents).toEqual([]);
+  expect((await expectJson(await removeAgent(app, ada.session, roomId, atlas), 404, Problem)).code).toBe("not_found");
+});
+
+// fails if: a mention of an agent outside the Room is stored, or the refusal does not say which mention it was
+it("a message mentioning an agent outside the Room answers 409 naming the mention, and nothing is written", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, roomId, atlas } = await scenario(app, deps);
+  const before = await eventsOf(app, ada.session, roomId);
+
+  const res = await postMessage(app, ada.session, roomId, {
+    text: "@Atlas sum it up",
+    mentions: [{ type: "agent", id: atlas }],
+    mentionSpans: [{ start: 0, end: 6, type: "agent", id: atlas }],
+  });
+
+  expect(await expectJson(res, 409, Problem)).toMatchObject({
+    code: "mention_not_available",
+    mention: { type: "agent", id: atlas },
+  });
+  expect(await eventsOf(app, ada.session, roomId)).toEqual(before);
+});
+
+// fails if: the API stores a mention it was not given, or loses the ones it was given
+it("a message with mentions is stored with them, and one with @Atlas only in the text has none", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId, atlas } = await scenario(app, deps);
+  await addAgent(app, ada.session, roomId, atlas);
+
+  const plain = await expectJson(await postMessage(app, ada.session, roomId, { text: "@Atlas hi" }), 201, RoomEvent);
+  const mentioning = await expectJson(
+    await postMessage(app, ada.session, roomId, {
+      text: "@Atlas ask @Bea",
+      mentions: [
+        { type: "agent", id: atlas },
+        { type: "user", id: bea.userId },
+      ],
+      mentionSpans: [
+        { start: 0, end: 6, type: "agent", id: atlas },
+        { start: 11, end: 15, type: "user", id: bea.userId },
+      ],
+    }),
+    201,
+    RoomEvent,
+  );
+
+  expect(plain.payload).toEqual({ text: "@Atlas hi" });
+  expect(mentioning.payload).toEqual({
+    text: "@Atlas ask @Bea",
+    mentions: [
+      { type: "agent", id: atlas },
+      { type: "user", id: bea.userId },
+    ],
+    mentionSpans: [
+      { start: 0, end: 6, type: "agent", id: atlas },
+      { start: 11, end: 15, type: "user", id: bea.userId },
+    ],
+  });
+});
+
+// fails if: a mention list that does not match its places in the text reaches the domain
+it("mentions without their place in the text answer 400", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, roomId, atlas } = await scenario(app, deps);
+  await addAgent(app, ada.session, roomId, atlas);
+
+  const res = await postMessage(app, ada.session, roomId, { text: "hi", mentions: [{ type: "agent", id: atlas }] });
+
+  expect((await expectJson(res, 400, Problem)).code).toBe("validation_failed");
+});
+
+// fails if: the "@" mark shows for the wrong person, or opening the Room does not clear it
+it("the list marks the Room for the person mentioned until they mark it read", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId } = await scenario(app, deps);
+
+  const posted = await expectJson(
+    await postMessage(app, ada.session, roomId, {
+      text: "@Bea look",
+      mentions: [{ type: "user", id: bea.userId }],
+      mentionSpans: [{ start: 0, end: 4, type: "user", id: bea.userId }],
+    }),
+    201,
+    RoomEvent,
+  );
+
+  // Ada also has the workspace's default Room (#115), where nobody was mentioned.
+  const marks = async (session: typeof bea.session) =>
+    (await listRooms(app, session)).map((room) => [room.name, room.mentioned]).sort();
+  expect(await marks(bea.session)).toEqual([["Launch", true]]);
+  expect(await marks(ada.session)).toEqual([
+    ["General", false],
+    ["Launch", false],
+  ]);
+  expect((await markRead(app, bea.session, roomId, posted.seq)).status).toBe(204);
+  expect(await marks(bea.session)).toEqual([["Launch", false]]);
+});
+
+// fails if: a person outside the Room marks it read or learns that it exists
+it("marking read answers 404 to a person of another workspace", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { zed, roomId } = await scenario(app, deps);
+
+  expect((await expectJson(await markRead(app, zed.session, roomId, 1), 404, Problem)).code).toBe("not_found");
+});
+
+// fails if: the archive confirmation reads Rooms the person cannot see, or another workspace reads the agent's Rooms
+it("the Rooms of an agent name only those the person is in, and count the others", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, zed, roomId, atlas } = await scenario(app, deps);
+  const board = await createRoom(app, ada.session, "Board");
+  await addAgent(app, ada.session, roomId, atlas);
+  await addAgent(app, ada.session, board, atlas);
+
+  const seenByBea = await expectJson(
+    await app.request(`/agents/${atlas}/rooms`, { headers: bea.session }),
+    200,
+    AgentRoomsResponse,
+  );
+  expect(seenByBea).toEqual({ rooms: [{ id: roomId, name: "Launch" }], otherRooms: 1 });
+  const byZed = await app.request(`/agents/${atlas}/rooms`, { headers: zed.session });
+  expect((await expectJson(byZed, 404, Problem)).code).toBe("not_found");
+});
+
+// fails if: the person mentioned learns of it only by reading the list again
+it("the stream tells the person mentioned, in a Room it does not follow, as it happens", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId } = await scenario(app, deps);
+  const other = await createRoom(app, ada.session, "Other");
+  await app.request(`/rooms/${other}/members`, {
+    method: "POST",
+    headers: json(ada.session),
+    body: JSON.stringify({ eventId: nextEventId(), userId: bea.userId }),
+  });
+
+  const sse = openSse(await app.request(`/realtime?room=${other}`, { headers: bea.session }));
+  const [ready] = await sse.events(1);
+  expect(ready?.event).toBe("ready");
+  await postMessage(app, ada.session, roomId, {
+    text: "@Bea look",
+    mentions: [{ type: "user", id: bea.userId }],
+    mentionSpans: [{ start: 0, end: 4, type: "user", id: bea.userId }],
+  });
+
+  const [mentioned] = await sse.events(1);
+  expect(mentioned?.event).toBe("room.mentioned");
+  expect(RealtimeMentioned.parse(JSON.parse(mentioned?.data ?? ""))).toEqual({ roomId });
+  await sse.close();
+});

@@ -204,6 +204,10 @@
     "font/sans": {
       "type": "string",
       "value": "DM Sans"
+    },
+    "font/serif": {
+      "type": "string",
+      "value": "Instrument Serif"
     }
   },
   "children": [
@@ -4384,6 +4388,101 @@
     },
     {
       "type": "frame",
+      "id": "message-start-mentions-you",
+      "name": "Conversation / Message bubble / Side=Start, State=Mentions you",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Message bubble",
+        "variant": {
+          "Side": "Start",
+          "State": "Mentions you"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "children": [
+        {
+          "type": "frame",
+          "id": "message-start-mentions-you-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "message-start-mentions-you-avatar-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "message-start-mentions-you-column",
+          "name": "Column",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "frame",
+              "id": "message-start-mentions-you-bubble",
+              "name": "Bubble",
+              "width": 540,
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "padding": [
+                "$spacing/3",
+                "$spacing/4.5"
+              ],
+              "cornerRadius": "$radius/2xl",
+              "fill": "$color/muted",
+              "stroke": "$color/primary",
+              "strokeWidth": 1,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "message-start-mentions-you-author",
+                  "name": "Author",
+                  "content": "Ana",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "message-start-mentions-you-text",
+                  "name": "Text",
+                  "content": "Message text",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 2720,
+      "y": 3200
+    },
+    {
+      "type": "frame",
       "id": "composer-empty",
       "name": "Room / Composer / State=Empty",
       "reusable": true,
@@ -5690,6 +5789,1418 @@
     },
     {
       "type": "frame",
+      "id": "agent-badge-agent",
+      "name": "Agents / Agent badge / Kind=Agent",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent badge",
+        "variant": {
+          "Kind": "Agent"
+        }
+      },
+      "height": 18,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/1.5"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/secondary",
+      "children": [
+        {
+          "type": "text",
+          "id": "agent-badge-agent-label",
+          "name": "Label",
+          "content": "Agent",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 0,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "agent-badge-archived",
+      "name": "Agents / Agent badge / Kind=Archived",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Agent badge",
+        "variant": {
+          "Kind": "Archived"
+        }
+      },
+      "height": 18,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/1.5"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "text",
+          "id": "agent-badge-archived-label",
+          "name": "Label",
+          "content": "Archived",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 680,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "agent-row-default",
+      "name": "Room / Agent row / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Agent row",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 312,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "agent-row-default-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "AT"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "agent-row-default-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "agent-row-default-name",
+              "name": "Name",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "ref",
+              "id": "agent-row-default-badge",
+              "name": "Agent badge",
+              "ref": "agent-badge-agent"
+            },
+            {
+              "type": "ref",
+              "id": "agent-row-default-archived",
+              "name": "Archived badge",
+              "ref": "agent-badge-archived",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-row-default-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon"
+        }
+      ],
+      "x": 1360,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "agent-row-active",
+      "name": "Room / Agent row / State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Agent row",
+        "variant": {
+          "State": "Active"
+        }
+      },
+      "width": 312,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "ref",
+          "id": "agent-row-active-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "AT"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "agent-row-active-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "agent-row-active-name",
+              "name": "Name",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "ref",
+              "id": "agent-row-active-badge",
+              "name": "Agent badge",
+              "ref": "agent-badge-agent"
+            },
+            {
+              "type": "ref",
+              "id": "agent-row-active-archived",
+              "name": "Archived badge",
+              "ref": "agent-badge-archived",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "agent-row-active-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "fill": "$color/secondary"
+        }
+      ],
+      "x": 1752,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "room-item-default-plain",
+      "name": "Navigation / Room item / State=Default, Mentioned=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "No"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "room-item-default-plain-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 18,
+          "height": 18,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "room-item-default-plain-name",
+          "name": "Name",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        }
+      ],
+      "x": 2144,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "room-item-default-mentioned",
+      "name": "Navigation / Room item / State=Default, Mentioned=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "room-item-default-mentioned-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 18,
+          "height": 18,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "room-item-default-mentioned-name",
+          "name": "Name",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "text",
+          "id": "room-item-default-mentioned-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary"
+        }
+      ],
+      "x": 2464,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "room-item-selected-plain",
+      "name": "Navigation / Room item / State=Selected, Mentioned=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room item",
+        "variant": {
+          "State": "Selected",
+          "Mentioned": "No"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-accent",
+      "children": [
+        {
+          "type": "icon",
+          "id": "room-item-selected-plain-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 18,
+          "height": 18,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "room-item-selected-plain-name",
+          "name": "Name",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        }
+      ],
+      "x": 2784,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "room-item-selected-mentioned",
+      "name": "Navigation / Room item / State=Selected, Mentioned=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room item",
+        "variant": {
+          "State": "Selected",
+          "Mentioned": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-accent",
+      "children": [
+        {
+          "type": "icon",
+          "id": "room-item-selected-mentioned-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 18,
+          "height": 18,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "room-item-selected-mentioned-name",
+          "name": "Name",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "text",
+          "id": "room-item-selected-mentioned-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary"
+        }
+      ],
+      "x": 3104,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "mention-option-agent-default",
+      "name": "Agents / Mention option / Kind=Agent, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Mention option",
+        "variant": {
+          "Kind": "Agent",
+          "State": "Default"
+        }
+      },
+      "width": 336,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "mention-option-agent-default-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "AT"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "mention-option-agent-default-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "mention-option-agent-default-title",
+              "name": "Title",
+              "layout": "horizontal",
+              "gap": "$spacing/1.5",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "mention-option-agent-default-name",
+                  "name": "Name",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "ref",
+                  "id": "mention-option-agent-default-badge",
+                  "name": "Agent badge",
+                  "ref": "agent-badge-agent"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "mention-option-agent-default-detail",
+              "name": "Detail",
+              "content": "What it does.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "icon",
+          "id": "mention-option-agent-default-check",
+          "name": "Icon / Lucide / check",
+          "library": "lucide",
+          "icon": "check",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/primary",
+          "enabled": false
+        }
+      ],
+      "x": 0,
+      "y": 6000
+    },
+    {
+      "type": "frame",
+      "id": "mention-option-agent-active",
+      "name": "Agents / Mention option / Kind=Agent, State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Mention option",
+        "variant": {
+          "Kind": "Agent",
+          "State": "Active"
+        }
+      },
+      "width": 336,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "ref",
+          "id": "mention-option-agent-active-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "AT"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "mention-option-agent-active-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "mention-option-agent-active-title",
+              "name": "Title",
+              "layout": "horizontal",
+              "gap": "$spacing/1.5",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "mention-option-agent-active-name",
+                  "name": "Name",
+                  "content": "Atlas",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                },
+                {
+                  "type": "ref",
+                  "id": "mention-option-agent-active-badge",
+                  "name": "Agent badge",
+                  "ref": "agent-badge-agent"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "mention-option-agent-active-detail",
+              "name": "Detail",
+              "content": "What it does.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "icon",
+          "id": "mention-option-agent-active-check",
+          "name": "Icon / Lucide / check",
+          "library": "lucide",
+          "icon": "check",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/primary",
+          "enabled": false
+        }
+      ],
+      "x": 416,
+      "y": 6000
+    },
+    {
+      "type": "frame",
+      "id": "mention-option-person-default",
+      "name": "Agents / Mention option / Kind=Person, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Mention option",
+        "variant": {
+          "Kind": "Person",
+          "State": "Default"
+        }
+      },
+      "width": 336,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "mention-option-person-default-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "AS"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "mention-option-person-default-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "mention-option-person-default-title",
+              "name": "Title",
+              "layout": "horizontal",
+              "gap": "$spacing/1.5",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "mention-option-person-default-name",
+                  "name": "Name",
+                  "content": "Ana Souza",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "mention-option-person-default-detail",
+              "name": "Detail",
+              "content": "What it does.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "icon",
+          "id": "mention-option-person-default-check",
+          "name": "Icon / Lucide / check",
+          "library": "lucide",
+          "icon": "check",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/primary",
+          "enabled": false
+        }
+      ],
+      "x": 832,
+      "y": 6000
+    },
+    {
+      "type": "frame",
+      "id": "mention-option-person-active",
+      "name": "Agents / Mention option / Kind=Person, State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Mention option",
+        "variant": {
+          "Kind": "Person",
+          "State": "Active"
+        }
+      },
+      "width": 336,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "ref",
+          "id": "mention-option-person-active-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "AS"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "mention-option-person-active-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "mention-option-person-active-title",
+              "name": "Title",
+              "layout": "horizontal",
+              "gap": "$spacing/1.5",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "mention-option-person-active-name",
+                  "name": "Name",
+                  "content": "Ana Souza",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "mention-option-person-active-detail",
+              "name": "Detail",
+              "content": "What it does.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "icon",
+          "id": "mention-option-person-active-check",
+          "name": "Icon / Lucide / check",
+          "library": "lucide",
+          "icon": "check",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/primary",
+          "enabled": false
+        }
+      ],
+      "x": 1248,
+      "y": 6000
+    },
+    {
+      "type": "frame",
+      "id": "mention-list-default",
+      "name": "Conversation / Mention list / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention list",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-list-default-options",
+          "name": "Options",
+          "width": "fill_container",
+          "layout": "vertical",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "mention-list-default-option-1",
+              "name": "Option",
+              "ref": "mention-option-agent-active",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-agent-active-name": {
+                  "content": "Atlas"
+                },
+                "mention-option-agent-active-avatar/avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-default-option-2",
+              "name": "Option",
+              "ref": "mention-option-agent-default",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-agent-default-name": {
+                  "content": "Nova"
+                },
+                "mention-option-agent-default-avatar/avatar-person-initials": {
+                  "content": "NO"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-default-option-3",
+              "name": "Option",
+              "ref": "mention-option-person-default",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-person-default-name": {
+                  "content": "Ana Souza"
+                },
+                "mention-option-person-default-avatar/avatar-person-initials": {
+                  "content": "AS"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-default-option-4",
+              "name": "Option",
+              "ref": "mention-option-person-default",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-person-default-name": {
+                  "content": "Bruno Lima"
+                },
+                "mention-option-person-default-avatar/avatar-person-initials": {
+                  "content": "BL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-default-rule",
+          "name": "Separator",
+          "width": "fill_container",
+          "height": 1,
+          "fill": "$color/border"
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-default-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "mention-list-default-members",
+              "name": "View Room members",
+              "ref": "button-ghost",
+              "width": "fill_container",
+              "justifyContent": "start",
+              "descendants": {
+                "button-ghost-label": {
+                  "content": "View Room members"
+                },
+                "button-ghost-leading": {
+                  "enabled": true,
+                  "icon": "users",
+                  "name": "Icon / Lucide / users"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 6400
+    },
+    {
+      "type": "frame",
+      "id": "mention-list-no-agents",
+      "name": "Conversation / Mention list / State=No agents",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention list",
+        "variant": {
+          "State": "No agents"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-list-no-agents-options",
+          "name": "Options",
+          "width": "fill_container",
+          "layout": "vertical",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "mention-list-no-agents-note",
+              "name": "Note",
+              "width": "fill_container",
+              "padding": [
+                "$spacing/2",
+                "$spacing/3"
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "mention-list-no-agents-note-text",
+                  "name": "Text",
+                  "content": "No agents in this Room yet.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground"
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-no-agents-option-1",
+              "name": "Option",
+              "ref": "mention-option-person-active",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-person-active-name": {
+                  "content": "Ana Souza"
+                },
+                "mention-option-person-active-avatar/avatar-person-initials": {
+                  "content": "AS"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-no-agents-option-2",
+              "name": "Option",
+              "ref": "mention-option-person-default",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-person-default-name": {
+                  "content": "Bruno Lima"
+                },
+                "mention-option-person-default-avatar/avatar-person-initials": {
+                  "content": "BL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-no-agents-rule",
+          "name": "Separator",
+          "width": "fill_container",
+          "height": 1,
+          "fill": "$color/border"
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-no-agents-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "mention-list-no-agents-members",
+              "name": "View Room members",
+              "ref": "button-ghost",
+              "width": "fill_container",
+              "justifyContent": "start",
+              "descendants": {
+                "button-ghost-label": {
+                  "content": "View Room members"
+                },
+                "button-ghost-leading": {
+                  "enabled": true,
+                  "icon": "users",
+                  "name": "Icon / Lucide / users"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 800,
+      "y": 6400
+    },
+    {
+      "type": "frame",
+      "id": "mention-agent-message",
+      "name": "Conversation / Mention / Kind=Agent, Place=Message",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention",
+        "variant": {
+          "Kind": "Agent",
+          "Place": "Message"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-agent-message-chip",
+          "name": "Highlight",
+          "layout": "horizontal",
+          "padding": [
+            0,
+            "$spacing/0.5"
+          ],
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/accent",
+          "children": [
+            {
+              "type": "text",
+              "id": "mention-agent-message-name",
+              "name": "Name",
+              "content": "@Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/accent-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "mention-agent-message-badge",
+          "name": "Agent badge",
+          "ref": "agent-badge-agent"
+        }
+      ],
+      "x": 0,
+      "y": 6800
+    },
+    {
+      "type": "frame",
+      "id": "mention-agent-composer",
+      "name": "Conversation / Mention / Kind=Agent, Place=Composer",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention",
+        "variant": {
+          "Kind": "Agent",
+          "Place": "Composer"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-agent-composer-chip",
+          "name": "Highlight",
+          "layout": "horizontal",
+          "padding": [
+            0,
+            "$spacing/0.5"
+          ],
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/accent",
+          "children": [
+            {
+              "type": "text",
+              "id": "mention-agent-composer-name",
+              "name": "Name",
+              "content": "@Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 680,
+      "y": 6800
+    },
+    {
+      "type": "frame",
+      "id": "mention-person-message",
+      "name": "Conversation / Mention / Kind=Person, Place=Message",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention",
+        "variant": {
+          "Kind": "Person",
+          "Place": "Message"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-person-message-chip",
+          "name": "Highlight",
+          "layout": "horizontal",
+          "padding": [
+            0,
+            "$spacing/0.5"
+          ],
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/accent",
+          "children": [
+            {
+              "type": "text",
+              "id": "mention-person-message-name",
+              "name": "Name",
+              "content": "@Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/accent-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 1360,
+      "y": 6800
+    },
+    {
+      "type": "frame",
+      "id": "mention-person-composer",
+      "name": "Conversation / Mention / Kind=Person, Place=Composer",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention",
+        "variant": {
+          "Kind": "Person",
+          "Place": "Composer"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-person-composer-chip",
+          "name": "Highlight",
+          "layout": "horizontal",
+          "padding": [
+            0,
+            "$spacing/0.5"
+          ],
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/accent",
+          "children": [
+            {
+              "type": "text",
+              "id": "mention-person-composer-name",
+              "name": "Name",
+              "content": "@Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 2040,
+      "y": 6800
+    },
+    {
+      "type": "frame",
+      "id": "composer-with-mention-button",
+      "name": "Room / Composer / State=With mention button",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Composer",
+        "variant": {
+          "State": "With mention button"
+        }
+      },
+      "width": 720,
+      "height": 112,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/composer",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "text",
+          "id": "composer-with-mention-button-placeholder",
+          "name": "Placeholder",
+          "content": "Message #general…",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "composer-with-mention-button-actions",
+          "name": "Actions",
+          "width": "fill_container",
+          "height": 36,
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "children": [
+            {
+              "type": "ref",
+              "id": "composer-with-mention-button-mention",
+              "name": "Mention someone",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "at-sign",
+                  "name": "Icon / Lucide / at-sign"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "composer-with-mention-button-send",
+              "name": "Send",
+              "ref": "button-icon"
+            }
+          ]
+        }
+      ],
+      "x": 2720,
+      "y": 6800
+    },
+    {
+      "type": "frame",
+      "id": "system-line-agent-added",
+      "name": "Conversation / System line / Event=Agent added",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Agent added"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-agent-added-icon",
+          "name": "Icon / Lucide / bot",
+          "library": "lucide",
+          "icon": "bot",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-agent-added-text",
+          "name": "Text",
+          "content": "Ana Souza added Atlas",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 7200
+    },
+    {
+      "type": "frame",
+      "id": "system-line-agent-removed",
+      "name": "Conversation / System line / Event=Agent removed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Agent removed"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-agent-removed-icon",
+          "name": "Icon / Lucide / bot-off",
+          "library": "lucide",
+          "icon": "bot-off",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-agent-removed-text",
+          "name": "Text",
+          "content": "Ana Souza removed Atlas",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 800,
+      "y": 7200
+    },
+    {
+      "type": "frame",
       "id": "read-only-bar-default",
       "name": "Room / Read-only bar / State=Default",
       "reusable": true,
@@ -5771,7 +7282,7 @@
         }
       ],
       "x": 0,
-      "y": 5600
+      "y": 7600
     },
     {
       "type": "frame",
@@ -5856,7 +7367,7 @@
         }
       ],
       "x": 800,
-      "y": 5600
+      "y": 7600
     },
     {
       "type": "frame",
@@ -5941,7 +7452,7 @@
         }
       ],
       "x": 0,
-      "y": 6000
+      "y": 8000
     },
     {
       "type": "frame",
@@ -5977,7 +7488,7 @@
         }
       ],
       "x": 800,
-      "y": 6000
+      "y": 8000
     },
     {
       "type": "frame",
@@ -6016,7 +7527,7 @@
         }
       ],
       "x": 1480,
-      "y": 6000
+      "y": 8000
     },
     {
       "type": "frame",
@@ -6068,7 +7579,7 @@
         }
       ],
       "x": 2160,
-      "y": 6000
+      "y": 8000
     },
     {
       "type": "frame",
@@ -6120,7 +7631,7 @@
         }
       ],
       "x": 2440,
-      "y": 6000
+      "y": 8000
     },
     {
       "type": "frame",
@@ -6243,7 +7754,7 @@
         }
       ],
       "x": 0,
-      "y": 6400
+      "y": 8400
     },
     {
       "type": "frame",
@@ -6367,7 +7878,7 @@
         }
       ],
       "x": 960,
-      "y": 6400
+      "y": 8400
     },
     {
       "type": "frame",
@@ -6472,7 +7983,201 @@
         }
       ],
       "x": 0,
-      "y": 6800
+      "y": 8800
+    },
+    {
+      "type": "frame",
+      "id": "wordmark-ivory",
+      "name": "Brand / Wordmark / Color=Ivory",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Brand / Wordmark",
+        "variant": {
+          "Color": "Ivory"
+        }
+      },
+      "layout": "horizontal",
+      "children": [
+        {
+          "type": "text",
+          "id": "wordmark-ivory-text",
+          "name": "Agora",
+          "content": "Agora",
+          "fontFamily": "$font/serif",
+          "fontSize": 38,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.02
+        }
+      ],
+      "x": 0,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "wordmark-ink",
+      "name": "Brand / Wordmark / Color=Ink",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Brand / Wordmark",
+        "variant": {
+          "Color": "Ink"
+        }
+      },
+      "layout": "horizontal",
+      "children": [
+        {
+          "type": "text",
+          "id": "wordmark-ink-text",
+          "name": "Agora",
+          "content": "Agora",
+          "fontFamily": "$font/serif",
+          "fontSize": 38,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "lineHeight": 1.02
+        }
+      ],
+      "x": 680,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "scene-side",
+      "name": "Brand / Scene / Layout=Side",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Brand / Scene",
+        "variant": {
+          "Layout": "Side"
+        }
+      },
+      "width": 640,
+      "height": 800,
+      "clip": true,
+      "layout": "vertical",
+      "justifyContent": "space_between",
+      "alignItems": "start",
+      "padding": "$spacing/12",
+      "fill": {
+        "type": "image",
+        "url": "../../apps/web/src/assets/brand/agora-landscape.webp",
+        "mode": "cover"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "scene-side-shade",
+          "name": "Shade",
+          "layoutPosition": "absolute",
+          "x": 0,
+          "y": 0,
+          "width": 640,
+          "height": 800,
+          "fill": "$color/sidebar",
+          "opacity": 0.35
+        },
+        {
+          "type": "ref",
+          "id": "scene-side-wordmark",
+          "name": "Wordmark",
+          "ref": "wordmark-ivory",
+          "descendants": {
+            "wordmark-ivory-text": {
+              "fontSize": 48
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "scene-side-line",
+          "name": "Brand line",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "text",
+              "id": "scene-side-title",
+              "name": "Title",
+              "content": "Great work.\nShared intelligence.",
+              "fontFamily": "$font/serif",
+              "fontSize": 44,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.1
+            },
+            {
+              "type": "text",
+              "id": "scene-side-caption",
+              "name": "Caption",
+              "content": "People and agents, working together.",
+              "fontFamily": "$font/sans",
+              "fontSize": 16,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.45
+            }
+          ]
+        }
+      ],
+      "x": 1360,
+      "y": 9200
+    },
+    {
+      "type": "frame",
+      "id": "scene-top",
+      "name": "Brand / Scene / Layout=Top",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Brand / Scene",
+        "variant": {
+          "Layout": "Top"
+        }
+      },
+      "width": 390,
+      "height": 184,
+      "clip": true,
+      "layout": "vertical",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "padding": "$spacing/6",
+      "fill": {
+        "type": "image",
+        "url": "../../apps/web/src/assets/brand/agora-landscape.webp",
+        "mode": "cover"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "scene-top-shade",
+          "name": "Shade",
+          "layoutPosition": "absolute",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 184,
+          "fill": "$color/sidebar",
+          "opacity": 0.35
+        },
+        {
+          "type": "ref",
+          "id": "scene-top-wordmark",
+          "name": "Wordmark",
+          "ref": "wordmark-ivory",
+          "descendants": {
+            "wordmark-ivory-text": {
+              "fontSize": 56
+            }
+          }
+        }
+      ],
+      "x": 2080,
+      "y": 9200
     }
   ]
 }

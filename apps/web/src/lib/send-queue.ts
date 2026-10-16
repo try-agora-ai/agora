@@ -1,23 +1,31 @@
 import type { RoomEvent } from "@agora/contracts";
+import type { MessageMentions, RefusedMention } from "./api.ts";
 
 /** What one attempt to send gave. `retry`: the network or the API failed; `stop`: trying again cannot help now. */
 export type SendAttempt =
   | { kind: "sent"; event: RoomEvent }
   | { kind: "retry" }
-  | { kind: "refused"; message: string }
+  | { kind: "refused"; message: string; mention?: RefusedMention }
   | { kind: "stop" };
 
 /**
  * A message of this person still without a seq: on its way, or given up on and waiting for "Try again". `writtenAt`
  * is when it was written, so the page can tell a slow send from a quick one.
  */
-export type Outgoing = { eventId: string; text: string; status: "sending" | "failed"; writtenAt: number };
+export type Outgoing = {
+  eventId: string;
+  text: string;
+  status: "sending" | "failed";
+  writtenAt: number;
+  /** Who it mentions and where (#17); a message without mentions has none. */
+  mentions?: MessageMentions;
+};
 
 type Options = {
-  send: (eventId: string, text: string) => Promise<SendAttempt>;
+  send: (eventId: string, text: string, mentions?: MessageMentions) => Promise<SendAttempt>;
   onChange: (outgoing: Outgoing[]) => void;
   onSent: (event: RoomEvent) => void;
-  onRefused: (outgoing: Outgoing, message: string) => void;
+  onRefused: (outgoing: Outgoing, message: string, mention?: RefusedMention) => void;
 };
 
 // #13: a starting point to calibrate. After this long trying the same message, it shows "Not sent · Try again".
@@ -70,7 +78,7 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
       const left = GIVE_UP_AFTER_MS - (Date.now() - headSince);
       limit = setTimeout(() => resolve({ kind: "retry" }), Math.max(left, 0));
     });
-    return Promise.race([send(head.eventId, head.text), timedOut]).finally(() => clearTimeout(limit));
+    return Promise.race([send(head.eventId, head.text, head.mentions), timedOut]).finally(() => clearTimeout(limit));
   }
 
   async function attempt(): Promise<void> {
@@ -101,7 +109,7 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
         return attempt();
       case "refused":
         if (stillHere) publish(outgoing.slice(1));
-        onRefused(head, result.message);
+        onRefused(head, result.message, result.mention);
         restartHead();
         return attempt();
       case "retry": {
@@ -139,10 +147,11 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
 
   return {
     /** Queues a message and returns its `eventId`. Writing a new message also resumes the ones not sent before it. */
-    add(text: string): string {
+    add(text: string, mentions?: MessageMentions): string {
       const eventId = crypto.randomUUID();
       const idle = outgoing.length === 0;
-      publish([...outgoing, { eventId, text, status: "sending", writtenAt: Date.now() }]);
+      const message: Outgoing = { eventId, text, status: "sending", writtenAt: Date.now() };
+      publish([...outgoing, mentions ? { ...message, mentions } : message]);
       if (idle || outgoing.some((message) => message.status === "failed")) resume();
       return eventId;
     },

@@ -53,3 +53,24 @@ test("applies the component rules to nodes inside a replacement", () => {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// fails if: an image fill (a brand file of the repository) counts as a literal color, or a color beside it slips by
+test("accepts an image fill and still reports a literal color in the same fill list", () => {
+  const room = JSON.parse(readFileSync(join(dir, "room.pen"), "utf8"));
+  room.imports.agora = join(dir, "agora.lib.pen");
+  room.children[0].children.push(
+    { type: "frame", id: "I1", name: "Scene", fill: { type: "image", url: "./scene.webp", mode: "cover" } },
+    { type: "frame", id: "I2", name: "Tinted", fill: [{ type: "image", url: "./scene.webp" }, "#202522"] },
+  );
+  const tmp = mkdtempSync(join(tmpdir(), "check-pen-"));
+  try {
+    const file = join(tmp, "screen.pen");
+    writeFileSync(file, JSON.stringify(room));
+    const { status, findings } = check(file);
+    assert.equal(status, 1);
+    assert.equal(findings.length, 1);
+    assert.match(findings[0], /token\/no-literal .*\/Tinted {2}fill=#202522$/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

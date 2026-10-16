@@ -8,6 +8,8 @@ export type ProblemInput<S extends ContentfulStatusCode> = {
   code: ProblemCode;
   title: string;
   detail?: string;
+  /** Only with `mention_not_available` (#17): which mention, with its public id. */
+  mention?: { type: "agent" | "user"; id: string };
 };
 
 /** The only way to answer an error: RFC 9457, with a `code` from the closed list in `@agora/contracts`. */
@@ -18,6 +20,7 @@ export function problem<S extends ContentfulStatusCode, E extends AppEnv>(c: Con
     status: input.status,
     code: input.code,
     ...(input.detail === undefined ? {} : { detail: input.detail }),
+    ...(input.mention === undefined ? {} : { mention: input.mention }),
     requestId: c.get("requestId"),
   };
   return c.json(body, input.status, { "content-type": "application/problem+json" });

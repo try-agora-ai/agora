@@ -107,8 +107,9 @@ model {
     description 'Chave mestra do cofre de Connection Credentials fora do Railway; fornecedor a escolher na issue do cofre (ADR-0021).'
   }
 
-  observability = externo 'Backend de observabilidade' {
-    description 'Uma única ferramenta a escolher; recebe telemetria OpenTelemetry sem conteúdo das Rooms (ADR-0014, ADR-0021).'
+  observability = externo 'Grafana Cloud' {
+    technology 'OTLP/HTTP'
+    description 'A única ferramenta de observabilidade (ADR-0014). Recebe traces e logs direto dos serviços, sem coletor nosso, e nunca o conteúdo das Rooms (ADR-0033).'
   }
 
   // ───────────────────────── Ágora ─────────────────────────
@@ -161,10 +162,14 @@ model {
           proxy (ADR-0021); o cliente reconecta com o último seq.
           Presença e "digitando" são efêmeros: só no Valkey, com expiração, e saem
           sem id (room.presence, room.typing); o heartbeat e o sinal de typing chegam
-          por POST /realtime/heartbeat e /realtime/typing. Fan-out e retomada por seq só para
+          por POST /realtime/heartbeat e /realtime/typing. A menção a uma pessoa chega a
+          ela por room.mentioned, sem id, em qualquer Room dela, pelo canal da pessoa no
+          Valkey; a marca "@" da lista de Rooms vem do Postgres (last_read_seq, #17).
+          Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
-          ser membro, que não entra na presença nem no "digitando" e é cortado assim
-          que perde o cargo (#21). Todo HTTP e SSE da web passa por aqui.
+          ser membro, que não entra na presença nem no "digitando", não pode ser
+          mencionado e é cortado assim que perde o cargo (#21). Todo HTTP e SSE da web
+          passa por aqui.
         '''
       }
 
@@ -204,6 +209,9 @@ model {
           lock); leituras dentro dele vão ao Postgres, não ao cache. O append de
           resposta de agent e de rascunho do Metis publicado pela pessoa é
           condicional à versão das permissões (compare-and-set).
+          Agents entram na Room por room_agent (agent.added, agent.removed); as menções
+          vêm por id, nunca lidas do texto, e são conferidas dentro do escritor único
+          (agent na Room e não arquivado, pessoa ativa), recusando a mensagem inteira (#17).
           Publica no Redis só após o commit.
           O Owner lê toda Room do workspace sem ser membro; cada abertura grava
           owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
@@ -582,12 +590,6 @@ model {
       }
     }
 
-    telemetryCollector = servico 'OpenTelemetry Collector' {
-      #adotado #v1
-      technology 'OpenTelemetry, OTLP'
-      description 'Coletor no Railway; exporta telemetria para a ferramenta escolhida, sem texto das mensagens, prompts ou segredos (ADR-0014, ADR-0021). Planejado, ainda não implantado.'
-    }
-
     // ── Dados ──
 
     postgres = armazenamento 'Postgres' {
@@ -630,13 +632,12 @@ model {
   // ───────────────────────── Relações ─────────────────────────
 
   agora.oauth -> kms 'protege a chave mestra'
-  agora.api -> agora.telemetryCollector 'OTLP'
-  agora.runWorker -> agora.telemetryCollector 'OTLP'
-  agora.connectors -> agora.telemetryCollector 'OTLP'
-  agora.core -> agora.telemetryCollector 'OTLP'
-  agora.oauth -> agora.telemetryCollector 'OTLP'
-  agora.classifier -> agora.telemetryCollector 'OTLP'
-  agora.telemetryCollector -> observability 'exporta telemetria sem conteúdo das Rooms'
+  agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
+  agora.runWorker -> observability 'OTLP/HTTP'
+  agora.connectors -> observability 'OTLP/HTTP'
+  agora.core -> observability 'OTLP/HTTP'
+  agora.oauth -> observability 'OTLP/HTTP'
+  agora.classifier -> observability 'OTLP/HTTP'
 
   membro -> agora.web 'conversa em Rooms, chats e com o Metis'
   adminRoom -> agora.web 'adiciona e remove pessoas e agents; declara as permissões da Room'

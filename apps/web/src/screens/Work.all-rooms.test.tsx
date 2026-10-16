@@ -147,6 +147,63 @@ it("after Join Room the Room joins the Owner's Work sidebar, selected", async ()
   expect(screen.getByRole("textbox")).toBeVisible();
 });
 
+const JOINED = {
+  seq: 1,
+  eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+  type: "member.added",
+  author: { type: "user", id: USER.id },
+  payload: { userId: USER.id, name: USER.name },
+  createdAt: "2026-10-16T10:00:00.000Z",
+};
+
+// fails if: a list asked before the Owner joined, and answered after, takes the Room just joined out of the sidebar
+it("a list asked before Join Room, and answered after it, keeps the Room in the Work sidebar", async () => {
+  const { promise: list, resolve: release } = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": list,
+      [`/api/rooms/${ROOM_A.id}`]: READ_ONLY_ROOM,
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+      [`POST /api/rooms/${ROOM_A.id}/join`]: { status: 201, body: JOINED },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Join Room" }));
+  expect(await within(sidebar()).findByRole("link", { name: "Product launch" })).toBeVisible();
+
+  await act(async () => release(MY_ROOMS));
+
+  expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
+  expect(within(sidebar()).getByRole("link", { name: "Product launch" })).toHaveAttribute("aria-current", "page");
+});
+
+// fails if: the Owner joining in another tab, heard live as member.added, gives this tab the composer but leaves the
+// Room out of its Work sidebar
+it("an Owner who joins the Room in another tab gets it in the Work sidebar of this one", async () => {
+  const { live } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": MY_ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: READ_ONLY_ROOM,
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: JOINED }, "1"));
+
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+  expect(await within(sidebar()).findByRole("link", { name: "Product launch" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
 // fails if: an Owner who leaves a Room loses it entirely instead of going back to reading it
 it("an Owner who leaves a Room goes back to reading it, and it leaves the Work sidebar", async () => {
   const member = {
@@ -187,6 +244,46 @@ it("an Owner who leaves a Room goes back to reading it, and it leaves the Work s
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave" }));
 
   expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
+  expect(within(sidebar()).queryByRole("link", { name: "Design team" })).toBeNull();
+});
+
+// fails if: a list asked before the Owner left the Room, and answered after, puts the Room back in the sidebar
+it("a list asked before the Owner leaves a Room, and answered after it, keeps the Room out of the Work sidebar", async () => {
+  const { promise: list, resolve: release } = Promise.withResolvers<{ status: number; body: unknown }>();
+  const member = {
+    status: 200,
+    body: {
+      ...ROOM_B,
+      members: [
+        { userId: USER.id, name: USER.name, role: "member" },
+        { userId: BEA_ID, name: "Bea Souza", role: "admin" },
+      ],
+    },
+  };
+  const reading = { status: 200, body: { ...ROOM_B, members: [{ userId: BEA_ID, name: "Bea Souza", role: "admin" }] } };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": list,
+      [`/api/rooms/${ROOM_B.id}`]: [member, reading],
+      [`/api/rooms/${ROOM_B.id}/events`]: [NO_EVENTS, NO_EVENTS],
+      [`DELETE /api/rooms/${ROOM_B.id}/members/${USER.id}`]: {
+        status: 201,
+        body: { ...JOINED, eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000004", type: "member.removed" },
+      },
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
+  const panel = screen.getByRole("complementary", { name: "Members" });
+  fireEvent.keyDown(within(panel).getByRole("button", { name: `Actions for ${USER.name} (you)` }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Leave Room" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave" }));
+  expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
+
+  await act(async () => release({ status: 200, body: { rooms: [ROOM_A, ROOM_B] } }));
+
+  expect(within(sidebar()).getByRole("link", { name: "Product launch" })).toBeVisible();
   expect(within(sidebar()).queryByRole("link", { name: "Design team" })).toBeNull();
 });
 
