@@ -1,9 +1,10 @@
-import { createJsonLogger, errorFields } from "@agora/domain";
-import { serve } from "@hono/node-server";
+import { createServer } from "node:http";
+import { createJsonLogger } from "@agora/domain";
+import { getRequestListener } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createDeps } from "./deps.ts";
-import { shutdown } from "./shutdown.ts";
+import { createShutdown, exitOnSignals } from "./shutdown.ts";
 
 function start() {
   const config = loadConfig();
@@ -11,26 +12,9 @@ function start() {
   const errorOptions = { fullErrorStack: config.fullErrorStack };
   const deps = createDeps(config, logger);
 
-  const server = serve({ fetch: createApp(deps, errorOptions).fetch, port: config.port }, (info) => {
-    logger.info("api listening", { port: info.port });
-  });
-
-  let closing = false;
-  const stop = (signal: string) => {
-    if (closing) return;
-    closing = true;
-    logger.info("shutting down", { signal });
-    // shutdown() logs each failure and resolves with the exit code; the rejection handler covers what it could not foresee.
-    void shutdown(server, deps).then(
-      (code) => process.exit(code),
-      (error: unknown) => {
-        logger.error("shutdown failed", errorFields(error));
-        process.exit(1);
-      },
-    );
-  };
-  process.on("SIGTERM", () => stop("SIGTERM"));
-  process.on("SIGINT", () => stop("SIGINT"));
+  const server = createServer(getRequestListener(createApp(deps, errorOptions).fetch));
+  exitOnSignals(createShutdown(server, deps, config.shutdownTimeoutMs), logger);
+  server.listen(config.port, () => logger.info("api listening", { port: config.port }));
 }
 
 try {

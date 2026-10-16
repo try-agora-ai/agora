@@ -3,16 +3,19 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { holdActiveMembership } from "../identity/index.ts";
 import { canJoin } from "../policy/index.ts";
 import { insertMember, insertRoom, type RoomView } from "./rooms.repo.ts";
 
 const MAX_NAME_LENGTH = 80;
 
-type CreateRoomError = { code: "room_name_required" } | { code: "room_name_too_long" };
+type CreateRoomError = { code: "room_name_required" } | { code: "room_name_too_long" } | { code: "not_in_workspace" };
 
 /**
  * Any person of the workspace creates a Room and becomes its admin. The Room and its admin are written in one
- * transaction: a Room never exists without an admin, and a member never without its Room.
+ * transaction: a Room never exists without an admin, and a member never without its Room. That the creator is
+ * still in the workspace is read in that transaction, holding the workspace row (ADR-0026, order of locks): a
+ * person removed while the request ran gets `not_in_workspace`, and a removal waits for a creation in progress.
  */
 export async function createRoom(
   deps: Pick<Deps, "db" | "clock" | "logger">,
@@ -23,13 +26,17 @@ export async function createRoom(
   if (name === "") return err({ code: "room_name_required" });
   if (name.length > MAX_NAME_LENGTH) return err({ code: "room_name_too_long" });
 
-  // Every entry into a Room goes through canJoin (#14), the creator's too: a new Room has nothing yet that could
-  // refuse them, but a rule added there later covers this path without anyone remembering it.
-  const entry = canJoin({ workspaceId: auth.workspaceId, membership: null }, { workspaceId: auth.workspaceId });
-  if (!entry.allowed) throw new Error(`The creator of a Room cannot join it: ${entry.reason}`);
-
   const now = deps.clock.now();
-  const created = await deps.db.transaction(async (tx) => {
+  const created = await deps.db.transaction(async (tx): Promise<Result<RoomView, CreateRoomError>> => {
+    const inWorkspace = await holdActiveMembership(tx, auth, auth.userId);
+    // Every entry into a Room goes through canJoin (#14), the creator's too: a new Room has nothing yet that could
+    // refuse them, but a rule added there later covers this path without anyone remembering it.
+    const entry = canJoin(
+      { workspaceId: inWorkspace ? auth.workspaceId : null, membership: null },
+      { workspaceId: auth.workspaceId },
+    );
+    if (!entry.allowed && entry.reason === "not_in_workspace") return err({ code: "not_in_workspace" });
+    if (!entry.allowed) throw new Error(`The creator of a Room cannot join it: ${entry.reason}`);
     const room = await insertRoom(tx, auth, { id: uuidv7(now), name, createdAt: now });
     await insertMember(tx, auth, {
       id: uuidv7(now),
@@ -39,13 +46,14 @@ export async function createRoom(
       status: "active",
       createdAt: now,
     });
-    return room;
+    return ok(room);
   });
+  if (!created.ok) return created;
   // The source of the "Rooms created" counter. The name is Room content and stays out (ADR-0014).
   deps.logger.info("room created", {
-    roomId: toPublicId("room", created.id),
+    roomId: toPublicId("room", created.value.id),
     workspaceId: toPublicId("workspace", auth.workspaceId),
     userId: toPublicId("user", auth.userId),
   });
-  return ok(created);
+  return created;
 }

@@ -1,14 +1,20 @@
 import type { WorkspaceRole } from "../platform/auth-context.ts";
 import type { Logger } from "../platform/logger.ts";
 
-// Who the person is: login with Google or Microsoft, the session in a cookie and the workspace the session acts
+// Who the person is: login with Google, Microsoft or a link by email, the session in a cookie and the workspace the session acts
 // in. ADR-0020: Better Auth implements it in `adapters/better-auth/`; no type of the library appears here.
 
 export type SignInProvider = "google" | "microsoft";
 
 /** The signed-in person, as the session says. Ids are the database form (UUID), without prefix. */
 export type IdentitySession = {
-  user: { id: string; name: string; email: string };
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    /** The provider or the email link proved the person owns the address (Google always; Microsoft not always). */
+    emailVerified: boolean;
+  };
   /** The workspace the session acts in; `null` until the person creates or joins one. */
   activeWorkspaceId: string | null;
 };
@@ -40,6 +46,17 @@ export type IdentityProvider = {
    * origin) or 429 (rate limited) with a body that is not ours; the API answers those in its own format.
    */
   signOut(request: Request, log: Logger): Promise<Response>;
+  /**
+   * Emails a sign-in link to `email` (glossary: link por email). It answers the same whether or not the address
+   * has an account. The link works once and for a few minutes, and lands on `returnTo`.
+   */
+  sendSignInLink(
+    request: Request,
+    input: { email: string; returnTo: string },
+    log: Logger,
+  ): Promise<{ ok: true } | { ok: false; reason: "rate_limited" }>;
+  /** The person opened the emailed link: opens the session and answers the redirect to the web. */
+  finishEmailSignIn(request: Request, log: Logger): Promise<Response>;
   /** The session of the request, or `null` without a valid one. */
   readSession(headers: Headers): Promise<IdentitySession | null>;
   /** Creates a workspace with the session's person as Owner and makes it the session's active workspace. */

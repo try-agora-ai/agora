@@ -2,6 +2,7 @@ import {
   createBetterAuthIdentity,
   createDb,
   createDevIdentity,
+  createLogMailer,
   createRedis,
   type Deps,
   errorFields,
@@ -21,12 +22,17 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     url: config.redisUrl,
     onError: (error) => logger.warn("redis connection error", errorFields(error, errorOptions)),
   });
-  const identityOptions = { db, redis, clock: systemClock, logger, ...config.auth };
+  // No email provider is chosen yet (#10): emails are logged, without address, text or token, and not sent.
+  const mailer = createLogMailer(logger);
+  const identityOptions = { db, redis, clock: systemClock, logger, mailer, ...config.auth };
   return {
     db,
     redis,
     clock: systemClock,
     logger,
+    mailer,
+    // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
+    webOrigin: new URL(config.auth.baseUrl).origin,
     // The configuration turns devSignIn on only with NODE_ENV=development (#133).
     identity: config.devSignIn ? createDevIdentity(identityOptions) : createBetterAuthIdentity(identityOptions),
   };

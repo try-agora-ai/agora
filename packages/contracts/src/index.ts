@@ -2,6 +2,7 @@ export { GreetingQuery, GreetingResponse } from "./example.ts";
 export { HealthResponse } from "./health.ts";
 export {
   CreateWorkspaceBody,
+  EmailSignInBody,
   MeResponse,
   SignInAsParam,
   SignInParam,
@@ -11,6 +12,18 @@ export {
   WorkspaceResponse,
 } from "./identity.ts";
 export { fromPublicId, toPublicId } from "./ids.ts";
+export {
+  AgentPermissionBody,
+  ChangeRoleBody,
+  InviteBody,
+  InviteParam,
+  InvitePreviewResponse,
+  InviteSentResponse,
+  InviteTokenBody,
+  MemberParam,
+  MemberResponse,
+  MembersResponse,
+} from "./members.ts";
 export { Problem, ProblemCode } from "./problem.ts";
 export {
   RealtimeHeaders,

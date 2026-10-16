@@ -36,7 +36,7 @@ it("signing in as a person opens their session in their workspace and goes back 
   expect(response?.headers.get("location")).toBe("/rooms");
   const session = await deps.identity.readSession(sessionOf(response));
   expect(session).toEqual({
-    user: { id: userId, name: "Ana Lima", email: "ana@acme.test" },
+    user: { id: userId, name: "Ana Lima", email: "ana@acme.test", emailVerified: true },
     activeWorkspaceId: workspaceId,
   });
   expect(userId).toMatch(UUID_V7);

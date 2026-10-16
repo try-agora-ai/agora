@@ -3,7 +3,8 @@ import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { dangerouslyListPeople } from "../../modules/identity/index.ts";
 import type { IdentityProvider } from "../../ports/identity-provider.ts";
-import { type BetterAuthIdentityOptions, createAuth, identityOver, redirect } from "./better-auth-identity.ts";
+import { type BetterAuthIdentityOptions, createAuth, identityOver } from "./better-auth-identity.ts";
+import { redirect } from "./login.ts";
 
 // #133: signing in as any person, without Google or Microsoft, so a local machine needs no OAuth client. The API
 // builds this identity only with DEV_SIGN_IN=true and NODE_ENV=development; its configuration refuses any other

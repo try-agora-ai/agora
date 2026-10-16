@@ -34,6 +34,8 @@ Além dos passos acima, o comando grava os dados de exemplo (`bun run db:seed`; 
 
 `Ctrl+C` encerra a API e a web, e `kill` no `bun run dev` também: nenhuma das duas fica para trás segurando a porta. Se uma delas cai, a outra é encerrada e o comando sai com erro. Postgres e Valkey continuam no ar; `bun run infra:down` derruba os dois.
 
+Ao receber `SIGTERM` ou `SIGINT`, a API para de aceitar conexões, fecha as ociosas e deixa os requests em andamento terminarem antes de fechar Postgres e Valkey. `SHUTDOWN_TIMEOUT_MS` define um único prazo para toda essa sequência (padrão: 10.000 ms; inteiro de 1 a 2.147.483.647). Encerramento limpo sai com código 0; falha ou prazo esgotado sai com código 1. No prazo esgotado, o log registra o limite e o número de conexões HTTP ainda abertas. Sinais repetidos mantêm o primeiro prazo.
+
 O servidor de chave-valor é o [Valkey](https://valkey.io), que fala o mesmo protocolo do Redis ([ADR-0017](docs/adr/0017-valkey-no-lugar-do-redis.md)). A biblioteca de conexão continua sendo `@redis/client`, e por enquanto o serviço do `compose.yaml`, as variáveis (`REDIS_URL`, `REDIS_PORT`, `TEST_REDIS_URL`), os arquivos e a resposta de `/health` ainda dizem "Redis": a renomeação vem num pull request próprio. Onde este documento diz Redis, o servidor é o Valkey.
 
 Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
@@ -155,6 +157,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `API_DATABASE_URL` | API | sim | Endereço do banco da API. |
 | `REDIS_URL` | API | sim | Endereço do Valkey (o esquema da URL continua `redis://`). |
 | `PORT` | API | não (3000) | Porta HTTP. |
+| `SHUTDOWN_TIMEOUT_MS` | API | não (10000) | Prazo único, em ms, para encerrar HTTP, Postgres e Valkey. Inteiro de 1 a 2.147.483.647. |
 | `LOG_LEVEL` | API | não (`info`) | `debug`, `info`, `warn` ou `error`. |
 | `BETTER_AUTH_URL` | API | sim | As rotas do login como o navegador e os provedores as veem: a origem da web mais `/api/auth` ([ADR-0020](docs/adr/0020-better-auth-no-lugar-do-workos.md)). |
 | `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |

@@ -9,6 +9,7 @@ const DatabaseEnv = z.object({
 const ApiEnv = DatabaseEnv.extend({
   REDIS_URL: z.string().min(1),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).max(2_147_483_647).default(10_000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   /** Signs the session cookies and encrypts the provider tokens (ADR-0020). Generate: openssl rand -base64 32 */
   BETTER_AUTH_SECRET: z.string().min(32),
@@ -61,6 +62,7 @@ export function loadConfig(env: Env = process.env) {
   const parsed = parseEnv(ApiEnv, env);
   return {
     port: parsed.PORT,
+    shutdownTimeoutMs: parsed.SHUTDOWN_TIMEOUT_MS,
     logLevel: parsed.LOG_LEVEL,
     databaseUrl: parsed.API_DATABASE_URL,
     redisUrl: parsed.REDIS_URL,

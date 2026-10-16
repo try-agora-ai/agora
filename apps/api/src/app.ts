@@ -8,7 +8,9 @@ import { clientErrorProblem, problem } from "./http/problem.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
+import { inviteRoutes } from "./routes/invites.routes.ts";
 import { meRoutes } from "./routes/me.routes.ts";
+import { memberRoutes } from "./routes/members.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
 import { workspaceRoutes } from "./routes/workspaces.routes.ts";
@@ -47,7 +49,9 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
     .route("/me", meRoutes(deps))
     .route("/workspaces", workspaceRoutes(deps))
     .route("/rooms", roomRoutes(deps))
-    .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }));
+    .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
+    .route("/members", memberRoutes(deps))
+    .route("/invites", inviteRoutes(deps));
 }
 
 export type AppType = ReturnType<typeof createApp>;

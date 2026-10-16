@@ -3,7 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
-import { findPeopleNames } from "../identity/index.ts";
+import { findPeopleNames, holdActiveMembership } from "../identity/index.ts";
 import { canJoin, canManageMembers } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { logMemberChange, type MemberChangeRefusal, type MemberChangeResult } from "./member-change.ts";
@@ -17,7 +17,10 @@ type AddRoomMemberError = Extract<
 
 /**
  * An admin of the Room adds a person of the workspace as a member. The entry goes through `canJoin`, and the
- * membership and the `member.added` event are written in one transaction, under the Room's lock.
+ * membership and the `member.added` event are written in one transaction, under the Room's lock. That the person
+ * is in the workspace is read in that transaction too, holding the workspace row first (ADR-0026, order of
+ * locks): a removal of the person either finishes before, and the addition is refused, or waits for it, and then
+ * finds the new Room in their list.
  */
 export async function addRoomMember(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
@@ -28,8 +31,10 @@ export async function addRoomMember(
   // A person outside the Room learns nothing about it, not even that it exists.
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
-  // Only a person of the caller's workspace has a name here; anyone else reaches canJoin as from no workspace.
+  // Only a person of the caller's workspace has a name here, for the event; whether they still are when the
+  // membership is written is read again below, in the transaction.
   const name = (await findPeopleNames(deps.db, auth, [input.userId])).get(input.userId);
+  let inWorkspace = false;
 
   const outcome = await appendEvent<AddRoomMemberError>(
     deps,
@@ -46,7 +51,8 @@ export async function addRoomMember(
       if (!canManageMembers(auth, { membership: actor })) return err({ code: "not_room_admin" });
       const decision = canJoin(
         {
-          workspaceId: name === undefined ? null : auth.workspaceId,
+          // Anyone else reaches canJoin as from no workspace.
+          workspaceId: name !== undefined && inWorkspace ? auth.workspaceId : null,
           membership: await findMembership(tx, auth, input.roomId, input.userId),
         },
         { workspaceId: auth.workspaceId },
@@ -70,6 +76,9 @@ export async function addRoomMember(
         createdAt: now,
       });
       return ok(undefined);
+    },
+    async (tx) => {
+      inWorkspace = await holdActiveMembership(tx, auth, input.userId);
     },
   );
   logMemberChange(deps, auth, change, outcome);

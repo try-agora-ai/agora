@@ -8,13 +8,10 @@ export const SignInParam = z.strictObject({ provider: z.enum(["google", "microso
  * and newlines and reads `\` as `/`, so `/\t/host` and `/\host` become `//host`: neither control characters nor
  * backslashes get through, wherever they are.
  */
-export const SignInQuery = z.strictObject({
-  returnTo: z
-    .string()
-    .max(2000)
-    .refine(isPathOfTheWeb, { error: "returnTo must be a path of the web, starting with a single /" })
-    .optional(),
-});
+const ReturnTo = z
+  .string()
+  .max(2000)
+  .refine(isPathOfTheWeb, { error: "returnTo must be a path of the web, starting with a single /" });
 
 function isPathOfTheWeb(value: string) {
   if (!value.startsWith("/") || value.startsWith("//")) return false;
@@ -24,6 +21,19 @@ function isPathOfTheWeb(value: string) {
   }
   return true;
 }
+
+export const SignInQuery = z.strictObject({ returnTo: ReturnTo.optional() });
+
+/** An email address as people type it: spaces around and capitals do not make another address. */
+export const EmailAddress = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254, { error: "Use at most 254 characters for the email address." })
+  .pipe(z.email({ error: "Enter a valid email address." }));
+
+/** Body of `POST /auth/sign-in/email`: the address that receives the sign-in link. */
+export const EmailSignInBody = z.strictObject({ email: EmailAddress, returnTo: ReturnTo.optional() });
 
 /** `GET /auth/sign-in-as/:userId`: signing in as a person without a provider, where the API offers it. */
 export const SignInAsParam = z.strictObject({ userId: UserId });
@@ -36,7 +46,7 @@ export const SignInPeopleResponse = z.strictObject({
 });
 export type SignInPeopleResponse = z.infer<typeof SignInPeopleResponse>;
 
-const WorkspaceRole = z.enum(["owner", "member"]);
+export const WorkspaceRole = z.enum(["owner", "member"]);
 
 export const WorkspaceResponse = z.strictObject({
   id: WorkspaceId,

@@ -6,11 +6,13 @@ import { closeDb, createDb } from "../platform/db/create-db.ts";
 import type { Logger } from "../platform/logger.ts";
 import { createRedis } from "../platform/redis.ts";
 import type { IdentityProvider } from "../ports/identity-provider.ts";
+import type { Mailer } from "../ports/mailer.ts";
+import { FakeMailer } from "./fakes/mailer.ts";
 import { FakeOAuthProviders } from "./fakes/oauth-providers.ts";
 import { type MemoryLogger, memoryLogger } from "./logger.ts";
 import { testWorker } from "./worker.ts";
 
-type TestDeps = Deps & { logger: MemoryLogger; oauth: FakeOAuthProviders };
+type TestDeps = Deps & { logger: MemoryLogger; oauth: FakeOAuthProviders; mailer: FakeMailer };
 
 const closers: Array<() => Promise<void>> = [];
 
@@ -23,7 +25,11 @@ function fixedClock(iso: string): Clock {
   return { now: () => new Date(iso) };
 }
 
-const testIdentityOptions = (deps: Pick<Deps, "db" | "redis" | "clock">, logger: Logger, baseUrl: string) => ({
+const testIdentityOptions = (
+  deps: Pick<Deps, "db" | "redis" | "clock" | "mailer">,
+  logger: Logger,
+  baseUrl: string,
+) => ({
   ...deps,
   logger,
   secret: "test-secret-of-at-least-32-characters-long",
@@ -34,7 +40,7 @@ const testIdentityOptions = (deps: Pick<Deps, "db" | "redis" | "clock">, logger:
 
 /** The login routes as the test web sees them; `baseUrl` with https gives the cookies of production. */
 export function testIdentity(
-  deps: Pick<Deps, "db" | "redis" | "clock">,
+  deps: Pick<Deps, "db" | "redis" | "clock"> & { mailer: Mailer },
   logger: Logger,
   baseUrl = "http://web.test/api/auth",
 ): IdentityProvider {
@@ -43,9 +49,10 @@ export function testIdentity(
 
 /**
  * Real dependencies pointing at this worker's Postgres and Redis. Google and Microsoft are faked at the
- * network edge (`oauth`) while the test runs. `directSignIn` gives the identity of `DEV_SIGN_IN=true`.
+ * network edge (`oauth`) while the test runs, and the email provider by `mailer`. `directSignIn` gives the identity
+ * of `DEV_SIGN_IN=true`.
  */
-export function makeTestDeps(overrides: Partial<Deps> = {}, { directSignIn = false } = {}): TestDeps {
+export function makeTestDeps(overrides: Partial<Omit<Deps, "mailer">> = {}, { directSignIn = false } = {}): TestDeps {
   const worker = testWorker();
   const redis = overrides.redis ?? createRedis({ url: worker.redisUrl, keyPrefix: worker.redisPrefix });
   if (!overrides.redis) closers.push(() => redis.close());
@@ -53,7 +60,15 @@ export function makeTestDeps(overrides: Partial<Deps> = {}, { directSignIn = fal
   oauth.install();
   closers.push(async () => oauth.restore());
   const logger = memoryLogger();
-  const base = { db: worker.db, clock: fixedClock("2026-01-01T00:00:00.000Z"), ...overrides, redis };
+  const mailer = new FakeMailer();
+  const base = {
+    db: worker.db,
+    clock: fixedClock("2026-01-01T00:00:00.000Z"),
+    webOrigin: "http://web.test",
+    ...overrides,
+    redis,
+    mailer,
+  };
   const identity = directSignIn
     ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))
     : testIdentity(base, logger);
