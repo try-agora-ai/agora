@@ -12,10 +12,25 @@ const asAdmin = { role: "admin", status: "active" } as const;
 it.each<{ name: string; actor: AuthContext; facts: RunDismissFacts; expected: boolean }>([
   { name: "who asked, a member", actor: ada, facts: { membership: asMember, requestedBy: "ada" }, expected: true },
   { name: "an admin who did not ask", actor: ada, facts: { membership: asAdmin, requestedBy: "bea" }, expected: true },
-  { name: "a member who did not ask", actor: ada, facts: { membership: asMember, requestedBy: "bea" }, expected: false },
-  { name: "who asked, now outside the Room", actor: ada, facts: { membership: null, requestedBy: "ada" }, expected: false },
+  {
+    name: "a member who did not ask",
+    actor: ada,
+    facts: { membership: asMember, requestedBy: "bea" },
+    expected: false,
+  },
+  {
+    name: "who asked, now outside the Room",
+    actor: ada,
+    facts: { membership: null, requestedBy: "ada" },
+    expected: false,
+  },
   { name: "an Owner who only reads", actor: owner, facts: { membership: null, requestedBy: "bea" }, expected: false },
-  { name: "an Owner who is a member", actor: owner, facts: { membership: asMember, requestedBy: "bea" }, expected: false },
+  {
+    name: "an Owner who is a member",
+    actor: owner,
+    facts: { membership: asMember, requestedBy: "bea" },
+    expected: false,
+  },
 ])("dismiss, $name: $expected", ({ actor, facts, expected }) => {
   expect(canDismissRun(actor, facts)).toBe(expected);
 });
