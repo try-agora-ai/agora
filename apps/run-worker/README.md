@@ -1,11 +1,25 @@
-# apps/run-worker (lugar reservado)
+# apps/run-worker
 
-Aqui vai morar o worker de execução durável dos agents, sobre o Temporal. Ele não existe ainda: a pasta só reserva o lugar e o nome. Quem o cria é a issue "Agent responde à menção com execução durável".
+O worker de execução durável dos agents, sobre o Temporal (#18). É uma casca de transporte, como `apps/api`: os workflows só orquestram, e as activities chamam os casos de uso de `@agora/domain`. Sem Hono, sem banco nem modelo direto.
 
-O que já está decidido:
+## O que tem aqui
 
-- É uma casca de transporte, como `apps/api`: os workflows só orquestram e as activities chamam os casos de uso de `@agora/domain`. Sem Hono.
-- Roda em Node.js 24, a versão que o SDK do Temporal para TypeScript suporta.
-- Recebe a configuração por variáveis de ambiente e tem a própria imagem de contêiner.
+| Arquivo | O que faz |
+| --- | --- |
+| `src/main.ts` | Lê a configuração, conecta ao Temporal e sobe o worker. O SDK encerra o worker em `SIGTERM` e `SIGINT`. |
+| `src/config.ts` | Único lugar que lê variáveis de ambiente. A lista está no README da raiz, em "Configuração". |
+| `src/worker.ts` | Monta o worker: fila de tarefas `agent-runs`, activities e workflows (do código-fonte ou pré-empacotados). |
+| `src/workflows/` | `agentQueueWorkflow`, a fila do agent na Room (ADR-0034), e `agentRunWorkflow`, o run: `working`, a vez do modelo, `done`. Só importam tipos do domínio e das activities: o lint recusa um valor (`biome/workflow-value-imports.grit`). |
+| `src/activities/` | Mudam o estado do run e chamam o modelo pela porta `AgentRuntime`, com heartbeat por relógio. |
+| `bundle-workflows.ts` | Pré-empacota os workflows no build, para a imagem. |
+| `prune-dependencies.ts` | Na imagem, deixa no `node_modules` só o que o bundle não leva: `@temporalio/*`. |
 
-Quando for criado, vira um pacote do workspace (`@agora/run-worker`): basta um `package.json` nesta pasta, que o campo `workspaces` do `package.json` da raiz já cobre com `apps/*`. Os padrões estão em `.agents/skills/arquitetura/references/temporal.md`.
+## Rodar
+
+`bun run dev`, na raiz, sobe o servidor de desenvolvimento do Temporal (pelo `compose.yaml`) e este worker junto com a API e a web. O worker não usa `node --watch`: o SDK cai com ele (temporalio/sdk-typescript#2196). Depois de mudar o código, reinicie.
+
+Os testes (`bun run --filter @agora/run-worker test`) sobem o próprio servidor do Temporal pelo SDK (`TestWorkflowEnvironment.createLocal()`, que baixa o binário na primeira vez) e precisam do Postgres e do Valkey do `bun run infra:up`. O provedor de modelos é sempre falso nos testes.
+
+## Imagem
+
+`docker build -f apps/run-worker/Dockerfile -t agora-run-worker .`, a partir da raiz. A base é `node:24-slim`: o binário nativo do Temporal só existe para glibc e não carrega no alpine. O worker não cabe num arquivo único, como a API: o bundle deixa `@temporalio/*` de fora, e a imagem leva esses pacotes no `node_modules`. `scripts/smoke-images.sh` sobe a imagem contra o servidor de desenvolvimento do Temporal e conclui um run.

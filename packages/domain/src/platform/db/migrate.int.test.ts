@@ -45,6 +45,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0008_room_renamed.sql",
     "0009_audit_entry.sql",
     "0010_room_agents.sql",
+    "0011_run.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

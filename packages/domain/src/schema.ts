@@ -5,3 +5,4 @@
 export * from "./modules/agents/agents.schema.ts";
 export * from "./modules/identity/identity.schema.ts";
 export * from "./modules/rooms/rooms.schema.ts";
+export * from "./modules/runs/runs.schema.ts";

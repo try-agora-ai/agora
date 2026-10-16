@@ -10,10 +10,16 @@ import type { Mailer } from "../ports/mailer.ts";
 import { FakeMailer } from "./fakes/mailer.ts";
 import { FakeModelProvider } from "./fakes/model-provider.ts";
 import { FakeOAuthProviders } from "./fakes/oauth-providers.ts";
+import { FakeRunLauncher } from "./fakes/run-launcher.ts";
 import { type MemoryLogger, memoryLogger } from "./logger.ts";
 import { testWorker } from "./worker.ts";
 
-type TestDeps = Deps & { logger: MemoryLogger; oauth: FakeOAuthProviders; mailer: FakeMailer };
+type TestDeps = Deps & {
+  logger: MemoryLogger;
+  oauth: FakeOAuthProviders;
+  mailer: FakeMailer;
+  runLauncher: FakeRunLauncher;
+};
 
 const closers: Array<() => Promise<void>> = [];
 
@@ -70,7 +76,10 @@ export function testIdentity(
  * network edge (`oauth`) while the test runs, and the email provider by `mailer`. `directSignIn` gives the identity
  * of `DEV_SIGN_IN=true`.
  */
-export function makeTestDeps(overrides: Partial<Omit<Deps, "mailer">> = {}, { directSignIn = false } = {}): TestDeps {
+export function makeTestDeps(
+  overrides: Partial<Omit<Deps, "mailer" | "runLauncher">> = {},
+  { directSignIn = false } = {},
+): TestDeps {
   const worker = testWorker();
   // A pool of the test's own, ended with it (#175): the server can still be reading for a stream the test already
   // closed, and that read, run during the next test's TRUNCATE, deadlocks with it. Ending the pool waits for the
@@ -98,6 +107,7 @@ export function makeTestDeps(overrides: Partial<Omit<Deps, "mailer">> = {}, { di
     db,
     redis,
     mailer,
+    runLauncher: new FakeRunLauncher(),
   };
   const identity = directSignIn
     ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))

@@ -224,7 +224,7 @@ model {
       }
 
       orchestrator = modulo 'Room Orchestrator' {
-        #typescript #v1 #proprio #e1
+        #typescript #v1 #proprio #e1 #construindo
         description '''
           Decide quem responde sem usar LLM no v1: menções ∩ agents da Room.
           Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022).
@@ -318,7 +318,7 @@ model {
     // ── Execução dos agents (TypeScript, Temporal worker) ──
 
     runWorker = servico 'Run Worker' {
-      #typescript #v1 #proprio #e1
+      #typescript #v1 #proprio #e1 #construindo
       technology 'Node.js, Temporal TypeScript SDK'
       description '''
         Executa os runs de agents como workflows duráveis do Temporal:
@@ -331,7 +331,7 @@ model {
       }
 
       runExecutor = modulo 'Run Executor' {
-        #typescript #v1 #proprio #e1 #e5
+        #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
           Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
           postada e a Room recebe um registro do que já foi executado), espera por
@@ -347,7 +347,7 @@ model {
       }
 
       agentRuntime = modulo 'Agent Runtime' {
-        #typescript #v1 #adotado #e1 #e5
+        #typescript #v1 #adotado #e1 #e5 #construindo
         technology 'pi-ai + pi-agent-core'
         description '''
           Adotado do pi (MIT): pi-ai e pi-agent-core, com loop, streaming, tool calls,
@@ -709,6 +709,7 @@ model {
   agora.runWorker.gate.g4 -[async]-> agora.classifier 'v1 em modo sombra: pontua fora do caminho crítico e só registra; ao sair da sombra passa a ser síncrono (segura ou alerta, nunca libera)'
   agora.runWorker.gate.g5 -> agora.api.roomEngine 'post atômico, condicional à versão (CAS) e idempotente por run_id'
   agora.runWorker.runExecutor -[dados]-> agora.postgres 'runs, steps, rótulos, ações pendentes'
+  agora.runWorker.runExecutor -[async]-> temporal 'relança o run que ficou queued sem workflow (a linha do run é a fila de saída, ADR-0034)'
   agora.runWorker.runExecutor -[async]-> agora.redis 'progresso e digitação'
   agora.runWorker.runExecutor -> agora.api.attention 'pede aprovação, avisa conclusão'
   agora.runWorker.toolGateway -> agora.runWorker.runExecutor 'esperar por outro run da Room'

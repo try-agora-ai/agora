@@ -11,12 +11,22 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { ensureEnv } from "./ensure-env.mjs";
 
-const FIRST_PORT = { PORT: 3001, WEB_PORT: 5174, POSTGRES_PORT: 5433, REDIS_PORT: 6380 };
+const FIRST_PORT = {
+  PORT: 3001,
+  WEB_PORT: 5174,
+  POSTGRES_PORT: 5433,
+  REDIS_PORT: 6380,
+  TEMPORAL_PORT: 7234,
+  TEMPORAL_UI_PORT: 8234,
+};
 const SEARCH_LENGTH = 200;
 const OWN_PROJECT_PREFIX = "agora-wt-";
 const INFRA_KEYS = [
   "POSTGRES_PORT",
   "REDIS_PORT",
+  "TEMPORAL_PORT",
+  "TEMPORAL_UI_PORT",
+  "TEMPORAL_ADDRESS",
   "API_DATABASE_URL",
   "REDIS_URL",
   "TEST_DATABASE_ADMIN_URL",
@@ -73,6 +83,10 @@ export function planWorktreeEnv({ name, exampleEnv, mainEnv, mainComposeFile, cu
     updates.COMPOSE_FILE = undefined;
     updates.POSTGRES_PORT = String(pick("POSTGRES_PORT"));
     updates.REDIS_PORT = String(pick("REDIS_PORT"));
+    updates.TEMPORAL_PORT = String(pick("TEMPORAL_PORT"));
+    updates.TEMPORAL_UI_PORT = String(pick("TEMPORAL_UI_PORT"));
+    // Temporal's address is host:port, not a URL.
+    updates.TEMPORAL_ADDRESS = `localhost:${updates.TEMPORAL_PORT}`;
     for (const [key, portKey] of Object.entries(URL_PORT_KEY)) updates[key] = withPort(mainEnv[key], updates[portKey]);
     return updates;
   }
@@ -110,7 +124,7 @@ export function applyEnvUpdates(text, updates) {
   return `${lines.join("\n")}\n`;
 }
 
-const PORT_KEYS = ["PORT", "WEB_PORT", "POSTGRES_PORT", "REDIS_PORT"];
+const PORT_KEYS = ["PORT", "WEB_PORT", "POSTGRES_PORT", "REDIS_PORT", "TEMPORAL_PORT", "TEMPORAL_UI_PORT"];
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const readEnv = (file) => (existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : undefined);
@@ -296,7 +310,7 @@ async function main(args) {
   });
 
   const infra = ownInfra
-    ? `own (${updates.COMPOSE_PROJECT_NAME}, Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT}); start it with \`bun run infra:up\``
+    ? `own (${updates.COMPOSE_PROJECT_NAME}, Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT}, Temporal ${updates.TEMPORAL_PORT}); start it with \`bun run infra:up\``
     : `shared with the main checkout (Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT})`;
   console.log(
     `[worktree-env] API on ${updates.API_ORIGIN}, web on http://localhost:${updates.WEB_PORT}; infrastructure: ${infra}.`,

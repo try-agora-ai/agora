@@ -1,0 +1,28 @@
+// #18, item 13: a workflow file takes only types from pi, the domain, Node and the activities. Temporal's bundler
+// does not refuse a value (spike #7): it bundles the library into the workflow and runs it, so this rule does.
+language js
+
+pattern forbidden_source() {
+  or {
+    r".@earendil-works/.*",
+    r".@agora/domain.*",
+    r".node:.*",
+    r".*/activities.*"
+  }
+}
+
+or {
+  `import $clause from $source` as $statement where {
+    not $statement <: r"import type .*",
+    $source <: forbidden_source()
+  },
+  `import $source` where { $source <: forbidden_source() },
+  `export { $names } from $source` as $statement where {
+    not $statement <: r"export type .*",
+    $source <: forbidden_source()
+  },
+  `export * from $source` where { $source <: forbidden_source() },
+  `export * as $name from $source` where { $source <: forbidden_source() }
+} where {
+  register_diagnostic(span=$source, message="A workflow takes only types (import type) from pi, @agora/domain, node:* and the activities: a value would run inside the workflow and break its determinism. Call an activity instead.")
+}

@@ -10,6 +10,9 @@
       "entry": ["src/instrument.ts"],
       "includeEntryExports": true
     },
+    "apps/run-worker": {
+      "entry": ["prune-dependencies.ts", "src/testing/doomed-worker.ts"]
+    },
     "apps/web": {
       "ignoreDependencies": ["lucide-react"]
     },

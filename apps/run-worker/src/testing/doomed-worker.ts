@@ -1,0 +1,41 @@
+// A run worker in a process of its own, for the test that kills it with SIGKILL in the middle of a generation
+// (#18): its agent runtime generates until aborted, and it says "generating" on stdout when the call started.
+// The test passes everything as one JSON argument; it reads no environment.
+import { closeDb, createDb, createJsonLogger, createRedis, systemClock } from "@agora/domain";
+import { FakeAgentRuntime } from "@agora/domain/testing";
+import { NativeConnection } from "@temporalio/worker";
+import type { RunSettings } from "../config.ts";
+import { createRunWorker, workflowsPath } from "../worker.ts";
+
+type DoomedWorkerInput = {
+  address: string;
+  namespace: string;
+  databaseUrl: string;
+  redisUrl: string;
+  redisPrefix: string;
+  settings: RunSettings;
+};
+
+const input: DoomedWorkerInput = JSON.parse(process.argv[2] ?? "{}");
+const runtime = new FakeAgentRuntime().willGenerateUntilAborted();
+void runtime.callStarted(1).then(() => process.stdout.write("generating\n"));
+const db = createDb({ url: input.databaseUrl });
+const redis = createRedis({ url: input.redisUrl, keyPrefix: input.redisPrefix });
+const connection = await NativeConnection.connect({ address: input.address });
+const worker = await createRunWorker({
+  connection,
+  namespace: input.namespace,
+  deps: { db, redis, clock: systemClock, logger: createJsonLogger({ level: "warn" }), agentRuntime: runtime },
+  settings: input.settings,
+  maxHeartbeatThrottleMs: 1_000,
+  shutdownGraceMs: 0,
+  workflows: { workflowsPath },
+  identity: "doomed-worker",
+});
+process.stdout.write("ready\n");
+try {
+  await worker.run();
+} finally {
+  await connection.close();
+  await Promise.allSettled([closeDb(db), redis.close()]);
+}

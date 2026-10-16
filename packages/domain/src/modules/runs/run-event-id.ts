@@ -1,0 +1,13 @@
+import { nameBasedUuid } from "../../platform/ids.ts";
+
+// The system writes a run's states, and every step that writes one may be retried (a resent message, a repeated
+// activity). Their event_id comes from what the state is about, so a retry finds the event it already wrote
+// (ADR-0010) instead of writing a second one.
+
+/** The queued state: one per message and agent, the same key as the run's unique index. */
+export const queuedEventId = (roomId: string, triggerSeq: number, agentId: string): string =>
+  nameBasedUuid(`run.queued:${roomId}:${triggerSeq}:${agentId}`);
+
+/** Every later state: one per run and state. */
+export const stateEventId = (runId: string, status: "working" | "done"): string =>
+  nameBasedUuid(`run.${status}:${runId}`);

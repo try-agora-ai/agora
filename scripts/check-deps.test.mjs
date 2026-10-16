@@ -45,6 +45,39 @@ test("Better Auth is refused in the API and the web, and allowed in the domain",
   );
 });
 
+// fails if: Temporal's worker reaches the domain, or pi and the Temporal client reach the API, or the worker skips
+// the domain for the database or the models (#18, ADR-0034)
+test("of Temporal the domain takes only the client; the API takes neither pi nor Temporal; the worker goes through the domain", () => {
+  const problems = findBoundaryProblems({
+    "packages/domain": {
+      dependencies: {
+        "@temporalio/client": "catalog:",
+        "@temporalio/worker": "catalog:",
+        "@earendil-works/pi-ai": "catalog:",
+      },
+    },
+    "apps/api": { dependencies: { "@temporalio/client": "catalog:", "@earendil-works/pi-ai": "catalog:" } },
+    "apps/run-worker": {
+      dependencies: {
+        "@temporalio/worker": "catalog:",
+        "@agora/domain": "workspace:*",
+        pg: "catalog:",
+        "@earendil-works/pi-agent-core": "catalog:",
+      },
+    },
+  });
+  assert.deepEqual(
+    problems.map((problem) => problem.split(" is not allowed")[0]),
+    [
+      'packages/domain/package.json: "@temporalio/worker"',
+      'apps/api/package.json: "@temporalio/client"',
+      'apps/api/package.json: "@earendil-works/pi-ai"',
+      'apps/run-worker/package.json: "pg"',
+      'apps/run-worker/package.json: "@earendil-works/pi-agent-core"',
+    ],
+  );
+});
+
 test("readCatalog reads workspaces.catalog of the root package.json, and nothing else", () => {
   const root = {
     devDependencies: { vitest: "catalog:" },

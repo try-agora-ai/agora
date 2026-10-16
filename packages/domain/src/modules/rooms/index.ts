@@ -1,6 +1,7 @@
 export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.ts";
 export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
+export { appendEvent } from "./append-event.ts";
 export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
 export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
@@ -20,6 +21,8 @@ export { removeFromWorkspace } from "./remove-from-workspace.ts";
 export { removeRoomAgent } from "./remove-room-agent.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
-export type { Mention, RoomEvent } from "./room-event.ts";
+export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
+export type { Mention, RoomEvent, RunStatus } from "./room-event.ts";
 export { renewPresence, signalTyping } from "./room-live.ts";
-export type { RoomView } from "./rooms.repo.ts";
+export { listMessagesUpTo, listRoomAgentIds, type RoomMessage, type RoomView } from "./rooms.repo.ts";
+export { room } from "./rooms.schema.ts";
