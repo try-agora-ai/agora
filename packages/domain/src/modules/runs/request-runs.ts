@@ -15,11 +15,14 @@ type PostMessageDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLaun
  */
 async function requestRuns(deps: PostMessageDeps, auth: AuthContext, roomId: string, event: RoomEvent): Promise<void> {
   if (event.type !== "message.posted") return;
+  const mentions = event.payload.mentions ?? [];
+  // Most messages call no agent: they cost no read.
+  if (!mentions.some((mention) => mention.type === "agent")) return;
   const inRoom = await listRoomAgentIds(deps.db, auth, roomId);
   const agents = await findAgentSummaries(deps.db, auth, inRoom);
   const agentIds = selectAgentsToRun({
     authorType: event.author.type,
-    mentions: event.payload.mentions ?? [],
+    mentions,
     // An agent archived in the catalog stays in the Room but answers no one (#16).
     agentsInRoom: inRoom.filter((agentId) => agents.get(agentId)?.archived === false),
   });
