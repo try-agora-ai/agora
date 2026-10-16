@@ -1,0 +1,331 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "hKpSl",
+      "x": 0,
+      "y": 0,
+      "name": "Email / Invite",
+      "clip": true,
+      "width": 680,
+      "fill": "$agora:color/muted",
+      "layout": "vertical",
+      "gap": "$agora:spacing/4",
+      "padding": "$agora:spacing/10",
+      "children": [
+        {
+          "type": "frame",
+          "id": "v8q3e",
+          "name": "Inbox",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$agora:spacing/1",
+          "children": [
+            {
+              "type": "text",
+              "id": "KPGXF",
+              "name": "Subject",
+              "fill": "$agora:color/foreground",
+              "content": "Subject: Ana Souza invited you to Acme on Agora",
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            },
+            {
+              "type": "text",
+              "id": "jR88O",
+              "name": "Preview",
+              "fill": "$agora:color/muted-foreground",
+              "content": "Preview: Join Acme on Agora. The invite expires in 7 days.",
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 12
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "oQ7Mw",
+          "name": "Message",
+          "width": "fill_container",
+          "fill": "$agora:color/background",
+          "cornerRadius": "$agora:radius/lg",
+          "stroke": "$agora:color/border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": "$agora:spacing/5",
+          "padding": "$agora:spacing/8",
+          "children": [
+            {
+              "type": "text",
+              "id": "VLZkl",
+              "name": "Wordmark",
+              "fill": "$agora:color/foreground",
+              "content": "Agora",
+              "fontFamily": "Instrument Serif",
+              "fontSize": 32
+            },
+            {
+              "type": "text",
+              "id": "tw1M2",
+              "name": "Title",
+              "fill": "$agora:color/foreground",
+              "content": "Ana Souza invited you to Acme",
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 20,
+              "fontWeight": "600"
+            },
+            {
+              "type": "text",
+              "id": "c23p16",
+              "name": "Body",
+              "fill": "$agora:color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Ana Souza (ana@acme.com) invited you to join Acme on Agora, where people and agents work together in Rooms.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 14
+            },
+            {
+              "type": "text",
+              "id": "it1Tv",
+              "name": "Body",
+              "fill": "$agora:color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "You'll sign in with Google, Microsoft or an email link, and then confirm that you want to join.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 14
+            },
+            {
+              "id": "Tco7D",
+              "type": "ref",
+              "ref": "agora:button-default",
+              "name": "Join Acme",
+              "descendants": {
+                "agora:button-default-label": {
+                  "content": "Join Acme"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "r5oKm",
+              "name": "Fallback link",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/1",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "DkFS1",
+                  "name": "Text",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Or paste this link into your browser:",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "type": "text",
+                  "id": "Fa1zS",
+                  "name": "Link",
+                  "fill": "$agora:color/primary",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "<invite link>",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "K0afE2",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$agora:color/border"
+            },
+            {
+              "type": "text",
+              "id": "Jj0NI",
+              "name": "Footer",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "This invite was sent to joao@acme.com and expires on October 22, 7 days after it was sent. If you weren't expecting it, ignore this email: nothing happens until you join.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 12
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "myeGk",
+      "x": 840,
+      "y": 0,
+      "name": "Email / Sign-in link",
+      "clip": true,
+      "width": 680,
+      "fill": "$agora:color/muted",
+      "layout": "vertical",
+      "gap": "$agora:spacing/4",
+      "padding": "$agora:spacing/10",
+      "children": [
+        {
+          "type": "frame",
+          "id": "DQQAJ",
+          "name": "Inbox",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$agora:spacing/1",
+          "children": [
+            {
+              "type": "text",
+              "id": "e2GN9",
+              "name": "Subject",
+              "fill": "$agora:color/foreground",
+              "content": "Subject: Your Agora sign-in link",
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            },
+            {
+              "type": "text",
+              "id": "zk2Su",
+              "name": "Preview",
+              "fill": "$agora:color/muted-foreground",
+              "content": "Preview: The link works once and expires in 5 minutes.",
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 12
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "Ek8f1",
+          "name": "Message",
+          "width": "fill_container",
+          "fill": "$agora:color/background",
+          "cornerRadius": "$agora:radius/lg",
+          "stroke": "$agora:color/border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": "$agora:spacing/5",
+          "padding": "$agora:spacing/8",
+          "children": [
+            {
+              "type": "text",
+              "id": "E02qNu",
+              "name": "Wordmark",
+              "fill": "$agora:color/foreground",
+              "content": "Agora",
+              "fontFamily": "Instrument Serif",
+              "fontSize": 32
+            },
+            {
+              "type": "text",
+              "id": "V4CmaZ",
+              "name": "Title",
+              "fill": "$agora:color/foreground",
+              "content": "Sign in to Agora",
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 20,
+              "fontWeight": "600"
+            },
+            {
+              "type": "text",
+              "id": "iEgmj",
+              "name": "Body",
+              "fill": "$agora:color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Use the button below to sign in as joao@acme.com. The link works once and expires in 5 minutes.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 14
+            },
+            {
+              "id": "VmNC4",
+              "type": "ref",
+              "ref": "agora:button-default",
+              "name": "Sign in to Agora",
+              "descendants": {
+                "agora:button-default-label": {
+                  "content": "Sign in to Agora"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "Fy3Wn",
+              "name": "Fallback link",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/1",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "EKpwD",
+                  "name": "Text",
+                  "fill": "$agora:color/muted-foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Or paste this link into your browser:",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                },
+                {
+                  "type": "text",
+                  "id": "ooaK8",
+                  "name": "Link",
+                  "fill": "$agora:color/primary",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "<sign-in link>",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$agora:font/sans",
+                  "fontSize": 12
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Kp9mj",
+              "name": "Separator",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$agora:color/border"
+            },
+            {
+              "type": "text",
+              "id": "DkqLF",
+              "name": "Footer",
+              "fill": "$agora:color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "If you didn't ask to sign in, ignore this email. No one can sign in without this link.",
+              "lineHeight": 1.5,
+              "fontFamily": "$agora:font/sans",
+              "fontSize": 12
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "ae36890e-50d2-451e-a400-5208900fe4a0"
+}
