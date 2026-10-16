@@ -26,7 +26,7 @@ import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
-import { toRoomEventDto } from "./rooms.routes.ts";
+import { toRoomEventDto } from "./rooms.dto.ts";
 
 export type RealtimeOptions = {
   /** A comment line this often keeps proxies from closing an idle connection (ADR-0021: the host proxy cuts after 5 idle minutes, Cloudflare after 100 s). */

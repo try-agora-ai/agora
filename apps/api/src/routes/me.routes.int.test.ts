@@ -14,6 +14,27 @@ const AUTHENTICATED_ROUTES = [
   { method: "POST", path: "/rooms", body: { name: "General" } },
   { method: "GET", path: "/rooms" },
   { method: "GET", path: "/rooms/room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4" },
+  { method: "GET", path: "/rooms/room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4/candidates" },
+  {
+    method: "POST",
+    path: "/rooms/room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4/members",
+    body: { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3c0", userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5" },
+  },
+  {
+    method: "DELETE",
+    path: "/rooms/room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4/members/user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5",
+    body: { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3c0" },
+  },
+  {
+    method: "POST",
+    path: "/rooms/room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4/agents",
+    body: { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3c0", agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6" },
+  },
+  {
+    method: "DELETE",
+    path: "/rooms/room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4/agents/agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+    body: { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3c0" },
+  },
 ];
 
 const request = (app: ReturnType<typeof createApp>, route: (typeof AUTHENTICATED_ROUTES)[number], cookie?: string) =>
