@@ -75,8 +75,15 @@ export function RoomView({
   removedRef.current = onRemoved;
   const renamedRef = useRef(onRenamed);
   renamedRef.current = onRenamed;
+  // Leaving, the stream ending and the removal read in the log can all tell the same exit: the parent hears it once.
+  const reportedRemoved = useRef(false);
+  const removed = useCallback(() => {
+    if (reportedRemoved.current) return;
+    reportedRemoved.current = true;
+    removedRef.current();
+  }, []);
 
-  const onEnded = useCallback(() => removedRef.current(), []);
+  const onEnded = removed;
   const onRefused = useCallback((text: string, message: string) => composer.current?.giveBack(text, message), []);
   const log = useRoomLog({
     client,
@@ -87,7 +94,7 @@ export function RoomView({
     onRefused,
     onEnded,
   });
-  const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: onRemoved });
+  const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;
   const roomName = nameAfter(room.name, log.events);
   useEffect(() => {
@@ -96,6 +103,13 @@ export function RoomView({
   // #21: an Owner who is not among the members reads the Room: no composer, and "Join Room" in its place. Members follow
   // the log, so joining, leaving or being removed switches it without reloading.
   const readOnly = !people.members.some((member) => member.userId === user.id);
+  // An Owner removed by an admin keeps reading, so their stream does not end (#21): the removal read in the log is
+  // what takes the Room out of their Work sidebar.
+  const wasMember = useRef(!readOnly);
+  useEffect(() => {
+    if (wasMember.current && readOnly) removed();
+    wasMember.current = !readOnly;
+  }, [readOnly, removed]);
   const [joining, setJoining] = useState<"default" | "joining" | "failed">("default");
   // The eventId of a join left without a definite answer: trying again with it gets the stored entry back.
   const joinEventId = useRef<string | null>(null);

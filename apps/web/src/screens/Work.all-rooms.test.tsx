@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { NO_EVENTS, ROOM_A, ROOM_B, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
@@ -188,6 +188,57 @@ it("an Owner who leaves a Room goes back to reading it, and it leaves the Work s
 
   expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
   expect(within(sidebar()).queryByRole("link", { name: "Design team" })).toBeNull();
+});
+
+// fails if: an Owner removed by an admin while the Room is open reads it again but keeps it in the Work sidebar
+it("an Owner removed by an admin while the Room is open goes back to reading it, and it leaves the Work sidebar", async () => {
+  const member = {
+    status: 200,
+    body: {
+      ...ROOM_B,
+      members: [
+        { userId: USER.id, name: USER.name, role: "member" },
+        { userId: BEA_ID, name: "Bea Souza", role: "admin" },
+      ],
+    },
+  };
+  const reading = { status: 200, body: { ...ROOM_B, members: [{ userId: BEA_ID, name: "Bea Souza", role: "admin" }] } };
+  const { api, live } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": MY_ROOMS,
+      [`/api/rooms/${ROOM_B.id}`]: [member, reading],
+      [`/api/rooms/${ROOM_B.id}/events`]: [NO_EVENTS, NO_EVENTS],
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+
+  act(() =>
+    source.emit(
+      "room.event",
+      {
+        roomId: ROOM_B.id,
+        event: {
+          seq: 1,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000003",
+          type: "member.removed",
+          author: { type: "user", id: BEA_ID },
+          payload: { userId: USER.id, name: USER.name },
+          createdAt: "2026-10-16T10:00:00.000Z",
+        },
+      },
+      "1",
+    ),
+  );
+
+  await waitFor(() => expect(within(sidebar()).queryByRole("link", { name: "Design team" })).toBeNull());
+  // The Room is read again, now as a reader.
+  await waitFor(() => expect(screen.getByRole("region", { name: "Read-only" })).toBeVisible());
+  expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_B.id}`)).toHaveLength(2);
 });
 
 // fails if: the Access log misses who opened which Room, or its filters do not ask the API for one Room or one Owner
