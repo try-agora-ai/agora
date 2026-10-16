@@ -48,7 +48,7 @@ deployment {
 
     provider monitoring {
       title 'Grafana Cloud'
-      description 'Recebe direto dos serviços, sem coletor no Railway (ADR-0032).'
+      description 'Recebe direto dos serviços, sem coletor no Railway (ADR-0033).'
       backend = instanceOf observability
     }
 
@@ -89,7 +89,7 @@ deployment {
 
     provider monitoring {
       title 'Grafana Cloud'
-      description 'Traces e logs da API, direto por OTLP/HTTP (ADR-0032). As credenciais ficam nas variáveis do serviço.'
+      description 'Traces e logs da API, direto por OTLP/HTTP (ADR-0033). As credenciais ficam nas variáveis do serviço.'
       backend = instanceOf observability
     }
   }

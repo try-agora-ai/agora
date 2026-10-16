@@ -7,7 +7,7 @@ import { factory } from "../factory.ts";
  * Gives each request an id, returned in `x-request-id`, and a logger that repeats it on every
  * line. At the end it logs one line with method, route pattern, status and duration (no query string
  * and no body: Room content never goes to the logs). The request runs inside its trace's server span, so every line
- * it logs carries the trace (ADR-0032).
+ * it logs carries the trace (ADR-0033).
  */
 export const requestContext = (deps: Pick<Deps, "logger">) =>
   factory.createMiddleware(async (c, next) => {

@@ -165,9 +165,11 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | sim | Cliente OAuth do Google; o endereço de retorno é `<BETTER_AUTH_URL>/callback/google`. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | API | sim | Cliente OAuth da Microsoft (Entra); o endereço de retorno é `<BETTER_AUTH_URL>/callback/microsoft`. |
-| `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. |
+| `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. O `.env.example` traz `development`, para a máquina local subir sem a chave do Resend. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |
+| `RESEND_API_KEY` | API | em produção, sim | Chave do Resend que envia o convite e o link de entrada por email (#134). Sem ela, fora de produção, o email não sai: a API registra no log que não enviou, e o convite devolve o link para copiar. Com `NODE_ENV=production` (o padrão), a API recusa subir sem ela. Nunca vai para o log. |
+| `RESEND_FROM` | API | com `RESEND_API_KEY`, sim | Remetente, `Nome <endereço>` ou só o endereço, num domínio verificado no Resend: `Ágora <no-reply@tryagora.ai>`. |
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `NGINX_RESOLVER` | web | na imagem, sim | Servidor DNS com que o nginx resolve `API_ORIGIN` de novo a cada 10 s, para achar a API depois de um redeploy: `127.0.0.11` numa rede do Docker. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
@@ -187,7 +189,7 @@ docker build -f apps/api/Dockerfile -t agora-api .
 docker build -f apps/web/Dockerfile -t agora-web .
 
 docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations
-docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... agora-api
+docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... -e RESEND_API_KEY=... -e RESEND_FROM=... agora-api
 docker run -p 8080:8080 -e API_ORIGIN=http://<endereço-da-api>:3000 -e NGINX_RESOLVER=<servidor-dns> agora-web
 ```
 

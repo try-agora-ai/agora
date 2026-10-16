@@ -27,7 +27,7 @@ declare global {
 }
 
 /**
- * Starts the OpenTelemetry SDK: traces and logs to OTLP/HTTP (ADR-0032), Postgres through the official pg
+ * Starts the OpenTelemetry SDK: traces and logs to OTLP/HTTP (ADR-0033), Postgres through the official pg
  * instrumentation. The exporters read their address and credentials from the standard variables
  * (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`); the resource reads `OTEL_SERVICE_NAME` and
  * `OTEL_RESOURCE_ATTRIBUTES`, and takes `serviceName` when they do not name the service. Call it before the program

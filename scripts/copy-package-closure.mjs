@@ -1,6 +1,6 @@
 // Copies packages and every package they need at run time, as installed, into <out-dir>/node_modules, as files and
 // in a flat layout. The API image runs pg from there, outside the bundle, so the pg instrumentation can patch it
-// as it loads (ADR-0032).
+// as it loads (ADR-0033).
 //
 //   node scripts/copy-package-closure.mjs <from-dir> <out-dir> <package...>
 //

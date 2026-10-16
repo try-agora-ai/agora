@@ -21,7 +21,7 @@ export const BOUNDARIES = {
   "packages/domain": {
     dependencies: { never: [/^hono$/, /^@hono\//, /^@temporalio\//, /^@agora\/(api|web)$/, /^@opentelemetry\//] },
   },
-  // ADR-0032: the only package that imports OpenTelemetry, and it imports nothing else.
+  // ADR-0033: the only package that imports OpenTelemetry, and it imports nothing else.
   "packages/telemetry": {
     dependencies: { only: [/^@opentelemetry\//] },
   },

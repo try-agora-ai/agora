@@ -36,9 +36,11 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `api` | `BETTER_AUTH_SECRET` | Gerado só para o staging: `openssl rand -base64 32` |
 | `api` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Clients próprios do staging, com os retornos `https://staging.tryagora.ai/api/auth/callback/google` e `…/callback/microsoft` |
 | `api` | `NODE_ENV` | `production` (a imagem já define; `staging` impede a partida) |
+| `api` | `RESEND_API_KEY` | Chave do Resend só de envio ("Sending access"), restrita ao domínio `tryagora.ai`. Sem ela a API não sobe (ADR-0032) |
+| `api` | `RESEND_FROM` | `Ágora <no-reply@tryagora.ai>` |
 | `api` | `PORT`, `HOST` | Não definir: `3000` e `::`, que escuta em IPv6 e IPv4 |
 | `api` | `RAILWAY_DOCKERFILE_PATH` | `apps/api/Dockerfile` |
-| `api` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Endpoint OTLP da stack do Grafana Cloud (`https://otlp-gateway-<região>.grafana.net/otlp`), do tile "OpenTelemetry" do portal (ADR-0032). Sem ela, nada é enviado |
+| `api` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Endpoint OTLP da stack do Grafana Cloud (`https://otlp-gateway-<região>.grafana.net/otlp`), do tile "OpenTelemetry" do portal (ADR-0033). Sem ela, nada é enviado |
 | `api` | `OTEL_EXPORTER_OTLP_HEADERS` | `Authorization=Basic <instance id:token em base64>`, do mesmo tile; o token só com permissão de escrita |
 | `api` | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `agora-api` e `deployment.environment.name=staging` |
 | `web` | `API_ORIGIN` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000` |
@@ -47,7 +49,18 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `web` | `RAILWAY_DOCKERFILE_PATH` | `apps/web/Dockerfile` |
 | `valkey` | `VALKEY_PASSWORD` | Gerada só para o staging |
 
-As chaves do Resend (#134), da OpenAI e do Temporal Cloud entram nas variáveis da `api` (e do Run Worker) quando o código que as lê entrar, com os nomes que a issue de cada um definir.
+As chaves da OpenAI e do Temporal Cloud entram nas variáveis da `api` (e do Run Worker) quando o código que as lê entrar, com os nomes que a issue de cada um definir.
+
+### Domínio de envio no Resend
+
+O domínio `tryagora.ai` já está verificado. Para verificar outro (ou de novo, se o Resend acusar falha):
+
+1. Em resend.com/domains, "Add domain" com o domínio e a região mais perto das pessoas.
+2. No DNS do domínio, criar os registros que o Resend mostra: o TXT de DKIM (`resend._domainkey`), e o MX e o TXT de SPF do subdomínio de retorno (`send`). Um DMARC (`_dmarc`, `v=DMARC1; p=none;`) ajuda a entrega.
+3. "Verify DNS records" e esperar o estado `Verified`. O remetente de `RESEND_FROM` precisa estar nesse domínio, senão o Resend recusa com 403 e o log mostra `email send failed` com `errorCode` `HTTP_403`.
+4. Em resend.com/api-keys, criar a chave com "Sending access" restrita ao domínio, e pôr em `RESEND_API_KEY`.
+
+Para conferir: convidar um endereço próprio em Members; o email chega, e o log da API mostra `email sent` com `kind` `invite`, sem o endereço.
 
 ### Por que `NGINX_RESOLVER`
 

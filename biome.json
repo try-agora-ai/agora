@@ -141,7 +141,7 @@
                   },
                   {
                     "group": ["@opentelemetry/*"],
-                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0032), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -169,7 +169,7 @@
                   },
                   {
                     "group": ["@opentelemetry/*"],
-                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0032), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -210,7 +210,7 @@
                   },
                   {
                     "group": ["@opentelemetry/*"],
-                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0032), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -242,7 +242,7 @@
                   },
                   {
                     "group": ["@opentelemetry/*"],
-                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0032), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -274,7 +274,7 @@
                   },
                   {
                     "group": ["@opentelemetry/*"],
-                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0032), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -310,7 +310,7 @@
                   },
                   {
                     "group": ["@opentelemetry/*"],
-                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0032), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -359,7 +359,7 @@
                   },
                   {
                     "group": ["@opentelemetry/*"],
-                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0032), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
                 ]
               }
@@ -393,7 +393,7 @@
                       "@redis/*",
                       "@temporalio/*"
                     ],
-                    "message": "packages/telemetry depends on no other package of the repository and on no transport: the apps pass it what it needs (ADR-0032)."
+                    "message": "packages/telemetry depends on no other package of the repository and on no transport: the apps pass it what it needs (ADR-0033)."
                   }
                 ]
               }

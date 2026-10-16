@@ -21,7 +21,7 @@ COPY packages packages
 COPY apps/api apps/api
 COPY scripts/copy-package-closure.mjs scripts/
 RUN bun run --cwd apps/api build
-# ADR-0032: pg stays out of the bundle, so the pg instrumentation can patch it as it loads; it runs from node_modules.
+# ADR-0033: pg stays out of the bundle, so the pg instrumentation can patch it as it loads; it runs from node_modules.
 RUN node scripts/copy-package-closure.mjs packages/domain apps/api/runtime pg
 
 FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f
@@ -34,5 +34,5 @@ COPY --from=build /repo/apps/api/runtime/node_modules ./node_modules
 COPY --from=build /repo/packages/domain/migrations ./migrations
 USER node
 EXPOSE 3000
-# The telemetry entry loads first (ADR-0032); without OTEL_EXPORTER_OTLP_ENDPOINT it starts nothing.
+# The telemetry entry loads first (ADR-0033); without OTEL_EXPORTER_OTLP_ENDPOINT it starts nothing.
 CMD ["node", "--enable-source-maps", "--import", "./dist/instrument.mjs", "dist/main.mjs"]

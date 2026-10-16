@@ -1,4 +1,4 @@
-# ADR-0032: Os serviços enviam traces e logs direto ao Grafana Cloud por OTLP/HTTP, sem coletor, por um pacote único de telemetria
+# ADR-0033: Os serviços enviam traces e logs direto ao Grafana Cloud por OTLP/HTTP, sem coletor, por um pacote único de telemetria
 
 Status: proposta
 Data: 2026-10-16
