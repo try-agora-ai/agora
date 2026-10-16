@@ -54,9 +54,20 @@ it("a client that was away while 50 messages were written receives the 50, in or
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { session, room } = await acmeRoom(app, deps);
-  for (const n of [1, 2, 3, 4]) await post(app, session, room.id, n);
-
-  for (let n = 5; n <= 54; n += 1) await post(app, session, room.id, n);
+  const me = await expectJson(await app.request("/me", { headers: session }), 200, MeResponse);
+  // The log of 54 messages in one statement, as 54 posts would leave it (seq 1 to 54, last_seq 54). Written directly
+  // because the 54 posts took this test past Vitest's limit under load (#195); what is under test is the replay, not
+  // the writer. The message after the reconnection still goes through the API.
+  await deps.db.$client.query(
+    `with messages as (
+       insert into room_event (id, workspace_id, room_id, seq, event_id, type, author_type, author_id, payload, created_at)
+       select gen_random_uuid(), workspace_id, id, n, ('0199e5c2-7f3a-7b4c-8d5e-' || lpad(n::text, 12, '0'))::uuid,
+         'message.posted', 'user', $2, jsonb_build_object('text', 'message ' || n), now()
+       from room, generate_series(1, 54) as n where room.id = $1
+     )
+     update room set last_seq = 54 where id = $1`,
+    [fromPublicId("room", room.id), fromPublicId("user", me.user.id)],
+  );
   const sse = openSse(await stream(app, session, `room=${room.id}:4`));
 
   const [, ...missed] = await sse.events(51);
