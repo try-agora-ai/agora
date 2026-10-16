@@ -778,13 +778,14 @@
     {
       "type": "frame",
       "id": "avatar-person",
-      "name": "People / Avatar / Kind=Person",
+      "name": "People / Avatar / Kind=Person, Presence=None",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "People / Avatar",
         "variant": {
-          "Kind": "Person"
+          "Kind": "Person",
+          "Presence": "None"
         }
       },
       "width": 32,
@@ -812,13 +813,14 @@
     {
       "type": "frame",
       "id": "avatar-invite",
-      "name": "People / Avatar / Kind=Invite",
+      "name": "People / Avatar / Kind=Invite, Presence=None",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "People / Avatar",
         "variant": {
-          "Kind": "Invite"
+          "Kind": "Invite",
+          "Presence": "None"
         }
       },
       "width": 32,
@@ -843,6 +845,66 @@
         }
       ],
       "x": 2832,
+      "y": 400
+    },
+    {
+      "type": "frame",
+      "id": "avatar-person-online",
+      "name": "People / Avatar / Kind=Person, Presence=Online",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "People / Avatar",
+        "variant": {
+          "Kind": "Person",
+          "Presence": "Online"
+        }
+      },
+      "width": 32,
+      "height": 32,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "avatar-person-online-face",
+          "name": "Face",
+          "x": 0,
+          "y": 0,
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "children": [
+            {
+              "type": "text",
+              "id": "avatar-person-online-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "avatar-person-online-dot",
+          "name": "Presence",
+          "x": 22,
+          "y": 22,
+          "width": 10,
+          "height": 10,
+          "cornerRadius": "$radius/full",
+          "fill": "$color/primary",
+          "stroke": "$color/background",
+          "strokeWidth": 2
+        }
+      ],
+      "x": 2944,
       "y": 400
     },
     {
@@ -902,7 +964,7 @@
           "fill": "$color/foreground"
         }
       ],
-      "x": 2944,
+      "x": 3056,
       "y": 400
     },
     {
@@ -962,7 +1024,7 @@
           "fill": "$color/destructive"
         }
       ],
-      "x": 3624,
+      "x": 3736,
       "y": 400
     },
     {
@@ -1020,7 +1082,7 @@
           "fill": "$color/accent-foreground"
         }
       ],
-      "x": 4304,
+      "x": 4416,
       "y": 400
     },
     {
@@ -4369,6 +4431,754 @@
       ],
       "x": 800,
       "y": 3600
+    },
+    {
+      "type": "frame",
+      "id": "side-panel-header-members",
+      "name": "Work / Side panel header / Active=Members",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Side panel header",
+        "variant": {
+          "Active": "Members"
+        }
+      },
+      "width": 312,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "side-panel-header-members-tab",
+          "name": "Tab",
+          "height": 36,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "padding": [
+            0,
+            "$spacing/2"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/lg",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "side-panel-header-members-icon",
+              "name": "Icon / Lucide / users",
+              "library": "lucide",
+              "icon": "users",
+              "width": 18,
+              "height": 18,
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "side-panel-header-members-label",
+              "name": "Label",
+              "content": "Members",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "side-panel-header-members-spacer",
+          "name": "Spacer",
+          "width": "fill_container",
+          "height": 1
+        },
+        {
+          "type": "ref",
+          "id": "side-panel-header-members-close",
+          "name": "Close",
+          "ref": "button-ghost-icon",
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "x",
+              "name": "Icon / Lucide / x"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 4000
+    },
+    {
+      "type": "frame",
+      "id": "member-row-default",
+      "name": "Room / Member row / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Member row",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 312,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "member-row-default-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person"
+        },
+        {
+          "type": "frame",
+          "id": "member-row-default-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "member-row-default-name",
+              "name": "Name",
+              "content": "Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "member-row-default-role",
+              "name": "Role",
+              "content": "Member",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "member-row-default-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon"
+        }
+      ],
+      "x": 392,
+      "y": 4000
+    },
+    {
+      "type": "frame",
+      "id": "member-row-active",
+      "name": "Room / Member row / State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Member row",
+        "variant": {
+          "State": "Active"
+        }
+      },
+      "width": 312,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "ref",
+          "id": "member-row-active-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person"
+        },
+        {
+          "type": "frame",
+          "id": "member-row-active-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "member-row-active-name",
+              "name": "Name",
+              "content": "Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "member-row-active-role",
+              "name": "Role",
+              "content": "Member",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "member-row-active-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "fill": "$color/secondary"
+        }
+      ],
+      "x": 784,
+      "y": 4000
+    },
+    {
+      "type": "frame",
+      "id": "system-line-added",
+      "name": "Conversation / System line / Event=Added",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Added"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-added-icon",
+          "name": "Icon / Lucide / user-plus",
+          "library": "lucide",
+          "icon": "user-plus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-added-text",
+          "name": "Text",
+          "content": "Ana Souza added Bruno Lima",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 4400
+    },
+    {
+      "type": "frame",
+      "id": "system-line-removed",
+      "name": "Conversation / System line / Event=Removed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Removed"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-removed-icon",
+          "name": "Icon / Lucide / user-minus",
+          "library": "lucide",
+          "icon": "user-minus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-removed-text",
+          "name": "Text",
+          "content": "Ana Souza removed Bruno Lima",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 800,
+      "y": 4400
+    },
+    {
+      "type": "frame",
+      "id": "system-line-left",
+      "name": "Conversation / System line / Event=Left",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Left"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-left-icon",
+          "name": "Icon / Lucide / log-out",
+          "library": "lucide",
+          "icon": "log-out",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-left-text",
+          "name": "Text",
+          "content": "Bruno Lima left the Room",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 1600,
+      "y": 4400
+    },
+    {
+      "type": "frame",
+      "id": "system-line-promoted",
+      "name": "Conversation / System line / Event=Promoted",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Promoted"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-promoted-icon",
+          "name": "Icon / Lucide / shield-plus",
+          "library": "lucide",
+          "icon": "shield-plus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-promoted-text",
+          "name": "Text",
+          "content": "Bruno Lima is now an admin",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 4800
+    },
+    {
+      "type": "frame",
+      "id": "system-line-demoted",
+      "name": "Conversation / System line / Event=Demoted",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Demoted"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-demoted-icon",
+          "name": "Icon / Lucide / shield-minus",
+          "library": "lucide",
+          "icon": "shield-minus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-demoted-text",
+          "name": "Text",
+          "content": "Bruno Lima is no longer an admin",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 800,
+      "y": 4800
+    },
+    {
+      "type": "frame",
+      "id": "typing-line-one",
+      "name": "Conversation / Typing line / Count=One",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Typing line",
+        "variant": {
+          "Count": "One"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "typing-line-one-dots",
+          "name": "Working dots",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "padding": [
+            0,
+            "$spacing/1"
+          ],
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "typing-line-one-dot-1",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 1
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-one-dot-2",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.6
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-one-dot-3",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.3
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "typing-line-one-word-1",
+          "name": "Name",
+          "content": "Ana Souza",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-one-word-2",
+          "name": "Text",
+          "content": "is typing…",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 1600,
+      "y": 4800
+    },
+    {
+      "type": "frame",
+      "id": "typing-line-two",
+      "name": "Conversation / Typing line / Count=Two",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Typing line",
+        "variant": {
+          "Count": "Two"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "typing-line-two-dots",
+          "name": "Working dots",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "padding": [
+            0,
+            "$spacing/1"
+          ],
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "typing-line-two-dot-1",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 1
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-two-dot-2",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.6
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-two-dot-3",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.3
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "typing-line-two-word-1",
+          "name": "Name",
+          "content": "Ana Souza",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-two-word-2",
+          "name": "Text",
+          "content": "and",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-two-word-3",
+          "name": "Name",
+          "content": "Bruno Lima",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-two-word-4",
+          "name": "Text",
+          "content": "are typing…",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 2280,
+      "y": 4800
+    },
+    {
+      "type": "frame",
+      "id": "typing-line-many",
+      "name": "Conversation / Typing line / Count=Many",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Typing line",
+        "variant": {
+          "Count": "Many"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "typing-line-many-dots",
+          "name": "Working dots",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "padding": [
+            0,
+            "$spacing/1"
+          ],
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "typing-line-many-dot-1",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 1
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-many-dot-2",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.6
+            },
+            {
+              "type": "frame",
+              "id": "typing-line-many-dot-3",
+              "name": "Dot",
+              "width": 6,
+              "height": 6,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted-foreground",
+              "opacity": 0.3
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-1",
+          "name": "Name",
+          "content": "Ana Souza,",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-2",
+          "name": "Name",
+          "content": "Bruno Lima",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-3",
+          "name": "Text",
+          "content": "and",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-4",
+          "name": "Name",
+          "content": "3 others",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "typing-line-many-word-5",
+          "name": "Text",
+          "content": "are typing…",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 2960,
+      "y": 4800
     }
   ]
 }
