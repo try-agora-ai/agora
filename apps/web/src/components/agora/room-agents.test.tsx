@@ -87,7 +87,7 @@ it("the panel lists the Room's agents with the Agent badge, an archived one mark
 
   const section = agentsSection(await openMembers());
 
-  expect(agentRows(section)).toEqual(["AAtlasAgent", "NNovaAgentArchived"]);
+  expect(agentRows(section)).toEqual(["ATAtlasAgent", "NONovaAgentArchived"]);
   expect(within(section).getByRole("button", { name: "Add agent" })).toBeEnabled();
 });
 
@@ -138,7 +138,7 @@ it("Add agent offers the catalog's active agents not in the Room, and adds the c
 
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add agent" })).toBeNull());
   expect(AddRoomAgentBody.parse(api.bodies.at(-1))).toMatchObject({ agentId: SCOUT });
-  expect(agentRows(agentsSection(panel))).toEqual(["AAtlasAgent", "SScoutAgent"]);
+  expect(agentRows(agentsSection(panel))).toEqual(["ATAtlasAgent", "SCScoutAgent"]);
   expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace added Scout");
 });
 

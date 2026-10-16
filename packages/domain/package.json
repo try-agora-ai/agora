@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./logger": "./src/platform/logger.ts",
     "./testing": "./src/testing/index.ts"
   },
   "scripts": {

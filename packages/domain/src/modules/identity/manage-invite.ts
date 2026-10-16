@@ -4,7 +4,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { canManageWorkspace } from "../policy/index.ts";
 import { audit } from "./audit.ts";
 import { findInvite, renewPendingInvite, revokePendingInvite, toInviteView } from "./invite.repo.ts";
-import { type InviteSent, inviteExpiry, sendInviteEmail } from "./invite-person.ts";
+import { type InviteSent, inviteExpiry, linkUnlessSent, sendInviteEmail } from "./invite-person.ts";
 import { newInviteToken } from "./invite-token.ts";
 
 type ManageInviteError = { code: "forbidden" } | { code: "invite_not_found" } | { code: "invite_not_pending" };
@@ -33,7 +33,7 @@ export async function resendInvite(
   const record = await findInvite(deps.db, auth, input.inviteId);
   if (!record) throw new Error("the invite just renewed is not readable");
   const emailSent = await sendInviteEmail(deps, auth, { ...record, token });
-  return ok({ invite: toInviteView(record, now), emailSent });
+  return ok({ invite: toInviteView(record, now), emailSent, link: linkUnlessSent(deps, emailSent, token) });
 }
 
 /** An Owner revokes a pending invite: its link stops working. */

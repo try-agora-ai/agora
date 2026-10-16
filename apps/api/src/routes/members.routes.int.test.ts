@@ -77,6 +77,7 @@ it("an Owner invites; the person sees who invited, joins on Join workspace and a
     },
     resent: false,
     emailSent: true,
+    link: null,
   });
   const session = await signIn(deps, "google", grace);
   const token = tokenSentTo(deps, grace.email);
@@ -298,4 +299,33 @@ it("a revoked link, a used link and another person's link add nobody, each with 
     members: ["Ada:owner:true", "Grace:member:false"],
     invites: ["someone@acme.test:pending"],
   });
+});
+
+// fails if: an invite whose email did not go out does not give the Owner the link to share, on invite and on resend
+it("when the email is not sent, inviting and resending answer with the invite link for the Owner to share", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  deps.mailer.failNext(new Error("provider down"));
+  const invited = await expectJson(
+    await send(app, owner.session, "POST", "/invites", { email: grace.email }),
+    201,
+    InviteSentResponse,
+  );
+  deps.mailer.failNext(new Error("provider down"));
+  const resent = await expectJson(
+    await send(app, owner.session, "POST", `/invites/${invited.invite.id}/resend`),
+    200,
+    InviteSentResponse,
+  );
+
+  expect({ emailSent: invited.emailSent, link: invited.link }).toEqual({
+    emailSent: false,
+    link: expect.stringMatching(/^http:\/\/web\.test\/invite#token=[A-Za-z0-9_-]{43}$/),
+  });
+  expect(resent.link).toMatch(/^http:\/\/web\.test\/invite#token=[A-Za-z0-9_-]{43}$/);
+  const session = await signIn(deps, "google", grace);
+  const token = new URL(resent.link ?? "").hash.replace(/^#token=/, "");
+  await expectJson(await send(app, session, "POST", "/invites/accept", { token }), 200, WorkspaceResponse);
 });

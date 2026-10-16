@@ -82,9 +82,9 @@ it("typing @ lists the Room's agents, not archived, then its people; an agent ou
 
   type("@");
 
-  expect(options()).toEqual(["AAtlasAgent", "NNovaAgent", "ALAda Lovelace", "MRMaya Reis"]);
+  expect(options()).toEqual(["ATAtlasAgent", "NONovaAgent", "ALAda Lovelace", "MRMaya Reis"]);
   type("@a");
-  expect(options()).toEqual(["AAtlasAgent", "ALAda Lovelace"]);
+  expect(options()).toEqual(["ATAtlasAgent", "ALAda Lovelace"]);
   type("@zz");
   expect(within(list()).getByText("No matching agents.")).toBeVisible();
 });

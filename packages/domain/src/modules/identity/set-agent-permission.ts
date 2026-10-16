@@ -4,7 +4,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { canManageWorkspace } from "../policy/index.ts";
 import { audit } from "./audit.ts";
 import { type MemberView, toMemberView } from "./list-members.ts";
-import { lockWorkspace, updateCanManageAgents } from "./member.repo.ts";
+import { lockWorkspaceAndReadCaller, type MemberRecord, updateCanManageAgents } from "./member.repo.ts";
 
 type SetAgentPermissionError = { code: "forbidden" } | { code: "member_not_found" };
 
@@ -17,13 +17,15 @@ export async function setAgentPermission(
   auth: AuthContext,
   input: { userId: string; allowed: boolean },
 ): Promise<Result<MemberView, SetAgentPermissionError>> {
-  if (!canManageWorkspace(auth)) return err({ code: "forbidden" });
-  const changed = await deps.db.transaction(async (tx) => {
+  const changed = await deps.db.transaction(async (tx): Promise<Result<MemberRecord, SetAgentPermissionError>> => {
     // ADR-0026, order of locks: every change to a person's row in the workspace takes the workspace row first.
-    await lockWorkspace(tx, auth);
-    return updateCanManageAgents(tx, auth, input.userId, input.allowed);
+    const caller = await lockWorkspaceAndReadCaller(tx, auth);
+    // #153: decided with the role read after the lock; an Owner demoted or removed meanwhile is refused.
+    if (!caller || !canManageWorkspace(caller)) return err({ code: "forbidden" });
+    const record = await updateCanManageAgents(tx, auth, input.userId, input.allowed);
+    return record ? ok(record) : err({ code: "member_not_found" });
   });
-  if (!changed) return err({ code: "member_not_found" });
+  if (!changed.ok) return changed;
   audit(deps, auth, input.allowed ? "member.agents_allowed" : "member.agents_disallowed", { userId: input.userId });
-  return ok(toMemberView(changed));
+  return ok(toMemberView(changed.value));
 }
