@@ -1,4 +1,5 @@
 import { createBetterAuthIdentity } from "../adapters/better-auth/better-auth-identity.ts";
+import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
 import type { Clock } from "../platform/clock.ts";
 import { closeDb, createDb } from "../platform/db/create-db.ts";
@@ -22,27 +23,29 @@ function fixedClock(iso: string): Clock {
   return { now: () => new Date(iso) };
 }
 
+const testIdentityOptions = (deps: Pick<Deps, "db" | "redis" | "clock">, logger: Logger, baseUrl: string) => ({
+  ...deps,
+  logger,
+  secret: "test-secret-of-at-least-32-characters-long",
+  baseUrl,
+  google: { clientId: "test-client-id", clientSecret: "test-client-secret" },
+  microsoft: { clientId: "test-client-id", clientSecret: "test-client-secret" },
+});
+
 /** The login routes as the test web sees them; `baseUrl` with https gives the cookies of production. */
 export function testIdentity(
   deps: Pick<Deps, "db" | "redis" | "clock">,
   logger: Logger,
   baseUrl = "http://web.test/api/auth",
 ): IdentityProvider {
-  return createBetterAuthIdentity({
-    ...deps,
-    logger,
-    secret: "test-secret-of-at-least-32-characters-long",
-    baseUrl,
-    google: { clientId: "test-client-id", clientSecret: "test-client-secret" },
-    microsoft: { clientId: "test-client-id", clientSecret: "test-client-secret" },
-  });
+  return createBetterAuthIdentity(testIdentityOptions(deps, logger, baseUrl));
 }
 
 /**
  * Real dependencies pointing at this worker's Postgres and Redis. Google and Microsoft are faked at the
- * network edge (`oauth`) while the test runs.
+ * network edge (`oauth`) while the test runs. `directSignIn` gives the identity of `DEV_SIGN_IN=true`.
  */
-export function makeTestDeps(overrides: Partial<Deps> = {}): TestDeps {
+export function makeTestDeps(overrides: Partial<Deps> = {}, { directSignIn = false } = {}): TestDeps {
   const worker = testWorker();
   const redis = overrides.redis ?? createRedis({ url: worker.redisUrl, keyPrefix: worker.redisPrefix });
   if (!overrides.redis) closers.push(() => redis.close());
@@ -51,7 +54,10 @@ export function makeTestDeps(overrides: Partial<Deps> = {}): TestDeps {
   closers.push(async () => oauth.restore());
   const logger = memoryLogger();
   const base = { db: worker.db, clock: fixedClock("2026-01-01T00:00:00.000Z"), ...overrides, redis };
-  return { identity: testIdentity(base, logger), ...base, logger, oauth };
+  const identity = directSignIn
+    ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))
+    : testIdentity(base, logger);
+  return { identity, ...base, logger, oauth };
 }
 
 // Port 1 on localhost: nobody listens, the connection is refused right away.

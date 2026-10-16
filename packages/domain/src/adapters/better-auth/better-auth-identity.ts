@@ -1,5 +1,5 @@
 import { toPublicId } from "@agora/contracts";
-import { betterAuth } from "better-auth";
+import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { organization } from "better-auth/plugins/organization";
 import { dangerouslyFindMembershipOfUser } from "../../modules/identity/index.ts";
@@ -40,9 +40,13 @@ const LOGIN_RATE_LIMIT = { window: 60, max: 10 };
 
 /**
  * The Better Auth instance. `validateSchema` is for the test that compares our tables with the models the
- * library expects; the running API leaves it off (see `advanced.database`).
+ * library expects; the running API leaves it off (see `advanced.database`). `plugins` adds to ours: only the
+ * development identity passes one.
  */
-export function createAuth(options: BetterAuthIdentityOptions, { validateSchema = false } = {}) {
+export function createAuth(
+  options: BetterAuthIdentityOptions,
+  { validateSchema = false, plugins = [] }: { validateSchema?: boolean; plugins?: BetterAuthPlugin[] } = {},
+) {
   const webOrigin = new URL(options.baseUrl).origin;
   return betterAuth({
     appName: "Ágora",
@@ -120,6 +124,7 @@ export function createAuth(options: BetterAuthIdentityOptions, { validateSchema 
           session: { fields: { activeOrganizationId: "activeWorkspaceId" } },
         },
       }),
+      ...plugins,
     ],
   });
 }
@@ -132,12 +137,6 @@ function forward(request: Request, baseUrl: string, endpoint: string, init: { me
   return new Request(`${baseUrl}${endpoint}${new URL(request.url).search}`, { ...init, headers });
 }
 
-function redirect(location: string, cookies: string[] = []): Response {
-  const headers = new Headers({ location });
-  for (const cookie of cookies) headers.append("set-cookie", cookie);
-  return new Response(null, { status: 302, headers });
-}
-
 /** `name=value` of each cookie the response sets, ready for a `cookie` request header. */
 const cookieHeader = (response: Response) =>
   response.headers
@@ -148,8 +147,21 @@ const cookieHeader = (response: Response) =>
 const isUrlBody = (body: unknown): body is { url: string } =>
   typeof body === "object" && body !== null && "url" in body && typeof body.url === "string";
 
+export type Auth = ReturnType<typeof createAuth>;
+
+/** A redirect that sets `cookies`; the development identity answers its sign-in with the same. */
+export function redirect(location: string, cookies: string[] = []): Response {
+  const headers = new Headers({ location });
+  for (const cookie of cookies) headers.append("set-cookie", cookie);
+  return new Response(null, { status: 302, headers });
+}
+
 export function createBetterAuthIdentity(options: BetterAuthIdentityOptions): IdentityProvider {
-  const auth = createAuth(options);
+  return identityOver(createAuth(options), options);
+}
+
+/** The port over a Better Auth instance: the one of production, or the one the development identity extends. */
+export function identityOver(auth: Auth, options: BetterAuthIdentityOptions): IdentityProvider {
   const signInPage = (reason: string) => `${SIGN_IN_PAGE}?error=${encodeURIComponent(reason)}`;
   // Ids and the reason only: no token, email or cookie goes to the log. `reason` is what a failure counter groups by.
   const loginFailed = (log: Logger, provider: SignInProvider, reason: string) =>
