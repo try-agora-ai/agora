@@ -208,6 +208,10 @@
     "font/serif": {
       "type": "string",
       "value": "Instrument Serif"
+    },
+    "color/ring-50": {
+      "type": "color",
+      "value": "#245cff80"
     }
   },
   "children": [
@@ -12451,6 +12455,58 @@
       ],
       "x": 816,
       "y": 13200
+    },
+    {
+      "type": "frame",
+      "id": "skip-link-focused",
+      "name": "Navigation / Skip link / State=Focused",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Skip link",
+        "variant": {
+          "State": "Focused"
+        }
+      },
+      "height": 38,
+      "layout": "horizontal",
+      "cornerRadius": "$radius/lg",
+      "stroke": "$color/ring-50",
+      "strokeWidth": 3,
+      "strokeAlignment": "outer",
+      "children": [
+        {
+          "type": "frame",
+          "id": "skip-link-focused-box",
+          "name": "Box",
+          "height": "fill_container",
+          "layout": "horizontal",
+          "padding": [
+            0,
+            "$spacing/3"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/lg",
+          "fill": "$color/background",
+          "stroke": "$color/ring",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "skip-link-focused-label",
+              "name": "Label",
+              "content": "Skip to conversation",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 13600
     }
   ]
 }

@@ -2691,6 +2691,46 @@ const agentProfiles = ["Workspace", "Archived"].map((kind) => {
   );
 });
 
+// #179 (proposal, founder's acceptance pending): "Skip to conversation", the first Tab stop of a Room. Hidden until it
+// has the focus, so the only state drawn is Focused: the Outline button's border and fill, the field's ring stroke,
+// and the shadcn focus ring (`ring-ring/50`, 3 px). It sits over the
+// top left corner of the sidebar, 12 px from each edge (design/179-skip-link/).
+// pen.dev takes opacity only in the hex, so the Tailwind `ring/50` is a variable derived from `ring` (docs/DESIGN.md).
+variables["color/ring-50"] = { type: "color", value: `${declarations.ring}80` };
+const skipLink = component(
+  "skip-link-focused",
+  "Navigation",
+  "Skip link",
+  { State: "Focused" },
+  {
+    // The ring is an outer stroke on the component and the border an inner one on its child: a node has one stroke,
+    // and a pen.dev shadow has no spread.
+    height: 38,
+    layout: "horizontal",
+    cornerRadius: "$radius/lg",
+    stroke: "$color/ring-50",
+    strokeWidth: 3,
+    strokeAlignment: "outer",
+    children: [
+      {
+        type: "frame",
+        id: "skip-link-focused-box",
+        name: "Box",
+        height: "fill_container",
+        layout: "horizontal",
+        padding: [0, "$spacing/3"],
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        fill: "$color/background",
+        stroke: "$color/ring",
+        strokeWidth: 1,
+        strokeAlignment: "inner",
+        children: [text("skip-link-focused-label", "Label", "Skip to conversation", 13, "500", "$color/foreground")],
+      },
+    ],
+  },
+);
+
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
@@ -2729,6 +2769,7 @@ const rows = [
   queues,
   [],
   [activityHeader, ...describedAgentRows],
+  [skipLink],
 ];
 let y = 0;
 for (const row of rows) {

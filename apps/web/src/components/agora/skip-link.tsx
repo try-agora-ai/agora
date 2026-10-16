@@ -8,7 +8,7 @@ type Props = {
 
 /**
  * #179: the first stop of the Tab order, hidden until it has the focus, so a keyboard or screen reader skips the
- * sidebar. No pen.dev design yet: it borrows the Button's border, radius and focus ring.
+ * sidebar. `Navigation / Skip link` in the pen.dev library (design/179-skip-link/), a proposal pending the founder.
  */
 export function SkipLink({ targetId, children }: Props) {
   function skip(event: MouseEvent<HTMLAnchorElement>) {
