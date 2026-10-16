@@ -51,33 +51,39 @@ it("has two workspaces with an Owner and a member each", async () => {
   expect(davi.workspace).toMatchObject({ name: "Globex", role: "member" });
 });
 
-/** The name of each Room a person sees, with the number of messages in it. */
+/**
+ * Each Room a person sees, as `[name, messages]` sorted by name. A list and not an object: two Rooms with the same
+ * name stay two entries, so a seed that copies the Rooms does not pass.
+ */
 async function roomsWithMessages(app: ReturnType<typeof createApp>, email: string) {
   const headers = await signInAs(app, email);
   const rooms = await roomsOf(app, headers);
   const named = await Promise.all(
-    rooms.map(async (room) => {
+    rooms.map(async (room): Promise<[string, number]> => {
       const { events } = await expectJson(
         await app.request(`/rooms/${room.id}/events`, { headers }),
         200,
         RoomEventsResponse,
       );
-      return [room.name, events.filter((event) => event.type === "message.posted").length] as const;
+      return [room.name, events.filter((event) => event.type === "message.posted").length];
     }),
   );
-  return Object.fromEntries(named);
+  return named.sort(([a], [b]) => a.localeCompare(b));
 }
 
 /** Every sample person with the Rooms they see and the messages in each: the whole sample data. */
 const SAMPLE_ROOMS = {
-  "ana@acme.test": { "Launch plan": 3, "Weekly sync": 3 },
-  "bruno@acme.test": { "Design review": 3 },
-  "carla@globex.test": { Hiring: 3 },
-  "davi@globex.test": { Onboarding: 3 },
+  "ana@acme.test": [
+    ["Launch plan", 3],
+    ["Weekly sync", 3],
+  ],
+  "bruno@acme.test": [["Design review", 3]],
+  "carla@globex.test": [["Hiring", 3]],
+  "davi@globex.test": [["Onboarding", 3]],
 };
 
 async function sampleRoomsOf(app: ReturnType<typeof createApp>) {
-  const found: Record<string, Record<string, number>> = {};
+  const found: Record<string, [string, number][]> = {};
   for (const email of Object.keys(SAMPLE_ROOMS)) found[email] = await roomsWithMessages(app, email);
   return found;
 }
@@ -112,6 +118,13 @@ it("seeding again changes nothing", async () => {
   const { people } = await expectJson(await app.request("/auth/people"), 200, SignInPeopleResponse);
   expect(people).toHaveLength(4);
   expect(await sampleRoomsOf(app)).toEqual(SAMPLE_ROOMS);
+});
+
+// fails if: the sample data can be written by the API of production
+it("refuses to seed without the sign-in without a provider", async () => {
+  const deps = makeTestDeps();
+
+  await expect(seedSampleData(deps)).rejects.toThrow("DEV_SIGN_IN");
 });
 
 /**
