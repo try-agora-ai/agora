@@ -59,7 +59,7 @@ As vistas 7.1 a 7.6 mostram a v1 épico a épico: em verde o que o épico constr
 - O que a pessoa vê quando a resposta é segurada e o tempo máximo de espera (DEC-051).
 - Suspensão (fluxo 7): se suspensos contam como membros atuais ao ampliar as permissões (fluxo 6).
 - Contrato de retenção de dados com a OpenAI (DEC-062).
-- Testes do pi numa activity do Temporal e do OpenTelemetry com Hono (DEC-058). Hospedagem, região e destino do Qdrant propostos no [ADR-0021](../docs/adr/0021-railway-production-hosting.md), aguardando aprovação do fundador no pull request; fornecedores de KMS, Sandbox e observabilidade ainda a escolher nas issues que os usam.
+- Testes do pi numa activity do Temporal e do OpenTelemetry com Hono (DEC-058). Hospedagem, região e destino do Qdrant propostos no [ADR-0021](../docs/adr/0021-railway-production-hosting.md), aguardando aprovação do fundador no pull request; fornecedores de KMS e Sandbox ainda a escolher nas issues que os usam. A observabilidade é o Grafana Cloud, sem coletor ([ADR-0032](../docs/adr/0032-otlp-direto-para-o-grafana-cloud.md)).
 - Desenho da área Manage (DEC-060).
 - Tetos de agents por mensagem, de runs por Room e de fila; tempo máximo de espera entre runs (DEC-055).
 - Discovery aprofundado de agent acionando agent (DEC-055).

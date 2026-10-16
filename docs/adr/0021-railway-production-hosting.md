@@ -22,7 +22,7 @@ Produção no Railway, em **US East (Virginia)**. A tabela define o destino das 
 | PostgreSQL 18 | Railway, com HA e PITR habilitados na implantação; bancos separados no mesmo servidor/cluster inicialmente (ADR-0004) |
 | Valkey 9.1 e Qdrant | Railway, templates da comunidade com versão conferida; sem HA gerenciada |
 | Object Storage | Buckets Railway compatíveis com S3 |
-| Coletor OpenTelemetry | Railway; exporta para uma única ferramenta ainda a escolher (ADR-0014) |
+| Coletor OpenTelemetry | Não há: os serviços exportam direto ao Grafana Cloud por OTLP/HTTP (ADR-0032) |
 | Workflows e Upsert Queue | Temporal Cloud; payloads no Object Storage, execução dos workers no Railway |
 | Sandbox & Egress Proxy (v2) | Fornecedor externo com microVM; escolha na issue que o implementar |
 | Chave mestra de Connection Credentials | KMS externo; fornecedor na issue do cofre, sem presumir um KMS do Railway |
@@ -40,7 +40,7 @@ Produção no Railway, em **US East (Virginia)**. A tabela define o destino das 
 
 ## Consequências
 
-Menos infraestrutura própria, mas limites do proxy, manutenção dos templates e configuração de recuperação continuam sob nossa responsabilidade. A estimativa do fundador é **US$ 150–250/mês**, sem Temporal Cloud e observabilidade; não é cotação, medição nem teto aprovado. O limite de custo para rever a decisão fica a definir pelo fundador. O fornecedor de observabilidade, o Sandbox e o KMS continuam pendentes.
+Menos infraestrutura própria, mas limites do proxy, manutenção dos templates e configuração de recuperação continuam sob nossa responsabilidade. A estimativa do fundador é **US$ 150–250/mês**, sem Temporal Cloud e observabilidade; não é cotação, medição nem teto aprovado. O limite de custo para rever a decisão fica a definir pelo fundador. O Sandbox e o KMS continuam pendentes; a observabilidade é o Grafana Cloud (ADR-0032).
 
 ## Como é conferido
 

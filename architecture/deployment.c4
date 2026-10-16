@@ -25,7 +25,6 @@ deployment {
           description 'Template da comunidade; sem HA gerenciada.'
         }
         objects = instanceOf agora.blob
-        collector = instanceOf agora.telemetryCollector
       }
     }
 
@@ -48,7 +47,8 @@ deployment {
     }
 
     provider monitoring {
-      title 'Observabilidade · fornecedor pendente'
+      title 'Grafana Cloud'
+      description 'Recebe direto dos serviços, sem coletor no Railway (ADR-0032).'
       backend = instanceOf observability
     }
 
@@ -86,6 +86,12 @@ deployment {
         }
       }
     }
+
+    provider monitoring {
+      title 'Grafana Cloud'
+      description 'Traces e logs da API, direto por OTLP/HTTP (ADR-0032). As credenciais ficam nas variáveis do serviço.'
+      backend = instanceOf observability
+    }
   }
 }
 views {
@@ -104,8 +110,8 @@ views {
 
   deployment view staging {
     title '10 · Staging no Railway'
-    description 'Ambiente de QA da #141: web, API, Postgres e Valkey. O Run Worker entra quando a #18 trouxer a imagem.'
-    include staging.railway.usEast.*
+    description 'Ambiente de QA da #141: web, API, Postgres e Valkey; a API envia traces e logs ao Grafana Cloud (#173). O Run Worker entra quando a #18 trouxer a imagem.'
+    include staging.railway.usEast.*, staging.monitoring.*
     style staging.railway {
       color primary
     }

@@ -38,6 +38,9 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `api` | `NODE_ENV` | `production` (a imagem já define; `staging` impede a partida) |
 | `api` | `PORT`, `HOST` | Não definir: `3000` e `::`, que escuta em IPv6 e IPv4 |
 | `api` | `RAILWAY_DOCKERFILE_PATH` | `apps/api/Dockerfile` |
+| `api` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Endpoint OTLP da stack do Grafana Cloud (`https://otlp-gateway-<região>.grafana.net/otlp`), do tile "OpenTelemetry" do portal (ADR-0032). Sem ela, nada é enviado |
+| `api` | `OTEL_EXPORTER_OTLP_HEADERS` | `Authorization=Basic <instance id:token em base64>`, do mesmo tile; o token só com permissão de escrita |
+| `api` | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `agora-api` e `deployment.environment.name=staging` |
 | `web` | `API_ORIGIN` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000` |
 | `web` | `NGINX_RESOLVER` | `[fd12::10]`, o DNS da rede privada |
 | `web` | `PORT` | Não definir: `8080`, a porta do domínio público |
