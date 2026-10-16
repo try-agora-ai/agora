@@ -57,6 +57,8 @@ it("closes the server, Postgres and Redis and returns exit code 0", async () => 
   expect(server.listening).toBe(false);
   expect(deps.db.$client.ended).toBe(true);
   await expect(deps.redis.ping()).rejects.toThrow("The client is closed");
+  // fails if: the connection to Temporal, which launches runs (#18), stays open after the shutdown
+  expect(deps.runLauncher.closed).toBe(true);
   expect(deps.logger.lines.filter((line) => line.level === "error")).toEqual([]);
 });
 
