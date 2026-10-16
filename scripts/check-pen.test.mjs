@@ -74,3 +74,22 @@ test("accepts an image fill and still reports a literal color in the same fill l
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// fails if: a closed Room cannot show an unread mention and a working agent at once (#17 and #176 on the same row)
+test("the library's Room item lists every combination of State, Mentioned and Working", () => {
+  const lib = JSON.parse(readFileSync(join(dir, "agora.lib.pen"), "utf8"));
+  const variants = lib.children
+    .filter((n) => n.metadata?.component === "Navigation / Room item")
+    .map(({ metadata: { variant } }) => `${variant.State} ${variant.Mentioned} ${variant.Working}`)
+    .sort();
+  assert.deepEqual(variants, [
+    "Default No No",
+    "Default No Yes",
+    "Default Yes No",
+    "Default Yes Yes",
+    "Selected No No",
+    "Selected No Yes",
+    "Selected Yes No",
+    "Selected Yes Yes",
+  ]);
+});
