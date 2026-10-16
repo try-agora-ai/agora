@@ -153,6 +153,8 @@ function renameRoomProblem(error: RenameRoomError): ProblemInput<400 | 403 | 404
         title: "Name unchanged",
         detail: "The Room already has this name.",
       };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
     default:
       return assertNever(error);
   }
