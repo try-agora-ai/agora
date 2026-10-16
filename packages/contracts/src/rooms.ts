@@ -26,7 +26,10 @@ export type RoomCreatedResponse = z.infer<typeof RoomCreatedResponse>;
  * Response of `GET /rooms`: the Rooms the person is an active member of, the most recent activity first. `mentioned`:
  * a message after the last one they saw mentions them (#17), and the list shows "@" beside the Room.
  */
-export const RoomListResponse = z.strictObject({ rooms: z.array(RoomSummary.extend({ mentioned: z.boolean() })) });
+export const RoomListResponse = z.strictObject({
+  // The default reads an answer of an API from before #17, while the web and the API are deployed apart.
+  rooms: z.array(RoomSummary.extend({ mentioned: z.boolean().default(false) })),
+});
 export type RoomListResponse = z.infer<typeof RoomListResponse>;
 
 const RoomRole = z.enum(["admin", "member"]);
@@ -37,7 +40,7 @@ const RoomRole = z.enum(["admin", "member"]);
  */
 export const RoomResponse = RoomSummary.extend({
   members: z.array(z.strictObject({ userId: UserId, name: z.string(), role: RoomRole })),
-  agents: z.array(z.strictObject({ agentId: AgentId, name: z.string(), archived: z.boolean() })),
+  agents: z.array(z.strictObject({ agentId: AgentId, name: z.string(), archived: z.boolean() })).default([]),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 

@@ -4,6 +4,7 @@ export {
   AgentName,
   AgentParam,
   AgentResponse,
+  AgentRoomsResponse,
   ModelListResponse,
   RestoreAgentBody,
 } from "./agents.ts";
@@ -37,6 +38,7 @@ export { Problem, ProblemCode } from "./problem.ts";
 export {
   RealtimeHeaders,
   RealtimeHeartbeatBody,
+  RealtimeMentioned,
   RealtimePresence,
   RealtimeQuery,
   RealtimeReady,
@@ -46,11 +48,15 @@ export {
   RealtimeTypingBody,
 } from "./realtime.ts";
 export {
+  AddRoomAgentBody,
   AddRoomMemberBody,
   ChangeRoomMemberRoleBody,
   CreateRoomBody,
+  MarkRoomReadBody,
   PostMessageBody,
+  RemoveRoomAgentBody,
   RemoveRoomMemberBody,
+  RoomAgentParam,
   RoomCandidatesResponse,
   RoomCreatedResponse,
   RoomEvent,
