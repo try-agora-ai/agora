@@ -28,7 +28,10 @@ export type RoomListResponse = z.infer<typeof RoomListResponse>;
 
 const RoomRole = z.enum(["admin", "member"]);
 
-/** Response of `GET /rooms/:roomId`, only for an active member of the Room. */
+/**
+ * Response of `GET /rooms/:roomId`, for an active member of the Room and for an Owner of the workspace, who reads it
+ * without being a member (#21) and so is not in `members`.
+ */
 export const RoomResponse = RoomSummary.extend({
   members: z.array(z.strictObject({ userId: UserId, name: z.string(), role: RoomRole })),
 });
@@ -130,3 +133,43 @@ export const RoomCandidatesResponse = z.strictObject({
   people: z.array(z.strictObject({ userId: UserId, name: z.string(), email: z.string() })),
 });
 export type RoomCandidatesResponse = z.infer<typeof RoomCandidatesResponse>;
+
+/** Body of `POST /rooms/:roomId/join` (#21): an Owner who reads the Room adds themself. `eventId` as in a message. */
+export const JoinRoomBody = z.strictObject({ eventId: z.uuid() });
+export type JoinRoomBody = z.infer<typeof JoinRoomBody>;
+
+/**
+ * Response of `GET /rooms/all`, only for Owners (#21): every Room of the workspace, the most recent first, with its
+ * admins, how many members it has and whether the Owner asking is one of them.
+ */
+export const AllRoomsResponse = z.strictObject({
+  rooms: z.array(
+    RoomSummary.extend({
+      admins: z.array(z.strictObject({ userId: UserId, name: z.string() })),
+      memberCount: z.number().int().min(0),
+      isMember: z.boolean(),
+    }),
+  ),
+});
+export type AllRoomsResponse = z.infer<typeof AllRoomsResponse>;
+
+/** Query of `GET /rooms/access-log`: only the openings of one Room, of one Owner, or both. */
+export const AccessLogQuery = z.strictObject({ roomId: RoomId.optional(), userId: UserId.optional() });
+export type AccessLogQuery = z.infer<typeof AccessLogQuery>;
+
+/**
+ * Response of `GET /rooms/access-log`, only for Owners (#21): the "Access log" tab, each opening of a Room by an Owner
+ * who was not a member of it, the most recent first. Who, which Room and when; never what the Room holds.
+ */
+export const AccessLogResponse = z.strictObject({
+  entries: z.array(
+    z.strictObject({
+      userId: UserId,
+      ownerName: z.string(),
+      roomId: RoomId,
+      roomName: z.string(),
+      openedAt: z.iso.datetime(),
+    }),
+  ),
+});
+export type AccessLogResponse = z.infer<typeof AccessLogResponse>;

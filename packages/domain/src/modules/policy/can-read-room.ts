@@ -1,18 +1,20 @@
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 
 /** What the policy needs to know about a person and a Room. `membership` is `null` when they are not in it. */
 export type RoomAccessFacts = {
   membership: RoomMembershipFact | null;
 };
+
+/** The facts of reading: also the person's role in the workspace as it is now, `null` when they left it. */
+export type RoomReadFacts = RoomAccessFacts & { workspaceRole: WorkspaceRole | null };
+
 export type RoomMembershipFact = { role: "admin" | "member"; status: "active" };
 
 /**
- * Whether the person reads the Room: only an active member does. Being Owner of the workspace does not count
- * yet; the Owner's access, with each opening recorded, comes with its own issue.
+ * Whether the person reads the Room: an active member does, and so does an Owner of the workspace, without being a
+ * member (#21); the caller records each opening by an Owner who is not a member. The role is the one read with the
+ * facts, never the session's, so an Owner who loses the role stops reading on their next read.
  */
-export function canReadRoom<F extends RoomAccessFacts>(
-  _actor: AuthContext,
-  facts: F,
-): facts is F & { membership: RoomMembershipFact } {
-  return facts.membership?.status === "active";
+export function canReadRoom(_actor: AuthContext, facts: RoomReadFacts): boolean {
+  return facts.membership?.status === "active" || facts.workspaceRole === "owner";
 }

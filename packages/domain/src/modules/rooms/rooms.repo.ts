@@ -4,7 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import type { MemberChangeType, RoomEvent, RoomEventAuthor } from "./room-event.ts";
-import { room, roomEvent, roomMember } from "./rooms.schema.ts";
+import { auditEntry, room, roomEvent, roomMember } from "./rooms.schema.ts";
 
 export type RoomRole = "admin" | "member";
 // Every read below takes only `active` rows; a `removed` row is the record of a past participation (ADR-0024).
@@ -344,4 +344,87 @@ export async function listEvents(
     .limit(page.limit);
   const events = rows.map(toRoomEvent);
   return fromTheEnd ? events.reverse() : events;
+}
+
+/** When the person last opened the Room as an Owner reading it, `null` if never. */
+export async function findLastOwnerOpening(tx: Tx, auth: AuthContext, roomId: string): Promise<Date | null> {
+  const [row] = await tx
+    .select({ createdAt: auditEntry.createdAt })
+    .from(auditEntry)
+    .where(
+      and(
+        inWorkspace(auditEntry.workspaceId, auth),
+        eq(auditEntry.type, "owner.room_opened"),
+        eq(auditEntry.actorId, auth.userId),
+        eq(auditEntry.roomId, roomId),
+      ),
+    )
+    .orderBy(desc(auditEntry.createdAt))
+    .limit(1);
+  return row?.createdAt ?? null;
+}
+
+/** Appends an `owner.room_opened` entry for the caller; the log of audit only receives inserts. */
+export async function insertOwnerOpening(
+  tx: Tx,
+  auth: AuthContext,
+  values: { id: string; roomId: string; createdAt: Date },
+): Promise<void> {
+  await tx.insert(auditEntry).values({
+    ...values,
+    workspaceId: auth.workspaceId,
+    type: "owner.room_opened",
+    actorId: auth.userId,
+  });
+}
+
+export type OwnerOpeningRow = { userId: string; roomId: string; roomName: string; openedAt: Date };
+
+/** The openings of Rooms by Owners in the caller's workspace, the most recent first, optionally of one Room or Owner. */
+export async function listOwnerOpenings(
+  db: Db,
+  auth: AuthContext,
+  filter: { roomId?: string | undefined; userId?: string | undefined; limit: number },
+): Promise<OwnerOpeningRow[]> {
+  return db
+    .select({
+      userId: auditEntry.actorId,
+      roomId: auditEntry.roomId,
+      roomName: room.name,
+      openedAt: auditEntry.createdAt,
+    })
+    .from(auditEntry)
+    .innerJoin(room, and(eq(room.id, auditEntry.roomId), eq(room.workspaceId, auditEntry.workspaceId)))
+    .where(
+      and(
+        inWorkspace(auditEntry.workspaceId, auth),
+        eq(auditEntry.type, "owner.room_opened"),
+        filter.roomId === undefined ? undefined : eq(auditEntry.roomId, filter.roomId),
+        filter.userId === undefined ? undefined : eq(auditEntry.actorId, filter.userId),
+      ),
+    )
+    .orderBy(desc(auditEntry.createdAt), desc(auditEntry.id))
+    .limit(filter.limit);
+}
+
+/** Every Room of the caller's workspace, the most recent first: "All rooms", only for an Owner (#21). */
+export async function listRoomsOfWorkspace(db: Db, auth: AuthContext): Promise<RoomView[]> {
+  return db
+    .select({ id: room.id, name: room.name, createdAt: room.createdAt })
+    .from(room)
+    .where(inWorkspace(room.workspaceId, auth))
+    .orderBy(desc(room.createdAt), desc(room.id));
+}
+
+/** The active members of every Room of the caller's workspace, in the order they joined. */
+export async function listMembersOfWorkspaceRooms(
+  db: Db,
+  auth: AuthContext,
+): Promise<Array<{ roomId: string; userId: string; role: RoomRole }>> {
+  const rows = await db
+    .select({ roomId: roomMember.roomId, userId: roomMember.userId, role: roomMember.role })
+    .from(roomMember)
+    .where(and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.status, "active")))
+    .orderBy(asc(roomMember.createdAt), asc(roomMember.id));
+  return rows.map((row) => ({ ...row, role: asRole(row.role) }));
 }

@@ -18,4 +18,9 @@ export type Deps = {
   modelProviders: ModelProvider[];
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
+  /**
+   * How long after an Owner's recorded opening of a Room they are not in another reading of it is the same session and
+   * records nothing (#21): reconnections, reloads and pages of history.
+   */
+  ownerOpeningWindowMs: number;
 };
