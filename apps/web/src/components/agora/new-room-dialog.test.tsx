@@ -55,6 +55,24 @@ it("the hint shows the n/80 counter from 70 characters on", () => {
   expect(screen.getByText("Up to 80 characters. (70/80)")).toBeVisible();
 });
 
+// fails if: a refused name loses what was typed, does not say why, or reaches Work to be created
+it("refuses a blank name and one over 80 characters, saying why and keeping the text", () => {
+  const { created } = renderDialog();
+
+  type("   ");
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Create room" }));
+  expect(within(dialog()).getByText("Enter a name for the Room.")).toBeVisible();
+  expect(nameField()).toHaveValue("   ");
+  expect(nameField()).toHaveAttribute("aria-invalid", "true");
+
+  const tooLong = "A".repeat(81);
+  type(tooLong);
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Create room" }));
+  expect(within(dialog()).getByText("Use at most 80 characters for the Room name. (81/80)")).toBeVisible();
+  expect(nameField()).toHaveValue(tooLong);
+  expect(created).toEqual([]);
+});
+
 // fails if: the field does not start focused, ready to type
 it("opens with the name field focused", () => {
   renderDialog();
