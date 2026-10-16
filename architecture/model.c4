@@ -107,8 +107,9 @@ model {
     description 'Chave mestra do cofre de Connection Credentials fora do Railway; fornecedor a escolher na issue do cofre (ADR-0021).'
   }
 
-  observability = externo 'Backend de observabilidade' {
-    description 'Uma única ferramenta a escolher; recebe telemetria OpenTelemetry sem conteúdo das Rooms (ADR-0014, ADR-0021).'
+  observability = externo 'Grafana Cloud' {
+    technology 'OTLP/HTTP'
+    description 'A única ferramenta de observabilidade (ADR-0014). Recebe traces e logs direto dos serviços, sem coletor nosso, e nunca o conteúdo das Rooms (ADR-0033).'
   }
 
   // ───────────────────────── Ágora ─────────────────────────
@@ -582,12 +583,6 @@ model {
       }
     }
 
-    telemetryCollector = servico 'OpenTelemetry Collector' {
-      #adotado #v1
-      technology 'OpenTelemetry, OTLP'
-      description 'Coletor no Railway; exporta telemetria para a ferramenta escolhida, sem texto das mensagens, prompts ou segredos (ADR-0014, ADR-0021). Planejado, ainda não implantado.'
-    }
-
     // ── Dados ──
 
     postgres = armazenamento 'Postgres' {
@@ -630,13 +625,12 @@ model {
   // ───────────────────────── Relações ─────────────────────────
 
   agora.oauth -> kms 'protege a chave mestra'
-  agora.api -> agora.telemetryCollector 'OTLP'
-  agora.runWorker -> agora.telemetryCollector 'OTLP'
-  agora.connectors -> agora.telemetryCollector 'OTLP'
-  agora.core -> agora.telemetryCollector 'OTLP'
-  agora.oauth -> agora.telemetryCollector 'OTLP'
-  agora.classifier -> agora.telemetryCollector 'OTLP'
-  agora.telemetryCollector -> observability 'exporta telemetria sem conteúdo das Rooms'
+  agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
+  agora.runWorker -> observability 'OTLP/HTTP'
+  agora.connectors -> observability 'OTLP/HTTP'
+  agora.core -> observability 'OTLP/HTTP'
+  agora.oauth -> observability 'OTLP/HTTP'
+  agora.classifier -> observability 'OTLP/HTTP'
 
   membro -> agora.web 'conversa em Rooms, chats e com o Metis'
   adminRoom -> agora.web 'adiciona e remove pessoas e agents; declara as permissões da Room'

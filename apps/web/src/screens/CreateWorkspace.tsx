@@ -1,7 +1,9 @@
 import { CreateWorkspaceBody } from "@agora/contracts";
 import { type FormEvent, useState } from "react";
+import { AuthHeader, AuthPage } from "@/components/agora/auth-page.tsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 
 type Props = {
   userName: string;
@@ -9,7 +11,10 @@ type Props = {
   onCreate: (name: string) => Promise<string | null>;
 };
 
-/** The first access: the person names their workspace and becomes its Owner. */
+/**
+ * The first access: the person names their workspace and becomes its Owner (pen.dev: Auth / Create workspace,
+ * `design/170-sign-in-brand/first-access.pen`). The workspace is born with General (#115).
+ */
 export function CreateWorkspace({ userName, onCreate }: Props) {
   const [name, setName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -23,40 +28,47 @@ export function CreateWorkspace({ userName, onCreate }: Props) {
       setMessage(checked.error.issues[0]?.message ?? "Check the workspace name.");
       return;
     }
+    // pen.dev "Creating": the message about the last name goes while the corrected one is on its way.
+    setMessage(null);
     setPending(true);
     setMessage(await onCreate(name));
     setPending(false);
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold">Create workspace</h1>
-        <p className="text-muted-foreground">
-          Welcome, {userName}. Your workspace brings together your team, its Rooms and its agents.
-        </p>
-      </header>
+    <AuthPage>
+      <AuthHeader title="Create workspace">
+        Welcome, {userName}. Your workspace brings together your team, its Rooms and its agents.
+      </AuthHeader>
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
-        <label htmlFor="workspace-name" className="text-sm font-medium">
-          Workspace name
-        </label>
-        <Input
-          id="workspace-name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          aria-invalid={message !== null}
-          aria-describedby={message === null ? undefined : "workspace-name-error"}
-          autoFocus
-        />
-        {message !== null && (
-          <p id="workspace-name-error" role="alert" className="text-sm text-destructive">
-            {message}
-          </p>
-        )}
-        <Button type="submit" disabled={pending}>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="workspace-name" className="text-[13px] font-medium">
+            Workspace name
+          </label>
+          <Input
+            id="workspace-name"
+            className="h-10"
+            placeholder="Acme"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            aria-invalid={message !== null}
+            aria-describedby={message === null ? undefined : "workspace-name-error"}
+            autoFocus
+          />
+          {message !== null && (
+            <p id="workspace-name-error" role="alert" className="text-xs text-destructive">
+              {message}
+            </p>
+          )}
+        </div>
+        <Button type="submit" className="h-10" disabled={pending} aria-busy={pending}>
+          {pending && <Spinner aria-hidden="true" />}
           Create workspace
         </Button>
       </form>
-    </main>
+      <p className="text-[13px] text-muted-foreground">
+        Your workspace starts with General, a Room for everyone you invite.
+      </p>
+    </AuthPage>
   );
 }

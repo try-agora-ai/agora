@@ -6,6 +6,8 @@ design/123-members/emails.pen: ok
 design/123-members/invite-dialog.pen: ok
 design/123-members/members.pen: ok
 design/123-members/sign-in.pen: ok
+design/170-sign-in-brand/first-access.pen: ok
+design/170-sign-in-brand/sign-in.pen: ok
 design/176-agent-working/agent-working.pen: ok
 design/176-agent-working/proposals.pen: ok
 design/176-agent-working/sets.pen: ok

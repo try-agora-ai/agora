@@ -13,22 +13,22 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Conversation / Working line": "MzERH" (= screen)
-"Set": "bABB3"
-"working-line-one-inline": "hAOsS"
-"working-line-several-inline": "OPa5o"
-"working-line-with-queue-inline": "Q89Cz"
-"working-line-stopped-inline": "v4dRew"
-"working-line-failed-inline": "N0xTQ"
-"working-line-one-pinned": "estMf"
-"working-line-several-pinned": "qjXru"
-"working-line-with-queue-pinned": "JXH3p"
-"working-line-stopped-pinned": "vfC0H"
-"working-line-failed-pinned": "oyvI8"
+"Set / Conversation / Working line": "ZHz2R" (= screen)
+"Set": "U6Bxi"
+"working-line-one-inline": "Z5U8C6"
+"working-line-several-inline": "qk06U"
+"working-line-with-queue-inline": "eH6vI"
+"working-line-stopped-inline": "HwY58"
+"working-line-failed-inline": "y2fnAM"
+"working-line-one-pinned": "l8LYk"
+"working-line-several-pinned": "a9rWZT"
+"working-line-with-queue-pinned": "I5XwfW"
+"working-line-stopped-pinned": "o1Fsu"
+"working-line-failed-pinned": "rlzu3"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'bABB3' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'U6Bxi' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -41,20 +41,20 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Work / Activity queue item": "cMH7S" (= screen)
-"Set": "addfI"
-"Row": "BBmOO"
-"activity-item-working": "zNWiS"
-"activity-item-working-expanded": "EDGLv"
-"activity-item-queued": "U9v4f"
-"Row": "pNevJ"
-"activity-item-done": "CuMLF"
-"activity-item-stopped": "NeXjk"
-"activity-item-failed": "vvWrd"
+"Set / Work / Activity queue item": "P6r6m1" (= screen)
+"Set": "zlOyp"
+"Row": "LhZhG"
+"activity-item-working": "J1lLIu"
+"activity-item-working-expanded": "KFURB"
+"activity-item-queued": "OeH0A"
+"Row": "VbgsE"
+"activity-item-done": "kLQuj"
+"activity-item-stopped": "vNivS"
+"activity-item-failed": "l3lgF"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'addfI' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'zlOyp' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -67,17 +67,17 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Work / Activity queue": "a5uTo" (= screen)
-"Set": "Z1isC"
-"Row": "PcPjI"
-"activity-queue-epic-1": "GZYTl"
-"activity-queue-epic-4": "aFtqg"
-"activity-queue-stopped": "ZH8cc"
-"activity-queue-failed": "u033S"
+"Set / Work / Activity queue": "X3Lfy5" (= screen)
+"Set": "rJO6u"
+"Row": "PRurI"
+"activity-queue-epic-1": "oVl5V"
+"activity-queue-epic-4": "XnOeo"
+"activity-queue-stopped": "PgsEz"
+"activity-queue-failed": "vrXaP"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'Z1isC' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'rJO6u' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -90,14 +90,14 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Conversation / Run step": "z6TxSx" (= screen)
-"Set": "H6t2Ff"
-"run-step-done": "iE4qe"
-"run-step-current": "ve13s"
+"Set / Conversation / Run step": "XuSLl" (= screen)
+"Set": "aeEKu"
+"run-step-done": "weScf"
+"run-step-current": "dC75k"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'H6t2Ff' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'aeEKu' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -110,13 +110,13 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Conversation / Reply quote": "VfXeB" (= screen)
-"Set": "Y1YDQY"
-"reply-quote": "s4L1hK"
+"Set / Conversation / Reply quote": "C9mFw" (= screen)
+"Set": "tXDZV"
+"reply-quote": "vXUpv"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'Y1YDQY' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'tXDZV' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -129,13 +129,13 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Conversation / Message bubble · Actor=Agent": "V9hYB" (= screen)
-"Set": "jii5c"
-"message-agent-default": "fssNq"
+"Set / Conversation / Message bubble · Actor=Agent": "BqW8e" (= screen)
+"Set": "Fo71g"
+"message-agent-default": "r3pN1B"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'jii5c' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'Fo71g' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -148,13 +148,13 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Set / Work / Side panel header · Active=Activity": "JND0i" (= screen)
-"Set": "XrJFA"
-"side-panel-header-activity": "TaWEY"
+"Set / Work / Side panel header · Active=Activity": "icZ6V" (= screen)
+"Set": "L8vBpm"
+"side-panel-header-activity": "CfSA2"
 ```
 
 ## issues detected:
-- Properties 'x' and 'y' are ignored on node 'XrJFA' because it is inside a flexbox layout.
+- Properties 'x' and 'y' are ignored on node 'L8vBpm' because it is inside a flexbox layout.
 
 
 Review these issues and attempt to resolve them in subsequent calls.
@@ -165,13 +165,13 @@ OK
 Global variables (e.g. ids) carry over to subsequent calls!
 
 ## Print output
-Exported /tmp/pen-sets-Fl0NCR/MzERH.png  
-Exported /tmp/pen-sets-Fl0NCR/cMH7S.png  
-Exported /tmp/pen-sets-Fl0NCR/a5uTo.png  
-Exported /tmp/pen-sets-Fl0NCR/z6TxSx.png  
-Exported /tmp/pen-sets-Fl0NCR/VfXeB.png  
-Exported /tmp/pen-sets-Fl0NCR/V9hYB.png  
-Exported /tmp/pen-sets-Fl0NCR/JND0i.png
+Exported /tmp/pen-sets-cjJzfi/ZHz2R.png  
+Exported /tmp/pen-sets-cjJzfi/P6r6m1.png  
+Exported /tmp/pen-sets-cjJzfi/X3Lfy5.png  
+Exported /tmp/pen-sets-cjJzfi/XuSLl.png  
+Exported /tmp/pen-sets-cjJzfi/C9mFw.png  
+Exported /tmp/pen-sets-cjJzfi/BqW8e.png  
+Exported /tmp/pen-sets-cjJzfi/icZ6V.png
 
 
 Saved /home/acer-nitro/work/agora-wt-176/design/176-agent-working/sets.pen

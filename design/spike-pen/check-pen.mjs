@@ -18,6 +18,7 @@ const AREAS = [
   "Overlay",
   "People",
   "Work",
+  "Brand",
 ];
 // Properties whose value must come from a variable: color, spacing and radius, as in docs/DESIGN.md "Regras".
 const TOKEN_PROPERTIES = ["fill", "stroke", "gap", "padding", "cornerRadius"];
@@ -41,13 +42,15 @@ function* walk(nodes, path = "") {
 
 // Zero spacing or radius is the absence of a value, not a choice off the scale.
 const isAbsence = (property, value) => property !== "fill" && property !== "stroke" && value === 0;
+// An image fill points to a file of the repository (the brand scene, #170): an asset, not a color off the tokens.
+const isImage = (value) => typeof value === "object" && value?.type === "image";
 
 function literals(node, prefix) {
   const found = [];
   const inspect = (props, part) => {
     for (const property of TOKEN_PROPERTIES) {
       for (const value of [props[property]].flat()) {
-        if (value === undefined || isAbsence(property, value)) continue;
+        if (value === undefined || isAbsence(property, value) || isImage(value)) continue;
         if (typeof value === "string" && value.startsWith(prefix)) continue;
         found.push({ property, value, part });
       }

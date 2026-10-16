@@ -7,17 +7,18 @@
     "./client": "./src/client.ts"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
-    "start": "node --enable-source-maps dist/main.mjs",
+    "dev": "node --env-file-if-exists=../../.env --import ./src/instrument.ts --watch src/main.ts",
+    "start": "node --enable-source-maps --import ./dist/instrument.mjs dist/main.mjs",
     "db:migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
     "db:seed": "node --env-file-if-exists=../../.env src/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "bun build src/main.ts src/migrate.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg-native"
+    "build": "bun build src/main.ts src/migrate.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg --external=pg-native"
   },
   "dependencies": {
     "@agora/contracts": "workspace:*",
     "@agora/domain": "workspace:*",
+    "@agora/telemetry": "workspace:*",
     "@hono/node-server": "catalog:",
     "@hono/zod-validator": "catalog:",
     "hono": "catalog:",

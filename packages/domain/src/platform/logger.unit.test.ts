@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { errorFields } from "./logger.ts";
+import { createJsonLogger, errorFields, type LogRecord } from "./logger.ts";
 
 // fails if: SQLSTATE or a short Node error code is discarded along with the private error fields
 it.each(["23505", "22P02", "ECONNREFUSED", "ERR_SOCKET_CLOSED"])("preserves the short error code %s", (code) => {
@@ -156,4 +156,48 @@ it("omits frames from a cause formatted by the error's stack getter", () => {
   });
 
   expect(errorFields(error)).toEqual({ errorName: "Error", stack: undefined });
+});
+
+// fails if: a line misses the fields of the trace it was written in, or the forwarded record differs from the line
+it("adds the context fields to every line and forwards the same record without them", () => {
+  const lines: string[] = [];
+  const forwarded: LogRecord[] = [];
+  const time = new Date("2026-10-16T12:00:00.000Z");
+  const logger = createJsonLogger({
+    write: (line) => lines.push(line),
+    now: () => time,
+    context: () => ({ trace_id: "4bf92f3577b34da6a3ce929d0e0e4736", span_id: "00f067aa0ba902b7" }),
+    forward: (record) => forwarded.push(record),
+  });
+
+  logger.child({ requestId: "req-1" }).warn("request completed", { status: 503 });
+
+  expect(lines.map((line) => JSON.parse(line))).toEqual([
+    {
+      level: "warn",
+      time: "2026-10-16T12:00:00.000Z",
+      msg: "request completed",
+      trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+      span_id: "00f067aa0ba902b7",
+      requestId: "req-1",
+      status: 503,
+    },
+  ]);
+  expect(forwarded).toEqual([
+    { level: "warn", time, msg: "request completed", fields: { requestId: "req-1", status: 503 } },
+  ]);
+});
+
+// fails if: a line below the level is forwarded although it is not written
+it("forwards nothing below the level", () => {
+  const forwarded: LogRecord[] = [];
+  const logger = createJsonLogger({
+    level: "info",
+    write: () => undefined,
+    forward: (record) => forwarded.push(record),
+  });
+
+  logger.debug("noisy");
+
+  expect(forwarded).toEqual([]);
 });

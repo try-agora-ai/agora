@@ -11,6 +11,7 @@ import {
   UserX,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { AuthHeader, AuthPage } from "@/components/agora/auth-page.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,21 +28,6 @@ export type Refusal =
   | "email_unverified"
   | "already_in_workspace";
 
-/** The page around each state: the wordmark, then the content (pen.dev: `accept-invite.pen`). */
-function InvitePage({ children, brand = true }: { children: ReactNode; brand?: boolean }) {
-  return (
-    <main className="mx-auto flex min-h-screen max-w-112 flex-col justify-center gap-8 p-6">
-      {brand && (
-        <header className="flex flex-col gap-2 text-center">
-          <p className="font-[Instrument_Serif] text-5xl">Agora</p>
-          <p className="text-muted-foreground">People and agents working together.</p>
-        </header>
-      )}
-      {children}
-    </main>
-  );
-}
-
 /** A state that ends the invite: the glyph in a circle, what happened and what to do. */
 function Outcome({
   icon: Icon,
@@ -55,32 +41,25 @@ function Outcome({
   children: ReactNode;
 }) {
   return (
-    <InvitePage>
-      <div className="flex flex-col items-center gap-2 text-center">
-        <span
-          aria-hidden
-          className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground"
-        >
-          <Icon className="size-5" />
-        </span>
-        <h1 className="mt-2 text-xl font-semibold">{title}</h1>
-        <p className="text-sm text-muted-foreground">{text}</p>
-      </div>
+    <AuthPage>
+      <AuthHeader title={title} icon={{ glyph: Icon, tone: "muted" }}>
+        {text}
+      </AuthHeader>
       {children}
-    </InvitePage>
+    </AuthPage>
   );
 }
 
 export function InviteLoading() {
   return (
-    <InvitePage brand={false}>
+    <AuthPage>
       <Skeleton className="h-60" />
-    </InvitePage>
+    </AuthPage>
   );
 }
 
 const GoToAgora = ({ label, primary = false, onLeave }: { label: string; primary?: boolean; onLeave: () => void }) => (
-  <Button size="lg" variant={primary ? "default" : "outline"} onClick={onLeave}>
+  <Button className="h-10" variant={primary ? "default" : "outline"} onClick={onLeave}>
     {label}
   </Button>
 );
@@ -88,17 +67,17 @@ const GoToAgora = ({ label, primary = false, onLeave }: { label: string; primary
 type SignOutProps = { onSignOut: () => void; leaving: boolean };
 
 const SignOutLink = ({ onSignOut, leaving }: SignOutProps) => (
-  <Button variant="link" className="self-center" onClick={onSignOut} disabled={leaving}>
+  <Button variant="link" className="self-start px-0" onClick={onSignOut} disabled={leaving}>
     Sign out
   </Button>
 );
 
 export function InviteUnreachable({ onLeave }: { onLeave: () => void }) {
   return (
-    <InvitePage>
+    <AuthPage>
       <Notice>Couldn't open the invite. Check your connection and try again.</Notice>
       <GoToAgora label="Go to Agora" onLeave={onLeave} />
-    </InvitePage>
+    </AuthPage>
   );
 }
 
@@ -187,7 +166,7 @@ export function InviteRefused({ refusal, email, message, onLeave, onEmailLink, .
           text={`You're signed in as ${email}. Sign in with the email address the invite was sent to.`}
         >
           {failure}
-          <Button size="lg" onClick={signOut.onSignOut} disabled={signOut.leaving}>
+          <Button className="h-10" onClick={signOut.onSignOut} disabled={signOut.leaving}>
             Sign in with another account
           </Button>
         </Outcome>
@@ -200,7 +179,7 @@ export function InviteRefused({ refusal, email, message, onLeave, onEmailLink, .
           text={`Your account didn't confirm ${email}. Sign in with an email link to confirm it, then join the workspace.`}
         >
           {failure}
-          <Button size="lg" onClick={onEmailLink} disabled={signOut.leaving}>
+          <Button className="h-10" onClick={onEmailLink} disabled={signOut.leaving}>
             Email me a sign-in link
           </Button>
           <SignOutLink {...signOut} />
@@ -222,18 +201,18 @@ type DetailsProps = SignOutProps & {
 /** Who invited the person to which workspace, and Join workspace. */
 export function InviteDetails({ invite, email, joining, failed, message, onJoin, ...signOut }: DetailsProps) {
   return (
-    <InvitePage brand={false}>
-      <div className="flex flex-col items-center gap-2 text-center">
+    <AuthPage>
+      <div className="flex flex-col gap-3">
         <span
           aria-hidden
-          className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-lg font-semibold"
+          className="flex size-14 items-center justify-center rounded-xl bg-secondary text-xl font-semibold"
         >
           {initialsOf(invite.workspaceName)}
         </span>
-        <p className="mt-1 text-sm text-muted-foreground">{invite.inviterName} invited you to join</p>
-        <h1 className="text-2xl font-semibold">{invite.workspaceName}</h1>
+        <p className="text-sm text-muted-foreground">{invite.inviterName} invited you to join</p>
+        <h2 className="font-serif text-[40px] leading-[1.1]">{invite.workspaceName}</h2>
       </div>
-      <dl className="flex flex-col gap-2 rounded-xl border border-border p-4 text-[13px]">
+      <dl className="flex flex-col gap-3 rounded-lg border border-border p-4 text-[13px]">
         <div className="flex justify-between gap-4">
           <dt className="text-muted-foreground">You'll join as</dt>
           <dd>Member</dd>
@@ -246,7 +225,7 @@ export function InviteDetails({ invite, email, joining, failed, message, onJoin,
       {failed && <Notice>{`Couldn't join ${invite.workspaceName}. Check your connection and try again.`}</Notice>}
       {message !== null && <Notice>{message}</Notice>}
       <div className="flex flex-col gap-3">
-        <Button size="lg" onClick={onJoin} disabled={joining}>
+        <Button className="h-10" onClick={onJoin} disabled={joining}>
           {joining && <Spinner aria-hidden="true" />}
           {joining ? "Joining…" : "Join workspace"}
         </Button>
@@ -254,7 +233,7 @@ export function InviteDetails({ invite, email, joining, failed, message, onJoin,
           You're not part of {invite.workspaceName} until you join.
         </p>
       </div>
-      <p className="flex items-center justify-center gap-2 text-[13px] text-muted-foreground">
+      <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
         Not {email}?
         <Button
           variant="link"
@@ -265,6 +244,6 @@ export function InviteDetails({ invite, email, joining, failed, message, onJoin,
           Sign out
         </Button>
       </p>
-    </InvitePage>
+    </AuthPage>
   );
 }
