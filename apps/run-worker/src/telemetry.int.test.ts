@@ -181,6 +181,16 @@ async function startStack(...answers: Parameters<FakeOpenAiResponses["willAnswer
       });
       return posted.status;
     },
+    /** The ids of the Room's runs, as the telemetry names them (`run_…`). */
+    runIds: async () => {
+      const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+      if (!log.ok) throw new Error(log.error.code);
+      return [
+        ...new Set(
+          log.value.events.flatMap((e) => (e.type === "run.state_changed" ? [toPublicId("run", e.payload.runId)] : [])),
+        ),
+      ];
+    },
     /** Resolves once `count` runs of the Room are done. */
     runsDone: (count: number) =>
       expect
@@ -285,6 +295,42 @@ it("each run stays in the trace of the request that asked for it, even when its 
   for (const request of requests) {
     expect(runs.filter((run) => run.traceId === request.traceId)).toHaveLength(1);
   }
+});
+
+// fails if: a span of the run, the workflow's, an activity's, the model's or one of the automatic Postgres spans, does
+// not carry the run's id under its own name, or any span names an attribute run_id, Temporal's name for its own ids
+// (#22)
+it("every span of a run carries agora.run.id, the Postgres ones included, and none is named run_id", async () => {
+  const { receiver, api, startWorker, mention, runsDone, runIds } = await startStack({
+    kind: "reply",
+    text: reply,
+    usage: { input: 1000, output: 500 },
+  });
+  const worker = await startWorker();
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [runId] = await runIds();
+  const root = receiver.spans.find((span) => span.name === "RunWorkflow:agentRunWorkflow");
+  const ofRun = new Set([root?.spanId]);
+  // The run's spans: its workflow's and every span below it, in the order the receiver got them or not.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const span of receiver.spans) {
+      if (!ofRun.has(span.spanId) && ofRun.has(span.parentSpanId)) {
+        ofRun.add(span.spanId);
+        grew = true;
+      }
+    }
+  }
+  const spans = receiver.spans.filter((span) => ofRun.has(span.spanId));
+  expect(spans.some((span) => span.attributes["db.operation.name"] !== undefined)).toBe(true);
+  expect(spans.some((span) => span.name === "chat gpt-4.1")).toBe(true);
+  expect(spans.filter((span) => span.attributes["agora.run.id"] !== runId).map((span) => span.name)).toEqual([]);
+  expect(receiver.spans.filter((span) => "run_id" in span.attributes).map((span) => span.name)).toEqual([]);
 });
 
 /** The mention of the test helper, with the agent's id as the API takes it. */

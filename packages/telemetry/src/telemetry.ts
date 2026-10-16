@@ -1,4 +1,12 @@
-import { isSpanContextValid, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import {
+  type Context,
+  context,
+  createContextKey,
+  isSpanContextValid,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+} from "@opentelemetry/api";
 import { type AnyValue, logs, SeverityNumber } from "@opentelemetry/api-logs";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
@@ -15,10 +23,12 @@ import {
   BatchSpanProcessor,
   NodeTracerProvider,
   NoopSpanProcessor,
+  type Span,
   type SpanProcessor,
 } from "@opentelemetry/sdk-trace-node";
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
+  ATTR_AGORA_RUN_ID,
   ATTR_ERROR_TYPE,
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
@@ -41,6 +51,34 @@ import { safeSpanExporter } from "./safe-span-exporter.ts";
 type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
 type Started = WorkflowSpans & { shutdown(): Promise<unknown> };
 
+const RUN_ID_KEY = createContextKey(ATTR_AGORA_RUN_ID);
+
+/**
+ * #22: every span opened inside a run carries the run's id, the automatic ones (Postgres) included: an
+ * instrumentation's span does not take its parent's attributes, so this copies the id from the context when the span
+ * opens.
+ */
+class RunIdSpanProcessor implements SpanProcessor {
+  onStart(span: Span, parentContext: Context): void {
+    const runId = parentContext.getValue(RUN_ID_KEY);
+    if (typeof runId === "string") span.setAttribute(ATTR_AGORA_RUN_ID, runId);
+  }
+  onEnd(): void {
+    // The id is set when the span opens; nothing is left to do when it ends.
+  }
+  forceFlush(): Promise<void> {
+    return Promise.resolve();
+  }
+  shutdown(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+/** Runs `fn` as part of the run `runId` (`run_…`): every span opened inside it carries the run's id (#22). */
+export function inRun<T>(runId: string, fn: () => T): T {
+  return context.with(context.active().setValue(RUN_ID_KEY, runId), fn);
+}
+
 declare global {
   // The entry loaded by `node --import` and the program are bundled apart, each with its own copy of this module; the
   // handle lives on the global object so the program's copy finds what the entry started.
@@ -61,7 +99,7 @@ export function startTelemetry(options: { serviceName: string }): void {
     detectResources({ detectors: [envDetector] }),
   );
   const processor = new BatchSpanProcessor(safeSpanExporter(new OTLPTraceExporter()));
-  const tracerProvider = new NodeTracerProvider({ resource, spanProcessors: [processor] });
+  const tracerProvider = new NodeTracerProvider({ resource, spanProcessors: [new RunIdSpanProcessor(), processor] });
   tracerProvider.register();
   // Log records come only from our logger, whose fields are already the ones a log line may carry.
   const loggerProvider = new LoggerProvider({
