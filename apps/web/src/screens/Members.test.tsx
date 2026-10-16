@@ -64,6 +64,10 @@ const sent = (sentInvite: ReturnType<typeof invite>, extra: { resent?: boolean; 
 });
 
 const MEMBERS = "/api/members";
+const UNAUTHENTICATED = {
+  status: 401,
+  body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+};
 const PATH = "/manage/members";
 
 const peopleList = () => screen.findByRole("list", { name: "People" });
@@ -424,4 +428,28 @@ it("Work in the sidebar goes back to Work from Members", async () => {
 
   expect(await screen.findByText("No Rooms yet", { selector: "p.text-xs" })).toBeVisible();
   expect(window.location.pathname).toBe("/");
+});
+
+// fails if: an Owner with another Owner beside them cannot leave, leaving does not ask first, or the page stays
+it("an Owner who is not the only one leaves the workspace after confirming, and the session is read again", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": [SIGNED_IN, UNAUTHENTICATED],
+      "/api/rooms": NO_ROOMS,
+      [MEMBERS]: ACME,
+      [`DELETE ${MEMBERS}/${USER.id}`]: { status: 204, body: null },
+    },
+    PATH,
+  );
+  expect(await openActions(await rowOf("Ada Lovelace (you)"), "Ada Lovelace (you)")).toEqual([
+    "Change to member",
+    "Leave workspace",
+  ]);
+  choose("Leave workspace");
+
+  const dialog = await screen.findByRole("alertdialog", { name: "Leave Acme?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Leave workspace" }));
+
+  expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(api.requests).toContain(`DELETE ${MEMBERS}/${USER.id}`);
 });
