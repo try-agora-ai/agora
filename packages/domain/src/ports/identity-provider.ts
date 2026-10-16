@@ -1,3 +1,4 @@
+import type { WorkspaceRole } from "../platform/auth-context.ts";
 import type { Logger } from "../platform/logger.ts";
 
 // Who the person is: login with Google, Microsoft or a link by email, the session in a cookie and the workspace the session acts
@@ -16,6 +17,21 @@ export type IdentitySession = {
   };
   /** The workspace the session acts in; `null` until the person creates or joins one. */
   activeWorkspaceId: string | null;
+};
+
+/** A person one can sign in as directly, with the workspace they belong to (`null` when none). */
+type DirectSignInPerson = { id: string; name: string; email: string; workspaceName: string | null };
+
+/** Signing in as a person without going through Google or Microsoft. */
+type DirectSignIn = {
+  /** Every person one can sign in as, by workspace and then by name. */
+  listPeople(): Promise<DirectSignInPerson[]>;
+  /** Opens a session for the person and answers the redirect to `returnTo`; `null` when there is no such person. */
+  signInAs(request: Request, input: { userId: string; returnTo: string }, log: Logger): Promise<Response | null>;
+  /** Creates a person one can then sign in as. */
+  createPerson(input: { name: string; email: string }): Promise<{ userId: string }>;
+  /** Puts the person in the workspace with `role`; one removed from it comes back in their kept row (ADR-0024). */
+  addToWorkspace(input: { userId: string; workspaceId: string; role: WorkspaceRole }): Promise<void>;
 };
 
 export type IdentityProvider = {
@@ -46,4 +62,6 @@ export type IdentityProvider = {
   readSession(headers: Headers): Promise<IdentitySession | null>;
   /** Creates a workspace with the session's person as Owner and makes it the session's active workspace. */
   createWorkspace(headers: Headers, input: { name: string; slug: string }): Promise<{ workspaceId: string }>;
+  /** Present only when the provider offers it; whoever uses it does not know why. */
+  directSignIn?: DirectSignIn;
 };

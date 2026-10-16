@@ -85,6 +85,8 @@ Decisões do fundador (2026-10-15; o lugar do design é o ADR-0028). Toda featur
 3. **Código.** Depois do ok, a issue de código é liberada e segue o `.pen` e o PNG do repositório. Diferença entre o código e a tela aprovada é defeito, não escolha do agente.
 4. **Sincronização com o Figma.** Quando o fundador valida a tela no staging, a issue de código ganha uma tarefa de sincronização: um agente sobe a tela para `40 / Screens` e o componente novo para `30 / Components` pelo MCP da Figma, com instâncias e variáveis do próprio arquivo, e registra o link na issue. O orçamento é de 3 a 6 chamadas por tela (`docs/research/pen-dev.md`, seção 5), num lote por dia, seguindo "Cota do MCP"; com erro de cota, o agente para e anota na issue o que falta.
 
+A captura da tela no pull request vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada (README, "Entrar sem OAuth, só na sua máquina"); não monte uma prévia falsa com a API de teste.
+
 ### Ler e responder comentários
 
 Vale para comentários no Figma, que agora é a documentação do que está em produção; a revisão de tela nova é no pull request. O MCP oficial não lê nem responde comentários. Use `node scripts/figma-comments.mjs`, que chama a [API REST de comentários](https://developers.figma.com/docs/rest-api/comments-endpoints/). O OAuth do MCP e o token REST são credenciais diferentes.
