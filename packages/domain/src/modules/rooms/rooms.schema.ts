@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { agent } from "../agents/index.ts";
 import { user, workspace, workspaceMember } from "../identity/index.ts";
 
 export const room = pgTable(
@@ -58,6 +59,9 @@ export const roomMember = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     // ADR-0024: removing or leaving marks the row; it is never deleted. Set exactly when status is `removed`.
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    // #17: the seq of the last event the person saw in the Room. It only grows (`markRoomRead`); a mention after it
+    // shows the "@" beside the Room in their list.
+    lastReadSeq: bigint("last_read_seq", { mode: "number" }).notNull().default(0),
   },
   (table) => [
     foreignKey({
@@ -80,6 +84,51 @@ export const roomMember = pgTable(
     check("room_member_role_check", sql`${table.role} in ('admin', 'member')`),
     check("room_member_status_check", sql`${table.status} in ('active', 'removed')`),
     check("room_member_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
+ * An agent of the workspace's catalog put in a Room by an admin (#17): only then can the Room mention it. Removing it
+ * marks the row (ADR-0024); archiving the agent in the catalog leaves the row as it is.
+ */
+export const roomAgent = pgTable(
+  "room_agent",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    addedBy: uuid("added_by").notNull(),
+    // When it was added; the convention's name for it (the issue calls it added_at).
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "room_agent_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }).onDelete("cascade"),
+    // Only an agent of the Room's own workspace can be in it.
+    foreignKey({
+      name: "room_agent_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "room_agent_added_by_fk",
+      columns: [table.workspaceId, table.addedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // An agent is in a Room once at a time; a removed row stays beside the new one when it is added again.
+    uniqueIndex("room_agent_room_id_agent_id_active_key")
+      .on(table.roomId, table.agentId)
+      .where(sql`${table.status} = 'active'`),
+    // The Rooms an agent is in, for the archive confirmation of the catalog.
+    index("room_agent_workspace_id_agent_id_idx").on(table.workspaceId, table.agentId),
+    check("room_agent_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("room_agent_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
 );
 

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -107,6 +107,23 @@ export async function lockAgentRecord(tx: Tx, auth: AuthContext, agentId: string
     .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)))
     .for("update");
   return findAgentRecord(tx, auth, agentId);
+}
+
+/**
+ * The current name and whether each agent of the caller's workspace among `agentIds` is archived; an id of another
+ * workspace is left out. What a Room shows of its agents and checks before they are added or mentioned (#17).
+ */
+export async function findAgentSummaries(
+  db: Db | Tx,
+  auth: AuthContext,
+  agentIds: string[],
+): Promise<Map<string, { name: string; archived: boolean }>> {
+  if (agentIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: agent.id, name: agent.name, status: agent.status })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), inArray(agent.id, agentIds)));
+  return new Map(rows.map((row) => [row.id, { name: row.name, archived: asStatus(row.status) === "archived" }]));
 }
 
 /** One version of the agent, by its number; `undefined` when the agent or the version is not in the workspace. */

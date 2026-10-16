@@ -1,5 +1,5 @@
 {
-  "id": "57c0f9ba-1fa0-4c02-aefd-042cdbf6ca95",
+  "id": "98ce320a-feb5-4002-bcba-17d6e9b6f813",
   "prevId": "3d1063a3-aed5-4ab1-b31c-4e65b6c61b16",
   "version": "7",
   "dialect": "postgresql",
@@ -1136,6 +1136,166 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.room_agent": {
+      "name": "room_agent",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "room_agent_room_id_agent_id_active_key": {
+          "name": "room_agent_room_id_agent_id_active_key",
+          "columns": [
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"room_agent\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "room_agent_workspace_id_agent_id_idx": {
+          "name": "room_agent_workspace_id_agent_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "room_agent_room_fk": {
+          "name": "room_agent_room_fk",
+          "tableFrom": "room_agent",
+          "tableTo": "room",
+          "columnsFrom": [
+            "workspace_id",
+            "room_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "room_agent_agent_fk": {
+          "name": "room_agent_agent_fk",
+          "tableFrom": "room_agent",
+          "tableTo": "agent",
+          "columnsFrom": [
+            "workspace_id",
+            "agent_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "room_agent_added_by_fk": {
+          "name": "room_agent_added_by_fk",
+          "tableFrom": "room_agent",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "added_by"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "room_agent_status_check": {
+          "name": "room_agent_status_check",
+          "value": "\"room_agent\".\"status\" in ('active', 'removed')"
+        },
+        "room_agent_removed_at_check": {
+          "name": "room_agent_removed_at_check",
+          "value": "(\"room_agent\".\"status\" = 'removed') = (\"room_agent\".\"removed_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.room_event": {
       "name": "room_event",
       "schema": "",
@@ -1336,6 +1496,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_read_seq": {
+          "name": "last_read_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -1430,207 +1597,6 @@
         "room_member_removed_at_check": {
           "name": "room_member_removed_at_check",
           "value": "(\"room_member\".\"status\" = 'removed') = (\"room_member\".\"removed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.run": {
-      "name": "run",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_version_id": {
-          "name": "agent_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "trigger_seq": {
-          "name": "trigger_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "run_room_id_trigger_seq_agent_id_key": {
-          "name": "run_room_id_trigger_seq_agent_id_key",
-          "columns": [
-            {
-              "expression": "room_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "trigger_seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "run_unfinished_created_at_idx": {
-          "name": "run_unfinished_created_at_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"run\".\"status\" in ('queued', 'working')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "run_room_fk": {
-          "name": "run_room_fk",
-          "tableFrom": "run",
-          "tableTo": "room",
-          "columnsFrom": [
-            "workspace_id",
-            "room_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "run_agent_fk": {
-          "name": "run_agent_fk",
-          "tableFrom": "run",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "run_agent_version_fk": {
-          "name": "run_agent_version_fk",
-          "tableFrom": "run",
-          "tableTo": "agent_version",
-          "columnsFrom": [
-            "agent_id",
-            "agent_version_id"
-          ],
-          "columnsTo": [
-            "agent_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "run_requested_by_fk": {
-          "name": "run_requested_by_fk",
-          "tableFrom": "run",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "requested_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "run_status_check": {
-          "name": "run_status_check",
-          "value": "\"run\".\"status\" in ('queued', 'working', 'done')"
-        },
-        "run_started_at_check": {
-          "name": "run_started_at_check",
-          "value": "(\"run\".\"status\" = 'queued') = (\"run\".\"started_at\" is null)"
-        },
-        "run_finished_at_check": {
-          "name": "run_finished_at_check",
-          "value": "(\"run\".\"status\" = 'done') = (\"run\".\"finished_at\" is not null)"
-        },
-        "run_trigger_seq_check": {
-          "name": "run_trigger_seq_check",
-          "value": "\"run\".\"trigger_seq\" > 0"
         }
       },
       "isRLSEnabled": false

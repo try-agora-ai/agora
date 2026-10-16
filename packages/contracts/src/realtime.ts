@@ -87,3 +87,10 @@ export const RealtimeHeartbeatBody = z.strictObject({
  * `false` when they send or empty the composer. Only that the person writes travels, never what.
  */
 export const RealtimeTypingBody = z.strictObject({ roomId: RoomId, typing: z.boolean() });
+
+/**
+ * `event: room.mentioned`, without `id`: a message in one of the person's Rooms mentions them (#17), whichever Rooms
+ * the stream follows. The list of Rooms shows "@" beside it until the person opens it.
+ */
+export const RealtimeMentioned = z.strictObject({ roomId: RoomId });
+export type RealtimeMentioned = z.infer<typeof RealtimeMentioned>;

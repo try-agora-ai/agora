@@ -8,6 +8,15 @@ export type RoomEventAuthor = { type: "user"; id: string } | { type: "system" };
 export type MemberChangeType = "member.added" | "member.removed" | "member.promoted" | "member.demoted";
 type MemberChange = { type: MemberChangeType; payload: { userId: string; name: string } };
 
+/** Who a message mentions (#17), by id: an agent of the Room or a person of it. */
+export type Mention = { type: "agent" | "user"; id: string };
+/** Where a mention sits in the text, from `start` up to `end` (exclusive). */
+export type MentionSpan = Mention & { start: number; end: number };
+
+/** An agent put in the Room or taken out of it (#17), with its name when it happened. */
+export type AgentChangeType = "agent.added" | "agent.removed";
+type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: string } };
+
 /** An admin renamed the Room (#115): its name from this event on. */
 type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
 
@@ -20,10 +29,14 @@ type RunStateChanged = {
   payload: { runId: string; agentId: string; status: RunStatus; triggerSeq: number };
 };
 
-/** The events this code writes. A new type is added here in the pull request that first writes it. */
+/**
+ * The events this code writes. A new type is added here in the pull request that first writes it. A message without
+ * mentions has only its text, as every message before #17: the log's format only grows.
+ */
 type RoomEventBody =
-  | { type: "message.posted"; payload: { text: string } }
+  | { type: "message.posted"; payload: { text: string; mentions?: Mention[]; mentionSpans?: MentionSpan[] } }
   | MemberChange
+  | AgentChange
   | RoomRenamed
   | RunStateChanged;
 

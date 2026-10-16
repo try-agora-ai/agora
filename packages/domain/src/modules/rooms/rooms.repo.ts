@@ -1,10 +1,18 @@
-import { and, asc, desc, eq, gt, lt, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { MemberChangeType, RoomEvent, RoomEventAuthor, RunStatus } from "./room-event.ts";
-import { room, roomEvent, roomMember } from "./rooms.schema.ts";
+import type {
+  AgentChangeType,
+  MemberChangeType,
+  Mention,
+  MentionSpan,
+  RoomEvent,
+  RoomEventAuthor,
+  RunStatus,
+} from "./room-event.ts";
+import { room, roomAgent, roomEvent, roomMember } from "./rooms.schema.ts";
 
 export type RoomRole = "admin" | "member";
 // Every read below takes only `active` rows; a `removed` row is the record of a past participation (ADR-0024).
@@ -76,10 +84,28 @@ export async function findRoomWithMembership(
   return { room: { id: row.id, name: row.name, createdAt: row.createdAt }, membership };
 }
 
-/** The Rooms the caller is an active member of, the most recent activity first (for now, the creation). */
-export async function listRoomsOfCaller(db: Db, auth: AuthContext): Promise<RoomView[]> {
+/**
+ * The Rooms the caller is an active member of, the most recent activity first (for now, the creation). `mentioned`:
+ * a message after the last seq they saw mentions them, written by someone else (#17).
+ */
+export async function listRoomsOfCaller(db: Db, auth: AuthContext): Promise<Array<RoomView & { mentioned: boolean }>> {
+  const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
   return db
-    .select({ id: room.id, name: room.name, createdAt: room.createdAt })
+    .select({
+      id: room.id,
+      name: room.name,
+      createdAt: room.createdAt,
+      // Read through (room_id, seq): only the events after the last one the person saw.
+      mentioned: sql<boolean>`exists (
+        select 1 from ${roomEvent}
+        where ${roomEvent.workspaceId} = ${roomMember.workspaceId}
+          and ${roomEvent.roomId} = ${roomMember.roomId}
+          and ${roomEvent.seq} > ${roomMember.lastReadSeq}
+          and ${roomEvent.type} = 'message.posted'
+          and ${roomEvent.authorId} is distinct from ${auth.userId}
+          and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb
+      )`,
+    })
     .from(roomMember)
     .innerJoin(room, and(eq(room.id, roomMember.roomId), eq(room.workspaceId, roomMember.workspaceId)))
     .where(
@@ -198,6 +224,115 @@ export async function findOldestMember(tx: Tx, auth: AuthContext, roomId: string
 }
 
 /**
+ * Moves the person's last seen seq up to `seq`, never down and never past the Room's last seq: two tabs at different
+ * places leave the furthest one (#17). Nothing happens for someone who is not an active member.
+ */
+export async function advanceLastReadSeq(db: Db, auth: AuthContext, roomId: string, seq: number): Promise<void> {
+  await db
+    .update(roomMember)
+    .set({
+      lastReadSeq: sql`greatest(${roomMember.lastReadSeq}, least(${seq}::bigint, (
+        select ${room.lastSeq} from ${room} where ${room.id} = ${roomId} and ${room.workspaceId} = ${auth.workspaceId}
+      )))`,
+    })
+    .where(activeMember(auth, roomId, auth.userId));
+}
+
+/** Which of `userIds` are active members of the Room. Under the Room's lock, nobody joins or leaves meanwhile. */
+export async function findActiveMemberIds(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userIds: string[],
+): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await tx
+    .select({ userId: roomMember.userId })
+    .from(roomMember)
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.roomId, roomId),
+        eq(roomMember.status, "active"),
+        inArray(roomMember.userId, userIds),
+      ),
+    );
+  return new Set(rows.map((row) => row.userId));
+}
+
+const activeRoomAgent = (auth: AuthContext, roomId: string) =>
+  and(inWorkspace(roomAgent.workspaceId, auth), eq(roomAgent.roomId, roomId), eq(roomAgent.status, "active"));
+
+/** The agents in the Room, in the order they were added. A removed one is a past record (ADR-0024). */
+export async function listRoomAgentIds(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string[]> {
+  const rows = await db
+    .select({ agentId: roomAgent.agentId })
+    .from(roomAgent)
+    .where(activeRoomAgent(auth, roomId))
+    .orderBy(asc(roomAgent.createdAt), asc(roomAgent.id));
+  return rows.map((row) => row.agentId);
+}
+
+export async function insertRoomAgent(
+  tx: Tx,
+  auth: AuthContext,
+  values: { id: string; roomId: string; agentId: string; createdAt: Date },
+): Promise<void> {
+  await tx
+    .insert(roomAgent)
+    .values({ ...values, workspaceId: auth.workspaceId, addedBy: auth.userId, status: "active" });
+}
+
+/** Takes the agent out of the Room by marking the row (ADR-0024); `false` when it was not in it. */
+export async function markRoomAgentRemoved(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentId: string,
+  removedAt: Date,
+): Promise<boolean> {
+  const rows = await tx
+    .update(roomAgent)
+    .set({ status: "removed", removedAt })
+    .where(and(activeRoomAgent(auth, roomId), eq(roomAgent.agentId, agentId)))
+    .returning({ id: roomAgent.id });
+  return rows.length > 0;
+}
+
+/**
+ * The Rooms the agent is in, each with whether the caller is an active member of it: the archive confirmation names
+ * the ones the caller sees and only counts the others (#16, #17).
+ */
+export async function listRoomsOfAgent(
+  db: Db,
+  auth: AuthContext,
+  agentId: string,
+): Promise<Array<RoomView & { visible: boolean }>> {
+  return db
+    .select({
+      id: room.id,
+      name: room.name,
+      createdAt: room.createdAt,
+      visible: sql<boolean>`${roomMember.id} is not null`,
+    })
+    .from(roomAgent)
+    .innerJoin(room, and(eq(room.id, roomAgent.roomId), eq(room.workspaceId, roomAgent.workspaceId)))
+    .leftJoin(
+      roomMember,
+      and(
+        eq(roomMember.roomId, roomAgent.roomId),
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.userId, auth.userId),
+        eq(roomMember.status, "active"),
+      ),
+    )
+    .where(
+      and(inWorkspace(roomAgent.workspaceId, auth), eq(roomAgent.agentId, agentId), eq(roomAgent.status, "active")),
+    )
+    .orderBy(asc(sql`lower(${room.name})`), asc(room.id));
+}
+
+/**
  * Locks the default Room of the caller's workspace, as `lockRoom` does; its id, or `undefined` for a workspace
  * created before default Rooms existed (#115).
  */
@@ -284,6 +419,34 @@ const MEMBER_CHANGES: ReadonlySet<string> = new Set<MemberChangeType>([
   "member.demoted",
 ]);
 const isMemberChange = (type: string): type is MemberChangeType => MEMBER_CHANGES.has(type);
+const AGENT_CHANGES: ReadonlySet<string> = new Set<AgentChangeType>(["agent.added", "agent.removed"]);
+const isAgentChange = (type: string): type is AgentChangeType => AGENT_CHANGES.has(type);
+
+const isMentionType = (value: unknown): value is Mention["type"] => value === "agent" || value === "user";
+
+/** The mentions of a stored message; one without them, as every one before #17, has only its text. */
+function mentionsOf(value: unknown): Mention[] {
+  if (!Array.isArray(value)) throw new Error("A message.posted event has mentions that are not a list");
+  return value.map((item: { type?: unknown; id?: unknown }) => {
+    if (!isMentionType(item.type) || typeof item.id !== "string") throw new Error("A mention has no type or id");
+    return { type: item.type, id: item.id };
+  });
+}
+
+function mentionSpansOf(value: unknown): MentionSpan[] {
+  if (!Array.isArray(value)) throw new Error("A message.posted event has mention spans that are not a list");
+  return value.map((item: { type?: unknown; id?: unknown; start?: unknown; end?: unknown }) => {
+    if (
+      !isMentionType(item.type) ||
+      typeof item.id !== "string" ||
+      typeof item.start !== "number" ||
+      typeof item.end !== "number"
+    ) {
+      throw new Error("A mention span is incomplete");
+    }
+    return { type: item.type, id: item.id, start: item.start, end: item.end };
+  });
+}
 
 const isRunStatus = (status: unknown): status is RunStatus =>
   status === "queued" || status === "working" || status === "done";
@@ -296,7 +459,19 @@ function toRoomEvent(row: EventRow): RoomEvent {
   if (row.type === "message.posted") {
     const text = field("text");
     if (typeof text !== "string") throw new Error("A message.posted event has no text");
-    return { ...base, type: "message.posted", payload: { text } };
+    const mentions = field("mentions");
+    if (mentions === undefined) return { ...base, type: "message.posted", payload: { text } };
+    return {
+      ...base,
+      type: "message.posted",
+      payload: { text, mentions: mentionsOf(mentions), mentionSpans: mentionSpansOf(field("mentionSpans")) },
+    };
+  }
+  if (isAgentChange(row.type)) {
+    const agentId = field("agentId");
+    const name = field("name");
+    if (typeof agentId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no agent`);
+    return { ...base, type: row.type, payload: { agentId, name } };
   }
   if (isMemberChange(row.type)) {
     const userId = field("userId");
