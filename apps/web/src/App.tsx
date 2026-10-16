@@ -10,8 +10,10 @@ import {
   signInUrl,
   signOut,
 } from "@/lib/api.ts";
+import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { isManagePath, MEMBERS_PATH } from "@/lib/route.ts";
+import { INVITE_PATH, isManagePath, MEMBERS_PATH } from "@/lib/route.ts";
+import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
 import { Members } from "@/screens/Members.tsx";
 import { SignIn } from "@/screens/SignIn.tsx";
@@ -37,7 +39,7 @@ type Props = {
   /** The tab's one realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
   /** Where the browser is; only tests pass it. */
-  location?: { pathname: string; search: string };
+  location?: { pathname: string; search: string; hash?: string };
   /** Leaves the web for the login; only tests pass it. */
   navigate?: (url: string) => void;
 };
@@ -49,7 +51,13 @@ export default function App({
   navigate = (url) => window.location.assign(url),
 }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
-  const [path, setPath] = useState(location.pathname);
+  const [path, setPath] = useState(() => {
+    // The invite link's token leaves the address at once: it is kept in the browser until the invite is answered.
+    if (location.pathname === INVITE_PATH && keepInviteToken(location.hash ?? "")) {
+      window.history.replaceState(null, "", INVITE_PATH);
+    }
+    return location.pathname;
+  });
   const signedOut = useCallback(() => setState({ kind: "signed-out" }), []);
 
   useEffect(() => {
@@ -84,13 +92,20 @@ export default function App({
   }
 
   if (state.kind === "signed-out") {
-    const onSignInPage = location.pathname === SIGN_IN_PATH;
-    // After the login the person comes back to the page they were opening; from the sign-in page itself, home.
-    const returnTo = onSignInPage ? "/" : `${location.pathname}${location.search}`;
+    const onSignInPage = path === SIGN_IN_PATH;
+    const invited = path === INVITE_PATH;
+    // After the login the person comes back to the page they were opening; from the sign-in page itself, home. The
+    // invite's token stays out of the address (ADR-0026).
+    const returnTo = onSignInPage ? "/" : invited ? INVITE_PATH : `${path}${location.search}`;
     const error = onSignInPage ? new URLSearchParams(location.search).get("error") : null;
     return (
       <SignIn
         error={error}
+        notice={
+          invited
+            ? "You've been invited to a workspace on Agora. Sign in with the email address the invite was sent to."
+            : undefined
+        }
         onSignIn={(provider) => navigate(signInUrl(provider, returnTo))}
         onEmailLink={async (email) => {
           const result = await sendSignInLink(client, email, returnTo);
@@ -102,6 +117,46 @@ export default function App({
   }
 
   const { me } = state;
+
+  async function endSession() {
+    const result = await signOut(client);
+    // Only a confirmed sign-out shows the sign-in page; otherwise the session may still be open.
+    if (!result.ok)
+      return result.failure === "unreachable" ? failureText.unreachable : "Could not sign out. Try again.";
+    setState({ kind: "signed-out" });
+    return null;
+  }
+
+  const leaveTo = (next: string) => {
+    window.history.replaceState(null, "", next);
+    setPath(next);
+  };
+
+  if (path === INVITE_PATH) {
+    return (
+      <AcceptInvite
+        client={client}
+        user={me.user}
+        token={readInviteToken()}
+        onJoined={() => {
+          forgetInviteToken();
+          leaveTo("/");
+          void load();
+        }}
+        onLeave={() => {
+          forgetInviteToken();
+          leaveTo("/");
+        }}
+        onSignOut={endSession}
+        onEmailLink={async (email) => {
+          const result = await sendSignInLink(client, email, INVITE_PATH);
+          if (result.ok) return "sent";
+          return result.failure === "rate_limited" ? "rate_limited" : "failed";
+        }}
+      />
+    );
+  }
+
   if (!me.workspace) {
     return (
       <CreateWorkspace
@@ -120,15 +175,6 @@ export default function App({
         }}
       />
     );
-  }
-
-  async function endSession() {
-    const result = await signOut(client);
-    // Only a confirmed sign-out shows the sign-in page; otherwise the session may still be open.
-    if (!result.ok)
-      return result.failure === "unreachable" ? failureText.unreachable : "Could not sign out. Try again.";
-    setState({ kind: "signed-out" });
-    return null;
   }
 
   // #123: only Owners see Manage; a member at its address gets Work, as if it did not exist.

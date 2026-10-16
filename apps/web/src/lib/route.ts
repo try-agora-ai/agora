@@ -24,3 +24,6 @@ export const MEMBERS_PATH = "/manage/members";
 
 /** Manage is for Owners only; any address under it opens Members, the only page it has. */
 export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
+
+/** Where an invite link lands, with the token in the fragment (ADR-0026). */
+export const INVITE_PATH = "/invite";

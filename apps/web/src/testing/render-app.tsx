@@ -50,7 +50,7 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
     <App
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
-      location={{ pathname: url.pathname, search: url.search }}
+      location={{ pathname: url.pathname, search: url.search, hash: url.hash }}
       navigate={(to) => visited.push(to)}
     />,
   );
