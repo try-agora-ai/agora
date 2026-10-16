@@ -128,3 +128,45 @@ it("a rename by an admin reaches a member with the Room open, without reloading"
   expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace renamed the Room to Acme team");
   await waitFor(() => expect(names).toEqual(["Acme team"]));
 });
+
+/** Types `name` in the open rename dialog and saves it. */
+function saveIn(dialog: HTMLElement, name: string) {
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: name } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+}
+
+// fails if: a retry of the same name after a lost answer goes with a new eventId, which could rename twice
+it("saving the same name again after a lost answer resends it with the same eventId", async () => {
+  const api = renderRoom(
+    { [EVENTS]: EMPTY, [RENAME]: [new TypeError("Failed to fetch"), { status: 201, body: renamed(1, "Acme team") }] },
+    ADA,
+  );
+
+  const dialog = await renameTo("Acme team");
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+  saveIn(dialog, "Acme team");
+
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Acme team");
+  const [first, again] = RenameRoomBody.array().parse(api.bodies);
+  expect(again?.eventId).toBe(first?.eventId);
+});
+
+// fails if: a new name after a lost answer goes with the eventId of the first, and the server answers with the first
+it("saving a different name after a lost answer sends it with a new eventId", async () => {
+  const api = renderRoom(
+    {
+      [EVENTS]: EMPTY,
+      [RENAME]: [new TypeError("Failed to fetch"), { status: 201, body: renamed(1, "Second name") }],
+    },
+    ADA,
+  );
+
+  const dialog = await renameTo("First name");
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+  saveIn(dialog, "Second name");
+
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Second name");
+  const sent = RenameRoomBody.array().parse(api.bodies);
+  expect(sent.map((body) => body.name)).toEqual(["First name", "Second name"]);
+  expect(sent[1]?.eventId).not.toBe(sent[0]?.eventId);
+});

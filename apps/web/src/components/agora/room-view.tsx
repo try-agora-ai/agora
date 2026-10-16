@@ -58,8 +58,9 @@ export function RoomView({
 }: Props) {
   const [showMembers, setShowMembers] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  // The eventId of a rename whose last attempt got no definite answer: sent again, it gets the stored event back.
-  const renameEventId = useRef<string | null>(null);
+  // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
+  // stored event back; another name is another rename, with an eventId of its own.
+  const pendingRename = useRef<{ eventId: string; name: string } | null>(null);
   const [addingPeople, setAddingPeople] = useState(false);
   const composer = useRef<RoomComposerHandle>(null);
   const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
@@ -122,10 +123,12 @@ export function RoomView({
 
   /** Renames the Room; resolves with what to show when it was not renamed, or `null`. */
   async function rename(name: string): Promise<string | null> {
-    renameEventId.current ??= crypto.randomUUID();
-    const result = await renameRoom(client, room.id, { eventId: renameEventId.current, name });
+    const trimmed = name.trim();
+    if (pendingRename.current?.name !== trimmed)
+      pendingRename.current = { eventId: crypto.randomUUID(), name: trimmed };
+    const result = await renameRoom(client, room.id, { eventId: pendingRename.current.eventId, name });
     if (result.ok || (result.failure !== "unreachable" && result.failure !== "unexpected")) {
-      renameEventId.current = null;
+      pendingRename.current = null;
     }
     if (result.ok) {
       log.record(result.value);
