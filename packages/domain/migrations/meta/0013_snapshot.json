@@ -1,5 +1,5 @@
 {
-  "id": "6d731324-661c-4d3b-a6c6-9fa07ca13ebd",
+  "id": "ae87d83c-5517-46b2-956e-ec9355ef871d",
   "prevId": "56550bb7-48d2-4deb-8289-388c3db3ce7f",
   "version": "7",
   "dialect": "postgresql",
@@ -1572,7 +1572,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",
@@ -1854,6 +1854,22 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "run_undismissed_room_id_idx": {
+          "name": "run_undismissed_room_id_idx",
+          "columns": [
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"run\".\"status\" in ('limit_reached', 'failed') and \"run\".\"dismissed_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -73,11 +73,14 @@ export {
 } from "./modules/rooms/index.ts";
 export {
   changeRunState,
+  dismissRun,
   endRunWithoutReply,
   generateRunReply,
+  listRunsNeedingAttention,
   postMessageAndRequestRuns,
   postRunReply,
   queueRuns,
+  type RunNeedingAttention,
   type RunOutcome,
   type RunSpent,
   relaunchQueuedRuns,

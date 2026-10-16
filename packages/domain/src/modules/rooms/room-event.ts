@@ -54,6 +54,9 @@ type RunStateChanged = {
     | (RunPayload & { status: "failed"; reason: RunFailure; requestedBy: string });
 };
 
+/** A person dismissed, for everyone in the Room, the line of a run that stopped or failed (#20). */
+type RunDismissed = { type: "run.dismissed"; payload: { runId: string; agentId: string } };
+
 /**
  * The events this code writes. A new type is added here in the pull request that first writes it. A message without
  * mentions has only its text, as every message before #17: the log's format only grows.
@@ -67,7 +70,8 @@ type RoomEventBody =
   | MemberChange
   | AgentChange
   | RoomRenamed
-  | RunStateChanged;
+  | RunStateChanged
+  | RunDismissed;
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;

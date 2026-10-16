@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lt, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -156,4 +156,49 @@ export async function dangerouslyFindRunsAcrossWorkspaces(
     .orderBy(asc(run.createdAt), asc(run.id))
     .limit(query.limit);
   return rows.map(toRecord);
+}
+
+/** A run that stopped or failed and whose Room line nobody dismissed yet (#20). */
+export type UndismissedRun = Pick<RunRecord, "id" | "agentId" | "triggerSeq" | "requestedBy" | "status" | "outcome">;
+
+/** The runs of the Room that stopped or failed and that nobody dismissed, in the order they were asked for. */
+export async function findUndismissedRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<UndismissedRun[]> {
+  const rows = await db
+    .select(runColumns)
+    .from(run)
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.roomId, roomId),
+        inArray(run.status, ["limit_reached", "failed"]),
+        isNull(run.dismissedAt),
+      ),
+    )
+    .orderBy(asc(run.createdAt), asc(run.id));
+  return rows.map(toRecord);
+}
+
+/**
+ * Dismisses the Room line of a run of `roomId` that stopped or failed (#20); false when it is not one, or someone
+ * dismissed it already. A transition, so `UPDATE … WHERE … RETURNING` (skill `arquitetura`).
+ */
+export async function markRunDismissed(
+  tx: Tx,
+  auth: AuthContext,
+  change: { roomId: string; runId: string; at: Date },
+): Promise<boolean> {
+  const rows = await tx
+    .update(run)
+    .set({ dismissedAt: change.at, dismissedBy: auth.userId })
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.roomId, change.roomId),
+        eq(run.id, change.runId),
+        inArray(run.status, ["limit_reached", "failed"]),
+        isNull(run.dismissedAt),
+      ),
+    )
+    .returning({ id: run.id });
+  return rows.length > 0;
 }

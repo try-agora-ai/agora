@@ -63,6 +63,10 @@ export const run = pgTable(
     }),
     // #18: the same message processed twice asks the same agent once. The database guarantees it, not the code.
     uniqueIndex("run_room_id_trigger_seq_agent_id_key").on(table.roomId, table.triggerSeq, table.agentId),
+    // #20: the runs of a Room whose line is still shown, read each time the Room opens; few, so the index stays small.
+    index("run_undismissed_room_id_idx")
+      .on(table.roomId)
+      .where(sql`${table.status} in ('limit_reached', 'failed') and ${table.dismissedAt} is null`),
     // The search for runs stuck in queued or working, which stays small: done is where runs end.
     index("run_unfinished_created_at_idx").on(table.createdAt).where(sql`${table.status} in ('queued', 'working')`),
     check("run_status_check", sql`${table.status} in ('queued', 'working', 'done', 'limit_reached', 'failed')`),

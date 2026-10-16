@@ -31,6 +31,7 @@ import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { roomAgentRoutes } from "./room-agents.routes.ts";
 import { roomMemberRoutes } from "./room-members.routes.ts";
+import { roomRunRoutes } from "./room-runs.routes.ts";
 import { fromMentionDto, toMentionDto, toRoomDto, toRoomEventDto, toRoomSummaryDto } from "./rooms.dto.ts";
 import { assertNever, EVENT_ID_CONFLICT, NOT_FOUND, renameRoomProblem } from "./rooms.problems.ts";
 
@@ -211,4 +212,5 @@ export const roomRoutes = (deps: Deps) =>
     })
     // The sub-apps sit behind the session and workspace check above.
     .route("/", roomAgentRoutes(deps))
-    .route("/", roomMemberRoutes(deps));
+    .route("/", roomMemberRoutes(deps))
+    .route("/", roomRunRoutes(deps));

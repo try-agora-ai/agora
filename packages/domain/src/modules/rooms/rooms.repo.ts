@@ -524,6 +524,12 @@ function toRoomEvent(row: EventRow): RoomEvent {
     }
     throw new Error(`A ${status} run.state_changed event has no reason it knows`);
   }
+  if (row.type === "run.dismissed") {
+    const runId = field("runId");
+    const agentId = field("agentId");
+    if (typeof runId !== "string" || typeof agentId !== "string") throw new Error("A run.dismissed event has no run");
+    return { ...base, type: "run.dismissed", payload: { runId, agentId } };
+  }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
 }

@@ -55,6 +55,7 @@ export {
   AllRoomsResponse,
   ChangeRoomMemberRoleBody,
   CreateRoomBody,
+  DismissRunBody,
   JoinRoomBody,
   MarkRoomReadBody,
   PostMessageBody,
@@ -72,6 +73,8 @@ export {
   RoomMemberParam,
   RoomParam,
   RoomResponse,
+  RoomRunParam,
+  RunsNeedingAttentionResponse,
 } from "./rooms.ts";
 export {
   AGENT_QUEUE_WORKFLOW,

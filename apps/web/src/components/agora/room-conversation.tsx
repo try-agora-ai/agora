@@ -106,9 +106,9 @@ export function RoomConversation({
           <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
         )}
         {/* A run's state (#18) has no line of its own in the conversation: while it works, the Room shows the
-            working line, and then its reply (#19). */}
+            working line, and then its reply (#19); stopped or failed, the working line says so until dismissed (#20). */}
         {log.events.map((event) => {
-          if (event.type === "run.state_changed") return null;
+          if (event.type === "run.state_changed" || event.type === "run.dismissed") return null;
           if (event.type === "message.posted" && event.author.type === "agent") {
             const { replyToSeq } = event.payload;
             const request = replyToSeq === undefined ? undefined : quotes.requestAt(replyToSeq);
