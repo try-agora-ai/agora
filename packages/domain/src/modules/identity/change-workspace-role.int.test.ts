@@ -53,7 +53,9 @@ async function workspaceWithTwoOwners(index: number): Promise<[AuthContext, Auth
   ];
 }
 
-// fails if: two simultaneous demotions of the last two Owners both pass, leaving the workspace without an Owner
+// fails if: two simultaneous demotions of the last two Owners both pass, leaving the workspace without an Owner.
+// The second to take the workspace row was demoted by the first, so it is refused as a member is (#153), before
+// the database's last-Owner check is reached.
 it("in 20 workspaces, the two Owners demoting each other at the same time leave exactly one Owner", async () => {
   const deps = makeTestDeps();
   const pairs = await Promise.all(Array.from({ length: 20 }, (_, index) => workspaceWithTwoOwners(index)));
@@ -66,7 +68,7 @@ it("in 20 workspaces, the two Owners demoting each other at the same time leave 
   );
 
   const refusals = results.filter((result) => !result.ok).map((result) => !result.ok && result.error.code);
-  expect(refusals).toEqual(Array.from({ length: 20 }, () => "last_owner"));
+  expect(refusals).toEqual(Array.from({ length: 20 }, () => "forbidden"));
 });
 
 // fails if: a promoted member does not get the Owner's actions
