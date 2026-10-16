@@ -1,9 +1,11 @@
 import type { AppType } from "@agora/api/client";
 import {
+  AccessLogResponse,
   type AgentBody,
   AgentListResponse,
   AgentResponse,
   AgentRoomsResponse,
+  AllRoomsResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   MemberResponse,
@@ -224,6 +226,39 @@ export async function fetchRoomCandidates(
 /** An admin adds a person of the workspace to the Room. */
 export const addRoomMember = (client: ApiClient, roomId: string, body: { eventId: string; userId: string }) =>
   roomChange(() => client.rooms[":roomId"].members.$post({ param: { roomId }, json: body }));
+
+/** "Join Room" (#21): an Owner who reads the Room adds themself as a member. */
+export const joinRoom = (client: ApiClient, roomId: string, body: { eventId: string }) =>
+  roomChange(() => client.rooms[":roomId"].join.$post({ param: { roomId }, json: body }));
+
+/** Manage → All rooms (#21): every Room of the workspace. `refused` for anyone who is not an Owner. */
+export async function fetchAllRooms(
+  client: ApiClient,
+): Promise<ApiResult<AllRoomsResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.rooms.all.$get();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 403) return refusal(res);
+  return read(async () => res, 200, AllRoomsResponse);
+}
+
+/** Manage → All rooms → Access log (#21), optionally of one Room or one Owner. `refused` for anyone else. */
+export async function fetchAccessLog(
+  client: ApiClient,
+  filter: { roomId?: string; userId?: string },
+): Promise<ApiResult<AccessLogResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.rooms["access-log"].$get({ query: filter });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 403) return refusal(res);
+  return read(async () => res, 200, AccessLogResponse);
+}
 
 /** "Make admin" (`admin`) or "Remove admin role" (`member`). */
 export const changeMemberRole = (

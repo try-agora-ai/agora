@@ -48,10 +48,14 @@ export {
   RealtimeTypingBody,
 } from "./realtime.ts";
 export {
+  AccessLogQuery,
+  AccessLogResponse,
   AddRoomAgentBody,
   AddRoomMemberBody,
+  AllRoomsResponse,
   ChangeRoomMemberRoleBody,
   CreateRoomBody,
+  JoinRoomBody,
   MarkRoomReadBody,
   PostMessageBody,
   RemoveRoomAgentBody,

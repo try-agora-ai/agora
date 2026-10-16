@@ -39,8 +39,9 @@ export type RoomListResponse = z.infer<typeof RoomListResponse>;
 const RoomRole = z.enum(["admin", "member"]);
 
 /**
- * Response of `GET /rooms/:roomId`, only for an active member of the Room. `agents`: the agents put in it (#17), with
- * their current name; an archived one stays, and cannot be mentioned until it is restored.
+ * Response of `GET /rooms/:roomId`, for an active member of the Room and for an Owner of the workspace, who reads it
+ * without being a member (#21) and so is not in `members`. `agents`: the agents put in it (#17), with their current
+ * name; an archived one stays, and cannot be mentioned until it is restored.
  */
 export const RoomResponse = RoomSummary.extend({
   members: z.array(z.strictObject({ userId: UserId, name: z.string(), role: RoomRole })),
@@ -242,3 +243,44 @@ export type RemoveRoomAgentBody = z.infer<typeof RemoveRoomAgentBody>;
 /** Body of `POST /rooms/:roomId/read`: the last seq the person saw in the Room (#17). The stored one only grows. */
 export const MarkRoomReadBody = z.strictObject({ seq: z.number().int().min(0) });
 export type MarkRoomReadBody = z.infer<typeof MarkRoomReadBody>;
+/** Body of `POST /rooms/:roomId/join` (#21): an Owner who reads the Room adds themself. `eventId` as in a message. */
+export const JoinRoomBody = z.strictObject({ eventId: z.uuid() });
+export type JoinRoomBody = z.infer<typeof JoinRoomBody>;
+
+/**
+ * Response of `GET /rooms/all`, only for Owners (#21): every Room of the workspace, the most recent first, with its
+ * admins, how many members it has and whether the Owner asking is one of them.
+ */
+export const AllRoomsResponse = z.strictObject({
+  rooms: z.array(
+    RoomSummary.extend({
+      admins: z.array(z.strictObject({ userId: UserId, name: z.string() })),
+      memberCount: z.number().int().min(0),
+      isMember: z.boolean(),
+    }),
+  ),
+});
+export type AllRoomsResponse = z.infer<typeof AllRoomsResponse>;
+
+/** Query of `GET /rooms/access-log`: only the openings of one Room, of one Owner, or both. */
+export const AccessLogQuery = z.strictObject({ roomId: RoomId.optional(), userId: UserId.optional() });
+export type AccessLogQuery = z.infer<typeof AccessLogQuery>;
+
+/**
+ * Response of `GET /rooms/access-log`, only for Owners (#21): the "Access log" tab, each opening of a Room by an Owner
+ * who was not a member of it, the most recent first. Who, which Room and when; never what the Room holds. `owners` is
+ * every Owner with an entry in the workspace's log, whatever the filter and however old: the choices of the filter.
+ */
+export const AccessLogResponse = z.strictObject({
+  entries: z.array(
+    z.strictObject({
+      userId: UserId,
+      ownerName: z.string(),
+      roomId: RoomId,
+      roomName: z.string(),
+      openedAt: z.iso.datetime(),
+    }),
+  ),
+  owners: z.array(z.strictObject({ userId: UserId, name: z.string() })),
+});
+export type AccessLogResponse = z.infer<typeof AccessLogResponse>;

@@ -170,3 +170,43 @@ export const roomEvent = pgTable(
     check("room_event_author_id_check", sql`(${table.authorType} = 'system') = (${table.authorId} is null)`),
   ],
 );
+
+/**
+ * The log of audit (glossary): who did what in the workspace, only ever appended to; a trigger in the migration
+ * refuses any update or delete. For now its one type is `owner.room_opened` (#21): an Owner opened a Room they are not
+ * a member of. Ids and the time only, never the content of a message.
+ */
+export const auditEntry = pgTable(
+  "audit_entry",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    type: text("type").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "audit_entry_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    // The actor's workspace row is kept when they leave (ADR-0024), so the entry keeps pointing to who acted.
+    foreignKey({
+      name: "audit_entry_workspace_member_fk",
+      columns: [table.workspaceId, table.actorId],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // The Access log lists the workspace's entries, the most recent first.
+    index("audit_entry_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt),
+    // The last opening of a Room by an Owner, read before recording another one.
+    index("audit_entry_workspace_id_actor_id_room_id_created_at_idx").on(
+      table.workspaceId,
+      table.actorId,
+      table.roomId,
+      table.createdAt,
+    ),
+    check("audit_entry_type_check", sql`${table.type} in ('owner.room_opened')`),
+  ],
+);

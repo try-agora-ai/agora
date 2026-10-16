@@ -14,10 +14,11 @@ import {
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { AGENTS_PATH, INVITE_PATH, isManagePath, MEMBERS_PATH } from "@/lib/route.ts";
+import { AGENTS_PATH, ALL_ROOMS_PATH, INVITE_PATH, isManagePath, MEMBERS_PATH, roomPath } from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
 import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
+import { ManageAllRooms } from "@/screens/ManageAllRooms.tsx";
 import { Members } from "@/screens/Members.tsx";
 import { type EmailLinkOutcome, SignIn } from "@/screens/SignIn.tsx";
 import { Work } from "@/screens/Work.tsx";
@@ -204,6 +205,22 @@ export default function App({
   }
 
   // #123: only Owners see Manage; a member at its address gets Work, as if it did not exist.
+  if (me.workspace.role === "owner" && path.replace(/\/$/, "") === ALL_ROOMS_PATH) {
+    return (
+      <ManageAllRooms
+        client={client}
+        user={me.user}
+        workspace={me.workspace}
+        failureText={textOf}
+        onSignedOut={signedOut}
+        onSignOut={endSession}
+        onOpenWork={() => go("/")}
+        onOpenLibrary={() => go(AGENTS_PATH)}
+        onOpenMembers={() => go(MEMBERS_PATH)}
+        onOpenRoom={(roomId) => go(roomPath(roomId))}
+      />
+    );
+  }
   if (me.workspace.role === "owner" && isManagePath(path)) {
     return (
       <Members
@@ -215,6 +232,7 @@ export default function App({
         onSignOut={endSession}
         onOpenWork={() => go("/")}
         onOpenLibrary={() => go(AGENTS_PATH)}
+        onOpenAllRooms={() => go(ALL_ROOMS_PATH)}
         onOwnAccessChanged={() => {
           go("/");
           void load();

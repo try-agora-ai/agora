@@ -145,12 +145,29 @@ export async function holdWorkspace(tx: Tx, auth: AuthContext): Promise<void> {
  * ends. Entries share the lock, so they do not wait for each other.
  */
 export async function holdActiveMembership(tx: Tx, auth: AuthContext, userId: string): Promise<boolean> {
+  return (await holdActiveRole(tx, auth, userId)) !== null;
+}
+
+/**
+ * The person's role in the caller's workspace (`null` when they are not in it), read under the same `FOR SHARE` hold
+ * of the workspace row as `holdActiveMembership`: a change of role or a removal in progress finishes first, and none
+ * starts until this transaction ends. An Owner joining a Room on their own decides on it (#21).
+ */
+export async function holdActiveRole(tx: Tx, auth: AuthContext, userId: string): Promise<WorkspaceRole | null> {
   await holdWorkspace(tx, auth);
-  const [row] = await tx
-    .select({ userId: workspaceMember.userId })
+  return findActiveRole(tx, auth, userId);
+}
+
+/**
+ * The person's role in the caller's workspace as it is now, `null` when they are no longer in it. Read on every
+ * reading of a Room, not taken from the session, so an Owner who loses the role stops reading at once (#21).
+ */
+export async function findActiveRole(db: Db | Tx, auth: AuthContext, userId: string): Promise<WorkspaceRole | null> {
+  const [row] = await db
+    .select({ role: workspaceMember.role })
     .from(workspaceMember)
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive));
-  return row !== undefined;
+  return row ? asRole(row.role) : null;
 }
 
 /**

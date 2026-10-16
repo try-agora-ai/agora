@@ -139,7 +139,9 @@ it("Add agent offers the catalog's active agents not in the Room, and adds the c
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add agent" })).toBeNull());
   expect(AddRoomAgentBody.parse(api.bodies.at(-1))).toMatchObject({ agentId: SCOUT });
   expect(agentRows(agentsSection(panel))).toEqual(["ATAtlasAgent", "SCScoutAgent"]);
-  expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace added Scout");
+  expect(within(screen.getByRole("log", { name: "Conversation" })).getByRole("note")).toHaveTextContent(
+    "Ada Lovelace added Scout",
+  );
 });
 
 // fails if: removing an agent does not ask first, does not ask the API, or leaves it in the panel
@@ -170,7 +172,9 @@ it("Remove from Room asks first, then takes the agent out, with a line for every
   await waitFor(() => expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual([]));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(RemoveRoomAgentBody.parse(api.bodies.at(-1))).toBeTruthy();
-  expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace removed Atlas");
+  expect(within(screen.getByRole("log", { name: "Conversation" })).getByRole("note")).toHaveTextContent(
+    "Ada Lovelace removed Atlas",
+  );
 });
 
 // fails if: a removal that failed closes the confirmation, or does not say why

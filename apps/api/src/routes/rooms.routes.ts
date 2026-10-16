@@ -1,4 +1,7 @@
 import {
+  AccessLogQuery,
+  type AccessLogResponse,
+  type AllRoomsResponse,
   CreateRoomBody,
   fromPublicId,
   MarkRoomReadBody,
@@ -8,11 +11,14 @@ import {
   type RoomEventsResponse,
   type RoomListResponse,
   RoomParam,
+  toPublicId,
 } from "@agora/contracts";
 import {
   createRoom,
   type Deps,
   getRoom,
+  listAccessLog,
+  listAllRooms,
   listRoomEvents,
   listRooms,
   markRoomRead,
@@ -27,6 +33,14 @@ import { roomAgentRoutes } from "./room-agents.routes.ts";
 import { roomMemberRoutes } from "./room-members.routes.ts";
 import { fromMentionDto, toMentionDto, toRoomDto, toRoomEventDto, toRoomSummaryDto } from "./rooms.dto.ts";
 import { assertNever, EVENT_ID_CONFLICT, NOT_FOUND, renameRoomProblem } from "./rooms.problems.ts";
+
+/** A member of the workspace knows Rooms exist: 403, as for Members (#10), not 404. */
+const OWNERS_ONLY = {
+  status: 403,
+  code: "forbidden",
+  title: "Forbidden",
+  detail: "Only workspace Owners see all the Rooms of the workspace.",
+} as const;
 
 export const roomRoutes = (deps: Deps) =>
   factory
@@ -66,6 +80,39 @@ export const roomRoutes = (deps: Deps) =>
       };
       return c.json(body, 200);
     })
+    // Literal paths before "/:roomId", which would take them as a Room id (skill arquitetura).
+    .get("/all", async (c) => {
+      const result = await listAllRooms(deps, c.get("auth"));
+      if (!result.ok) return problem(c, OWNERS_ONLY);
+      const body: AllRoomsResponse = {
+        rooms: result.value.map((room) => ({
+          ...toRoomSummaryDto(room),
+          admins: room.admins.map((admin) => ({ userId: toPublicId("user", admin.userId), name: admin.name })),
+          memberCount: room.memberCount,
+          isMember: room.isMember,
+        })),
+      };
+      return c.json(body, 200);
+    })
+    .get("/access-log", validate("query", AccessLogQuery), async (c) => {
+      const query = c.req.valid("query");
+      const result = await listAccessLog(deps, c.get("auth"), {
+        roomId: query.roomId === undefined ? undefined : fromPublicId("room", query.roomId),
+        userId: query.userId === undefined ? undefined : fromPublicId("user", query.userId),
+      });
+      if (!result.ok) return problem(c, OWNERS_ONLY);
+      const body: AccessLogResponse = {
+        entries: result.value.entries.map((entry) => ({
+          userId: toPublicId("user", entry.userId),
+          ownerName: entry.ownerName,
+          roomId: toPublicId("room", entry.roomId),
+          roomName: entry.roomName,
+          openedAt: entry.openedAt.toISOString(),
+        })),
+        owners: result.value.owners.map((owner) => ({ userId: toPublicId("user", owner.userId), name: owner.name })),
+      };
+      return c.json(body, 200);
+    })
     .get("/:roomId", validate("param", RoomParam), async (c) => {
       // The schema already checked the prefix; the conversion cannot fail here.
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
@@ -96,6 +143,14 @@ export const roomRoutes = (deps: Deps) =>
         switch (result.error.code) {
           case "room_not_found":
             return problem(c, NOT_FOUND);
+          // An Owner reads the Room without being a member (#21): they see it, so 403, not 404.
+          case "not_a_member":
+            return problem(c, {
+              status: 403,
+              code: "forbidden",
+              title: "Forbidden",
+              detail: "Join the Room to write in it.",
+            });
           case "mention_not_available": {
             const { mention } = result.error;
             return problem(c, {

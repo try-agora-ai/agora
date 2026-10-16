@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { ok, type Result } from "../../platform/result.ts";
+import { openRoomForReading } from "./owner-opening.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
@@ -50,15 +51,17 @@ export type RoomFollow = {
  * events. Events always come from Postgres; the Redis notice only says that there is something new (ADR-0005).
  * Membership is checked again before every page read, so a person who leaves the Room stops receiving at once.
  * With `streamId`, the stream counts as the person's presence in the Room while it is open and its heartbeat goes on
- * (#15). Presence and typing are sent only when they differ from what this follow last sent, starting from nobody.
+ * (#15), but only while they are a member: an Owner who reads the Room without being one is not present in it, and
+ * their opening is recorded (#21). Their reading is checked again on every live check too, so losing the role cuts
+ * them off without waiting for a new event. Presence and typing are sent only when they differ from what this follow last sent, starting from nobody.
  */
 export async function followRoom(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs">,
   auth: AuthContext,
   input: { roomId: string; lastSeenSeq?: number | undefined; streamId?: string | undefined },
 ): Promise<Result<RoomFollow, RoomNotFound>> {
   const ids = { roomId: toPublicId("room", input.roomId), userId: toPublicId("user", auth.userId) };
-  const access = await requireRoomAccess(deps, auth, input.roomId);
+  const access = await openRoomForReading(deps, auth, input.roomId);
   if (!access.ok) {
     deps.logger.info("room subscription refused", { ...ids, reason: access.error.code });
     return access;
@@ -70,6 +73,9 @@ export async function followRoom(
   let running = false;
   let again = false;
   let replay = input.lastSeenSeq !== undefined;
+  // An Owner who reads without being a member (#21): not present in the Room, and checked on every live check.
+  let reading = access.value.membership === null;
+  let inPresence = false;
 
   async function readUntilCurrent(target: RoomFollowSink): Promise<void> {
     do {
@@ -84,11 +90,17 @@ export async function followRoom(
           async (tx) => {
             const allowed = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
             if (!allowed.ok) return null;
+            reading = allowed.value.membership === null;
             return listEvents(tx, auth, { roomId: input.roomId, after: delivered, limit: PAGE });
           },
           { isolationLevel: "repeatable read", accessMode: "read only" },
         );
         if (stopped) return;
+        // An Owner who left the Room goes on reading it, but is no longer present in it (#21).
+        if (reading && inPresence && input.streamId) {
+          inPresence = false;
+          await leavePresence(deps, auth, { roomId: input.roomId, streamId: input.streamId });
+        }
         if (page === null) {
           stopped = true;
           deps.logger.info("room subscription ended", { ...ids, reason: "not_a_member" });
@@ -167,6 +179,8 @@ export async function followRoom(
 
   function checkLive(): void {
     if (!sink || stopped) return;
+    // The reading of an Owner rests on their role, whose change announces nothing on the Room's channel.
+    if (reading) catchUp();
     if (checking) {
       checkAgain = true;
       return;
@@ -200,7 +214,10 @@ export async function followRoom(
   const leave = () => {
     left ??= (async () => {
       await Promise.all([unsubscribe(), unsubscribeLive()]);
-      if (input.streamId) await leavePresence(deps, auth, { roomId: input.roomId, streamId: input.streamId });
+      if (inPresence && input.streamId) {
+        inPresence = false;
+        await leavePresence(deps, auth, { roomId: input.roomId, streamId: input.streamId });
+      }
     })();
     return left;
   };
@@ -212,8 +229,9 @@ export async function followRoom(
     throw error;
   }
   delivered = input.lastSeenSeq ?? lastSeq;
-  if (input.streamId) {
+  if (input.streamId && !reading) {
     try {
+      inPresence = true;
       await enterPresence(deps, auth, { roomId: input.roomId, streamId: input.streamId });
     } catch (error) {
       await leave();
