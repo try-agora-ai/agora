@@ -51,26 +51,38 @@ const f=fr(s,"Footer",{width:"fill_container",gap:S(2),alignItems:"center"});
 ref(f,"Avatar","avatar-person",{"avatar-person-initials":{content:"AS"}});
 tx(f,"Name","Ana Souza",13,"500","sidebar-foreground",{textGrowth:"fixed-width",width:"fill_container"});
 tx(f,"Sign out","Sign out",13,"500","sidebar-foreground")};
+// The Members panel of #138 (design/members-panel), beside the Room column; the banner stays in the column.
+const MEMBERS=[["Ana Souza (you)","AS","Admin"],["Bruno Lima","BL","Admin"],["Maya Costa","MC","Member"]];
+const panel=p=>{fr(p,"Separator",{width:1,height:"fill_container",fill:C("border")});
+const pn=fr(p,"Members panel",{width:344,height:"fill_container",layout:"vertical",gap:S(4),padding:S(4)});
+ref(pn,"Side panel header","side-panel-header-members");
+const list=fr(pn,"Members",{width:"fill_container",layout:"vertical",gap:S(1)});
+for(const[n,i,r]of MEMBERS)ref(list,n,"member-row-default",{"member-row-default-name":{content:n},"member-row-default-role":{content:r},"member-row-default-avatar/avatar-person-initials":{content:i},"member-row-default-menu":{enabled:false}},{width:"fill_container"})};
+// A band narrower than 720 px takes Layout=Stacked (see the component in build-lib.mjs).
 const page=(p,cfg)=>{
-const pg=fr(p,"Page",{x:0,y:0,width:1280,height:900,fill:C("background")});
-sidebar(pg,cfg.area,cfg.room);
-const main=fr(pg,"Main",{width:"fill_container",height:"fill_container",layout:"vertical",gap:S(5),padding:[S(4),S(7),S(5),S(7)]});
-const h=fr(main,"Work / Header",{width:"fill_container",height:52,gap:S(3),alignItems:"center"});
+const pg=fr(p,"Page",{x:0,y:0,width:cfg.width||1280,height:cfg.height||900,fill:C("background")});
+const narrow=cfg.narrow;
+if(!narrow)sidebar(pg,cfg.area,cfg.room);
+const main=fr(pg,"Main",{width:"fill_container",height:"fill_container",layout:"vertical",gap:narrow?S(4):S(5),padding:narrow?S(4):[S(4),S(7),S(5),S(7)]});
+const h=fr(main,"Work / Header",{width:"fill_container",height:narrow?40:52,gap:S(3),alignItems:"center"});
 tx(h,"Title",cfg.title,18,"600","foreground",{textGrowth:"fixed-width",width:"fill_container"});
-if(cfg.room)ref(h,"Members","button-ghost-icon",{"button-ghost-icon-glyph":{icon:"users",name:"Icon / Lucide / users"}});
-if(cfg.banner)ref(main,"Connection banner","connection-banner-"+cfg.banner,{},{width:"fill_container"});
+if(cfg.room)ref(h,"Members","button-ghost-icon",{"button-ghost-icon-glyph":{icon:"users",name:"Icon / Lucide / users"}},cfg.panel?{fill:C("secondary")}:{});
+if(cfg.banner)ref(main,"Connection banner","connection-banner-"+cfg.banner+"-"+(cfg.layout||"inline"),{},{width:"fill_container"});
+if(cfg.panel)panel(pg);
 return main};
 `;
 
 // A Room: the messages sit at the bottom of the conversation, the composer stays enabled in every state (#13).
 const ROOM = `
-const msg=(p,[kind,who,ini,content])=>{
-if(kind==="start")return ref(p,who,"message-start-default",{"message-start-default-author":{content:who},"message-start-default-text":{content},"message-start-default-avatar-initials":{content:ini}});
+// In a narrow column the bubbles get narrower too, so they stay inside it.
+const msg=(p,[kind,who,ini,content],bubble)=>{
+const fit=P=>bubble?{[P+"-bubble"]:{width:bubble}}:{};
+if(kind==="start")return ref(p,who,"message-start-default",{"message-start-default-author":{content:who},"message-start-default-text":{content},"message-start-default-avatar-initials":{content:ini},...fit("message-start-default")});
 const P=kind==="sending"?"message-end-sending":"message-end-default";
-return ref(p,"Ana Souza",P,{[P+"-text"]:{content},[P+"-avatar-initials"]:{content:"AS"}},{width:"fill_container"})};
-const room=(cfg)=>{const main=page(screen,{area:"Work",room:"launch-plan",title:"launch-plan",banner:cfg.banner});
+return ref(p,"Ana Souza",P,{[P+"-text"]:{content},[P+"-avatar-initials"]:{content:"AS"},...fit(P)},{width:"fill_container"})};
+const room=(cfg)=>{const main=page(screen,{area:"Work",room:"launch-plan",title:"launch-plan",...cfg});
 const c=fr(main,"Conversation",{width:"fill_container",height:"fill_container",layout:"vertical",gap:S(5),justifyContent:"end",clip:true});
-for(const m of cfg.messages)msg(c,m);
+for(const m of cfg.messages)msg(c,m,cfg.bubble);
 ref(main,"Composer","composer-empty",{"composer-empty-placeholder":{content:"Message #launch-plan…"}},{width:"fill_container"})};
 `;
 
@@ -109,6 +121,43 @@ const roomScreens = [
     }),
   ],
   ["Work / Room / Offline", roomScreen({ banner: "offline", messages: [...EARLIER, ["sending", "", "", FIRST]] })],
+  // The band with the Members panel open (#138): 767 px at 1440 keeps Layout=Inline; 607 px at 1280 takes Stacked.
+  [
+    "Work / Room / Still reconnecting · Members open",
+    roomScreen({
+      width: 1440,
+      panel: true,
+      banner: "still-reconnecting",
+      messages: [...EARLIER, ["sending", "", "", FIRST], ["sending", "", "", SECOND]],
+    }),
+    { width: 1440 },
+  ],
+  [
+    "Work / Room / Still reconnecting · Members open, 1280",
+    roomScreen({
+      panel: true,
+      banner: "still-reconnecting",
+      layout: "stacked",
+      messages: [...EARLIER, ["sending", "", "", FIRST], ["sending", "", "", SECOND]],
+    }),
+  ],
+  // The narrowest column the band must fit: 320 px, without the sidebar (the app has no narrow layout yet).
+  ...[
+    ["Still reconnecting", "still-reconnecting"],
+    ["Offline", "offline"],
+  ].map(([state, banner]) => [
+    `Work / Room / ${state} · 320`,
+    roomScreen({
+      width: 320,
+      height: 720,
+      narrow: true,
+      bubble: 220,
+      banner,
+      layout: "stacked",
+      messages: [EARLIER[2], ["sending", "", "", FIRST]],
+    }),
+    { width: 320, height: 720 },
+  ]),
 ];
 
 // The banner belongs to the whole platform (founder, #121): the same place under the header in every area.
@@ -145,7 +194,13 @@ const rows=[
 ["offline","Offline","Appears right away on the browser's offline event, whatever the timers say. Only a hint: the composer stays enabled.","Leaves on the online event, turning into Reconnecting until the connection opens."]];
 for(const[id,state,comes,goes]of rows){const r=fr(screen,state,{width:"fill_container",layout:"vertical",gap:S(2)});
 const t=fr(r,"Label",{width:"fill_container",gap:S(2),alignItems:"center"});tx(t,"State","State="+state,14,"600","foreground");
-ref(r,"Connection banner","connection-banner-"+id,{},{width:"fill_container"});
+ref(r,"Layout=Inline","connection-banner-"+id+"-inline",{},{width:"fill_container"});
+// The narrowest Inline (720 px), Stacked in a 320 px screen (288 px) and in the Room at 1280 with Members open
+// (607 px): the detail wraps and the band grows, never running under Try now.
+ref(r,"Layout=Inline · 720","connection-banner-"+id+"-inline",{},{width:720});
+const w=fr(r,"Stacked",{width:"fill_container",gap:S(4),alignItems:"start"});
+ref(w,"Layout=Stacked · 288","connection-banner-"+id+"-stacked",{},{width:288});
+ref(w,"Layout=Stacked · 607","connection-banner-"+id+"-stacked",{},{width:607});
 para(r,"Comes",comes,13,"muted-foreground");para(r,"Goes",goes,13,"muted-foreground")}
 `;
 
@@ -174,12 +229,13 @@ function build(file) {
   );
   const exportDir = mkdtempSync(join(tmpdir(), `pen-${file}-`));
   const gap = 160;
-  const commands = screens.map(([name, body], i) => {
+  // A screen may set its own size (the 1440 and 320 px Rooms); the grid keeps the slot of the widest.
+  const commands = screens.map(([name, body, size], i) => {
     const position = {
-      x: (i % 3) * ((screen.width ?? 1280) + gap),
+      x: (i % 3) * (1440 + gap),
       y: Math.floor(i / 3) * ((screen.height ?? 1400) + gap),
     };
-    const frame = { type: "frame", name, ...position, clip: true, fill: "$agora:color/background", ...screen };
+    const frame = { type: "frame", name, ...position, clip: true, fill: "$agora:color/background", ...screen, ...size };
     // The sheet's rows are the prelude itself: it needs `screen` before it runs.
     const input =
       file === "states"

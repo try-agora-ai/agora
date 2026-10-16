@@ -2150,24 +2150,24 @@
     },
     {
       "type": "frame",
-      "id": "connection-banner-connecting",
-      "name": "Feedback / Connection banner / State=Connecting",
+      "id": "connection-banner-connecting-inline",
+      "name": "Feedback / Connection banner / State=Connecting, Layout=Inline",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Feedback / Connection banner",
         "variant": {
-          "State": "Connecting"
+          "State": "Connecting",
+          "Layout": "Inline"
         }
       },
       "width": 960,
-      "height": 44,
       "layout": "horizontal",
       "gap": "$spacing/3",
       "padding": [
-        0,
+        "$spacing/1.5",
         "$spacing/2",
-        0,
+        "$spacing/1.5",
         "$spacing/4"
       ],
       "alignItems": "center",
@@ -2178,72 +2178,90 @@
       "children": [
         {
           "type": "frame",
-          "id": "connection-banner-connecting-dots",
-          "name": "Working dots",
+          "id": "connection-banner-connecting-inline-lead",
+          "name": "Lead",
+          "height": 32,
           "layout": "horizontal",
-          "gap": "$spacing/1",
           "alignItems": "center",
           "children": [
             {
               "type": "frame",
-              "id": "connection-banner-connecting-dot-1",
-              "name": "Dot",
-              "width": 5,
-              "height": 5,
-              "cornerRadius": "$radius/full",
-              "fill": "$color/muted-foreground",
-              "opacity": 1
-            },
-            {
-              "type": "frame",
-              "id": "connection-banner-connecting-dot-2",
-              "name": "Dot",
-              "width": 5,
-              "height": 5,
-              "cornerRadius": "$radius/full",
-              "fill": "$color/muted-foreground",
-              "opacity": 0.6
-            },
-            {
-              "type": "frame",
-              "id": "connection-banner-connecting-dot-3",
-              "name": "Dot",
-              "width": 5,
-              "height": 5,
-              "cornerRadius": "$radius/full",
-              "fill": "$color/muted-foreground",
-              "opacity": 0.3
+              "id": "connection-banner-connecting-inline-dots",
+              "name": "Working dots",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "connection-banner-connecting-inline-dot-1",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "connection-banner-connecting-inline-dot-2",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 0.6
+                },
+                {
+                  "type": "frame",
+                  "id": "connection-banner-connecting-inline-dot-3",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 0.3
+                }
+              ]
             }
           ]
         },
         {
           "type": "frame",
-          "id": "connection-banner-connecting-texts",
+          "id": "connection-banner-connecting-inline-texts",
           "name": "Texts",
           "width": "fill_container",
           "layout": "horizontal",
           "gap": "$spacing/1.5",
-          "alignItems": "center",
+          "padding": [
+            "$spacing/1.5",
+            0
+          ],
+          "alignItems": "start",
           "children": [
             {
               "type": "text",
-              "id": "connection-banner-connecting-title",
+              "id": "connection-banner-connecting-inline-title",
               "name": "Title",
               "content": "Connecting…",
               "fontFamily": "$font/sans",
               "fontSize": 13,
               "fontWeight": "500",
-              "fill": "$color/foreground"
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
             },
             {
               "type": "text",
-              "id": "connection-banner-connecting-detail",
+              "id": "connection-banner-connecting-inline-detail",
               "name": "Detail",
               "content": "Messages you send will go out once Agora is connected.",
               "fontFamily": "$font/sans",
               "fontSize": 13,
               "fontWeight": "400",
-              "fill": "$color/muted-foreground"
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
             }
           ]
         }
@@ -2253,24 +2271,24 @@
     },
     {
       "type": "frame",
-      "id": "connection-banner-reconnecting",
-      "name": "Feedback / Connection banner / State=Reconnecting",
+      "id": "connection-banner-reconnecting-inline",
+      "name": "Feedback / Connection banner / State=Reconnecting, Layout=Inline",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Feedback / Connection banner",
         "variant": {
-          "State": "Reconnecting"
+          "State": "Reconnecting",
+          "Layout": "Inline"
         }
       },
       "width": 960,
-      "height": 44,
       "layout": "horizontal",
       "gap": "$spacing/3",
       "padding": [
-        0,
+        "$spacing/1.5",
         "$spacing/2",
-        0,
+        "$spacing/1.5",
         "$spacing/4"
       ],
       "alignItems": "center",
@@ -2281,72 +2299,90 @@
       "children": [
         {
           "type": "frame",
-          "id": "connection-banner-reconnecting-dots",
-          "name": "Working dots",
+          "id": "connection-banner-reconnecting-inline-lead",
+          "name": "Lead",
+          "height": 32,
           "layout": "horizontal",
-          "gap": "$spacing/1",
           "alignItems": "center",
           "children": [
             {
               "type": "frame",
-              "id": "connection-banner-reconnecting-dot-1",
-              "name": "Dot",
-              "width": 5,
-              "height": 5,
-              "cornerRadius": "$radius/full",
-              "fill": "$color/muted-foreground",
-              "opacity": 1
-            },
-            {
-              "type": "frame",
-              "id": "connection-banner-reconnecting-dot-2",
-              "name": "Dot",
-              "width": 5,
-              "height": 5,
-              "cornerRadius": "$radius/full",
-              "fill": "$color/muted-foreground",
-              "opacity": 0.6
-            },
-            {
-              "type": "frame",
-              "id": "connection-banner-reconnecting-dot-3",
-              "name": "Dot",
-              "width": 5,
-              "height": 5,
-              "cornerRadius": "$radius/full",
-              "fill": "$color/muted-foreground",
-              "opacity": 0.3
+              "id": "connection-banner-reconnecting-inline-dots",
+              "name": "Working dots",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "connection-banner-reconnecting-inline-dot-1",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "connection-banner-reconnecting-inline-dot-2",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 0.6
+                },
+                {
+                  "type": "frame",
+                  "id": "connection-banner-reconnecting-inline-dot-3",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 0.3
+                }
+              ]
             }
           ]
         },
         {
           "type": "frame",
-          "id": "connection-banner-reconnecting-texts",
+          "id": "connection-banner-reconnecting-inline-texts",
           "name": "Texts",
           "width": "fill_container",
           "layout": "horizontal",
           "gap": "$spacing/1.5",
-          "alignItems": "center",
+          "padding": [
+            "$spacing/1.5",
+            0
+          ],
+          "alignItems": "start",
           "children": [
             {
               "type": "text",
-              "id": "connection-banner-reconnecting-title",
+              "id": "connection-banner-reconnecting-inline-title",
               "name": "Title",
               "content": "Reconnecting…",
               "fontFamily": "$font/sans",
               "fontSize": 13,
               "fontWeight": "500",
-              "fill": "$color/foreground"
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
             },
             {
               "type": "text",
-              "id": "connection-banner-reconnecting-detail",
+              "id": "connection-banner-reconnecting-inline-detail",
               "name": "Detail",
               "content": "Messages you send will go out when the connection is back.",
               "fontFamily": "$font/sans",
               "fontSize": 13,
               "fontWeight": "400",
-              "fill": "$color/muted-foreground"
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
             }
           ]
         }
@@ -2356,24 +2392,24 @@
     },
     {
       "type": "frame",
-      "id": "connection-banner-still-reconnecting",
-      "name": "Feedback / Connection banner / State=Still reconnecting",
+      "id": "connection-banner-still-reconnecting-inline",
+      "name": "Feedback / Connection banner / State=Still reconnecting, Layout=Inline",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Feedback / Connection banner",
         "variant": {
-          "State": "Still reconnecting"
+          "State": "Still reconnecting",
+          "Layout": "Inline"
         }
       },
       "width": 960,
-      "height": 44,
       "layout": "horizontal",
       "gap": "$spacing/3",
       "padding": [
-        0,
+        "$spacing/1.5",
         "$spacing/2",
-        0,
+        "$spacing/1.5",
         "$spacing/4"
       ],
       "alignItems": "center",
@@ -2383,49 +2419,67 @@
       "strokeWidth": 1,
       "children": [
         {
-          "type": "icon",
-          "id": "connection-banner-still-reconnecting-icon",
-          "name": "Icon / Lucide / circle-alert",
-          "library": "lucide",
-          "icon": "circle-alert",
-          "width": 16,
-          "height": 16,
-          "fill": "$color/foreground"
+          "type": "frame",
+          "id": "connection-banner-still-reconnecting-inline-lead",
+          "name": "Lead",
+          "height": 32,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "connection-banner-still-reconnecting-inline-icon",
+              "name": "Icon / Lucide / circle-alert",
+              "library": "lucide",
+              "icon": "circle-alert",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/foreground"
+            }
+          ]
         },
         {
           "type": "frame",
-          "id": "connection-banner-still-reconnecting-texts",
+          "id": "connection-banner-still-reconnecting-inline-texts",
           "name": "Texts",
           "width": "fill_container",
           "layout": "horizontal",
           "gap": "$spacing/1.5",
-          "alignItems": "center",
+          "padding": [
+            "$spacing/1.5",
+            0
+          ],
+          "alignItems": "start",
           "children": [
             {
               "type": "text",
-              "id": "connection-banner-still-reconnecting-title",
+              "id": "connection-banner-still-reconnecting-inline-title",
               "name": "Title",
               "content": "Still reconnecting…",
               "fontFamily": "$font/sans",
               "fontSize": 13,
               "fontWeight": "500",
-              "fill": "$color/foreground"
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
             },
             {
               "type": "text",
-              "id": "connection-banner-still-reconnecting-detail",
+              "id": "connection-banner-still-reconnecting-inline-detail",
               "name": "Detail",
               "content": "New messages may be delayed. Yours are saved and will be sent.",
               "fontFamily": "$font/sans",
               "fontSize": 13,
               "fontWeight": "400",
-              "fill": "$color/muted-foreground"
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
             }
           ]
         },
         {
           "type": "ref",
-          "id": "connection-banner-still-reconnecting-try",
+          "id": "connection-banner-still-reconnecting-inline-try",
           "name": "Try now",
           "ref": "button-ghost",
           "height": 32,
@@ -2441,24 +2495,24 @@
     },
     {
       "type": "frame",
-      "id": "connection-banner-offline",
-      "name": "Feedback / Connection banner / State=Offline",
+      "id": "connection-banner-offline-inline",
+      "name": "Feedback / Connection banner / State=Offline, Layout=Inline",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Feedback / Connection banner",
         "variant": {
-          "State": "Offline"
+          "State": "Offline",
+          "Layout": "Inline"
         }
       },
       "width": 960,
-      "height": 44,
       "layout": "horizontal",
       "gap": "$spacing/3",
       "padding": [
-        0,
+        "$spacing/1.5",
         "$spacing/2",
-        0,
+        "$spacing/1.5",
         "$spacing/4"
       ],
       "alignItems": "center",
@@ -2468,43 +2522,61 @@
       "strokeWidth": 1,
       "children": [
         {
-          "type": "icon",
-          "id": "connection-banner-offline-icon",
-          "name": "Icon / Lucide / wifi-off",
-          "library": "lucide",
-          "icon": "wifi-off",
-          "width": 16,
-          "height": 16,
-          "fill": "$color/foreground"
+          "type": "frame",
+          "id": "connection-banner-offline-inline-lead",
+          "name": "Lead",
+          "height": 32,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "connection-banner-offline-inline-icon",
+              "name": "Icon / Lucide / wifi-off",
+              "library": "lucide",
+              "icon": "wifi-off",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/foreground"
+            }
+          ]
         },
         {
           "type": "frame",
-          "id": "connection-banner-offline-texts",
+          "id": "connection-banner-offline-inline-texts",
           "name": "Texts",
           "width": "fill_container",
           "layout": "horizontal",
           "gap": "$spacing/1.5",
-          "alignItems": "center",
+          "padding": [
+            "$spacing/1.5",
+            0
+          ],
+          "alignItems": "start",
           "children": [
             {
               "type": "text",
-              "id": "connection-banner-offline-title",
+              "id": "connection-banner-offline-inline-title",
               "name": "Title",
               "content": "You're offline.",
               "fontFamily": "$font/sans",
               "fontSize": 13,
               "fontWeight": "500",
-              "fill": "$color/foreground"
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
             },
             {
               "type": "text",
-              "id": "connection-banner-offline-detail",
+              "id": "connection-banner-offline-inline-detail",
               "name": "Detail",
               "content": "Check your internet connection. Messages will be sent when you're back online.",
               "fontFamily": "$font/sans",
               "fontSize": 13,
               "fontWeight": "400",
-              "fill": "$color/muted-foreground"
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
             }
           ]
         }
@@ -5179,6 +5251,442 @@
       ],
       "x": 2960,
       "y": 4800
+    },
+    {
+      "type": "frame",
+      "id": "connection-banner-connecting-stacked",
+      "name": "Feedback / Connection banner / State=Connecting, Layout=Stacked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Connection banner",
+        "variant": {
+          "State": "Connecting",
+          "Layout": "Stacked"
+        }
+      },
+      "width": 320,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3",
+        "$spacing/2",
+        "$spacing/4"
+      ],
+      "alignItems": "start",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "connection-banner-connecting-stacked-lead",
+          "name": "Lead",
+          "height": 20,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "connection-banner-connecting-stacked-dots",
+              "name": "Working dots",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "connection-banner-connecting-stacked-dot-1",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "connection-banner-connecting-stacked-dot-2",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 0.6
+                },
+                {
+                  "type": "frame",
+                  "id": "connection-banner-connecting-stacked-dot-3",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 0.3
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-banner-connecting-stacked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "padding": 0,
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-banner-connecting-stacked-title",
+              "name": "Title",
+              "content": "Connecting…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-banner-connecting-stacked-detail",
+              "name": "Detail",
+              "content": "Messages you send will go out once Agora is connected.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 5200
+    },
+    {
+      "type": "frame",
+      "id": "connection-banner-reconnecting-stacked",
+      "name": "Feedback / Connection banner / State=Reconnecting, Layout=Stacked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Connection banner",
+        "variant": {
+          "State": "Reconnecting",
+          "Layout": "Stacked"
+        }
+      },
+      "width": 320,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3",
+        "$spacing/2",
+        "$spacing/4"
+      ],
+      "alignItems": "start",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "connection-banner-reconnecting-stacked-lead",
+          "name": "Lead",
+          "height": 20,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "connection-banner-reconnecting-stacked-dots",
+              "name": "Working dots",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "connection-banner-reconnecting-stacked-dot-1",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "connection-banner-reconnecting-stacked-dot-2",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 0.6
+                },
+                {
+                  "type": "frame",
+                  "id": "connection-banner-reconnecting-stacked-dot-3",
+                  "name": "Dot",
+                  "width": 5,
+                  "height": 5,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/muted-foreground",
+                  "opacity": 0.3
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-banner-reconnecting-stacked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "padding": 0,
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-banner-reconnecting-stacked-title",
+              "name": "Title",
+              "content": "Reconnecting…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-banner-reconnecting-stacked-detail",
+              "name": "Detail",
+              "content": "Messages you send will go out when the connection is back.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 400,
+      "y": 5200
+    },
+    {
+      "type": "frame",
+      "id": "connection-banner-still-reconnecting-stacked",
+      "name": "Feedback / Connection banner / State=Still reconnecting, Layout=Stacked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Connection banner",
+        "variant": {
+          "State": "Still reconnecting",
+          "Layout": "Stacked"
+        }
+      },
+      "width": 320,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3",
+        "$spacing/2",
+        "$spacing/4"
+      ],
+      "alignItems": "start",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/secondary",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "connection-banner-still-reconnecting-stacked-lead",
+          "name": "Lead",
+          "height": 20,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "connection-banner-still-reconnecting-stacked-icon",
+              "name": "Icon / Lucide / circle-alert",
+              "library": "lucide",
+              "icon": "circle-alert",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-banner-still-reconnecting-stacked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "padding": 0,
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-banner-still-reconnecting-stacked-title",
+              "name": "Title",
+              "content": "Still reconnecting…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-banner-still-reconnecting-stacked-detail",
+              "name": "Detail",
+              "content": "New messages may be delayed. Yours are saved and will be sent.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "ref",
+              "id": "connection-banner-still-reconnecting-stacked-try",
+              "name": "Try now",
+              "ref": "button-ghost",
+              "height": 32,
+              "descendants": {
+                "button-ghost-label": {
+                  "content": "Try now"
+                }
+              },
+              "padding": [
+                0,
+                "$spacing/0.5"
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 800,
+      "y": 5200
+    },
+    {
+      "type": "frame",
+      "id": "connection-banner-offline-stacked",
+      "name": "Feedback / Connection banner / State=Offline, Layout=Stacked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Feedback / Connection banner",
+        "variant": {
+          "State": "Offline",
+          "Layout": "Stacked"
+        }
+      },
+      "width": 320,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3",
+        "$spacing/2",
+        "$spacing/4"
+      ],
+      "alignItems": "start",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "connection-banner-offline-stacked-lead",
+          "name": "Lead",
+          "height": 20,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "connection-banner-offline-stacked-icon",
+              "name": "Icon / Lucide / wifi-off",
+              "library": "lucide",
+              "icon": "wifi-off",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-banner-offline-stacked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "padding": 0,
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-banner-offline-stacked-title",
+              "name": "Title",
+              "content": "You're offline.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-banner-offline-stacked-detail",
+              "name": "Detail",
+              "content": "Check your internet connection. Messages will be sent when you're back online.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 1200,
+      "y": 5200
     }
   ]
 }
