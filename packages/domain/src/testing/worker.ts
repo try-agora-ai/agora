@@ -9,7 +9,7 @@ export type TestWorkerContext = {
   databaseUrl: string;
   /** Admin connection, used to create scratch databases. */
   adminUrl: string;
-  /** Name of this worker's scratch database. */
+  /** Prefix of the names of the databases this worker creates in tests (createScratchDatabase, missingDatabase). */
   scratchDatabase: string;
   redisUrl: string;
   /** This worker's prefix for Redis keys and Pub/Sub channels. */
@@ -110,18 +110,17 @@ async function deleteRedisKeys(url: string, prefix: string): Promise<void> {
   }
 }
 
-/** Creates (or recreates) this worker's scratch database, empty, and returns its URL. */
+/** Creates an empty database for this worker, under a new name (see missingDatabase), and returns its URL. */
 export async function createScratchDatabase(): Promise<string> {
-  const { adminUrl, scratchDatabase } = testWorker();
-  const admin = new pg.Client({ connectionString: adminUrl });
+  const { url, name } = missingDatabase();
+  const admin = new pg.Client({ connectionString: testWorker().adminUrl });
   await admin.connect();
   try {
-    await admin.query(`DROP DATABASE IF EXISTS ${scratchDatabase} WITH (FORCE)`); // the name is a constant
-    await admin.query(`CREATE DATABASE ${scratchDatabase}`);
+    await admin.query(`CREATE DATABASE ${name}`); // the name is built by missingDatabase
   } finally {
     await admin.end();
   }
-  return urlForDatabase(adminUrl, scratchDatabase);
+  return url;
 }
 
 /**
