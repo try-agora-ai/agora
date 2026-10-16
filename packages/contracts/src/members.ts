@@ -40,12 +40,14 @@ export const InviteBody = z.strictObject({ email: EmailAddress });
 
 /**
  * Response of `POST /invites` (201 when created, 200 when a pending invite of the address was renewed) and of
- * `POST /invites/:inviteId/resend`. `emailSent` is false when the provider refused the email: resend it.
+ * `POST /invites/:inviteId/resend`. `emailSent` is false when the email did not go out (no provider, or the
+ * provider refused it); `link` is then the invite link, for the Owner to share another way, and `null` otherwise.
  */
 export const InviteSentResponse = z.strictObject({
   invite: InviteResponse,
   resent: z.boolean(),
   emailSent: z.boolean(),
+  link: z.url().nullable(),
 });
 export type InviteSentResponse = z.infer<typeof InviteSentResponse>;
 
