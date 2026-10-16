@@ -73,6 +73,7 @@ it("uses the defaults when only the required variables are set", () => {
       google: { clientId: "google-id", clientSecret: "google-secret" },
       microsoft: { clientId: "microsoft-id", clientSecret: "microsoft-secret" },
     },
+    temporal: { address: "localhost:7233", namespace: "default" },
     fullErrorStack: false,
     devSignIn: false,
   });
