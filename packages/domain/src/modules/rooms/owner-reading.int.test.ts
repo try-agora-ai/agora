@@ -278,15 +278,20 @@ it("the Access log filters by Room and by Owner, and shows only the workspace's 
 // Owner whose openings are all older cannot be chosen
 it("the Access log names every Owner with an entry, even one whose openings are older than the entries shown", async () => {
   const clock = movableClock("2026-10-16T10:00:00.000Z");
-  const deps = makeTestDeps({ clock, ownerOpeningWindowMs: 1 });
+  const deps = makeTestDeps({ clock });
   const { ada, olga, roomId } = await scenario(deps);
   await getRoom(deps, olga, roomId);
   const other = await createRoom(deps, olga, { name: "Hiring" });
   if (!other.ok) throw new Error(other.error.code);
-  for (let opening = 0; opening < 200; opening += 1) {
-    clock.advance(1_000);
-    await getRoom(deps, ada, other.value.id);
-  }
+  // A full tab of later openings by Ada, one a second, in one statement, as getRoom would record them. Written
+  // directly because 200 calls to getRoom took this test past Vitest's limit in verify; what is under test is the
+  // filter by Owner, not the recording, which the tests above cover.
+  await testWorker().db.$client.query(
+    `insert into audit_entry (id, workspace_id, type, actor_id, room_id, created_at)
+     select gen_random_uuid(), $1, 'owner.room_opened', $2, $3, $4::timestamptz + n * interval '1 second'
+     from generate_series(1, 200) as n`,
+    [ada.workspaceId, ada.userId, other.value.id, "2026-10-16T10:00:00.000Z"],
+  );
 
   const log = await listAccessLog(deps, olga, {});
   const filtered = await listAccessLog(deps, olga, { roomId: other.value.id });
