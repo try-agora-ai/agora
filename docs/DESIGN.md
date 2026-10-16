@@ -48,7 +48,7 @@ Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do pr
 
 As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay`, `People` (pessoas do workspace e convites, #123) e `Work`. Área nova entra nesta lista no mesmo pull request.
 
-O nome do componente é também a ligação com o código (ADR-0023): `Conversation / Message bubble` é `MessageBubble`, em `apps/web/src/components/agora/message-bubble.tsx`. Renomear no Figma pede renomear no código no mesmo pull request.
+O nome do componente é também a ligação com o código (ADR-0023): `Conversation / Message bubble` é `MessageBubble`, em `apps/web/src/components/agora/message-bubble.tsx`. Renomear na biblioteca do pen.dev (`design/spike-pen/build-lib.mjs`) pede renomear no código no mesmo pull request, e a sincronização leva o nome novo ao Figma. O pull request do componente prova a ligação com o caminho do `.pen` e do PNG e o nome na biblioteca, não com o link do Figma (ADR-0028).
 
 ### Variáveis
 

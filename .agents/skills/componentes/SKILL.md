@@ -29,7 +29,7 @@ Onde uma skill oficial divergir do Ágora (escrever no Figma, criar arquivo, tok
 3. **Mapeie pelo nome (ADR-0023).** O `Área / Componente` da biblioteca vira `apps/web/src/components/agora/<componente>.tsx` com o componente em PascalCase (`Conversation / Message bubble` → `message-bubble.tsx`, `MessageBubble`); cada `Propriedade=Valor` vira a prop de mesmo nome em camelCase; cada cor e medida, o token CSS, pela regra de nomes de `docs/DESIGN.md` ("Variáveis"). Procure antes um componente do Ágora que já cubra o caso. O HTML que o pen.dev exporta é referência visual, não código a colar. Token, estado ou ícone que falta no `.pen` vira pergunta na issue de design, em vez de valor solto.
 4. **Teste e componha.** Carregue `testes` e `shadcn`. Um teste de comportamento, visto falhar pela asserção; depois o componente, composto sobre as primitives em `apps/web/src/components/ui`, que é código gerado e não muda à mão. Termine com cada estado, o teclado e os erros da issue cobertos.
 5. **Confira a fidelidade.** Rode o app (`bun run dev`) e compare com o PNG aprovado, estado por estado, nas larguras da issue. Diferença é defeito: corrija no escopo ou relate no pull request.
-6. **Entregue.** Pull request para `development` no modelo do repositório, com o caminho do `.pen` e do PNG, a captura do app ao lado do PNG e a saída do teste vermelho e verde: o caminho e as imagens são a prova da ligação (ADR-0023). A sincronização com o Figma vem depois da validação no staging (`docs/DESIGN.md`, "Feature com tela", passo 4).
+6. **Entregue.** Pull request para `development` no modelo do repositório, com o caminho do `.pen` e do PNG, o nome do componente na biblioteca (`metadata.component`), a captura do app ao lado do PNG e a saída do teste vermelho e verde: o caminho, o nome e as imagens são a prova da ligação, no lugar do link e das screenshots do Figma (ADR-0028). A sincronização com o Figma vem depois da validação no staging (`docs/DESIGN.md`, "Feature com tela", passo 4).
 
 ## Armadilhas
 
@@ -45,4 +45,4 @@ Onde uma skill oficial divergir do Ágora (escrever no Figma, criar arquivo, tok
 - [ ] Toda cor e medida vem de token; nenhum valor solto; "Agora" na interface.
 - [ ] Nada mudou em `apps/web/src/components/ui`.
 - [ ] Teste visto vermelho pela asserção e depois verde; `bun run verify` passa.
-- [ ] Arquivo, componente e props com os nomes da biblioteca; caminho do `.pen` e do PNG no pull request.
+- [ ] Arquivo, componente e props com os nomes da biblioteca; caminho do `.pen` e do PNG e nome do componente no pull request.

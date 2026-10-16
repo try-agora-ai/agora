@@ -3,7 +3,7 @@
 Status: aceita
 Data: 2026-10-15
 Origem: #130 (pesquisa em `docs/research/pen-dev.md`) e decisão do fundador de 2026-10-15, registrada no #152
-Substitui: ADR-0022, só o item "o Figma é a fonte do design" (o resto do ADR-0022 e o ADR-0023 continuam valendo)
+Substitui: ADR-0022, só o item "o Figma é a fonte do design"; ADR-0023, só a exigência do link do node e das screenshots do Figma no pull request de cada componente e a conferência contra esse node (o resto do ADR-0022 continua valendo, e do ADR-0023 continuam o Code Connect suspenso e a ligação pelo nome)
 
 ## Contexto
 
@@ -14,6 +14,7 @@ O ADR-0022 fez do Figma a fonte do design, com revisão por comentário no próp
 - Tela e componente novos são desenhados no pen.dev, pelo editor sem interface (`pen interactive -o`), nunca pelo MCP do app desktop. A tela usa só instâncias de `design/spike-pen/agora.lib.pen` e variáveis `$agora:`; componente novo entra em `build-lib.mjs`, e a biblioteca é gerada pelo script, nunca editada à mão.
 - O `.pen`, o script que o gera e o PNG de cada estado vão no pull request da issue de design. A revisão do fundador é feita no GitHub, nesse pull request.
 - O `.pen` aprovado no repositório é a fonte do design. O código segue o `.pen`, e a ligação continua pelo nome (ADR-0023).
+- O pull request de cada componente traz o caminho do `.pen` e do PNG aprovados, o nome do componente na biblioteca do pen.dev (`metadata.component` em `build-lib.mjs`) e a captura do app ao lado do PNG. É essa a prova da ligação pelo nome, no lugar do link do node e das screenshots do Figma que o ADR-0023 pedia, que só existem depois da sincronização.
 - O Figma deixa de ser fonte e passa a ser a documentação viva do que está em produção e foi validado no staging. Nenhuma implementação lê o Figma para decidir o que construir.
 - A sincronização com o Figma é um passo próprio do fluxo de `docs/DESIGN.md`: depois que o fundador valida a tela no staging, um agente sobe a tela para `40 / Screens` e o componente novo para `30 / Components` pelo MCP da Figma, na cota (de 3 a 6 chamadas por tela, nunca mais de um lote por dia).
 
@@ -30,7 +31,7 @@ O design deixa de depender da cota da Figma e entra no diff, onde todo agente l�
 
 ## Como é conferido
 
-`node design/spike-pen/check-pen.mjs <arquivos .pen>` confere que a tela só usa componentes e variantes da biblioteca e variáveis `$agora:`; `scripts/check-pen.test.mjs`, no `bun run verify`, confere o check. O check não roda sobre `design/` no CI: rodá-lo é passo da issue de design, com a saída em `logs/check.txt`. Regra visual (quebra de texto, sobreposição, alinhamento) e a sincronização com o Figma são só revisão.
+`node design/spike-pen/check-pen.mjs <arquivos .pen>` confere que a tela só usa componentes e variantes da biblioteca e variáveis `$agora:`; `scripts/check-pen.test.mjs`, no `bun run verify`, confere o check. O check não roda sobre `design/` no CI: rodá-lo é passo da issue de design, com a saída em `logs/check.txt`. Regra visual (quebra de texto, sobreposição, alinhamento) e a sincronização com o Figma são só revisão. No pull request de cada componente, o revisor confere nome do arquivo, do componente e das props contra o nome na biblioteca do pen.dev e a captura do app contra o PNG; também só revisão.
 
 ## Quando rever
 
