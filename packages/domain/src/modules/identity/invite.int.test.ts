@@ -377,7 +377,7 @@ it("an invite whose email was not sent hands its working link back to the Owner;
   expect(resent.ok && resent.value.link).not.toBe(notSent.value.link);
   const session = await signIn(deps, "google", grace);
   const token = new URL(resent.ok ? (resent.value.link ?? "") : "").hash.replace(/^#token=/, "");
-  const joined = await acceptInvite(deps, await viewerOf(deps, session), token);
+  const joined = await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, session), token);
   expect(joined.ok && joined.value.name).toBe("Acme");
 });
 
