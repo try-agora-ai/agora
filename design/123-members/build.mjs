@@ -426,7 +426,7 @@ function build(file) {
   process.stdout.write(`${file}.pen: ${screens.length} screens${problems.length ? `\n${problems.join("\n")}` : ""}\n`);
 }
 
-// The library components #123 added, one PNG each, for the review of the components themselves.
+// People, overlay and feedback components of the library, one PNG each, so they can be reviewed on their own.
 const NEW_COMPONENTS =
   /^(People|Overlay|Feedback) \/|^Controls \/ (Badge|Email chip|Form field)|Variant=Destructive|State=Loading|Variant=Ghost, Size=Icon/;
 function components() {
