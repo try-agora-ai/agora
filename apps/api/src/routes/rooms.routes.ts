@@ -22,7 +22,7 @@ import {
   listRoomEvents,
   listRooms,
   markRoomRead,
-  postMessage,
+  postMessageAndRequestRuns,
   renameRoom,
 } from "@agora/domain";
 import { factory } from "../http/factory.ts";
@@ -132,7 +132,7 @@ export const roomRoutes = (deps: Deps) =>
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
       const { eventId, text, mentions, mentionSpans } = c.req.valid("json");
       // The schema checked each mention's id against its type, and each place against a listed mention.
-      const result = await postMessage({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+      const result = await postMessageAndRequestRuns({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         roomId,
         eventId,
         text,

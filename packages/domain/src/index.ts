@@ -3,7 +3,9 @@ export { createBetterAuthIdentity } from "./adapters/better-auth/better-auth-ide
 export { createDevIdentity } from "./adapters/better-auth/dev-identity.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
+export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
+export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export type { Deps } from "./deps.ts";
 export {
   type AgentView,
@@ -66,9 +68,18 @@ export {
   renewPresence,
   signalTyping,
 } from "./modules/rooms/index.ts";
+export {
+  changeRunState,
+  generateRunReply,
+  postMessageAndRequestRuns,
+  queueRuns,
+  relaunchQueuedRuns,
+  reportStuckRuns,
+} from "./modules/runs/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";
 export { closeDb, createDb } from "./platform/db/create-db.ts";
-export { applyMigrations, ensureDatabase } from "./platform/db/migrate.ts";
+export { applyMigrations, ensureDatabase, MigrationRefusedError, MissingDatabaseError } from "./platform/db/migrate.ts";
 export { createJsonLogger, errorFields, type Logger } from "./platform/logger.ts";
 export { createRedis } from "./platform/redis.ts";
+export { type AgentRuntime, AgentRuntimeError } from "./ports/agent-runtime.ts";

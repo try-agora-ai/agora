@@ -11,6 +11,7 @@ const PREFIXES = {
   invite: "invite",
   // #15: the typing message already accepts an agent author; the agent entity itself comes with its own issue.
   agent: "agent",
+  run: "run",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -34,3 +35,4 @@ export const WorkspaceId = publicIdSchema("workspace");
 export const RoomId = publicIdSchema("room");
 export const InviteId = publicIdSchema("invite");
 export const AgentId = publicIdSchema("agent");
+export const RunId = publicIdSchema("run");

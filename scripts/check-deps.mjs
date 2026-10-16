@@ -19,14 +19,18 @@ export const BOUNDARIES = {
     dependencies: { only: [/^zod$/] },
   },
   "packages/domain": {
-    dependencies: { never: [/^hono$/, /^@hono\//, /^@temporalio\//, /^@agora\/(api|web)$/, /^@opentelemetry\//] },
+    // ADR-0034: of Temporal, only the client, for the adapter that launches runs; the worker is apps/run-worker.
+    dependencies: {
+      never: [/^hono$/, /^@hono\//, /^@temporalio\/(?!client$)/, /^@agora\/(api|web)$/, /^@opentelemetry\//],
+    },
   },
   // ADR-0033: the only package that imports OpenTelemetry, and it imports nothing else.
   "packages/telemetry": {
     dependencies: { only: [/^@opentelemetry\//] },
   },
   "apps/api": {
-    // ADR-0020: Better Auth is a dependency of packages/domain only, where its adapter lives.
+    // ADR-0020: Better Auth is a dependency of packages/domain only, where its adapter lives. So are pi and the
+    // Temporal client (#18).
     dependencies: {
       never: [
         /^drizzle-orm$/,
@@ -36,6 +40,26 @@ export const BOUNDARIES = {
         /^@agora\/web$/,
         /^better-auth$/,
         /^@better-auth\//,
+        /^@earendil-works\//,
+        /^@temporalio\//,
+        /^@opentelemetry\//,
+      ],
+    },
+  },
+  "apps/run-worker": {
+    // The transport shell of Temporal (#18): data, the login and the models come through @agora/domain.
+    dependencies: {
+      never: [
+        /^drizzle-orm$/,
+        /^pg$/,
+        /^@redis\//,
+        /^redis$/,
+        /^hono$/,
+        /^@hono\//,
+        /^@agora\/(api|web)$/,
+        /^better-auth$/,
+        /^@better-auth\//,
+        /^@earendil-works\//,
         /^@opentelemetry\//,
       ],
     },
@@ -143,7 +167,7 @@ function main() {
       try {
         manifests[`${group}/${entry.name}`] = readJson(`${group}/${entry.name}/package.json`);
       } catch (error) {
-        // Reserved folders (apps/run-worker, apps/connectors) have no package.json yet.
+        // Reserved folders (apps/connectors) have no package.json yet.
         if (error.code !== "ENOENT") throw error;
       }
     }

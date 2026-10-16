@@ -1,0 +1,128 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { AgentRuntimeError } from "../../ports/agent-runtime.ts";
+import { FakeOpenAiResponses } from "../../testing/fakes/openai-responses.ts";
+import { createPiAgentRuntime } from "./pi-agent-runtime.ts";
+
+// The real adapter and the real provider SDK, with OpenAI faked at the network edge (#18, "Contrato").
+
+let fake: FakeOpenAiResponses;
+
+async function startRuntime() {
+  fake = new FakeOpenAiResponses();
+  const baseUrl = await fake.start();
+  return createPiAgentRuntime({ apiKey: "test-key", baseUrl });
+}
+
+afterEach(async () => {
+  await fake?.stop();
+});
+
+const input = (overrides: { model?: string; signal?: AbortSignal } = {}) => ({
+  systemPrompt: "You are Atlas.",
+  messages: ["[Maya]: what did we agree on?", "[Atlas]: to ship on Friday.", "[Maya]: sum it up"],
+  model: overrides.model ?? "gpt-4.1",
+  signal: overrides.signal ?? new AbortController().signal,
+});
+
+const textsOf = (body: unknown): string[] => JSON.stringify(body).match(/\[(Maya|Atlas)\]: [^"]*/g) ?? [];
+
+describe("the pi agent runtime", () => {
+  // fails if: the adapter does not return the final text, or reads the usage or the cost from the wrong fields
+  it("returns the reply's text and its usage, with the cost from the model's prices", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "We ship on Friday.", usage: { input: 1000, output: 500, cached: 200 } });
+
+    const reply = await runtime.reply(input());
+
+    expect(reply).toEqual({
+      text: "We ship on Friday.",
+      usage: {
+        inputTokens: 1000,
+        outputTokens: 500,
+        cacheReadTokens: 200,
+        cacheWriteTokens: 0,
+        totalTokens: 1700,
+        costUsd: 0.0061,
+      },
+    });
+  });
+
+  // fails if: the instructions, the messages, their order, the model or the key do not reach the provider
+  it("sends the instructions, the messages in order, the model and the key", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "ok", usage: { input: 1, output: 1 } });
+
+    await runtime.reply(input());
+
+    expect(fake.requests).toHaveLength(1);
+    const [request] = fake.requests;
+    expect(request?.path).toBe("/v1/responses");
+    expect(request?.authorization).toBe("Bearer test-key");
+    expect(request?.body).toMatchObject({ model: "gpt-4.1" });
+    expect(JSON.stringify(request?.body)).toContain("You are Atlas.");
+    expect(textsOf(request?.body)).toEqual([
+      "[Maya]: what did we agree on?",
+      "[Atlas]: to ship on Friday.",
+      "[Maya]: sum it up",
+    ]);
+  });
+
+  // fails if: a refusal of the provider is retried, or a transient failure is not
+  it.each([
+    { status: 400, retryable: false },
+    { status: 401, retryable: false },
+    { status: 404, retryable: false },
+    { status: 429, retryable: true },
+    { status: 500, retryable: true },
+    { status: 503, retryable: true },
+  ])(
+    "a $status from the provider fails with retryable $retryable, and is not retried inside",
+    async ({ status, retryable }) => {
+      const runtime = await startRuntime();
+      fake.willAnswer({ kind: "status", status });
+
+      const failure = await runtime.reply(input()).catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(AgentRuntimeError);
+      expect(failure).toMatchObject({ retryable, status });
+      // pi 1.1.0 does not retry by itself: every new try is Temporal's (#18, item 11).
+      expect(fake.requests).toHaveLength(1);
+    },
+  );
+
+  // fails if: the message of the failure carries the provider's body, which may echo the conversation (ADR-0014)
+  it("keeps the provider's answer out of the failure's message", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "status", status: 401 });
+
+    const failure = await runtime.reply(input()).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(AgentRuntimeError);
+    expect(String(failure)).not.toContain("fake status");
+  });
+
+  // fails if: aborting the signal does not stop the call to the model
+  it("aborting the signal stops the call and fails", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "endless", piece: "and " });
+    const controller = new AbortController();
+
+    const reply = runtime.reply(input({ signal: controller.signal })).catch((error: unknown) => error);
+    await expect.poll(() => fake.requests.length).toBe(1);
+    controller.abort();
+
+    expect(await reply).toBeInstanceOf(AgentRuntimeError);
+    await expect.poll(() => fake.closedEarly).toBe(1);
+  });
+
+  // fails if: a model the provider does not offer reaches the network, or is retried
+  it("a model the provider does not have fails without retry and without calling it", async () => {
+    const runtime = await startRuntime();
+
+    const failure = await runtime.reply(input({ model: "no-such-model" })).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(AgentRuntimeError);
+    expect(failure).toMatchObject({ retryable: false });
+    expect(fake.requests).toHaveLength(0);
+  });
+});

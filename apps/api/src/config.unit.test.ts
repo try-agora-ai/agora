@@ -79,6 +79,7 @@ it("uses the defaults when only the required variables are set", () => {
       google: { clientId: "google-id", clientSecret: "google-secret" },
       microsoft: { clientId: "microsoft-id", clientSecret: "microsoft-secret" },
     },
+    temporal: { address: "localhost:7233", namespace: "default" },
     fullErrorStack: false,
     devSignIn: false,
     ownerOpeningWindowMs: 1_800_000,
@@ -124,11 +125,26 @@ it.each(["[::]", "0.0.0", "api.internal"])("rejects HOST=%s, which is not an IP 
 });
 
 it("the migrations command only requires the database URL", () => {
-  expect(loadMigrateConfig({ API_DATABASE_URL: valid.API_DATABASE_URL })).toEqual({
+  expect(loadMigrateConfig({ API_DATABASE_URL: valid.API_DATABASE_URL }, [])).toEqual({
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
     migrationsDir: undefined,
+    createDatabase: false,
   });
-  expect(() => loadMigrateConfig({})).toThrow("API_DATABASE_URL");
+  expect(() => loadMigrateConfig({}, [])).toThrow("API_DATABASE_URL");
+});
+
+// fails if: the migrations command creates the database without being asked, or ignores the request (#28)
+it("the migrations command creates the database only with --create-database", () => {
+  const env = { API_DATABASE_URL: valid.API_DATABASE_URL };
+  expect(loadMigrateConfig(env, []).createDatabase).toBe(false);
+  expect(loadMigrateConfig(env, ["--create-database"]).createDatabase).toBe(true);
+});
+
+// fails if: a mistyped flag is ignored and the command runs without the creation the caller asked for
+it("the migrations command refuses an argument it does not know", () => {
+  const env = { API_DATABASE_URL: valid.API_DATABASE_URL };
+  expect(() => loadMigrateConfig(env, ["--create-db"])).toThrow(ConfigError);
+  expect(() => loadMigrateConfig(env, ["--create-db"])).toThrow("--create-db");
 });
 
 // fails if: the sign-in without a provider can be turned on in production, or with NODE_ENV left to its default

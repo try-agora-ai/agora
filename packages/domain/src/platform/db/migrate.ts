@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { opendirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -14,6 +14,21 @@ const CONTROL_TABLE = "agora_migrations";
 // Fixed advisory lock key: two instances starting together do not apply at the same time.
 const LOCK_KEY = 4_815_162_342;
 
+/** The database in the URL does not exist. Carries only its name: the URL may hold a password. */
+export class MissingDatabaseError extends Error {
+  override name = "MissingDatabaseError";
+  readonly database: string;
+  constructor(database: string) {
+    super(`Database "${database}" does not exist`);
+    this.database = database;
+  }
+}
+
+/** The migrations folder and the control table disagree in a way that only whoever operates can resolve. */
+export class MigrationRefusedError extends Error {
+  override name = "MigrationRefusedError";
+}
+
 type ApplyMigrationsOptions = {
   databaseUrl: string;
   migrationsDir?: string;
@@ -25,12 +40,16 @@ type ApplyMigrationsOptions = {
  */
 export async function applyMigrations(options: ApplyMigrationsOptions): Promise<{ applied: string[] }> {
   const dir = options.migrationsDir ?? defaultMigrationsDir;
-  const files = readdirSync(dir)
-    .filter((name) => name.endsWith(".sql"))
-    .sort();
+  const files = sqlFiles(dir);
 
   const client = new pg.Client({ connectionString: options.databaseUrl });
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (error) {
+    await client.end();
+    if (isMissingDatabase(error)) throw new MissingDatabaseError(databaseName(client));
+    throw error;
+  }
   try {
     await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);
     await client.query(
@@ -46,16 +65,7 @@ export async function applyMigrations(options: ApplyMigrationsOptions): Promise<
     const known = new Map(rows.map((row) => [row.name, row.checksum]));
 
     const applied: string[] = [];
-    for (const name of files) {
-      const content = readFileSync(join(dir, name), "utf8");
-      const checksum = createHash("sha256").update(content).digest("hex");
-      const previous = known.get(name);
-      if (previous !== undefined) {
-        if (previous !== checksum) {
-          throw new Error(`Migration ${name} was changed after being applied. Add a new file instead.`);
-        }
-        continue;
-      }
+    for (const { name, content, checksum } of pendingMigrations(dir, files, known)) {
       try {
         await applyFile(client, name, content, checksum);
       } catch (error) {
@@ -69,6 +79,73 @@ export async function applyMigrations(options: ApplyMigrationsOptions): Promise<
   } finally {
     await client.end(); // ending the session releases the advisory lock
   }
+}
+
+type Migration = { name: string; content: string; checksum: string };
+
+/**
+ * The files still to apply. Every disagreement between the folder and the control table is refused before the first
+ * file runs, so a refused run applies nothing.
+ */
+function pendingMigrations(dir: string, files: string[], known: Map<string, string>): Migration[] {
+  const pending: Migration[] = [];
+  for (const name of files) {
+    const content = readFileSync(join(dir, name), "utf8");
+    const checksum = createHash("sha256").update(content).digest("hex");
+    const previous = known.get(name);
+    if (previous === undefined) {
+      pending.push({ name, content, checksum });
+    } else if (previous !== checksum) {
+      throw new MigrationRefusedError(`Migration ${name} was changed after being applied. Add a new file instead.`);
+    }
+  }
+
+  const onDisk = new Set(files);
+  const missing = [...known.keys()].sort().find((name) => !onDisk.has(name));
+  if (missing !== undefined) {
+    throw new MigrationRefusedError(
+      `Migration ${missing} is recorded in ${CONTROL_TABLE} but is not in ${dir}. Restore the file: an applied migration is never deleted.`,
+    );
+  }
+
+  // Two pull requests that each add a migration: the one merged second may carry the lower number.
+  const lastApplied = [...known.keys()].sort().at(-1);
+  if (lastApplied !== undefined) {
+    const late = pending.find((migration) => migration.name < lastApplied);
+    if (late !== undefined) {
+      throw new MigrationRefusedError(
+        `Migration ${late.name} is pending but sorts before ${lastApplied}, which is already applied. Rename it so it sorts after ${lastApplied}.`,
+      );
+    }
+  }
+  return pending;
+}
+
+/**
+ * The `.sql` files of `dir`, in name order. Listed with opendir, which yields the file system's order (hash order on
+ * ext4): readdirSync happens to sort on Unix, and then a missing sort would go unnoticed until another platform.
+ */
+function sqlFiles(dir: string): string[] {
+  const names: string[] = [];
+  try {
+    const handle = opendirSync(dir);
+    try {
+      for (let entry = handle.readSync(); entry !== null; entry = handle.readSync()) {
+        if (entry.name.endsWith(".sql")) names.push(entry.name);
+      }
+    } finally {
+      handle.closeSync();
+    }
+  } catch (error) {
+    if (!hasCode(error, "ENOENT", "ENOTDIR")) throw error;
+  }
+  // A wrong MIGRATIONS_DIR would otherwise end in success, with nothing applied.
+  if (names.length === 0) {
+    throw new MigrationRefusedError(
+      `No .sql migration files in ${dir}. Point MIGRATIONS_DIR at the folder with the migrations.`,
+    );
+  }
+  return names.sort();
 }
 
 async function applyFile(client: pg.Client, name: string, content: string, checksum: string): Promise<void> {
@@ -95,22 +172,33 @@ async function applyFile(client: pg.Client, name: string, content: string, check
   }
 }
 
-// 3D000 is the Postgres error code for "database does not exist".
-const isMissingDatabase = (error: unknown): boolean =>
-  typeof error === "object" && error !== null && "code" in error && error.code === "3D000";
+// The database the driver asked Postgres for: the user's name when the URL has none, which the URL alone does not say.
+const databaseName = (client: pg.Client): string => client.database ?? "";
 
-/** Creates the database named in the URL, if it does not exist yet. Meant for the development machine. */
+const hasCode = (error: unknown, ...codes: string[]): boolean =>
+  typeof error === "object" && error !== null && "code" in error && codes.includes(String(error.code));
+
+// 3D000 is the Postgres error code for "database does not exist".
+const isMissingDatabase = (error: unknown): boolean => hasCode(error, "3D000");
+
+// A concurrent CREATE DATABASE of the same name fails with 42P04 (duplicate_database), or with 23505 on
+// pg_database_datname_index when both passed the existence check before either committed.
+const isAlreadyCreated = (error: unknown): boolean => hasCode(error, "42P04", "23505");
+
+/**
+ * Creates the database named in the URL, if it does not exist yet. Only the development flow asks for it (#28):
+ * elsewhere a missing database is a wrong URL, not something to create. Safe to run from several processes at once.
+ */
 export async function ensureDatabase(databaseUrl: string): Promise<boolean> {
-  const target = new URL(databaseUrl);
-  const database = decodeURIComponent(target.pathname.slice(1));
   const probe = new pg.Client({ connectionString: databaseUrl });
+  const database = databaseName(probe);
   try {
     await probe.connect();
     return false;
   } catch (error) {
     if (!isMissingDatabase(error)) throw error;
   } finally {
-    await probe.end().catch(() => undefined);
+    await probe.end();
   }
 
   const maintenance = new URL(databaseUrl);
@@ -120,6 +208,9 @@ export async function ensureDatabase(databaseUrl: string): Promise<boolean> {
   try {
     await admin.query(`CREATE DATABASE ${admin.escapeIdentifier(database)}`);
     return true;
+  } catch (error) {
+    if (isAlreadyCreated(error)) return false;
+    throw error;
   } finally {
     await admin.end();
   }

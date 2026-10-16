@@ -34,11 +34,12 @@ O log de eventos das Rooms depende de transações e travas escritas com cuidado
 
 ## Como é conferido
 
-- `packages/domain/src/platform/db/migrate.int.test.ts`: aplica do zero, não reaplica, respeita a ordem, desfaz a que falha, recusa arquivo alterado e cria índice concorrente com o marcador.
+- `packages/domain/src/platform/db/migrate.int.test.ts`: aplica do zero, não reaplica, respeita a ordem dos nomes (não a do sistema de arquivos), aplica uma vez só com seis aplicadores simultâneos, desfaz a que falha, recusa arquivo alterado, arquivo pendente anterior ao último aplicado, arquivo aplicado que sumiu e pasta sem `.sql`, e cria índice concorrente com o marcador.
+- `.gitattributes` mantém os `.sql` com fim de linha LF, porque o checksum é dos bytes do arquivo.
 - A regra `noRestrictedImports` do Biome e `pnpm check:deps` barram `drizzle-orm` e `pg` em `apps/api`.
 - Os testes de integração criam o banco a partir das migrations reais (`tests/global-setup.ts`).
 - "Alguém lê o SQL" e "sem `drizzle-kit push`": só revisão.
-- Ainda não existe tabela de domínio: a migration inicial é vazia. As lacunas conhecidas do aplicador estão nas issues #28 e #29.
+- Ainda não existe tabela de domínio: a migration inicial é vazia. As lacunas conhecidas do aplicador foram fechadas em #28 e #29.
 
 ## Quando rever
 

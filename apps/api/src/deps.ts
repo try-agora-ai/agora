@@ -6,6 +6,7 @@ import {
   createOpenAiModels,
   createRedis,
   createResendMailer,
+  createTemporalRunLauncher,
   type Deps,
   errorFields,
   type Logger,
@@ -35,6 +36,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     logger,
     mailer,
     modelProviders: [createOpenAiModels()],
+    runLauncher: createTemporalRunLauncher(config.temporal),
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,

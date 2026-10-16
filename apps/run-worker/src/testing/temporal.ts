@@ -1,0 +1,39 @@
+import type { AgentRuntime } from "@agora/domain";
+import { makeTestDeps } from "@agora/domain/testing";
+import { TestWorkflowEnvironment } from "@temporalio/testing";
+import type { Worker } from "@temporalio/worker";
+import { loadConfig, type RunSettings } from "../config.ts";
+import { createRunWorker, workflowsPath } from "../worker.ts";
+
+const defaults = () =>
+  loadConfig({ API_DATABASE_URL: "postgres://unused", REDIS_URL: "redis://unused", OPENAI_API_KEY: "unused" });
+
+/** The run settings with only the required variables set: the starting values of #18, the ones the tests prove. */
+export const defaultSettings = (): RunSettings => defaults().run;
+
+/**
+ * Temporal's development server for a test file: the SDK's local environment, the same server binary as
+ * `temporal server start-dev` (skill `testes`, "Workflow").
+ */
+export function startTemporal(): Promise<TestWorkflowEnvironment> {
+  return TestWorkflowEnvironment.createLocal();
+}
+
+/** A run worker on the test server, with this worker's Postgres and Redis and a faked agent runtime. */
+export function runWorkerFor(
+  env: TestWorkflowEnvironment,
+  agentRuntime: AgentRuntime,
+  options: { settings?: Partial<RunSettings>; deps?: ReturnType<typeof makeTestDeps>; identity?: string } = {},
+): Promise<Worker> {
+  const deps = options.deps ?? makeTestDeps();
+  return createRunWorker({
+    connection: env.nativeConnection,
+    namespace: env.namespace ?? "default",
+    deps: { ...deps, agentRuntime },
+    settings: { ...defaults().run, ...options.settings },
+    maxHeartbeatThrottleMs: defaults().maxHeartbeatThrottleMs,
+    shutdownGraceMs: 0,
+    workflows: { workflowsPath },
+    ...(options.identity === undefined ? {} : { identity: options.identity }),
+  });
+}

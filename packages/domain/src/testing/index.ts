@@ -4,13 +4,17 @@ export {
   unreachableDb,
   unreachableRedis,
 } from "./deps.ts";
+export { FakeAgentRuntime } from "./fakes/agent-runtime.ts";
 export { joinRoom, leaveRoom } from "./join-room.ts";
 export { joinWorkspace } from "./join-workspace.ts";
+export { mentionOf, roomWithAgent } from "./runs.ts";
 export { cookiesOf, signIn } from "./sign-in.ts";
 export {
   closeTestWorker,
   createScratchDatabase,
   initTestWorker,
+  missingDatabase,
   resetTestWorker,
+  testWorkerConnections,
   urlForDatabase,
 } from "./worker.ts";

@@ -1,13 +1,16 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
-import { expect, it } from "vitest";
-import { createScratchDatabase } from "../../testing/index.ts";
-import { applyMigrations } from "./migrate.ts";
+import { expect, it, onTestFinished } from "vitest";
+import { createScratchDatabase, missingDatabase } from "../../testing/index.ts";
+import { tcpProxy } from "../../testing/tcp-proxy.ts";
+import { testWorker } from "../../testing/worker.ts";
+import { applyMigrations, ensureDatabase, MigrationRefusedError, MissingDatabaseError } from "./migrate.ts";
 
 function migrationsDir(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "agora-migrations-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
   return dir;
 }
@@ -43,6 +46,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0008_room_renamed.sql",
     "0009_audit_entry.sql",
     "0010_room_agents.sql",
+    "0011_run.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);
@@ -61,7 +65,53 @@ it("running twice neither fails nor reapplies anything", async () => {
   expect(await appliedNames(databaseUrl)).toEqual(["0000_things.sql"]);
 });
 
-// fails if: the files are applied out of name order
+// fails if: the advisory lock is gone and simultaneous appliers apply the same file twice
+it("six simultaneous appliers on an empty database all succeed and record each file once", async () => {
+  const databaseUrl = await createScratchDatabase();
+  const dir = migrationsDir({
+    "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);",
+    "0001_add_label.sql": "ALTER TABLE things ADD COLUMN label text;",
+    "0002_add_note.sql": "ALTER TABLE things ADD COLUMN note text;",
+  });
+
+  const results = await Promise.all(
+    Array.from({ length: 6 }, () => applyMigrations({ databaseUrl, migrationsDir: dir })),
+  );
+
+  expect(results.flatMap((r) => r.applied).sort()).toEqual([
+    "0000_things.sql",
+    "0001_add_label.sql",
+    "0002_add_note.sql",
+  ]);
+  expect(await appliedNames(databaseUrl)).toEqual(["0000_things.sql", "0001_add_label.sql", "0002_add_note.sql"]);
+});
+
+// fails if: the order comes from the file system instead of the names
+it("applies in name order files created in another order, each depending on the one before", async () => {
+  const databaseUrl = await createScratchDatabase();
+  // Each file renames the column the one before it created: any other order fails.
+  const files: Record<string, string> = {};
+  for (const step of [5, 2, 7, 0, 3, 6, 1, 4]) {
+    files[`000${step}_step.sql`] =
+      step === 0 ? "CREATE TABLE chain (c0 integer);" : `ALTER TABLE chain RENAME COLUMN c${step - 1} TO c${step};`;
+  }
+  const dir = migrationsDir(files);
+
+  const result = await applyMigrations({ databaseUrl, migrationsDir: dir });
+
+  expect(result.applied).toEqual([
+    "0000_step.sql",
+    "0001_step.sql",
+    "0002_step.sql",
+    "0003_step.sql",
+    "0004_step.sql",
+    "0005_step.sql",
+    "0006_step.sql",
+    "0007_step.sql",
+  ]);
+});
+
+// fails if: the next run applies anything but the file added since the last one
 it("applies in name order and, on the next run, only the new file", async () => {
   const databaseUrl = await createScratchDatabase();
   const dir = migrationsDir({
@@ -108,6 +158,68 @@ it("rejects an already applied file whose content changed", async () => {
   await expect(applyMigrations({ databaseUrl, migrationsDir: dir })).rejects.toThrow(/0000_things\.sql/);
 });
 
+// fails if: a new file that sorts before the last applied one is applied out of order, or anything is applied
+it("refuses a pending file that sorts before the last applied one, naming it, and applies nothing", async () => {
+  const databaseUrl = await createScratchDatabase();
+  const dir = migrationsDir({ "0002_applied.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
+  await applyMigrations({ databaseUrl, migrationsDir: dir });
+  writeFileSync(join(dir, "0001_late.sql"), "CREATE TABLE late (id integer);");
+  writeFileSync(join(dir, "0003_next.sql"), "CREATE TABLE next (id integer);");
+
+  const refusal = applyMigrations({ databaseUrl, migrationsDir: dir });
+
+  await expect(refusal).rejects.toThrow(MigrationRefusedError);
+  await expect(refusal).rejects.toThrow(
+    "Migration 0001_late.sql is pending but sorts before 0002_applied.sql, which is already applied. Rename it so it sorts after 0002_applied.sql.",
+  );
+  expect(await appliedNames(databaseUrl)).toEqual(["0002_applied.sql"]);
+});
+
+// fails if: a migration recorded as applied can vanish from the folder without anyone noticing
+it("refuses to run when an applied file is no longer in the folder, naming it", async () => {
+  const databaseUrl = await createScratchDatabase();
+  const dir = migrationsDir({
+    "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);",
+    "0001_gone.sql": "CREATE TABLE gone (id integer);",
+  });
+  await applyMigrations({ databaseUrl, migrationsDir: dir });
+  rmSync(join(dir, "0001_gone.sql"));
+  writeFileSync(join(dir, "0002_next.sql"), "CREATE TABLE next (id integer);");
+
+  const refusal = applyMigrations({ databaseUrl, migrationsDir: dir });
+
+  await expect(refusal).rejects.toThrow(MigrationRefusedError);
+  await expect(refusal).rejects.toThrow(
+    `Migration 0001_gone.sql is recorded in agora_migrations but is not in ${dir}. Restore the file: an applied migration is never deleted.`,
+  );
+  expect(await appliedNames(databaseUrl)).toEqual(["0000_things.sql", "0001_gone.sql"]);
+});
+
+// fails if: a folder without migrations (a wrong MIGRATIONS_DIR) counts as success
+it("refuses a folder without .sql files, naming the path, and records nothing", async () => {
+  const databaseUrl = await createScratchDatabase();
+  const dir = migrationsDir({ "README.md": "not a migration" });
+
+  const refusal = applyMigrations({ databaseUrl, migrationsDir: dir });
+
+  await expect(refusal).rejects.toThrow(MigrationRefusedError);
+  await expect(refusal).rejects.toThrow(
+    `No .sql migration files in ${dir}. Point MIGRATIONS_DIR at the folder with the migrations.`,
+  );
+  const control = await query(databaseUrl, "select 1 from pg_tables where tablename = 'agora_migrations'");
+  expect(control).toEqual([]);
+});
+
+// fails if: a folder that does not exist fails with a bare ENOENT instead of the refusal that names it
+it("refuses a folder that does not exist, naming the path", async () => {
+  const databaseUrl = await createScratchDatabase();
+  const dir = join(migrationsDir({}), "missing");
+
+  await expect(applyMigrations({ databaseUrl, migrationsDir: dir })).rejects.toThrow(
+    `No .sql migration files in ${dir}. Point MIGRATIONS_DIR at the folder with the migrations.`,
+  );
+});
+
 // fails if: the file with the marker runs inside a transaction (CREATE INDEX CONCURRENTLY refuses)
 it("a file marked as no-transaction creates a valid concurrent index", async () => {
   const databaseUrl = await createScratchDatabase();
@@ -123,4 +235,76 @@ it("a file marked as no-transaction creates a valid concurrent index", async () 
     "select indisvalid from pg_index where indexrelid = 'things_label_idx'::regclass",
   );
   expect(index).toEqual([{ indisvalid: true }]);
+});
+
+/** The maintenance database of the server in `databaseUrl`, from which databases are created and looked up. */
+function maintenanceUrl(databaseUrl: string): string {
+  const url = new URL(databaseUrl);
+  url.pathname = "/postgres";
+  return url.toString();
+}
+
+const databaseExists = async (databaseUrl: string, name: string): Promise<boolean> =>
+  (await query(maintenanceUrl(databaseUrl), `select 1 from pg_database where datname = '${name}'`)).length === 1;
+
+// fails if: a database created by someone else between the existence check and CREATE DATABASE (42P04) is an error
+it("a database created by someone else after the check and before the creation counts as already created", async () => {
+  const target = missingDatabase();
+  // The proxy holds the second connection, the one that creates, until the database exists: the first one has
+  // already found it missing.
+  const proxy = await tcpProxy(target.url, {
+    beforeConnect: async (n) => {
+      if (n === 2) await query(maintenanceUrl(target.url), `CREATE DATABASE ${target.name}`); // the name is built by missingDatabase
+    },
+  });
+  try {
+    const created = await ensureDatabase(proxy.url);
+
+    expect(created).toBe(false);
+    expect(await databaseExists(target.url, target.name)).toBe(true);
+  } finally {
+    await proxy.close();
+  }
+});
+
+// fails if: simultaneous creations of the same database race and some fail with 42P04 or 23505
+it("five simultaneous creations and applications of a missing database all succeed and apply each file once", async () => {
+  const target = missingDatabase();
+  const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
+
+  const results = await Promise.all(
+    Array.from({ length: 5 }, async () => {
+      const created = await ensureDatabase(target.url);
+      const { applied } = await applyMigrations({ databaseUrl: target.url, migrationsDir: dir });
+      return { created, applied };
+    }),
+  );
+
+  expect(results.filter((r) => r.created)).toHaveLength(1);
+  expect(results.flatMap((r) => r.applied)).toEqual(["0000_things.sql"]);
+  expect(await appliedNames(target.url)).toEqual(["0000_things.sql"]);
+});
+
+// fails if: applying to a missing database creates it, or fails without saying which database is missing
+it("applying to a database that does not exist is refused by name and creates nothing", async () => {
+  const target = missingDatabase();
+  const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
+
+  const refusal = applyMigrations({ databaseUrl: target.url, migrationsDir: dir });
+
+  await expect(refusal).rejects.toThrow(MissingDatabaseError);
+  await expect(refusal).rejects.toMatchObject({ database: target.name });
+  expect(await databaseExists(target.url, target.name)).toBe(false);
+});
+
+// fails if: with no database in the URL, the refusal names a database other than the one Postgres was asked for
+it("a URL without a database is refused with the name the driver connects to, the user's", async () => {
+  const url = new URL(testWorker().adminUrl);
+  url.pathname = "";
+  const dir = migrationsDir({ "0000_things.sql": "CREATE TABLE things (id integer PRIMARY KEY);" });
+
+  const refusal = applyMigrations({ databaseUrl: url.toString(), migrationsDir: dir });
+
+  // The test servers (compose.yaml, CI) have no database named after the user.
+  await expect(refusal).rejects.toMatchObject({ database: url.username });
 });

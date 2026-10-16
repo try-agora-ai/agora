@@ -12,7 +12,8 @@ type Agent = RoomResponse["agents"][number];
 export function membersAfter(opened: Member[], events: RoomEvent[]): Member[] {
   let members = opened;
   for (const event of events) {
-    if (event.type === "message.posted" || event.type === "room.renamed") continue;
+    if (event.type === "message.posted" || event.type === "room.renamed" || event.type === "run.state_changed")
+      continue;
     if (event.type === "agent.added" || event.type === "agent.removed") continue;
     const { userId, name } = event.payload;
     if (event.type === "member.removed") {

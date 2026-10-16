@@ -9,7 +9,7 @@ metadata:
 
 O código de negócio mora num pacote só, `packages/domain`, dividido por módulo de feature. Os apps são cascas de transporte: `apps/api` traduz HTTP e SSE, `apps/run-worker` traduz Temporal, e os dois chamam os mesmos casos de uso. Toda função que toca dados recebe três coisas de forma explícita: as dependências (`deps`), quem está agindo (`auth`, que carrega o `workspaceId`) e, quando precisa, a transação (`tx`). Nada chega por contexto implícito ou por singleton, porque esquecer um parâmetro vira erro de compilação, e esquecer um contexto vira bug em produção.
 
-O esqueleto já existe e é a referência para a forma: `apps/api/src/app.ts` (rotas encadeadas e `AppType`), `apps/api/src/routes/health.routes.ts` (handler), `packages/domain/src/modules/health/check-health.ts` (caso de uso), `packages/domain/src/platform/db/migrate.ts` (aplicador de migrations) e `apps/api/src/http/problem.ts`. Rooms, `appendEvent`, `policy`, `auth` e o SSE (`apps/api/src/routes/realtime.routes.ts`) já têm código; os exemplos abaixo continuam ilustrativos e não foram compilados, e Temporal e as demais portas de terceiros ainda não têm código.
+O esqueleto já existe e é a referência para a forma: `apps/api/src/app.ts` (rotas encadeadas e `AppType`), `apps/api/src/routes/health.routes.ts` (handler), `packages/domain/src/modules/health/check-health.ts` (caso de uso), `packages/domain/src/platform/db/migrate.ts` (aplicador de migrations) e `apps/api/src/http/problem.ts`. Rooms, `appendEvent`, `policy`, `auth`, o SSE (`apps/api/src/routes/realtime.routes.ts`) e o Temporal (`apps/run-worker`, com as portas `AgentRuntime` e `RunLauncher`) já têm código; os exemplos abaixo continuam ilustrativos e não foram compilados.
 
 ## Limites
 
@@ -72,7 +72,7 @@ rust/                      # workspace Cargo: núcleo de dados e cofre de creden
 | Pacote ou pasta | Pode importar | Não pode importar |
 | --- | --- | --- |
 | `packages/contracts` | `zod` | qualquer coisa do repositório |
-| `packages/domain` | `contracts`, `drizzle-orm`, `pg`, cliente Redis | `hono`, `@temporalio/worker`, `@temporalio/workflow`, `apps/*` |
+| `packages/domain` | `contracts`, `drizzle-orm`, `pg`, cliente Redis; `@temporalio/client` só em `adapters/temporal/` (ADR-0034) | `hono`, os outros `@temporalio/*`, `apps/*` |
 | `modules/<a>` | `modules/<b>/index.ts`, `platform/`, `ports/` | arquivos internos de outro módulo; `adapters/` |
 | `apps/api` | `domain` (API pública), `contracts`, `hono` | `drizzle-orm`, `pg`, SDK de terceiro, outros `apps/*` |
 | `apps/run-worker/workflows` | `@temporalio/workflow`, `contracts`, `import type` das activities | `domain`, `node:*`, qualquer coisa com I/O |
@@ -237,6 +237,8 @@ const { generateReply, postReply } = proxyActivities<typeof activities>({ startT
 - 2026-10-10 — O cliente tipado `hc` só tipa; nada valida a resposta em runtime. Um 500 chega à web tipado como sucesso se o código não checar `res.ok`.
 - 2026-10-10 — `seq` em coluna `bigint` chega como string pelo driver `pg` → "10" ordena antes de "9". Defina o modo numérico da coluna e teste com mais de dez eventos.
 - 2026-10-10 — O migrator do Drizzle roda todas as migrations pendentes numa transação só → `CREATE INDEX CONCURRENTLY` falha. O aplicador do projeto roda um arquivo por transação e aceita um marcador de "sem transação"; índice concorrente vai num arquivo próprio com esse marcador.
+- 2026-10-16 — Marcador `-- agora:no-transaction` fora da primeira linha → vira comentário comum e o arquivo roda em transação; e um arquivo com o marcador que tem dois comandos e falha no segundo deixa o primeiro aplicado sem registro, e a próxima execução falha com "already exists" → o marcador vai na primeira linha e o arquivo leva um único comando. Se um falhar no meio, desfaça à mão o que ele aplicou (índice inválido: `DROP INDEX CONCURRENTLY`) e rode de novo.
+- 2026-10-16 — Duas branches criam migrations e a de número menor entra depois → o aplicador recusa o arquivo pendente com nome anterior ao último aplicado, sem aplicar nada → gere a migration de novo sobre a `development` (`docs/ORCHESTRATION.md`, "Número repetido de migration ou de ADR"). Ele também recusa um arquivo aplicado que sumiu da pasta e uma pasta sem `.sql`.
 - 2026-10-10 — Índice `CONCURRENTLY` que falhou fica inválido, e uma segunda tentativa com `IF NOT EXISTS` "passa" → confira em `pg_index` que `indisvalid` é verdadeiro.
 - 2026-10-10 — Id de workflow determinístico não impede reexecução: com a política padrão, iniciar de novo um id já concluído roda o agent outra vez. Inicie com a política que rejeita duplicata e trate "já iniciado" como sucesso.
 - 2026-10-10 — Workflow novo não exportado em `workflows/index.ts` → o início funciona e a execução fica parada para sempre.

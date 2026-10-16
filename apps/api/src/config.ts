@@ -23,6 +23,11 @@ const ApiEnv = DatabaseEnv.extend({
   MICROSOFT_CLIENT_SECRET: z.string().min(1),
   NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
   LOG_ERROR_STACK_FULL: z.enum(["true", "false"]).default("false"),
+  /** Where runs are launched (#18): `host:port` of Temporal; the connection opens on the first launch. */
+  TEMPORAL_ADDRESS: z.string().min(1).default("localhost:7233"),
+  TEMPORAL_NAMESPACE: z.string().min(1).default("default"),
+  /** Temporal Cloud's API key; it turns TLS on. Unset only for the local development server. */
+  TEMPORAL_API_KEY: z.string().min(1).optional(),
   /**
    * How long after an Owner's recorded opening of a Room they are not in another reading of it records nothing (#21):
    * reconnections, reloads and pages of history of the same reading session. 30 minutes by default.
@@ -102,6 +107,11 @@ export function loadConfig(env: Env = process.env) {
       google: { clientId: parsed.GOOGLE_CLIENT_ID, clientSecret: parsed.GOOGLE_CLIENT_SECRET },
       microsoft: { clientId: parsed.MICROSOFT_CLIENT_ID, clientSecret: parsed.MICROSOFT_CLIENT_SECRET },
     },
+    temporal: {
+      address: parsed.TEMPORAL_ADDRESS,
+      namespace: parsed.TEMPORAL_NAMESPACE,
+      apiKey: parsed.TEMPORAL_API_KEY,
+    },
     fullErrorStack: parsed.LOG_ERROR_STACK_FULL === "true",
     devSignIn: parsed.DEV_SIGN_IN === "true",
     ownerOpeningWindowMs: parsed.OWNER_OPENING_WINDOW_MS,
@@ -113,10 +123,21 @@ export function loadConfig(env: Env = process.env) {
   };
 }
 
-/** The migrations command only needs to know where the database is. */
-export function loadMigrateConfig(env: Env = process.env) {
+/** Asks the migrations command to create a missing database. Only the development flow passes it (#28). */
+const CREATE_DATABASE_FLAG = "--create-database";
+
+/** The migrations command only needs to know where the database is, and whether it may create it. */
+export function loadMigrateConfig(env: Env = process.env, args: readonly string[] = process.argv.slice(2)) {
+  const unknown = args.filter((arg) => arg !== CREATE_DATABASE_FLAG);
+  if (unknown.length > 0) {
+    throw new ConfigError(`Unknown argument: ${unknown.join(" ")}. The only one accepted is ${CREATE_DATABASE_FLAG}`);
+  }
   const parsed = parseEnv(MigrateEnv, env);
-  return { databaseUrl: parsed.API_DATABASE_URL, migrationsDir: parsed.MIGRATIONS_DIR };
+  return {
+    databaseUrl: parsed.API_DATABASE_URL,
+    migrationsDir: parsed.MIGRATIONS_DIR,
+    createDatabase: args.includes(CREATE_DATABASE_FLAG),
+  };
 }
 
 /**
