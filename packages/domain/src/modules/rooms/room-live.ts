@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { canAppearInRoom } from "../policy/index.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 
 // #15: presence and "typing" are ephemeral. They live only in Redis, with an expiry, and travel on the realtime
@@ -92,7 +93,8 @@ type StreamNotFound = { code: "stream_not_found" };
 
 /**
  * The heartbeat of a stream: keeps the person present in each of its Rooms for another `PRESENCE_TTL_MS`. The
- * person must be an active member of every Room, or nothing is renewed, as when the stream opened.
+ * person must read every Room, or nothing is renewed, as when the stream opened. A Room an Owner reads without being a
+ * member has no presence to renew and is passed over (#21).
  * ADR-0025: it only renews entries still valid, never creates one. A Room where the stream has none (it closed, its
  * entry expired because heartbeats were late, or Redis lost it) answers `stream_not_found`, and the client opens a
  * new stream, whose opening makes the person present again.
@@ -102,13 +104,15 @@ export async function renewPresence(
   auth: AuthContext,
   input: { streamId: string; roomIds: string[] },
 ): Promise<Result<void, RoomNotFound | StreamNotFound>> {
+  const present: string[] = [];
   for (const roomId of input.roomIds) {
     const access = await requireRoomAccess(deps, auth, roomId);
     if (!access.ok) return err(access.error);
+    if (canAppearInRoom(auth, access.value)) present.push(roomId);
   }
   const nowMs = deps.clock.now().getTime();
   const renewed = await Promise.all(
-    input.roomIds.map((roomId) =>
+    present.map((roomId) =>
       deps.redis.renewInExpiringSet(presenceKey(roomId), presenceMember(auth.userId, input.streamId), {
         nowMs,
         expiresAtMs: nowMs + PRESENCE_TTL_MS,
@@ -122,7 +126,8 @@ export async function renewPresence(
 
 /**
  * `typing(room_id)`: the person started or goes on writing (`typing: true`), or emptied the composer or sent the
- * message (`false`). What they write never leaves the browser; only that they are writing. An active member only.
+ * message (`false`). What they write never leaves the browser; only that they are writing. An active member only: an
+ * Owner who only reads the Room gets `room_not_found` (#21).
  * Starts are limited to one per person and Room in each window of `TYPING_WINDOW_SECONDS`, by `deps.clock`; one over
  * it is dropped (`accepted: false`), and the client's next signal renews the state anyway.
  */
@@ -131,7 +136,7 @@ export async function signalTyping(
   auth: AuthContext,
   input: { roomId: string; typing: boolean },
 ): Promise<Result<{ accepted: boolean }, RoomNotFound>> {
-  const access = await requireRoomAccess(deps, auth, input.roomId);
+  const access = await requireRoomAccess(deps, auth, input.roomId, canAppearInRoom);
   if (!access.ok) return err(access.error);
   const ids = { roomId: toPublicId("room", input.roomId), userId: toPublicId("user", auth.userId) };
   if (!input.typing) {

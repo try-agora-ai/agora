@@ -5694,6 +5694,792 @@
     },
     {
       "type": "frame",
+      "id": "read-only-bar-default",
+      "name": "Room / Read-only bar / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Read-only bar",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2",
+        "$spacing/2",
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/composer",
+      "fill": "$color/card",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "read-only-bar-default-icon",
+          "name": "Icon / Lucide / eye",
+          "library": "lucide",
+          "icon": "eye",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "read-only-bar-default-title",
+          "name": "Title",
+          "content": "Read-only",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "read-only-bar-default-separator",
+          "name": "Separator",
+          "content": "·",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "read-only-bar-default-text",
+          "name": "Text",
+          "content": "You're reading as a workspace Owner. Join to write and be mentioned.",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "read-only-bar-default-action",
+          "name": "Join",
+          "ref": "button-default",
+          "descendants": {
+            "button-default-label": {
+              "content": "Join Room"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "read-only-bar-joining",
+      "name": "Room / Read-only bar / State=Joining",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Read-only bar",
+        "variant": {
+          "State": "Joining"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2",
+        "$spacing/2",
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/composer",
+      "fill": "$color/card",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "read-only-bar-joining-icon",
+          "name": "Icon / Lucide / eye",
+          "library": "lucide",
+          "icon": "eye",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "read-only-bar-joining-title",
+          "name": "Title",
+          "content": "Read-only",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "read-only-bar-joining-separator",
+          "name": "Separator",
+          "content": "·",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "read-only-bar-joining-text",
+          "name": "Text",
+          "content": "You're reading as a workspace Owner. Join to write and be mentioned.",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "read-only-bar-joining-action",
+          "name": "Join",
+          "ref": "button-default-loading",
+          "descendants": {
+            "button-default-loading-label": {
+              "content": "Joining…"
+            }
+          }
+        }
+      ],
+      "x": 800,
+      "y": 5600
+    },
+    {
+      "type": "frame",
+      "id": "read-only-bar-failed",
+      "name": "Room / Read-only bar / State=Failed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Read-only bar",
+        "variant": {
+          "State": "Failed"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2",
+        "$spacing/2",
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/composer",
+      "fill": "$color/card",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "read-only-bar-failed-icon",
+          "name": "Icon / Lucide / eye",
+          "library": "lucide",
+          "icon": "eye",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "read-only-bar-failed-title",
+          "name": "Title",
+          "content": "Read-only",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        },
+        {
+          "type": "text",
+          "id": "read-only-bar-failed-separator",
+          "name": "Separator",
+          "content": "·",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "read-only-bar-failed-text",
+          "name": "Text",
+          "content": "Couldn't join. Try again.",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/destructive",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "read-only-bar-failed-action",
+          "name": "Join",
+          "ref": "button-default",
+          "descendants": {
+            "button-default-label": {
+              "content": "Join Room"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 6000
+    },
+    {
+      "type": "frame",
+      "id": "tab-default",
+      "name": "Controls / Tab / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Tab",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "height": 30,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "text",
+          "id": "tab-default-label",
+          "name": "Label",
+          "content": "Tab",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 800,
+      "y": 6000
+    },
+    {
+      "type": "frame",
+      "id": "tab-active",
+      "name": "Controls / Tab / State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Tab",
+        "variant": {
+          "State": "Active"
+        }
+      },
+      "height": 30,
+      "layout": "horizontal",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "text",
+          "id": "tab-active-label",
+          "name": "Label",
+          "content": "Tab",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 1480,
+      "y": 6000
+    },
+    {
+      "type": "frame",
+      "id": "select-default",
+      "name": "Controls / Select / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Select",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 200,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/background",
+      "stroke": "$color/input",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "text",
+          "id": "select-default-label",
+          "name": "Label",
+          "content": "Select",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "icon",
+          "id": "select-default-chevron",
+          "name": "Icon / Lucide / chevron-down",
+          "library": "lucide",
+          "icon": "chevron-down",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 2160,
+      "y": 6000
+    },
+    {
+      "type": "frame",
+      "id": "select-open",
+      "name": "Controls / Select / State=Open",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Controls / Select",
+        "variant": {
+          "State": "Open"
+        }
+      },
+      "width": 200,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/background",
+      "stroke": "$color/ring",
+      "strokeWidth": 2,
+      "children": [
+        {
+          "type": "text",
+          "id": "select-open-label",
+          "name": "Label",
+          "content": "Select",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "icon",
+          "id": "select-open-chevron",
+          "name": "Icon / Lucide / chevron-down",
+          "library": "lucide",
+          "icon": "chevron-down",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 2440,
+      "y": 6000
+    },
+    {
+      "type": "frame",
+      "id": "room-row-default",
+      "name": "Room / Room row / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Room row",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 880,
+      "height": 44,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-row-default-room",
+          "name": "Room",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "room-row-default-icon",
+              "name": "Icon / Lucide / hash",
+              "library": "lucide",
+              "icon": "hash",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "room-row-default-name",
+              "name": "Name",
+              "content": "launch-plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "ref",
+              "id": "room-row-default-badge",
+              "name": "Badge",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Member"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "room-row-default-admins",
+          "name": "Admins",
+          "width": 280,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-row-default-admins-text",
+              "name": "Admins",
+              "content": "Ana Souza, Bruno Lima",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "room-row-default-members",
+          "name": "Members",
+          "width": 96,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-row-default-members-text",
+              "name": "Members",
+              "content": "5",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "icon",
+          "id": "room-row-default-open",
+          "name": "Icon / Lucide / chevron-right",
+          "library": "lucide",
+          "icon": "chevron-right",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 6400
+    },
+    {
+      "type": "frame",
+      "id": "room-row-active",
+      "name": "Room / Room row / State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Room row",
+        "variant": {
+          "State": "Active"
+        }
+      },
+      "width": 880,
+      "height": 44,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-row-active-room",
+          "name": "Room",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "room-row-active-icon",
+              "name": "Icon / Lucide / hash",
+              "library": "lucide",
+              "icon": "hash",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "room-row-active-name",
+              "name": "Name",
+              "content": "launch-plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "ref",
+              "id": "room-row-active-badge",
+              "name": "Badge",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Member"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "room-row-active-admins",
+          "name": "Admins",
+          "width": 280,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-row-active-admins-text",
+              "name": "Admins",
+              "content": "Ana Souza, Bruno Lima",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "room-row-active-members",
+          "name": "Members",
+          "width": 96,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-row-active-members-text",
+              "name": "Members",
+              "content": "5",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "icon",
+          "id": "room-row-active-open",
+          "name": "Icon / Lucide / chevron-right",
+          "library": "lucide",
+          "icon": "chevron-right",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 960,
+      "y": 6400
+    },
+    {
+      "type": "frame",
+      "id": "access-log-row-default",
+      "name": "Room / Access log row / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Access log row",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 880,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "access-log-row-default-owner",
+          "name": "Owner",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "access-log-row-default-avatar",
+              "name": "Avatar",
+              "ref": "avatar-person"
+            },
+            {
+              "type": "text",
+              "id": "access-log-row-default-name",
+              "name": "Name",
+              "content": "Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "access-log-row-default-room",
+          "name": "Room",
+          "width": 240,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "access-log-row-default-icon",
+              "name": "Icon / Lucide / hash",
+              "library": "lucide",
+              "icon": "hash",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "access-log-row-default-room-name",
+              "name": "Name",
+              "content": "launch-plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "access-log-row-default-when",
+          "name": "Opened",
+          "width": 200,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "access-log-row-default-opened",
+              "name": "Opened",
+              "content": "Oct 16, 2026 · 10:42",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 6800
+    },
+    {
+      "type": "frame",
       "id": "wordmark-ivory",
       "name": "Brand / Wordmark / Color=Ivory",
       "reusable": true,
@@ -5719,7 +6505,7 @@
         }
       ],
       "x": 0,
-      "y": 5600
+      "y": 7200
     },
     {
       "type": "frame",
@@ -5748,7 +6534,7 @@
         }
       ],
       "x": 680,
-      "y": 5600
+      "y": 7200
     },
     {
       "type": "frame",
@@ -5832,7 +6618,7 @@
         }
       ],
       "x": 1360,
-      "y": 5600
+      "y": 7200
     },
     {
       "type": "frame",
@@ -5884,7 +6670,7 @@
         }
       ],
       "x": 2080,
-      "y": 5600
+      "y": 7200
     }
   ]
 }

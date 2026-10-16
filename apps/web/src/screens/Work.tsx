@@ -61,6 +61,8 @@ export function Work({
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  // Bumped to read the open Room again from the API: an Owner who left it goes back to reading it (#21).
+  const [roomReads, setRoomReads] = useState(0);
   // Here, not in the Room: outside one the band still shows the browser being offline. Another Room opens a new
   // connection, so the count of a drop starts over with it, as when the page opens (#121, Connecting).
   const connection = useConnectionBanner(realtime);
@@ -121,7 +123,7 @@ export function Work({
     return () => {
       current = false;
     };
-  }, [client, roomId, user.id, workspace.id, failureText, onSignedOut]);
+  }, [client, roomId, user.id, workspace.id, failureText, onSignedOut, roomReads]);
 
   function go(next: string) {
     window.history.pushState(null, "", next);
@@ -146,12 +148,26 @@ export function Work({
     return "Couldn't create the Room. Try again; your text is kept.";
   }
 
-  /** The person left the Room or was taken out of it: it leaves the list, and its address reads "Room not found". */
+  /**
+   * The person left the Room or was taken out of it: it leaves the list, and its address reads "Room not found". An
+   * Owner reads every Room (#21), so for them the Room is read again: read-only now, or not found if they also lost the
+   * role.
+   */
   function leftRoom(id: string) {
     setRooms((listed) => listed?.filter((other) => other.id !== id) ?? null);
+    if (workspace.role === "owner") {
+      setRoomReads((reads) => reads + 1);
+      return;
+    }
     setRoom((current) =>
       current?.kind === "loaded" && current.room.id === id ? { kind: "not-found", roomId: id } : current,
     );
+  }
+
+  /** An Owner joined the Room they were reading (#21): it joins their Rooms, first, as one just created. */
+  function joinedRoom(joined: RoomResponse) {
+    const listed = { id: joined.id, name: joined.name, createdAt: joined.createdAt };
+    setRooms((current) => [listed, ...(current ?? []).filter((other) => other.id !== joined.id)]);
   }
 
   /** The open Room was renamed (#115): the list shows the new name at once. */
@@ -197,7 +213,7 @@ export function Work({
         {room?.kind === "loading" && <Skeleton className="m-7 h-13" />}
         {room?.kind === "loaded" && (
           <RoomView
-            key={room.room.id}
+            key={`${room.room.id}:${roomReads}`}
             client={client}
             realtime={realtime}
             room={room.room}
@@ -206,6 +222,7 @@ export function Work({
             failureText={failureText}
             onSignedOut={onSignedOut}
             onRemoved={() => leftRoom(room.room.id)}
+            onJoined={() => joinedRoom(room.room)}
             onRenamed={(name) => renamedRoom(room.room.id, name)}
             banner={banner}
           />
