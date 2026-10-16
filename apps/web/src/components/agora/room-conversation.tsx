@@ -8,7 +8,7 @@ import { ReplyQuote } from "./reply-quote.tsx";
 import { RoomMessage } from "./room-message.tsx";
 import { SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
-import { WorkingLine } from "./working-line.tsx";
+import { type RunNotice, WorkingLine } from "./working-line.tsx";
 
 type Props = {
   log: ReturnType<typeof useRoomLog>;
@@ -18,6 +18,8 @@ type Props = {
   names: ReadonlyMap<string, string>;
   /** An agent's name now, or the one its last change of the Room recorded (#19). */
   agentName: (agentId: string) => string;
+  /** The runs that stopped or failed whose line the Room shows until dismissed (#20). */
+  notices: RunNotice[];
   nameOf: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
   /** What the start of an empty Room offers: adding people and agents, for an admin. */
   emptyActions: ReactNode;
@@ -39,6 +41,7 @@ export function RoomConversation({
   roomName,
   names,
   agentName,
+  notices,
   nameOf,
   emptyActions,
   stickToBottom,
@@ -171,9 +174,9 @@ export function RoomConversation({
             }}
           />
         ))}
-        {atBottom && <WorkingLine names={writingAgents} placement="inline" />}
+        {atBottom && <WorkingLine names={writingAgents} notices={notices} placement="inline" />}
       </section>
-      {!atBottom && <WorkingLine names={writingAgents} placement="pinned" />}
+      {!atBottom && <WorkingLine names={writingAgents} notices={notices} placement="pinned" />}
     </>
   );
 }

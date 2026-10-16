@@ -20,6 +20,7 @@ import {
   RoomEventsResponse,
   RoomListResponse,
   RoomResponse,
+  RunsNeedingAttentionResponse,
   SignInPeopleResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
@@ -94,6 +95,24 @@ export async function fetchRoom(
   // A 400 is an address that is not a Room id: for the person, the same as a Room that does not exist.
   if (res.status === 404 || res.status === 400) return { ok: false, failure: "not_found" };
   return read(async () => res, 200, RoomResponse);
+}
+
+/**
+ * The runs of the Room that stopped at a limit or failed and whose line nobody dismissed (#20), for the Room to show
+ * also those older than the page of the log it opened with.
+ */
+export const fetchRunsNeedingAttention = (client: ApiClient, roomId: string) =>
+  read(() => client.rooms[":roomId"].runs.attention.$get({ param: { roomId } }), 200, RunsNeedingAttentionResponse);
+
+/**
+ * Who asked for a run, or an admin of the Room, dismisses its line for everyone (#20). True when the line is gone:
+ * dismissed now or before (204), or the run is no longer there to show (404, 409).
+ */
+export async function dismissRun(client: ApiClient, roomId: string, runId: string, eventId: string): Promise<boolean> {
+  const res = await client.rooms[":roomId"].runs[":runId"].dismiss
+    .$post({ param: { roomId, runId }, json: { eventId } })
+    .catch(() => undefined);
+  return res?.status === 204 || res?.status === 404 || res?.status === 409;
 }
 
 /** A page of the log of the Room, in ascending seq: the most recent events, or those `before` or `after` a seq. */
