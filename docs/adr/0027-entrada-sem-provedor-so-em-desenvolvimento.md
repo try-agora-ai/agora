@@ -13,7 +13,7 @@ O login é só com Google ou Microsoft (ADR-0020). Sem clientes OAuth reais ning
 - A porta `IdentityProvider` ganha uma capacidade opcional, `directSignIn` (listar pessoas, entrar como uma, criar pessoa, pôr pessoa num workspace). Quem a usa não sabe por que ela existe.
 - Só `createDevIdentity` (`adapters/better-auth/dev-identity.ts`) a oferece. Ele estende a mesma instância do Better Auth com um endpoint próprio que abre a sessão como no fim de um login OAuth: o cookie, a sessão no Postgres e o workspace ativo são os de produção.
 - A API escolhe esse adaptador só com `DEV_SIGN_IN=true` **e** `NODE_ENV=development`. Qualquer outra combinação com `DEV_SIGN_IN=true` impede a partida; como `NODE_ENV` vale `production` quando falta, esquecer a variável também recusa. A imagem da API define `NODE_ENV=production`.
-- Com o adaptador ligado, a API loga um aviso ao subir e responde a duas rotas a mais: `GET /auth/people` e `GET /auth/sign-in-as/:userId`. Sem ele, as duas respondem 404 antes de qualquer validação, como uma rota que não existe; em produção continuam só as três rotas de ADR-0020.
+- Com o adaptador ligado, a API loga um aviso ao subir e responde a duas rotas a mais: `GET /auth/people` e `GET /auth/sign-in-as/:userId`. Sem ele, as duas respondem 404 antes de qualquer validação, como uma rota que não existe; em produção continuam só as rotas de ADR-0020 e ADR-0026.
 - A web só pergunta pelas pessoas num build de desenvolvimento (`import.meta.env.DEV`) e só mostra "Sign in as…" se a API responder a lista.
 - Os dados de exemplo (`bun run db:seed`, que o `bun run dev` roda com `DEV_SIGN_IN=true`) passam pelos mesmos casos de uso da web e ficam fora do bundle da imagem.
 
