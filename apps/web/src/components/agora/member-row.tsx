@@ -42,9 +42,9 @@ const ITEMS: Record<MemberAction, { label: string; icon: LucideIcon; destructive
 export function MemberRow({ name, role, presence, items, busy, onAction }: Props) {
   const [open, setOpen] = useState(false);
   return (
-    <li aria-label={name} className={cn("flex items-center gap-3 rounded-md px-3 py-2", open && "bg-muted")}>
+    <li aria-label={name} className={cn("flex h-13 items-center gap-3 rounded-md px-3 py-2", open && "bg-muted")}>
       <PersonAvatar name={name} presence={presence} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm leading-[21px] font-medium">{name}</span>
         <span className="truncate text-xs leading-[18px] text-muted-foreground">
           {role === "admin" ? "Admin" : "Member"}
