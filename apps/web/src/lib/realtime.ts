@@ -23,8 +23,11 @@ export type RoomFollower = {
 
 /** What the tab tells the API besides opening the connection (#15); `lib/api.ts` sends them. */
 type RealtimeSignals = {
-  /** The connection `streamId` is alive: the person stays present in these Rooms. */
-  heartbeat(streamId: string, rooms: string[]): void;
+  /**
+   * The connection `streamId` is alive: the person stays present in these Rooms. `stream_gone`: the server no longer
+   * holds it (ADR-0025); anything else, a failure included, is `kept`.
+   */
+  heartbeat(streamId: string, rooms: string[]): Promise<"kept" | "stream_gone">;
   typing(roomId: string, typing: boolean): void;
 };
 
@@ -84,10 +87,14 @@ export function createRealtime({
     beat = undefined;
   }
 
-  function beatEvery(streamId: string) {
+  function beatEvery(streamId: string, current: EventSourceLike) {
     beat = setTimeout(() => {
-      signals?.heartbeat(streamId, [...followers.keys()]);
-      beatEvery(streamId);
+      void signals?.heartbeat(streamId, [...followers.keys()]).then((answer) => {
+        // ADR-0025: the heartbeat never makes a stream present again; only opening one does. An answer about a
+        // connection already replaced changes nothing.
+        if (answer === "stream_gone" && source === current) connect();
+      });
+      beatEvery(streamId, current);
     }, HEARTBEAT_MS);
   }
 
@@ -108,7 +115,7 @@ export function createRealtime({
     current.addEventListener("ready", () => {
       wait = FIRST_WAIT_MS;
       setStatus("open");
-      if (streamId) beatEvery(streamId);
+      if (streamId) beatEvery(streamId, current);
     });
     current.addEventListener("room.typing", (message) => {
       const data = parse(RealtimeTyping, message.data);

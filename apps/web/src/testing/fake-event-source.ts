@@ -44,7 +44,7 @@ export function fakeRealtime() {
       return source;
     },
     signals: {
-      heartbeat: () => undefined,
+      heartbeat: async () => "kept" as const,
       typing: (roomId, isTyping) => typing.push({ roomId, typing: isTyping }),
     },
   });

@@ -135,7 +135,8 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         }
       });
     })
-    // The heartbeat of a stream opened with `stream` (#15): the client sends it every 20 seconds.
+    // The heartbeat of a stream opened with `stream` (#15): the client sends it every 20 seconds. A 404 is a Room the
+    // person cannot see or a stream the server no longer holds (ADR-0025); either way the client opens a new stream.
     .post("/heartbeat", validate("json", RealtimeHeartbeatBody), async (c) => {
       const { streamId, rooms } = c.req.valid("json");
       const result = await renewPresence({ ...deps, logger: c.get("logger") }, c.get("auth"), {

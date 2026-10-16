@@ -11,7 +11,7 @@ if (!root) throw new Error("Missing #root element");
 const client = createApiClient();
 const realtime = createRealtime({
   signals: {
-    heartbeat: (streamId, rooms) => void sendHeartbeat(client, streamId, rooms),
+    heartbeat: (streamId, rooms) => sendHeartbeat(client, streamId, rooms),
     typing: (roomId, typing) => void sendTyping(client, roomId, typing),
   },
 });

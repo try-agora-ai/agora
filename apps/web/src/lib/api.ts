@@ -120,11 +120,17 @@ export async function postMessage(
 }
 
 /**
- * The heartbeat of a realtime connection (#15). Nothing to do when it fails: the next one goes 20 seconds later, and
- * the presence lasts 45.
+ * The heartbeat of a realtime connection (#15). A 404 says the server no longer holds the stream, or the person lost
+ * a Room (ADR-0025): `stream_gone`, and a new connection sorts out which. Nothing to do on any other failure: the next
+ * beat goes 20 seconds later, and the presence lasts 45.
  */
-export async function sendHeartbeat(client: ApiClient, streamId: string, rooms: string[]): Promise<void> {
-  await client.realtime.heartbeat.$post({ json: { streamId, rooms } }).catch(() => undefined);
+export async function sendHeartbeat(
+  client: ApiClient,
+  streamId: string,
+  rooms: string[],
+): Promise<"kept" | "stream_gone"> {
+  const res = await client.realtime.heartbeat.$post({ json: { streamId, rooms } }).catch(() => undefined);
+  return res?.status === 404 ? "stream_gone" : "kept";
 }
 
 /** `typing(room_id)` (#15). A lost signal is renewed by the next one, or the state expires on the server. */

@@ -76,6 +76,34 @@ it("without a heartbeat the person goes offline for the others once the presence
   await beaSse.close();
 });
 
+// fails if: the heartbeat of a closed stream answers success, so the client never learns it must open a new one, or
+// it brings the person back to the others (ADR-0025)
+it("the heartbeat of a stream that is closed gets 404 and the person stays offline for the others", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps, { realtime: { liveCheckMs: 50 } });
+  const { session: adaSession, workspace, room } = await acmeRoom(app, deps);
+  const beaSession = await beaIn(deps, workspace.id, room.id, true);
+  const bea = await userIdOf(app, beaSession);
+  const beaSse = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
+  await beaSse.events(2);
+  const adaSse = openSse(await stream(app, adaSession, `room=${room.id}&stream=${ADA_TAB}`));
+  await beaSse.events(1);
+  await adaSse.close();
+  const [left] = await beaSse.events(1, 2_000);
+  expect(presentIn(left, room.id)).toEqual([bea]);
+
+  const beat = await app.request("/realtime/heartbeat", {
+    method: "POST",
+    headers: json(adaSession),
+    body: JSON.stringify({ streamId: ADA_TAB, rooms: [room.id] }),
+  });
+
+  await expectJson(beat, 404, Problem);
+  // The stream checks the live state every 50 ms: Ada coming back would arrive as an event and fail here.
+  expect(await beaSse.ended(300)).toBe(false);
+  await beaSse.close();
+});
+
 // fails if: the typing signal does not reach the other members, or a non-member's signal is accepted
 it("a member's typing reaches the others as an ephemeral event, and a non-member's typing and heartbeat get 404", async () => {
   const deps = makeTestDeps();

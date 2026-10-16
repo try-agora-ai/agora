@@ -175,15 +175,23 @@ it("when the last Room stops being followed, the connection closes and is not re
 
 const streamOf = (source: FakeEventSource) => new URL(source.url, "http://web.test").searchParams.get("stream");
 
-/** Signals sent to the API, as `createRealtime` hands them over. */
+/**
+ * Signals sent to the API, as `createRealtime` hands them over. Every heartbeat gets `answer.next`, which the test may
+ * change.
+ */
 function recordedSignals() {
   const beats: Array<{ streamId: string; rooms: string[] }> = [];
   const typing: Array<{ roomId: string; typing: boolean }> = [];
+  const answer: { next: "kept" | "stream_gone" } = { next: "kept" };
   return {
     beats,
     typing,
+    answer,
     signals: {
-      heartbeat: (streamId: string, rooms: string[]) => beats.push({ streamId, rooms }),
+      heartbeat: async (streamId: string, rooms: string[]) => {
+        beats.push({ streamId, rooms });
+        return answer.next;
+      },
       typing: (roomId: string, isTyping: boolean) => typing.push({ roomId, typing: isTyping }),
     },
   };
@@ -220,6 +228,34 @@ it("each connection has its own stream id and beats every 20 seconds with its Ro
   stop();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sent.beats).toHaveLength(3);
+});
+
+// fails if: a connection the server no longer holds (closed, or its presence expired or was lost) goes on beating in
+// vain, so the person never shows as present again (ADR-0025)
+it("when the server answers a heartbeat that it no longer holds the stream, the tab opens a new connection at once", async () => {
+  const sent = recordedSignals();
+  const realtime = createRealtime({ open, signals: sent.signals });
+  const a = follower(4);
+  realtime.follow(ROOM_A, a.handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  const first = streamOf(last());
+  last().emit("ready", { rooms: [] });
+  a.moveTo(9);
+
+  sent.answer.next = "stream_gone";
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(opened).toHaveLength(2);
+  expect(opened[0]?.closed).toBe(true);
+  expect(streamOf(last())).not.toBe(first);
+  expect(query(last())).toEqual([`${ROOM_A}:9`]);
+  sent.answer.next = "kept";
+  last().emit("ready", { rooms: [] });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sent.beats).toEqual([
+    { streamId: first, rooms: [ROOM_A] },
+    { streamId: streamOf(last()), rooms: [ROOM_A] },
+  ]);
 });
 
 // fails if: who is typing goes to the wrong Room, or a new connection keeps showing someone who stopped meanwhile
