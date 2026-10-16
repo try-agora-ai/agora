@@ -55,7 +55,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         follows.push(followed.value);
       }
 
-      return streamSSE(c, async (stream) => {
+      const response = streamSSE(c, async (stream) => {
         const openedAt = performance.now();
         const closed = Promise.withResolvers<"client" | "lifetime" | "ended" | "failed">();
         stream.onAbort(() => closed.resolve("client"));
@@ -102,4 +102,8 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           });
         }
       });
+      // streamSSE sets "no-cache" itself; no-transform keeps a proxy in front (Cloudflare) from compressing the
+      // stream, which would hold events back until a buffer fills.
+      response.headers.set("Cache-Control", "no-cache, no-transform");
+      return response;
     });

@@ -33,9 +33,12 @@ function start() {
     identity: createBetterAuthIdentity({ db, redis, clock: systemClock, logger, ...config.auth }),
   };
 
-  const server = serve({ fetch: createApp(deps, errorOptions).fetch, port: config.port }, (info) => {
-    logger.info("api listening", { port: info.port });
-  });
+  const server = serve(
+    { fetch: createApp(deps, errorOptions).fetch, hostname: config.host, port: config.port },
+    (info) => {
+      logger.info("api listening", { address: info.address, port: info.port });
+    },
+  );
 
   let closing = false;
   const stop = (signal: string) => {
