@@ -298,6 +298,38 @@ it("when the server answers a heartbeat that it no longer holds the stream, the 
   ]);
 });
 
+// fails if: the late answer to a heartbeat of a connection already replaced closes the new one (the review of #137)
+it("a late stream_gone for a connection already replaced leaves the new connection open", async () => {
+  const late = Promise.withResolvers<"kept" | "stream_gone">();
+  const beats: string[] = [];
+  const realtime = createRealtime({
+    open,
+    signals: {
+      heartbeat: (streamId) => {
+        beats.push(streamId);
+        return late.promise;
+      },
+      typing: () => undefined,
+    },
+  });
+  realtime.follow(ROOM_A, follower(0).handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  const first = streamOf(last());
+  last().emit("ready", { rooms: [] });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(beats).toEqual([first]);
+
+  realtime.follow(ROOM_B, follower(0).handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(opened).toHaveLength(2);
+  late.resolve("stream_gone");
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(opened).toHaveLength(2);
+  expect(last().closed).toBe(false);
+  expect(query(last())).toEqual([`${ROOM_A}:0`, `${ROOM_B}:0`]);
+});
+
 // fails if: who is typing goes to the wrong Room, or a new connection keeps showing someone who stopped meanwhile
 it("who is typing goes to the follower of its Room, and a new connection starts from nobody typing", async () => {
   const realtime = createRealtime({ open, signals: recordedSignals().signals });
@@ -336,6 +368,23 @@ it("when the connection drops, nobody is shown typing, even if no new connection
 
   expect(opened.length).toBeGreaterThan(1);
   expect(seen.at(-1)).toEqual([]);
+});
+
+// fails if: who is present goes to the wrong Room, or stays shown after the connection drops
+it("who is present goes to the follower of its Room, and nobody is shown present once the connection drops", async () => {
+  const realtime = createRealtime({ open, signals: recordedSignals().signals });
+  const seen: Record<string, string[][]> = { [ROOM_A]: [], [ROOM_B]: [] };
+  for (const room of [ROOM_A, ROOM_B]) {
+    realtime.follow(room, { ...follower(0).handlers, presence: (people) => seen[room]?.push(people) });
+  }
+  await vi.advanceTimersByTimeAsync(0);
+  last().emit("ready", { rooms: [] });
+  const bea = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
+
+  last().emit("room.presence", { roomId: ROOM_B, present: [bea] });
+  last().drop();
+
+  expect(seen).toEqual({ [ROOM_A]: [[]], [ROOM_B]: [[bea], []] });
 });
 
 // fails if: the typing signal of the composer does not reach the API

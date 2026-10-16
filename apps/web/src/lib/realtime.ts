@@ -1,4 +1,10 @@
-import { RealtimeRoomEnded, RealtimeRoomEvent, RealtimeTyping, type RoomEvent } from "@agora/contracts";
+import {
+  RealtimePresence,
+  RealtimeRoomEnded,
+  RealtimeRoomEvent,
+  RealtimeTyping,
+  type RoomEvent,
+} from "@agora/contracts";
 
 /** `offline`: no realtime connection now; it is being reopened on its own. `idle`: no Room followed, nothing to open. */
 export type RealtimeStatus = "connecting" | "open" | "offline" | "idle";
@@ -19,6 +25,8 @@ export type RoomFollower = {
   ended(): void;
   /** Who is writing in the Room now, never the person themself; empty as soon as the connection closes (#15). */
   typing?(authors: RealtimeTyping["typing"]): void;
+  /** The people present in the Room now, the person included; empty as soon as the connection closes (#15). */
+  presence?(people: RealtimePresence["present"]): void;
 };
 
 /** What the tab tells the API besides opening the connection (#15); `lib/api.ts` sends them. */
@@ -77,9 +85,13 @@ export function createRealtime({
 
   function close() {
     if (source) {
-      // Who is typing is known only while a connection is open: the server sends it only when it changes, and a new
-      // connection starts from nobody. Shown past the drop, it would stay until the next one gets ready, or forever.
-      for (const follower of followers.values()) follower.typing?.([]);
+      // Who is typing or present is known only while a connection is open: the server sends it only when it changes,
+      // and a new connection starts from nobody. Shown past the drop, it would stay until the next one gets ready, or
+      // forever.
+      for (const follower of followers.values()) {
+        follower.typing?.([]);
+        follower.presence?.([]);
+      }
     }
     source?.close();
     source = undefined;
@@ -125,6 +137,10 @@ export function createRealtime({
     current.addEventListener("room.typing", (message) => {
       const data = parse(RealtimeTyping, message.data);
       if (data) followers.get(data.roomId)?.typing?.(data.typing);
+    });
+    current.addEventListener("room.presence", (message) => {
+      const data = parse(RealtimePresence, message.data);
+      if (data) followers.get(data.roomId)?.presence?.(data.present);
     });
     current.addEventListener("room.event", (message) => {
       const data = parse(RealtimeRoomEvent, message.data);
