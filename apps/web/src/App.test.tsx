@@ -8,6 +8,12 @@ const UNAUTHENTICATED = {
 };
 const FIRST_ACCESS = { status: 200, body: { user: USER, workspace: null } };
 
+// #180: Sign out lives in the profile menu at the foot of the sidebar.
+const signOut = async () => {
+  fireEvent.keyDown(screen.getByRole("button", { name: USER.name }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+};
+
 const noCredentialFields = () => {
   expect(document.querySelectorAll('input[type="password"], input[type="email"]')).toHaveLength(0);
   expect(screen.queryByLabelText(/email|password/i)).toBeNull();
@@ -120,7 +126,7 @@ it("Sign out ends the session on the server and shows the sign-in page", async (
   // The button shows before Work's effect asks for the Rooms; on a slow runner the click would otherwise go first.
   expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  await signOut();
 
   expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
   expect(screen.queryByText("Acme")).toBeNull();
@@ -142,7 +148,7 @@ it.each([
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "POST /api/auth/sign-out": reply });
   expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  await signOut();
 
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   expect(screen.getByText("Acme")).toBeVisible();

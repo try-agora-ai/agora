@@ -6,7 +6,7 @@ Sumário: 1. Setup global do banco · 2. `makeTestDeps` · 3. Corrida com ordem 
 
 ## 1. Setup global do banco
 
-Já existe: leia `tests/global-setup.ts`, `tests/setup.integration.ts` e `tests/constants.ts`. Roda uma vez por execução, no processo principal do Vitest: cria um banco modelo com as migrations reais (`applyMigrations`, que abre e fecha a própria conexão) e copia um banco por worker. Os nomes levam o pacote (`agora_test_<pacote>_w<N>`), e o que o worker precisa chega por `provide`/`inject`.
+Já existe: leia `tests/global-setup.ts`, `tests/setup.integration.ts` e `tests/constants.ts`. Roda uma vez por execução, no processo principal do Vitest: cria um banco modelo com as migrations reais (`applyMigrations`, que abre e fecha a própria conexão) e copia um banco por worker. Os nomes levam o pacote e o id da execução (`agora_test_<pacote>_<execução>_w<N>`), o que o worker precisa chega por `provide`/`inject`, e a função devolvida pelo setup apaga os bancos da execução no fim.
 
 Conta a fazer ao mexer: workers × `max` do pool precisa caber no `max_connections` do Postgres de teste.
 
