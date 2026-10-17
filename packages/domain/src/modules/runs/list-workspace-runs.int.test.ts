@@ -114,6 +114,27 @@ it("an Owner lists the workspace's runs newest first, filtered and in pages, wit
   expect((await listed(deps, owner, { limit: 1, from: new Date("2026-03-02T00:00:00.000Z") })).total.count).toBe(2);
 });
 
+// fails if: the duration is not from when the run was asked for to its end, or a run still open has one
+it("a run's duration goes from when it was asked for to when it ended, its wait in the queue included", async () => {
+  const { deps, at } = depsAt("2026-03-01T10:00:00.000Z");
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const [ended] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const endedId = ended?.runId ?? "";
+  at("2026-03-01T10:00:02.000Z");
+  await changeRunState(deps, owner, { runId: endedId, status: "working" });
+  at("2026-03-01T10:00:07.250Z");
+  const result = await endRunWithoutReply(deps, owner, { runId: endedId, outcome: "model_refused" });
+  if (!result.ok) throw new Error(result.error.code);
+  const [open] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq + 1, agentIds: [agentId] });
+
+  const { runs } = await listed(deps, owner, { limit: 10 });
+
+  expect(runs.map((run) => [run.id, run.durationMs])).toEqual([
+    [open?.runId, null],
+    [endedId, 7250],
+  ]);
+});
+
 // fails if: a member of the workspace reads its runs, what they cost and who asked for them
 it("a member of the workspace is refused the runs", async () => {
   const { deps } = depsAt("2026-03-01T10:00:00.000Z");
