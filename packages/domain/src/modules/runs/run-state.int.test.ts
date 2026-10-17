@@ -129,19 +129,20 @@ it("a person removed from the Room before the run is written gets no run", async
   expect((await runStates(deps, owner, roomId)).filter((event) => event.status !== undefined)).toEqual([]);
 });
 
-// fails if: a run that stops at a limit or fails does not say who asked for it, says why in the Room (#233), writes
-// its state twice when the change is repeated, or can still be done afterwards (#20)
+// fails if: a run that stops at a limit or fails does not say who asked for it, a failed one says why in the Room or
+// one stopped at a limit does not say which (#233: the Room has a sentence for each limit, and none for a failure),
+// writes its state twice when the change is repeated, or can still be done afterwards (#20)
 it.each([
-  { outcome: "step_limit", status: "limit_reached" },
-  { outcome: "active_time_limit", status: "limit_reached" },
-  { outcome: "cost_limit", status: "limit_reached" },
-  { outcome: "model_unavailable", status: "failed" },
-  { outcome: "model_refused", status: "failed" },
-  { outcome: "timeout", status: "failed" },
-  { outcome: "unexpected_error", status: "failed" },
+  { outcome: "step_limit", status: "limit_reached", said: { reason: "step_limit" } },
+  { outcome: "active_time_limit", status: "limit_reached", said: { reason: "active_time_limit" } },
+  { outcome: "cost_limit", status: "limit_reached", said: { reason: "cost_limit" } },
+  { outcome: "model_unavailable", status: "failed", said: {} },
+  { outcome: "model_refused", status: "failed", said: {} },
+  { outcome: "timeout", status: "failed", said: {} },
+  { outcome: "unexpected_error", status: "failed", said: {} },
 ] as const)(
-  "a run that ends with $outcome ends $status once, with who asked and without the reason in the Room",
-  async ({ outcome, status }) => {
+  "a run that ends with $outcome ends $status once, with who asked, and in the Room only the limit it stopped at",
+  async ({ outcome, status, said }) => {
     const deps = makeTestDeps();
     const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
     const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
@@ -158,8 +159,8 @@ it.each([
     const states = await runStates(deps, owner, roomId);
     expect(states.slice(2)).toEqual([
       { seq: 4, author: "system", runId, agentId, status: "working", triggerSeq: 2 },
-      // #233: the reason stays in the run's record, never in the Room.
-      { seq: 5, author: "system", runId, agentId, status, triggerSeq: 2, requestedBy: owner.userId },
+      // #233: why it failed stays in the run's record, never in the Room.
+      { seq: 5, author: "system", runId, agentId, status, triggerSeq: 2, requestedBy: owner.userId, ...said },
     ]);
   },
 );
@@ -194,12 +195,21 @@ it("a failed state written before #233, with its reason, is read without it", as
   });
 });
 
-// fails if: the reason a run failed or stopped is written into the Room's log, even if no reader shows it (#233: it
-// goes to the run's record, logs and spans). Read straight from the table: no reader of the domain returns it.
+// fails if: the reason a run failed is written into the Room's log, even if no reader shows it (#233: it goes to the
+// run's record, logs and spans), or a run stopped at a limit stores more than which limit. Read straight from the
+// table: no reader of the domain returns it.
 it.each([
-  { outcome: "cost_limit", status: "limit_reached" },
-  { outcome: "model_unavailable", status: "failed" },
-] as const)("a run that ends $status stores no reason in the Room's log", async ({ outcome }) => {
+  {
+    outcome: "cost_limit",
+    status: "limit_reached",
+    ended: ["agentId", "reason", "requestedBy", "runId", "status", "triggerSeq"],
+  },
+  {
+    outcome: "model_unavailable",
+    status: "failed",
+    ended: ["agentId", "requestedBy", "runId", "status", "triggerSeq"],
+  },
+] as const)("a run that ends $status stores no reason of failure in the Room's log", async ({ outcome, ended }) => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
   const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
@@ -215,6 +225,6 @@ it.each([
   expect(rows.map((row) => Object.keys(row.payload).sort())).toEqual([
     ["agentId", "runId", "status", "triggerSeq"],
     ["agentId", "runId", "status", "triggerSeq"],
-    ["agentId", "requestedBy", "runId", "status", "triggerSeq"],
+    ended,
   ]);
 });

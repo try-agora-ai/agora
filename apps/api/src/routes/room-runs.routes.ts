@@ -23,6 +23,7 @@ const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentio
   };
   switch (run.status) {
     case "limit_reached":
+      return { ...ids, status: run.status, reason: run.reason };
     case "failed":
       return { ...ids, status: run.status };
     case "cancelled":

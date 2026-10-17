@@ -204,13 +204,14 @@ it("while a run works the Room's stream says the agent writes, by its agent id, 
 });
 
 // fails if: a run that stopped at a limit or failed breaks the read of the log, reaches the web without who asked for
-// it by their public id (#20), or with why it ended, which stays out of the Room (#233)
+// it by their public id (#20), a failed one with why it failed, which stays out of the Room, or one stopped at a limit
+// without which, whose sentence the Room shows (#233)
 it.each([
-  { outcome: "step_limit", status: "limit_reached" },
-  { outcome: "model_unavailable", status: "failed" },
+  { outcome: "step_limit", status: "limit_reached", said: { reason: "step_limit" } },
+  { outcome: "model_unavailable", status: "failed", said: {} },
 ] as const)(
-  "a run that ended with $outcome reads in the log as $status, with who asked and without the reason",
-  async ({ outcome, status }) => {
+  "a run that ended with $outcome reads in the log as $status, with who asked, and only the limit it stopped at",
+  async ({ outcome, status, said }) => {
     const deps = makeTestDeps();
     const app = createApp(deps);
     const { ada: owner, roomId, atlasId } = await scenario(app, deps);
@@ -236,13 +237,14 @@ it.each([
       expect.objectContaining({
         type: "run.state_changed",
         author: { type: "system" },
-        // #233: the reason stays in the run's record, never in the Room.
+        // #233: why it failed stays in the run's record, never in the Room.
         payload: {
           runId: expect.any(String),
           agentId: atlasId,
           status,
           requestedBy: owner.userId,
           triggerSeq: asked.seq,
+          ...said,
         },
       }),
     );
@@ -250,7 +252,7 @@ it.each([
 );
 
 /** Ada asked Atlas in her Room, and the run ended with `outcome`; Bea is a member of the Room who did not ask. */
-async function adaRunEnded(app: App, deps: TestDeps, outcome: "model_refused" | "agent_not_in_room") {
+async function adaRunEnded(app: App, deps: TestDeps, outcome: "model_refused" | "agent_not_in_room" | "cost_limit") {
   const room = await scenario(app, deps);
   const asked = await expectJson(
     await post(app, room.ada.session, `/rooms/${room.roomId}/messages`, mentioningAtlas(room.atlasId)),
@@ -282,6 +284,20 @@ const attentionOf = async (app: App, session: Headers, roomId: string) =>
       RunsNeedingAttentionResponse,
     )
   ).runs;
+
+// fails if: whoever opens the Room does not get, for a run that stopped at a limit, which limit, whose sentence the
+// Room shows under "couldn't respond" (#233)
+it("whoever opens the Room gets the run that stopped at its limit of cost, with that limit", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, beaSession, roomId, atlasId, runId, triggerSeq } = await adaRunEnded(app, deps, "cost_limit");
+
+  const listed = await attentionOf(app, beaSession, roomId);
+
+  expect(listed).toEqual([
+    { runId, agentId: atlasId, triggerSeq, status: "limit_reached", reason: "cost_limit", requestedBy: owner.userId },
+  ]);
+});
 
 // fails if: whoever opens the Room does not get the run that failed with who asked, by public ids (and not why,
 // #233), or who asked cannot dismiss it, or it stays listed, or a resend of the same dismissal fails (#20)

@@ -94,8 +94,33 @@ it("who asked sees that Atlas couldn't respond, with Try again and Dismiss, and 
   expect(api.bodies).toEqual([expect.objectContaining({ eventId: expect.any(String) })]);
 });
 
-// fails if: a run that stopped before the page of the log the Room opened with is not shown, shows the limit it
-// stopped at, or a member who neither asked nor is an admin is offered to dismiss it or try it again for everyone
+// fails if: a run that stopped at a limit does not say, under "couldn't respond", the founder's sentence for that
+// limit (#233, approved on 2026-10-17 after the research on Dust), or says it in other words
+it.each([
+  { reason: "cost_limit", sentence: "This message used too many resources." },
+  { reason: "step_limit", sentence: "Too many steps, try narrowing down the question." },
+  { reason: "active_time_limit", sentence: "It took too long." },
+])(
+  "a run that stopped at its $reason reads that Atlas couldn't respond, and why in the Room's words",
+  async ({ reason, sentence }) => {
+    const stopped = {
+      ...failed,
+      payload: { runId: RUN, agentId: ATLAS, triggerSeq: 1, status: "limit_reached", reason, requestedBy: BEA.id },
+    };
+    roomOf(BEA, {
+      [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, stopped], lastSeq: 2 } },
+      [`/api/rooms/${ROOM_ID}/runs/attention`]: { status: 200, body: { runs: [] } },
+    });
+
+    const line = await noticeLine();
+
+    expect(line).toHaveTextContent(`Atlas couldn't respond${sentence}Try againDismiss`);
+    expect(within(line).getByText(sentence)).toBeVisible();
+  },
+);
+
+// fails if: a run that stopped before the page of the log the Room opened with is not shown, does not say the
+// sentence of its limit, or a member who neither asked nor is an admin is offered to dismiss it or try it again
 it("a run listed as stopped reads that Atlas couldn't respond, without Try again nor Dismiss for who may not", async () => {
   roomOf(BEA, {
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [], lastSeq: 40 } },
@@ -108,6 +133,7 @@ it("a run listed as stopped reads that Atlas couldn't respond, without Try again
             agentId: ATLAS,
             triggerSeq: 3,
             status: "limit_reached",
+            reason: "step_limit",
             requestedBy: ADA.id,
           },
         ],
@@ -117,7 +143,7 @@ it("a run listed as stopped reads that Atlas couldn't respond, without Try again
 
   const line = await noticeLine();
 
-  expect(line).toHaveTextContent(/^Atlas couldn't respond$/);
+  expect(line).toHaveTextContent(/^Atlas couldn't respondToo many steps, try narrowing down the question\.$/);
   expect(within(line).queryByRole("button", { name: "Dismiss" })).toBeNull();
   expect(within(line).queryByRole("button", { name: "Try again" })).toBeNull();
 });

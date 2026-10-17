@@ -48,10 +48,19 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       triggerSeq: payload.triggerSeq,
     };
     const system = { ...header, type: event.type, author: { type: "system" } } as const;
-    // #20, #37: a run that stopped, failed or was cancelled says who asked for it; only a cancelled one says what it
-    // left, and never why a run stopped or failed (#233).
+    // #20, #37: a run that stopped, failed or was cancelled says who asked for it; one that stopped, at which limit,
+    // and a cancelled one what it left, but never why a run failed (ADR-0040).
     switch (payload.status) {
       case "limit_reached":
+        return {
+          ...system,
+          payload: {
+            ...run,
+            status: payload.status,
+            reason: payload.reason,
+            requestedBy: toPublicId("user", payload.requestedBy),
+          },
+        };
       case "failed":
         return {
           ...system,

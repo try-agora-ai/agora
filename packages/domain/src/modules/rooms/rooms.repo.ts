@@ -6,6 +6,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import {
   type AgentChangeType,
   isRunCancellation,
+  isRunLimit,
   type MemberChangeType,
   type Mention,
   type MentionSpan,
@@ -526,12 +527,13 @@ function toRoomEvent(row: EventRow): RoomEvent {
     // #20, #37: a run that stopped, failed or was cancelled says who asked for it.
     const requestedBy = field("requestedBy");
     if (typeof requestedBy !== "string") throw new Error(`A ${status} run.state_changed event has no requester`);
-    // #233: why it stopped or failed is not read, also from the events written before, which still hold it.
-    if (status === "limit_reached" || status === "failed") {
-      return { ...base, type: "run.state_changed", payload: { ...run, status, requestedBy } };
-    }
+    // ADR-0040: why a run failed is not read, also from the events written before, which still hold it.
+    if (status === "failed") return { ...base, type: "run.state_changed", payload: { ...run, status, requestedBy } };
     const reason = field("reason");
-    if (isRunCancellation(reason)) {
+    if (status === "limit_reached" && isRunLimit(reason)) {
+      return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
+    }
+    if (status === "cancelled" && isRunCancellation(reason)) {
       return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
     }
     throw new Error(`A ${status} run.state_changed event has no reason it knows`);

@@ -187,6 +187,7 @@ export function RoomView({
       runId: run.runId,
       kind: run.status === "cancelled" ? ("stopped" as const) : ("not_responded" as const),
       agent: agentName(run.agentId),
+      limit: run.status === "limit_reached" ? run.reason : undefined,
       onDismiss: mayAct ? () => void attention.dismiss(run.runId) : undefined,
       onRetry: mayAct && run.status !== "cancelled" ? () => void attention.retry(run.runId) : undefined,
     };

@@ -2,6 +2,8 @@ import { CircleAlert, OctagonPause } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 import { WorkingDots } from "./working-dots.tsx";
 
+type Limit = "step_limit" | "active_time_limit" | "cost_limit";
+
 /**
  * A run whose line the Room shows until dismissed (#20): it failed or stopped at a limit and did not respond, or it
  * was stopped before writing anything (#37); its agent's name, and Dismiss and Try again for who may.
@@ -10,6 +12,8 @@ export type RunNotice = {
   runId: string;
   kind: "not_responded" | "stopped";
   agent: string;
+  /** The limit a run that did not respond stopped at; none for one that failed (#233). */
+  limit?: Limit | undefined;
   /** Only for who asked for the run and the Room's admins (founder's decision on #103). */
   onDismiss?: (() => void) | undefined;
   /** #233: the same people, on a run that did not respond; never on one someone asked to stop. */
@@ -44,6 +48,16 @@ const TEXT: Record<RunNotice["kind"], string> = {
   stopped: "was stopped before finishing · nothing was posted",
 };
 
+/**
+ * ADR-0040 (founder's decision of 2026-10-17, after the research on Dust): under "couldn't respond", a short sentence
+ * for each limit, in words for who reads the Room; a failure of the provider or an unexpected error says none.
+ */
+const LIMIT_SENTENCE: Record<Limit, string> = {
+  cost_limit: "This message used too many resources.",
+  step_limit: "Too many steps, try narrowing down the question.",
+  active_time_limit: "It took too long.",
+};
+
 const action = "shrink-0 font-medium text-primary hover:underline";
 
 const frame = (placement: Props["placement"]) =>
@@ -75,10 +89,13 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
           notice.kind === "not_responded" ? "text-destructive" : "text-muted-foreground",
         )}
       />
-      <p className="flex min-w-0 items-center gap-1">
-        <span className="truncate font-medium text-foreground">{notice.agent}</span>{" "}
-        <span className="text-muted-foreground">{TEXT[notice.kind]}</span>
-      </p>
+      <div className="flex min-w-0 flex-col">
+        <p className="flex min-w-0 items-center gap-1">
+          <span className="truncate font-medium text-foreground">{notice.agent}</span>{" "}
+          <span className="text-muted-foreground">{TEXT[notice.kind]}</span>
+        </p>
+        {notice.limit && <p className="text-muted-foreground">{LIMIT_SENTENCE[notice.limit]}</p>}
+      </div>
       {notice.onRetry && (
         <button type="button" onClick={notice.onRetry} className={action}>
           Try again

@@ -25,8 +25,8 @@ type RunChange =
   | { runId: string; status: "cancelled"; outcome: RunCancellation };
 
 /**
- * The event of the run's new state. A run that stopped or failed says who asked for it (#20), and not why: the reason
- * is the run's record's, its logs' and its spans' (#233).
+ * The event of the run's new state. A run that stopped or failed says who asked for it (#20); one that stopped says
+ * at which limit, and a failed one not why, which is the run's record's, its logs' and its spans' (ADR-0040).
  */
 function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type: "run.state_changed" }>["payload"] {
   const base = { runId: run.id, agentId: run.agentId, triggerSeq: run.triggerSeq };
@@ -35,6 +35,7 @@ function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type
     case "done":
       return { ...base, status: change.status };
     case "limit_reached":
+      return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
     case "failed":
       return { ...base, status: change.status, requestedBy: run.requestedBy };
     case "cancelled":

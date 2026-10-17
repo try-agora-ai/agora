@@ -203,10 +203,17 @@ const RoomRenamed = z.strictObject({
 const runOf = { runId: RunId, agentId: AgentId, triggerSeq: z.number().int().positive() };
 
 /**
- * #20: a run that reached one of its limits, or failed, and who asked for it. It posted nothing. #233: why is not
- * said to the Room; the Owner's Runs show it.
+ * #20: a run that reached one of its limits, which one, and who asked for it. It posted nothing. ADR-0040: the Room
+ * says a sentence of its own for each limit.
  */
-const LimitReachedRun = z.strictObject({ ...runOf, status: z.literal("limit_reached"), requestedBy: UserId });
+const LimitReachedRun = z.strictObject({
+  ...runOf,
+  status: z.literal("limit_reached"),
+  reason: z.enum(["step_limit", "active_time_limit", "cost_limit"]),
+  requestedBy: UserId,
+});
+
+/** #20: a run that failed, and who asked for it. It posted nothing. ADR-0040: why is not said to the Room. */
 const FailedRun = z.strictObject({ ...runOf, status: z.literal("failed"), requestedBy: UserId });
 
 /**
