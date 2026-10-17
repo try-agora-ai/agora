@@ -15,8 +15,8 @@ type GeneratedRunReply =
   | { kind: "limit_reached"; limit: RunLimit; spent: RunSpent };
 
 /**
- * The agent's reply for a run (#18): its context sent to the model through the agent runtime. It writes nothing:
- * a retry generates again, and whoever posts the reply does it once (#19). `signal` stops the call. The model is not
+ * The agent's reply for a run (#18): its context sent to the model through the agent runtime. It posts nothing:
+ * a retry generates again, and whoever posts the reply does it once (#19); it only writes what the run spent (#22). `signal` stops the call. The model is not
  * called when the person who asked can no longer read the Room or the agent left it (orchestrator's decision on #19).
  *
  * #20: before each call to the model, what the run spent (`spent`, from the attempts before this one) is compared
