@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import pg from "pg";
 import { loadTestEnv } from "../tests/config.ts";
@@ -28,7 +29,10 @@ test("the integration setup refuses the Redis stand-in outside a cloud session b
   assert.match(result.stderr, /remove the variable from .env/);
 });
 
-const SCOPE = "setupprobe";
+// Drawn per execution of this file, like the run id of the setup: two executions at once (two worktrees on one
+// Postgres) neither see nor drop each other's databases. The setup takes lowercase letters only as a package name.
+const SCOPE = `setupprobe${Array.from(randomBytes(8), (byte) => String.fromCharCode(97 + (byte % 26))).join("")}`;
+const DEAD_RUN = randomBytes(4).toString("hex");
 
 /** What Vitest hands the global setup: the package name, and where the values given to the workers go. */
 function project() {
@@ -66,7 +70,7 @@ test("two runs of one package on the same Postgres keep each other's databases a
   };
   try {
     // Left by a run killed before its teardown, and by the naming before runs had an id.
-    await admin.query(`CREATE DATABASE agora_test_${SCOPE}_0dead0ff_w1`);
+    await admin.query(`CREATE DATABASE agora_test_${SCOPE}_${DEAD_RUN}_w1`);
     await admin.query(`CREATE DATABASE agora_test_${SCOPE}_w1`);
 
     const first = project();
@@ -87,8 +91,11 @@ test("two runs of one package on the same Postgres keep each other's databases a
     await endSecond();
     assert.deepEqual(await databases(), []);
   } finally {
-    await Promise.allSettled([...running].map((end) => end()));
-    for (const name of await databases()) await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
-    await admin.end();
+    try {
+      await Promise.allSettled([...running].map((end) => end()));
+      for (const name of await databases()) await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    } finally {
+      await admin.end();
+    }
   }
 });
