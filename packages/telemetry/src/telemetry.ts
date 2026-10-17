@@ -32,6 +32,9 @@ import {
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
   ATTR_AGORA_RUN_ID,
+  ATTR_AGORA_RUN_OUTCOME,
+  ATTR_AGORA_RUN_RETRY_OF,
+  ATTR_AGORA_RUN_STATUS,
   ATTR_ERROR_TYPE,
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
@@ -55,6 +58,7 @@ type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
 type Started = WorkflowSpans & { shutdown(): Promise<unknown> };
 
 const RUN_ID_KEY = createContextKey(ATTR_AGORA_RUN_ID);
+const RETRY_OF_KEY = createContextKey(ATTR_AGORA_RUN_RETRY_OF);
 
 /**
  * #22: every span opened inside a run carries the run's id, the automatic ones (Postgres) included: an
@@ -65,6 +69,9 @@ class RunIdSpanProcessor implements SpanProcessor {
   onStart(span: Span, parentContext: Context): void {
     const runId = parentContext.getValue(RUN_ID_KEY);
     if (typeof runId === "string") span.setAttribute(ATTR_AGORA_RUN_ID, runId);
+    // #233: and, for a run launched again by "Try again", the run it repeats.
+    const retryOf = parentContext.getValue(RETRY_OF_KEY);
+    if (typeof retryOf === "string") span.setAttribute(ATTR_AGORA_RUN_RETRY_OF, retryOf);
   }
   onEnd(): void {
     // The id is set when the span opens; nothing is left to do when it ends.
@@ -77,9 +84,24 @@ class RunIdSpanProcessor implements SpanProcessor {
   }
 }
 
-/** Runs `fn` as part of the run `runId` (`run_…`): every span opened inside it carries the run's id (#22). */
-export function inRun<T>(runId: string, fn: () => T): T {
-  return context.with(context.active().setValue(RUN_ID_KEY, runId), fn);
+/**
+ * Runs `fn` as part of the run `runId` (`run_…`): every span opened inside it carries the run's id (#22), and the run
+ * it repeats, `retryOf` (`run_…`), when "Try again" launched it (#233).
+ */
+export function inRun<T>(runId: string, fn: () => T, retryOf?: string): T {
+  const inside = context.active().setValue(RUN_ID_KEY, runId);
+  return context.with(retryOf === undefined ? inside : inside.setValue(RETRY_OF_KEY, retryOf), fn);
+}
+
+/**
+ * #233: the span of the step that ended a run says how it ended, as codes: the reason a run failed or stopped is told
+ * here and in the run's record, never in the Room.
+ */
+export function markRunEnd(end: { status: string; outcome: string | null }): void {
+  trace.getActiveSpan()?.setAttributes({
+    [ATTR_AGORA_RUN_STATUS]: end.status,
+    ...(end.outcome !== null && { [ATTR_AGORA_RUN_OUTCOME]: end.outcome }),
+  });
 }
 
 declare global {

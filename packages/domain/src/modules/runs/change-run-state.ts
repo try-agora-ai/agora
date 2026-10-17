@@ -24,7 +24,10 @@ type RunChange =
   | { runId: string; status: "failed"; outcome: RunFailure }
   | { runId: string; status: "cancelled"; outcome: RunCancellation };
 
-/** The event of the run's new state. A run that stopped or failed says why, and who asked for it (#20). */
+/**
+ * The event of the run's new state. A run that stopped or failed says who asked for it (#20), and not why: the reason
+ * is the run's record's, its logs' and its spans' (#233).
+ */
 function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type: "run.state_changed" }>["payload"] {
   const base = { runId: run.id, agentId: run.agentId, triggerSeq: run.triggerSeq };
   switch (change.status) {
@@ -32,9 +35,8 @@ function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type
     case "done":
       return { ...base, status: change.status };
     case "limit_reached":
-      return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
     case "failed":
-      return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
+      return { ...base, status: change.status, requestedBy: run.requestedBy };
     case "cancelled":
       return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
     default:
@@ -99,6 +101,8 @@ export async function changeRunState(
       agentId: toPublicId("agent", found.agentId),
       status: input.status,
       ...(input.status !== "working" && { outcome: input.outcome }),
+      // #233: a run launched again by "Try again" says, in each of its lines, the run it repeats.
+      ...(found.retryOf !== null && { retryOf: toPublicId("run", found.retryOf) }),
     });
   }
   // #19, item 2: after the commit, and again on a repeated change, so a retried step puts back a signal it lost.

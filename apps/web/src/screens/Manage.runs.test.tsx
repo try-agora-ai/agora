@@ -37,6 +37,8 @@ const run = (n: number, overrides: Record<string, unknown> = {}) => ({
   inputTokens: 12_400,
   outputTokens: 860,
   costMicroUsd: 31_800,
+  retryOf: null,
+  retriedBy: null,
   ...overrides,
 });
 const FAILED = run(2, {
@@ -246,4 +248,27 @@ it("a member does not see Runs and gets Work at its address", async () => {
   expect(screen.queryByRole("heading", { level: 1, name: "Runs" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Runs" })).toBeNull();
   expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
+});
+
+// fails if: the Owner cannot tell a run "Try again" launched from the run it repeats (#233), or the failed one loses
+// why it failed
+it("a run tried again shows why it failed and that it was tried again, and the new run that it is a retry", async () => {
+  const retry = run(3, { status: "queued", outcome: null, finishedAt: null, durationMs: null, retryOf: FAILED.id });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([retry, { ...FAILED, retriedBy: retry.id }], null),
+    },
+    "/manage/runs",
+  );
+
+  await waitFor(() =>
+    expect(rows()).toEqual([
+      "Atlasv3 · gpt-4.1Product launchBea Souza—312.4k / 860$0.0318Queuedretry",
+      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused · tried again",
+    ]),
+  );
+  expect(screen.getByTitle(`Retry of ${FAILED.id}`)).toBeVisible();
+  expect(screen.getByTitle(`Tried again as ${retry.id}`)).toBeVisible();
 });

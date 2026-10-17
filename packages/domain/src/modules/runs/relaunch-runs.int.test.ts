@@ -6,9 +6,11 @@ import { personIn } from "../../testing/people.ts";
 import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { removeFromWorkspace } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
+import { endRunWithoutReply } from "./end-run-without-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { relaunchQueuedRuns } from "./relaunch-runs.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
+import { retryRun } from "./retry-run.ts";
 
 // ADR-0034: the run's row is the outbox of its launch. A run left queued with no workflow (its launch failed after
 // the message was announced) is launched again by the worker's sweep, without anyone resending the message.
@@ -136,4 +138,33 @@ it("the run of a person who left the workspace is not launched again", async () 
   expect(removed.ok).toBe(true);
   expect(relaunched).toBe(0);
   expect(deps.runLauncher.launched).toEqual([]);
+});
+
+// fails if: a run launched again by "Try again" whose launch failed is relaunched by the sweep without the run it
+// repeats, which its spans and logs carry (#233)
+it("a retried run whose launch failed is launched again by the sweep with the run it repeats", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const runId = run?.runId ?? "";
+  await changeRunState(deps, owner, { runId, status: "working" });
+  await endRunWithoutReply(deps, owner, { runId, outcome: "model_unavailable" });
+  deps.runLauncher.failNext(new Error("Temporal is out of reach"));
+  const retried = await retryRun(deps, owner, { roomId, runId });
+  if (!retried.ok) throw new Error(retried.error.code);
+
+  const relaunched = await relaunchQueuedRuns(at(deps, "2026-01-01T00:00:06.000Z"), { queuedForMs: 5_000 });
+
+  expect(relaunched).toBe(1);
+  expect(deps.runLauncher.launched).toEqual([
+    {
+      runId: retried.value.runId,
+      roomId,
+      agentId,
+      workspaceId: owner.workspaceId,
+      requestedBy: owner.userId,
+      role: "owner",
+      retryOf: runId,
+    },
+  ]);
 });

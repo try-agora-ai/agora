@@ -37,6 +37,8 @@ export type RunRecord = {
   createdAt: Date;
   /** Empty while the run is not done, and for a run done before #19. */
   outcome: RunOutcome | null;
+  /** #233: the run this one repeats, launched by "Try again"; empty for a run a mention asked for. */
+  retryOf: string | null;
 };
 
 const runColumns = {
@@ -50,6 +52,7 @@ const runColumns = {
   status: run.status,
   createdAt: run.createdAt,
   outcome: run.outcome,
+  retryOf: run.retryOf,
 };
 
 /** The status of a run row; shared with `workspace-runs.repo.ts`, which reads the same table. */
@@ -106,9 +109,30 @@ export async function insertQueuedRun(
   const rows = await tx
     .insert(run)
     .values({ ...values, workspaceId: auth.workspaceId, requestedBy: auth.userId, status: "queued" })
-    .onConflictDoNothing({ target: [run.roomId, run.triggerSeq, run.agentId] })
+    .onConflictDoNothing({ target: [run.roomId, run.triggerSeq, run.agentId], where: sql`${run.retryOf} is null` })
     .returning({ id: run.id });
   return rows.length > 0;
+}
+
+/**
+ * Writes the queued run that repeats `retryOf` (#233), for the same message and agent, asked by whoever clicked "Try
+ * again". Only `retryRun` calls it, inside the transaction that writes its queued event, under the Room's lock; the
+ * unique index on `retry_of` refuses a second one.
+ */
+export async function insertRetryRun(
+  tx: Tx,
+  auth: AuthContext,
+  values: {
+    id: string;
+    retryOf: string;
+    roomId: string;
+    agentId: string;
+    agentVersionId: string;
+    triggerSeq: number;
+    createdAt: Date;
+  },
+): Promise<void> {
+  await tx.insert(run).values({ ...values, workspaceId: auth.workspaceId, requestedBy: auth.userId, status: "queued" });
 }
 
 export async function findRun(db: Db | Tx, auth: AuthContext, runId: string): Promise<RunRecord | undefined> {

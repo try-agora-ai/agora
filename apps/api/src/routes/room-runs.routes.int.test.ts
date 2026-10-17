@@ -4,6 +4,7 @@ import {
   MeResponse,
   Problem,
   RealtimeTyping,
+  RetryRunResponse,
   RoomCreatedResponse,
   RoomEvent,
   RoomEventsResponse,
@@ -202,13 +203,13 @@ it("while a run works the Room's stream says the agent writes, by its agent id, 
   await sse.close();
 });
 
-// fails if: a run that stopped at a limit or failed breaks the read of the log, or reaches the web without why it
-// ended or without who asked for it by their public id (#20)
+// fails if: a run that stopped at a limit or failed breaks the read of the log, reaches the web without who asked for
+// it by their public id (#20), or with why it ended, which stays out of the Room (#233)
 it.each([
   { outcome: "step_limit", status: "limit_reached" },
   { outcome: "model_unavailable", status: "failed" },
 ] as const)(
-  "a run that ended with $outcome reads in the log as $status, with the reason and who asked",
+  "a run that ended with $outcome reads in the log as $status, with who asked and without the reason",
   async ({ outcome, status }) => {
     const deps = makeTestDeps();
     const app = createApp(deps);
@@ -231,11 +232,20 @@ it.each([
     );
 
     expect(events.filter((event) => event.type === "message.posted" && event.author.type === "agent")).toEqual([]);
-    expect(events.at(-1)).toMatchObject({
-      type: "run.state_changed",
-      author: { type: "system" },
-      payload: { agentId: atlasId, status, reason: outcome, requestedBy: owner.userId, triggerSeq: asked.seq },
-    });
+    expect(events.at(-1)).toEqual(
+      expect.objectContaining({
+        type: "run.state_changed",
+        author: { type: "system" },
+        // #233: the reason stays in the run's record, never in the Room.
+        payload: {
+          runId: expect.any(String),
+          agentId: atlasId,
+          status,
+          requestedBy: owner.userId,
+          triggerSeq: asked.seq,
+        },
+      }),
+    );
   },
 );
 
@@ -273,8 +283,8 @@ const attentionOf = async (app: App, session: Headers, roomId: string) =>
     )
   ).runs;
 
-// fails if: whoever opens the Room does not get the run that failed with why and who asked, by public ids, or who
-// asked cannot dismiss it, or it stays listed, or a resend of the same dismissal fails (#20)
+// fails if: whoever opens the Room does not get the run that failed with who asked, by public ids (and not why,
+// #233), or who asked cannot dismiss it, or it stays listed, or a resend of the same dismissal fails (#20)
 it("who asked dismisses a run that failed: 204, the log records it once, and it is no longer listed", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -285,9 +295,7 @@ it("who asked dismisses a run that failed: 204, the log records it once, and it 
   const first = await dismiss(app, owner.session, roomId, runId, eventId);
   const resent = await dismiss(app, owner.session, roomId, runId, eventId);
 
-  expect(listed).toEqual([
-    { runId, agentId: atlasId, triggerSeq, status: "failed", reason: "model_refused", requestedBy: owner.userId },
-  ]);
+  expect(listed).toEqual([{ runId, agentId: atlasId, triggerSeq, status: "failed", requestedBy: owner.userId }]);
   expect(first.status).toBe(204);
   expect(resent.status).toBe(204);
   expect(await attentionOf(app, beaSession, roomId)).toEqual([]);
@@ -329,4 +337,80 @@ it("a run that ended done answers 409 run_not_dismissable", async () => {
   const res = await dismiss(app, owner.session, roomId, runId);
 
   expect((await expectJson(res, 409, Problem)).code).toBe("run_not_dismissable");
+});
+
+const retry = (app: App, session: Headers, roomId: string, runId: string) =>
+  app.request(`/rooms/${roomId}/runs/${runId}/retry`, { method: "POST", headers: session });
+
+// fails if: "Try again" does not launch a new run for the same message that keeps the run it repeats, the line stays
+// listed, or a second click launches another run instead of answering the first one's (#233)
+it("who asked tries again: 201 with the new run, launched once for the same message; a second click answers 200", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, roomId, atlasId, runId, triggerSeq } = await adaRunEnded(app, deps, "model_refused");
+  deps.runLauncher.launched.length = 0;
+
+  const first = await expectJson(await retry(app, owner.session, roomId, runId), 201, RetryRunResponse);
+  const second = await expectJson(await retry(app, owner.session, roomId, runId), 200, RetryRunResponse);
+
+  expect(second).toEqual(first);
+  expect(first.runId).not.toBe(runId);
+  expect(deps.runLauncher.launched).toEqual([
+    expect.objectContaining({ runId: fromPublicId("run", first.runId), retryOf: fromPublicId("run", runId) }),
+    expect.objectContaining({ runId: fromPublicId("run", first.runId), retryOf: fromPublicId("run", runId) }),
+  ]);
+  expect(await attentionOf(app, owner.session, roomId)).toEqual([]);
+  const { events } = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: owner.session }),
+    200,
+    RoomEventsResponse,
+  );
+  expect(events.at(-1)).toMatchObject({
+    type: "run.state_changed",
+    author: { type: "system" },
+    payload: { runId: first.runId, agentId: atlasId, status: "queued", triggerSeq, retryOf: runId },
+  });
+});
+
+// fails if: two clicks at once launch two runs (#233)
+it("five simultaneous clicks answer the same new run, and one of them 201", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, roomId, runId } = await adaRunEnded(app, deps, "model_refused");
+
+  const responses = await Promise.all(Array.from({ length: 5 }, () => retry(app, owner.session, roomId, runId)));
+
+  expect(responses.map((res) => res.status).sort()).toEqual([200, 200, 200, 200, 201]);
+  const ids = await Promise.all(responses.map(async (res) => RetryRunResponse.parse(await res.json()).runId));
+  expect(new Set(ids).size).toBe(1);
+});
+
+// fails if: a member who did not ask and is not an admin launches the run again, or a person of another workspace
+// learns that the Room or the run exists (#233: 403 for who sees the Room, 404 for who does not)
+it("a member who did not ask gets 403, and a person of another workspace 404, and nothing is launched", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, beaSession, roomId, runId } = await adaRunEnded(app, deps, "model_refused");
+  const linus = await signIn(deps, "google", { subject: "google-linus", email: "linus@globex.test", name: "Linus" });
+  await post(app, linus, "/workspaces", { name: "Globex" });
+  deps.runLauncher.launched.length = 0;
+
+  const byMember = await retry(app, beaSession, roomId, runId);
+  const byOutsider = await retry(app, linus, roomId, runId);
+
+  expect((await expectJson(byMember, 403, Problem)).code).toBe("forbidden");
+  expect((await expectJson(byOutsider, 404, Problem)).code).toBe("not_found");
+  expect(deps.runLauncher.launched).toEqual([]);
+  expect(await attentionOf(app, owner.session, roomId)).toHaveLength(1);
+});
+
+// fails if: a run that ended done, which has no line, is launched again
+it("a run that ended done answers 409 run_not_retryable", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, roomId, runId } = await adaRunEnded(app, deps, "agent_not_in_room");
+
+  const res = await retry(app, owner.session, roomId, runId);
+
+  expect((await expectJson(res, 409, Problem)).code).toBe("run_not_retryable");
 });

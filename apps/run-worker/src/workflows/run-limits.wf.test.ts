@@ -48,7 +48,10 @@ async function runToEnd(request: RunRequest): Promise<unknown> {
   return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
 }
 
-/** What the Room's log holds of the run: the agents' messages, and each state with its reason. */
+/**
+ * What the Room's log holds of the run: the agents' messages, and each state, with its reason when it has one: since
+ * #233 a run that failed or stopped has none in the Room, only in its record.
+ */
 async function roomLog(deps: TestDeps, owner: AuthContext, roomId: string) {
   const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
   if (!log.ok) throw new Error(log.error.code);
@@ -82,7 +85,7 @@ it("a run with its limit of steps reduced to 2 ends limit_reached, without posti
   expect(runtime.modelCalls).toBe(2);
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "limit_reached:step_limit"],
+    states: ["queued", "working", "limit_reached"],
   });
 });
 
@@ -99,7 +102,7 @@ it("a run whose calls to the model cost past its reduced limit ends limit_reache
   expect(runtime.modelCalls).toBe(2);
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "limit_reached:cost_limit"],
+    states: ["queued", "working", "limit_reached"],
   });
 });
 
@@ -116,7 +119,7 @@ it("a reply whose last call to the model passes the limit of cost ends limit_rea
   expect(end).toEqual({ outcome: "cost_limit" });
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "limit_reached:cost_limit"],
+    states: ["queued", "working", "limit_reached"],
   });
 });
 
@@ -180,7 +183,7 @@ it("a run whose active work passes its reduced limit of time ends limit_reached,
   expect(runtime.modelCalls).toBeLessThan(50);
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "limit_reached:active_time_limit"],
+    states: ["queued", "working", "limit_reached"],
   });
 });
 
@@ -202,7 +205,7 @@ it("a provider failing on every attempt is retried up to the maximum, and the ru
   expect(runtime.calls).toHaveLength(4);
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "failed:model_unavailable"],
+    states: ["queued", "working", "failed"],
   });
 });
 
@@ -219,7 +222,7 @@ it("a refusal of the provider is not retried, and the run ends failed, posting n
   expect(runtime.calls).toHaveLength(1);
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "failed:model_refused"],
+    states: ["queued", "working", "failed"],
   });
 });
 
@@ -264,6 +267,6 @@ it("a run whose model's turn outlasts the run's total time ends failed with time
   expect(runtime.abortedAt).toHaveLength(1);
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "failed:timeout"],
+    states: ["queued", "working", "failed"],
   });
 });

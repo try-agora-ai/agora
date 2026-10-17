@@ -189,6 +189,27 @@ async function startStackExportingTo(
       });
       return posted.status;
     },
+    /** "Try again" on the line of the run `runId` (`run_…`), through the API; its status. */
+    retry: async (runId: string) => {
+      const retried = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/runs/${runId}/retry`, {
+        method: "POST",
+        headers: { cookie: cookiesOf(signedIn) },
+      });
+      return retried.status;
+    },
+    /** Resolves once `count` runs of the Room ended `status`. */
+    runsEnded: (status: "failed", count: number) =>
+      expect
+        .poll(
+          async () => {
+            const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+            return log.ok
+              ? log.value.events.filter((e) => e.type === "run.state_changed" && e.payload.status === status).length
+              : 0;
+          },
+          { timeout: 30_000, interval: 250 },
+        )
+        .toBe(count),
     /** The ids of the Room's runs, as the telemetry names them (`run_…`). */
     runIds: async () => {
       const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
@@ -339,6 +360,60 @@ it("every span of a run carries agora.run.id, the Postgres ones included, and no
   expect(spans.some((span) => span.name === "chat gpt-4.1")).toBe(true);
   expect(spans.filter((span) => span.attributes["agora.run.id"] !== runId).map((span) => span.name)).toEqual([]);
   expect(receiver.spans.filter((span) => "run_id" in span.attributes).map((span) => span.name)).toEqual([]);
+});
+
+// fails if: the run "Try again" launched does not carry the run it repeats in its spans, the Postgres ones included,
+// and in its log lines, or the span of the step that ended the failed run does not say why (#233: the reason is told
+// there and in the run's record, never in the Room)
+it("a run tried again carries agora.run.retry_of in its spans and logs, and the failed run's end says why", async () => {
+  const { receiver, api, startWorker, mention, retry, runsEnded, runsDone, runIds } = await startStack(
+    { kind: "status", status: 400 },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const worker = await startWorker();
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsEnded("failed", 1);
+  const [failed = ""] = await runIds();
+  expect(await retry(failed)).toBe(201);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [, retried] = await runIds();
+  const end = receiver.spans.find((span) => span.name === "RunActivity:endRun");
+  expect(end?.attributes).toMatchObject({
+    "agora.run.id": failed,
+    "agora.run.status": "failed",
+    "agora.run.outcome": "model_refused",
+  });
+  const ofRetry = receiver.spans.filter((span) => span.attributes["agora.run.id"] === retried);
+  expect(ofRetry.some((span) => span.name === "chat gpt-4.1")).toBe(true);
+  expect(ofRetry.some((span) => span.attributes["db.operation.name"] !== undefined)).toBe(true);
+  // Only these go without it: the workflow's spans, made in Temporal's sandbox, which no processor of the worker sees
+  // open, and the local activity of the settings, which takes no request of the run.
+  const without = ofRetry.filter((span) => span.attributes["agora.run.retry_of"] !== failed).map((span) => span.name);
+  expect([...new Set(without)].sort()).toEqual([
+    "RunActivity:runSettings",
+    "RunWorkflow:agentRunWorkflow",
+    "StartActivity:generateReply",
+    "StartActivity:markRunWorking",
+    "StartActivity:postReply",
+    "StartActivity:runSettings",
+  ]);
+  const ofFailed = receiver.spans.filter((span) => span.attributes["agora.run.id"] === failed);
+  expect(ofFailed.filter((span) => "agora.run.retry_of" in span.attributes).map((span) => span.name)).toEqual([]);
+  expect(api.stdout.find((line) => line.msg === "run created" && line.retryOf === failed)).toMatchObject({
+    runId: retried,
+  });
+  expect(
+    worker.stdout
+      .filter((line) => line.msg === "run state changed" && line.runId === retried)
+      .map((line) => line.retryOf),
+  ).toEqual([failed, failed]);
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
 });
 
 // fails if: the worker does not export the metrics of a finished run (its state, cost by workspace and model, tokens

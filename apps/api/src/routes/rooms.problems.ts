@@ -7,6 +7,7 @@ import type {
   removeRoomAgent,
   removeRoomMember,
   renameRoom,
+  retryRun,
 } from "@agora/domain";
 import type { ProblemInput } from "../http/problem.ts";
 
@@ -151,6 +152,7 @@ export function renameRoomProblem(error: RenameRoomError): ProblemInput<400 | 40
 }
 
 type DismissRunError = Exclude<Awaited<ReturnType<typeof dismissRun>>, { ok: true }>["error"];
+type RetryRunError = Exclude<Awaited<ReturnType<typeof retryRun>>, { ok: true }>["error"];
 
 /** #20: the dismissal of the line of a run that stopped or failed. */
 export function dismissRunProblem(error: DismissRunError): ProblemInput<404 | 403 | 409> {
@@ -174,6 +176,31 @@ export function dismissRunProblem(error: DismissRunError): ProblemInput<404 | 40
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}
+
+/** #233: "Try again" on the line of a run that failed or stopped at a limit. */
+export function retryRunProblem(error: RetryRunError): ProblemInput<404 | 403 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+    case "run_not_found":
+      return NOT_FOUND;
+    case "cannot_retry_run":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only who asked for the run and the Room's admins can try it again.",
+      };
+    case "run_not_retryable":
+      return {
+        status: 409,
+        code: "run_not_retryable",
+        title: "Nothing to try again",
+        detail: "This run did not fail nor stop at a limit, or its line is gone.",
+      };
     default:
       return assertNever(error);
   }

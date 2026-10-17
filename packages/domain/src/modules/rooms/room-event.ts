@@ -51,15 +51,17 @@ type RunPayload = { runId: string; agentId: string; triggerSeq: number };
 
 /**
  * A run changed state (#18); `triggerSeq` is the seq of the message that asked for it. A run that stopped at a limit
- * or failed says why, and who asked for it: they may dismiss the Room's line of it (#20). So does a cancelled run,
- * which has a line only when it posted nothing (#37).
+ * or failed says who asked for it: they may dismiss the Room's line of it (#20) or try it again (#233). Why it
+ * stopped or failed stays in the run's record, logs and spans, never in the Room (#233; the events written before
+ * still hold it, and it is not read). A cancelled run says what it left, and has a line only when it posted nothing
+ * (#37).
  */
 type RunStateChanged = {
   type: "run.state_changed";
-  payload:
-    | (RunPayload & { status: "queued" | "working" | "done" })
-    | (RunPayload & { status: "limit_reached"; reason: RunLimit; requestedBy: string })
-    | (RunPayload & { status: "failed"; reason: RunFailure; requestedBy: string })
+  payload: // #233: a run launched again by "Try again" says which run it repeats.
+    | (RunPayload & { status: "queued"; retryOf?: string })
+    | (RunPayload & { status: "working" | "done" })
+    | (RunPayload & { status: "limit_reached" | "failed"; requestedBy: string })
     | (RunPayload & { status: "cancelled"; reason: RunCancellation; requestedBy: string });
 };
 

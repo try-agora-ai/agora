@@ -10,6 +10,7 @@ export { queueRuns } from "./queue-runs.ts";
 export { relaunchQueuedRuns } from "./relaunch-runs.ts";
 export { reportFinishedRun } from "./report-finished-run.ts";
 export { postMessageAndRequestRuns } from "./request-runs.ts";
+export { retryRun } from "./retry-run.ts";
 export { afterWork, type RunSpent } from "./run-budget.ts";
 export type { RunOutcome } from "./runs.repo.ts";
 export { reportStuckRuns } from "./stuck-runs.ts";

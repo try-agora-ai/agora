@@ -37,9 +37,19 @@ function formatTokens(tokens: number): string {
 /** A run's estimated cost, in dollars with four decimals: "$0.0318" (ADR-0036 keeps it in millionths). */
 export const formatRunCost = (costMicroUsd: number) => `$${(costMicroUsd / 1_000_000).toFixed(4)}`;
 
-/** Why a run stopped, failed or did not post, in the words of its code: "step limit", "model refused". */
-const reasonOf = (run: Run) =>
-  run.outcome === null || run.outcome === "posted" ? null : run.outcome.replaceAll("_", " ");
+/**
+ * Why a run stopped, failed or did not post, in the words of its code: "step limit", "model refused". #233: and its
+ * link with "Try again": "retry" on the run it launched, "tried again" on the run it repeats, each with the other's
+ * id on hover.
+ */
+function reasonOf(run: Run): { text: string; title?: string } | null {
+  const why = run.outcome === null || run.outcome === "posted" ? [] : [run.outcome.replaceAll("_", " ")];
+  if (run.retryOf !== null) return { text: [...why, "retry"].join(" · "), title: `Retry of ${run.retryOf}` };
+  if (run.retriedBy !== null) {
+    return { text: [...why, "tried again"].join(" · "), title: `Tried again as ${run.retriedBy}` };
+  }
+  return why.length === 0 ? null : { text: why.join(" · ") };
+}
 
 /**
  * pen.dev: Agents / Run row (State=Default), one run of Manage → Runs (#22): the agent with its version and model, the
@@ -65,7 +75,11 @@ export function RunRow({ run }: { run: Run }) {
       <span className="font-medium">{formatRunCost(run.costMicroUsd)}</span>
       <span className="flex min-w-0 items-center gap-2">
         <Badge variant={state.variant}>{state.label}</Badge>
-        {reason && <span className="truncate text-xs text-muted-foreground">{reason}</span>}
+        {reason && (
+          <span title={reason.title} className="truncate text-xs text-muted-foreground">
+            {reason.text}
+          </span>
+        )}
       </span>
     </li>
   );
