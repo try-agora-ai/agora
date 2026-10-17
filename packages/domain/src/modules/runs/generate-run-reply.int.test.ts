@@ -15,6 +15,7 @@ const budget = {
   limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
   spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
   onSpent: () => undefined,
+  unknownUsageCalls: 0,
   onProgress: () => undefined,
 };
 

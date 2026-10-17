@@ -48,6 +48,7 @@ async function runThatCost(
     limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
     spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
     onSpent: () => undefined,
+    unknownUsageCalls: 0,
     onProgress: () => undefined,
   });
   const ended = await endRunWithoutReply(deps, scene.owner, { runId, outcome: "agent_not_in_room" });
@@ -118,6 +119,7 @@ it("a cancelled run is reported as cancelled, with what it spent before it stopp
     limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
     spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
     onSpent: () => undefined,
+    unknownUsageCalls: 0,
     onProgress: () => undefined,
   });
   at("2026-03-01T10:00:03.000Z");

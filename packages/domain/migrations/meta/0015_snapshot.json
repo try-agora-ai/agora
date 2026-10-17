@@ -1,5 +1,5 @@
 {
-  "id": "c0cd2b56-47db-44f0-8570-a7bc0d8e7fb7",
+  "id": "cc0787b1-9337-4c01-a278-c9d8e8ba9f89",
   "prevId": "ab978acd-384f-4dc5-9dbf-de51a58d2a97",
   "version": "7",
   "dialect": "postgresql",
@@ -1863,6 +1863,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "unknown_usage_calls": {
+          "name": "unknown_usage_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -2065,6 +2072,10 @@
         "run_trigger_seq_check": {
           "name": "run_trigger_seq_check",
           "value": "\"run\".\"trigger_seq\" > 0"
+        },
+        "run_unknown_usage_calls_check": {
+          "name": "run_unknown_usage_calls_check",
+          "value": "\"run\".\"unknown_usage_calls\" >= 0"
         },
         "run_spent_check": {
           "name": "run_spent_check",

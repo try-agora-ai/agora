@@ -29,6 +29,8 @@ type GeneratedRunReply =
  * worker died, still counts.
  *
  * #22: what the run spent is written to it as the attempt ends, however it ends: the Owner's Runs read it there.
+ * #37: with it, the calls whose usage never arrived: `unknownUsageCalls` of the attempts before, and this one's if
+ * `signal` aborted it.
  */
 export async function generateRunReply(
   deps: Pick<Deps, "db" | "logger" | "clock"> & { agentRuntime: AgentRuntime },
@@ -38,8 +40,9 @@ export async function generateRunReply(
   let spent = input.spent;
   // This attempt's tokens; the ones read from or written to the cache count as input, as the telemetry counts them.
   const tokens = { inputTokens: 0, outputTokens: 0 };
+  let unknownUsageCalls = input.unknownUsageCalls;
   try {
-    return await generate(deps, auth, {
+    const generated = await generate(deps, auth, {
       ...input,
       onSpent: (next) => {
         spent = next;
@@ -50,8 +53,10 @@ export async function generateRunReply(
         tokens.outputTokens += usage.outputTokens;
       },
     });
+    if (generated.ok && generated.value.kind === "aborted") unknownUsageCalls += 1;
+    return generated;
   } finally {
-    await recordRunSpent(deps.db, auth, { runId: input.runId, spent, ...tokens });
+    await recordRunSpent(deps.db, auth, { runId: input.runId, spent, ...tokens, unknownUsageCalls });
   }
 }
 
@@ -61,6 +66,8 @@ type GenerateInput = {
   signal: AbortSignal;
   limits: RunLimits;
   spent: RunSpent;
+  /** The calls of the attempts before this one whose usage never arrived (#37), as the heartbeat carries them. */
+  unknownUsageCalls: number;
   onSpent: (spent: RunSpent) => void;
   onProgress: () => void;
 };

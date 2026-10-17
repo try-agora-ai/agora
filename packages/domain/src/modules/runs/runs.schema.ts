@@ -55,6 +55,9 @@ export const run = pgTable(
     outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
     // Whole millionths of a dollar (ADR-0036): an estimate, the tokens priced by the model's table.
     costMicroUsd: bigint("cost_micro_usd", { mode: "number" }).notNull().default(0),
+    // #37: the calls to the model whose usage never arrived (aborted, or open when a worker died), which the cost
+    // leaves out: above zero, the cost is incomplete, never a call counted as free (ADR-0037).
+    unknownUsageCalls: integer("unknown_usage_calls").notNull().default(0),
   },
   (table) => [
     foreignKey({
@@ -121,6 +124,7 @@ export const run = pgTable(
       sql`${table.dismissedAt} is null or ${table.status} in ('limit_reached', 'failed') or (${table.status} = 'cancelled' and ${table.outcome} = 'nothing_posted')`,
     ),
     check("run_trigger_seq_check", sql`${table.triggerSeq} > 0`),
+    check("run_unknown_usage_calls_check", sql`${table.unknownUsageCalls} >= 0`),
     check(
       "run_spent_check",
       sql`${table.steps} >= 0 and ${table.activeMs} >= 0 and ${table.inputTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.costMicroUsd} >= 0`,

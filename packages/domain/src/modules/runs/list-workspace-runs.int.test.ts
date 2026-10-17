@@ -176,6 +176,7 @@ it("what a run spent only grows across attempts, and every attempt's tokens are 
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       spent,
       onSpent: () => undefined,
+      unknownUsageCalls: 0,
       onProgress: () => undefined,
     });
 

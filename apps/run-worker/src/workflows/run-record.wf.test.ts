@@ -142,6 +142,29 @@ it("a cancelled run records cancelled with its partial posted, and is reported a
     await handle.result().catch(() => undefined);
   });
 
-  expect(await runsOf(deps, owner)).toMatchObject([{ status: "cancelled", outcome: "partial_posted" }]);
+  expect(await runsOf(deps, owner)).toMatchObject([
+    { status: "cancelled", outcome: "partial_posted", unknownUsageCalls: 1 },
+  ]);
   expect(deps.logger.lines.filter((line) => line.msg === "workspace daily run cost above threshold")).toHaveLength(1);
+});
+
+// fails if: a call whose usage never arrived (#37: a stream aborted for its silence) leaves no trace in the run's
+// record, so its cost reads as complete, on a run that posted and on one that failed alike
+it.each([
+  ["stalls once, then posts", 1, { status: "done", outcome: "posted", unknownUsageCalls: 1 }],
+  ["stalls on both attempts", 2, { status: "failed", outcome: "timeout", unknownUsageCalls: 2 }],
+] as const)("a run whose stream %s records the calls whose usage is unknown", async (_, stalls, record) => {
+  const deps = makeTestDeps();
+  const { request, owner } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willGenerateUntilAborted();
+  if (stalls === 2) runtime.willGenerateUntilAborted();
+  else runtime.willReply("Friday.", { outputTokens: 5, costUsd: 0.001 });
+  const worker = await runWorkerFor(env, runtime, {
+    deps,
+    settings: { streamIdleTimeoutMs: 500, modelMaxAttempts: 2, modelRetryInitialMs: 100 },
+  });
+
+  await worker.runUntil(runToEnd(request));
+
+  expect(await runsOf(deps, owner)).toMatchObject([record]);
 });

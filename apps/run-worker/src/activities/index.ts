@@ -199,6 +199,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
           signal,
           limits: settings.limits,
           spent,
+          unknownUsageCalls,
           onProgress: quiet,
           onSpent: (next) => {
             spent = next;

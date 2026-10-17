@@ -155,12 +155,13 @@ export async function transitionRun(
 /**
  * Keeps what the run spent at the end of one attempt of its model's turn (#22). `spent` is the run's whole, carried
  * from attempt to attempt by the heartbeat (ADR-0036): it only grows, so `greatest` keeps a late write of an attempt
- * Temporal already gave up on from lowering it. The tokens are this attempt's own, added.
+ * Temporal already gave up on from lowering it. The tokens are this attempt's own, added. The calls whose usage is
+ * unknown (#37) are the run's total too, as the heartbeat carries them.
  */
 export async function recordRunSpent(
   db: Db,
   auth: AuthContext,
-  input: { runId: string; spent: RunSpent; inputTokens: number; outputTokens: number },
+  input: { runId: string; spent: RunSpent; inputTokens: number; outputTokens: number; unknownUsageCalls: number },
 ): Promise<void> {
   await db
     .update(run)
@@ -168,6 +169,7 @@ export async function recordRunSpent(
       steps: sql`greatest(${run.steps}, ${input.spent.steps})`,
       activeMs: sql`greatest(${run.activeMs}, ${input.spent.activeMs})`,
       costMicroUsd: sql`greatest(${run.costMicroUsd}, ${input.spent.costMicroUsd})`,
+      unknownUsageCalls: sql`greatest(${run.unknownUsageCalls}, ${input.unknownUsageCalls})`,
       inputTokens: sql`${run.inputTokens} + ${input.inputTokens}`,
       outputTokens: sql`${run.outputTokens} + ${input.outputTokens}`,
     })
