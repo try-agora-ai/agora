@@ -63,19 +63,41 @@ export const answers = (url: string) => () =>
     () => false,
   );
 
-/** Sends `signal` to the service's process group and waits for its main process to exit. */
-export async function stopService(service: Service, signal: NodeJS.Signals = "SIGTERM"): Promise<void> {
-  const { process: child } = service;
-  if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
-  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+/** Whether any process of the group `groupId` still exists. */
+function groupAlive(groupId: number): boolean {
   try {
-    process.kill(-child.pid, signal);
+    process.kill(-groupId, 0);
+    return true;
   } catch {
-    return; // the group is gone already
+    return false;
   }
-  const late = setTimeout(() => {
-    if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-  }, 15_000);
-  await exited;
-  clearTimeout(late);
+}
+
+/**
+ * Sends `signal` to the service's process group and waits until no process of the group is left: a main process
+ * that already exited may have left children behind. After 15 s the group gets SIGKILL; after 20 s this rejects.
+ */
+export async function stopService(service: Service, signal: NodeJS.Signals = "SIGTERM"): Promise<void> {
+  const groupId = service.process.pid;
+  if (groupId === undefined || !groupAlive(groupId)) return;
+  try {
+    process.kill(-groupId, signal);
+  } catch {
+    return; // the group ended between the check and the signal
+  }
+  const started = Date.now();
+  let killed = false;
+  while (groupAlive(groupId)) {
+    const waited = Date.now() - started;
+    if (waited > 20_000) throw new Error(`${service.name}: process group ${groupId} still alive after SIGKILL`);
+    if (waited > 15_000 && !killed) {
+      killed = true;
+      try {
+        process.kill(-groupId, "SIGKILL");
+      } catch {
+        return; // the group ended between the check and the signal
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
