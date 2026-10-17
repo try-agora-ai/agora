@@ -44,12 +44,27 @@ export async function agentQueueWorkflow(
       // Only ids and each request's traceparent: no message, no name (#196).
       await continueAsNew<typeof agentQueueWorkflow>(
         pending.map(({ request }) => request),
-        Object.fromEntries(
-          pending.flatMap(({ request, traceparent }) => (traceparent ? [[request.runId, traceparent]] : [])),
-        ),
+        firstTraceparents(pending),
       );
     }
   }
+}
+
+/**
+ * The traceparent of each waiting run, by its id, taken from the run's first request. A run sent again while it waits,
+ * as a relaunch can (ADR-0034), starts in the trace of the first: the later start is the refused duplicate.
+ */
+function firstTraceparents(
+  pending: { request: RunRequest; traceparent: string | undefined }[],
+): Record<string, string> {
+  const traces: Record<string, string> = {};
+  const seen = new Set<string>();
+  for (const { request, traceparent } of pending) {
+    if (seen.has(request.runId)) continue;
+    seen.add(request.runId);
+    if (traceparent) traces[request.runId] = traceparent;
+  }
+  return traces;
 }
 
 /** Starts the run's workflow with the run's id, refusing a duplicate. */
