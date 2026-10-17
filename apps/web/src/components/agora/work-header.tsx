@@ -1,21 +1,59 @@
+import { Pencil, Users } from "lucide-react";
 import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { OnlinePeople } from "./online-people.tsx";
 
-type Props = {
-  /** The Room's name in a Room (Context=Room), "Work" outside one (Context=Work). */
-  title: string;
-  /** The Room's buttons, after the title (Figma: Room members). */
-  children?: ReactNode;
-};
+type Props =
+  | {
+      /** pen.dev: Context=Work, the title alone ("Work", "Agents"). */
+      context: "Work";
+      title: string;
+      /** pen.dev: the Action a screen turns on, as New agent in Library → Agents (#178). */
+      action?: ReactNode;
+    }
+  | {
+      /** pen.dev: Context=Room, the Room's name and its buttons. */
+      context: "Room";
+      title: string;
+      /** pen.dev: Online=Yes|No. Who else has the Room open (#15); empty shows nothing. */
+      online: Array<{ userId: string; name: string }>;
+      /** pen.dev: Rename=Yes|No. Only an admin may rename (#115), so a member's header leaves it out. */
+      rename?: () => void;
+      /** Whether the Members panel is open (#14). */
+      membersOpen: boolean;
+      toggleMembers: () => void;
+    };
 
 /**
- * Figma: Work / Header. Same height and place in and out of a Room. The members button comes with #14; the
- * sources and Metis buttons come with their own issues (#90, epic #5).
+ * pen.dev: Work / Header (design/spike-pen/build-lib.mjs, #90). Same height and place in and out of a Room. Room
+ * context and Metis come with epics #2 and #5.
  */
-export function WorkHeader({ title, children }: Props) {
+export function WorkHeader(props: Props) {
   return (
     <header className="flex h-13 shrink-0 items-center gap-3">
-      <h1 className="flex-1 truncate text-lg leading-[27px] font-semibold">{title}</h1>
-      {children}
+      <h1 className="flex-1 truncate text-lg leading-[27px] font-semibold">{props.title}</h1>
+      {props.context === "Work" ? (
+        props.action
+      ) : (
+        <>
+          <OnlinePeople people={props.online} />
+          {props.rename && (
+            <Button variant="ghost" size="icon" className="size-9" aria-label="Rename Room" onClick={props.rename}>
+              <Pencil className="size-5" />
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-9 aria-expanded:bg-secondary"
+            aria-label="Members"
+            aria-expanded={props.membersOpen}
+            onClick={props.toggleMembers}
+          >
+            <Users className="size-5" />
+          </Button>
+        </>
+      )}
     </header>
   );
 }

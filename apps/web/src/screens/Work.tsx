@@ -342,7 +342,7 @@ export function Work({
         )}
         {route.kind !== "agents" && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-            <WorkHeader title="Work" />
+            <WorkHeader context="Work" title="Work" />
             {banner}
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
               {notFound && (
