@@ -51,7 +51,7 @@ Respostas aos pontos da issue:
 
 ## 2. Biblioteca do Agora gerada por código
 
-[`build-lib.mjs`](../../design/spike-pen/build-lib.mjs) lê o bloco `:root` com os valores do Agora em `apps/web/src/index.css` e escreve `agora.lib.pen` direto em JSON:
+[`build-lib.mjs`](../../design/spike-pen/build-lib.mjs) escreve `agora.lib.pen` direto em JSON. Na época da pesquisa, ele lia os valores do bloco `:root` de `apps/web/src/index.css`; desde a #87, os valores são escritos no próprio script, e o `bun run check:tokens` confere que o CSS os copia (ADR-0028):
 
 ```console
 $ node design/spike-pen/build-lib.mjs
