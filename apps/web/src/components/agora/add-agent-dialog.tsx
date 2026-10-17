@@ -138,7 +138,12 @@ export function AddAgentDialog({ open, onClose, roomName, loadCandidates, onAdd 
                   aria-label={agent.name}
                   className="sr-only"
                 />
-                <MentionOption kind="agent" name={agent.name} detail={agent.description || agent.model.name} />
+                <MentionOption
+                  kind="agent"
+                  state="default"
+                  name={agent.name}
+                  detail={agent.description || agent.model.name}
+                />
                 <span className="flex size-5 shrink-0 items-center justify-center text-primary" aria-hidden>
                   {selected && <Check className="size-5" />}
                 </span>

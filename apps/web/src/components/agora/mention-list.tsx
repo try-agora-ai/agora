@@ -1,7 +1,6 @@
 import { Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MentionTarget } from "@/lib/mentions.ts";
-import { cn } from "@/lib/utils.ts";
 import { MentionOption } from "./mention-option.tsx";
 
 type Props = {
@@ -16,9 +15,10 @@ type Props = {
 };
 
 /**
- * pen.dev: Conversation / Mention list (State=Default|No agents, #17). Who can be mentioned, over the composer and as
- * wide as it, one Agents / Mention option per row. The textarea keeps the focus: arrows move the active row, Enter or
- * Tab chooses it, Esc closes.
+ * pen.dev: Conversation / Mention list (State=Default|Filtering|Keyboard|No matching agents|No results|No agents, #17,
+ * #93); each State is what these props show, not a prop. Who can be mentioned, over the composer and as wide as it,
+ * one Agents / Mention option per row. The textarea keeps the focus: arrows move the active row, Enter or Tab chooses
+ * it, Esc closes.
  */
 export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onViewMembers }: Props) {
   const noAgent = !options.some((option) => option.type === "agent");
@@ -42,9 +42,13 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
               event.preventDefault();
               onChoose(option);
             }}
-            className={cn("flex cursor-pointer rounded-md", index === activeIndex && "bg-muted")}
+            className="flex cursor-pointer rounded-md"
           >
-            <MentionOption kind={option.type === "agent" ? "agent" : "person"} name={option.name} />
+            <MentionOption
+              kind={option.type === "agent" ? "agent" : "person"}
+              state={index === activeIndex ? "active" : "default"}
+              name={option.name}
+            />
           </div>
         ))}
       </div>

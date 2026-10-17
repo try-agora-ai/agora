@@ -1,0 +1,404 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "yYszd",
+      "x": 0,
+      "y": 0,
+      "name": "Room / Composer / Empty",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "ilcaD",
+          "type": "ref",
+          "ref": "agora:composer-with-mention-button",
+          "name": "Composer",
+          "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
+          "descendants": {
+            "agora:composer-with-mention-button-placeholder": {
+              "content": "Message Launch plan…",
+              "fill": "$agora:color/muted-foreground"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "XB0h3",
+      "x": 0,
+      "y": 480,
+      "name": "Room / Composer / Drafting",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "rGgQQ",
+          "type": "ref",
+          "ref": "agora:composer-drafting",
+          "name": "Composer",
+          "width": "fill_container"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Z4Yr08",
+      "x": 0,
+      "y": 960,
+      "name": "Room / Composer / Error empty",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "WzIY5",
+          "type": "ref",
+          "ref": "agora:composer-error-empty",
+          "name": "Composer",
+          "width": "fill_container"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "C98OfP",
+      "x": 0,
+      "y": 1440,
+      "name": "Room / Composer / Error too long",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "VH6xy",
+          "type": "ref",
+          "ref": "agora:composer-error-too-long",
+          "name": "Composer",
+          "width": "fill_container"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "hZXWe",
+      "x": 0,
+      "y": 1920,
+      "name": "Room / Composer / Near limit",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "s16wC",
+          "type": "ref",
+          "ref": "agora:composer-near-limit",
+          "name": "Composer",
+          "width": "fill_container"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "q4d4S",
+      "x": 0,
+      "y": 2400,
+      "name": "Room / Composer / Refused by the API",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "bF618",
+          "type": "ref",
+          "ref": "agora:composer-error-empty",
+          "name": "Composer",
+          "width": "fill_container",
+          "descendants": {
+            "agora:composer-error-empty-note-text": {
+              "content": "Someone mentioned is no longer available in this Room. Remove the mention to send."
+            },
+            "agora:composer-error-empty-placeholder": {
+              "content": "Ask @Nova for a summary",
+              "fill": "$agora:color/foreground"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "txf90",
+      "x": 0,
+      "y": 2880,
+      "name": "Room / Mentions / Open",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "w4rPE",
+          "type": "ref",
+          "ref": "agora:mention-list-default",
+          "name": "Mention list",
+          "width": "fill_container"
+        },
+        {
+          "id": "RoA7v",
+          "type": "ref",
+          "ref": "agora:composer-with-mention-button",
+          "name": "Composer",
+          "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
+          "descendants": {
+            "agora:composer-with-mention-button-placeholder": {
+              "content": "@",
+              "fill": "$agora:color/foreground"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "UXm1m",
+      "x": 0,
+      "y": 3360,
+      "name": "Room / Mentions / Filtering",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "Q4s4h7",
+          "type": "ref",
+          "ref": "agora:mention-list-filtering",
+          "name": "Mention list",
+          "width": "fill_container"
+        },
+        {
+          "id": "xrrqC",
+          "type": "ref",
+          "ref": "agora:composer-with-mention-button",
+          "name": "Composer",
+          "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
+          "descendants": {
+            "agora:composer-with-mention-button-placeholder": {
+              "content": "@a",
+              "fill": "$agora:color/foreground"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "OYCTL",
+      "x": 0,
+      "y": 3840,
+      "name": "Room / Mentions / Keyboard",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "ihj4o",
+          "type": "ref",
+          "ref": "agora:mention-list-keyboard",
+          "name": "Mention list",
+          "width": "fill_container"
+        },
+        {
+          "id": "OCy0D",
+          "type": "ref",
+          "ref": "agora:composer-with-mention-button",
+          "name": "Composer",
+          "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
+          "descendants": {
+            "agora:composer-with-mention-button-placeholder": {
+              "content": "@",
+              "fill": "$agora:color/foreground"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "TxQeO",
+      "x": 0,
+      "y": 4320,
+      "name": "Room / Mentions / No matching agents",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "wbv2S",
+          "type": "ref",
+          "ref": "agora:mention-list-no-matching-agents",
+          "name": "Mention list",
+          "width": "fill_container"
+        },
+        {
+          "id": "R96MS",
+          "type": "ref",
+          "ref": "agora:composer-with-mention-button",
+          "name": "Composer",
+          "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
+          "descendants": {
+            "agora:composer-with-mention-button-placeholder": {
+              "content": "@b",
+              "fill": "$agora:color/foreground"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "vbW5i",
+      "x": 0,
+      "y": 4800,
+      "name": "Room / Mentions / No results",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "s9jel",
+          "type": "ref",
+          "ref": "agora:mention-list-no-results",
+          "name": "Mention list",
+          "width": "fill_container"
+        },
+        {
+          "id": "qRKnt",
+          "type": "ref",
+          "ref": "agora:composer-with-mention-button",
+          "name": "Composer",
+          "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
+          "descendants": {
+            "agora:composer-with-mention-button-placeholder": {
+              "content": "@zz",
+              "fill": "$agora:color/foreground"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "v5Sn8",
+      "x": 0,
+      "y": 5280,
+      "name": "Room / Mentions / No agents in the Room",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/2",
+      "padding": [
+        "$agora:spacing/4",
+        0
+      ],
+      "children": [
+        {
+          "id": "v4IygR",
+          "type": "ref",
+          "ref": "agora:mention-list-no-agents",
+          "name": "Mention list",
+          "width": "fill_container"
+        },
+        {
+          "id": "xkDX4",
+          "type": "ref",
+          "ref": "agora:composer-with-mention-button",
+          "name": "Composer",
+          "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
+          "descendants": {
+            "agora:composer-with-mention-button-placeholder": {
+              "content": "@",
+              "fill": "$agora:color/foreground"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "0f957bde-e28d-4f4c-b648-7d537c749896"
+}

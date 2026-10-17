@@ -12,10 +12,11 @@ import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentDialog } from "./add-agent-dialog.tsx";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
+import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { PeopleGroup } from "./people-group.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { RenameRoomDialog } from "./rename-room-dialog.tsx";
-import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomMembersPanel } from "./room-members-panel.tsx";
 import { WorkHeader } from "./work-header.tsx";
@@ -70,7 +71,7 @@ export function RoomView({
   const pendingRename = useRef<{ eventId: string; name: string } | null>(null);
   const [addingPeople, setAddingPeople] = useState(false);
   const [addingAgents, setAddingAgents] = useState(false);
-  const composer = useRef<RoomComposerHandle>(null);
+  const composer = useRef<ComposerHandle>(null);
   const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
   // Leaving the Room with text in the composer ends the typing at once instead of after it expires.
   useEffect(() => () => typingSignal.changed(""), [typingSignal]);
@@ -281,6 +282,14 @@ export function RoomView({
           notices={notices}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
+          emptyPeople={
+            <PeopleGroup
+              who="room"
+              people={people.members}
+              agents={people.agents.filter((agent) => !agent.archived)}
+              onOpen={() => setShowMembers(true)}
+            />
+          }
           emptyActions={
             people.isAdmin && (
               <>
@@ -297,7 +306,7 @@ export function RoomView({
         {readOnly ? (
           <ReadOnlyBar state={joining} onJoin={() => void join()} />
         ) : (
-          <RoomComposer
+          <Composer
             ref={composer}
             roomName={roomName}
             onDraftChange={(text) => typingSignal.changed(text)}
