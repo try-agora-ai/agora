@@ -17039,6 +17039,2676 @@
       ],
       "x": 960,
       "y": 19600
+    },
+    {
+      "type": "frame",
+      "id": "provider-mark-notion",
+      "name": "Library / Provider mark / Provider=Notion",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Provider mark",
+        "variant": {
+          "Provider": "Notion"
+        }
+      },
+      "width": 40,
+      "height": 40,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/foreground",
+      "children": [
+        {
+          "type": "text",
+          "id": "provider-mark-notion-glyph",
+          "name": "Glyph",
+          "content": "N",
+          "fontFamily": "$font/sans",
+          "fontSize": 20,
+          "fontWeight": "700",
+          "fill": "$color/background"
+        }
+      ],
+      "x": 0,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "provider-mark-google-drive",
+      "name": "Library / Provider mark / Provider=Google Drive",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Provider mark",
+        "variant": {
+          "Provider": "Google Drive"
+        }
+      },
+      "width": 40,
+      "height": 40,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/accent",
+      "children": [
+        {
+          "type": "icon",
+          "id": "provider-mark-google-drive-glyph",
+          "name": "Icon / Lucide / triangle",
+          "library": "lucide",
+          "icon": "triangle",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 120,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "provider-mark-files",
+      "name": "Library / Provider mark / Provider=Files",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Provider mark",
+        "variant": {
+          "Provider": "Files"
+        }
+      },
+      "width": 40,
+      "height": 40,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "provider-mark-files-glyph",
+          "name": "Icon / Lucide / files",
+          "library": "lucide",
+          "icon": "files",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 240,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "sync-option-checked",
+      "name": "Library / Sync option / State=Checked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Sync option",
+        "variant": {
+          "State": "Checked"
+        }
+      },
+      "width": 512,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "icon",
+          "id": "sync-option-checked-chevron",
+          "name": "Icon / Lucide / chevron-right",
+          "library": "lucide",
+          "icon": "chevron-right",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "sync-option-checked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/primary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "sync-option-checked-check",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 12,
+              "height": 12,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "icon",
+          "id": "sync-option-checked-icon",
+          "name": "Icon / Lucide / file-text",
+          "library": "lucide",
+          "icon": "file-text",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "sync-option-checked-name",
+          "name": "Name",
+          "content": "Product wiki",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "sync-option-checked-kind",
+          "name": "Kind",
+          "content": "Page",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 360,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "sync-option-unchecked",
+      "name": "Library / Sync option / State=Unchecked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Sync option",
+        "variant": {
+          "State": "Unchecked"
+        }
+      },
+      "width": 512,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "icon",
+          "id": "sync-option-unchecked-chevron",
+          "name": "Icon / Lucide / chevron-right",
+          "library": "lucide",
+          "icon": "chevron-right",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "sync-option-unchecked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/background",
+          "stroke": "$color/input",
+          "strokeWidth": 1,
+          "children": []
+        },
+        {
+          "type": "icon",
+          "id": "sync-option-unchecked-icon",
+          "name": "Icon / Lucide / file-text",
+          "library": "lucide",
+          "icon": "file-text",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "sync-option-unchecked-name",
+          "name": "Name",
+          "content": "Product wiki",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "sync-option-unchecked-kind",
+          "name": "Kind",
+          "content": "Page",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 952,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "sync-option-mixed",
+      "name": "Library / Sync option / State=Mixed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Sync option",
+        "variant": {
+          "State": "Mixed"
+        }
+      },
+      "width": 512,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "icon",
+          "id": "sync-option-mixed-chevron",
+          "name": "Icon / Lucide / chevron-right",
+          "library": "lucide",
+          "icon": "chevron-right",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "sync-option-mixed-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/primary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "sync-option-mixed-check",
+              "name": "Icon / Lucide / minus",
+              "library": "lucide",
+              "icon": "minus",
+              "width": 12,
+              "height": 12,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "icon",
+          "id": "sync-option-mixed-icon",
+          "name": "Icon / Lucide / file-text",
+          "library": "lucide",
+          "icon": "file-text",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "sync-option-mixed-name",
+          "name": "Name",
+          "content": "Product wiki",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "sync-option-mixed-kind",
+          "name": "Kind",
+          "content": "Page",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 1544,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "connection-row-not-connected",
+      "name": "Library / Connection row / State=Not connected",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Connection row",
+        "variant": {
+          "State": "Not connected"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "connection-row-not-connected-mark",
+          "name": "Mark",
+          "ref": "provider-mark-notion"
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-not-connected-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-row-not-connected-name",
+              "name": "Name",
+              "content": "Notion",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-row-not-connected-meta",
+              "name": "Meta",
+              "content": "Pages and databases, read with one account for the whole workspace.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-not-connected-status",
+          "name": "Status",
+          "width": 280,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "enabled": false,
+          "children": []
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-not-connected-actions",
+          "name": "Actions",
+          "width": 136,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-not-connected-action",
+              "name": "Action",
+              "ref": "button-outline",
+              "descendants": {
+                "button-outline-label": {
+                  "content": "Connect"
+                },
+                "button-outline-leading": {
+                  "enabled": true,
+                  "icon": "plug",
+                  "name": "Icon / Lucide / plug"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 20400
+    },
+    {
+      "type": "frame",
+      "id": "connection-row-connecting",
+      "name": "Library / Connection row / State=Connecting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Connection row",
+        "variant": {
+          "State": "Connecting"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "connection-row-connecting-mark",
+          "name": "Mark",
+          "ref": "provider-mark-notion"
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-connecting-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-row-connecting-name",
+              "name": "Name",
+              "content": "Notion",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-row-connecting-meta",
+              "name": "Meta",
+              "content": "Back from Notion. Finishing the connection…",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-connecting-status",
+          "name": "Status",
+          "width": 280,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "enabled": true,
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-connecting-badge",
+              "name": "State",
+              "ref": "badge-accent",
+              "descendants": {
+                "badge-accent-label": {
+                  "content": "Connecting"
+                },
+                "badge-accent-icon": {
+                  "enabled": true,
+                  "icon": "loader-circle",
+                  "name": "Icon / Lucide / loader-circle"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "connection-row-connecting-detail",
+              "name": "Detail",
+              "content": "Checking the access",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-connecting-actions",
+          "name": "Actions",
+          "width": 136,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-connecting-action",
+              "name": "Action",
+              "ref": "button-default-loading",
+              "descendants": {
+                "button-default-loading-label": {
+                  "content": "Connecting…"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 1160,
+      "y": 20400
+    },
+    {
+      "type": "frame",
+      "id": "connection-row-syncing",
+      "name": "Library / Connection row / State=Syncing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Connection row",
+        "variant": {
+          "State": "Syncing"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "connection-row-syncing-mark",
+          "name": "Mark",
+          "ref": "provider-mark-notion"
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-syncing-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-row-syncing-name",
+              "name": "Name",
+              "content": "Notion",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-row-syncing-meta",
+              "name": "Meta",
+              "content": "Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-syncing-status",
+          "name": "Status",
+          "width": 280,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "enabled": true,
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-syncing-badge",
+              "name": "State",
+              "ref": "badge-accent",
+              "descendants": {
+                "badge-accent-label": {
+                  "content": "Syncing"
+                },
+                "badge-accent-icon": {
+                  "enabled": true,
+                  "icon": "refresh-cw",
+                  "name": "Icon / Lucide / refresh-cw"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "connection-row-syncing-detail",
+              "name": "Detail",
+              "content": "812 documents so far",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-syncing-actions",
+          "name": "Actions",
+          "width": 136,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-syncing-action",
+              "name": "Action",
+              "ref": "button-outline",
+              "descendants": {
+                "button-outline-label": {
+                  "content": "Manage"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 2320,
+      "y": 20400
+    },
+    {
+      "type": "frame",
+      "id": "connection-row-synced",
+      "name": "Library / Connection row / State=Synced",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Connection row",
+        "variant": {
+          "State": "Synced"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "connection-row-synced-mark",
+          "name": "Mark",
+          "ref": "provider-mark-notion"
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-synced-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-row-synced-name",
+              "name": "Name",
+              "content": "Notion",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-row-synced-meta",
+              "name": "Meta",
+              "content": "Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-synced-status",
+          "name": "Status",
+          "width": 280,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "enabled": true,
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-synced-badge",
+              "name": "State",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Synced"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "connection-row-synced-detail",
+              "name": "Detail",
+              "content": "1,284 documents · 5 min ago",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-synced-actions",
+          "name": "Actions",
+          "width": 136,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-synced-action",
+              "name": "Action",
+              "ref": "button-outline",
+              "descendants": {
+                "button-outline-label": {
+                  "content": "Manage"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 20800
+    },
+    {
+      "type": "frame",
+      "id": "connection-row-sync-error",
+      "name": "Library / Connection row / State=Sync error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Connection row",
+        "variant": {
+          "State": "Sync error"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "connection-row-sync-error-mark",
+          "name": "Mark",
+          "ref": "provider-mark-notion"
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-sync-error-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-row-sync-error-name",
+              "name": "Name",
+              "content": "Notion",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-row-sync-error-meta",
+              "name": "Meta",
+              "content": "Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-sync-error-status",
+          "name": "Status",
+          "width": 280,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "enabled": true,
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-sync-error-badge",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Sync error"
+                },
+                "badge-destructive-icon": {
+                  "enabled": true,
+                  "icon": "circle-alert",
+                  "name": "Icon / Lucide / circle-alert"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "connection-row-sync-error-detail",
+              "name": "Detail",
+              "content": "Last tried today at 9:42 AM",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-sync-error-actions",
+          "name": "Actions",
+          "width": 136,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-sync-error-action",
+              "name": "Action",
+              "ref": "button-outline",
+              "descendants": {
+                "button-outline-label": {
+                  "content": "Manage"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 1160,
+      "y": 20800
+    },
+    {
+      "type": "frame",
+      "id": "connection-row-needs-reconnecting",
+      "name": "Library / Connection row / State=Needs reconnecting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Connection row",
+        "variant": {
+          "State": "Needs reconnecting"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "connection-row-needs-reconnecting-mark",
+          "name": "Mark",
+          "ref": "provider-mark-notion"
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-needs-reconnecting-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "connection-row-needs-reconnecting-name",
+              "name": "Name",
+              "content": "Notion",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "connection-row-needs-reconnecting-meta",
+              "name": "Meta",
+              "content": "Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-needs-reconnecting-status",
+          "name": "Status",
+          "width": 280,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "enabled": true,
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-needs-reconnecting-badge",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Needs reconnecting"
+                },
+                "badge-destructive-icon": {
+                  "enabled": true,
+                  "icon": "unplug",
+                  "name": "Icon / Lucide / unplug"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "connection-row-needs-reconnecting-detail",
+              "name": "Detail",
+              "content": "Since Oct 16 · nothing new syncs",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "connection-row-needs-reconnecting-actions",
+          "name": "Actions",
+          "width": 136,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "connection-row-needs-reconnecting-action",
+              "name": "Action",
+              "ref": "button-default",
+              "descendants": {
+                "button-default-label": {
+                  "content": "Reconnect"
+                },
+                "button-default-leading": {
+                  "enabled": true,
+                  "icon": "refresh-cw",
+                  "name": "Icon / Lucide / refresh-cw"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 2320,
+      "y": 20800
+    },
+    {
+      "type": "frame",
+      "id": "document-row-uploading",
+      "name": "Library / Document row / State=Uploading",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Document row",
+        "variant": {
+          "State": "Uploading"
+        }
+      },
+      "width": 1080,
+      "height": 60,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "document-row-uploading-tile",
+          "name": "Type",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "document-row-uploading-icon",
+              "name": "Icon / Lucide / file-text",
+              "library": "lucide",
+              "icon": "file-text",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-uploading-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "document-row-uploading-name",
+              "name": "Name",
+              "content": "q3-board-deck.pdf",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "document-row-uploading-meta",
+              "name": "Meta",
+              "content": "18.4 MB · Uploaded by Ana Lima today",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-uploading-status",
+          "name": "Status",
+          "width": 360,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "document-row-uploading-badge",
+              "name": "State",
+              "ref": "badge-accent",
+              "descendants": {
+                "badge-accent-label": {
+                  "content": "Uploading"
+                },
+                "badge-accent-icon": {
+                  "enabled": true,
+                  "icon": "loader-circle",
+                  "name": "Icon / Lucide / loader-circle"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "document-row-uploading-track",
+              "name": "Progress",
+              "width": 200,
+              "height": 4,
+              "layout": "horizontal",
+              "cornerRadius": "$radius/full",
+              "fill": "$color/muted",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "document-row-uploading-bar",
+                  "name": "Done",
+                  "width": 84,
+                  "height": 4,
+                  "cornerRadius": "$radius/full",
+                  "fill": "$color/primary"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "document-row-uploading-detail",
+              "name": "Detail",
+              "content": "42% of 18.4 MB",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 21200
+    },
+    {
+      "type": "frame",
+      "id": "document-row-queued",
+      "name": "Library / Document row / State=Queued",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Document row",
+        "variant": {
+          "State": "Queued"
+        }
+      },
+      "width": 1080,
+      "height": 60,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "document-row-queued-tile",
+          "name": "Type",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "document-row-queued-icon",
+              "name": "Icon / Lucide / file-text",
+              "library": "lucide",
+              "icon": "file-text",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-queued-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "document-row-queued-name",
+              "name": "Name",
+              "content": "q3-board-deck.pdf",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "document-row-queued-meta",
+              "name": "Meta",
+              "content": "18.4 MB · Uploaded by Ana Lima today",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-queued-status",
+          "name": "Status",
+          "width": 360,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "document-row-queued-badge",
+              "name": "State",
+              "ref": "badge-outline",
+              "descendants": {
+                "badge-outline-label": {
+                  "content": "Queued"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "document-row-queued-detail",
+              "name": "Detail",
+              "content": "Waiting to be indexed",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 1160,
+      "y": 21200
+    },
+    {
+      "type": "frame",
+      "id": "document-row-indexed",
+      "name": "Library / Document row / State=Indexed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Document row",
+        "variant": {
+          "State": "Indexed"
+        }
+      },
+      "width": 1080,
+      "height": 60,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "document-row-indexed-tile",
+          "name": "Type",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "document-row-indexed-icon",
+              "name": "Icon / Lucide / file-text",
+              "library": "lucide",
+              "icon": "file-text",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-indexed-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "document-row-indexed-name",
+              "name": "Name",
+              "content": "q3-board-deck.pdf",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "document-row-indexed-meta",
+              "name": "Meta",
+              "content": "18.4 MB · Uploaded by Ana Lima today",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-indexed-status",
+          "name": "Status",
+          "width": 360,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "document-row-indexed-badge",
+              "name": "State",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Indexed"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "document-row-indexed-detail",
+              "name": "Detail",
+              "content": "Searchable",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 2320,
+      "y": 21200
+    },
+    {
+      "type": "frame",
+      "id": "document-row-cut",
+      "name": "Library / Document row / State=Cut",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Document row",
+        "variant": {
+          "State": "Cut"
+        }
+      },
+      "width": 1080,
+      "height": 60,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "document-row-cut-tile",
+          "name": "Type",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "document-row-cut-icon",
+              "name": "Icon / Lucide / file-text",
+              "library": "lucide",
+              "icon": "file-text",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-cut-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "document-row-cut-name",
+              "name": "Name",
+              "content": "q3-board-deck.pdf",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "document-row-cut-meta",
+              "name": "Meta",
+              "content": "18.4 MB · Uploaded by Ana Lima today",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-cut-status",
+          "name": "Status",
+          "width": 360,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "document-row-cut-badge",
+              "name": "State",
+              "ref": "badge-outline",
+              "descendants": {
+                "badge-outline-label": {
+                  "content": "Indexed · cut"
+                },
+                "badge-outline-icon": {
+                  "enabled": true,
+                  "icon": "scissors",
+                  "name": "Icon / Lucide / scissors"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "document-row-cut-detail",
+              "name": "Detail",
+              "content": "Over the text limit: only the first 2 MB of text is searchable.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 21600
+    },
+    {
+      "type": "frame",
+      "id": "document-row-skipped",
+      "name": "Library / Document row / State=Skipped",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Document row",
+        "variant": {
+          "State": "Skipped"
+        }
+      },
+      "width": 1080,
+      "height": 60,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "document-row-skipped-tile",
+          "name": "Type",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "document-row-skipped-icon",
+              "name": "Icon / Lucide / file-text",
+              "library": "lucide",
+              "icon": "file-text",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-skipped-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "document-row-skipped-name",
+              "name": "Name",
+              "content": "q3-board-deck.pdf",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "document-row-skipped-meta",
+              "name": "Meta",
+              "content": "18.4 MB · Uploaded by Ana Lima today",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-skipped-status",
+          "name": "Status",
+          "width": 360,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "document-row-skipped-badge",
+              "name": "State",
+              "ref": "badge-outline",
+              "descendants": {
+                "badge-outline-label": {
+                  "content": "Skipped"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "document-row-skipped-detail",
+              "name": "Detail",
+              "content": "Images aren't supported.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 1160,
+      "y": 21600
+    },
+    {
+      "type": "frame",
+      "id": "document-row-failed",
+      "name": "Library / Document row / State=Failed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Document row",
+        "variant": {
+          "State": "Failed"
+        }
+      },
+      "width": 1080,
+      "height": 60,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "document-row-failed-tile",
+          "name": "Type",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "document-row-failed-icon",
+              "name": "Icon / Lucide / file-text",
+              "library": "lucide",
+              "icon": "file-text",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-failed-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "document-row-failed-name",
+              "name": "Name",
+              "content": "q3-board-deck.pdf",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "document-row-failed-meta",
+              "name": "Meta",
+              "content": "18.4 MB · Uploaded by Ana Lima today",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "document-row-failed-status",
+          "name": "Status",
+          "width": 360,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "document-row-failed-badge",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Failed"
+                },
+                "badge-destructive-icon": {
+                  "enabled": true,
+                  "icon": "circle-alert",
+                  "name": "Icon / Lucide / circle-alert"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "document-row-failed-detail",
+              "name": "Detail",
+              "content": "No text found. Scanned PDFs aren't supported.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/destructive",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 2320,
+      "y": 21600
+    },
+    {
+      "type": "frame",
+      "id": "drop-zone-default",
+      "name": "Library / Drop zone / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Drop zone",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 1080,
+      "height": 176,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "drop-zone-default-icon",
+          "name": "Icon / Lucide / upload",
+          "library": "lucide",
+          "icon": "upload",
+          "width": 24,
+          "height": 24,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "drop-zone-default-title",
+          "name": "Title",
+          "content": "Drag files here, or upload them",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "drop-zone-default-hint",
+          "name": "Hint",
+          "content": "PDF, DOCX, PPTX, TXT, MD or CSV, up to 50 MB each.",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "ref",
+          "id": "drop-zone-default-upload",
+          "name": "Action",
+          "ref": "button-outline",
+          "descendants": {
+            "button-outline-label": {
+              "content": "Upload files"
+            },
+            "button-outline-leading": {
+              "enabled": true,
+              "icon": "upload",
+              "name": "Icon / Lucide / upload"
+            }
+          },
+          "enabled": true
+        }
+      ],
+      "x": 0,
+      "y": 22000
+    },
+    {
+      "type": "frame",
+      "id": "drop-zone-dragging",
+      "name": "Library / Drop zone / State=Dragging",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Drop zone",
+        "variant": {
+          "State": "Dragging"
+        }
+      },
+      "width": 1080,
+      "height": 176,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/accent",
+      "stroke": "$color/ring",
+      "strokeWidth": 2,
+      "children": [
+        {
+          "type": "icon",
+          "id": "drop-zone-dragging-icon",
+          "name": "Icon / Lucide / file-up",
+          "library": "lucide",
+          "icon": "file-up",
+          "width": 24,
+          "height": 24,
+          "fill": "$color/accent-foreground"
+        },
+        {
+          "type": "text",
+          "id": "drop-zone-dragging-title",
+          "name": "Title",
+          "content": "Drop to upload 3 files",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "drop-zone-dragging-hint",
+          "name": "Hint",
+          "content": "PDF, DOCX, PPTX, TXT, MD or CSV, up to 50 MB each.",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "ref",
+          "id": "drop-zone-dragging-upload",
+          "name": "Action",
+          "ref": "button-outline",
+          "descendants": {
+            "button-outline-label": {
+              "content": "Upload files"
+            },
+            "button-outline-leading": {
+              "enabled": true,
+              "icon": "upload",
+              "name": "Icon / Lucide / upload"
+            }
+          },
+          "enabled": false
+        }
+      ],
+      "x": 1160,
+      "y": 22000
+    },
+    {
+      "type": "frame",
+      "id": "sync-summary-syncing",
+      "name": "Library / Sync summary / State=Syncing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Sync summary",
+        "variant": {
+          "State": "Syncing"
+        }
+      },
+      "width": 1080,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/5",
+      "cornerRadius": "$radius/lg",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "sync-summary-syncing-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "sync-summary-syncing-badge",
+              "name": "State",
+              "ref": "badge-accent",
+              "descendants": {
+                "badge-accent-label": {
+                  "content": "Syncing"
+                },
+                "badge-accent-icon": {
+                  "enabled": true,
+                  "icon": "refresh-cw",
+                  "name": "Icon / Lucide / refresh-cw"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "sync-summary-syncing-line",
+              "name": "Line",
+              "content": "Started today at 9:40 AM. The counts grow as documents are read.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "sync-summary-syncing-counts",
+          "name": "Counts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sync-summary-syncing-synced",
+              "name": "documents synced",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-syncing-synced-value",
+                  "name": "Value",
+                  "content": "812",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-syncing-synced-label",
+                  "name": "Label",
+                  "content": "documents synced",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sync-summary-syncing-cut",
+              "name": "cut at the text limit",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-syncing-cut-value",
+                  "name": "Value",
+                  "content": "1",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-syncing-cut-label",
+                  "name": "Label",
+                  "content": "cut at the text limit",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sync-summary-syncing-skipped",
+              "name": "skipped for their type or size",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-syncing-skipped-value",
+                  "name": "Value",
+                  "content": "4",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-syncing-skipped-label",
+                  "name": "Label",
+                  "content": "skipped for their type or size",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 22400
+    },
+    {
+      "type": "frame",
+      "id": "sync-summary-synced",
+      "name": "Library / Sync summary / State=Synced",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Sync summary",
+        "variant": {
+          "State": "Synced"
+        }
+      },
+      "width": 1080,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/5",
+      "cornerRadius": "$radius/lg",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "sync-summary-synced-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "sync-summary-synced-badge",
+              "name": "State",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Synced"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "sync-summary-synced-line",
+              "name": "Line",
+              "content": "Last synced 5 min ago.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "sync-summary-synced-counts",
+          "name": "Counts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sync-summary-synced-synced",
+              "name": "documents synced",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-synced-synced-value",
+                  "name": "Value",
+                  "content": "1,284",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-synced-synced-label",
+                  "name": "Label",
+                  "content": "documents synced",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sync-summary-synced-cut",
+              "name": "cut at the text limit",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-synced-cut-value",
+                  "name": "Value",
+                  "content": "3",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-synced-cut-label",
+                  "name": "Label",
+                  "content": "cut at the text limit",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sync-summary-synced-skipped",
+              "name": "skipped for their type or size",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-synced-skipped-value",
+                  "name": "Value",
+                  "content": "12",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-synced-skipped-label",
+                  "name": "Label",
+                  "content": "skipped for their type or size",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 1160,
+      "y": 22400
+    },
+    {
+      "type": "frame",
+      "id": "sync-summary-sync-error",
+      "name": "Library / Sync summary / State=Sync error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Sync summary",
+        "variant": {
+          "State": "Sync error"
+        }
+      },
+      "width": 1080,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/5",
+      "cornerRadius": "$radius/lg",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "sync-summary-sync-error-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "sync-summary-sync-error-badge",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Sync error"
+                },
+                "badge-destructive-icon": {
+                  "enabled": true,
+                  "icon": "circle-alert",
+                  "name": "Icon / Lucide / circle-alert"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "sync-summary-sync-error-line",
+              "name": "Line",
+              "content": "Last synced yesterday at 6:10 PM.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "sync-summary-sync-error-counts",
+          "name": "Counts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sync-summary-sync-error-synced",
+              "name": "documents synced",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-sync-error-synced-value",
+                  "name": "Value",
+                  "content": "1,284",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-sync-error-synced-label",
+                  "name": "Label",
+                  "content": "documents synced",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sync-summary-sync-error-cut",
+              "name": "cut at the text limit",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-sync-error-cut-value",
+                  "name": "Value",
+                  "content": "3",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-sync-error-cut-label",
+                  "name": "Label",
+                  "content": "cut at the text limit",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sync-summary-sync-error-skipped",
+              "name": "skipped for their type or size",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-sync-error-skipped-value",
+                  "name": "Value",
+                  "content": "12",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-sync-error-skipped-label",
+                  "name": "Label",
+                  "content": "skipped for their type or size",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 22800
+    },
+    {
+      "type": "frame",
+      "id": "sync-summary-needs-reconnecting",
+      "name": "Library / Sync summary / State=Needs reconnecting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Sync summary",
+        "variant": {
+          "State": "Needs reconnecting"
+        }
+      },
+      "width": 1080,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/5",
+      "cornerRadius": "$radius/lg",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "sync-summary-needs-reconnecting-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "sync-summary-needs-reconnecting-badge",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Needs reconnecting"
+                },
+                "badge-destructive-icon": {
+                  "enabled": true,
+                  "icon": "unplug",
+                  "name": "Icon / Lucide / unplug"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "sync-summary-needs-reconnecting-line",
+              "name": "Line",
+              "content": "Last synced Oct 16 at 11:02 AM.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "sync-summary-needs-reconnecting-counts",
+          "name": "Counts",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sync-summary-needs-reconnecting-synced",
+              "name": "documents synced",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-needs-reconnecting-synced-value",
+                  "name": "Value",
+                  "content": "1,284",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-needs-reconnecting-synced-label",
+                  "name": "Label",
+                  "content": "documents synced",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sync-summary-needs-reconnecting-cut",
+              "name": "cut at the text limit",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-needs-reconnecting-cut-value",
+                  "name": "Value",
+                  "content": "3",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-needs-reconnecting-cut-label",
+                  "name": "Label",
+                  "content": "cut at the text limit",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sync-summary-needs-reconnecting-skipped",
+              "name": "skipped for their type or size",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sync-summary-needs-reconnecting-skipped-value",
+                  "name": "Value",
+                  "content": "12",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 26,
+                  "fontWeight": "600",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.1
+                },
+                {
+                  "type": "text",
+                  "id": "sync-summary-needs-reconnecting-skipped-label",
+                  "name": "Label",
+                  "content": "skipped for their type or size",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 1160,
+      "y": 22800
     }
   ]
 }
