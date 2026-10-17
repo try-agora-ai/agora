@@ -221,6 +221,23 @@ it("a stream that stops sending is aborted past the idle limit, and the model's 
   );
 });
 
+// fails if: the stream's signs of life do not push the idle limit back, so a generation that keeps sending for longer
+// than the limit is aborted and generated again (review of #204, round 1)
+it("a stream that keeps sending for longer than the idle limit is not aborted, and the reply is posted", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, roomId, requestSeq } = await queuedRun(deps);
+  // Four times the idle limit, a sign of life every fifth of it.
+  const runtime = new FakeAgentRuntime().willStreamFor(2_000, 100, "a resposta longa");
+  const worker = await runWorkerFor(env, runtime, { deps, settings: { streamIdleTimeoutMs: 500 } });
+
+  const end = await worker.runUntil(async () => (await launched(request)).result());
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(runtime.abortedAt).toEqual([]);
+  expect(runtime.calls).toHaveLength(1);
+  expect(await agentMessages(deps, owner, roomId)).toEqual([{ text: "a resposta longa", replyToSeq: requestSeq }]);
+});
+
 // fails if: a stream that hangs on every attempt does not end the run failed with the reason timeout, with a single
 // line of failure in the Room (#37 decision: expired is failed with timeout)
 it("a stream that hangs on every attempt ends the run failed with timeout, posting nothing", async () => {

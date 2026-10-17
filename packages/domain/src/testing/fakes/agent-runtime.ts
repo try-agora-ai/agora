@@ -17,7 +17,9 @@ type Step =
    */
   | { kind: "endless"; calls: number; usage: AgentUsage; partial: string }
   /** Replies once `gate` resolves; an abort before that ends it as an endless one, with no text. */
-  | { kind: "gated"; gate: Promise<void>; usage: AgentUsage; text: string };
+  | { kind: "gated"; gate: Promise<void>; usage: AgentUsage; text: string }
+  /** Streams for `forMs`, a sign of life every `everyMs`, then replies; an abort before that ends it with no text. */
+  | { kind: "streaming"; forMs: number; everyMs: number; usage: AgentUsage; text: string };
 
 const usageOf = (usage: Partial<AgentUsage>): AgentUsage => ({
   inputTokens: 0,
@@ -66,6 +68,12 @@ export class FakeAgentRuntime implements AgentRuntime {
   /** A generation that ends with `text` only when `gate` resolves. */
   willReplyAfter(gate: Promise<void>, text: string): this {
     this.steps.push({ kind: "gated", gate, usage: usageOf({}), text });
+    return this;
+  }
+
+  /** A long generation whose stream keeps sending: a sign of life every `everyMs`, and `text` after `forMs` (#37). */
+  willStreamFor(forMs: number, everyMs: number, text: string): this {
+    this.steps.push({ kind: "streaming", forMs, everyMs, usage: usageOf({}), text });
     return this;
   }
 
@@ -136,6 +144,22 @@ export class FakeAgentRuntime implements AgentRuntime {
       if (signal.aborted) resolve("aborted");
       signal.addEventListener("abort", () => resolve("aborted"), { once: true });
     });
+    if (step.kind === "streaming") {
+      const beats = setInterval(onProgress, step.everyMs);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const done = new Promise<"done">((resolve) => {
+          timer = setTimeout(resolve, step.forMs, "done");
+        });
+        if ((await Promise.race([aborted, done])) === "done") {
+          callModel(1, step.usage);
+          return { kind: "finished", text: step.text, usage: step.usage };
+        }
+      } finally {
+        clearInterval(beats);
+        clearTimeout(timer);
+      }
+    }
     let text = "";
     const pieces = step.kind === "endless" ? (step.partial.match(/.{1,4}/gsu) ?? []) : [];
     const writing = setInterval(() => {
