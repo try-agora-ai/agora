@@ -57,8 +57,8 @@ bun run verify                                    # o que o CI roda: lint, front
 | Comando | O que faz |
 | --- | --- |
 | `bun run lint` | Biome: lint e formatação, sem alterar arquivos; aviso também falha. `bun run format` corrige. |
-| `bun run check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura e se toda versão está no catálogo (`workspaces.catalog` do `package.json`), e se nenhuma dependência pode rodar script de instalação (`trustedDependencies` vazio). |
-| `bun run check:boundaries` | Confere que nenhum arquivo importa outro pacote por caminho relativo, e a fronteira entre módulos de `packages/domain`. |
+| `bun run check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura e se toda versão está no catálogo (`workspaces.catalog` do `package.json`), sempre como intervalo de versão (também em `overrides` e `resolutions`), e se nenhuma dependência pode rodar script de instalação (`trustedDependencies` vazio). |
+| `bun run check:boundaries` | Confere que nenhum arquivo importa outro pacote por caminho relativo, a fronteira entre módulos de `packages/domain` e que um módulo importa, fora de `modules/`, só `platform/`, `ports/` e `deps.ts`. |
 | `bun run check:unused` | knip: arquivos, exports e dependências sem uso. |
 | `bun run check:patterns` | Acusa teste desligado (`it.todo`, `skipIf`, `runIf`, `fails`) e `catch` cujo corpo é só um comentário. |
 | `bun run check:node` | Confere se o Node em uso é o do `.nvmrc`. Roda no começo do `bun run verify` e do `bun run dev`. |
