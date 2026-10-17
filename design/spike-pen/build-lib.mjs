@@ -2731,6 +2731,36 @@ const skipLink = component(
   },
 );
 
+// #180 (proposal, founder's acceptance pending): the person at the foot of the sidebar, as the trigger of their menu.
+// The menu itself is a popover of Overlay / Menu item in the screen, as the row menus of members.pen. The chevrons
+// say it opens; Open keeps the hover fill of a sidebar item while the menu is up (design/180-profile-menu/).
+const profileButtons = ["Default", "Open"].map((state) => {
+  const id = `profile-button-${state}`.toLowerCase();
+  return component(
+    id,
+    "Navigation",
+    "Profile button",
+    { State: state },
+    {
+      width: 240,
+      layout: "horizontal",
+      gap: "$spacing/2",
+      padding: "$spacing/2",
+      alignItems: "center",
+      cornerRadius: "$radius/lg",
+      ...(state === "Open" && { fill: "$color/sidebar-accent" }),
+      children: [
+        { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: "avatar-person" },
+        text(`${id}-name`, "Name", "Ana Souza", 13, "500", "$color/sidebar-foreground", {
+          textGrowth: "fixed-width",
+          width: "fill_container",
+        }),
+        icon(`${id}-chevrons`, "chevrons-up-down", 16, "$color/sidebar-foreground"),
+      ],
+    },
+  );
+});
+
 // #22 (proposal, founder's acceptance pending): one run in Manage → Runs. The agent with its version and model, the
 // Room, who asked, how long it took, its steps, its tokens (input / output), its estimated cost and how it ended: a
 // Badge with the state and, when it stopped or failed, the reason in muted text. Ids, counts and states only, never
@@ -2834,7 +2864,7 @@ const rows = [
   queues,
   [],
   [activityHeader, ...describedAgentRows],
-  [skipLink],
+  [skipLink, ...profileButtons],
   [runRow],
 ];
 let y = 0;

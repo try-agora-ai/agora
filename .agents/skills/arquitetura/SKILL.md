@@ -79,7 +79,14 @@ rust/                      # workspace Cargo: núcleo de dados e cofre de creden
 | `apps/run-worker/activities` | `domain`, `contracts` | `hono` |
 | `apps/web` | `contracts`, `hono/client` (em runtime, para montar o cliente), `import type` de `@agora/api/client` | `domain`, e qualquer valor de `apps/api` |
 
-Essas fronteiras são impostas por ferramenta onde dá: `exports` de cada `package.json`, a regra `noRestrictedImports` do Biome (`biome.json`), `bun run check:deps` (pacotes e catálogo de versões) e `bun run check:boundaries` (módulos do domínio), que rodam no CI. A lista de todos os checks está no ADR-0015. Se o lint acusar um import, o caminho é mover o código, não silenciar a regra.
+Essas fronteiras são impostas por ferramenta onde dá, e todas rodam no `bun run verify`:
+
+- `exports` de cada `package.json`: de outro pacote, só o que ele exporta.
+- `noRestrictedImports` do Biome (`biome.json`): o import por nome de pacote, inclusive `@agora/domain/src/**` nas apps.
+- `bun run check:deps` (`scripts/check-deps.mjs`): cada pacote tem uma lista do que pode declarar, por campo (`dependencies`, `devDependencies` e os demais); o que não está na lista é recusado. Dependência nova pede uma linha ali, à vista na revisão, e pacote novo sem lista falha.
+- `bun run check:boundaries` (`scripts/check-boundaries.mjs`): o import relativo que cai em outro pacote (`../../contracts/src/…`), que contornaria todas as regras acima, e a fronteira entre módulos do domínio.
+
+A lista de todos os checks, e do que eles não barram, está no ADR-0015. Se um check acusar um import, o caminho é mover o código, não silenciar a regra.
 
 A web importa só o tipo `AppType`, mas a checagem de tipos dela compila o código-fonte de `api` e de `domain` para resolvê-lo. Por isso `apps/web` tem `@agora/api` em `devDependencies` e os tipos do Node no `tsconfig`, e um erro de tipo no domínio também quebra o `typecheck` da web.
 
@@ -264,7 +271,7 @@ Ainda sem ADR, por serem detalhes de implementação que nenhuma issue exercitou
 bun run typecheck        # every package; the web compiles against AppType
 bun run lint             # Biome, with the restricted import rules
 bun run check:deps       # each package.json against "Quem pode importar quem", the version catalog and install scripts
-bun run check:boundaries # a domain module imports another only through its index.ts
+bun run check:boundaries # no relative import into another package; a domain module imports another only through its index.ts
 bun run check:unused     # knip: files, exports and dependencies nobody uses
 bun run check:patterns   # disabled tests and a catch that only holds a comment
 bun run db:migrate       # applies the migrations; running it twice is not an error

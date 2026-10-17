@@ -54,7 +54,7 @@ Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo 
 - **Erro engolido.** `catch { void 0 }` e `.catch(() => undefined)` passam. O check só vê o `catch` vazio e o que só tem comentário.
 - **Promise solta de biblioteca.** O Biome só reconhece promise de código nosso e de globais (`fetch`, `Promise.resolve`). Passam sem aviso: consulta Drizzle sem `await` (ela simplesmente não roda), `readFile()` de `node:fs/promises`, `app.request()` do Hono, `setTimeout(fnAssíncrona)` e `void` diante de uma promise.
 - **`process.env` por apelido.** `const p = process; p.env.X`, `process[chave]` e `import.meta.env` na web passam.
-- **Fronteiras.** `scripts/check-boundaries.mjs` casa texto: escapam `import()` com crase, import de várias linhas com apóstrofo ou `;` num comentário, reexport por arquivo fora de `modules/` e módulo importando `adapters/`. Import relativo para dentro de outro pacote também passa (issue #30).
+- **Fronteiras.** `scripts/check-boundaries.mjs` casa texto: escapam `import()` com crase, import de várias linhas com apóstrofo ou `;` num comentário, reexport por arquivo fora de `modules/` e módulo importando `adapters/`. O mesmo vale para o import relativo que cai em outro pacote, barrado desde o #30: `import()` com crase e `require()` escapam.
 - **Código morto.** Dependência sem uso nem sempre é acusada pelo knip (`jsdom` em `apps/api` e `esbuild` em `apps/web` passaram no teste da revisão).
 - **Teste enfraquecido sem mudar a contagem.** Trocar `toThrow` por `toBeDefined`, pôr `return` antes do `expect`, tirar uma linha de uma tabela de `it.each` e pular o teste em tempo de execução (`ctx.skip()`) passam.
 - **Motivo falso.** A linha de justificativa precisa existir, estar visível e ter três palavras; se o motivo é verdadeiro, só a leitura diz.
@@ -74,8 +74,8 @@ Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo 
 | `process.env` só na configuração; sem import de `node:process` | `pnpm lint`: `noProcessEnv`, com as exceções em `overrides` do `biome.json`, e `noRestrictedImports` |
 | Sem ciclo e sem dependência não declarada | `pnpm lint`: `noImportCycles`, `noUndeclaredDependencies` |
 | Nada em modo de aviso | `pnpm lint` roda `biome ci --error-on-warnings` |
-| Fronteira entre módulos do domínio | `pnpm check:boundaries` (`scripts/check-boundaries.mjs`, com teste) |
-| Fronteiras entre pacotes e catálogo de versões | `pnpm check:deps` (`scripts/check-deps.mjs`, com teste) |
+| Fronteira entre módulos do domínio; import relativo que cai em outro pacote | `pnpm check:boundaries` (`scripts/check-boundaries.mjs`, com teste) |
+| Fronteiras entre pacotes (lista de permissão por pacote e por campo, `devDependencies` inclusive) e catálogo de versões | `pnpm check:deps` (`scripts/check-deps.mjs`, com teste) |
 | Código morto | `pnpm check:unused` (knip, `knip.json`) |
 | Padrões de banco | `packages/domain/src/schema.unit.test.ts`, que lê o schema do Drizzle |
 | Testes protegidos e linha `Testes alterados:` | `scripts/check-test-protection.mjs`, no workflow "Pull request format" |
