@@ -56,7 +56,8 @@ async function demoAsSeen(app: App) {
     roles,
     agents: agents.map(({ name, instructions, model }) => ({ name, instructions, model: model.id })),
     planningRooms: planning.length,
-    members: detail.members.map(({ name, role }) => ({ name, role })),
+    // Sorted: two members who joined at the same instant (the test's clock is fixed) come in no set order.
+    members: detail.members.map(({ name, role }) => ({ name, role })).sort((a, b) => a.name.localeCompare(b.name)),
     roomAgents: detail.agents.map(({ name }) => name),
     messages: events.flatMap((event) =>
       event.type === "message.posted" ? [`${nameOf.get(event.author.id)}: ${event.payload.text}`] : [],
