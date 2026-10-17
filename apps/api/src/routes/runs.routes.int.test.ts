@@ -112,6 +112,22 @@ it("the query filters by Room, agent, state and period, and pages with next", as
   expect((await app.request("/runs?before=yesterday", { headers: acme.session })).status).toBe(400);
 });
 
+// fails if: a cursor of the right shape with an impossible date or a malformed id reaches the database and answers 500
+it.each([
+  ["an impossible date", `2026-99-99T99:99:99.999Z_run_${"a".repeat(36)}`],
+  ["a malformed run id", `2026-01-01T00:00:00.000Z_run_${"-".repeat(36)}`],
+  ["February 30th", "2026-02-30T00:00:00.000Z_run_0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"],
+])("a before with %s is refused with 400", async (_, before) => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const acme = await workspaceWithRun(app, deps, ada, "Acme");
+
+  const res = await app.request(`/runs?before=${encodeURIComponent(before)}`, { headers: acme.session });
+
+  const body = await expectJson(res, 400, Problem);
+  expect(body.code).toBe("validation_failed");
+});
+
 // fails if: a member of the workspace reads its runs, or the refusal is not a permission error
 it("a member of the workspace is refused the runs with 403", async () => {
   const deps = makeTestDeps();

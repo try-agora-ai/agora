@@ -24,7 +24,22 @@ const RunOutcome = z.enum([
  * Where a page of runs starts: right after the run asked for at that time with that id, newest first. The `next` of
  * the page before, as it came.
  */
-export const RUNS_CURSOR = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)_(run_[0-9a-f-]{36})$/;
+export const RUNS_CURSOR = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)_(run_\S+)$/;
+
+/** A real instant, written as `toISOString` writes it: `Date` would read February 30th as March 2nd. */
+const isExactInstant = (iso: string) => {
+  const date = new Date(iso);
+  return !Number.isNaN(date.getTime()) && date.toISOString() === iso;
+};
+
+// The shape alone lets through an impossible date or a malformed id, which the database then refuses with a 500.
+const RunsCursor = z.string().refine(
+  (cursor) => {
+    const [, createdAt, id] = RUNS_CURSOR.exec(cursor) ?? [];
+    return createdAt !== undefined && id !== undefined && isExactInstant(createdAt) && RunId.safeParse(id).success;
+  },
+  { error: "Expected the next of a page of runs" },
+);
 
 /**
  * Query of `GET /runs`: the runs asked for from `from` (included) to `to` (not), of one Room, one agent or one state,
@@ -36,7 +51,7 @@ export const WorkspaceRunsQuery = z.strictObject({
   roomId: RoomId.optional(),
   agentId: AgentId.optional(),
   status: RunStatus.optional(),
-  before: z.string().regex(RUNS_CURSOR, { error: "Expected the next of a page of runs" }).optional(),
+  before: RunsCursor.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type WorkspaceRunsQuery = z.infer<typeof WorkspaceRunsQuery>;
@@ -72,7 +87,7 @@ export const WorkspaceRunsResponse = z.strictObject({
       costMicroUsd: z.number().int().min(0),
     }),
   ),
-  next: z.string().regex(RUNS_CURSOR).nullable(),
+  next: RunsCursor.nullable(),
   total: z.strictObject({ count: z.number().int().min(0), costMicroUsd: z.number().int().min(0) }),
 });
 export type WorkspaceRunsResponse = z.infer<typeof WorkspaceRunsResponse>;
