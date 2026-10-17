@@ -84,7 +84,7 @@ Essas fronteiras são impostas por ferramenta onde dá, e todas rodam no `bun ru
 - `exports` de cada `package.json`: de outro pacote, só o que ele exporta.
 - `noRestrictedImports` do Biome (`biome.json`): o import por nome de pacote, inclusive `@agora/domain/src/**` nas apps.
 - `bun run check:deps` (`scripts/check-deps.mjs`): cada pacote tem uma lista do que pode declarar, por campo (`dependencies`, `devDependencies` e os demais); o que não está na lista é recusado. Dependência nova pede uma linha ali, à vista na revisão, e pacote novo sem lista falha.
-- `bun run check:boundaries` (`scripts/check-boundaries.mjs`): o import relativo que cai em outro pacote (`../../contracts/src/…`), que contornaria todas as regras acima, e a fronteira entre módulos do domínio.
+- `bun run check:boundaries` (`scripts/check-boundaries.mjs`): o import relativo que cai em outro pacote (`../../contracts/src/…`), que contornaria todas as regras acima, e a fronteira entre módulos do domínio: um módulo importa outro pelo `index.ts` dele e, fora de `modules/`, só `platform/`, `ports/` e `deps.ts` (os testes também `testing/`), nunca `adapters/`.
 
 A lista de todos os checks, e do que eles não barram, está no ADR-0015. Se um check acusar um import, o caminho é mover o código, não silenciar a regra.
 

@@ -19,6 +19,8 @@ cargo new --bin crates/<nome>
 
 e acrescente `"crates/<nome>"` a `members` no `Cargo.toml`. O teste de um crate roda com `cargo test -p <crate> <nome>`.
 
+O `rust/Cargo.lock` é versionado e entra no mesmo pull request do primeiro crate: o CI roda o Cargo com `--locked`, que falha sem ele (`cannot create the lock file ... because --locked was passed`). O `.gitignore` não o ignora; não o acrescente lá.
+
 ## Padrões (ADR-0015)
 
 - No `Cargo.toml` de cada crate, escreva `[lints]` com `workspace = true`: é o que liga as regras do workspace. Sem essa linha o crate fica fora delas.

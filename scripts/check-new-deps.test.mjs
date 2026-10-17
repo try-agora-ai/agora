@@ -44,6 +44,25 @@ test("version changes, moves between fields, removals and workspace packages are
   assert.deepEqual(added, []);
 });
 
+// fails if: an override or a resolution swaps the code installed under a known name without a line (#42)
+test("an entry added to overrides or resolutions is a new dependency, even for a package already declared", () => {
+  const added = findNewDependencies([
+    {
+      path: "package.json",
+      before: { devDependencies: { zod: "catalog:" }, overrides: { hono: "4.13.13" } },
+      after: {
+        devDependencies: { zod: "catalog:" },
+        overrides: { hono: "4.13.14", zod: "4.6.5" },
+        resolutions: { "left-pad": "1.3.0" },
+      },
+    },
+  ]);
+  assert.deepEqual(added, [
+    { name: "zod", path: "package.json" },
+    { name: "left-pad", path: "package.json" },
+  ]);
+});
+
 test("approval lines name the package, with or without backticks, and need a reason", () => {
   const body = [
     "## O que mudou",
