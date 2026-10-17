@@ -93,7 +93,8 @@ export function RoomConversation({
   // #92: a run's state has no line of its own, so it starts no day; what this person is still sending is from now.
   const shown = log.events.filter((event) => event.type !== "run.state_changed" && event.type !== "run.dismissed");
   // #221: the lines of the log (who was added, a rename) keep the start; the first message, even one still on its way,
-  // takes it away. A page with older ones still to load may have messages above it.
+  // takes it away. Limit: the API does not say whether a Room has messages, so while older pages are still to load
+  // (over 50 lines of the log) there may be one above and the start stays hidden until they are loaded.
   const atStart =
     log.history.kind === "loaded" &&
     !log.hasOlder &&
