@@ -39,18 +39,41 @@ export function webSources() {
     .map((file) => ({ path: `apps/web/src/${file}`, source: readFileSync(new URL(file, web), "utf8") }));
 }
 
-const LITERAL = /\b(?:text-\[(?:length:)?\.?\d[^\]]*\]|leading-\[[^\]]+\])/g;
+/** The names of the custom properties index.css declares, in :root and in @theme, without the leading dashes. */
+export function declaredTokens(source) {
+  return new Set(Object.keys(declarations(source.replace(/\/\*[\s\S]*?\*\//g, ""))));
+}
 
-/** #225: one message per arbitrary text size or line height; the scale has a step for each one the web uses. */
-export function typeLiteralProblems(sources) {
+// Every arbitrary value of text-* and leading-*: `text-[…]`, `text-(…)`, `leading-[…]`, `leading-(…)`, and the line
+// height after the slash of a size (`text-sm/[18px]`).
+const ARBITRARY = /\b(?:(text|leading)-(?:\[([^\]]*)\]|\(([^)]*)\))|text-[\w.-]+\/(?:\[([^\]]*)\]|\(([^)]*)\)))/g;
+
+/**
+ * #225: one message per arbitrary text or line height value. The rule is a refusal with two exceptions, not a list of
+ * the shapes a literal takes: `calc(13px)` and `clamp(…)` are sizes as much as `13px` is. Allowed are a var() of a
+ * token index.css declares (`text-[var(--text-13)]`, `text-(--text-13)`) and a color with Tailwind's `color:` hint.
+ */
+export function typeLiteralProblems(sources, declared) {
+  const allowed = (group, value, shorthand) => {
+    if (group === "text" && value.startsWith("color:")) return true;
+    const unhinted = value.replace(/^(?:length|number):/, "");
+    const name = unhinted.match(shorthand ? /^--([\w-]+)$/ : /^var\(--([\w-]+)\)$/)?.[1];
+    return name !== undefined && declared.has(name);
+  };
   return sources.flatMap(({ path, source }) =>
     source
       .split("\n")
       .flatMap((line, index) =>
-        [...line.matchAll(LITERAL)].map(
-          ([literal]) =>
-            `${path}:${index + 1}: ${literal} is a literal ${literal.startsWith("text") ? "text size" : "line height"}; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").`,
-        ),
+        [...line.matchAll(ARBITRARY)]
+          .filter(([, group, bracket, paren, slashBracket, slashParen]) =>
+            group
+              ? !allowed(group, bracket ?? paren, paren !== undefined)
+              : !allowed("leading", slashBracket ?? slashParen, slashParen !== undefined),
+          )
+          .map(
+            ([literal, group]) =>
+              `${path}:${index + 1}: ${literal} is an arbitrary ${group === "text" ? "text value" : "line height"}; use a step of the type scale, a var() of a token declared in apps/web/src/index.css, or a color with the color: hint (docs/DESIGN.md, "Escala tipográfica").`,
+          ),
       ),
   );
 }
@@ -213,7 +236,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       "The library is the source of the tokens (ADR-0028): change the value in design/spike-pen/build-lib.mjs, run it, and copy it to apps/web/src/index.css.",
     );
   }
-  const literals = typeLiteralProblems(webSources());
+  const literals = typeLiteralProblems(webSources(), declaredTokens(read("apps/web/src/index.css")));
   if (literals.length > 0) console.error(literals.join("\n"));
   if (problems.length > 0 || literals.length > 0) process.exit(1);
 }

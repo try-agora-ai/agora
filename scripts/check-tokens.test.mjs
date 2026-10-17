@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fontsourceFamilies, tailwindTheme, tokenProblems, typeLiteralProblems, webSources } from "./check-tokens.mjs";
+import {
+  declaredTokens,
+  fontsourceFamilies,
+  tailwindTheme,
+  tokenProblems,
+  typeLiteralProblems,
+  webSources,
+} from "./check-tokens.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -255,11 +262,40 @@ test("a literal text size or line height in the web is reported where it is", ()
     'export const B = () => <p className="md:text-[length:0.8rem] leading-[18px]">b</p>;',
     'export const C = () => <p className="leading-[1.1] text-[#fff] text-[color:var(--x)] rounded-[10px]">c</p>;',
   ].join("\n");
-  assert.deepEqual(typeLiteralProblems([{ path: "apps/web/src/components/agora/planted.tsx", source }]), [
-    'apps/web/src/components/agora/planted.tsx:1: text-[13px] is a literal text size; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").',
-    'apps/web/src/components/agora/planted.tsx:2: text-[length:0.8rem] is a literal text size; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").',
-    'apps/web/src/components/agora/planted.tsx:2: leading-[18px] is a literal line height; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").',
-    'apps/web/src/components/agora/planted.tsx:3: leading-[1.1] is a literal line height; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").',
+  const fix =
+    'use a step of the type scale, a var() of a token declared in apps/web/src/index.css, or a color with the color: hint (docs/DESIGN.md, "Escala tipográfica").';
+  assert.deepEqual(typeLiteralProblems([{ path: "apps/web/src/components/agora/planted.tsx", source }], new Set()), [
+    `apps/web/src/components/agora/planted.tsx:1: text-[13px] is an arbitrary text value; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:2: text-[length:0.8rem] is an arbitrary text value; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:2: leading-[18px] is an arbitrary line height; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:3: leading-[1.1] is an arbitrary line height; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:3: text-[#fff] is an arbitrary text value; ${fix}`,
+  ]);
+});
+
+// fails if: an arbitrary size that is not a plain number (a CSS function, an undeclared variable) passes the check
+test("any arbitrary text or line height value is reported, except a declared token or a color", () => {
+  const declared = declaredTokens(
+    ":root { --primary: #245cff; }\n@theme inline { --text-13: 13px; --leading-display: 1.1; }",
+  );
+  const source = [
+    'export const A = () => <p className="text-[calc(13px)] text-[clamp(13px,1vw,16px)]">a</p>;',
+    'export const B = () => <p className="leading-[calc(1em+2px)] text-[length:min(13px,2vw)] text-sm/[18px]">b</p>;',
+    'export const C = () => <p className="text-[var(--text-14)] text-(--text-14) text-[#fff]">c</p>;',
+    'export const D = () => <p className="text-[var(--text-13)] text-(--text-13) text-[length:var(--text-13)]">d</p>;',
+    'export const E = () => <p className="leading-[var(--leading-display)] text-[color:var(--x)] text-[var(--primary)]">e</p>;',
+  ].join("\n");
+  const fix =
+    'use a step of the type scale, a var() of a token declared in apps/web/src/index.css, or a color with the color: hint (docs/DESIGN.md, "Escala tipográfica").';
+  assert.deepEqual(typeLiteralProblems([{ path: "apps/web/src/components/agora/planted.tsx", source }], declared), [
+    `apps/web/src/components/agora/planted.tsx:1: text-[calc(13px)] is an arbitrary text value; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:1: text-[clamp(13px,1vw,16px)] is an arbitrary text value; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:2: leading-[calc(1em+2px)] is an arbitrary line height; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:2: text-[length:min(13px,2vw)] is an arbitrary text value; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:2: text-sm/[18px] is an arbitrary line height; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:3: text-[var(--text-14)] is an arbitrary text value; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:3: text-(--text-14) is an arbitrary text value; ${fix}`,
+    `apps/web/src/components/agora/planted.tsx:3: text-[#fff] is an arbitrary text value; ${fix}`,
   ]);
 });
 
@@ -272,5 +308,5 @@ test("the web has no literal text size or line height outside components/ui", ()
     sources.filter((s) => s.path.startsWith("apps/web/src/components/ui/")),
     [],
   );
-  assert.deepEqual(typeLiteralProblems(sources), []);
+  assert.deepEqual(typeLiteralProblems(sources, declaredTokens(read("apps/web/src/index.css"))), []);
 });

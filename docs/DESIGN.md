@@ -93,7 +93,7 @@ Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): var
 - A altura de linha da biblioteca é proporção, como o `lineHeight` do pen.dev. A que é medida fixa vem da escala de espaçamento: `leading-5` (20 px, o texto de 13 px), `leading-4`, `leading-9`, `leading-11` e `leading-4.25` (17 px, as iniciais do workspace).
 - O tamanho do CSS não tem par `--line-height`: `text-13` muda só o tamanho, como o literal que substituiu, e a altura de linha vem de um `leading-*` ou do pai.
 - Um passo novo entra na biblioteca, no `@theme` e no `cn` de `apps/web/src/lib/utils.ts`, que precisa conhecê-lo para não tomar `text-13` por cor (o teste `utils.test.ts` lê o `@theme` e acusa o que falta).
-- `text-[13px]`, `leading-[18px]` e qualquer outro tamanho ou altura de linha literal fora de `components/ui` fazem o `check:tokens` falhar, com o arquivo e a linha.
+- Fora de `components/ui`, o `check:tokens` recusa, com o arquivo e a linha, todo valor arbitrário em `text-[…]`, `text-(…)`, `leading-[…]`, `leading-(…)` e na altura de linha depois da barra (`text-sm/[18px]`): `text-[13px]`, `text-[calc(13px)]`, `text-[clamp(13px,1vw,16px)]`, `text-[#fff]`. Passam só um `var()` de um token declarado no `index.css` (`text-[var(--text-13)]`, `text-(--text-13)`) e uma cor com a dica `color:` do Tailwind (`text-[color:var(--x)]`).
 
 ### Estilos de texto
 
