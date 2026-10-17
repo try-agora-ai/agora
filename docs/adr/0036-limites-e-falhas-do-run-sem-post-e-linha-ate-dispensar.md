@@ -1,6 +1,6 @@
 # ADR-0036: O run conta o que gastou nos detalhes do heartbeat, para antes da chamada seguinte ao modelo e termina sem postar, e a Room mostra a linha até alguém dispensar
 
-Status: proposta; emendada pelo ADR-0040 (a linha diz "couldn't respond" sem o motivo, com Try again; o `reason` sai do `run.state_changed`)
+Status: proposta; emendada pelo ADR-0040 (a linha diz "couldn't respond", com uma frase por limite e sem o motivo da falha, e Try again; o `reason` sai do `run.state_changed` de `failed`)
 Data: 2026-10-16
 Origem: #20 (decisões do fundador na rodada 3 da #103, repetidas no comentário "Design aprovado e promovido" da #20)
 
