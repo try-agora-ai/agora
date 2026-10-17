@@ -78,6 +78,12 @@ export async function resetTestWorker(): Promise<void> {
   await deleteRedisKeys(redisUrl, redisPrefix);
 }
 
+/** Deletes this worker's Redis keys; the integration setup runs it once the worker's last test is over. */
+export async function deleteTestWorkerKeys(): Promise<void> {
+  const { redisUrl, redisPrefix } = testWorker();
+  await deleteRedisKeys(redisUrl, redisPrefix);
+}
+
 async function deleteRedisKeys(url: string, prefix: string): Promise<void> {
   // Cleanup must fail if the server is down, rather than retrying after the test hook has ended.
   const client = createRedisClient(url, { reconnect: false });
@@ -108,7 +114,7 @@ export async function createScratchDatabase(): Promise<string> {
 /**
  * A database of this worker that does not exist: a new name on each call. Making a name missing by dropping it would
  * cost a DROP DATABASE, which waits for a checkpoint and takes seconds under load. The global setup drops what the
- * tests created, at the next run.
+ * tests created when the run ends.
  */
 export function missingDatabase(): { url: string; name: string } {
   const { adminUrl, scratchDatabase } = testWorker();
