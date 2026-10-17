@@ -54,6 +54,8 @@ export async function relaunchQueuedRuns(
           workspaceId: run.workspaceId,
           requestedBy: run.requestedBy,
           role,
+          // #233: a run launched again by "Try again" keeps, in its spans and logs, the run it repeats.
+          ...(run.retryOf !== null && { retryOf: run.retryOf }),
         });
         launched += 1;
         deps.logger.info("run launched again", fields);

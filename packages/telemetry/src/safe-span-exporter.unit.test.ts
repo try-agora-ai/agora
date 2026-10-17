@@ -210,3 +210,30 @@ it("every exporter registered behind the list gets the span already filtered", (
     expect(sent?.events).toEqual([]);
   }
 });
+
+// fails if: the run a retried run repeats does not leave with its span, leaves under a value that is not a run's id,
+// or how a run ended leaves as anything but a code (#233: the reason of a failure is in the span, never in the Room)
+it("a run's span leaves with the run it repeats and how it ended, only as a run's id and as codes", () => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+  const retryOf = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+
+  const ended = tracer.startSpan("RunActivity:endRun");
+  ended.setAttributes({
+    "agora.run.retry_of": retryOf,
+    "agora.run.status": "failed",
+    "agora.run.outcome": "model_unavailable",
+  });
+  ended.end();
+  const tampered = tracer.startSpan("RunActivity:endRun");
+  tampered.setAttributes({
+    "agora.run.retry_of": canary,
+    "agora.run.status": `failed ${canary}`,
+    "agora.run.outcome": `The model said: ${canary}`,
+  });
+  tampered.end();
+
+  expect(exported().map((span) => span.attributes)).toEqual([
+    { "agora.run.retry_of": retryOf, "agora.run.status": "failed", "agora.run.outcome": "model_unavailable" },
+    {},
+  ]);
+});

@@ -117,6 +117,18 @@ export async function dismissRun(client: ApiClient, roomId: string, runId: strin
   return res?.status === 204 || res?.status === 404 || res?.status === 409;
 }
 
+/**
+ * "Try again" (#233): who asked for a run that failed or stopped, or an admin of the Room, launches it again for the
+ * same message. True when the line is gone: the run is launched again, now or by an earlier click (201, 200), or
+ * there is nothing left to try again (404, 409).
+ */
+export async function retryRun(client: ApiClient, roomId: string, runId: string): Promise<boolean> {
+  const res = await client.rooms[":roomId"].runs[":runId"].retry
+    .$post({ param: { roomId, runId } })
+    .catch(() => undefined);
+  return res?.status === 201 || res?.status === 200 || res?.status === 404 || res?.status === 409;
+}
+
 /** A page of the log of the Room, in ascending seq: the most recent events, or those `before` or `after` a seq. */
 export async function fetchRoomEvents(
   client: ApiClient,

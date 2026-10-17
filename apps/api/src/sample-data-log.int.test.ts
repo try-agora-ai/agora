@@ -5,24 +5,27 @@ import { seedSampleData } from "./sample-data.ts";
 import { expectJson } from "./testing/expect-json.ts";
 import { roomsOf, seeded, signInAs } from "./testing/sample-data.ts";
 
-/** What the seed wrote before #215, read with `sampleLogOf`. */
+/**
+ * What the seed writes, read with `sampleLogOf`. Its event ids are UUIDs version 5, out of version 8, which only the
+ * system's events may take (ADR-0040).
+ */
 const SAMPLE_LOG = {
   "ana@acme.test": [
     ["General", []],
     [
       "Launch plan",
       [
-        [1, "31c74d6b-ddc9-8170-b4d1-b624cbbfa5d3", "Kicking off the launch plan for the new onboarding."],
-        [2, "a20dcd8e-48f3-8043-b4d9-86c49fec9193", "First draft of the timeline is in the doc, comments welcome."],
-        [3, "af1c3cb4-65ae-82af-a63c-1e338b76e476", "Let's freeze the scope by Friday."],
+        [1, "03b985df-3cc4-533b-9e37-04c75dd4ca36", "Kicking off the launch plan for the new onboarding."],
+        [2, "987b12f2-3457-5bec-a3b5-c87a7719f7d5", "First draft of the timeline is in the doc, comments welcome."],
+        [3, "83994bec-10fd-5285-86ee-83ad58853e4d", "Let's freeze the scope by Friday."],
       ],
     ],
     [
       "Weekly sync",
       [
-        [1, "934fbd43-696e-8eb0-94a0-6cccc1368506", "Agenda for Monday: hiring, launch, support backlog."],
-        [2, "9efa2a50-0edd-8660-9d7e-35fdb9e93ca3", "Support backlog is down to 12."],
-        [3, "ec96d17b-fbf5-803b-97e0-18b843e3b23b", "Thanks!"],
+        [1, "d88d46b4-06dd-572a-b279-e8efa92a4c86", "Agenda for Monday: hiring, launch, support backlog."],
+        [2, "7e21cb3b-4efc-5789-bb02-247ee21a080a", "Support backlog is down to 12."],
+        [3, "80531068-9ab8-52d4-aa12-ada6f5df74e9", "Thanks!"],
       ],
     ],
   ],
@@ -30,9 +33,9 @@ const SAMPLE_LOG = {
     [
       "Design review",
       [
-        [1, "e46c69f5-38a5-8132-8f93-45dca47fbebe", "New sign-in screens are ready for review."],
-        [2, "68e2c18b-750d-8af7-9f2d-919193e6fe44", "Two variants of the empty state."],
-        [3, "109c1981-0744-88ab-a9dc-115e07f6675a", "Ping me here."],
+        [1, "4310af8f-a4b5-5571-91ce-8469b2377e73", "New sign-in screens are ready for review."],
+        [2, "8b784da7-b951-5556-8632-352e3240c273", "Two variants of the empty state."],
+        [3, "c8ee6048-d78f-5601-96df-d013fd1ece4f", "Ping me here."],
       ],
     ],
   ],
@@ -41,9 +44,9 @@ const SAMPLE_LOG = {
     [
       "Hiring",
       [
-        [1, "3f975600-e6c2-831e-8f52-88a5eb1e0dbd", "Three candidates for the backend role."],
-        [2, "7661fd72-fe4b-8a38-b75f-7c37e69aaf1e", "Interviews next Tuesday."],
-        [3, "228dd6c6-d4ab-8be8-b641-ffa7fe38f790", "Scorecards due Wednesday."],
+        [1, "977dd519-000c-5d47-a690-e8801c1f89f4", "Three candidates for the backend role."],
+        [2, "e3115d97-e009-5f08-b559-9ac515e92350", "Interviews next Tuesday."],
+        [3, "38505ccf-a4f6-5d85-a541-f35fe4b9d6dc", "Scorecards due Wednesday."],
       ],
     ],
   ],
@@ -51,9 +54,9 @@ const SAMPLE_LOG = {
     [
       "Onboarding",
       [
-        [1, "9a02ceee-2611-8553-8274-e7535c2ff1a6", "Welcome aboard!"],
-        [2, "0f66007f-2f66-80f7-aa6a-614a0a2e369e", "Your laptop arrives on Monday."],
-        [3, "0881a709-be92-8d50-8f19-1ebb918228cf", "Ask anything here."],
+        [1, "d0525673-0d49-53a8-bbaf-b3dbf64cf2f5", "Welcome aboard!"],
+        [2, "f307ddd3-9e27-5347-82a2-fd338b2b201e", "Your laptop arrives on Monday."],
+        [3, "3a58481e-f2a3-5979-a820-aaa8a06c284f", "Ask anything here."],
       ],
     ],
   ],

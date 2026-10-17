@@ -143,6 +143,20 @@ it("posting with the event_id of another person's message is a 409 without the m
   expect(textsOf(await readLog(app, session, room.id))).toEqual([[1, "Launch on Monday"]]);
 });
 
+// fails if: a person takes an event id of the space the system derives from a run, and blocks that run's step for good
+// (ADR-0040; review of #235, where the Try again that followed answered 500)
+it("posting with a version 8 event_id, the system's own, is a 409 and writes nothing", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+
+  const res = await post(app, session, room.id, "81ae5ced-34af-8eb5-bade-ce80157b23d2", "mine");
+
+  expect(res.status).toBe(409);
+  expect(Problem.parse(await res.json()).code).toBe("event_id_conflict");
+  expect(textsOf(await readLog(app, session, room.id))).toEqual([]);
+});
+
 // fails if: the pages by after and before miss, repeat or reorder events, or order seq as text ("10" before "9")
 it("after, before and limit page through the log in ascending seq", async () => {
   const deps = makeTestDeps();

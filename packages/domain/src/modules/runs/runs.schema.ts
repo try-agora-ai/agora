@@ -58,6 +58,9 @@ export const run = pgTable(
     // #37: the calls to the model whose usage never arrived (aborted, or open when a worker died), which the cost
     // leaves out: above zero, the cost is incomplete, never a call counted as free (ADR-0037).
     unknownUsageCalls: integer("unknown_usage_calls").notNull().default(0),
+    // #233: the run this one repeats, launched by "Try again" on the Room's line of a run that failed or stopped at a
+    // limit. Empty for a run a mention asked for.
+    retryOf: uuid("retry_of"),
   },
   (table) => [
     foreignKey({
@@ -86,8 +89,20 @@ export const run = pgTable(
       columns: [table.workspaceId, table.dismissedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
+    // #233: a run repeats one of its own workspace's runs; the pair is what the foreign key below points to.
+    uniqueIndex("run_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "run_retry_of_fk",
+      columns: [table.workspaceId, table.retryOf],
+      foreignColumns: [table.workspaceId, table.id],
+    }),
     // #18: the same message processed twice asks the same agent once. The database guarantees it, not the code.
-    uniqueIndex("run_room_id_trigger_seq_agent_id_key").on(table.roomId, table.triggerSeq, table.agentId),
+    // #233: a run launched again by "Try again" answers the same message, so only the runs a mention asked for count.
+    uniqueIndex("run_room_id_trigger_seq_agent_id_key")
+      .on(table.roomId, table.triggerSeq, table.agentId)
+      .where(sql`${table.retryOf} is null`),
+    // #233: two clicks of "Try again", or two people at once, launch one run: a run is repeated at most once.
+    uniqueIndex("run_retry_of_key").on(table.retryOf),
     // #20: the runs of a Room whose line is still shown, read each time the Room opens; few, so the index stays small.
     // #37: a run cancelled before writing anything has one too.
     index("run_undismissed_room_id_idx")

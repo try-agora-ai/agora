@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { addRoomMember, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
@@ -128,19 +129,20 @@ it("a person removed from the Room before the run is written gets no run", async
   expect((await runStates(deps, owner, roomId)).filter((event) => event.status !== undefined)).toEqual([]);
 });
 
-// fails if: a run that stops at a limit or fails does not say why and who asked for it, writes its state twice when
-// the change is repeated, or can still be done afterwards (#20)
+// fails if: a run that stops at a limit or fails does not say who asked for it, a failed one says why in the Room or
+// one stopped at a limit does not say which (#233: the Room has a sentence for each limit, and none for a failure),
+// writes its state twice when the change is repeated, or can still be done afterwards (#20)
 it.each([
-  { outcome: "step_limit", status: "limit_reached" },
-  { outcome: "active_time_limit", status: "limit_reached" },
-  { outcome: "cost_limit", status: "limit_reached" },
-  { outcome: "model_unavailable", status: "failed" },
-  { outcome: "model_refused", status: "failed" },
-  { outcome: "timeout", status: "failed" },
-  { outcome: "unexpected_error", status: "failed" },
+  { outcome: "step_limit", status: "limit_reached", said: { reason: "step_limit" } },
+  { outcome: "active_time_limit", status: "limit_reached", said: { reason: "active_time_limit" } },
+  { outcome: "cost_limit", status: "limit_reached", said: { reason: "cost_limit" } },
+  { outcome: "model_unavailable", status: "failed", said: {} },
+  { outcome: "model_refused", status: "failed", said: {} },
+  { outcome: "timeout", status: "failed", said: {} },
+  { outcome: "unexpected_error", status: "failed", said: {} },
 ] as const)(
-  "a run that ends with $outcome ends $status once, with the reason and who asked",
-  async ({ outcome, status }) => {
+  "a run that ends with $outcome ends $status once, with who asked, and in the Room only the limit it stopped at",
+  async ({ outcome, status, said }) => {
     const deps = makeTestDeps();
     const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
     const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
@@ -157,7 +159,72 @@ it.each([
     const states = await runStates(deps, owner, roomId);
     expect(states.slice(2)).toEqual([
       { seq: 4, author: "system", runId, agentId, status: "working", triggerSeq: 2 },
-      { seq: 5, author: "system", runId, agentId, status, triggerSeq: 2, reason: outcome, requestedBy: owner.userId },
+      // #233: why it failed stays in the run's record, never in the Room.
+      { seq: 5, author: "system", runId, agentId, status, triggerSeq: 2, requestedBy: owner.userId, ...said },
     ]);
   },
 );
+
+// fails if: the reason a run failed or stopped, which the events written before #233 still hold, reaches whoever
+// reads the Room's log (founder's decision of 2026-10-17: it stays in the run's record, logs and spans)
+it("a failed state written before #233, with its reason, is read without it", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const runId = randomUUID();
+  // The shape the log held before #233, written directly: appendEvent no longer writes the reason.
+  await testWorker().db.$client.query(
+    `with next as (update room set last_seq = last_seq + 1 where id = $1 returning workspace_id, last_seq)
+     insert into room_event (id, workspace_id, room_id, seq, event_id, type, author_type, author_id, payload, created_at)
+     select gen_random_uuid(), workspace_id, $1, last_seq, gen_random_uuid(), 'run.state_changed', 'system', null,
+       jsonb_build_object('runId', $2::text, 'agentId', $3::text, 'triggerSeq', $4::int, 'status', 'failed',
+         'reason', 'model_unavailable', 'requestedBy', $5::text), now()
+     from next`,
+    [roomId, runId, agentId, requestSeq, owner.userId],
+  );
+
+  const states = await runStates(deps, owner, roomId);
+
+  expect(states.at(-1)).toEqual({
+    seq: requestSeq + 1,
+    author: "system",
+    runId,
+    agentId,
+    triggerSeq: requestSeq,
+    status: "failed",
+    requestedBy: owner.userId,
+  });
+});
+
+// fails if: the reason a run failed is written into the Room's log, even if no reader shows it (#233: it goes to the
+// run's record, logs and spans), or a run stopped at a limit stores more than which limit. Read straight from the
+// table: no reader of the domain returns it.
+it.each([
+  {
+    outcome: "cost_limit",
+    status: "limit_reached",
+    ended: ["agentId", "reason", "requestedBy", "runId", "status", "triggerSeq"],
+  },
+  {
+    outcome: "model_unavailable",
+    status: "failed",
+    ended: ["agentId", "requestedBy", "runId", "status", "triggerSeq"],
+  },
+] as const)("a run that ends $status stores no reason of failure in the Room's log", async ({ outcome, ended }) => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const runId = queued?.runId ?? "";
+  await changeRunState(deps, owner, { runId, status: "working" });
+
+  await endRunWithoutReply(deps, owner, { runId, outcome });
+
+  const { rows } = await testWorker().db.$client.query(
+    "select payload from room_event where room_id = $1 and type = 'run.state_changed' order by seq",
+    [roomId],
+  );
+  expect(rows.map((row) => Object.keys(row.payload).sort())).toEqual([
+    ["agentId", "runId", "status", "triggerSeq"],
+    ["agentId", "runId", "status", "triggerSeq"],
+    ended,
+  ]);
+});

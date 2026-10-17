@@ -1,6 +1,6 @@
 import type { RoomEvent, RunsNeedingAttentionResponse } from "@agora/contracts";
 import { useEffect, useState } from "react";
-import { type ApiClient, dismissRun, fetchRunsNeedingAttention } from "@/lib/api.ts";
+import { type ApiClient, dismissRun, fetchRunsNeedingAttention, retryRun } from "@/lib/api.ts";
 
 /**
  * A run that stopped at a limit or failed (#20), or was cancelled before writing anything (#37), and whose line the
@@ -12,13 +12,13 @@ type Options = { client: ApiClient; roomId: string; events: RoomEvent[] };
 
 /**
  * The runs of the Room whose line it shows (#20): those the API lists when the Room opens, older than the page of
- * the log, and those that stop or fail in the log after, less every one the log says was dismissed. Both reads only
- * add runs and dismissals, so their order does not matter. `dismiss` takes the line away at once and puts it back
- * only if the API refused.
+ * the log, and those that stop or fail in the log after, less every one the log says was dismissed or launched again
+ * (#233). Both reads only add runs and dismissals, so their order does not matter. `dismiss` and `retry` take the
+ * line away at once, so a second click finds nothing to click, and put it back only if the API refused.
  */
 export function useRunsNeedingAttention({ client, roomId, events }: Options) {
   const [listed, setListed] = useState<RunNeedingAttention[]>([]);
-  const [dismissing, setDismissing] = useState<ReadonlySet<string>>(new Set());
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     let current = true;
@@ -31,7 +31,16 @@ export function useRunsNeedingAttention({ client, roomId, events }: Options) {
     };
   }, [client, roomId]);
 
-  const dismissed = new Set(events.flatMap((event) => (event.type === "run.dismissed" ? [event.payload.runId] : [])));
+  // #233: the queued state of a run launched again by "Try again" takes the line of the run it repeats away.
+  const dismissed = new Set(
+    events.flatMap((event) => {
+      if (event.type === "run.dismissed") return [event.payload.runId];
+      if (event.type === "run.state_changed" && event.payload.status === "queued" && event.payload.retryOf) {
+        return [event.payload.retryOf];
+      }
+      return [];
+    }),
+  );
   const byRun = new Map(listed.map((run) => [run.runId, run]));
   for (const event of events) {
     if (event.type !== "run.state_changed") continue;
@@ -42,17 +51,20 @@ export function useRunsNeedingAttention({ client, roomId, events }: Options) {
       byRun.set(payload.runId, { ...payload, reason: payload.reason });
     }
   }
-  const runs = [...byRun.values()].filter((run) => !dismissed.has(run.runId) && !dismissing.has(run.runId));
+  const runs = [...byRun.values()].filter((run) => !dismissed.has(run.runId) && !leaving.has(run.runId));
 
-  async function dismiss(runId: string) {
-    setDismissing((now) => new Set(now).add(runId));
-    if (await dismissRun(client, roomId, runId, crypto.randomUUID())) return;
-    setDismissing((now) => {
+  async function takeAway(runId: string, ask: () => Promise<boolean>) {
+    setLeaving((now) => new Set(now).add(runId));
+    if (await ask()) return;
+    setLeaving((now) => {
       const next = new Set(now);
       next.delete(runId);
       return next;
     });
   }
 
-  return { runs, dismiss };
+  const dismiss = (runId: string) => takeAway(runId, () => dismissRun(client, roomId, runId, crypto.randomUUID()));
+  const retry = (runId: string) => takeAway(runId, () => retryRun(client, roomId, runId));
+
+  return { runs, dismiss, retry };
 }

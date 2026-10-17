@@ -1,13 +1,23 @@
 import { CircleAlert, OctagonPause } from "lucide-react";
-import type { RunNeedingAttention } from "@/hooks/use-runs-needing-attention.ts";
 import { cn } from "@/lib/utils.ts";
 import { WorkingDots } from "./working-dots.tsx";
 
-/** A run whose line the Room shows until dismissed (#20): its agent's name, and Dismiss for who may. */
-export type RunNotice = Pick<RunNeedingAttention, "runId" | "status" | "reason"> & {
+type Limit = "step_limit" | "active_time_limit" | "cost_limit";
+
+/**
+ * A run whose line the Room shows until dismissed (#20): it failed or stopped at a limit and did not respond, or it
+ * was stopped before writing anything (#37); its agent's name, and Dismiss and Try again for who may.
+ */
+export type RunNotice = {
+  runId: string;
+  kind: "not_responded" | "stopped";
   agent: string;
+  /** The limit a run that did not respond stopped at; none for one that failed (#233). */
+  limit?: Limit | undefined;
   /** Only for who asked for the run and the Room's admins (founder's decision on #103). */
   onDismiss?: (() => void) | undefined;
+  /** #233: the same people, on a run that did not respond; never on one someone asked to stop. */
+  onRetry?: (() => void) | undefined;
 };
 
 type Props = {
@@ -28,20 +38,27 @@ function agentsOf(names: string[]): string {
 }
 
 /**
- * #20: why the run stopped or failed, in plain words and always in English, whatever the conversation's language;
- * never the provider's answer.
+ * What the line says, always in English, whatever the conversation's language. #233 (founder's decision of
+ * 2026-10-17, ADR-0040): a run that failed or stopped at a limit "couldn't respond", without the technical reason,
+ * which only the Owner's Runs show. #37: a run stopped before writing keeps the words of the notice after the text
+ * of one stopped once it had written some.
  */
-const WHY: Record<RunNotice["reason"], string> = {
-  step_limit: "stopped at the step limit",
-  active_time_limit: "stopped at the time limit",
-  cost_limit: "stopped at the cost limit",
-  model_unavailable: "couldn't finish: the model didn't respond",
-  model_refused: "couldn't finish: the model refused the request",
-  timeout: "couldn't finish: it ran out of time",
-  unexpected_error: "couldn't finish: something went wrong",
-  // #37 decision: the same words as the notice after the text of a run cancelled once it had written some.
-  nothing_posted: "was stopped before finishing",
+const TEXT: Record<RunNotice["kind"], string> = {
+  not_responded: "couldn't respond",
+  stopped: "was stopped before finishing · nothing was posted",
 };
+
+/**
+ * ADR-0040 (founder's decision of 2026-10-17, after the research on Dust): under "couldn't respond", a short sentence
+ * for each limit, in words for who reads the Room; a failure of the provider or an unexpected error says none.
+ */
+const LIMIT_SENTENCE: Record<Limit, string> = {
+  cost_limit: "This message used too many resources.",
+  step_limit: "Too many steps, try narrowing down the question.",
+  active_time_limit: "It took too long.",
+};
+
+const action = "shrink-0 font-medium text-primary hover:underline";
 
 const frame = (placement: Props["placement"]) =>
   cn(
@@ -52,12 +69,12 @@ const frame = (placement: Props["placement"]) =>
   );
 
 /**
- * pen.dev: Conversation / Working line (State=Stopped|Failed, #176). For everyone in the Room until dismissed: the
- * icon, the agent in medium, why muted, and Dismiss. No Try again: mentioning the agent again asks it anew. View,
- * which opens the Activity panel, comes with the panel.
+ * pen.dev: Conversation / Working line (State=Stopped|Failed, #176). For everyone in the Room until dismissed or tried
+ * again: the icon, the agent in medium, what happened muted, Try again (#233) and Dismiss. View, which opens the
+ * Activity panel, comes with the panel.
  */
 function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props["placement"] }) {
-  const Icon = notice.status === "failed" ? CircleAlert : OctagonPause;
+  const Icon = notice.kind === "not_responded" ? CircleAlert : OctagonPause;
   return (
     <div
       role="status"
@@ -67,14 +84,25 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
     >
       <Icon
         aria-hidden
-        className={cn("size-4 shrink-0", notice.status === "failed" ? "text-destructive" : "text-muted-foreground")}
+        className={cn(
+          "size-4 shrink-0",
+          notice.kind === "not_responded" ? "text-destructive" : "text-muted-foreground",
+        )}
       />
-      <p className="flex min-w-0 items-center gap-1">
-        <span className="truncate font-medium text-foreground">{notice.agent}</span>{" "}
-        <span className="text-muted-foreground">{WHY[notice.reason]} · nothing was posted</span>
-      </p>
+      <div className="flex min-w-0 flex-col">
+        <p className="flex min-w-0 items-center gap-1">
+          <span className="truncate font-medium text-foreground">{notice.agent}</span>{" "}
+          <span className="text-muted-foreground">{TEXT[notice.kind]}</span>
+        </p>
+        {notice.limit && <p className="text-muted-foreground">{LIMIT_SENTENCE[notice.limit]}</p>}
+      </div>
+      {notice.onRetry && (
+        <button type="button" onClick={notice.onRetry} className={action}>
+          Try again
+        </button>
+      )}
       {notice.onDismiss && (
-        <button type="button" onClick={notice.onDismiss} className="shrink-0 font-medium text-primary hover:underline">
+        <button type="button" onClick={notice.onDismiss} className={action}>
           Dismiss
         </button>
       )}

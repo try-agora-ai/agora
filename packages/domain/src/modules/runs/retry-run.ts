@@ -1,0 +1,130 @@
+import { toPublicId } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
+import { errorFields } from "../../platform/logger.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { findAgentRecord } from "../agents/index.ts";
+import { canRetryRun } from "../policy/index.ts";
+import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
+import { retryEventId } from "./run-event-id.ts";
+import { findRun, insertRetryRun, markRunDismissed } from "./runs.repo.ts";
+
+type RetryRunError =
+  | RoomNotFound
+  | { code: "run_not_found" }
+  | { code: "cannot_retry_run" }
+  | { code: "run_not_retryable" };
+
+/**
+ * "Try again" on the Room's line of a run that failed or stopped at a limit (#233, founder's decision of 2026-10-17):
+ * a new run for the same message and agent, with the agent's version of now, asked by whoever clicked, which keeps
+ * the id of the run it repeats. The line goes for everyone: the repeated run is marked dismissed in the same
+ * transaction, under the Room's lock, and the new run's queued event says which run it repeats. Only who asked for
+ * the run and the Room's admins may (`canRetryRun`). Every click, by anyone, finds the run the first one launched
+ * (`retried: false`): the event id comes from the repeated run, and the unique index on `retry_of` refuses a second.
+ * A run cancelled, done, or whose line was dismissed, or whose agent is no longer in the Room, is not launched again.
+ */
+export async function retryRun(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">,
+  auth: AuthContext,
+  input: { roomId: string; runId: string },
+): Promise<Result<{ runId: string; retried: boolean }, RetryRunError>> {
+  const original = await findRun(deps.db, auth, input.runId);
+  if (!original || original.roomId !== input.roomId) {
+    // A run that is not of this Room reads the same as one that does not exist, once the Room itself may be read.
+    const access = await requireRoomAccess(deps, auth, input.roomId);
+    return access.ok ? err({ code: "run_not_found" }) : access;
+  }
+  const now = deps.clock.now();
+  const runId = uuidv7(now);
+  const outcome = await appendEvent<RetryRunError>(
+    deps,
+    auth,
+    {
+      roomId: input.roomId,
+      eventId: retryEventId(original.id),
+      type: "run.state_changed",
+      author: { type: "system" },
+      payload: {
+        runId,
+        agentId: original.agentId,
+        status: "queued",
+        triggerSeq: original.triggerSeq,
+        retryOf: original.id,
+      },
+    },
+    {
+      // ADR-0030: the permission comes first under the lock, with the role the person has in the Room now.
+      authorize: async (tx) => {
+        const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
+        if (!access.ok) return access;
+        return canRetryRun(auth, { ...access.value, requestedBy: original.requestedBy })
+          ? ok(undefined)
+          : err({ code: "cannot_retry_run" });
+      },
+      change: async (tx) => {
+        const current = await findRun(tx, auth, original.id);
+        // ADR-0040: a cancelled run was stopped by someone, and keeps only Dismiss.
+        if (current?.status !== "failed" && current?.status !== "limit_reached")
+          return err({ code: "run_not_retryable" });
+        // An agent taken out of the Room, or archived in the catalog, answers no one there (#16, #19).
+        const agent = await findAgentRecord(tx, auth, original.agentId);
+        const inRoom = await listRoomAgentIds(tx, auth, input.roomId);
+        if (agent?.status !== "active" || !inRoom.includes(original.agentId)) return err({ code: "run_not_retryable" });
+        // False when someone dismissed the line already: nothing is left to try again.
+        if (!(await markRunDismissed(tx, auth, { roomId: input.roomId, runId: original.id, at: now }))) {
+          return err({ code: "run_not_retryable" });
+        }
+        await insertRetryRun(tx, auth, {
+          id: runId,
+          retryOf: original.id,
+          roomId: input.roomId,
+          agentId: original.agentId,
+          agentVersionId: agent.current.id,
+          triggerSeq: original.triggerSeq,
+          createdAt: now,
+        });
+        return ok(undefined);
+      },
+    },
+  );
+  if (!outcome.ok) {
+    // The event id is the repeated run's own, and only the system writes it.
+    if (outcome.error.code === "event_id_conflict") throw new Error("A retried run's queued event id is taken");
+    return err(outcome.error);
+  }
+  const { event, resent } = outcome.value;
+  if (event.type !== "run.state_changed") throw new Error("The queued event of a retried run has another type");
+  const retry = resent
+    ? await findRun(deps.db, auth, event.payload.runId)
+    : { id: runId, status: "queued", requestedBy: auth.userId };
+  if (!retry) throw new Error("A retried run's queued event has no run");
+  const ids = {
+    runId: toPublicId("run", retry.id),
+    roomId: toPublicId("room", input.roomId),
+    agentId: toPublicId("agent", original.agentId),
+    retryOf: toPublicId("run", original.id),
+  };
+  // ADR-0014: ids and state only. The source of the counter of runs created, as `queueRuns` writes it.
+  if (!resent) deps.logger.info("run created", { ...ids, status: "queued" });
+  // ADR-0034: the fast path, as for a mention; a launch that fails leaves the run queued for the worker's sweep. A run
+  // that already started or ended is not launched again, and one someone else asked for is left to the sweep, which
+  // launches it with their role.
+  if (retry.status === "queued" && retry.requestedBy === auth.userId) {
+    try {
+      await deps.runLauncher.launch({
+        runId: retry.id,
+        roomId: input.roomId,
+        agentId: original.agentId,
+        workspaceId: auth.workspaceId,
+        requestedBy: auth.userId,
+        role: auth.role,
+        retryOf: original.id,
+      });
+    } catch (error) {
+      deps.logger.warn("run launch failed", { ...ids, ...errorFields(error) });
+    }
+  }
+  return ok({ runId: retry.id, retried: !resent });
+}

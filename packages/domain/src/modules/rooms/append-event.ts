@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { uuidv7 } from "../../platform/ids.ts";
+import { isNameBasedUuid, uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
@@ -101,6 +101,9 @@ export async function appendEventIn<E extends { code: string } = never>(
   if (!locked) return err({ code: "room_not_found" });
   const allowed = await steps.authorize(tx);
   if (!allowed.ok) return allowed;
+  // ADR-0040: the system derives the event id of a run's states, retry and reply from the run (version 8), and a
+  // person who took one first, with an event of their own, would block that step forever.
+  if (input.author.type === "user" && isNameBasedUuid(input.eventId)) return err({ code: "event_id_conflict" });
   const existing = await findEventByEventId(tx, auth, input.roomId, input.eventId);
   if (existing) {
     // Someone else's event, or one of another operation, is not this request's to read (#162).

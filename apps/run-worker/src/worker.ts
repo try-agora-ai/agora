@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { RUN_TASK_QUEUE } from "@agora/contracts";
+import { RUN_TASK_QUEUE, toPublicId } from "@agora/contracts";
 import { inRun, workflowSpans } from "@agora/telemetry";
 import type { Context as ActivityContext } from "@temporalio/activity";
 import {
@@ -26,7 +26,8 @@ export const workflowInterceptorModules = [
 
 /**
  * #22: an activity of a run's workflow runs as part of the run, so every span it opens (Postgres, the model's call)
- * carries the run's id. The workflow's id is the run's (`run_…`); the queue's activities belong to no one run.
+ * carries the run's id. The workflow's id is the run's (`run_…`); the queue's activities belong to no one run. #233:
+ * the run's activities take its request first, which says the run it repeats when "Try again" launched it.
  */
 class RunActivityInboundInterceptor implements ActivityInboundCallsInterceptor {
   readonly #context: ActivityContext;
@@ -37,7 +38,13 @@ class RunActivityInboundInterceptor implements ActivityInboundCallsInterceptor {
 
   execute(input: ActivityExecuteInput, next: Next<ActivityInboundCallsInterceptor, "execute">): Promise<unknown> {
     const workflowId = this.#context.info.workflowExecution?.workflowId;
-    return workflowId?.startsWith("run_") ? inRun(workflowId, () => next(input)) : next(input);
+    if (!workflowId?.startsWith("run_")) return next(input);
+    const [request] = input.args;
+    const retryOf =
+      typeof request === "object" && request !== null && "retryOf" in request && typeof request.retryOf === "string"
+        ? toPublicId("run", request.retryOf)
+        : undefined;
+    return inRun(workflowId, () => next(input), retryOf);
   }
 }
 

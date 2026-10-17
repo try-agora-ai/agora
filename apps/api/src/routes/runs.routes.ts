@@ -38,6 +38,8 @@ const toWorkspaceRunDto = (run: WorkspaceRun): WorkspaceRunsResponse["runs"][num
   inputTokens: run.inputTokens,
   outputTokens: run.outputTokens,
   costMicroUsd: run.costMicroUsd,
+  retryOf: run.retryOf === null ? null : toPublicId("run", run.retryOf),
+  retriedBy: run.retriedBy === null ? null : toPublicId("run", run.retriedBy),
 });
 
 /** The `before` of the query as the domain reads it; the contract already checked its shape. */

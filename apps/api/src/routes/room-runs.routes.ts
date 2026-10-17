@@ -1,17 +1,18 @@
 import {
   DismissRunBody,
   fromPublicId,
+  type RetryRunResponse,
   RoomParam,
   RoomRunParam,
   type RunsNeedingAttentionResponse,
   toPublicId,
 } from "@agora/contracts";
-import { type Deps, dismissRun, listRunsNeedingAttention, type RunNeedingAttention } from "@agora/domain";
+import { type Deps, dismissRun, listRunsNeedingAttention, type RunNeedingAttention, retryRun } from "@agora/domain";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
-import { dismissRunProblem, NOT_FOUND } from "./rooms.problems.ts";
+import { dismissRunProblem, NOT_FOUND, retryRunProblem } from "./rooms.problems.ts";
 
 const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentionResponse["runs"][number] => {
   const ids = {
@@ -24,7 +25,7 @@ const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentio
     case "limit_reached":
       return { ...ids, status: run.status, reason: run.reason };
     case "failed":
-      return { ...ids, status: run.status, reason: run.reason };
+      return { ...ids, status: run.status };
     case "cancelled":
       return { ...ids, status: run.status, reason: run.reason };
     default:
@@ -34,8 +35,8 @@ const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentio
 
 /**
  * The runs of a Room that stopped at a limit or failed (#20), or were cancelled with nothing written (#37): the ones
- * whose line the Room still shows, and the
- * dismissal of that line. Mounted only by `roomRoutes`, behind its session and workspace check.
+ * whose line the Room still shows, the dismissal of that line, and "Try again" (#233). Mounted only by `roomRoutes`,
+ * behind its session and workspace check.
  */
 export const roomRunRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>()
@@ -62,4 +63,16 @@ export const roomRunRoutes = (deps: Deps) =>
         // The line is gone for everyone, whether this call dismissed it or an earlier one did.
         return c.body(null, 204);
       },
-    );
+    )
+    // #233: "Try again". No body: every click, by anyone, answers the run the first one launched, so the key of the
+    // operation is the run it repeats, not an event id of the client's.
+    .post("/:roomId/runs/:runId/retry", validate("param", RoomRunParam), async (c) => {
+      const param = c.req.valid("param");
+      const result = await retryRun({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", param.roomId) ?? "",
+        runId: fromPublicId("run", param.runId) ?? "",
+      });
+      if (!result.ok) return problem(c, retryRunProblem(result.error));
+      const body: RetryRunResponse = { runId: toPublicId("run", result.value.runId) };
+      return c.json(body, result.value.retried ? 201 : 200);
+    });

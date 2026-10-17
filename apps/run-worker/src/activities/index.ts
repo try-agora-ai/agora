@@ -17,7 +17,7 @@ import {
   renewAgentWriting,
   reportFinishedRun,
 } from "@agora/domain";
-import { recordFinishedRun } from "@agora/telemetry";
+import { markRunEnd, recordFinishedRun } from "@agora/telemetry";
 import { ApplicationFailure, CancelledFailure, Context } from "@temporalio/activity";
 import type { RunSettings } from "../config.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "../workflows/model-failure.ts";
@@ -82,13 +82,18 @@ const authOf = (request: RunRequest): AuthContext => ({
 const writingOf = (request: RunRequest) => ({ roomId: request.roomId, agentId: request.agentId, runId: request.runId });
 
 export function createActivities(deps: ActivityDeps, settings: RunSettings) {
-  /** #22: the run just ended: its metrics, and the alert of its workspace's daily cost. */
+  /**
+   * #22: the run just ended: its metrics, and the alert of its workspace's daily cost. #233: and how it ended, on the
+   * span of this step.
+   */
   const reportEnd = async (request: RunRequest): Promise<void> => {
     const report = await reportFinishedRun(deps, authOf(request), {
       runId: request.runId,
       dailyCostAlertMicroUsd: settings.dailyCostAlertMicroUsd,
     });
-    if (report) recordFinishedRun(report);
+    if (!report) return;
+    recordFinishedRun(report);
+    markRunEnd(report);
   };
   return {
     /** The worker's settings for a run, recorded in the history by a local activity: the workflow reads no config. */

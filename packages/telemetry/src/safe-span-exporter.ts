@@ -5,6 +5,9 @@ import {
   ALLOWED_EVENT_ATTRIBUTES,
   ALLOWED_SPAN_ATTRIBUTES,
   ATTR_AGORA_RUN_ID,
+  ATTR_AGORA_RUN_OUTCOME,
+  ATTR_AGORA_RUN_RETRY_OF,
+  ATTR_AGORA_RUN_STATUS,
   ATTR_DB_COLLECTION_NAME,
   ATTR_DB_OPERATION_NAME,
   ATTR_DB_QUERY_TEXT,
@@ -32,6 +35,24 @@ function runIdOf(attributes: Attributes): string | undefined {
     if (typeof value === "string" && RUN_ID.test(value)) return value;
   }
   return undefined;
+}
+
+// A code of our closed lists (`failed`, `model_unavailable`): never words of the provider's.
+const CODE = /^[a-z_]+$/;
+
+/**
+ * #233: how a run ended, as codes, and the run it repeats, as a run's id: the reason of a failure is told by the span
+ * of the run, never by the Room. Anything else under these names stays in the process.
+ */
+function runEndOf(attributes: Attributes): Attributes {
+  const kept: Attributes = {};
+  const retryOf = attributes[ATTR_AGORA_RUN_RETRY_OF];
+  if (typeof retryOf === "string" && RUN_ID.test(retryOf)) kept[ATTR_AGORA_RUN_RETRY_OF] = retryOf;
+  for (const key of [ATTR_AGORA_RUN_STATUS, ATTR_AGORA_RUN_OUTCOME]) {
+    const value = attributes[key];
+    if (typeof value === "string" && CODE.test(value)) kept[key] = value;
+  }
+  return kept;
 }
 
 function pick(attributes: Attributes, allowed: ReadonlySet<string>): Attributes {
@@ -88,7 +109,11 @@ function sanitizeSpan(span: ReadableSpan): ReadableSpan {
   const runId = runIdOf(span.attributes);
   // Only a run's id leaves under the run's name, whatever a span set there.
   const { [ATTR_AGORA_RUN_ID]: _set, ...allowed } = pick(span.attributes, ALLOWED_SPAN_ATTRIBUTES);
-  let attributes: Attributes = runId === undefined ? allowed : { ...allowed, [ATTR_AGORA_RUN_ID]: runId };
+  let attributes: Attributes = {
+    ...allowed,
+    ...(runId !== undefined && { [ATTR_AGORA_RUN_ID]: runId }),
+    ...runEndOf(span.attributes),
+  };
   if (name.startsWith(PG_QUERY_SPAN_PREFIX)) {
     // The pg instrumentation names a query by the name of a prepared statement or by the first word of the SQL,
     // and records the SQL text: both are replaced by the operation and the table, as the convention names them.

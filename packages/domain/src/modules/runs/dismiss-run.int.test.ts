@@ -58,8 +58,8 @@ async function attention(deps: TestDeps, reader: AuthContext, roomId: string) {
   return listed.value;
 }
 
-// fails if: a run that stopped or failed is not listed for whoever opens the Room, with why and who asked, or stays
-// listed once its line was dismissed; or a repeated dismissal writes again
+// fails if: a run that stopped or failed is not listed for whoever opens the Room, with who asked (and not why,
+// #233), or stays listed once its line was dismissed; or a repeated dismissal writes again
 it("who asked dismisses the line of a run that failed: once in the log, and no longer listed for anyone", async () => {
   const deps = makeTestDeps();
   const {
@@ -84,7 +84,6 @@ it("who asked dismisses the line of a run that failed: once in the log, and no l
       triggerSeq,
       requestedBy: beaAuth.userId,
       status: "failed",
-      reason: "model_unavailable",
     },
   ]);
   expect(first).toEqual({ ok: true, value: { dismissed: true } });

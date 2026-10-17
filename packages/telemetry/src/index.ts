@@ -2,6 +2,7 @@ export { recordFinishedRun } from "./run-metrics.ts";
 export {
   exportLog,
   inRun,
+  markRunEnd,
   shutdownTelemetry,
   startTelemetry,
   traceFields,

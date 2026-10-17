@@ -48,7 +48,8 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       triggerSeq: payload.triggerSeq,
     };
     const system = { ...header, type: event.type, author: { type: "system" } } as const;
-    // #20, #37: a run that stopped, failed or was cancelled says why, and who asked for it.
+    // #20, #37: a run that stopped, failed or was cancelled says who asked for it; one that stopped, at which limit,
+    // and a cancelled one what it left, but never why a run failed (ADR-0040).
     switch (payload.status) {
       case "limit_reached":
         return {
@@ -63,12 +64,7 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       case "failed":
         return {
           ...system,
-          payload: {
-            ...run,
-            status: payload.status,
-            reason: payload.reason,
-            requestedBy: toPublicId("user", payload.requestedBy),
-          },
+          payload: { ...run, status: payload.status, requestedBy: toPublicId("user", payload.requestedBy) },
         };
       case "cancelled":
         return {
@@ -80,6 +76,11 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
             requestedBy: toPublicId("user", payload.requestedBy),
           },
         };
+      case "queued":
+        // #233: a run launched again by "Try again" says which run it repeats.
+        return payload.retryOf === undefined
+          ? { ...system, payload: { ...run, status: payload.status } }
+          : { ...system, payload: { ...run, status: payload.status, retryOf: toPublicId("run", payload.retryOf) } };
       default:
         return { ...system, payload: { ...run, status: payload.status } };
     }

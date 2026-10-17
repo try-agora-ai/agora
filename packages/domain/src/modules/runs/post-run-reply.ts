@@ -159,6 +159,8 @@ async function recordEnd(
       agentId: toPublicId("agent", run.agentId),
       status,
       outcome: ENDINGS[status === "done" ? "finished" : "cancelled"].outcome,
+      // #233: a run launched again by "Try again" says, in each of its lines, the run it repeats.
+      ...(run.retryOf !== null && { retryOf: toPublicId("run", run.retryOf) }),
     });
   }
   await stopAgentWriting(deps, { roomId: run.roomId, agentId: run.agentId, runId: run.id });
