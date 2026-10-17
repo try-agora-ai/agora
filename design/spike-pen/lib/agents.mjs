@@ -51,8 +51,8 @@ export const mentionOptions = ["Agent", "Person"].flatMap((kind) =>
             type: "ref",
             id: `${id}-avatar`,
             name: "Avatar",
-            ref: "avatar-person",
-            descendants: { "avatar-person-initials": { content: kind === "Agent" ? "AT" : "AS" } },
+            ref: `avatar-${kind.toLowerCase()}`,
+            descendants: { [`avatar-${kind.toLowerCase()}-initials`]: { content: kind === "Agent" ? "AT" : "AS" } },
           },
           {
             type: "frame",
@@ -119,8 +119,8 @@ export const agentCatalogRows = [
             type: "ref",
             id: `${id}-avatar`,
             name: "Avatar",
-            ref: "avatar-person",
-            descendants: { "avatar-person-initials": { content: "AT" } },
+            ref: "avatar-agent",
+            descendants: { "avatar-agent-initials": { content: "AT" } },
           },
           {
             type: "frame",
@@ -213,8 +213,8 @@ export const agentProfiles = ["Workspace", "Archived"].map((kind) => {
               type: "ref",
               id: `${id}-avatar`,
               name: "Avatar",
-              ref: "avatar-person",
-              descendants: { "avatar-person-initials": { content: "AT" } },
+              ref: "avatar-agent",
+              descendants: { "avatar-agent-initials": { content: "AT" } },
             },
             {
               type: "frame",

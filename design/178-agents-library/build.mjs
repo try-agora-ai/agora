@@ -104,7 +104,7 @@ return rows}
 const l=fr(main,"List",{width:"fill_container",layout:"vertical",padding:S(1),cornerRadius:R("lg"),stroke:C("border"),strokeWidth:1});
 for(const k of cfg.items){const[n,ini,d,m]=AGENTS[k];const kind=cfg.tab==="archived"?"archived":"workspace";
 const P="agent-catalog-row-"+kind+"-"+(k===cfg.active?"active":"default");
-const dd={[P+"-avatar/avatar-person-initials"]:{content:ini},[P+"-name"]:{content:n},[P+"-description"]:{content:d},[P+"-model-text"]:{content:m}};
+const dd={[P+"-avatar/avatar-agent-initials"]:{content:ini},[P+"-name"]:{content:n},[P+"-description"]:{content:d},[P+"-model-text"]:{content:m}};
 if(!cfg.manage)dd[P+(kind==="archived"?"-restore":"-menu")]={enabled:false};
 rows[k]=ref(l,n,P,dd,{width:"fill_container"})}
 return rows};
@@ -118,7 +118,7 @@ const scrim=p=>fr(p,"Scrim",{x:0,y:0,width:W,height:H,fill:C("foreground"),opaci
 const dialog=(p,id,d,w,y)=>ref(p,"Dialog",id,d,{x:(W-w)/2,y});
 // The profile slides in from the right, over the catalog (docs/DESIGN.md: a Sheet, 400 wide).
 const profile=(p,k,cfg)=>{const[n,ini,d,m,v,by,ed]=AGENTS[k];const P="agent-profile-"+(cfg.archived?"archived":"workspace");
-const dd={[P+"-avatar/avatar-person-initials"]:{content:ini},[P+"-name"]:{content:n},[P+"-description"]:{content:d},[P+"-model-value"]:{content:m},[P+"-version-value"]:{content:"Version "+v},[P+"-created-value"]:{content:by},[P+"-edited-value"]:{content:ed}};
+const dd={[P+"-avatar/avatar-agent-initials"]:{content:ini},[P+"-name"]:{content:n},[P+"-description"]:{content:d},[P+"-model-value"]:{content:m},[P+"-version-value"]:{content:"Version "+v},[P+"-created-value"]:{content:by},[P+"-edited-value"]:{content:ed}};
 if(!cfg.manage)dd[P+"-footer"]={enabled:false};
 return ref(p,"Agent profile",P,dd,{x:W-400,y:0,height:H})};
 `;

@@ -5901,9 +5901,9 @@
           "type": "ref",
           "id": "agent-row-default-avatar",
           "name": "Avatar",
-          "ref": "avatar-person",
+          "ref": "avatar-agent",
           "descendants": {
-            "avatar-person-initials": {
+            "avatar-agent-initials": {
               "content": "AT"
             }
           }
@@ -5981,9 +5981,9 @@
           "type": "ref",
           "id": "agent-row-active-avatar",
           "name": "Avatar",
-          "ref": "avatar-person",
+          "ref": "avatar-agent",
           "descendants": {
-            "avatar-person-initials": {
+            "avatar-agent-initials": {
               "content": "AT"
             }
           }
@@ -6557,9 +6557,9 @@
           "type": "ref",
           "id": "mention-option-agent-default-avatar",
           "name": "Avatar",
-          "ref": "avatar-person",
+          "ref": "avatar-agent",
           "descendants": {
-            "avatar-person-initials": {
+            "avatar-agent-initials": {
               "content": "AT"
             }
           }
@@ -6654,9 +6654,9 @@
           "type": "ref",
           "id": "mention-option-agent-active-avatar",
           "name": "Avatar",
-          "ref": "avatar-person",
+          "ref": "avatar-agent",
           "descendants": {
-            "avatar-person-initials": {
+            "avatar-agent-initials": {
               "content": "AT"
             }
           }
@@ -6940,7 +6940,7 @@
                 "mention-option-agent-active-name": {
                   "content": "Atlas"
                 },
-                "mention-option-agent-active-avatar/avatar-person-initials": {
+                "mention-option-agent-active-avatar/avatar-agent-initials": {
                   "content": "AT"
                 }
               }
@@ -6955,7 +6955,7 @@
                 "mention-option-agent-default-name": {
                   "content": "Nova"
                 },
-                "mention-option-agent-default-avatar/avatar-person-initials": {
+                "mention-option-agent-default-avatar/avatar-agent-initials": {
                   "content": "NO"
                 }
               }
@@ -8516,9 +8516,9 @@
               "type": "ref",
               "id": "agent-catalog-row-workspace-default-avatar",
               "name": "Avatar",
-              "ref": "avatar-person",
+              "ref": "avatar-agent",
               "descendants": {
-                "avatar-person-initials": {
+                "avatar-agent-initials": {
                   "content": "AT"
                 }
               }
@@ -8641,9 +8641,9 @@
               "type": "ref",
               "id": "agent-catalog-row-workspace-active-avatar",
               "name": "Avatar",
-              "ref": "avatar-person",
+              "ref": "avatar-agent",
               "descendants": {
-                "avatar-person-initials": {
+                "avatar-agent-initials": {
                   "content": "AT"
                 }
               }
@@ -8766,9 +8766,9 @@
               "type": "ref",
               "id": "agent-catalog-row-archived-default-avatar",
               "name": "Avatar",
-              "ref": "avatar-person",
+              "ref": "avatar-agent",
               "descendants": {
-                "avatar-person-initials": {
+                "avatar-agent-initials": {
                   "content": "AT"
                 }
               }
@@ -8892,9 +8892,9 @@
               "type": "ref",
               "id": "agent-profile-workspace-avatar",
               "name": "Avatar",
-              "ref": "avatar-person",
+              "ref": "avatar-agent",
               "descendants": {
-                "avatar-person-initials": {
+                "avatar-agent-initials": {
                   "content": "AT"
                 }
               }
@@ -9194,9 +9194,9 @@
               "type": "ref",
               "id": "agent-profile-archived-avatar",
               "name": "Avatar",
-              "ref": "avatar-person",
+              "ref": "avatar-agent",
               "descendants": {
-                "avatar-person-initials": {
+                "avatar-agent-initials": {
                   "content": "AT"
                 }
               }
@@ -14148,7 +14148,7 @@
                 "mention-option-agent-active-name": {
                   "content": "Atlas"
                 },
-                "mention-option-agent-active-avatar/avatar-person-initials": {
+                "mention-option-agent-active-avatar/avatar-agent-initials": {
                   "content": "AT"
                 }
               }
@@ -14246,7 +14246,7 @@
                 "mention-option-agent-default-name": {
                   "content": "Atlas"
                 },
-                "mention-option-agent-default-avatar/avatar-person-initials": {
+                "mention-option-agent-default-avatar/avatar-agent-initials": {
                   "content": "AT"
                 }
               }
@@ -14261,7 +14261,7 @@
                 "mention-option-agent-default-name": {
                   "content": "Nova"
                 },
-                "mention-option-agent-default-avatar/avatar-person-initials": {
+                "mention-option-agent-default-avatar/avatar-agent-initials": {
                   "content": "NO"
                 }
               }

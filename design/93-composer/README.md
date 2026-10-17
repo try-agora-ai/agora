@@ -26,11 +26,10 @@ Já estavam na biblioteca desde a #17 e ganharam no código o nome e as props: `
 
 ## Diferenças conhecidas entre o desenho e o app
 
-1. **Avatar de agent.** Na opção, a biblioteca usa o avatar de pessoa; o app usa o de agent (`agent-tint`, iniciais em `primary`). É a [#217](https://github.com/try-agora-ai/agora/issues/217), que vale para todas as peças de agent; mudar `Agents / Mention option` aqui alteraria um componente existente.
-2. **Sombra da lista.** O app tem `shadow-md`; o `.pen` não desenha sombra (o mesmo limite da #17).
-3. **`State=Refused`.** É de antes da #111: o motivo dentro da linha das ações. No app, a mensagem que a API devolve tem o motivo na linha acima e a borda vermelha, como `Error empty`, com o texto de volta. A tela `Room / Composer / Refused by the API` desenha o que o app faz, com instâncias de `Error empty`; redesenhar a variante existente fica para a decisão do fundador.
-4. **`State=Empty`.** É de antes da #17, sem o botão de menção. O compositor vazio do app é `State=With mention button`.
-5. **Menção no compositor.** A biblioteca dá ao destaque `spacing/0.5` de cada lado; no app o fundo fica só atrás das letras, porque o texto é o da textarea.
+1. **Sombra da lista.** O app tem `shadow-md`; o `.pen` não desenha sombra (o mesmo limite da #17).
+2. **`State=Refused`.** É de antes da #111: o motivo dentro da linha das ações. No app, a mensagem que a API devolve tem o motivo na linha acima e a borda vermelha, como `Error empty`, com o texto de volta. A tela `Room / Composer / Refused by the API` desenha o que o app faz, com instâncias de `Error empty`; redesenhar a variante existente fica para a decisão do fundador.
+3. **`State=Empty`.** É de antes da #17, sem o botão de menção. O compositor vazio do app é `State=With mention button`.
+4. **Menção no compositor.** A biblioteca dá ao destaque `spacing/0.5` de cada lado; no app o fundo fica só atrás das letras, porque o texto é o da textarea.
 
 ## O que a issue pedia e não entrou
 

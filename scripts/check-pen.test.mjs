@@ -132,3 +132,88 @@ test("the composer screens of #93 show the placeholder muted and the composer fo
     ["$agora:color/ring 2", "$agora:color/ring 2", "$agora:color/ring 2"],
   );
 });
+
+// fails if: an agent piece of the library draws the agent with the person avatar, while the app gives it the agent
+// avatar (avatar.tsx, Kind=Agent, #213; #217)
+test("the library's agent pieces use the agent avatar and the person mention option the person avatar", () => {
+  const lib = JSON.parse(readFileSync(join(dir, "agora.lib.pen"), "utf8"));
+  const avatars = {};
+  const walk = (node) => {
+    if (node.name === "Avatar" && node.type === "ref") avatars[node.id] = node.ref;
+    for (const child of node.children ?? []) walk(child);
+  };
+  for (const node of lib.children) {
+    if (/^(mention-option|agent-catalog-row|agent-profile|agent-row)-/.test(node.id)) walk(node);
+  }
+  assert.deepEqual(avatars, {
+    "mention-option-agent-default-avatar": "avatar-agent",
+    "mention-option-agent-active-avatar": "avatar-agent",
+    "mention-option-person-default-avatar": "avatar-person",
+    "mention-option-person-active-avatar": "avatar-person",
+    "agent-catalog-row-workspace-default-avatar": "avatar-agent",
+    "agent-catalog-row-workspace-active-avatar": "avatar-agent",
+    "agent-catalog-row-archived-default-avatar": "avatar-agent",
+    "agent-profile-workspace-avatar": "avatar-agent",
+    "agent-profile-archived-avatar": "avatar-agent",
+    "agent-row-default-avatar": "avatar-agent",
+    "agent-row-active-avatar": "avatar-agent",
+    "agent-row-default-description-avatar": "avatar-agent",
+    "agent-row-active-description-avatar": "avatar-agent",
+  });
+});
+
+// fails if: an override of an instance names a node its component does not have (an initials override still aimed at
+// the person avatar after the piece moved to the agent avatar), so pen.dev drops it and the screen shows the default
+const unresolvedOverrides = (doc, components, prefix) => {
+  const subtree = (node, ids = new Map()) => {
+    ids.set(node.id, node);
+    for (const child of node.children ?? []) subtree(child, ids);
+    return ids;
+  };
+  const resolves = (componentId, path) => {
+    let node = components.get(componentId);
+    for (const segment of path) {
+      const found = node && subtree(node).get(segment.startsWith(prefix) ? segment.slice(prefix.length) : segment);
+      if (!found) return false;
+      node = found.type === "ref" ? components.get(found.ref.replace(prefix, "")) : found;
+    }
+    return true;
+  };
+  const found = [];
+  const visit = (node) => {
+    if (node.type === "ref") {
+      for (const key of Object.keys(node.descendants ?? {})) {
+        if (!resolves(node.ref.replace(prefix, ""), key.split("/"))) found.push(`${node.ref} ${key}`);
+      }
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  for (const node of doc.children) visit(node);
+  return found;
+};
+
+test("every override in the library and in the screens with agent pieces names a node of its component", () => {
+  const lib = JSON.parse(readFileSync(join(dir, "agora.lib.pen"), "utf8"));
+  const components = new Map(lib.children.map((node) => [node.id, node]));
+  const screens = [
+    "17-agents/add-agent.pen",
+    "17-agents/members-agents.pen",
+    "17-agents/mentions.pen",
+    "93-composer/composer.pen",
+    "176-agent-working/proposals.pen",
+    "178-agents-library/catalog.pen",
+    "178-agents-library/form.pen",
+    "178-agents-library/profile.pen",
+  ];
+  const found = [
+    ...unresolvedOverrides(lib, components, ""),
+    ...screens.flatMap((screen) =>
+      unresolvedOverrides(
+        JSON.parse(readFileSync(fileURLToPath(new URL(`../design/${screen}`, import.meta.url)), "utf8")),
+        components,
+        "agora:",
+      ).map((line) => `${screen} ${line}`),
+    ),
+  ];
+  assert.deepEqual(found, []);
+});
