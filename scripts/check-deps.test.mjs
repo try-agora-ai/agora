@@ -161,6 +161,8 @@ for (const [spec, allowed] of [
   ["~0.4.0", true],
   [">=1.2.0 <2", true],
   ["1.0.0-beta.1", true],
+  ["4.6.0 - 4.6.5", true],
+  ["1.2 - 1.4.x || >=2", true],
   ["npm:left-pad@^1.3.0", false],
   ["git+https://github.com/someone/zod.git", false],
   ["github:someone/zod", false],

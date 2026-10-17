@@ -141,9 +141,12 @@ export function readCatalog(rootManifest) {
   return rootManifest?.workspaces?.catalog ?? {};
 }
 
-// One or more comparators (`^1.2.3`, `>=1.2 <2`, `1.0.0-beta.1`), joined by spaces or `||`. Anything else names
-// where the code comes from (`npm:other@1`, `git+…`, `file:`, `link:`, a URL, `user/repo`) or a moving tag.
-const COMPARATOR = String.raw`(?:[\^~]|[<>]=?|=)?v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?`;
+// One or more comparators (`^1.2.3`, `>=1.2 <2`, `1.0.0-beta.1`) or hyphen ranges (`1.2.0 - 1.4`), joined by spaces
+// or `||`, as node-semver reads them. Anything else names where the code comes from (`npm:other@1`, `git+…`,
+// `file:`, `link:`, a URL, `user/repo`) or a moving tag. `Bun.semver` cannot decide it: it takes `latest`, and any
+// text it does not parse, for "any version".
+const VERSION = String.raw`v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?`;
+const COMPARATOR = String.raw`(?:${VERSION}\s+-\s+${VERSION}|(?:[\^~]|[<>]=?|=)?${VERSION})`;
 const VERSION_RANGE = new RegExp(String.raw`^\s*${COMPARATOR}(?:\s*(?:\|\|\s*)?${COMPARATOR})*\s*$`);
 
 /**
