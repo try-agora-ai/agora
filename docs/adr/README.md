@@ -13,7 +13,7 @@ Cada arquivo desta pasta registra uma decisão sobre como o código é construí
 - **Substituição nas duas pontas, no mesmo pull request:** o ADR novo traz `Substitui: ADR-KKKK`, e a linha `Status` do antigo passa a `substituída por ADR-MMMM`. Atualize também o índice abaixo.
 - **Diga a verdade sobre o código.** A seção "Como é conferido" nomeia o teste, a regra de lint ou o check que impõe a decisão. Se a decisão ainda não está no código, ela diz isso.
 
-O índice é mantido à mão e conferido na revisão do pull request.
+O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora dele ou se uma linha apontar para arquivo que não existe; o título, o status e a data são conferidos na revisão do pull request.
 
 ## Índice
 
