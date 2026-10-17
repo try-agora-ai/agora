@@ -24,21 +24,26 @@ import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 // The header Temporal's OpenTelemetry interceptor carries the trace in, and the W3C `traceparent` in it.
 const TRACE_HEADER = "_tracer-data";
 
-let env: TestWorkflowEnvironment;
+let continuing: TestWorkflowEnvironment;
+// A server with Temporal's default limits, where the queue does not continue as new in these tests.
+let uncontinued: TestWorkflowEnvironment;
 beforeAll(async () => {
-  env = await TestWorkflowEnvironment.createLocal({
-    server: { extraArgs: ["--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=1"] },
-  });
+  [continuing, uncontinued] = await Promise.all([
+    TestWorkflowEnvironment.createLocal({
+      server: { extraArgs: ["--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=1"] },
+    }),
+    TestWorkflowEnvironment.createLocal(),
+  ]);
 });
 afterAll(async () => {
-  await env?.teardown();
+  await Promise.all([continuing?.teardown(), uncontinued?.teardown()]);
 });
 
 /**
  * A client whose every signal goes in the trace `traceparent()` names when it is sent, as the API's do: the header is
  * the one the API's interceptor writes.
  */
-function clientSending(traceparent: () => string): Client {
+function clientSending(env: TestWorkflowEnvironment, traceparent: () => string): Client {
   const traced = <T extends { headers: Record<string, unknown> }>(input: T): T => ({
     ...input,
     headers: { ...input.headers, [TRACE_HEADER]: defaultPayloadConverter.toPayload({ traceparent: traceparent() }) },
@@ -55,7 +60,7 @@ function clientSending(traceparent: () => string): Client {
 }
 
 /** The trace id the run's workflow was started in, from the header of its first event. */
-async function traceOfRun(runId: string): Promise<string | undefined> {
+async function traceOfRun(env: TestWorkflowEnvironment, runId: string): Promise<string | undefined> {
   const history = await env.client.workflow.getHandle(runWorkflowId(runId)).fetchHistory();
   const header = history.events?.[0]?.workflowExecutionStartedEventAttributes?.header?.fields?.[TRACE_HEADER];
   if (!header) return undefined;
@@ -63,7 +68,11 @@ async function traceOfRun(runId: string): Promise<string | undefined> {
 }
 
 /** The arguments each execution of the queue started with, from `runId` along the chain of its continuations. */
-async function inputsOfQueue(workflowId: string, runId: string | undefined): Promise<unknown[][]> {
+async function inputsOfQueue(
+  env: TestWorkflowEnvironment,
+  workflowId: string,
+  runId: string | undefined,
+): Promise<unknown[][]> {
   const inputs: unknown[][] = [];
   for (let next = runId; next; ) {
     const events = (await env.client.workflow.getHandle(workflowId, next).fetchHistory()).events ?? [];
@@ -115,14 +124,18 @@ const traces = [
 ];
 
 /**
- * Three requests for the agent `agent`, each in its own trace, sent while no worker runs: they wait in the queue's
- * first task, and two of them are still waiting when it continues as new. Resolves once the three runs are done, with
- * the trace each run started in and the arguments of each execution of the queue.
+ * The three requests for the agent `agent` (by default its runs 1, 2 and 3), each in its own trace, sent while no
+ * worker runs: they wait in the queue's first task, and on `env` two of them are still waiting when it continues as
+ * new. Resolves once the runs are done, with the trace each request's run started in and the arguments of each
+ * execution of the queue.
  */
-async function continuedQueue(agent: number) {
-  const requests = [request(agent, 1), request(agent, 2), request(agent, 3)];
+async function continuedQueue(
+  agent: number,
+  { runs = [1, 2, 3], on: env = continuing }: { runs?: number[]; on?: TestWorkflowEnvironment } = {},
+) {
+  const requests = runs.map((n) => request(agent, n));
   let sent = 0;
-  const client = clientSending(() => `00-${traces[sent]}-00f067aa0ba902b7-01`);
+  const client = clientSending(env, () => `00-${traces[sent]}-00f067aa0ba902b7-01`);
   const queueId = agentQueueWorkflowId(requests[0]?.roomId ?? "", requests[0]?.agentId ?? "");
   let firstRunId: string | undefined;
   for (const run of requests) {
@@ -163,12 +176,13 @@ async function continuedQueue(agent: number) {
       await handle.result();
     }
   });
-  // Continued once more after the last run, the queue waits, empty, for the next one.
-  await env.client.workflow.getHandle(queueId).terminate();
+  // Continued once more after the last run, the queue waits, empty, for the next one; one that did not continue ended.
+  const queue = env.client.workflow.getHandle(queueId);
+  if ((await queue.describe()).status.name === "RUNNING") await queue.terminate();
   return {
     requests,
-    started: await Promise.all(requests.map((run) => traceOfRun(run.runId))),
-    inputs: await inputsOfQueue(queueId, firstRunId),
+    started: await Promise.all(requests.map((run) => traceOfRun(env, run.runId))),
+    inputs: await inputsOfQueue(env, queueId, firstRunId),
   };
 }
 
@@ -198,4 +212,15 @@ it("the state the queue continues with holds the waiting runs' ids and each one'
     [requests.slice(2), { [third?.runId ?? ""]: traceparent(traces[2]) }],
     [[], {}],
   ]);
+});
+
+// fails if: a run sent again while it waits, as a relaunch can (ADR-0034), starts in the trace of the request that sent
+// it again instead of the one that first asked for it, once the queue continues as new
+it.each([
+  ["after the queue continues as new", () => continuing],
+  ["when the queue does not continue", () => uncontinued],
+])("a run sent again while it waits keeps the trace of its first request, %s", async (_, on) => {
+  const { started } = await continuedQueue(3, { runs: [1, 2, 2], on: on() });
+
+  expect(started).toEqual([traces[0], traces[1], traces[1]]);
 });
