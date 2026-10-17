@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { Users } from "lucide-react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { Hash, Users } from "lucide-react";
 import { expect, it, vi } from "vitest";
 import { SidebarMenu, SidebarProvider } from "@/components/ui/sidebar";
 import { Item } from "./item.tsx";
@@ -50,4 +50,49 @@ it("a plain click opens in the page; a click with Ctrl is left to the browser", 
 
   expect(fireEvent.click(link)).toBe(false);
   expect(onOpen).toHaveBeenCalledTimes(1);
+});
+
+const renderRoom = (state: "default" | "active", signals: { mentioned?: boolean; working?: boolean }) =>
+  render(
+    <SidebarProvider>
+      <SidebarMenu>
+        <Item state={state} icon={Hash} label="Launch plan" href="/rooms/launch" onOpen={vi.fn()} {...signals} />
+      </SidebarMenu>
+    </SidebarProvider>,
+  );
+
+// fails if: the "@" or the working dots are only a symbol or a colour, with nothing for a screen reader
+it.each([
+  [{ mentioned: true }, "Launch plan, mentioned"],
+  [{ working: true }, "Launch plan, agent working"],
+  [{ mentioned: true, working: true }, "Launch plan, agent working, mentioned"],
+  [{}, "Launch plan"],
+] as const)("a Room with %o is read as %s", (signals, name) => {
+  renderRoom("default", signals);
+
+  expect(screen.getByRole("link")).toHaveAccessibleName(name);
+});
+
+// fails if: the dots come after the "@", which keeps the right edge it has alone (#176), or the symbols are read out
+it('Mentioned=Yes, Working=Yes puts the working dots before the "@", both hidden from screen readers', () => {
+  renderRoom("default", { mentioned: true, working: true });
+
+  const link = screen.getByRole("link");
+  const dots = link.querySelector('[data-slot="working-dots"]');
+  const at = within(link).getByText("@");
+  expect(dots).toHaveAttribute("aria-hidden", "true");
+  expect(at).toHaveAttribute("aria-hidden", "true");
+  expect(dots?.compareDocumentPosition(at)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+// fails if: on the Room open the "@" or the dots keep the sidebar primary, the colour of the fill they sit on
+it.each([
+  ["default", "text-sidebar-primary", "bg-sidebar-foreground"],
+  ["active", "text-sidebar-primary-foreground", "bg-sidebar-primary-foreground"],
+] as const)("State=%s draws the @ in %s and the dots in %s", (state, at, dot) => {
+  renderRoom(state, { mentioned: true, working: true });
+
+  const link = screen.getByRole("link");
+  expect(within(link).getByText("@")).toHaveClass(at);
+  for (const each of link.querySelectorAll(".working-dot")) expect(each).toHaveClass(dot);
 });

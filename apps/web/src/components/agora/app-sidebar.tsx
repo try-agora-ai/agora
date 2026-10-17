@@ -1,5 +1,5 @@
 import type { MeResponse, RoomListResponse } from "@agora/contracts";
-import { Activity, Hash, Library, MessagesSquare, PanelsTopLeft, Plus, Settings2, Users } from "lucide-react";
+import { Activity, Library, MessagesSquare, PanelsTopLeft, Settings2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -10,12 +10,12 @@ import {
   SidebarHeader,
   SidebarMenu,
 } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
 import { initialsOf } from "@/lib/initials.ts";
-import { ALL_ROOMS_PATH, MEMBERS_PATH, RUNS_PATH, roomPath } from "@/lib/route.ts";
+import { ALL_ROOMS_PATH, MEMBERS_PATH, RUNS_PATH } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
+import { RoomList } from "./room-list.tsx";
 import { Wordmark } from "./wordmark.tsx";
 
 type Common = {
@@ -56,7 +56,7 @@ type Props = Common & (RoomsArea | ManageArea);
 
 /**
  * pen.dev: Navigation / AppSidebar (Area=Work|Library|Manage, Rooms=Some|Empty), design/89-navigation/. In Work and
- * Library, a Navigation / Item for each Room and the "+" that opens New room; in Manage, its pages. The button of the
+ * Library, the Navigation / Room list (#91); in Manage, its pages. The button of the
  * current area shows its name; the others are icons. Rooms is the `rooms` list.
  */
 export function AppSidebar(props: Props) {
@@ -127,7 +127,13 @@ export function AppSidebar(props: Props) {
       </SidebarHeader>
       <SidebarContent className="gap-1">
         {props.area !== "manage" ? (
-          <RoomsGroup {...props} />
+          <RoomList
+            rooms={props.rooms}
+            error={props.roomsError}
+            selectedRoomId={props.selectedRoomId}
+            onOpenRoom={props.onOpenRoom}
+            onNewRoom={props.onNewRoom}
+          />
         ) : (
           <SidebarGroup className="gap-1 p-0">
             <SidebarGroupLabel
@@ -171,62 +177,5 @@ export function AppSidebar(props: Props) {
         <ProfileButton name={user.name} email={user.email} onSignOut={onSignOut} signingOut={signingOut} />
       </SidebarFooter>
     </Sidebar>
-  );
-}
-
-/** Work and Library: the person's Rooms and the "+" that opens New room. */
-function RoomsGroup({ rooms, roomsError, selectedRoomId, onOpenRoom, onNewRoom }: RoomsArea) {
-  return (
-    <SidebarGroup className="gap-1 p-0">
-      <div className="flex items-center">
-        <SidebarGroupLabel
-          id="rooms-label"
-          className="h-auto flex-1 px-0 text-xs leading-[18px] font-normal text-sidebar-foreground"
-        >
-          Rooms
-        </SidebarGroupLabel>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg:not([class*='size-'])]:size-6"
-          aria-label="New room"
-          onClick={onNewRoom}
-        >
-          <Plus />
-        </Button>
-      </div>
-      {roomsError !== null && (
-        <p role="alert" className="text-xs">
-          {roomsError}
-        </p>
-      )}
-      {rooms === null && roomsError === null && <Skeleton className="h-9 bg-sidebar-accent" />}
-      {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}
-      {rooms?.length === 0 && <p className="text-xs leading-[18px] text-sidebar-foreground/64">No Rooms yet</p>}
-      {rooms !== null && (
-        <SidebarMenu aria-labelledby="rooms-label" className="gap-1">
-          {rooms.map((room) => (
-            <Item
-              key={room.id}
-              state={room.id === selectedRoomId ? "active" : "default"}
-              icon={Hash}
-              label={room.name}
-              href={roomPath(room.id)}
-              onOpen={() => onOpenRoom(room.id)}
-            >
-              {/* pen.dev, Navigation / Room item, Mentioned=Yes (#17): a mention not seen yet, until the Room opens. */}
-              {room.mentioned && (
-                <>
-                  <span aria-hidden className="shrink-0 text-[13px] leading-5 font-semibold text-sidebar-primary">
-                    @
-                  </span>
-                  <span className="sr-only">, mentioned</span>
-                </>
-              )}
-            </Item>
-          ))}
-        </SidebarMenu>
-      )}
-    </SidebarGroup>
   );
 }
