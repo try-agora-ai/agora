@@ -1,6 +1,6 @@
 import type { WorkspaceRunsResponse } from "@agora/contracts";
 import { Activity } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type ApiClient, fetchAgents, fetchAllRooms, fetchWorkspaceRuns } from "@/lib/api.ts";
@@ -96,9 +96,14 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
     };
   }, [client]);
 
+  // The filters a page of Load more was asked with must still be the chosen ones when it answers.
+  const currentQuery = useRef(query);
+
   useEffect(() => {
     let current = true;
+    currentQuery.current = query;
     setList({ kind: "loading" });
+    setLoadingMore(false);
     void fetchWorkspaceRuns(client, query).then((result) => {
       if (!current) return;
       if (result.ok) setList({ kind: "loaded", ...result.value });
@@ -113,6 +118,7 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
   async function loadMore(before: string) {
     setLoadingMore(true);
     const result = await fetchWorkspaceRuns(client, { ...query, before });
+    if (currentQuery.current !== query) return;
     setLoadingMore(false);
     if (result.ok) {
       setList((was) =>

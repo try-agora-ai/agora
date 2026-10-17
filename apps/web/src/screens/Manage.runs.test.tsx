@@ -163,6 +163,38 @@ it("Load more brings the next page after the runs shown", async () => {
   expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
 });
 
+// fails if: a page of Load more that answers after a filter was chosen joins the runs of that filter or takes its total
+it("a page asked for before a filter changed does not join the filter's runs", async () => {
+  let answerLate: (reply: { status: number; body: unknown }) => void = () => undefined;
+  const late = new Promise<{ status: number; body: unknown }>((resolve) => {
+    answerLate = resolve;
+  });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([run(1)], NEXT),
+      [runsUrl({ before: NEXT })]: late,
+      [runsUrl({ status: "failed" })]: page([FAILED], null, { count: 1, costMicroUsd: 4_200 }),
+    },
+    "/manage/runs",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  fireEvent.pointerDown(screen.getByRole("button", { name: "State: All states" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Failed" }));
+  await waitFor(() => expect(rows()).toEqual([expect.stringContaining("Design team")]));
+
+  answerLate(page([run(3)], null));
+  await late;
+  // One turn of the event loop: enough for the late answer to reach the list, had the screen taken it.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(rows()).toEqual([expect.stringContaining("Design team")]);
+  expect(
+    within(screen.getByRole("region", { name: "Estimated cost" })).getByText("1 run · Oct 9 – Oct 16"),
+  ).toBeVisible();
+});
+
 // fails if: a period without runs shows an empty table, or a failure to load is not said
 it("says when the period has no runs, and when they could not be loaded", async () => {
   renderApp(
