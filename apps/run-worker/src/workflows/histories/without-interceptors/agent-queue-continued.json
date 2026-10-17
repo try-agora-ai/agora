@@ -76,9 +76,7 @@
         "identity": "agora-histories",
         "requestId": "970ee138-00dd-47d8-9c9d-f1d2055a3be2",
         "suggestContinueAsNew": true,
-        "suggestContinueAsNewReasons": [
-          "SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"
-        ],
+        "suggestContinueAsNewReasons": ["SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"],
         "historySizeBytes": "1109",
         "workerVersion": {
           "buildId": "@temporalio/worker@1.24.0+d8487756c767cfe531262a03eed32df766eff905dcae15479ffc941101d95c6c"
@@ -98,11 +96,7 @@
           "buildId": "@temporalio/worker@1.24.0+d8487756c767cfe531262a03eed32df766eff905dcae15479ffc941101d95c6c"
         },
         "sdkMetadata": {
-          "coreUsedFlags": [
-            3,
-            1,
-            2
-          ],
+          "coreUsedFlags": [3, 1, 2],
           "sdkName": "temporal-typescript",
           "sdkVersion": "1.24.0"
         },
@@ -188,9 +182,7 @@
         "identity": "agora-histories",
         "requestId": "f9aaf168-005a-402b-9b70-a009fa2066bb",
         "suggestContinueAsNew": true,
-        "suggestContinueAsNewReasons": [
-          "SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"
-        ],
+        "suggestContinueAsNewReasons": ["SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"],
         "historySizeBytes": "2228",
         "workerVersion": {
           "buildId": "@temporalio/worker@1.24.0+d8487756c767cfe531262a03eed32df766eff905dcae15479ffc941101d95c6c"
