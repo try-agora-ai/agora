@@ -6,6 +6,7 @@ import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { addRoomMember, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
+import { endRunWithoutReply } from "./end-run-without-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 
 // #18, item 4: each change of a run's state enters the Room's log as run.state_changed, by the Room's only writer,
@@ -126,3 +127,37 @@ it("a person removed from the Room before the run is written gets no run", async
   expect(queued).toEqual([]);
   expect((await runStates(deps, owner, roomId)).filter((event) => event.status !== undefined)).toEqual([]);
 });
+
+// fails if: a run that stops at a limit or fails does not say why and who asked for it, writes its state twice when
+// the change is repeated, or can still be done afterwards (#20)
+it.each([
+  { outcome: "step_limit", status: "limit_reached" },
+  { outcome: "active_time_limit", status: "limit_reached" },
+  { outcome: "cost_limit", status: "limit_reached" },
+  { outcome: "model_unavailable", status: "failed" },
+  { outcome: "model_refused", status: "failed" },
+  { outcome: "timeout", status: "failed" },
+  { outcome: "unexpected_error", status: "failed" },
+] as const)(
+  "a run that ends with $outcome ends $status once, with the reason and who asked",
+  async ({ outcome, status }) => {
+    const deps = makeTestDeps();
+    const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+    const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+    const runId = queued?.runId ?? "";
+    await changeRunState(deps, owner, { runId, status: "working" });
+
+    const ended = await endRunWithoutReply(deps, owner, { runId, outcome });
+    const again = await endRunWithoutReply(deps, owner, { runId, outcome });
+    const done = await changeRunState(deps, owner, { runId, status: "done", outcome: "held" });
+
+    expect(ended).toEqual({ ok: true, value: { outcome, resent: false } });
+    expect(again).toEqual({ ok: true, value: { outcome, resent: true } });
+    expect(done).toEqual({ ok: false, error: { code: "run_not_in_state" } });
+    const states = await runStates(deps, owner, roomId);
+    expect(states.slice(2)).toEqual([
+      { seq: 4, author: "system", runId, agentId, status: "working", triggerSeq: 2 },
+      { seq: 5, author: "system", runId, agentId, status, triggerSeq: 2, reason: outcome, requestedBy: owner.userId },
+    ]);
+  },
+);

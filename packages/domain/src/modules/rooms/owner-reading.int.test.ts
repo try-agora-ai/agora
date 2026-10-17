@@ -67,8 +67,10 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
   const page = await listRoomEvents(deps, viewer, { roomId, limit: 50 });
   if (!page.ok) throw new Error(page.error.code);
   return page.value.events.map((event) => {
-    // The system writes only the state of runs (#18), which this test never asks for.
-    if (event.author.type !== "user" || event.type === "run.state_changed") throw new Error(`unexpected ${event.type}`);
+    // The system writes only the state of runs (#18), and nobody dismisses a run (#20): this test asks for neither.
+    if (event.author.type !== "user" || event.type === "run.state_changed" || event.type === "run.dismissed") {
+      throw new Error(`unexpected ${event.type}`);
+    }
     const authorId = event.author.id;
     return event.type === "message.posted"
       ? `message by ${authorId === viewer.userId ? "viewer" : authorId}: ${event.payload.text}`

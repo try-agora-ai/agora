@@ -2,6 +2,7 @@ import type {
   addRoomAgent,
   addRoomMember,
   changeMemberRole,
+  dismissRun,
   joinRoom,
   removeRoomAgent,
   removeRoomMember,
@@ -141,6 +142,35 @@ export function renameRoomProblem(error: RenameRoomError): ProblemInput<400 | 40
         code: "room_name_unchanged",
         title: "Name unchanged",
         detail: "The Room already has this name.",
+      };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}
+
+type DismissRunError = Exclude<Awaited<ReturnType<typeof dismissRun>>, { ok: true }>["error"];
+
+/** #20: the dismissal of the line of a run that stopped or failed. */
+export function dismissRunProblem(error: DismissRunError): ProblemInput<404 | 403 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+    case "run_not_found":
+      return NOT_FOUND;
+    case "cannot_dismiss_run":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only who asked for the run and the Room's admins can dismiss it.",
+      };
+    case "run_not_dismissable":
+      return {
+        status: 409,
+        code: "run_not_dismissable",
+        title: "Nothing to dismiss",
+        detail: "This run did not stop at a limit nor fail.",
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;

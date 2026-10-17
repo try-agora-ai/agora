@@ -7,9 +7,10 @@ import {
   RoomCreatedResponse,
   RoomEvent,
   RoomEventsResponse,
+  RunsNeedingAttentionResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { changeRunState, postRunReply } from "@agora/domain";
+import { changeRunState, endRunWithoutReply, postRunReply } from "@agora/domain";
 import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -199,4 +200,133 @@ it("while a run works the Room's stream says the agent writes, by its agent id, 
     .filter((event) => event.type === "message.posted");
   expect(replies).toEqual([expect.objectContaining({ payload: expect.objectContaining({ text: "Friday." }) })]);
   await sse.close();
+});
+
+// fails if: a run that stopped at a limit or failed breaks the read of the log, or reaches the web without why it
+// ended or without who asked for it by their public id (#20)
+it.each([
+  { outcome: "step_limit", status: "limit_reached" },
+  { outcome: "model_unavailable", status: "failed" },
+] as const)(
+  "a run that ended with $outcome reads in the log as $status, with the reason and who asked",
+  async ({ outcome, status }) => {
+    const deps = makeTestDeps();
+    const app = createApp(deps);
+    const { ada: owner, roomId, atlasId } = await scenario(app, deps);
+    const asked = await expectJson(
+      await post(app, owner.session, `/rooms/${roomId}/messages`, mentioningAtlas(atlasId)),
+      201,
+      RoomEvent,
+    );
+    const [launched] = deps.runLauncher.launched;
+    if (!launched) throw new Error("no run was launched");
+    const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+    await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+    await endRunWithoutReply(deps, auth, { runId: launched.runId, outcome });
+
+    const { events } = await expectJson(
+      await app.request(`/rooms/${roomId}/events`, { headers: owner.session }),
+      200,
+      RoomEventsResponse,
+    );
+
+    expect(events.filter((event) => event.type === "message.posted" && event.author.type === "agent")).toEqual([]);
+    expect(events.at(-1)).toMatchObject({
+      type: "run.state_changed",
+      author: { type: "system" },
+      payload: { agentId: atlasId, status, reason: outcome, requestedBy: owner.userId, triggerSeq: asked.seq },
+    });
+  },
+);
+
+/** Ada asked Atlas in her Room, and the run ended with `outcome`; Bea is a member of the Room who did not ask. */
+async function adaRunEnded(app: App, deps: TestDeps, outcome: "model_refused" | "agent_not_in_room") {
+  const room = await scenario(app, deps);
+  const asked = await expectJson(
+    await post(app, room.ada.session, `/rooms/${room.roomId}/messages`, mentioningAtlas(room.atlasId)),
+    201,
+    RoomEvent,
+  );
+  const me = await expectJson(await app.request("/me", { headers: room.beaSession }), 200, MeResponse);
+  const added = await post(app, room.ada.session, `/rooms/${room.roomId}/members`, {
+    eventId: nextEventId(),
+    userId: me.user.id,
+  });
+  expect(added.status).toBe(201);
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  await endRunWithoutReply(deps, auth, { runId: launched.runId, outcome });
+  return { ...room, runId: `run_${launched.runId}`, triggerSeq: asked.seq };
+}
+
+const dismiss = (app: App, session: Headers, roomId: string, runId: string, eventId = nextEventId()) =>
+  post(app, session, `/rooms/${roomId}/runs/${runId}/dismiss`, { eventId });
+
+const attentionOf = async (app: App, session: Headers, roomId: string) =>
+  (
+    await expectJson(
+      await app.request(`/rooms/${roomId}/runs/attention`, { headers: session }),
+      200,
+      RunsNeedingAttentionResponse,
+    )
+  ).runs;
+
+// fails if: whoever opens the Room does not get the run that failed with why and who asked, by public ids, or who
+// asked cannot dismiss it, or it stays listed, or a resend of the same dismissal fails (#20)
+it("who asked dismisses a run that failed: 204, the log records it once, and it is no longer listed", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, beaSession, roomId, atlasId, runId, triggerSeq } = await adaRunEnded(app, deps, "model_refused");
+  const listed = await attentionOf(app, beaSession, roomId);
+  const eventId = nextEventId();
+
+  const first = await dismiss(app, owner.session, roomId, runId, eventId);
+  const resent = await dismiss(app, owner.session, roomId, runId, eventId);
+
+  expect(listed).toEqual([
+    { runId, agentId: atlasId, triggerSeq, status: "failed", reason: "model_refused", requestedBy: owner.userId },
+  ]);
+  expect(first.status).toBe(204);
+  expect(resent.status).toBe(204);
+  expect(await attentionOf(app, beaSession, roomId)).toEqual([]);
+  const { events } = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: owner.session }),
+    200,
+    RoomEventsResponse,
+  );
+  expect(events.filter((event) => event.type === "run.dismissed")).toEqual([
+    expect.objectContaining({ author: { type: "user", id: owner.userId }, payload: { runId, agentId: atlasId } }),
+  ]);
+});
+
+// fails if: a member who did not ask and is not an admin dismisses the line for everyone, or a person outside the
+// Room learns the run exists
+it("a member who did not ask gets 403, and a person outside the Room 404, for the line and for the list", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, beaSession, roomId, runId } = await adaRunEnded(app, deps, "model_refused");
+  const linus = await signIn(deps, "google", { subject: "google-linus", email: "linus@globex.test", name: "Linus" });
+  await post(app, linus, "/workspaces", { name: "Globex" });
+
+  const byMember = await dismiss(app, beaSession, roomId, runId);
+  const byOutsider = await dismiss(app, linus, roomId, runId);
+  const listByOutsider = await app.request(`/rooms/${roomId}/runs/attention`, { headers: linus });
+
+  expect((await expectJson(byMember, 403, Problem)).code).toBe("forbidden");
+  expect((await expectJson(byOutsider, 404, Problem)).code).toBe("not_found");
+  expect((await expectJson(listByOutsider, 404, Problem)).code).toBe("not_found");
+  expect(await attentionOf(app, owner.session, roomId)).toHaveLength(1);
+});
+
+// fails if: a run that ended done can be dismissed, which would write a line nobody saw
+it("a run that ended done answers 409 run_not_dismissable", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, roomId, runId } = await adaRunEnded(app, deps, "agent_not_in_room");
+
+  const res = await dismiss(app, owner.session, roomId, runId);
+
+  expect((await expectJson(res, 409, Problem)).code).toBe("run_not_dismissable");
 });

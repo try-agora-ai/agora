@@ -61,6 +61,8 @@ export {
   type RoomEvent,
   type RoomFollow,
   type RoomView,
+  type RunFailure,
+  type RunLimit,
   removeFromWorkspace,
   removeRoomAgent,
   removeRoomMember,
@@ -70,12 +72,18 @@ export {
   signalTyping,
 } from "./modules/rooms/index.ts";
 export {
+  afterWork,
   changeRunState,
+  dismissRun,
   endRunWithoutReply,
   generateRunReply,
+  listRunsNeedingAttention,
   postMessageAndRequestRuns,
   postRunReply,
   queueRuns,
+  type RunNeedingAttention,
+  type RunOutcome,
+  type RunSpent,
   relaunchQueuedRuns,
   reportStuckRuns,
 } from "./modules/runs/index.ts";

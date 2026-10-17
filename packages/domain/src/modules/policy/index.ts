@@ -1,4 +1,5 @@
 export { canAppearInRoom } from "./can-appear-in-room.ts";
+export { canDismissRun } from "./can-dismiss-run.ts";
 export { canJoin } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { type AgentManagerFacts, canManageAgents } from "./can-manage-agents.ts";

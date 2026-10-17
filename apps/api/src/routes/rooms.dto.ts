@@ -41,17 +41,38 @@ export function fromMentionDto<M extends { type: Mention["type"]; id: string }>(
 export function toRoomEventDto(event: RoomEvent): RoomEventDto {
   const header = { seq: event.seq, eventId: event.eventId, createdAt: event.createdAt.toISOString() };
   if (event.type === "run.state_changed") {
-    return {
-      ...header,
-      type: event.type,
-      author: { type: "system" },
-      payload: {
-        runId: toPublicId("run", event.payload.runId),
-        agentId: toPublicId("agent", event.payload.agentId),
-        status: event.payload.status,
-        triggerSeq: event.payload.triggerSeq,
-      },
+    const { payload } = event;
+    const run = {
+      runId: toPublicId("run", payload.runId),
+      agentId: toPublicId("agent", payload.agentId),
+      triggerSeq: payload.triggerSeq,
     };
+    const system = { ...header, type: event.type, author: { type: "system" } } as const;
+    // #20: a run that stopped or failed says why, and who asked for it.
+    switch (payload.status) {
+      case "limit_reached":
+        return {
+          ...system,
+          payload: {
+            ...run,
+            status: payload.status,
+            reason: payload.reason,
+            requestedBy: toPublicId("user", payload.requestedBy),
+          },
+        };
+      case "failed":
+        return {
+          ...system,
+          payload: {
+            ...run,
+            status: payload.status,
+            reason: payload.reason,
+            requestedBy: toPublicId("user", payload.requestedBy),
+          },
+        };
+      default:
+        return { ...system, payload: { ...run, status: payload.status } };
+    }
   }
   if (event.type === "message.posted") {
     if (event.author.type === "system") throw new Error("A message has the system as its author");
@@ -74,6 +95,12 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
   switch (event.type) {
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
+    case "run.dismissed":
+      return {
+        ...base,
+        type: event.type,
+        payload: { runId: toPublicId("run", event.payload.runId), agentId: toPublicId("agent", event.payload.agentId) },
+      };
     case "agent.added":
     case "agent.removed":
       return {

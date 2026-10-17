@@ -2,34 +2,96 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { AgentReply, AgentRuntime } from "../../ports/agent-runtime.ts";
+import type { AgentRuntime, AgentUsage } from "../../ports/agent-runtime.ts";
+import type { RunLimit } from "../rooms/index.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
+import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
 import { findRun } from "./runs.repo.ts";
+
+/** The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20). */
+type GeneratedRunReply =
+  | { kind: "finished"; text: string; usage: AgentUsage; spent: RunSpent }
+  | { kind: "limit_reached"; limit: RunLimit; spent: RunSpent };
 
 /**
  * The agent's reply for a run (#18): its context sent to the model through the agent runtime. It writes nothing:
  * a retry generates again, and whoever posts the reply does it once (#19). `signal` stops the call. The model is not
  * called when the person who asked can no longer read the Room or the agent left it (orchestrator's decision on #19).
+ *
+ * #20: before each call to the model, what the run spent (`spent`, from the attempts before this one) is compared
+ * with its limits; one reached, the reply stops there. A reply whose last call passed a limit is not posted either
+ * (ADR-0036). `onSpent` hears every change of it, so the caller keeps it durable: a failed attempt, or one whose
+ * worker died, still counts.
  */
 export async function generateRunReply(
-  deps: Pick<Deps, "db" | "logger"> & { agentRuntime: AgentRuntime },
+  deps: Pick<Deps, "db" | "logger" | "clock"> & { agentRuntime: AgentRuntime },
   auth: AuthContext,
-  input: { runId: string; contextTokens: number; signal: AbortSignal },
-): Promise<Result<AgentReply, { code: "run_not_found" } | RunAccessLost>> {
+  input: {
+    runId: string;
+    contextTokens: number;
+    signal: AbortSignal;
+    limits: RunLimits;
+    spent: RunSpent;
+    onSpent: (spent: RunSpent) => void;
+  },
+): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
+  // Active time is this attempt's from its start, as the activity's heartbeat counts it, added to what the attempts
+  // before spent: the waits between them do not count.
+  const startedAt = deps.clock.now().getTime();
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
   const allowed = await runMayAnswer(deps, auth, run);
   if (!allowed.ok) return allowed;
+  const already = reachedLimit(input.spent, input.limits);
+  if (already) return ok(stopped(deps, input.runId, already, input.spent));
   const context = await buildRunContext(deps, auth, input);
   if (!context.ok) return context;
-  const reply = await deps.agentRuntime.reply({ ...context.value, signal: input.signal });
+
+  let spent = input.spent;
+  const record = (next: RunSpent) => {
+    spent = afterWork({ ...next, activeMs: input.spent.activeMs }, deps.clock.now().getTime() - startedAt);
+    input.onSpent(spent);
+  };
+  let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
+  try {
+    reply = await deps.agentRuntime.reply({
+      ...context.value,
+      signal: input.signal,
+      afterModelCall: (usage) => {
+        record(afterModelCall(spent, usage));
+        return reachedLimit(spent, input.limits) === null;
+      },
+    });
+  } finally {
+    record(spent);
+  }
+  if (reply.kind === "stopped") {
+    const limit = reachedLimit(spent, input.limits);
+    if (limit === null) throw new Error("The agent runtime stopped a reply below every limit");
+    return ok(stopped(deps, input.runId, limit, spent));
+  }
+  const passed = passedLimit(spent, input.limits);
+  if (passed) return ok(stopped(deps, input.runId, passed, spent));
   // ADR-0014: ids, model and usage; never the context nor the reply.
   deps.logger.info("run reply generated", {
     runId: toPublicId("run", input.runId),
     model: context.value.model,
     messages: context.value.messages.length,
+    steps: spent.steps,
+    activeMs: spent.activeMs,
     ...reply.usage,
   });
-  return ok(reply);
+  return ok({ kind: "finished", text: reply.text, usage: reply.usage, spent });
+}
+
+/** The run reached `limit`: logged with what it spent, the source of the counter of runs by limit (#20). */
+function stopped(
+  deps: Pick<Deps, "logger">,
+  runId: string,
+  limit: RunLimit,
+  spent: RunSpent,
+): GeneratedRunReply & { kind: "limit_reached" } {
+  deps.logger.info("run reached a limit", { runId: toPublicId("run", runId), limit, ...spent });
+  return { kind: "limit_reached", limit, spent };
 }

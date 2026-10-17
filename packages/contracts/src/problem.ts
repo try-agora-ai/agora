@@ -40,6 +40,8 @@ export const ProblemCode = z.enum([
   "mention_not_available",
   // #162: the eventId was already used in the Room by another person or for another operation; the event is not sent.
   "event_id_conflict",
+  // #20: the run did not stop at a limit nor fail, so it has no line in the Room to dismiss.
+  "run_not_dismissable",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

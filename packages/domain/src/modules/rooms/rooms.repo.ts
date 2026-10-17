@@ -3,14 +3,16 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type {
-  AgentChangeType,
-  MemberChangeType,
-  Mention,
-  MentionSpan,
-  RoomEvent,
-  RoomEventAuthor,
-  RunStatus,
+import {
+  type AgentChangeType,
+  isRunFailure,
+  isRunLimit,
+  type MemberChangeType,
+  type Mention,
+  type MentionSpan,
+  type RoomEvent,
+  type RoomEventAuthor,
+  type RunStatus,
 } from "./room-event.ts";
 import { room, roomAgent, roomEvent, roomMember } from "./rooms.schema.ts";
 
@@ -453,7 +455,7 @@ function mentionSpansOf(value: unknown): MentionSpan[] {
 }
 
 const isRunStatus = (status: unknown): status is RunStatus =>
-  status === "queued" || status === "working" || status === "done";
+  status === "queued" || status === "working" || status === "done" || status === "limit_reached" || status === "failed";
 
 function toRoomEvent(row: EventRow): RoomEvent {
   const base = { seq: row.seq, eventId: row.eventId, author: authorOf(row), createdAt: row.createdAt };
@@ -506,7 +508,27 @@ function toRoomEvent(row: EventRow): RoomEvent {
     ) {
       throw new Error("A run.state_changed event has no run");
     }
-    return { ...base, type: "run.state_changed", payload: { runId, agentId, status, triggerSeq } };
+    const run = { runId, agentId, triggerSeq };
+    if (status !== "limit_reached" && status !== "failed") {
+      return { ...base, type: "run.state_changed", payload: { ...run, status } };
+    }
+    // #20: a run that stopped or failed says why, and who asked for it.
+    const reason = field("reason");
+    const requestedBy = field("requestedBy");
+    if (typeof requestedBy !== "string") throw new Error(`A ${status} run.state_changed event has no requester`);
+    if (status === "limit_reached" && isRunLimit(reason)) {
+      return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
+    }
+    if (status === "failed" && isRunFailure(reason)) {
+      return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
+    }
+    throw new Error(`A ${status} run.state_changed event has no reason it knows`);
+  }
+  if (row.type === "run.dismissed") {
+    const runId = field("runId");
+    const agentId = field("agentId");
+    if (typeof runId !== "string" || typeof agentId !== "string") throw new Error("A run.dismissed event has no run");
+    return { ...base, type: "run.dismissed", payload: { runId, agentId } };
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
