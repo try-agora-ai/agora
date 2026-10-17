@@ -239,6 +239,9 @@ model {
           Recebe decisões de aprovação (qualquer membro ativo, com registro; vale 24 h
           e expira como recusa) e relança o run a partir do step salvo. Recebe pedidos
           de parar um run ou retirar da fila (qualquer membro ativo, com registro).
+          Try again na linha de um run que falhou ou parou num limite lança um run novo
+          para a mesma mensagem, pela mesma fila, que guarda o run que repete; um run é
+          repetido no máximo uma vez, e o motivo da falha não vai à Room (ADR-0040).
           v2: proatividade controlada pelo grupo e coordenação de tarefas.
         '''
       }
