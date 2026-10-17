@@ -1,0 +1,6 @@
+# Files derived from the Dust core (https://github.com/dust-tt/dust, MIT), one per line: the file here, then the
+# files of Dust it comes from. Each one starts with the notice that `bun run check:dust` checks, and its crate keeps
+# Dust's license in LICENSE-DUST. Origin commit: 97790b47b2b9f71777e04b97e5bc8e2aa5a32963 (2026-10-17).
+crates/core/src/split.rs core/src/data_sources/splitter.rs
+crates/core/src/filter.rs core/src/data_sources/data_source.rs core/src/search_filter.rs
+crates/core/src/index.rs core/src/data_sources/data_source.rs core/src/data_sources/qdrant.rs

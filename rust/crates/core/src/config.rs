@@ -1,0 +1,203 @@
+//! Configuration, read from the environment once at startup and validated before anything else runs. Every problem
+//! is reported at once, by variable name and never with its value.
+
+use std::fmt;
+
+/// The text kept per document when `CORE_MAX_DOCUMENT_TEXT_BYTES` is absent: about 2 MB (#2, "Decisões já tomadas").
+pub const DEFAULT_MAX_DOCUMENT_TEXT_BYTES: usize = 2_000_000;
+/// A caller's token is a secret shared between two services; a short one could be guessed.
+const MIN_TOKEN_LENGTH: usize = 32;
+
+#[derive(Clone)]
+pub struct Caller {
+    pub name: String,
+    pub token: String,
+}
+
+impl fmt::Debug for Caller {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Caller")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone)]
+pub struct Config {
+    pub port: u16,
+    pub database_url: String,
+    pub qdrant_url: String,
+    pub qdrant_api_key: Option<String>,
+    /// Prefix of the Qdrant collection names; the tests give each run its own.
+    pub collection_prefix: String,
+    pub callers: Vec<Caller>,
+    pub max_document_text_bytes: usize,
+    pub openai_api_key: Option<String>,
+}
+
+/// Without the addresses and keys, which carry secrets.
+impl fmt::Debug for Config {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Config")
+            .field("port", &self.port)
+            .field("collection_prefix", &self.collection_prefix)
+            .field("callers", &self.callers)
+            .field("max_document_text_bytes", &self.max_document_text_bytes)
+            .field("openai", &self.openai_api_key.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug)]
+pub struct ConfigError(pub Vec<String>);
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid configuration: {}", self.0.join("; "))
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+impl Config {
+    /// Reads the configuration through `var`, which returns the value of an environment variable.
+    pub fn from_env(var: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        let mut problems = Vec::new();
+        let read = |name: &str| var(name).filter(|value| !value.trim().is_empty());
+        let required = |name: &str, problems: &mut Vec<String>| {
+            read(name).unwrap_or_else(|| {
+                problems.push(format!("{name} is missing"));
+                String::new()
+            })
+        };
+
+        let database_url = required("CORE_DATABASE_URL", &mut problems);
+        let qdrant_url = required("QDRANT_URL", &mut problems);
+        let port = match read("CORE_PORT") {
+            None => 3100,
+            Some(value) => value.parse().unwrap_or_else(|_| {
+                problems.push("CORE_PORT is not a port number".to_string());
+                0
+            }),
+        };
+        let max_document_text_bytes = match read("CORE_MAX_DOCUMENT_TEXT_BYTES") {
+            None => DEFAULT_MAX_DOCUMENT_TEXT_BYTES,
+            Some(value) => match value.parse::<usize>() {
+                Ok(bytes) if bytes > 0 => bytes,
+                _ => {
+                    problems.push("CORE_MAX_DOCUMENT_TEXT_BYTES is not a positive number of bytes".to_string());
+                    0
+                }
+            },
+        };
+        let callers = match read("CORE_CALLER_TOKENS") {
+            None => {
+                problems.push("CORE_CALLER_TOKENS is missing".to_string());
+                Vec::new()
+            }
+            Some(value) => parse_callers(&value, &mut problems),
+        };
+
+        if !problems.is_empty() {
+            return Err(ConfigError(problems));
+        }
+        Ok(Self {
+            port,
+            database_url,
+            qdrant_url,
+            qdrant_api_key: read("QDRANT_API_KEY"),
+            collection_prefix: "agora".to_string(),
+            callers,
+            max_document_text_bytes,
+            openai_api_key: read("CORE_OPENAI_API_KEY"),
+        })
+    }
+}
+
+/// `api=<token>,connectors=<token>`: one token per calling service, so a leaked token names its service.
+fn parse_callers(value: &str, problems: &mut Vec<String>) -> Vec<Caller> {
+    let mut callers: Vec<Caller> = Vec::new();
+    for (index, pair) in value.split(',').enumerate() {
+        let Some((name, token)) = pair.trim().split_once('=') else {
+            problems.push(format!("CORE_CALLER_TOKENS entry {} is not name=token", index + 1));
+            continue;
+        };
+        let (name, token) = (name.trim(), token.trim());
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b == b'-' || b.is_ascii_digit())
+        {
+            problems.push(format!(
+                "CORE_CALLER_TOKENS entry {} has an invalid service name",
+                index + 1
+            ));
+        } else if token.len() < MIN_TOKEN_LENGTH {
+            problems.push(format!(
+                "CORE_CALLER_TOKENS: the token of {name} is shorter than {MIN_TOKEN_LENGTH}"
+            ));
+        } else if callers
+            .iter()
+            .any(|caller| caller.name == name || caller.token == token)
+        {
+            problems.push(format!("CORE_CALLER_TOKENS: {name} repeats a service name or a token"));
+        } else {
+            callers.push(Caller {
+                name: name.to_string(),
+                token: token.to_string(),
+            });
+        }
+    }
+    callers
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn config(vars: &[(&str, &str)]) -> Result<Config, ConfigError> {
+        let vars: HashMap<String, String> = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        Config::from_env(|name| vars.get(name).cloned())
+    }
+
+    const TOKEN: &str = "a-token-of-at-least-thirty-two-characters";
+
+    // fails if: the Core starts without its database, its index or a way to authenticate callers
+    #[test]
+    fn every_missing_variable_is_named_at_once() {
+        let error = config(&[]).unwrap_err();
+        assert_eq!(
+            error.0,
+            vec![
+                "CORE_DATABASE_URL is missing",
+                "QDRANT_URL is missing",
+                "CORE_CALLER_TOKENS is missing"
+            ]
+        );
+    }
+
+    // fails if: a short token, or one shared by two services, is accepted
+    #[test]
+    fn caller_tokens_are_long_and_one_per_service() {
+        let base = [
+            ("CORE_DATABASE_URL", "postgres://x/agora_core"),
+            ("QDRANT_URL", "http://localhost:6334"),
+        ];
+        let short = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", "api=short")]).unwrap_err();
+        assert_eq!(short.0, vec!["CORE_CALLER_TOKENS: the token of api is shorter than 32"]);
+
+        let tokens = format!("api={TOKEN},connectors={TOKEN}");
+        let shared = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", &tokens)]).unwrap_err();
+        assert_eq!(
+            shared.0,
+            vec!["CORE_CALLER_TOKENS: connectors repeats a service name or a token"]
+        );
+
+        let tokens = format!("api={TOKEN}");
+        let ok = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", &tokens)]).unwrap();
+        assert_eq!(ok.callers.len(), 1);
+        assert_eq!(ok.max_document_text_bytes, 2_000_000);
+        assert!(!format!("{ok:?}").contains(TOKEN));
+    }
+}

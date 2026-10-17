@@ -1,0 +1,428 @@
+{
+  "x-agora-source-sha256": "0d1c74e7e0ad6142d060d71ffd2b5d2388db003c107d14f7fa710f55204803fc",
+  "$defs": {
+    "ChunkHit": {
+      "properties": {
+        "chunk_offset": {
+          "description": "Position of the chunk in its document, from 0.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "document_id": {
+          "type": "string"
+        },
+        "score": {
+          "format": "float",
+          "type": "number"
+        },
+        "source_kind": {
+          "$ref": "#/$defs/DataSourceKind"
+        },
+        "source_url": {
+          "type": ["string", "null"]
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": ["text", "score", "document_id", "data_source_id", "title", "source_kind", "chunk_offset"],
+      "type": "object"
+    },
+    "CreateDataSourceRequest": {
+      "additionalProperties": false,
+      "description": "Creates the data source of a Connection. Idempotent by `external_id`: the same one returns the same data source.",
+      "properties": {
+        "external_id": {
+          "description": "The id of the Connection on the caller's side.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/DataSourceKind"
+        },
+        "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": ["workspace_id", "external_id", "name", "kind"],
+      "type": "object"
+    },
+    "DataSourceId": {
+      "pattern": "^datasource_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "DataSourceKind": {
+      "description": "Where the content of a data source comes from.",
+      "enum": ["notion", "google_drive", "upload"],
+      "type": "string"
+    },
+    "DataSourceResponse": {
+      "properties": {
+        "created": {
+          "description": "False when a data source with this `external_id` already existed and was returned as it was.",
+          "type": "boolean"
+        },
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "external_id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/DataSourceKind"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["data_source_id", "external_id", "name", "kind", "created"],
+      "type": "object"
+    },
+    "ErrorCode": {
+      "description": "The closed list of error codes; callers decide on the code, `title` and `detail` are for people.\n`filter_missing` is a search without `filter`; `filter_empty`, one whose filter has no slice, or a slice with an\nempty `descends_from`. (Kept here rather than on each variant: a comment per variant makes the schema a `oneOf`.)",
+      "enum": [
+        "unauthorized",
+        "invalid_request",
+        "filter_missing",
+        "filter_empty",
+        "data_source_not_found",
+        "not_found",
+        "internal"
+      ],
+      "type": "string"
+    },
+    "FilterSlice": {
+      "additionalProperties": false,
+      "description": "A slice of a data source: all of it, or only what descends from one of the given nodes.",
+      "properties": {
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "descends_from": {
+          "description": "A document matches when one of these ids is in its `parents` (itself included).",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": ["array", "null"]
+        }
+      },
+      "required": ["data_source_id"],
+      "type": "object"
+    },
+    "HealthResponse": {
+      "properties": {
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": ["status"],
+      "type": "object"
+    },
+    "ListNodesRequest": {
+      "additionalProperties": false,
+      "description": "Lists the direct children of a node, or the roots of the data source when `parent_id` is absent.",
+      "properties": {
+        "cursor": {
+          "description": "The `next_cursor` of the previous page.",
+          "type": ["string", "null"]
+        },
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "limit": {
+          "description": "At most this many nodes; 200 when absent.",
+          "format": "uint32",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": ["integer", "null"]
+        },
+        "parent_id": {
+          "type": ["string", "null"]
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": ["workspace_id", "data_source_id"],
+      "type": "object"
+    },
+    "ListNodesResponse": {
+      "properties": {
+        "next_cursor": {
+          "description": "Present when there are more nodes after this page.",
+          "type": ["string", "null"]
+        },
+        "nodes": {
+          "description": "Ordered by title, then by id.",
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["nodes"],
+      "type": "object"
+    },
+    "Node": {
+      "properties": {
+        "has_children": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "node_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": ["node_id", "title", "kind", "has_children"],
+      "type": "object"
+    },
+    "Problem": {
+      "description": "An error, as in RFC 9457 (ADR-0011).",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "detail": {
+          "type": ["string", "null"]
+        },
+        "status": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "title", "status", "code"],
+      "type": "object"
+    },
+    "RemoveDocumentRequest": {
+      "additionalProperties": false,
+      "description": "Takes a document out of search and of the node list. Removing a document that is not there is not an error.",
+      "properties": {
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "document_id": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": ["workspace_id", "data_source_id", "document_id"],
+      "type": "object"
+    },
+    "RemoveDocumentResponse": {
+      "properties": {
+        "removed": {
+          "description": "False when there was no active document with this id.",
+          "type": "boolean"
+        }
+      },
+      "required": ["removed"],
+      "type": "object"
+    },
+    "SearchFilterBody": {
+      "additionalProperties": false,
+      "description": "What a search may return: one workspace, and the union of the slices. Required; an empty one is refused.",
+      "properties": {
+        "slices": {
+          "items": {
+            "$ref": "#/$defs/FilterSlice"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": ["workspace_id", "slices"],
+      "type": "object"
+    },
+    "SearchRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/SearchFilterBody"
+        },
+        "query": {
+          "maxLength": 8192,
+          "minLength": 1,
+          "type": "string"
+        },
+        "top_k": {
+          "format": "uint32",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": ["query", "top_k", "filter"],
+      "type": "object"
+    },
+    "SearchResponse": {
+      "properties": {
+        "chunks": {
+          "description": "Best match first.",
+          "items": {
+            "$ref": "#/$defs/ChunkHit"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["chunks"],
+      "type": "object"
+    },
+    "Section": {
+      "additionalProperties": false,
+      "description": "One section of a document's text. The sections come in reading order; a section belongs to the nearest\nsection before it with a lower `level`, and inherits its `prefix` (a heading, for instance).",
+      "properties": {
+        "content": {
+          "type": ["string", "null"]
+        },
+        "level": {
+          "format": "uint8",
+          "maximum": 32,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prefix": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["level"],
+      "type": "object"
+    },
+    "UpsertDocumentRequest": {
+      "additionalProperties": false,
+      "description": "Writes a document, or a folder (a document without sections). Writing the same text again embeds nothing.",
+      "properties": {
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "document_id": {
+          "description": "The id of the document at the source (a Notion page, a Drive file).",
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "description": "The type of the document at the source, as the caller names it (`notion_page`, `application/pdf`).",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parents": {
+          "description": "The document's own id first, then its ancestors up to the root, nearest first.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/Section"
+          },
+          "type": "array"
+        },
+        "source_url": {
+          "type": ["string", "null"]
+        },
+        "title": {
+          "maxLength": 1024,
+          "type": "string"
+        },
+        "updated_at_ms": {
+          "description": "When the document last changed at the source, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "data_source_id",
+        "document_id",
+        "title",
+        "parents",
+        "kind",
+        "sections",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
+    "UpsertDocumentResponse": {
+      "properties": {
+        "chunk_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "document_id": {
+          "type": "string"
+        },
+        "embedded_chunks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reused_chunks": {
+          "description": "Chunks whose vector came from the index instead of the embedder.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text_bytes": {
+          "description": "Bytes of text kept.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "The text passed the limit per document and was cut; what came after the cut is not indexed.",
+          "type": "boolean"
+        }
+      },
+      "required": ["document_id", "chunk_count", "reused_chunks", "embedded_chunks", "truncated", "text_bytes"],
+      "type": "object"
+    },
+    "WorkspaceId": {
+      "pattern": "^workspace_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -1,0 +1,226 @@
+//! A Core for one test, against the real Postgres and Qdrant (ADR-0007): its own database and its own Qdrant
+//! collection, both dropped when the test ends. The addresses come from TEST_DATABASE_ADMIN_URL and TEST_QDRANT_URL,
+//! read from the environment or from the repository's .env.
+
+// Test code: `unwrap` and `expect` are allowed here (rust/clippy.toml), and not every test uses every helper.
+#![cfg(test)]
+#![allow(dead_code)]
+
+use std::sync::Arc;
+
+use agora_core::config::{Caller, Config, DEFAULT_MAX_DOCUMENT_TEXT_BYTES};
+use agora_core::embedder::FakeEmbedder;
+use agora_core::service::Core;
+use serde_json::{Value, json};
+use sqlx::Connection;
+use uuid::Uuid;
+
+pub const TOKEN: &str = "test-token-of-the-api-service-0000000000";
+
+fn setting(name: &str) -> String {
+    if let Ok(value) = std::env::var(name) {
+        return value;
+    }
+    let env_file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../.env");
+    let text = std::fs::read_to_string(env_file).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| line.split_once('='))
+        .find(|(key, _)| key.trim() == name)
+        .map(|(_, value)| value.trim().to_string())
+        .unwrap_or_else(|| panic!("{name} is missing: run `bun run infra:up` and set it in .env or the environment"))
+}
+
+pub struct TestCore {
+    pub url: String,
+    pub embedder: FakeEmbedder,
+    pub database: String,
+    pub collection: String,
+    client: reqwest::Client,
+    admin_url: String,
+    qdrant_url: String,
+    server: tokio::task::JoinHandle<()>,
+}
+
+pub struct Options {
+    pub max_document_text_bytes: usize,
+}
+
+impl TestCore {
+    pub async fn start() -> Self {
+        Self::start_with(Options {
+            max_document_text_bytes: DEFAULT_MAX_DOCUMENT_TEXT_BYTES,
+        })
+        .await
+    }
+
+    pub async fn start_with(options: Options) -> Self {
+        let admin_url = setting("TEST_DATABASE_ADMIN_URL");
+        let qdrant_url = setting("TEST_QDRANT_URL");
+        let run = Uuid::new_v4().simple().to_string();
+        let database = format!("agora_core_test_{run}");
+        let mut admin = sqlx::PgConnection::connect(&admin_url)
+            .await
+            .expect("connect to the test Postgres");
+        sqlx::query(&format!("CREATE DATABASE {database}"))
+            .execute(&mut admin)
+            .await
+            .expect("create database");
+        admin.close().await.expect("close the admin connection");
+
+        // postgres://user:password@host:port/postgres → the same server, the test's database.
+        let (server, _) = admin_url
+            .rsplit_once('/')
+            .expect("TEST_DATABASE_ADMIN_URL ends with /<database>");
+        let config = Config {
+            port: 0,
+            database_url: format!("{server}/{database}"),
+            qdrant_url: qdrant_url.clone(),
+            qdrant_api_key: None,
+            collection_prefix: format!("test_{run}"),
+            callers: vec![Caller {
+                name: "api".to_string(),
+                token: TOKEN.to_string(),
+            }],
+            max_document_text_bytes: options.max_document_text_bytes,
+            openai_api_key: None,
+        };
+        let embedder = FakeEmbedder::default();
+        let core = Arc::new(
+            Core::start(&config, Arc::new(embedder.clone()))
+                .await
+                .expect("start the core"),
+        );
+        let collection = core.collection().to_string();
+        let app = agora_core::http::router(core, config.callers.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let url = format!("http://{}", listener.local_addr().expect("address"));
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        Self {
+            url,
+            embedder,
+            database,
+            collection,
+            client: reqwest::Client::new(),
+            admin_url,
+            qdrant_url,
+            server,
+        }
+    }
+
+    /// POSTs `body` with the caller's token and returns the status and the JSON body.
+    pub async fn post(&self, path: &str, body: &Value) -> (u16, Value) {
+        self.post_as(path, body, Some(TOKEN)).await
+    }
+
+    pub async fn post_as(&self, path: &str, body: &Value, token: Option<&str>) -> (u16, Value) {
+        let mut request = self.client.post(format!("{}{path}", self.url)).json(body);
+        if let Some(token) = token {
+            request = request.bearer_auth(token);
+        }
+        let response = request.send().await.expect("request");
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+
+    pub async fn data_source(&self, workspace: &str, external_id: &str) -> String {
+        let (status, body) = self
+            .post(
+                "/v1/data-sources",
+                &json!({ "workspace_id": workspace, "external_id": external_id, "name": external_id, "kind": "notion" }),
+            )
+            .await;
+        assert!(status == 200 || status == 201, "{status} {body}");
+        body["data_source_id"].as_str().expect("data source id").to_string()
+    }
+
+    /// Writes a document of one section; `parents` starts with `document_id`.
+    pub async fn upsert(
+        &self,
+        workspace: &str,
+        data_source: &str,
+        document_id: &str,
+        parents: &[&str],
+        text: &str,
+    ) -> Value {
+        let (status, body) = self
+            .post(
+                "/v1/documents",
+                &document(
+                    workspace,
+                    data_source,
+                    document_id,
+                    parents,
+                    &[json!({ "level": 0, "content": text })],
+                ),
+            )
+            .await;
+        assert_eq!(status, 200, "{body}");
+        body
+    }
+
+    /// The texts of the chunks a search returns.
+    pub async fn search(&self, query: &str, workspace: &str, slices: Value) -> Vec<String> {
+        let (status, body) = self
+            .post(
+                "/v1/search",
+                &json!({ "query": query, "top_k": 20, "filter": { "workspace_id": workspace, "slices": slices } }),
+            )
+            .await;
+        assert_eq!(status, 200, "{body}");
+        body["chunks"]
+            .as_array()
+            .expect("chunks")
+            .iter()
+            .map(|c| c["text"].as_str().unwrap_or("").to_string())
+            .collect()
+    }
+}
+
+pub fn document(workspace: &str, data_source: &str, document_id: &str, parents: &[&str], sections: &[Value]) -> Value {
+    json!({
+        "workspace_id": workspace,
+        "data_source_id": data_source,
+        "document_id": document_id,
+        "title": format!("Title of {document_id}"),
+        "parents": parents,
+        "source_url": format!("https://example.test/{document_id}"),
+        "kind": "notion_page",
+        "sections": sections,
+        "updated_at_ms": 1_760_000_000_000_i64,
+    })
+}
+
+pub fn workspace() -> String {
+    format!("workspace_{}", Uuid::now_v7())
+}
+
+impl Drop for TestCore {
+    fn drop(&mut self) {
+        self.server.abort();
+        let (admin_url, database) = (self.admin_url.clone(), self.database.clone());
+        let (qdrant_url, collection) = (self.qdrant_url.clone(), self.collection.clone());
+        // Drop cannot await: the cleanup runs on a thread with a runtime of its own.
+        let cleanup = std::thread::spawn(move || {
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+                return;
+            };
+            runtime.block_on(async move {
+                if let Ok(mut admin) = sqlx::PgConnection::connect(&admin_url).await {
+                    let _ = sqlx::query(&format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)"))
+                        .execute(&mut admin)
+                        .await;
+                    let _ = admin.close().await;
+                }
+                if let Ok(qdrant) = qdrant_client::Qdrant::from_url(&qdrant_url)
+                    .skip_compatibility_check()
+                    .build()
+                {
+                    let _ = qdrant.delete_collection(collection).await;
+                }
+            });
+        });
+        let _ = cleanup.join();
+    }
+}

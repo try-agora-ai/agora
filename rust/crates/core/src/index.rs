@@ -1,0 +1,307 @@
+// Derived from the Dust core: the Qdrant upsert, cache, payload and search code of core/src/data_sources/data_source.rs
+// and core/src/data_sources/qdrant.rs, commit 97790b47b2b9f71777e04b97e5bc8e2aa5a32963.
+// Copyright (c) 2022 Stanislas Polu. MIT License: see LICENSE-DUST next to Cargo.toml.
+
+//! The chunk index in Qdrant: one collection per embedding model, with the workspace, the data source and the
+//! parents of each chunk in its payload, indexed so the filter runs inside the search (DEC-053).
+
+use std::collections::HashMap;
+use std::fmt;
+
+use qdrant_client::qdrant::{
+    Condition, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, DeletePointsBuilder, Distance, FieldType,
+    Filter, KeywordIndexParamsBuilder, PointId, PointStruct, QueryPointsBuilder, ScrollPointsBuilder,
+    SetPayloadPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder, point_id::PointIdOptions, vector_output::Vector,
+};
+use qdrant_client::{Payload, Qdrant};
+use uuid::Uuid;
+
+use crate::filter::{DATA_SOURCE_KEY, PARENTS_KEY, SearchFilter, WORKSPACE_KEY};
+use crate::ids::{DataSourceId, WorkspaceId};
+
+const DOCUMENT_KEY: &str = "document_key";
+const REVISION_KEY: &str = "revision";
+/// Points per upsert request, as in Dust: big upserts time out.
+const POINTS_PER_UPSERT: usize = 128;
+
+#[derive(Debug)]
+pub struct IndexError(String);
+
+impl fmt::Display for IndexError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "qdrant: {}", self.0)
+    }
+}
+
+impl std::error::Error for IndexError {}
+
+impl From<qdrant_client::QdrantError> for IndexError {
+    fn from(error: qdrant_client::QdrantError) -> Self {
+        // The status code only: Qdrant's messages can quote a payload.
+        let text = match &error {
+            qdrant_client::QdrantError::ResponseError { status } => format!("{:?}", status.code()),
+            _ => "request failed".to_string(),
+        };
+        Self(text)
+    }
+}
+
+/// A chunk of a document, with the payload the filter needs.
+pub struct ChunkPoint {
+    pub offset: u32,
+    pub chunk_hash: String,
+    pub text: String,
+    pub vector: Vec<f32>,
+}
+
+/// What a point says about the document it came from.
+pub struct DocumentPayload<'a> {
+    pub workspace: WorkspaceId,
+    pub data_source: DataSourceId,
+    pub document_key: Uuid,
+    pub document_id: &'a str,
+    pub parents: &'a [String],
+    pub revision: &'a str,
+}
+
+pub struct IndexHit {
+    pub document_key: Uuid,
+    pub data_source: DataSourceId,
+    pub chunk_offset: u32,
+    pub text: String,
+    pub score: f32,
+}
+
+pub struct ChunkIndex {
+    client: Qdrant,
+    collection: String,
+    dimensions: u64,
+}
+
+impl ChunkIndex {
+    pub fn connect(url: &str, api_key: Option<&str>, collection: String, dimensions: u64) -> Result<Self, IndexError> {
+        let client = Qdrant::from_url(url)
+            .api_key(api_key.map(str::to_string))
+            .skip_compatibility_check()
+            .build()
+            .map_err(IndexError::from)?;
+        Ok(Self {
+            client,
+            collection,
+            dimensions,
+        })
+    }
+
+    pub fn collection(&self) -> &str {
+        &self.collection
+    }
+
+    /// Creates the collection and its payload indexes when they are missing; safe to run at every start.
+    pub async fn ensure_collection(&self) -> Result<(), IndexError> {
+        if !self.client.collection_exists(&self.collection).await? {
+            let request = CreateCollectionBuilder::new(&self.collection)
+                .vectors_config(VectorParamsBuilder::new(self.dimensions, Distance::Cosine));
+            if let Err(error) = self.client.create_collection(request).await {
+                // Another replica may have created it between the check and the creation.
+                if !self.client.collection_exists(&self.collection).await? {
+                    return Err(error.into());
+                }
+            }
+        }
+        // Qdrant keeps each workspace's points together and searches only the filter's workspace.
+        let by_workspace = KeywordIndexParamsBuilder::default().is_tenant(true); // glossary-ignore: Qdrant's API name
+        self.client
+            .create_field_index(
+                CreateFieldIndexCollectionBuilder::new(&self.collection, WORKSPACE_KEY, FieldType::Keyword)
+                    .field_index_params(by_workspace)
+                    .wait(true),
+            )
+            .await?;
+        for key in [DATA_SOURCE_KEY, PARENTS_KEY, DOCUMENT_KEY, REVISION_KEY] {
+            self.client
+                .create_field_index(
+                    CreateFieldIndexCollectionBuilder::new(&self.collection, key, FieldType::Keyword).wait(true),
+                )
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn health(&self) -> Result<(), IndexError> {
+        self.client.health_check().await?;
+        Ok(())
+    }
+
+    fn document(workspace: WorkspaceId, document_key: Uuid) -> Vec<Condition> {
+        vec![
+            Condition::matches(WORKSPACE_KEY, workspace.to_string()),
+            Condition::matches(DOCUMENT_KEY, document_key.to_string()),
+        ]
+    }
+
+    /// The vectors already in the index for a document, by the hash of each chunk's text.
+    pub async fn vectors_by_chunk_hash(
+        &self,
+        workspace: WorkspaceId,
+        document_key: Uuid,
+    ) -> Result<HashMap<String, Vec<f32>>, IndexError> {
+        let mut vectors = HashMap::new();
+        let mut offset: Option<PointId> = None;
+        loop {
+            let mut request = ScrollPointsBuilder::new(&self.collection)
+                .filter(Filter::must(Self::document(workspace, document_key)))
+                .limit(1024)
+                .with_payload(true)
+                .with_vectors(true);
+            if let Some(offset) = offset.take() {
+                request = request.offset(offset);
+            }
+            let page = self.client.scroll(request).await?;
+            for point in page.result {
+                let hash = point.payload.get("chunk_hash").and_then(|v| v.as_str()).cloned();
+                let vector = point.vectors.and_then(|v| v.get_vector());
+                if let (Some(hash), Some(Vector::Dense(dense))) = (hash, vector) {
+                    vectors.insert(hash, dense.data);
+                }
+            }
+            offset = page.next_page_offset;
+            if offset.is_none() {
+                return Ok(vectors);
+            }
+        }
+    }
+
+    /// Writes the chunks of one revision, then removes the points of every other revision of the document. A point's
+    /// id comes from the document, the revision and the offset, so writing the same revision again overwrites it.
+    pub async fn replace_document(
+        &self,
+        document: &DocumentPayload<'_>,
+        chunks: Vec<ChunkPoint>,
+    ) -> Result<(), IndexError> {
+        let points: Vec<PointStruct> = chunks
+            .into_iter()
+            .map(|chunk| {
+                let mut payload = Payload::new();
+                payload.insert(WORKSPACE_KEY, document.workspace.to_string());
+                payload.insert(DATA_SOURCE_KEY, document.data_source.to_string());
+                payload.insert(PARENTS_KEY, document.parents.to_vec());
+                payload.insert(DOCUMENT_KEY, document.document_key.to_string());
+                payload.insert("document_id", document.document_id.to_string());
+                payload.insert(REVISION_KEY, document.revision.to_string());
+                payload.insert("chunk_offset", i64::from(chunk.offset));
+                payload.insert("chunk_hash", chunk.chunk_hash);
+                payload.insert("text", chunk.text);
+                PointStruct::new(
+                    point_id(document.document_key, document.revision, chunk.offset),
+                    chunk.vector,
+                    payload,
+                )
+            })
+            .collect();
+        let mut points = points.into_iter().peekable();
+        while points.peek().is_some() {
+            let batch: Vec<PointStruct> = points.by_ref().take(POINTS_PER_UPSERT).collect();
+            self.client
+                .upsert_points(UpsertPointsBuilder::new(&self.collection, batch).wait(true))
+                .await?;
+        }
+        let mut stale = Filter::must(Self::document(document.workspace, document.document_key));
+        stale.must_not = vec![Condition::matches(REVISION_KEY, document.revision.to_string())];
+        self.client
+            .delete_points(DeletePointsBuilder::new(&self.collection).points(stale).wait(true))
+            .await?;
+        Ok(())
+    }
+
+    /// Changes the parents of every chunk of a document, without touching the vectors.
+    pub async fn set_parents(
+        &self,
+        workspace: WorkspaceId,
+        document_key: Uuid,
+        parents: &[String],
+    ) -> Result<(), IndexError> {
+        let mut payload = Payload::new();
+        payload.insert(PARENTS_KEY, parents.to_vec());
+        self.client
+            .set_payload(
+                SetPayloadPointsBuilder::new(&self.collection, payload)
+                    .points_selector(Filter::must(Self::document(workspace, document_key)))
+                    .wait(true),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_document(&self, workspace: WorkspaceId, document_key: Uuid) -> Result<(), IndexError> {
+        self.client
+            .delete_points(
+                DeletePointsBuilder::new(&self.collection)
+                    .points(Filter::must(Self::document(workspace, document_key)))
+                    .wait(true),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// The nearest chunks inside the filter. There is no search without one.
+    pub async fn search(
+        &self,
+        filter: &SearchFilter,
+        vector: Vec<f32>,
+        top_k: u64,
+    ) -> Result<Vec<IndexHit>, IndexError> {
+        let response = self
+            .client
+            .query(
+                QueryPointsBuilder::new(&self.collection)
+                    .query(vector)
+                    .filter(filter.to_qdrant())
+                    .limit(top_k)
+                    .with_payload(true),
+            )
+            .await?;
+        let mut hits = Vec::with_capacity(response.result.len());
+        for point in response.result {
+            let payload = &point.payload;
+            let text = |key: &str| payload.get(key).and_then(|value| value.as_str()).cloned();
+            let broken = || IndexError("a chunk without its payload".to_string());
+            // The filter already required the workspace; a chunk of another one here is a bug, and fails the search.
+            if text(WORKSPACE_KEY) != Some(filter.workspace().to_string()) {
+                return Err(IndexError("a chunk outside the filter's workspace".to_string()));
+            }
+            let document_key = text(DOCUMENT_KEY)
+                .and_then(|key| Uuid::parse_str(&key).ok())
+                .ok_or_else(broken)?;
+            let data_source = text(DATA_SOURCE_KEY)
+                .and_then(|id| DataSourceId::parse(&id))
+                .ok_or_else(broken)?;
+            let chunk_offset = payload
+                .get("chunk_offset")
+                .and_then(|value| value.as_integer())
+                .and_then(|offset| u32::try_from(offset).ok())
+                .ok_or_else(broken)?;
+            let chunk_text = text("text").ok_or_else(broken)?;
+            hits.push(IndexHit {
+                document_key,
+                data_source,
+                chunk_offset,
+                text: chunk_text,
+                score: point.score,
+            });
+        }
+        Ok(hits)
+    }
+}
+
+fn point_id(document_key: Uuid, revision: &str, offset: u32) -> PointId {
+    let hash = blake3::Hasher::new()
+        .update(document_key.as_bytes())
+        .update(revision.as_bytes())
+        .update(&offset.to_le_bytes())
+        .finalize();
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&hash.as_bytes()[..16]);
+    PointId {
+        point_id_options: Some(PointIdOptions::Uuid(Uuid::from_bytes(bytes).to_string())),
+    }
+}

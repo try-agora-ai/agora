@@ -80,6 +80,10 @@ jobs:
         run: bun run check:agents
       - name: Pointers and indexes of the documents agents read
         run: bun run check:docs
+      - name: Zod of the Core's contract, generated from the Rust types
+        run: bun run check:core-schemas
+      - name: Copyright notice of the files derived from Dust
+        run: bun run check:dust
       - name: Types
         run: bun run typecheck
       # `bun run test` runs the tests of `scripts/` first (`bun run test:scripts`) and then those of the packages.
@@ -108,42 +112,64 @@ jobs:
   rust:
     name: Rust (fmt, clippy and tests)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    # The Core's tests run against a real Postgres and Qdrant (ADR-0007); each test makes its own database and
+    # collection and drops them at the end.
+    services:
+      postgres:
+        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: agora
+          POSTGRES_PASSWORD: agora
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agora"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+      qdrant:
+        image: qdrant/qdrant:v1.19.2@sha256:b7b0444c4c351c970b98e90a6f89c2ee4287c65b44e52b4cb503fa5b2aa927ad
+        ports:
+          - 6334:6334
+        options: >-
+          --health-cmd "bash -c ':> /dev/tcp/127.0.0.1/6334'"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
+      TEST_QDRANT_URL: http://localhost:6334
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      # There is no crate yet: the job only checks that and ends. It starts to count with the first crate in rust/crates/.
-      - name: Look for crates
-        id: crates
-        run: |
-          if ls rust/crates/*/Cargo.toml >/dev/null 2>&1; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "No crate under rust/crates/ yet: nothing to check."
-          fi
-      - name: Install the stable toolchain with rustfmt and clippy
-        if: steps.crates.outputs.found == 'true'
-        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+      # Node runs the check of Dust's copyright notice; it needs no `bun install`.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Copyright notice of the files derived from Dust
+        run: node scripts/check-dust.mjs
+      # The toolchain the crates are written for (rust-version in rust/Cargo.toml): a newer clippy brings new lints.
+      - name: Install Rust 1.90.0 with rustfmt and clippy
+        run: rustup toolchain install 1.90.0 --profile minimal --component rustfmt --component clippy && rustup default 1.90.0
       - name: Formatting
-        if: steps.crates.outputs.found == 'true'
         working-directory: rust
         run: cargo fmt --all -- --check
       # unwrap and expect outside tests are denied in rust/Cargo.toml ([workspace.lints]) and rust/clippy.toml.
       - name: Clippy, with warnings as errors
-        if: steps.crates.outputs.found == 'true'
         working-directory: rust
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
-        if: steps.crates.outputs.found == 'true'
         working-directory: rust
         run: cargo test --workspace --locked
 
   images:
     name: Container images
     runs-on: ubuntu-latest
-    # Three images and the run worker's smoke test against Temporal's development server (#18).
-    timeout-minutes: 25
+    # Four images (the Core's compiles Rust) and the run worker's smoke test against Temporal's development server (#18).
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Build api, web and run-worker and check that they start with environment variables only
+      - name: Build api, web, run-worker and core and check that they start with environment variables only
         run: ./scripts/smoke-images.sh

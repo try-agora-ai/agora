@@ -1,0 +1,235 @@
+//! The Core's HTTP contract: every request and response body. The TypeScript side does not write these by hand:
+//! `bun run core:schemas` prints their JSON Schema (`core-schemas`) and turns it into Zod in packages/contracts
+//! (ADR-0002, ADR-0012). `bun run verify` fails while this file differs from the one the schemas were made from.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::ids::{DataSourceId, WorkspaceId};
+
+/// Where the content of a data source comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DataSourceKind {
+    Notion,
+    GoogleDrive,
+    Upload,
+}
+
+/// Creates the data source of a Connection. Idempotent by `external_id`: the same one returns the same data source.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateDataSourceRequest {
+    pub workspace_id: WorkspaceId,
+    /// The id of the Connection on the caller's side.
+    #[schemars(length(min = 1, max = 256))]
+    pub external_id: String,
+    #[schemars(length(min = 1, max = 256))]
+    pub name: String,
+    pub kind: DataSourceKind,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct DataSourceResponse {
+    pub data_source_id: DataSourceId,
+    pub external_id: String,
+    pub name: String,
+    pub kind: DataSourceKind,
+    /// False when a data source with this `external_id` already existed and was returned as it was.
+    pub created: bool,
+}
+
+/// One section of a document's text. The sections come in reading order; a section belongs to the nearest
+/// section before it with a lower `level`, and inherits its `prefix` (a heading, for instance).
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Section {
+    #[schemars(range(max = 32))]
+    pub level: u8,
+    pub prefix: Option<String>,
+    pub content: Option<String>,
+}
+
+/// Writes a document, or a folder (a document without sections). Writing the same text again embeds nothing.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpsertDocumentRequest {
+    pub workspace_id: WorkspaceId,
+    pub data_source_id: DataSourceId,
+    /// The id of the document at the source (a Notion page, a Drive file).
+    #[schemars(length(min = 1, max = 512))]
+    pub document_id: String,
+    #[schemars(length(max = 1024))]
+    pub title: String,
+    /// The document's own id first, then its ancestors up to the root, nearest first.
+    #[schemars(length(min = 1, max = 64))]
+    pub parents: Vec<String>,
+    pub source_url: Option<String>,
+    /// The type of the document at the source, as the caller names it (`notion_page`, `application/pdf`).
+    #[schemars(length(min = 1, max = 128))]
+    pub kind: String,
+    pub sections: Vec<Section>,
+    /// When the document last changed at the source, in milliseconds since the Unix epoch.
+    pub updated_at_ms: i64,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct UpsertDocumentResponse {
+    pub document_id: String,
+    pub chunk_count: u32,
+    /// Chunks whose vector came from the index instead of the embedder.
+    pub reused_chunks: u32,
+    pub embedded_chunks: u32,
+    /// The text passed the limit per document and was cut; what came after the cut is not indexed.
+    pub truncated: bool,
+    /// Bytes of text kept.
+    pub text_bytes: u64,
+}
+
+/// Takes a document out of search and of the node list. Removing a document that is not there is not an error.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemoveDocumentRequest {
+    pub workspace_id: WorkspaceId,
+    pub data_source_id: DataSourceId,
+    #[schemars(length(min = 1, max = 512))]
+    pub document_id: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RemoveDocumentResponse {
+    /// False when there was no active document with this id.
+    pub removed: bool,
+}
+
+/// Lists the direct children of a node, or the roots of the data source when `parent_id` is absent.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListNodesRequest {
+    pub workspace_id: WorkspaceId,
+    pub data_source_id: DataSourceId,
+    pub parent_id: Option<String>,
+    /// At most this many nodes; 200 when absent.
+    #[schemars(range(min = 1, max = 1000))]
+    pub limit: Option<u32>,
+    /// The `next_cursor` of the previous page.
+    pub cursor: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Node {
+    pub node_id: String,
+    pub title: String,
+    pub kind: String,
+    pub has_children: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ListNodesResponse {
+    /// Ordered by title, then by id.
+    pub nodes: Vec<Node>,
+    /// Present when there are more nodes after this page.
+    pub next_cursor: Option<String>,
+}
+
+/// A slice of a data source: all of it, or only what descends from one of the given nodes.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilterSlice {
+    pub data_source_id: DataSourceId,
+    /// A document matches when one of these ids is in its `parents` (itself included).
+    #[schemars(length(min = 1))]
+    pub descends_from: Option<Vec<String>>,
+}
+
+/// What a search may return: one workspace, and the union of the slices. Required; an empty one is refused.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SearchFilterBody {
+    pub workspace_id: WorkspaceId,
+    #[schemars(length(min = 1, max = 256))]
+    pub slices: Vec<FilterSlice>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SearchRequest {
+    #[schemars(length(min = 1, max = 8192))]
+    pub query: String,
+    #[schemars(range(min = 1, max = 100))]
+    pub top_k: u32,
+    pub filter: SearchFilterBody,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ChunkHit {
+    pub text: String,
+    pub score: f32,
+    pub document_id: String,
+    pub data_source_id: DataSourceId,
+    pub title: String,
+    pub source_url: Option<String>,
+    pub source_kind: DataSourceKind,
+    /// Position of the chunk in its document, from 0.
+    pub chunk_offset: u32,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SearchResponse {
+    /// Best match first.
+    pub chunks: Vec<ChunkHit>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct HealthResponse {
+    pub status: String,
+}
+
+/// The closed list of error codes; callers decide on the code, `title` and `detail` are for people.
+/// `filter_missing` is a search without `filter`; `filter_empty`, one whose filter has no slice, or a slice with an
+/// empty `descends_from`. (Kept here rather than on each variant: a comment per variant makes the schema a `oneOf`.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    Unauthorized,
+    InvalidRequest,
+    FilterMissing,
+    FilterEmpty,
+    DataSourceNotFound,
+    NotFound,
+    Internal,
+}
+
+/// An error, as in RFC 9457 (ADR-0011).
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Problem {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub title: String,
+    pub status: u16,
+    pub code: ErrorCode,
+    pub detail: Option<String>,
+}
+
+/// The JSON Schema of every type above, under `$defs` by type name, with the keys in order: the same types always
+/// print the same file.
+pub fn json_schema() -> serde_json::Value {
+    let mut generator = schemars::generate::SchemaSettings::draft2020_12().into_generator();
+    generator.subschema_for::<CreateDataSourceRequest>();
+    generator.subschema_for::<DataSourceResponse>();
+    generator.subschema_for::<UpsertDocumentRequest>();
+    generator.subschema_for::<UpsertDocumentResponse>();
+    generator.subschema_for::<RemoveDocumentRequest>();
+    generator.subschema_for::<RemoveDocumentResponse>();
+    generator.subschema_for::<ListNodesRequest>();
+    generator.subschema_for::<ListNodesResponse>();
+    generator.subschema_for::<SearchRequest>();
+    generator.subschema_for::<SearchResponse>();
+    generator.subschema_for::<HealthResponse>();
+    generator.subschema_for::<Problem>();
+    let definitions = generator.take_definitions(true);
+    serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": definitions,
+    })
+}
