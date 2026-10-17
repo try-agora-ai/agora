@@ -282,6 +282,32 @@ test("an escaped <details> folds nothing, and </details > with a space closes it
   assert.deepEqual(checkPrBody(spaced), []);
 });
 
+// fails if: an escaped backslash before <details>, which GitHub shows as "\" and then a real tag, folds nothing (#201)
+test("a <details> after an escaped backslash folds the rest of the description", () => {
+  const body = filled().replace("## O que mudou\n\nTexto.", "## O que mudou\n\nA barra \\\\<details> dobra o resto.");
+  assert.deepEqual(
+    checkPrBody(body).filter((error) => error.startsWith("Missing section")),
+    [
+      'Missing section "## Critérios de aceite".',
+      'Missing section "## O que não foi feito".',
+      'Missing section "## Precisa da sua decisão".',
+      'Missing section "## Riscos e como desfazer".',
+      'Missing section "## Decisões de arquitetura".',
+      'Missing section "## Retorno sobre as instruções".',
+      'Missing section "## Revisão independente".',
+    ],
+  );
+});
+
+// fails if: an indented </details> inside the HTML block, which GitHub reads as HTML and closes, is read as code (#201)
+test("an indented </details> inside the HTML block closes it", () => {
+  const body = filled().replace(
+    "## O que mudou\n\nTexto.",
+    "## O que mudou\n\n<details>\n<summary>Saída</summary>\n    </details>",
+  );
+  assert.deepEqual(checkPrBody(body), []);
+});
+
 // fails if: a second "## Critérios de aceite" goes unnoticed and only the first one is read
 test("a required section that appears twice fails", () => {
   const body = filled().replace("## O que não foi feito", "## Critérios de aceite\n\nMais.\n\n## O que não foi feito");

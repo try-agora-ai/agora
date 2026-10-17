@@ -48,7 +48,7 @@ O workflow `.github/workflows/pr-format.yml` roda `scripts/check-pr-body.mjs` qu
 - alguma linha da tabela estiver com a coluna "Prova" vazia ou só com "N/A", "ok", "-" ou "—";
 - faltar a linha `Closes #N`, com N a partir de 1. Valem também `Closes: #12`, `Closes try-agora-ai/agora#12`, `Fixes` e `Resolves`, e a pontuação no fim, como em `Closes #12.`.
 
-Título e tabela dentro de bloco de código ou de `<details>` não contam como seção nem como a tabela de critérios; como texto, contam para a seção não ficar vazia. A tabela de critérios é a primeira tabela da seção: outra tabela abaixo dela, como a do CI local, não é lida como critérios.
+O check lê a descrição com um parser conforme o GFM (`micromark`, pelo `mdast-util-from-markdown`), como o GitHub a mostra. Título e tabela dentro de bloco de código ou de `<details>` não contam como seção nem como a tabela de critérios; como texto, contam para a seção não ficar vazia. Só contam título e tabela soltos na descrição: dentro de lista ou de citação (`>`), não. A tabela de critérios é a primeira tabela da seção: outra tabela abaixo dela, como a do CI local, não é lida como critérios.
 
 O check confere a forma, não o conteúdo: não confere se a prova prova o critério, nem se a issue citada existe.
 
