@@ -21,6 +21,7 @@ const TARGETS = {
   "21-owner-rooms": ["room-read-only", "all-rooms", "components"],
   "22-runs": ["runs", "components"],
   "240-library-connections": ["connections", "status", "files", "components"],
+  "241-library-collections": ["collections", "editor", "access", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
   "92-day-separator": ["screen", "components"],
@@ -118,4 +119,44 @@ test("240-library-connections status: a Connection's page shows a document skipp
     .filter(({ input }) => input.includes("Over 50 MB, the limit for a file."))
     .map(({ description }) => description);
   assert.notDeepEqual(screens, []);
+});
+
+// Records the screens a generator target draws, by name, with what each one sends to pen.dev.
+const recordedScreens = (t, generator, target) => {
+  const root = mkdtempSync(join(tmpdir(), "design-generator-test-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "pen"), RECORDING_PEN);
+  chmodSync(join(bin, "pen"), 0o755);
+  cpSync(join(design, generator), join(root, "design", generator), { recursive: true });
+  cpSync(join(design, "move-pngs.mjs"), join(root, "design/move-pngs.mjs"));
+  const commands = join(root, "commands.txt");
+  spawnSync(process.execPath, [join(root, "design", generator, "build.mjs"), target], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PEN_COMMANDS: commands },
+  });
+  return readFileSync(commands, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("execute("))
+    .map((line) => JSON.parse(line.slice("execute(".length, -1)));
+};
+
+// fails if: no screen shows a Collection that is in Rooms refused on removal, with the Rooms named, a state #241 asks for
+test("241-library-collections collections: removing a Collection that is in Rooms is refused and names them", (t) => {
+  const screens = recordedScreens(t, "241-library-collections", "collections")
+    .filter(({ input }) => input.includes('"refused":"Product docs is in 2 Rooms, so it wasn\'t removed.'))
+    .filter(({ input }) => input.includes("Weekly sync") && input.includes("Launch plan"))
+    .map(({ description }) => description);
+  assert.deepEqual(screens, ["Library / Collections / Remove refused · pending founder approval"]);
+});
+
+// fails if: no editor screen lists something picked that was deleted at the source, a state #241 asks for
+test("241-library-collections editor: a Collection lists what was deleted at the source, marked", (t) => {
+  const screens = recordedScreens(t, "241-library-collections", "editor")
+    .filter(({ input }) => input.includes('["missing","Pricing 2025"'))
+    .map(({ description }) => description);
+  assert.deepEqual(screens, [
+    "Library / Collections / Edit collection · Deleted at the source · pending founder approval",
+  ]);
 });

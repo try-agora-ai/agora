@@ -16,6 +16,7 @@ import {
   runRow,
 } from "./lib/agents.mjs";
 import { rows as brandFamily, scenes, wordmarks } from "./lib/brand.mjs";
+import { rows as collectionsFamily } from "./lib/collections.mjs";
 import { agentBadge, badges, buttons, chips, rows as controlsFamily, fields, selects, tabs } from "./lib/controls.mjs";
 import {
   agentBubble,
@@ -186,6 +187,7 @@ const families = [
   agentsFamily,
   brandFamily,
   libraryFamily,
+  collectionsFamily,
 ];
 const rows = [...canvas, ...families.flat()];
 let y = 0;
