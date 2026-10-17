@@ -52,7 +52,7 @@ jobs:
         run: echo "changed=$([ -n "$(git status --porcelain)" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Checks that judge skills
         if: steps.diff.outputs.changed == 'true'
-        run: bun run lint && bun run check:skills && bun run check:glossary && bun run check:patterns && bun run check:agents
+        run: bun run lint && bun run check:skills && bun run check:glossary && bun run check:patterns && bun run check:agents && bun run check:docs
       - name: Open the pull request
         if: steps.diff.outputs.changed == 'true'
         env:
@@ -78,7 +78,7 @@ jobs:
             echo
             echo "## Como conferir"
             echo
-            echo "- Os checks que avaliam skills (\`lint\`, \`check:skills\`, \`check:glossary\`, \`check:patterns\`, \`check:agents\`) passaram no workflow \"Skills update\"."
+            echo "- Os checks que avaliam skills (\`lint\`, \`check:skills\`, \`check:glossary\`, \`check:patterns\`, \`check:agents\`, \`check:docs\`) passaram no workflow \"Skills update\"."
             echo "- O CI completo não roda sozinho num pull request aberto pelo workflow: feche e reabra este pull request para rodá-lo."
             echo "- Leia o diff de cada \`SKILL.md\` antes do merge: um comando novo executado ao carregar a skill, ou um \`allowed-tools\` novo, muda o que os agentes fazem sem perguntar."
             echo

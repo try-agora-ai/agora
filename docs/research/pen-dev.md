@@ -181,5 +181,5 @@ Para telas e componentes novos, a partir da decisão do fundador:
 ## Fontes
 
 - [pen.dev CLI](https://docs.pen.dev/for-developers/pen-cli), [The .pen format](https://docs.pen.dev/for-developers/the-pen-format), [Design libraries](https://docs.pen.dev/core-concepts/design-libraries), [Components](https://docs.pen.dev/core-concepts/components), [Import and export](https://docs.pen.dev/core-concepts/import-and-export), [Sharing](https://docs.pen.dev/core-concepts/sharing), [Interface](https://docs.pen.dev/core-concepts/pencil-interface), [AI agents](https://docs.pen.dev/core-concepts/ai-agents), [Design to code](https://docs.pen.dev/design-and-code/design-to-code), [Code on canvas](https://docs.pen.dev/core-concepts/code-on-canvas), [Troubleshooting](https://docs.pen.dev/troubleshooting) e [preços](https://pen.dev/pricing), consultados em 2026-10-15.
-- A skill `pen-dev` servida pelo próprio CLI (`read_skill()`, `pen-schema.md`, `execute.md`), versão de `@pen.dev/cli` 0.3.12, consultada em 2026-10-15; não versionada aqui.
+- O guia `pen-dev`, skill servida pelo próprio CLI (`read_skill()`, `pen-schema.md`, `execute.md`), versão de `@pen.dev/cli` 0.3.12, consultada em 2026-10-15; não versionada aqui.
 - O design-system da Zoppy em `~/work/zoppy/design-system` (commit `e39b864`), só leitura: `scripts/check/pen-adapter.ts` e `scripts/check/rules/`.

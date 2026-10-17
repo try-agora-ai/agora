@@ -78,6 +78,8 @@ jobs:
         run: bun run check:skills
       - name: Size of the root AGENTS.md
         run: bun run check:agents
+      - name: Pointers and indexes of the documents agents read
+        run: bun run check:docs
       - name: Types
         run: bun run typecheck
       # `bun run test` runs the tests of `scripts/` first (`bun run test:scripts`) and then those of the packages.
