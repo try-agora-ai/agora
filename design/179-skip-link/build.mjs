@@ -3,11 +3,12 @@
 // The Room layout is the one of design/121-reconnect/build.mjs, without the banner and the Members panel.
 // Usage: node design/179-skip-link/build.mjs [room|components]... Each run draws the file from scratch.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+import { movePngs } from "../move-pngs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -118,9 +119,11 @@ function room() {
   const doc = JSON.parse(readFileSync(pen, "utf8"));
   const names = new Map(doc.children.map((n) => [`${n.id}.png`, n.name]));
   mkdirSync(join(here, "png"), { recursive: true });
-  for (const png of readdirSync(exportDir))
-    renameSync(join(exportDir, png), join(here, "png", `${slug(names.get(png))}.png`));
-  rmSync(exportDir, { recursive: true, force: true });
+  movePngs(
+    exportDir,
+    join(here, "png"),
+    readdirSync(exportDir).map((png) => [png, `${slug(names.get(png))}.png`]),
+  );
   const problems = output.split("\n").filter((l) => l.includes("problem "));
   process.stdout.write(`room.pen: ${screens.length} screens${problems.length ? `\n${problems.join("\n")}` : ""}\n`);
 }
@@ -131,14 +134,22 @@ function components() {
   const ids = JSON.parse(readFileSync(lib, "utf8"))
     .children.filter((n) => n.name.startsWith("Navigation / Skip link /"))
     .map((n) => n.id);
-  const dir = join(here, "png/components");
-  rmSync(dir, { recursive: true, force: true });
+  const exportDir = mkdtempSync(join(tmpdir(), "pen-components-"));
   const copy = mkdtempSync(join(tmpdir(), "pen-lib-"));
-  const input = `execute(${JSON.stringify({ input: `Export(${JSON.stringify(ids)},"png",${JSON.stringify(dir)},{scale:2})` })})\nexit()\n`;
+  const input = `execute(${JSON.stringify({ input: `Export(${JSON.stringify(ids)},"png",${JSON.stringify(exportDir)},{scale:2})` })})\nexit()\n`;
   const run = spawnSync("pen", ["interactive", "-i", lib, "-o", join(copy, "lib.pen")], { input, encoding: "utf8" });
   rmSync(copy, { recursive: true, force: true });
-  if (run.status !== 0 || readdirSync(dir).length !== ids.length)
+  if (run.status !== 0 || readdirSync(exportDir).length !== ids.length) {
+    rmSync(exportDir, { recursive: true, force: true });
     throw new Error(`components: export failed\n${run.stdout}`);
+  }
+  // pen.dev names each PNG after its node id, as the versioned ones are named.
+  movePngs(
+    exportDir,
+    join(here, "png/components"),
+    ids.map((id) => [`${id}.png`, `${id}.png`]),
+    { replace: true },
+  );
   process.stdout.write(`components: ${ids.length} PNGs\n`);
 }
 
