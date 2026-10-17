@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findBoundaryViolations, findPackageEscapes, relativeImports } from "./check-boundaries.mjs";
@@ -104,6 +107,42 @@ test("relative imports inside the package, and into the shared test setup at the
     { path: "packages/domain/src/modules/rooms/x.ts", source: 'import type { Deps } from "../../deps.ts";' },
   ];
   assert.deepEqual(findPackageEscapes(files), []);
+});
+
+// fails if: the command stops running one of the two rules, so a forbidden import passes with exit 0 (#30)
+test("the command exits 1 on a real relative import into another package and on a module reaching into another", () => {
+  const dir = mkdtempSync(join(tmpdir(), "check-boundaries-"));
+  try {
+    const write = (path, text) => {
+      mkdirSync(join(dir, path, ".."), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    };
+    write("packages/domain/src/modules/example/greet.ts", "export const greet = () => 'hi';\n");
+    write("packages/domain/src/modules/example/index.ts", 'export { greet } from "./greet.ts";\n');
+    write("apps/web/src/main.ts", "export const ok = 1;\n");
+    mkdirSync(join(dir, "scripts"));
+    copyFileSync(script, join(dir, "scripts/check-boundaries.mjs"));
+    const run = () => spawnSync(process.execPath, ["scripts/check-boundaries.mjs"], { cwd: dir, encoding: "utf8" });
+    const clean = run();
+    assert.equal(clean.status, 0, clean.stderr);
+
+    write("apps/web/src/probe.ts", 'import { greet } from "../../../packages/domain/src/modules/example/greet.ts";\n');
+    write("packages/domain/src/modules/rooms/post.ts", 'import { greet } from "../example/greet.ts";\n');
+    const forbidden = run();
+    assert.equal(forbidden.status, 1);
+    assert.deepEqual(
+      forbidden.stderr
+        .split("\n")
+        .filter((line) => line.includes(": import "))
+        .map((line) => line.split(". ")[0]),
+      [
+        'apps/web/src/probe.ts: import "../../../packages/domain/src/modules/example/greet.ts": apps/web reaches into packages/domain by its path',
+        'packages/domain/src/modules/rooms/post.ts: import "../example/greet.ts": module "rooms" reaches into module "example"',
+      ],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the repository itself is inside the module boundaries", () => {
