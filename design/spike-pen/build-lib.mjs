@@ -112,7 +112,8 @@ variables["font/serif"] = { type: "string", value: "Instrument Serif" };
 const sizes = { 11: 11, xs: 12, 13: 13, sm: 14, base: 16, 26: 26, 38: 38, 40: 40, 44: 44, "5xl": 48, 56: 56 };
 for (const [step, px] of Object.entries(sizes)) variables[`text/${step}`] = { type: "number", value: px };
 const lineHeights = { normal: 1.5, display: 1.1, wordmark: 1.02, tagline: 1.45 };
-for (const [step, ratio] of Object.entries(lineHeights)) variables[`leading/${step}`] = { type: "number", value: ratio };
+for (const [step, ratio] of Object.entries(lineHeights))
+  variables[`leading/${step}`] = { type: "number", value: ratio };
 
 // #179: pen.dev takes opacity only in the hex, so the Tailwind `ring/50` is a variable derived from `ring`
 // (docs/DESIGN.md).
