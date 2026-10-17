@@ -83,6 +83,19 @@ it.each([false, true])("parameterized routes log their pattern when failing is %
   expect(linesContainingCanary(deps.logger.lines)).toEqual([]);
 });
 
+// fails if: the request log of a registered route carries its query string
+it("a registered route called with a query string logs its pattern without the query", async () => {
+  const deps = makeTestDeps();
+
+  const res = await createApp(deps).request(`/example/greeting?name=${canary}`);
+
+  expect(res.status).toBe(200);
+  expect(deps.logger.lines).toEqual([
+    expect.objectContaining({ msg: "request completed", path: "/example/greeting", status: 200 }),
+  ]);
+  expect(linesContainingCanary(deps.logger.lines)).toEqual([]);
+});
+
 // fails if: a raw Postgres error loses its SQLSTATE or leaks the duplicate value from detail
 it("an unhandled unique violation logs SQLSTATE without the inserted value", async () => {
   const deps = makeTestDeps();
