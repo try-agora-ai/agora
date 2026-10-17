@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use agora_core::config::{Caller, Config, DEFAULT_MAX_DOCUMENT_TEXT_BYTES};
-use agora_core::embedder::FakeEmbedder;
+use agora_core::embedder::{BoxFuture, EmbedError, Embedder, Embeddings, FakeEmbedder};
 use agora_core::service::Core;
 use serde_json::{Value, json};
 use sqlx::Connection;
@@ -35,6 +35,8 @@ pub struct TestCore {
     pub embedder: FakeEmbedder,
     pub database: String,
     pub collection: String,
+    collection_prefix: String,
+    max_document_text_bytes: usize,
     client: reqwest::Client,
     admin_url: String,
     qdrant_url: String,
@@ -55,7 +57,6 @@ impl TestCore {
 
     pub async fn start_with(options: Options) -> Self {
         let admin_url = setting("TEST_DATABASE_ADMIN_URL");
-        let qdrant_url = setting("TEST_QDRANT_URL");
         let run = Uuid::new_v4().simple().to_string();
         let database = format!("agora_core_test_{run}");
         let mut admin = sqlx::PgConnection::connect(&admin_url)
@@ -66,7 +67,44 @@ impl TestCore {
             .await
             .expect("create database");
         admin.close().await.expect("close the admin connection");
+        let embedder = FakeEmbedder::default();
+        Self::serve(
+            database,
+            format!("test_{run}"),
+            options.max_document_text_bytes,
+            embedder.clone(),
+            Arc::new(embedder),
+        )
+        .await
+    }
 
+    /// Another Core on the same database, as after a restart with an embedder of another model: its collection is
+    /// another one, dropped with it.
+    pub async fn restart_with_model(&self, model: &'static str) -> Self {
+        let embedder = FakeEmbedder::default();
+        let renamed = Renamed {
+            inner: embedder.clone(),
+            model,
+        };
+        Self::serve(
+            self.database.clone(),
+            self.collection_prefix.clone(),
+            self.max_document_text_bytes,
+            embedder,
+            Arc::new(renamed),
+        )
+        .await
+    }
+
+    async fn serve(
+        database: String,
+        collection_prefix: String,
+        max_document_text_bytes: usize,
+        embedder: FakeEmbedder,
+        model: Arc<dyn Embedder>,
+    ) -> Self {
+        let admin_url = setting("TEST_DATABASE_ADMIN_URL");
+        let qdrant_url = setting("TEST_QDRANT_URL");
         // postgres://user:password@host:port/postgres → the same server, the test's database.
         let (server, _) = admin_url
             .rsplit_once('/')
@@ -76,20 +114,15 @@ impl TestCore {
             database_url: format!("{server}/{database}"),
             qdrant_url: qdrant_url.clone(),
             qdrant_api_key: None,
-            collection_prefix: format!("test_{run}"),
+            collection_prefix: collection_prefix.clone(),
             callers: vec![Caller {
                 name: "api".to_string(),
                 token: TOKEN.to_string(),
             }],
-            max_document_text_bytes: options.max_document_text_bytes,
+            max_document_text_bytes,
             openai_api_key: None,
         };
-        let embedder = FakeEmbedder::default();
-        let core = Arc::new(
-            Core::start(&config, Arc::new(embedder.clone()))
-                .await
-                .expect("start the core"),
-        );
+        let core = Arc::new(Core::start(&config, model).await.expect("start the core"));
         let collection = core.collection().to_string();
         let app = agora_core::http::router(core, config.callers.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
@@ -102,6 +135,8 @@ impl TestCore {
             embedder,
             database,
             collection,
+            collection_prefix,
+            max_document_text_bytes,
             client: reqwest::Client::new(),
             admin_url,
             qdrant_url,
@@ -162,10 +197,15 @@ impl TestCore {
 
     /// The texts of the chunks a search returns.
     pub async fn search(&self, query: &str, workspace: &str, slices: Value) -> Vec<String> {
+        self.search_top(query, 20, workspace, slices).await
+    }
+
+    /// The texts of the chunks a search for the `top_k` nearest returns.
+    pub async fn search_top(&self, query: &str, top_k: u32, workspace: &str, slices: Value) -> Vec<String> {
         let (status, body) = self
             .post(
                 "/v1/search",
-                &json!({ "query": query, "top_k": 20, "filter": { "workspace_id": workspace, "slices": slices } }),
+                &json!({ "query": query, "top_k": top_k, "filter": { "workspace_id": workspace, "slices": slices } }),
             )
             .await;
         assert_eq!(status, 200, "{body}");
@@ -175,6 +215,36 @@ impl TestCore {
             .iter()
             .map(|c| c["text"].as_str().unwrap_or("").to_string())
             .collect()
+    }
+
+    /// Runs SQL on the test's database as the administrator, to break it on purpose.
+    pub async fn execute_as_admin(&self, sql: &str) {
+        let (server, _) = self.admin_url.rsplit_once('/').expect("admin URL");
+        let mut db = sqlx::PgConnection::connect(&format!("{server}/{}", self.database))
+            .await
+            .expect("connect to the test's database");
+        sqlx::raw_sql(sql).execute(&mut db).await.expect("run the SQL");
+        db.close().await.expect("close the connection");
+    }
+}
+
+/// The fake embedder under another model's name: the Core gives it a collection of its own.
+struct Renamed {
+    inner: FakeEmbedder,
+    model: &'static str,
+}
+
+impl Embedder for Renamed {
+    fn model(&self) -> &str {
+        self.model
+    }
+
+    fn dimensions(&self) -> u64 {
+        self.inner.dimensions()
+    }
+
+    fn embed<'a>(&'a self, texts: &'a [String]) -> BoxFuture<'a, Result<Embeddings, EmbedError>> {
+        self.inner.embed(texts)
     }
 }
 

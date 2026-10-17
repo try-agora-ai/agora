@@ -207,7 +207,7 @@ impl Core {
     ) -> Result<UpsertDocumentResponse, CoreError> {
         let (workspace, data_source) = (request.workspace_id, request.data_source_id);
         let (sections, text_bytes, truncated) = truncate(request.sections, self.max_text_bytes);
-        let text_hash = text_hash(&request.title, &sections);
+        let text_hash = text_hash(self.embedder.model(), &request.title, &sections);
         let existing = store::find_active_document(conn, workspace, data_source, &request.document_id).await?;
 
         let mut write = DocumentWrite {
@@ -227,10 +227,9 @@ impl Core {
         };
 
         if let Some(doc) = existing.as_ref().filter(|doc| doc.text_hash == text_hash) {
-            // The same text: nothing to split or embed. Only the parents may need to move in the index.
-            if doc.parents != request.parents {
-                self.index.set_parents(workspace, doc.id, &request.parents).await?;
-            }
+            // The same text: nothing to split or embed. The parents are written to the index even when the row has
+            // them already: a move whose row write failed left them changed in Qdrant only, and this write undoes it.
+            self.index.set_parents(workspace, doc.id, &request.parents).await?;
             let chunk_count = u32::try_from(doc.chunk_count).unwrap_or(0);
             write.chunk_count = chunk_count;
             store::write_document(conn, &write).await?;
@@ -483,14 +482,16 @@ fn char_boundary_at_or_before(text: &str, index: usize) -> usize {
     index
 }
 
-/// What the index holds of a document: the title and the sections, each part length-prefixed so that moving text
-/// from one part to the next changes the hash.
-fn text_hash(title: &str, sections: &[Section]) -> String {
+/// What the index holds of a document: the embedding model, the title and the sections, each part length-prefixed so
+/// that moving text from one part to the next changes the hash. The model is part of it because each model has its own
+/// collection: after a change of model, the same text has no chunks in the new one and must be embedded again.
+fn text_hash(model: &str, title: &str, sections: &[Section]) -> String {
     let mut hasher = blake3::Hasher::new();
     let mut part = |text: &str| {
         hasher.update(&(text.len() as u64).to_le_bytes());
         hasher.update(text.as_bytes());
     };
+    part(model);
     part(title);
     for section in sections {
         part(&section.level.to_string());

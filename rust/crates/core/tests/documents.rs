@@ -162,6 +162,94 @@ async fn moving_a_document_does_not_embed_it_and_moves_it_between_slices() {
     assert_eq!(new, vec!["Title of doc\nOnboarding checklist for new hires.\n"]);
 }
 
+// fails if: a move whose Postgres write fails leaves the chunks under the new folder once the original parents are
+// sent again
+#[tokio::test]
+async fn a_move_that_failed_half_way_is_undone_by_sending_the_original_parents_again() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "drive").await;
+    let text = "Confidential original content.";
+    core.upsert(&ws, &ds, "doc", &["doc", "original-folder"], text).await;
+    core.execute_as_admin(
+        "CREATE FUNCTION refuse_the_move() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN RAISE EXCEPTION 'the test refuses the move'; END $$;
+         CREATE TRIGGER refuse_the_move BEFORE UPDATE ON document FOR EACH ROW
+           WHEN (NEW.parents[2] = 'other-folder') EXECUTE FUNCTION refuse_the_move();",
+    )
+    .await;
+
+    let (failed, _) = core
+        .post(
+            "/v1/documents",
+            &document(
+                &ws,
+                &ds,
+                "doc",
+                &["doc", "other-folder"],
+                &[json!({ "level": 0, "content": text })],
+            ),
+        )
+        .await;
+    core.upsert(&ws, &ds, "doc", &["doc", "original-folder"], text).await;
+    let in_folder = |folder: &str| json!([{ "data_source_id": ds, "descends_from": [folder] }]);
+    let original = core.search("confidential", &ws, in_folder("original-folder")).await;
+    let other = core.search("confidential", &ws, in_folder("other-folder")).await;
+
+    assert_eq!(failed, 500);
+    assert_eq!(original, vec!["Title of doc\nConfidential original content.\n"]);
+    assert_eq!(other, Vec::<String>::new());
+}
+
+// fails if: an unchanged document is taken as already indexed after the embedding model changed, and the new model's
+// collection never gets its chunks
+#[tokio::test]
+async fn after_a_change_of_model_the_same_document_is_embedded_again_and_found() {
+    let first = TestCore::start().await;
+    let ws = workspace();
+    let ds = first.data_source(&ws, "notion").await;
+    first
+        .upsert(&ws, &ds, "page", &["page"], "Holiday calendar of the Lisbon office.")
+        .await;
+
+    let second = first.restart_with_model("fake-v2").await;
+    let body = second
+        .upsert(&ws, &ds, "page", &["page"], "Holiday calendar of the Lisbon office.")
+        .await;
+    let found = second
+        .search("holiday calendar", &ws, json!([{ "data_source_id": ds }]))
+        .await;
+
+    assert_eq!(
+        (body["embedded_chunks"].as_u64(), body["reused_chunks"].as_u64()),
+        (Some(1), Some(0))
+    );
+    assert_eq!(found, vec!["Title of page\nHoliday calendar of the Lisbon office.\n"]);
+}
+
+// fails if: removing a document leaves its vectors in Qdrant, where they keep taking the places of a search's top_k
+#[tokio::test]
+async fn a_removed_document_no_longer_takes_a_place_among_the_nearest_chunks() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    core.upsert(&ws, &ds, "gone", &["gone"], "Expense report rules.").await;
+    core.upsert(&ws, &ds, "kept", &["kept"], "Expense report deadlines.")
+        .await;
+
+    core.post(
+        "/v1/documents/remove",
+        &json!({ "workspace_id": ws, "data_source_id": ds, "document_id": "gone" }),
+    )
+    .await;
+    // "gone" is the nearest to the query: while its vectors stay, it is the one chunk Qdrant returns.
+    let found = core
+        .search_top("expense report rules", 1, &ws, json!([{ "data_source_id": ds }]))
+        .await;
+
+    assert_eq!(found, vec!["Title of kept\nExpense report deadlines.\n"]);
+}
+
 // fails if: a text above the limit is indexed whole, or the response does not say it was cut
 #[tokio::test]
 async fn a_document_above_the_limit_is_cut_and_what_came_after_is_not_found() {

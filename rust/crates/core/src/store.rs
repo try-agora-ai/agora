@@ -119,7 +119,6 @@ pub async fn lock_document(
 #[derive(sqlx::FromRow)]
 pub struct DocumentRow {
     pub id: Uuid,
-    pub parents: Vec<String>,
     pub text_hash: String,
     pub chunk_count: i32,
 }
@@ -131,7 +130,7 @@ pub async fn find_active_document(
     external_id: &str,
 ) -> Result<Option<DocumentRow>, StoreError> {
     sqlx::query_as(
-        "SELECT id, parents, text_hash, chunk_count FROM document
+        "SELECT id, text_hash, chunk_count FROM document
          WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3 AND status = 'active'",
     )
     .bind(workspace.uuid())
