@@ -2953,6 +2953,73 @@ const workHeaders = headerVariants.map(([context, rename, online]) => {
   );
 });
 
+// #95 (proposal): the faces of a Room with the excess as a count. Who=Online is the group of Work / Header, drawn as
+// it is there: up to three faces with the presence dot (#138). Who=Room is everyone in the Room, agents first, so a
+// crowded Room still shows its agents; up to five faces, and it is a button that opens the Members panel, so it keeps
+// the room of a focus ring. More=Yes is the excess: the faces past the limit become "+n".
+const groupLook = {
+  Online: { limit: 3, faces: ["AN", "BL", "MC"].map((initials) => ["avatar-person-online", initials]), total: 5 },
+  Room: {
+    limit: 5,
+    faces: [
+      ["avatar-agent", "AT"],
+      ["avatar-person", "AN"],
+      ["avatar-person", "BL"],
+      ["avatar-person", "CD"],
+      ["avatar-person", "DR"],
+    ],
+    total: 9,
+  },
+};
+const peopleGroups = ["Room", "Online"].flatMap((who) =>
+  ["Yes", "No"].map((more) => {
+    const look = groupLook[who];
+    const id = `people-group-${who}-more-${more}`.toLowerCase();
+    // More=No is a Room under the limit: one face fewer than it, so the group does not read as cut.
+    const faces = more === "Yes" ? look.faces : look.faces.slice(0, look.limit - 1);
+    return component(
+      id,
+      "Room",
+      "People group",
+      { Who: who, More: more },
+      {
+        layout: "horizontal",
+        gap: "$spacing/1",
+        alignItems: "center",
+        ...(who === "Room" && { padding: "$spacing/1", cornerRadius: "$radius/full" }),
+        children: [
+          ...faces.map(([ref, initials], i) => ({
+            type: "ref",
+            id: `${id}-face-${i + 1}`,
+            name: "Avatar",
+            ref,
+            descendants: { [`${ref}-initials`]: { content: initials } },
+          })),
+          ...(more === "Yes"
+            ? [
+                {
+                  type: "frame",
+                  id: `${id}-more`,
+                  name: "More",
+                  width: 32,
+                  height: 32,
+                  layout: "horizontal",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  cornerRadius: "$radius/full",
+                  fill: "$color/secondary",
+                  children: [
+                    text(`${id}-more-count`, "Count", `+${look.total - look.limit}`, 12, "400", "$color/foreground"),
+                  ],
+                },
+              ]
+            : []),
+        ],
+      },
+    );
+  }),
+);
+
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
@@ -2995,6 +3062,7 @@ const rows = [
   [runRow],
   workHeaders.slice(0, 3),
   workHeaders.slice(3),
+  peopleGroups,
 ];
 let y = 0;
 for (const row of rows) {

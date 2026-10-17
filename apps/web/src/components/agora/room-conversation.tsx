@@ -21,6 +21,8 @@ type Props = {
   /** The runs that stopped or failed whose line the Room shows until dismissed (#20). */
   notices: RunNotice[];
   nameOf: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
+  /** Who is in an empty Room, shown at its start (#95). */
+  emptyPeople: ReactNode;
   /** What the start of an empty Room offers: adding people and agents, for an admin. */
   emptyActions: ReactNode;
   /** Whether the conversation follows new messages; the composer sets it when the person sends. */
@@ -46,6 +48,7 @@ export function RoomConversation({
   agentName,
   notices,
   nameOf,
+  emptyPeople,
   emptyActions,
   stickToBottom,
 }: Props) {
@@ -105,6 +108,7 @@ export function RoomConversation({
               icon={Hash}
               title={`This is the start of ${roomName}`}
               description="Add people and agents to work together here. Everyone in the Room sees the whole conversation."
+              people={emptyPeople}
             >
               {emptyActions}
             </WorkEmptyState>

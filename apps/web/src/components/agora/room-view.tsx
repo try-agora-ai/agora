@@ -13,6 +13,7 @@ import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentDialog } from "./add-agent-dialog.tsx";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { PeopleGroup } from "./people-group.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { RenameRoomDialog } from "./rename-room-dialog.tsx";
 import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
@@ -281,6 +282,14 @@ export function RoomView({
           notices={notices}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
+          emptyPeople={
+            <PeopleGroup
+              who="room"
+              people={people.members}
+              agents={people.agents.filter((agent) => !agent.archived)}
+              onOpen={() => setShowMembers(true)}
+            />
+          }
           emptyActions={
             people.isAdmin && (
               <>
