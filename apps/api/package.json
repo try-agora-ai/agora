@@ -11,6 +11,7 @@
     "start": "node --enable-source-maps --import ./dist/instrument.mjs dist/main.mjs",
     "db:migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
     "db:seed": "node --env-file-if-exists=../../.env src/seed.ts",
+    "demo:seed": "node --env-file-if-exists=../../.env src/seed-demo.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "bun build src/main.ts src/migrate.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg --external=pg-native"

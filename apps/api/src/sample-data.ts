@@ -78,7 +78,7 @@ const WORKSPACES: SampleWorkspace[] = [
 ];
 
 /** `name=value` of each cookie a response sets, as a `cookie` request header. */
-const cookieOf = (response: Response) =>
+export const cookieOf = (response: Response) =>
   response.headers
     .getSetCookie()
     .map((cookie) => cookie.split(";")[0])
@@ -88,7 +88,7 @@ const cookieOf = (response: Response) =>
  * The same id on every run for the same message, so posting it again returns the stored event instead of a copy.
  * A UUID of version 8 (custom) from a hash of where the message goes.
  */
-function messageEventId(email: string, room: string, index: number) {
+export function messageEventId(email: string, room: string, index: number) {
   const hex = createHash("sha256").update(`${email}\n${room}\n${index}`).digest("hex");
   const variant = ((Number.parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
