@@ -2,13 +2,13 @@
 // editor (`pen interactive -o`), only with agora.lib.pen instances and `$agora:` variables (docs/research/pen-dev.md).
 // Usage: node design/95-people-group/build.mjs [empty-room|components]...
 // Each run draws the file from scratch, so node ids change; the PNGs go to png/<screen>.png.
-// The PNGs are copied out of the temporary export folder, not renamed: /tmp may be another filesystem (#216).
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+import { movePngs } from "../move-pngs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const lib = join(here, "../spike-pen/agora.lib.pen");
@@ -148,14 +148,8 @@ const slug = (name) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-function copyOut(from, to, names) {
-  for (const png of readdirSync(from)) copyFileSync(join(from, png), join(to, `${slug(names.get(png))}.png`));
-  rmSync(from, { recursive: true, force: true });
-}
-
 function emptyRoom() {
   const pen = join(here, "empty-room.pen");
-  mkdirSync(join(here, "png"), { recursive: true });
   mkdirSync(join(here, "logs"), { recursive: true });
   writeFileSync(
     pen,
@@ -183,7 +177,13 @@ function emptyRoom() {
     throw new Error("empty-room: pen failed, see logs/empty-room.txt");
   }
   const doc = JSON.parse(readFileSync(pen, "utf8"));
-  copyOut(exportDir, join(here, "png"), new Map(doc.children.map((n) => [`${n.id}.png`, n.name])));
+  // The screens drawn, not the PNGs in exportDir: pen.dev can exit 0 with some of them missing (#224).
+  const ids = new Map(doc.children.map((n) => [n.name, n.id]));
+  movePngs(
+    exportDir,
+    join(here, "png"),
+    screens.map(([name]) => [`${ids.get(name)}.png`, `${slug(name)}.png`]),
+  );
   const problems = output.split("\n").filter((l) => l.includes("problem "));
   process.stdout.write(
     `empty-room.pen: ${screens.length} screens${problems.length ? `\n${problems.join("\n")}` : ""}\n`,
@@ -195,9 +195,6 @@ function components() {
   const nodes = JSON.parse(readFileSync(lib, "utf8")).children.filter(
     (n) => n.metadata?.component === "Room / People group",
   );
-  const dir = join(here, "png/components");
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
   const exportDir = mkdtempSync(join(tmpdir(), "pen-people-group-"));
   const copy = mkdtempSync(join(tmpdir(), "pen-lib-"));
   const ids = nodes.map((n) => n.id);
@@ -208,7 +205,12 @@ function components() {
     rmSync(exportDir, { recursive: true, force: true });
     throw new Error(`components: export failed\n${run.stdout}`);
   }
-  copyOut(exportDir, dir, new Map(nodes.map((n) => [`${n.id}.png`, n.name])));
+  movePngs(
+    exportDir,
+    join(here, "png/components"),
+    nodes.map((n) => [`${n.id}.png`, `${slug(n.name)}.png`]),
+    { replace: true },
+  );
   process.stdout.write(`components: ${ids.length} PNGs\n`);
 }
 
