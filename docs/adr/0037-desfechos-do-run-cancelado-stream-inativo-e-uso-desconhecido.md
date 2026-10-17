@@ -43,7 +43,7 @@ A #18 fez do run um workflow no Temporal, a #19 reteve a resposta até o post e 
 
 ## Consequências
 
-- Migration `0014_run_cancelled`: troca os checks de `run` (estado, `finished_at`, `outcome`, motivo, Dismiss) e recria o índice parcial dos runs com linha. Nenhum dado é reescrito.
+- Migration `0015_run_cancelled`: troca os checks de `run` (estado, `finished_at`, `outcome`, motivo, Dismiss) e recria o índice parcial dos runs com linha. Nenhum dado é reescrito.
 - `run.state_changed` cresce por adição: `cancelled` com `reason` e `requestedBy`. Leitores antigos dos outros estados não mudam.
 - O resultado da activity do modelo muda de forma (`usage.known`, `cost`); o workflow antigo só lê o texto.
 - `traceModelCall` aceita resposta sem `usage`.

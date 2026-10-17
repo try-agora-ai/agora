@@ -7,10 +7,11 @@ const required = {
   OPENAI_API_KEY: "sk-test",
 };
 
-// fails if: the starting values of #18 (items 9 and 11), of #20 (the limits, and 4 attempts waiting from 2 seconds)
-// and of #37 (60 seconds of a silent stream) are not the ones the worker runs with when nothing is set, or a run left
-// queued without its workflow waits longer than a few seconds to be launched again (ADR-0034)
-it("with only the required variables, a run uses the starting values of #18, #20 and #37", () => {
+// fails if: the starting values of #18 (items 9 and 11), of #20 (the limits, and 4 attempts waiting from 2 seconds),
+// of #22 (the daily cost alert) and of #37 (60 seconds of a silent stream) are not the ones the worker runs with when
+// nothing is set, or a run left queued without its workflow waits longer than a few seconds to be launched again
+// (ADR-0034)
+it("with only the required variables, a run uses the starting values of #18, #20, #22 and #37", () => {
   expect(loadConfig(required)).toEqual({
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
     redisUrl: "redis://cache.internal:6379",
@@ -31,6 +32,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
       contextTokens: 16_000,
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       maxDurationMs: 2_700_000,
+      dailyCostAlertMicroUsd: 20_000_000,
     },
   });
 });
@@ -64,6 +66,12 @@ it("reads the limit of cost in dollars and keeps it as a whole number of million
   const config = loadConfig({ ...required, RUN_MAX_COST_USD: "2.01" });
 
   expect(config.run.limits.maxCostMicroUsd).toBe(2_010_000);
+});
+
+// fails if: the threshold of the daily cost alert is not read in dollars, or not kept in whole millionths of a dollar
+// (#22)
+it("reads the threshold of a workspace's daily cost alert in dollars, as whole millionths of a dollar", () => {
+  expect(loadConfig({ ...required, RUN_DAILY_COST_ALERT_USD: "7.5" }).run.dailyCostAlertMicroUsd).toBe(7_500_000);
 });
 
 // fails if: the safety net of a run's total time can be set below its limit of active work, so a run within its limits

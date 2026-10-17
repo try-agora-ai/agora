@@ -1,8 +1,11 @@
-// Checks the boundaries inside packages/domain that Biome cannot express, because its import rules
-// match the text of the import and not the file it resolves to (ADR-0015):
+// Checks the boundaries that Biome cannot express, because its import rules match the text of the import and
+// not the file it resolves to (ADR-0015):
 //
-// - a module in `src/modules/<a>` imports another module only through that module's `index.ts`;
-// - `src/platform` and `src/ports` do not import modules.
+// - a file of `apps/<x>` or `packages/<x>` reaches another package only by its name, never by a relative path
+//   (`../../contracts/src` has no "packages" in its text, and it skips the exports and every import rule) (#30);
+// - in packages/domain, a module in `src/modules/<a>` imports another module only through that module's
+//   `index.ts`;
+// - in packages/domain, `src/platform` and `src/ports` do not import modules.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,28 +58,60 @@ export function findBoundaryViolations(files) {
   return problems;
 }
 
+/** `apps/<name>/...` or `packages/<name>/...` → that directory; anything else (`tests/`) → `undefined`. */
+const packageOf = (path) => /^((?:apps|packages)\/[^/]+)\//.exec(path)?.[1];
+
+/**
+ * @param {{ path: string, source: string }[]} files paths relative to the repository root, with `/`
+ * @returns {string[]} one message per relative import that lands in another package
+ */
+export function findPackageEscapes(files) {
+  const problems = [];
+  for (const { path, source } of files) {
+    const from = packageOf(path);
+    for (const specifier of relativeImports(source)) {
+      const to = packageOf(posix.normalize(posix.join(posix.dirname(path), specifier)));
+      if (to === undefined || to === from) continue;
+      problems.push(
+        `${path}: import "${specifier}": ${from ?? "this file"} reaches into ${to} by its path. Import it by its ` +
+          "package name, through what its package.json exports; if this package may not import it, move the code " +
+          "to the package that owns it.",
+      );
+    }
+  }
+  return problems;
+}
+
+const SKIPPED = new Set(["node_modules", "dist", "coverage", "target"]);
+
 function sourceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (SKIPPED.has(entry.name) || entry.name.startsWith(".")) return [];
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    return /\.(ts|tsx|mts|cts)$/.test(entry.name) ? [path] : [];
+    return /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(entry.name) ? [path] : [];
   });
 }
 
+const readFrom = (base) => (file) => ({
+  path: relative(base, file).split(sep).join("/"),
+  source: readFileSync(file, "utf8"),
+});
+
 function main() {
   const root = fileURLToPath(new URL("..", import.meta.url));
-  const src = join(root, DOMAIN_SRC);
-  const files = sourceFiles(src).map((file) => ({
-    path: relative(src, file).split(sep).join("/"),
-    source: readFileSync(file, "utf8"),
-  }));
-  const problems = findBoundaryViolations(files);
+  const files = ["apps", "packages"].flatMap((group) => sourceFiles(join(root, group))).map(readFrom(root));
+  const domainFiles = sourceFiles(join(root, DOMAIN_SRC)).map(readFrom(join(root, DOMAIN_SRC)));
+  const problems = [...findPackageEscapes(files), ...findBoundaryViolations(domainFiles)];
   if (problems.length > 0) {
     console.error(problems.join("\n"));
     console.error('\nSee .agents/skills/arquitetura/SKILL.md, section "Quem pode importar quem".');
     return 1;
   }
-  console.log(`check:boundaries: ${files.length} files of ${dirname(DOMAIN_SRC)} inside the module boundaries`);
+  console.log(
+    `check:boundaries: ${files.length} files of apps and packages inside their package, ${domainFiles.length} of ` +
+      `${dirname(DOMAIN_SRC)} inside the module boundaries`,
+  );
   return 0;
 }
 

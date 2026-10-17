@@ -1,7 +1,7 @@
 import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { expect, it } from "vitest";
-import { safeSpanExporter } from "./safe-span-exporter.ts";
+import { safeSpanExporter, safeSpanExporters } from "./safe-span-exporter.ts";
 
 const canary = "zzcanary-private-content";
 
@@ -77,7 +77,7 @@ it.each([
 
 // fails if: the Temporal interceptor's attributes leave beyond the workflow's id, which leads to it in Temporal: the
 // sink of the workflow spans copies the whole workflow info into them, memo and search attributes included
-it("a Temporal span leaves with the workflow's id only", () => {
+it("a Temporal span leaves with the workflow's id and its run's only", () => {
   const { tracer, exported } = tracerThroughSafeExporter();
 
   const span = tracer.startSpan("RunWorkflow:agentRunWorkflow");
@@ -91,7 +91,11 @@ it("a Temporal span leaves with the workflow's id only", () => {
   });
   span.end();
 
-  expect(exported()[0]?.attributes).toEqual({ temporalWorkflowId: "run_0199e5c2-0000-7000-8000-000000000006" });
+  // #22: the workflow of a run is part of the run.
+  expect(exported()[0]?.attributes).toEqual({
+    temporalWorkflowId: "run_0199e5c2-0000-7000-8000-000000000006",
+    "agora.run.id": "run_0199e5c2-0000-7000-8000-000000000006",
+  });
 });
 
 // fails if: the model, the tokens or the cost of the model's call do not leave, or something else does with them
@@ -161,4 +165,48 @@ it.each([
     "server.port": 5432,
     ...attributes,
   });
+});
+
+const RUN = "run_0199e5c2-7f3a-7b4c-8d5e-000000000001";
+
+// fails if: a span of a run's workflow, made in Temporal's sandbox, leaves without the run's id, a span of the agent's
+// queue gets one, or a value that is not a run's id leaves under its name (#22)
+it.each([
+  { name: "the sink's workflow info", attributes: { workflowId: RUN }, expected: RUN },
+  { name: "the interceptor's workflow id", attributes: { temporalWorkflowId: RUN }, expected: RUN },
+  { name: "the id set by the run's context", attributes: { "agora.run.id": RUN }, expected: RUN },
+  {
+    name: "the queue's workflow",
+    attributes: { workflowId: "queue_room_x_agent_y", temporalWorkflowId: "queue_room_x_agent_y" },
+    expected: undefined,
+  },
+  { name: "a value that is not a run's id", attributes: { "agora.run.id": canary }, expected: undefined },
+])("a span with $name leaves with agora.run.id $expected", ({ attributes, expected }) => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+
+  tracer.startSpan("RunWorkflow:agentRunWorkflow", { attributes }).end();
+
+  const [sent] = exported();
+  expect(sent?.attributes["agora.run.id"]).toBe(expected);
+  expect(sent?.attributes.workflowId).toBeUndefined();
+});
+
+// fails if: a second exporter registered next to OTLP gets the raw span, outside the list (#22)
+it("every exporter registered behind the list gets the span already filtered", () => {
+  const first = new InMemorySpanExporter();
+  const second = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({
+    spanProcessors: [new SimpleSpanProcessor(safeSpanExporters([first, second]))],
+  });
+
+  const span = provider.getTracer("test").startSpan(`summarize ${canary}`, { attributes: { note: canary } });
+  span.addEvent(`got ${canary}`);
+  span.end();
+
+  for (const exporter of [first, second]) {
+    const [sent] = exporter.getFinishedSpans();
+    expect(sent?.name).toBe("span");
+    expect(sent?.attributes).toEqual({});
+    expect(sent?.events).toEqual([]);
+  }
 });

@@ -85,3 +85,4 @@ export {
   type RunRequest,
   runWorkflowId,
 } from "./runs.ts";
+export { RUNS_CURSOR, WorkspaceRunsQuery, WorkspaceRunsResponse } from "./workspace-runs.ts";

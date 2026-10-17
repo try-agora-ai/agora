@@ -1,11 +1,13 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { RUN_TASK_QUEUE } from "@agora/contracts";
-import { workflowSpans } from "@agora/telemetry";
+import { inRun, workflowSpans } from "@agora/telemetry";
+import type { Context as ActivityContext } from "@temporalio/activity";
 import {
   makeWorkflowExporter,
   OpenTelemetryActivityInboundInterceptor,
 } from "@temporalio/interceptors-opentelemetry-v2/lib/worker/index.js";
+import type { ActivityExecuteInput, ActivityInboundCallsInterceptor, Next } from "@temporalio/worker";
 import { type NativeConnection, Worker } from "@temporalio/worker";
 import { type ActivityDeps, createActivities } from "./activities/index.ts";
 import type { RunSettings } from "./config.ts";
@@ -21,6 +23,23 @@ export const workflowsPath = fileURLToPath(new URL("./workflows/index.ts", impor
 export const workflowInterceptorModules = [
   createRequire(import.meta.url).resolve("@temporalio/interceptors-opentelemetry-v2/lib/workflow-interceptors"),
 ];
+
+/**
+ * #22: an activity of a run's workflow runs as part of the run, so every span it opens (Postgres, the model's call)
+ * carries the run's id. The workflow's id is the run's (`run_…`); the queue's activities belong to no one run.
+ */
+class RunActivityInboundInterceptor implements ActivityInboundCallsInterceptor {
+  readonly #context: ActivityContext;
+
+  constructor(context: ActivityContext) {
+    this.#context = context;
+  }
+
+  execute(input: ActivityExecuteInput, next: Next<ActivityInboundCallsInterceptor, "execute">): Promise<unknown> {
+    const workflowId = this.#context.info.workflowExecution?.workflowId;
+    return workflowId?.startsWith("run_") ? inRun(workflowId, () => next(input)) : next(input);
+  }
+}
 
 export type RunWorkerOptions = {
   connection: NativeConnection;
@@ -54,7 +73,11 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
     interceptors: {
       // A bundle prebuilt by the build has the workflow module in it already (`bundle-workflows.ts`).
       ...("workflowsPath" in options.workflows ? { workflowModules: workflowInterceptorModules } : {}),
-      activity: [(context) => ({ inbound: new OpenTelemetryActivityInboundInterceptor(context) })],
+      // The first is the outermost: the activity's span opens inside its run.
+      activity: [
+        (context) => ({ inbound: new RunActivityInboundInterceptor(context) }),
+        (context) => ({ inbound: new OpenTelemetryActivityInboundInterceptor(context) }),
+      ],
     },
     sinks: { exporter: makeWorkflowExporter(workflowSpans().processor, workflowSpans().resource) },
     maxHeartbeatThrottleInterval: options.maxHeartbeatThrottleMs,

@@ -58,7 +58,7 @@ bun run verify                                    # o que o CI roda: lint, front
 | --- | --- |
 | `bun run lint` | Biome: lint e formatação, sem alterar arquivos; aviso também falha. `bun run format` corrige. |
 | `bun run check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura e se toda versão está no catálogo (`workspaces.catalog` do `package.json`), e se nenhuma dependência pode rodar script de instalação (`trustedDependencies` vazio). |
-| `bun run check:boundaries` | Confere a fronteira entre módulos de `packages/domain`. |
+| `bun run check:boundaries` | Confere que nenhum arquivo importa outro pacote por caminho relativo, e a fronteira entre módulos de `packages/domain`. |
 | `bun run check:unused` | knip: arquivos, exports e dependências sem uso. |
 | `bun run check:patterns` | Acusa teste desligado (`it.todo`, `skipIf`, `runIf`, `fails`) e `catch` cujo corpo é só um comentário. |
 | `bun run check:node` | Confere se o Node em uso é o do `.nvmrc`. Roda no começo do `bun run verify` e do `bun run dev`. |
@@ -189,6 +189,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `RUN_MODEL_TIMEOUT_MS`, `RUN_MODEL_MAX_ATTEMPTS`, `RUN_MODEL_RETRY_INITIAL_MS` | run worker | não (600000, 4, 2000) | Tempo máximo de uma tentativa da activity do modelo, número máximo de tentativas e a primeira espera entre elas, que dobra a cada nova tentativa (#20). |
 | `RUN_STREAM_IDLE_TIMEOUT_MS` | run worker | não (60000) | Tempo máximo sem nenhum evento do stream do modelo; passado, a chamada é abortada e a tentativa é repetida. Esgotadas as tentativas, o run termina em `failed` com motivo `timeout` (#37). Valor de partida, a calibrar: modelos de raciocínio ficam muito tempo sem escrever. |
 | `RUN_MAX_STEPS`, `RUN_MAX_ACTIVE_MS`, `RUN_MAX_COST_USD` | run worker | não (64, 1800000, 5) | Limites de um run: chamadas ao modelo, tempo de trabalho ativo e custo em US$. Atingido um, o run para sem postar e termina em `limit_reached` (ADR-0036). |
+| `RUN_DAILY_COST_ALERT_USD` | run worker | não (20) | Limiar, em US$, do custo de um dia (UTC) dos runs de um workspace. Passado, o worker registra o alerta `workspace daily run cost above threshold`, uma vez por dia e workspace (#22). |
 | `RUN_MAX_DURATION_MS` | run worker | não (2700000) | Rede de segurança do tempo total do run, maior que `RUN_MAX_ACTIVE_MS` (o worker recusa subir se não for); vencida, o run termina em `failed` com motivo `timeout`. |
 | `RUN_CONTEXT_TOKENS` | run worker | não (16000) | Orçamento, em tokens, das mensagens da Room enviadas ao modelo: entram as mais recentes que couberem, sempre com a do pedido. |
 | `RUN_STUCK_AFTER_MS`, `RUN_STUCK_CHECK_INTERVAL_MS` | run worker | não (600000, 60000) | Um run parado em `queued` ou `working` além desse tempo gera o aviso `run stuck`, uma vez por run; a conferência roda a cada intervalo. |

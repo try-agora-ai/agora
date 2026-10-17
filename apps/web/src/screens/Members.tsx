@@ -30,6 +30,7 @@ type Props = {
   onOpenLibrary: () => void;
   /** Manage → All rooms (#21). */
   onOpenAllRooms: () => void;
+  onOpenRuns: () => void;
   /** The person left the workspace or stopped being an Owner: who they are has to be read again. */
   onOwnAccessChanged: () => void;
 };
@@ -52,6 +53,7 @@ export function Members({
   onOpenWork,
   onOpenLibrary,
   onOpenAllRooms,
+  onOpenRuns,
   onOwnAccessChanged,
 }: Props) {
   const list = useMembers({ client, user, workspace, failureText, onSignedOut, onOwnAccessChanged });
@@ -74,6 +76,7 @@ export function Members({
         page="members"
         onOpenMembers={() => undefined}
         onOpenAllRooms={onOpenAllRooms}
+        onOpenRuns={onOpenRuns}
         user={user}
         workspace={workspace}
         onOpenWork={onOpenWork}

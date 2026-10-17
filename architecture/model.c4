@@ -109,7 +109,7 @@ model {
 
   observability = externo 'Grafana Cloud' {
     technology 'OTLP/HTTP'
-    description 'A única ferramenta de observabilidade (ADR-0014). Recebe traces e logs direto dos serviços, sem coletor nosso, e nunca o conteúdo das Rooms (ADR-0033).'
+    description 'A única ferramenta de observabilidade (ADR-0014). Recebe traces, logs e as métricas dos runs direto dos serviços, sem coletor nosso, e nunca o conteúdo das Rooms (ADR-0033, ADR-0038).'
   }
 
   // ───────────────────────── Ágora ─────────────────────────
@@ -648,7 +648,7 @@ model {
 
   agora.oauth -> kms 'protege a chave mestra'
   agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
-  agora.runWorker -> observability 'traces e logs por OTLP/HTTP, no trace da API e sem conteúdo das Rooms (entregue na #173)'
+  agora.runWorker -> observability 'traces, logs e métricas dos runs por OTLP/HTTP, no trace da API, com agora.run.id e sem conteúdo das Rooms (#173, #22)'
   agora.connectors -> observability 'OTLP/HTTP'
   agora.core -> observability 'OTLP/HTTP'
   agora.oauth -> observability 'OTLP/HTTP'

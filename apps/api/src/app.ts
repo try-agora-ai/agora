@@ -14,6 +14,7 @@ import { meRoutes } from "./routes/me.routes.ts";
 import { memberRoutes } from "./routes/members.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
+import { runRoutes } from "./routes/runs.routes.ts";
 import { workspaceRoutes } from "./routes/workspaces.routes.ts";
 
 /**
@@ -53,7 +54,8 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
     .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
     .route("/members", memberRoutes(deps))
     .route("/invites", inviteRoutes(deps))
-    .route("/agents", agentRoutes(deps));
+    .route("/agents", agentRoutes(deps))
+    .route("/runs", runRoutes(deps));
 }
 
 export type AppType = ReturnType<typeof createApp>;

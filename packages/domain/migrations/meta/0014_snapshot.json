@@ -1,5 +1,5 @@
 {
-  "id": "f7c0916c-cb6c-4a06-b0c1-f380527de122",
+  "id": "ab978acd-384f-4dc5-9dbf-de51a58d2a97",
   "prevId": "ae87d83c-5517-46b2-956e-ec9355ef871d",
   "version": "7",
   "dialect": "postgresql",
@@ -1828,6 +1828,41 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "steps": {
+          "name": "steps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "active_ms": {
+          "name": "active_ms",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "cost_micro_usd": {
+          "name": "cost_micro_usd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -1869,7 +1904,34 @@
             }
           ],
           "isUnique": false,
-          "where": "(\"run\".\"status\" in ('limit_reached', 'failed') or (\"run\".\"status\" = 'cancelled' and \"run\".\"outcome\" = 'nothing_posted')) and \"run\".\"dismissed_at\" is null",
+          "where": "\"run\".\"status\" in ('limit_reached', 'failed') and \"run\".\"dismissed_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "run_workspace_id_created_at_idx": {
+          "name": "run_workspace_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1974,7 +2036,7 @@
       "checkConstraints": {
         "run_status_check": {
           "name": "run_status_check",
-          "value": "\"run\".\"status\" in ('queued', 'working', 'done', 'limit_reached', 'failed', 'cancelled')"
+          "value": "\"run\".\"status\" in ('queued', 'working', 'done', 'limit_reached', 'failed')"
         },
         "run_started_at_check": {
           "name": "run_started_at_check",
@@ -1982,15 +2044,15 @@
         },
         "run_finished_at_check": {
           "name": "run_finished_at_check",
-          "value": "(\"run\".\"status\" in ('done', 'limit_reached', 'failed', 'cancelled')) = (\"run\".\"finished_at\" is not null)"
+          "value": "(\"run\".\"status\" in ('done', 'limit_reached', 'failed')) = (\"run\".\"finished_at\" is not null)"
         },
         "run_outcome_check": {
           "name": "run_outcome_check",
-          "value": "\"run\".\"outcome\" is null or (\"run\".\"status\" = 'done' and \"run\".\"outcome\" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (\"run\".\"status\" = 'limit_reached' and \"run\".\"outcome\" in ('step_limit', 'active_time_limit', 'cost_limit')) or (\"run\".\"status\" = 'failed' and \"run\".\"outcome\" in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error')) or (\"run\".\"status\" = 'cancelled' and \"run\".\"outcome\" in ('partial_posted', 'nothing_posted'))"
+          "value": "\"run\".\"outcome\" is null or (\"run\".\"status\" = 'done' and \"run\".\"outcome\" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (\"run\".\"status\" = 'limit_reached' and \"run\".\"outcome\" in ('step_limit', 'active_time_limit', 'cost_limit')) or (\"run\".\"status\" = 'failed' and \"run\".\"outcome\" in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error'))"
         },
         "run_reason_check": {
           "name": "run_reason_check",
-          "value": "\"run\".\"status\" not in ('limit_reached', 'failed', 'cancelled') or \"run\".\"outcome\" is not null"
+          "value": "\"run\".\"status\" not in ('limit_reached', 'failed') or \"run\".\"outcome\" is not null"
         },
         "run_dismissed_check": {
           "name": "run_dismissed_check",
@@ -1998,11 +2060,15 @@
         },
         "run_dismissed_status_check": {
           "name": "run_dismissed_status_check",
-          "value": "\"run\".\"dismissed_at\" is null or \"run\".\"status\" in ('limit_reached', 'failed') or (\"run\".\"status\" = 'cancelled' and \"run\".\"outcome\" = 'nothing_posted')"
+          "value": "\"run\".\"dismissed_at\" is null or \"run\".\"status\" in ('limit_reached', 'failed')"
         },
         "run_trigger_seq_check": {
           "name": "run_trigger_seq_check",
           "value": "\"run\".\"trigger_seq\" > 0"
+        },
+        "run_spent_check": {
+          "name": "run_spent_check",
+          "value": "\"run\".\"steps\" >= 0 and \"run\".\"active_ms\" >= 0 and \"run\".\"input_tokens\" >= 0 and \"run\".\"output_tokens\" >= 0 and \"run\".\"cost_micro_usd\" >= 0"
         }
       },
       "isRLSEnabled": false

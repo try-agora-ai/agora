@@ -1,19 +1,12 @@
 import type { AccessLogResponse, AllRoomsResponse } from "@agora/contracts";
-import { ChevronDown, ChevronRight, Eye, Hash } from "lucide-react";
+import { ChevronRight, Eye, Hash } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type ApiClient, type ApiFailure, fetchAccessLog, fetchAllRooms } from "@/lib/api.ts";
 import { roomPath } from "@/lib/route.ts";
+import { FilterSelect } from "./filter-select.tsx";
 import { PersonAvatar } from "./person-avatar.tsx";
 
 type Props = {
@@ -40,44 +33,6 @@ const openedAt = (iso: string) => `${DAY.format(new Date(iso))} · ${TIME.format
 /** The columns of each table, header and rows alike, with the widths of the design. */
 const COLUMNS_ROOMS = "grid grid-cols-[minmax(0,1fr)_280px_96px_16px] items-center gap-4 px-3";
 const COLUMNS_LOG = "grid grid-cols-[minmax(0,1fr)_240px_200px] items-center gap-4 px-3";
-
-/** pen.dev: Controls / Select (State=Default|Open), a menu of options with the chosen one checked. */
-function FilterSelect({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: Array<{ value: string; name: string }>;
-  onChange: (value: string) => void;
-}) {
-  const chosen = options.find((option) => option.value === value)?.name ?? "";
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="outline"
-          aria-label={`${label}: ${chosen}`}
-          className="h-9 w-50 justify-between px-3 font-normal data-[state=open]:border-ring data-[state=open]:ring-1 data-[state=open]:ring-ring"
-        >
-          <span className="truncate">{chosen}</span>
-          <ChevronDown aria-hidden className="text-muted-foreground" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-50">
-        <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-          {options.map((option) => (
-            <DropdownMenuRadioItem key={option.value} value={option.value}>
-              {option.name}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 /**
  * Manage → All rooms (pen.dev, #21: Manage / All rooms): every Room of the workspace, with its admins, how many members

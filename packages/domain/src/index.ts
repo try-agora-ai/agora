@@ -79,6 +79,7 @@ export {
   endRunWithoutReply,
   generateRunReply,
   listRunsNeedingAttention,
+  listWorkspaceRuns,
   postMessageAndRequestRuns,
   postRunReply,
   queueRuns,
@@ -86,7 +87,9 @@ export {
   type RunOutcome,
   type RunSpent,
   relaunchQueuedRuns,
+  reportFinishedRun,
   reportStuckRuns,
+  type WorkspaceRun,
 } from "./modules/runs/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";

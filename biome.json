@@ -361,7 +361,7 @@
                 },
                 "patterns": [
                   {
-                    "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/*"],
+                    "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/**"],
                     "message": "apps/api is the transport shell: it reaches the database and Redis only through the public API of @agora/domain. Add a use case there and call it."
                   },
                   {
@@ -401,7 +401,7 @@
                 },
                 "patterns": [
                   {
-                    "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/*"],
+                    "group": ["drizzle-orm", "drizzle-orm/*", "pg", "@redis/*", "@agora/web", "@agora/domain/src/**"],
                     "message": "apps/api is the transport shell: it reaches the database and Redis only through the public API of @agora/domain. Add a use case there and call it."
                   },
                   {
@@ -456,7 +456,7 @@
                       "@agora/api",
                       "@agora/api/*",
                       "@agora/web",
-                      "@agora/domain/src/*"
+                      "@agora/domain/src/**"
                     ],
                     "message": "apps/run-worker is the transport shell of Temporal: it reaches the database, Redis and the models only through the public API of @agora/domain. Add a use case there and call it."
                   },
@@ -512,7 +512,7 @@
                       "@agora/api",
                       "@agora/api/*",
                       "@agora/web",
-                      "@agora/domain/src/*"
+                      "@agora/domain/src/**"
                     ],
                     "message": "apps/run-worker is the transport shell of Temporal: it reaches the database, Redis and the models only through the public API of @agora/domain. Add a use case there and call it."
                   },

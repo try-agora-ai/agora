@@ -107,6 +107,39 @@ async function apiWithTelemetry(env: Record<string, string> = {}) {
   return { url: `http://127.0.0.1:${port}`, databaseUrl, receiver, stdout, stderr, stop };
 }
 
+/**
+ * A collector that is down the worst way: it takes the connection and never answers, so an export waits for its own
+ * timeout (10 s in the OTLP exporter) instead of failing at once.
+ */
+async function hangingCollector(): Promise<string> {
+  const sockets = new Set<import("node:net").Socket>();
+  const server = createServer((socket) => sockets.add(socket)).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  stops.push(async () => {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no TCP port");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+// fails if: with the collector down, the API's exit waits for the exporter past its deadline (3 s), or ends as a
+// failure (#22)
+it(
+  "with the collector down, the API exits within the telemetry's deadline and with code 0",
+  async () => {
+    const api = await apiWithTelemetry({ OTEL_EXPORTER_OTLP_ENDPOINT: await hangingCollector() });
+    expect((await fetch(`${api.url}/health`)).status).toBe(200);
+
+    const stopping = performance.now();
+    expect(await api.stop()).toBe(0);
+
+    expect(performance.now() - stopping).toBeLessThan(5_000);
+  },
+  PROCESS_TIMEOUT_MS,
+);
+
 // fails if: a request leaves no server span named by its route, or its log line is not tied to the same trace
 it(
   "a request exports a server span named by its route, a Postgres span and its log line in the same trace",

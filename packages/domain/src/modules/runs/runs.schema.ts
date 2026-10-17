@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, foreignKey, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { agent, agentVersion } from "../agents/index.ts";
 import { workspaceMember } from "../identity/index.ts";
 import { room } from "../rooms/index.ts";
@@ -9,7 +20,8 @@ import { room } from "../rooms/index.ts";
  * deleted (ADR-0024). `status` goes queued → working → done, or from working to `limit_reached` or `failed`, which
  * post nothing (#20), or to `cancelled`, which posts what it had written, if anything (#37); each change enters the
  * Room's log as `run.state_changed` in the same transaction. `outcome` says how a finished run ended (#19, #20, #37),
- * without its content.
+ * without its content. #22: what it spent, summed across every attempt of its model's turn, is kept for the Owner's
+ * Runs: never anything of the conversation.
  */
 export const run = pgTable(
   "run",
@@ -34,6 +46,15 @@ export const run = pgTable(
     // #20: who dismissed the Room's line of a run that stopped or failed, for everyone in it, and when.
     dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
     dismissedBy: uuid("dismissed_by"),
+    // #22: what the run spent (ADR-0036's `RunSpent`), written by the model's turn as each attempt ends. Zero for a
+    // run that never called the model, and for the runs finished before #22.
+    steps: integer("steps").notNull().default(0),
+    activeMs: bigint("active_ms", { mode: "number" }).notNull().default(0),
+    // Every input token, the ones read from or written to the provider's cache included, as the telemetry counts them.
+    inputTokens: bigint("input_tokens", { mode: "number" }).notNull().default(0),
+    outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
+    // Whole millionths of a dollar (ADR-0036): an estimate, the tokens priced by the model's table.
+    costMicroUsd: bigint("cost_micro_usd", { mode: "number" }).notNull().default(0),
   },
   (table) => [
     foreignKey({
@@ -72,6 +93,8 @@ export const run = pgTable(
         sql`(${table.status} in ('limit_reached', 'failed') or (${table.status} = 'cancelled' and ${table.outcome} = 'nothing_posted')) and ${table.dismissedAt} is null`,
       ),
     // The search for runs stuck in queued or working, which stays small: done is where runs end.
+    // #22: the Owner's Runs, newest first, in pages.
+    index("run_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt.desc(), table.id.desc()),
     index("run_unfinished_created_at_idx").on(table.createdAt).where(sql`${table.status} in ('queued', 'working')`),
     check(
       "run_status_check",
@@ -98,5 +121,9 @@ export const run = pgTable(
       sql`${table.dismissedAt} is null or ${table.status} in ('limit_reached', 'failed') or (${table.status} = 'cancelled' and ${table.outcome} = 'nothing_posted')`,
     ),
     check("run_trigger_seq_check", sql`${table.triggerSeq} > 0`),
+    check(
+      "run_spent_check",
+      sql`${table.steps} >= 0 and ${table.activeMs} >= 0 and ${table.inputTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.costMicroUsd} >= 0`,
+    ),
   ],
 );
