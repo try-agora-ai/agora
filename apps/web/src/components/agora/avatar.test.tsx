@@ -25,11 +25,12 @@ it.each([
   expect(avatar()).toHaveClass(color);
 });
 
-// fails if: an invite shows initials instead of the mail glyph, or loses its border
+// fails if: an invite shows initials instead of the mail glyph, or loses its muted fill or its border
 it("Kind=Invite shows the mail glyph on the muted fill with a border, and no initials", () => {
   render(<Avatar kind="invite" />);
 
   expect(avatar()).toHaveAttribute("data-kind", "invite");
+  expect(avatar()?.querySelector("[data-slot=avatar-fallback]")).toHaveClass("bg-muted", "border", "border-border");
   expect(avatar()?.querySelector("svg.lucide-mail")).not.toBeNull();
   expect(avatar()?.textContent).toBe("");
 });
