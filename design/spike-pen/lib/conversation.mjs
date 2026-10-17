@@ -1,0 +1,642 @@
+import { avatar, component, icon, LINE_12, LINE_13, link, text } from "./nodes.mjs";
+
+const statusText = { Sending: "Sending…", "Not sent": "Not sent · Try again" };
+
+// #176: Actor follows the Figma set approved in #111 (Actor=Self|Person|Agent); Side stays for the existing screens.
+export const bubbles = [
+  ["Start", "Default"],
+  ["End", "Default"],
+  ["End", "Sending"],
+  ["End", "Not sent"],
+  // #17: a message that mentions the person reading it, ringed with the primary color.
+  ["Start", "Mentions you"],
+].map(([side, state]) => {
+  const id = `message-${side}-${state}`.toLowerCase().replaceAll(" ", "-");
+  const bubble = {
+    type: "frame",
+    id: `${id}-bubble`,
+    name: "Bubble",
+    width: 540,
+    layout: "vertical",
+    gap: "$spacing/2",
+    padding: ["$spacing/3", "$spacing/4.5"],
+    cornerRadius: "$radius/2xl",
+    fill: side === "End" ? "$color/secondary" : "$color/muted",
+    ...((state === "Sending" || state === "Not sent") && { opacity: 0.7 }),
+    ...(state === "Mentions you" && { stroke: "$color/primary", strokeWidth: 1 }),
+    children: [
+      ...(side === "Start" ? [text(`${id}-author`, "Author", "Ana", 13, "500", "$color/foreground")] : []),
+      text(`${id}-text`, "Text", "Message text", 14, "400", "$color/foreground", {
+        textGrowth: "fixed-width",
+        width: "fill_container",
+        lineHeight: 1.5,
+      }),
+    ],
+  };
+  const column = {
+    type: "frame",
+    id: `${id}-column`,
+    name: "Column",
+    layout: "vertical",
+    gap: "$spacing/1",
+    alignItems: side === "End" ? "end" : "start",
+    children: [
+      bubble,
+      ...(statusText[state] === undefined
+        ? []
+        : [text(`${id}-status`, "Status", statusText[state], 12, "400", "$color/muted-foreground")]),
+    ],
+  };
+  const avatarNode = avatar(`${id}-avatar`);
+  return component(
+    id,
+    "Conversation",
+    "Message bubble",
+    { Side: side, State: state, Actor: side === "End" ? "Self" : "Person" },
+    {
+      layout: "horizontal",
+      gap: "$spacing/2",
+      ...(side === "End" && { justifyContent: "end" }),
+      children: side === "Start" ? [avatarNode, column] : [column, avatarNode],
+    },
+  );
+});
+
+// A change of members in the conversation: one discreet centered line, its icon telling the kind of change.
+const systemGlyph = {
+  Added: ["user-plus", "Ana Souza added Bruno Lima"],
+  Removed: ["user-minus", "Ana Souza removed Bruno Lima"],
+  Left: ["log-out", "Bruno Lima left the Room"],
+  Promoted: ["shield-plus", "Bruno Lima is now an admin"],
+  Demoted: ["shield-minus", "Bruno Lima is no longer an admin"],
+};
+
+export const systemLines = Object.entries(systemGlyph).map(([event, [glyph, line]]) => {
+  const id = `system-line-${event.toLowerCase()}`;
+  return component(
+    id,
+    "Conversation",
+    "System line",
+    { Event: event },
+    {
+      width: 720,
+      layout: "horizontal",
+      gap: "$spacing/1.5",
+      padding: ["$spacing/1", 0],
+      alignItems: "center",
+      justifyContent: "center",
+      children: [
+        icon(`${id}-icon`, glyph, 14, "$color/muted-foreground"),
+        text(`${id}-text`, "Text", line, 12, "400", "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// Who is typing, above the composer, after Conversation / Working line (Placement=Inline): the pulsing dots, the
+// names in Medium and the rest muted. From three people on, two names and how many others, so the line never wraps.
+const typingWords = {
+  One: [
+    ["name", "Ana Souza"],
+    ["rest", "is typing…"],
+  ],
+  Two: [
+    ["name", "Ana Souza"],
+    ["rest", "and"],
+    ["name", "Bruno Lima"],
+    ["rest", "are typing…"],
+  ],
+  Many: [
+    ["name", "Ana Souza,"],
+    ["name", "Bruno Lima"],
+    ["rest", "and"],
+    ["name", "3 others"],
+    ["rest", "are typing…"],
+  ],
+};
+
+export const typingLines = Object.entries(typingWords).map(([count, words]) => {
+  const id = `typing-line-${count.toLowerCase()}`;
+  return component(
+    id,
+    "Conversation",
+    "Typing line",
+    { Count: count },
+    {
+      layout: "horizontal",
+      gap: "$spacing/1",
+      alignItems: "center",
+      children: [
+        {
+          type: "frame",
+          id: `${id}-dots`,
+          name: "Working dots",
+          layout: "horizontal",
+          gap: "$spacing/1",
+          padding: [0, "$spacing/1"],
+          alignItems: "center",
+          // The dots pulse one after the other; the drawing freezes them at three steps of the pulse.
+          children: [1, 0.6, 0.3].map((opacity, i) => ({
+            type: "frame",
+            id: `${id}-dot-${i + 1}`,
+            name: "Dot",
+            width: 6,
+            height: 6,
+            cornerRadius: "$radius/full",
+            fill: "$color/muted-foreground",
+            opacity,
+          })),
+        },
+        ...words.map(([kind, content], i) =>
+          text(
+            `${id}-word-${i + 1}`,
+            kind === "name" ? "Name" : "Text",
+            content,
+            13,
+            kind === "name" ? "500" : "400",
+            kind === "name" ? "$color/foreground" : "$color/muted-foreground",
+          ),
+        ),
+      ],
+    },
+  );
+});
+
+// Three dots that read as "working…". In code they pulse in sequence (1.2 s loop); with reduced motion they stay still.
+export const workingDots = component(
+  "working-dots",
+  "Conversation",
+  "Working dots",
+  { State: "Default" },
+  {
+    layout: "horizontal",
+    gap: "$spacing/1",
+    alignItems: "center",
+    children: [1, 0.55, 0.25].map((opacity, i) => ({
+      type: "frame",
+      id: `working-dots-dot-${i + 1}`,
+      name: "Dot",
+      width: 5,
+      height: 5,
+      cornerRadius: "$radius/full",
+      fill: "$color/muted-foreground",
+      opacity,
+    })),
+  },
+);
+
+export const stepPulse = component(
+  "step-pulse",
+  "Conversation",
+  "Step pulse",
+  { State: "Default" },
+  {
+    width: 14,
+    height: 14,
+    layout: "none",
+    children: [
+      {
+        type: "frame",
+        id: "step-pulse-halo",
+        name: "Halo",
+        x: 0,
+        y: 0,
+        width: 14,
+        height: 14,
+        cornerRadius: "$radius/full",
+        fill: "$color/primary",
+        opacity: 0.18,
+      },
+      {
+        type: "frame",
+        id: "step-pulse-core",
+        name: "Core",
+        x: 4,
+        y: 4,
+        width: 6,
+        height: 6,
+        cornerRadius: "$radius/full",
+        fill: "$color/primary",
+      },
+    ],
+  },
+);
+
+export const runSteps = ["Done", "Current"].map((state) => {
+  const id = `run-step-${state.toLowerCase()}`;
+  const done = state === "Done";
+  return component(
+    id,
+    "Conversation",
+    "Run step",
+    { State: state },
+    {
+      layout: "horizontal",
+      gap: "$spacing/2",
+      alignItems: "center",
+      children: [
+        done
+          ? icon(`${id}-marker`, "check", 14, "$color/muted-foreground")
+          : { type: "ref", id: `${id}-marker`, name: "Marker", ref: "step-pulse" },
+        text(
+          `${id}-label`,
+          "Label",
+          "Searched the Library · 4 results",
+          13,
+          done ? "400" : "500",
+          done ? "$color/muted-foreground" : "$color/foreground",
+          { lineHeight: LINE_13 },
+        ),
+      ],
+    },
+  );
+});
+
+// The request at the top of an answer that entered after other messages; a click scrolls to the request.
+export const replyQuote = component(
+  "reply-quote",
+  "Conversation",
+  "Reply quote",
+  { State: "Default" },
+  {
+    layout: "horizontal",
+    gap: "$spacing/2",
+    padding: ["$spacing/1", "$spacing/2"],
+    alignItems: "center",
+    cornerRadius: "$radius/sm",
+    fill: "$color/muted",
+    children: [
+      icon("reply-quote-icon", "reply", 14, "$color/muted-foreground"),
+      text("reply-quote-author", "Author", "Gabriel", 12, "500", "$color/foreground", { lineHeight: LINE_12 }),
+      text("reply-quote-excerpt", "Excerpt", "summarize the launch risks", 12, "400", "$color/muted-foreground", {
+        lineHeight: LINE_12,
+      }),
+    ],
+  },
+);
+
+// The agent's message (#111): the bubble hugs its text up to 540 px, the badge follows the name, no agent version.
+// A .pen frame has no maximum width, so the bubble is drawn at its maximum, 540 px like the person bubble, and the text
+// wraps inside it; a screen with a short answer hugs it by setting the bubble to fit_content and the text to auto.
+export const agentBubble = component(
+  "message-agent-default",
+  "Conversation",
+  "Message bubble",
+  { Side: "Start", State: "Default", Actor: "Agent" },
+  {
+    layout: "horizontal",
+    gap: "$spacing/2",
+    children: [
+      {
+        type: "ref",
+        id: "message-agent-default-avatar",
+        name: "Avatar",
+        ref: "avatar-agent",
+        descendants: { "avatar-agent-initials": { fill: "$color/foreground" } },
+      },
+      {
+        type: "frame",
+        id: "message-agent-default-bubble",
+        name: "Bubble",
+        width: 540,
+        layout: "vertical",
+        gap: "$spacing/2",
+        padding: ["$spacing/3", "$spacing/5"],
+        cornerRadius: "$radius/lg",
+        fill: "$color/muted",
+        children: [
+          {
+            type: "frame",
+            id: "message-agent-default-author-row",
+            name: "Author",
+            layout: "horizontal",
+            gap: "$spacing/2",
+            alignItems: "center",
+            children: [
+              text("message-agent-default-author", "Author name", "Atlas", 13, "500", "$color/foreground", {
+                lineHeight: LINE_13,
+              }),
+              { type: "ref", id: "message-agent-default-badge", name: "Agent badge", ref: "badge-agent" },
+            ],
+          },
+          text(
+            "message-agent-default-text",
+            "Text",
+            "Can you check the remaining risks before Thursday?",
+            14,
+            "400",
+            "$color/foreground",
+            { textGrowth: "fixed-width", width: "fill_container", lineHeight: LINE_12 },
+          ),
+        ],
+      },
+    ],
+  },
+);
+
+// The only sign of agent work in the conversation, one line for the whole Room, always after the last message;
+// Pinned above the composer when the viewer has scrolled up. Stopped and Failed stay, for everyone in the Room, until
+// someone dismisses them. View opens the Activity panel. Never written to the Room log.
+const lineLook = {
+  One: {
+    words: [
+      ["agent", "Atlas"],
+      ["activity", "is reading Launch brief"],
+      ["time", "· 0:18"],
+    ],
+  },
+  Several: {
+    words: [
+      ["agent", "Atlas and Nova"],
+      ["activity", "are working · 2 tasks"],
+    ],
+  },
+  "With queue": {
+    words: [
+      ["agent", "Atlas"],
+      ["activity", "is working · 2 waiting"],
+    ],
+  },
+  Stopped: {
+    glyph: ["octagon-pause", "$color/muted-foreground"],
+    words: [
+      ["agent", "Atlas"],
+      ["activity", "stopped at the step limit · nothing was posted"],
+    ],
+  },
+  Failed: {
+    glyph: ["circle-alert", "$color/destructive"],
+    words: [
+      ["agent", "Atlas"],
+      ["activity", "couldn't finish: Google Drive didn't respond · nothing was posted"],
+    ],
+  },
+};
+
+export const workingLines = ["Inline", "Pinned"].flatMap((placement) =>
+  Object.entries(lineLook).map(([state, look]) => {
+    const id = `working-line-${state.toLowerCase().replace(" ", "-")}-${placement.toLowerCase()}`;
+    const pinned = placement === "Pinned";
+    return component(
+      id,
+      "Conversation",
+      "Working line",
+      { State: state, Placement: placement },
+      {
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: pinned ? ["$spacing/2", "$spacing/3"] : ["$spacing/1", 0],
+        alignItems: "center",
+        ...(pinned && {
+          cornerRadius: "$radius/lg",
+          fill: "$color/background",
+          stroke: "$color/border",
+          strokeWidth: 1,
+          // Figma 380:23138: black at 6 %, 2 px down, 8 px blur. apps/web/src/index.css has no shadow token yet, so
+          // the colour is the literal of the approved design (README, "Diferenças").
+          effect: { type: "shadow", shadowType: "outer", color: "#0000000f", offset: { x: 0, y: 2 }, blur: 8 },
+        }),
+        children: [
+          look.glyph
+            ? icon(`${id}-icon`, look.glyph[0], 16, look.glyph[1])
+            : { type: "ref", id: `${id}-dots`, name: "Working dots", ref: "working-dots" },
+          {
+            type: "frame",
+            id: `${id}-text`,
+            name: "Text",
+            layout: "horizontal",
+            gap: "$spacing/1",
+            alignItems: "center",
+            children: look.words.map(([part, content]) =>
+              text(
+                `${id}-${part}`,
+                part[0].toUpperCase() + part.slice(1),
+                content,
+                13,
+                part === "agent" ? "500" : "400",
+                part === "agent" ? "$color/foreground" : "$color/muted-foreground",
+                { lineHeight: LINE_13 },
+              ),
+            ),
+          },
+          link(`${id}-action`, "Action", "View"),
+          ...(look.glyph ? [link(`${id}-dismiss`, "Dismiss", "Dismiss")] : []),
+        ],
+      },
+    );
+  }),
+);
+
+// The list of who can be mentioned, over the composer and as wide as it: agents first, then people; a line says when
+// the Room has no agent to mention; "View Room members" at the foot.
+const mentionList = (state, note, rows) => {
+  const id = `mention-list-${state}`.toLowerCase().replaceAll(" ", "-");
+  const option = (n, kind, active, name, initials) => ({
+    type: "ref",
+    id: `${id}-option-${n}`,
+    name: "Option",
+    ref: `mention-option-${kind}-${active ? "active" : "default"}`,
+    width: "fill_container",
+    descendants: {
+      [`mention-option-${kind}-${active ? "active" : "default"}-name`]: { content: name },
+      [`mention-option-${kind}-${active ? "active" : "default"}-avatar/avatar-person-initials`]: { content: initials },
+    },
+  });
+  const options = rows.map((row, i) => option(i + 1, ...row));
+  return component(
+    id,
+    "Conversation",
+    "Mention list",
+    { State: state },
+    {
+      width: 720,
+      layout: "vertical",
+      cornerRadius: "$radius/lg",
+      fill: "$color/popover",
+      stroke: "$color/border",
+      strokeWidth: 1,
+      children: [
+        {
+          type: "frame",
+          id: `${id}-options`,
+          name: "Options",
+          width: "fill_container",
+          layout: "vertical",
+          padding: "$spacing/1",
+          children: [
+            ...(note
+              ? [
+                  {
+                    type: "frame",
+                    id: `${id}-note`,
+                    name: "Note",
+                    width: "fill_container",
+                    padding: ["$spacing/2", "$spacing/3"],
+                    children: [text(`${id}-note-text`, "Text", note, 12, "400", "$color/muted-foreground")],
+                  },
+                ]
+              : []),
+            ...options,
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-rule`,
+          name: "Separator",
+          width: "fill_container",
+          height: 1,
+          fill: "$color/border",
+        },
+        {
+          type: "frame",
+          id: `${id}-footer`,
+          name: "Footer",
+          width: "fill_container",
+          padding: "$spacing/1",
+          children: [
+            {
+              type: "ref",
+              id: `${id}-members`,
+              name: "View Room members",
+              ref: "button-ghost",
+              width: "fill_container",
+              justifyContent: "start",
+              descendants: {
+                "button-ghost-label": { content: "View Room members" },
+                "button-ghost-leading": { enabled: true, icon: "users", name: "Icon / Lucide / users" },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  );
+};
+
+const everyone = [
+  ["agent", true, "Atlas", "AT"],
+  ["agent", false, "Nova", "NO"],
+  ["person", false, "Ana Souza", "AS"],
+  ["person", false, "Bruno Lima", "BL"],
+];
+
+export const mentionLists = [
+  mentionList("Default", null, everyone),
+  mentionList("No agents", "No agents in this Room yet.", [
+    ["person", true, "Ana Souza", "AS"],
+    ["person", false, "Bruno Lima", "BL"],
+  ]),
+];
+
+// #93 (copy of production, #17): the other states of the list, as mention-list.tsx shows them. Filtering is "@a"; Keyboard,
+// the arrows moved down to the third row; No matching agents is "@b", which finds a person and no agent; No results,
+// a query that finds no one.
+export const mentionListStates = [
+  mentionList("Filtering", null, [
+    ["agent", true, "Atlas", "AT"],
+    ["person", false, "Ana Souza", "AS"],
+  ]),
+  mentionList(
+    "Keyboard",
+    null,
+    everyone.map(([kind, , name, initials], i) => [kind, i === 2, name, initials]),
+  ),
+  mentionList("No matching agents", "No matching agents.", [["person", true, "Bruno Lima", "BL"]]),
+  mentionList("No results", "No matching agents.", []),
+];
+
+// A mention in a message: the name highlighted, with the Agent badge after an agent. In the composer, only the
+// highlight behind the text being written.
+export const mentions = ["Agent", "Person"].flatMap((kind) =>
+  ["Message", "Composer"].map((place) => {
+    const id = `mention-${kind}-${place}`.toLowerCase();
+    const chip = {
+      type: "frame",
+      id: `${id}-chip`,
+      name: "Highlight",
+      layout: "horizontal",
+      padding: [0, "$spacing/0.5"],
+      cornerRadius: "$radius/sm",
+      fill: "$color/accent",
+      children: [
+        text(
+          `${id}-name`,
+          "Name",
+          kind === "Agent" ? "@Atlas" : "@Ana Souza",
+          14,
+          place === "Message" ? "500" : "400",
+          place === "Message" ? "$color/accent-foreground" : "$color/foreground",
+          { lineHeight: 1.5 },
+        ),
+      ],
+    };
+    return component(
+      id,
+      "Conversation",
+      "Mention",
+      { Kind: kind, Place: place },
+      {
+        layout: "horizontal",
+        gap: "$spacing/1",
+        alignItems: "center",
+        children: [
+          chip,
+          ...(kind === "Agent" && place === "Message"
+            ? [{ type: "ref", id: `${id}-badge`, name: "Agent badge", ref: "agent-badge-agent" }]
+            : []),
+        ],
+      },
+    );
+  }),
+);
+
+// An agent put in the Room or taken out of it, as the other changes of the Room: the icon tells which.
+export const agentLines = [
+  ["Agent added", "bot", "Ana Souza added Atlas"],
+  ["Agent removed", "bot-off", "Ana Souza removed Atlas"],
+].map(([event, glyph, line]) => {
+  const id = `system-line-${event.toLowerCase().replace(" ", "-")}`;
+  return component(
+    id,
+    "Conversation",
+    "System line",
+    { Event: event },
+    {
+      width: 720,
+      layout: "horizontal",
+      gap: "$spacing/1.5",
+      padding: ["$spacing/1", 0],
+      alignItems: "center",
+      justifyContent: "center",
+      children: [
+        icon(`${id}-icon`, glyph, 14, "$color/muted-foreground"),
+        text(`${id}-text`, "Text", line, 12, "400", "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// #92 (proposal, founder's acceptance pending): the day between two messages of different days, in the time zone of
+// who reads. The centered muted label the approved screens of #111 already draw as "Today" (design/176-agent-working),
+// as its own component; Day=Date reads as the weekday and the date, with the year only when it is not this year
+// (design/92-day-separator/).
+const dayLabel = { Today: "Today", Yesterday: "Yesterday", Date: "Wednesday, October 14" };
+
+export const daySeparators = Object.entries(dayLabel).map(([day, label]) => {
+  const id = `day-separator-${day.toLowerCase()}`;
+  return component(
+    id,
+    "Conversation",
+    "Day separator",
+    { Day: day },
+    {
+      width: 720,
+      layout: "horizontal",
+      padding: ["$spacing/1", 0],
+      justifyContent: "center",
+      children: [text(`${id}-label`, "Label", label, 12, "400", "$color/muted-foreground", { lineHeight: LINE_12 })],
+    },
+  );
+});
+
+export const rows = [];
