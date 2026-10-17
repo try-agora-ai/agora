@@ -13390,8 +13390,8 @@
       "padding": "$spacing/4",
       "cornerRadius": "$radius/composer",
       "fill": "$color/background",
-      "stroke": "$color/border",
-      "strokeWidth": 1,
+      "stroke": "$color/ring",
+      "strokeWidth": 2,
       "children": [
         {
           "type": "frame",
@@ -13766,8 +13766,8 @@
           "padding": "$spacing/4",
           "cornerRadius": "$radius/composer",
           "fill": "$color/background",
-          "stroke": "$color/border",
-          "strokeWidth": 1,
+          "stroke": "$color/ring",
+          "strokeWidth": 2,
           "children": [
             {
               "type": "text",

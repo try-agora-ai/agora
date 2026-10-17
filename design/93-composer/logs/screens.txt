@@ -13,36 +13,36 @@ Global variables (e.g. root) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Room / Composer / Empty": "L4f4ot"
-"Composer": "xwICk"
-"Room / Composer / Drafting": "urBUc"
-"Composer": "bB9CC"
-"Room / Composer / Error empty": "LmqUa"
-"Composer": "SzIzr"
-"Room / Composer / Error too long": "Bdge8"
-"Composer": "MMa5U"
-"Room / Composer / Near limit": "yurEj"
-"Composer": "zOjOx"
-"Room / Composer / Refused by the API": "miyic"
-"Composer": "KZR6Z"
-"Room / Mentions / Open": "whPBk"
-"Mention list": "E1nct"
-"Composer": "S62je"
-"Room / Mentions / Filtering": "QMIBL"
-"Mention list": "nD0xm"
-"Composer": "S6Erq"
-"Room / Mentions / Keyboard": "i8moS9"
-"Mention list": "wUex0"
-"Composer": "O5uul"
-"Room / Mentions / No matching agents": "X3zKfc"
-"Mention list": "B9sMY"
-"Composer": "sGWiU"
-"Room / Mentions / No results": "liOTb"
-"Mention list": "y6GdN"
-"Composer": "AFv4R"
-"Room / Mentions / No agents in the Room": "dCbdW"
-"Mention list": "bD9Ds"
-"Composer": "c4VrS"
+"Room / Composer / Empty": "yYszd"
+"Composer": "ilcaD"
+"Room / Composer / Drafting": "XB0h3"
+"Composer": "rGgQQ"
+"Room / Composer / Error empty": "Z4Yr08"
+"Composer": "WzIY5"
+"Room / Composer / Error too long": "C98OfP"
+"Composer": "VH6xy"
+"Room / Composer / Near limit": "hZXWe"
+"Composer": "s16wC"
+"Room / Composer / Refused by the API": "q4d4S"
+"Composer": "bF618"
+"Room / Mentions / Open": "txf90"
+"Mention list": "w4rPE"
+"Composer": "RoA7v"
+"Room / Mentions / Filtering": "UXm1m"
+"Mention list": "Q4s4h7"
+"Composer": "xrrqC"
+"Room / Mentions / Keyboard": "OYCTL"
+"Mention list": "ihj4o"
+"Composer": "OCy0D"
+"Room / Mentions / No matching agents": "TxQeO"
+"Mention list": "wbv2S"
+"Composer": "R96MS"
+"Room / Mentions / No results": "vbW5i"
+"Mention list": "s9jel"
+"Composer": "qRKnt"
+"Room / Mentions / No agents in the Room": "v5Sn8"
+"Mention list": "v4IygR"
+"Composer": "xkDX4"
 ```
 
 
@@ -51,18 +51,18 @@ OK
 Global variables (e.g. root) carry over to subsequent calls!
 
 ## Print output
-Exported /tmp/pen-composer-gbD5ll/L4f4ot.png  
-Exported /tmp/pen-composer-gbD5ll/urBUc.png  
-Exported /tmp/pen-composer-gbD5ll/LmqUa.png  
-Exported /tmp/pen-composer-gbD5ll/Bdge8.png  
-Exported /tmp/pen-composer-gbD5ll/yurEj.png  
-Exported /tmp/pen-composer-gbD5ll/miyic.png  
-Exported /tmp/pen-composer-gbD5ll/whPBk.png  
-Exported /tmp/pen-composer-gbD5ll/QMIBL.png  
-Exported /tmp/pen-composer-gbD5ll/i8moS9.png  
-Exported /tmp/pen-composer-gbD5ll/X3zKfc.png  
-Exported /tmp/pen-composer-gbD5ll/liOTb.png  
-Exported /tmp/pen-composer-gbD5ll/dCbdW.png
+Exported /tmp/pen-composer-VPQHc4/yYszd.png  
+Exported /tmp/pen-composer-VPQHc4/XB0h3.png  
+Exported /tmp/pen-composer-VPQHc4/Z4Yr08.png  
+Exported /tmp/pen-composer-VPQHc4/C98OfP.png  
+Exported /tmp/pen-composer-VPQHc4/hZXWe.png  
+Exported /tmp/pen-composer-VPQHc4/q4d4S.png  
+Exported /tmp/pen-composer-VPQHc4/txf90.png  
+Exported /tmp/pen-composer-VPQHc4/UXm1m.png  
+Exported /tmp/pen-composer-VPQHc4/OYCTL.png  
+Exported /tmp/pen-composer-VPQHc4/TxQeO.png  
+Exported /tmp/pen-composer-VPQHc4/vbW5i.png  
+Exported /tmp/pen-composer-VPQHc4/v5Sn8.png
 
 
 Saved /home/acer-nitro/work/agora-wt-93/design/93-composer/composer.pen

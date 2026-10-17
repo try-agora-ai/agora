@@ -3,7 +3,7 @@
   "children": [
     {
       "type": "frame",
-      "id": "L4f4ot",
+      "id": "yYszd",
       "x": 0,
       "y": 0,
       "name": "Room / Composer / Empty",
@@ -17,15 +17,17 @@
       ],
       "children": [
         {
-          "id": "xwICk",
+          "id": "ilcaD",
           "type": "ref",
           "ref": "agora:composer-with-mention-button",
           "name": "Composer",
           "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
           "descendants": {
             "agora:composer-with-mention-button-placeholder": {
-              "content": "Message launch-plan…",
-              "fill": "$agora:color/foreground"
+              "content": "Message Launch plan…",
+              "fill": "$agora:color/muted-foreground"
             }
           }
         }
@@ -33,7 +35,7 @@
     },
     {
       "type": "frame",
-      "id": "urBUc",
+      "id": "XB0h3",
       "x": 0,
       "y": 480,
       "name": "Room / Composer / Drafting",
@@ -47,7 +49,7 @@
       ],
       "children": [
         {
-          "id": "bB9CC",
+          "id": "rGgQQ",
           "type": "ref",
           "ref": "agora:composer-drafting",
           "name": "Composer",
@@ -57,7 +59,7 @@
     },
     {
       "type": "frame",
-      "id": "LmqUa",
+      "id": "Z4Yr08",
       "x": 0,
       "y": 960,
       "name": "Room / Composer / Error empty",
@@ -71,7 +73,7 @@
       ],
       "children": [
         {
-          "id": "SzIzr",
+          "id": "WzIY5",
           "type": "ref",
           "ref": "agora:composer-error-empty",
           "name": "Composer",
@@ -81,7 +83,7 @@
     },
     {
       "type": "frame",
-      "id": "Bdge8",
+      "id": "C98OfP",
       "x": 0,
       "y": 1440,
       "name": "Room / Composer / Error too long",
@@ -95,7 +97,7 @@
       ],
       "children": [
         {
-          "id": "MMa5U",
+          "id": "VH6xy",
           "type": "ref",
           "ref": "agora:composer-error-too-long",
           "name": "Composer",
@@ -105,7 +107,7 @@
     },
     {
       "type": "frame",
-      "id": "yurEj",
+      "id": "hZXWe",
       "x": 0,
       "y": 1920,
       "name": "Room / Composer / Near limit",
@@ -119,7 +121,7 @@
       ],
       "children": [
         {
-          "id": "zOjOx",
+          "id": "s16wC",
           "type": "ref",
           "ref": "agora:composer-near-limit",
           "name": "Composer",
@@ -129,7 +131,7 @@
     },
     {
       "type": "frame",
-      "id": "miyic",
+      "id": "q4d4S",
       "x": 0,
       "y": 2400,
       "name": "Room / Composer / Refused by the API",
@@ -143,7 +145,7 @@
       ],
       "children": [
         {
-          "id": "KZR6Z",
+          "id": "bF618",
           "type": "ref",
           "ref": "agora:composer-error-empty",
           "name": "Composer",
@@ -162,7 +164,7 @@
     },
     {
       "type": "frame",
-      "id": "whPBk",
+      "id": "txf90",
       "x": 0,
       "y": 2880,
       "name": "Room / Mentions / Open",
@@ -176,18 +178,20 @@
       ],
       "children": [
         {
-          "id": "E1nct",
+          "id": "w4rPE",
           "type": "ref",
           "ref": "agora:mention-list-default",
           "name": "Mention list",
           "width": "fill_container"
         },
         {
-          "id": "S62je",
+          "id": "RoA7v",
           "type": "ref",
           "ref": "agora:composer-with-mention-button",
           "name": "Composer",
           "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
           "descendants": {
             "agora:composer-with-mention-button-placeholder": {
               "content": "@",
@@ -199,7 +203,7 @@
     },
     {
       "type": "frame",
-      "id": "QMIBL",
+      "id": "UXm1m",
       "x": 0,
       "y": 3360,
       "name": "Room / Mentions / Filtering",
@@ -213,18 +217,20 @@
       ],
       "children": [
         {
-          "id": "nD0xm",
+          "id": "Q4s4h7",
           "type": "ref",
           "ref": "agora:mention-list-filtering",
           "name": "Mention list",
           "width": "fill_container"
         },
         {
-          "id": "S6Erq",
+          "id": "xrrqC",
           "type": "ref",
           "ref": "agora:composer-with-mention-button",
           "name": "Composer",
           "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
           "descendants": {
             "agora:composer-with-mention-button-placeholder": {
               "content": "@a",
@@ -236,7 +242,7 @@
     },
     {
       "type": "frame",
-      "id": "i8moS9",
+      "id": "OYCTL",
       "x": 0,
       "y": 3840,
       "name": "Room / Mentions / Keyboard",
@@ -250,18 +256,20 @@
       ],
       "children": [
         {
-          "id": "wUex0",
+          "id": "ihj4o",
           "type": "ref",
           "ref": "agora:mention-list-keyboard",
           "name": "Mention list",
           "width": "fill_container"
         },
         {
-          "id": "O5uul",
+          "id": "OCy0D",
           "type": "ref",
           "ref": "agora:composer-with-mention-button",
           "name": "Composer",
           "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
           "descendants": {
             "agora:composer-with-mention-button-placeholder": {
               "content": "@",
@@ -273,7 +281,7 @@
     },
     {
       "type": "frame",
-      "id": "X3zKfc",
+      "id": "TxQeO",
       "x": 0,
       "y": 4320,
       "name": "Room / Mentions / No matching agents",
@@ -287,18 +295,20 @@
       ],
       "children": [
         {
-          "id": "B9sMY",
+          "id": "wbv2S",
           "type": "ref",
           "ref": "agora:mention-list-no-matching-agents",
           "name": "Mention list",
           "width": "fill_container"
         },
         {
-          "id": "sGWiU",
+          "id": "R96MS",
           "type": "ref",
           "ref": "agora:composer-with-mention-button",
           "name": "Composer",
           "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
           "descendants": {
             "agora:composer-with-mention-button-placeholder": {
               "content": "@b",
@@ -310,7 +320,7 @@
     },
     {
       "type": "frame",
-      "id": "liOTb",
+      "id": "vbW5i",
       "x": 0,
       "y": 4800,
       "name": "Room / Mentions / No results",
@@ -324,18 +334,20 @@
       ],
       "children": [
         {
-          "id": "y6GdN",
+          "id": "s9jel",
           "type": "ref",
           "ref": "agora:mention-list-no-results",
           "name": "Mention list",
           "width": "fill_container"
         },
         {
-          "id": "AFv4R",
+          "id": "qRKnt",
           "type": "ref",
           "ref": "agora:composer-with-mention-button",
           "name": "Composer",
           "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
           "descendants": {
             "agora:composer-with-mention-button-placeholder": {
               "content": "@zz",
@@ -347,7 +359,7 @@
     },
     {
       "type": "frame",
-      "id": "dCbdW",
+      "id": "v5Sn8",
       "x": 0,
       "y": 5280,
       "name": "Room / Mentions / No agents in the Room",
@@ -361,18 +373,20 @@
       ],
       "children": [
         {
-          "id": "bD9Ds",
+          "id": "v4IygR",
           "type": "ref",
           "ref": "agora:mention-list-no-agents",
           "name": "Mention list",
           "width": "fill_container"
         },
         {
-          "id": "c4VrS",
+          "id": "xkDX4",
           "type": "ref",
           "ref": "agora:composer-with-mention-button",
           "name": "Composer",
           "width": "fill_container",
+          "stroke": "$agora:color/ring",
+          "strokeWidth": 2,
           "descendants": {
             "agora:composer-with-mention-button-placeholder": {
               "content": "@",
@@ -386,5 +400,5 @@
   "imports": {
     "agora": "../spike-pen/agora.lib.pen"
   },
-  "fileToken": "85e1b1cf-d83b-41c0-a481-972112607b33"
+  "fileToken": "0f957bde-e28d-4f4c-b648-7d537c749896"
 }

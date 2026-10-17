@@ -21,7 +21,7 @@ Só acrescentado: o diff de `agora.lib.pen` não tem nenhuma linha removida, e a
 
 Já estavam na biblioteca desde a #17 e ganharam no código o nome e as props: `Agents / Mention option` (`Kind`, `State` → `mention-option.tsx`, `MentionOption`, props `kind` e `state`) e `Conversation / Mention` (`Kind`, `Place` → `mention.tsx`, `Mention`, props `kind` e `place`).
 
-- **Compositor.** `Drafting` tem uma menção de agent e uma de pessoa, só com o fundo atrás do texto. A linha acima diz o que corrigir em `12 Medium`, `destructive` (`Error empty`, `Error too long`) ou o limite em `12 Regular`, `muted-foreground` (`Near limit`); o contador aparece a partir de 19.000 caracteres e fica vermelho só acima de 20.000. No erro, a borda e o anel do app viram 2 px em `destructive`.
+- **Compositor.** `Drafting` tem uma menção de agent e uma de pessoa, só com o fundo atrás do texto. A linha acima diz o que corrigir em `12 Medium`, `destructive` (`Error empty`, `Error too long`) ou o limite em `12 Regular`, `muted-foreground` (`Near limit`); o contador aparece a partir de 19.000 caracteres e fica vermelho só acima de 20.000. O campo tem o foco na Room (`autoFocus`), então a borda e o anel do app (`focus-within`) são 2 px em `ring`; no erro, 2 px em `destructive`. As telas que usam `State=With mention button`, variante de antes desta issue e desenhada sem foco, recebem a mesma borda por override da instância, e o placeholder do vazio fica em `muted-foreground`.
 - **Lista.** `Filtering` é `@a`; `Keyboard`, as setas na terceira linha; `No matching agents` é `@b`, que acha uma pessoa e nenhum agent; `No results`, uma busca que não acha ninguém, que no app mostra a mesma linha "No matching agents.".
 
 ## Diferenças conhecidas entre o desenho e o app

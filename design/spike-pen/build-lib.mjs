@@ -2395,7 +2395,8 @@ const mentionComposer = component(
 // #93 (copy of production, #17 and #111): the composer as composer.tsx draws it, with the mention button. Drafting
 // has a mention of an agent and of a person, highlighted behind the text; the line above says what to fix in red
 // (Error empty, Error too long) or how long the message may be (Near limit), with the counter from 19,000 characters,
-// red only over 20,000. An error draws the border and the ring of composer.tsx in destructive: two pixels.
+// red only over 20,000. The text field has the focus (autoFocus), so the box draws the border and the ring of
+// composer.tsx (focus-within): two pixels in ring, or in destructive on an error.
 const LINE_14 = 1.5;
 const draftLine = (id, pieces) => ({
   type: "frame",
@@ -2424,8 +2425,8 @@ const composerBox = (id, content, error) => ({
   padding: "$spacing/4",
   cornerRadius: "$radius/composer",
   fill: "$color/background",
-  stroke: error ? "$color/destructive" : "$color/border",
-  strokeWidth: error ? 2 : 1,
+  stroke: error ? "$color/destructive" : "$color/ring",
+  strokeWidth: 2,
   children: [
     content,
     {

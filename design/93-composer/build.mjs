@@ -33,14 +33,17 @@ const desc=d=>Object.fromEntries(Object.entries(d||{}).map(([k,v])=>[A+k,v]));
 const ref=(p,name,id,d,o)=>Insert(p,{type:"ref",name,ref:A+id,descendants:desc(d),...o});
 const screen=(name,y)=>Insert(document,{type:"frame",name,x:0,y,width:952,layout:"vertical",gap:S(2),padding:[S(4),0],fill:C("background")});
 const P="composer-with-mention-button";
-const typed=(p,query)=>ref(p,"Composer",P,{[P+"-placeholder"]:{content:query,fill:C("foreground")}},{width:"fill_container"});
+// The text field has the focus in the Room (autoFocus): the border and the ring of composer.tsx, two pixels in ring.
+const focused={width:"fill_container",stroke:C("ring"),strokeWidth:2};
+const empty=(p,placeholder)=>ref(p,"Composer",P,{[P+"-placeholder"]:{content:placeholder,fill:C("muted-foreground")}},focused);
+const typed=(p,query)=>ref(p,"Composer",P,{[P+"-placeholder"]:{content:query,fill:C("foreground")}},focused);
 const state=(p,id)=>ref(p,"Composer",id,{},{width:"fill_container"});
 const list=(p,id)=>ref(p,"Mention list",id,{},{width:"fill_container"});
 `;
 
 // [screen name, what it holds]; the query typed is what the list follows, as in the captures of the app.
 const SCREENS = [
-  ["Room / Composer / Empty", "typed(s,'Message launch-plan…');"],
+  ["Room / Composer / Empty", "empty(s,'Message Launch plan…');"],
   ["Room / Composer / Drafting", "state(s,'composer-drafting');"],
   ["Room / Composer / Error empty", "state(s,'composer-error-empty');"],
   ["Room / Composer / Error too long", "state(s,'composer-error-too-long');"],
