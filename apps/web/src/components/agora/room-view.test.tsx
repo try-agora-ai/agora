@@ -553,6 +553,69 @@ it("a Room with messages does not show its start", async () => {
   expect(screen.queryByText("This is the start of Product launch")).toBeNull();
 });
 
+const added = (seq: number, target: { id: string; name: string }) => ({
+  ...message(seq, ADA.id, ""),
+  type: "member.added",
+  payload: { userId: target.id, name: target.name },
+});
+const JUST_ADA = { ...ROOM, members: [{ userId: ADA.id, name: ADA.name, role: "admin" as const }] };
+const START = { level: 2, name: "This is the start of Product launch" } as const;
+
+// fails if: a line of the log that is not a message takes away the start of the Room (#221), or the group at the start
+// leaves out who was added
+it("a Room whose log has only system lines keeps its start, with the lines below it and the group showing who was added", async () => {
+  renderRoom({ [EVENTS]: page([added(1, { id: BEA_ID, name: "Bea Souza" })], 1) }, ADA, JUST_ADA);
+
+  const line = await screen.findByRole("note");
+  expect(line).toHaveTextContent("Ada Lovelace added Bea Souza");
+  const start = screen.queryByRole("heading", START);
+  expect(start).toBeVisible();
+  expect(start?.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByRole("button", { name: "2 people in this Room" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Add people" })).toBeVisible();
+});
+
+// fails if: the first message, arriving live after a system line, leaves the start of the Room on screen (#221)
+it("the first message takes away the start of the Room, and the system lines stay", async () => {
+  const { live } = renderRoom({ [EVENTS]: page([added(1, { id: BEA_ID, name: "Bea Souza" })], 1) }, ADA, JUST_ADA);
+  await screen.findByRole("note");
+  expect(screen.queryByRole("heading", START)).toBeVisible();
+  const source = await connected(live);
+
+  act(() => source.emit("room.event", pushed(message(2, BEA_ID, "Hi Ada")), "2"));
+
+  expect(await screen.findByText("Hi Ada")).toBeVisible();
+  expect(screen.queryByRole("heading", START)).toBeNull();
+  expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace added Bea Souza");
+});
+
+// fails if: a message on its way takes the Room's start away only once the server stores it (#221)
+it("a message this person sends takes away the start of the Room at once", async () => {
+  const post = held();
+  renderRoom(
+    { [EVENTS]: page([added(1, { id: BEA_ID, name: "Bea Souza" })], 1), [MESSAGES]: post.reply },
+    ADA,
+    JUST_ADA,
+  );
+  await screen.findByRole("note");
+  expect(screen.queryByRole("heading", START)).toBeVisible();
+
+  type("Hello Bea");
+  pressEnter();
+
+  expect(screen.getByText("Hello Bea")).toBeVisible();
+  expect(screen.queryByRole("heading", START)).toBeNull();
+});
+
+// fails if: a Room whose latest page has only system lines shows its start while older pages, with messages, are
+// still to load
+it("a Room whose latest page has only system lines, with older pages still to load, does not show its start", async () => {
+  renderRoom({ [EVENTS]: page([added(51, { id: BEA_ID, name: "Bea Souza" })], 51) }, ADA, JUST_ADA);
+
+  await screen.findByRole("note");
+  expect(screen.queryByRole("heading", START)).toBeNull();
+});
+
 // fails if: a quick load blinks the skeleton, a slow one shows nothing, or the composer waits for the history
 it("opening a Room shows the message skeleton only after one second, with the composer ready to write", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
