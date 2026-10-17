@@ -8,8 +8,8 @@ import { type StackInfo, sharedStack, shareStack } from "./config.ts";
 import { answers, freePort, repoRoot, type Service, startService, stopService, waitUntil } from "./processes.ts";
 
 // The whole Ágora for the end-to-end run (#23), each piece real: a database of its own with the real migrations,
-// the test Valkey, Temporal's development server through the SDK's test environment, the API and the web from
-// source, and the sample and demo data written by their own commands. Only the identity (the direct sign-in of
+// the test Valkey, Temporal's development server through the SDK's test environment, the API from source, the web
+// built, and the sample and demo data written by their own commands. Only the identity (the direct sign-in of
 // DEV_SIGN_IN, ADR-0027) and the model provider (a fake on the network) stand in for third parties; neither can be
 // turned on in production.
 
@@ -66,21 +66,28 @@ export async function startStack(): Promise<() => Promise<void>> {
       MICROSOFT_CLIENT_SECRET: "unused",
       TEMPORAL_ADDRESS: temporal.address,
     };
-    for (const command of ["src/seed.ts", "src/seed-demo.ts"]) {
-      const seed = startService(command, "apps/api/", [command], apiEnv);
-      const code = await new Promise<number | null>((resolve) => seed.process.once("exit", resolve));
-      if (code !== 0) throw new Error(`${command} failed:\n${seed.output()}`);
-    }
+    const finished = async (name: string, dir: string, args: string[], env: Record<string, string>) => {
+      const step = startService(name, dir, args, env);
+      const code = await new Promise<number | null>((resolve) => step.process.once("exit", resolve));
+      if (code !== 0) throw new Error(`${name} failed:\n${step.output()}`);
+    };
+    for (const command of ["src/seed.ts", "src/seed-demo.ts"]) await finished(command, "apps/api/", [command], apiEnv);
 
     const api = startService("api", "apps/api/", ["src/main.ts"], apiEnv);
     services.push(api);
     await waitUntil(api, answers(`http://127.0.0.1:${apiPort}/health`), 30_000);
 
+    // The web as it ships, built and served by Vite's preview with the dev server's /api forwarding. The dev server
+    // itself transforms each module on the first load, and under load it dropped some of those requests.
     const vite = `${repoRoot}apps/web/node_modules/vite/bin/vite.js`;
-    const web = startService("web", "apps/web/", [vite, "--host", "localhost"], {
-      WEB_PORT: String(webPort),
-      API_ORIGIN: `http://127.0.0.1:${apiPort}`,
-    });
+    const outDir = `${repoRoot}node_modules/.cache/e2e-web`;
+    await finished("web build", "apps/web/", [vite, "build", "--outDir", outDir, "--emptyOutDir"], {});
+    const web = startService(
+      "web",
+      "apps/web/",
+      [vite, "preview", "--outDir", outDir, "--host", "localhost", "--port", String(webPort), "--strictPort"],
+      { API_ORIGIN: `http://127.0.0.1:${apiPort}` },
+    );
     services.push(web);
     await waitUntil(web, answers(webUrl), 60_000);
 
