@@ -2953,6 +2953,28 @@ const workHeaders = headerVariants.map(([context, rename, online]) => {
   );
 });
 
+// #92 (proposal, founder's acceptance pending): the day between two messages of different days, in the time zone of
+// who reads. The centered muted label the approved screens of #111 already draw as "Today" (design/176-agent-working),
+// as its own component; Day=Date reads as the weekday and the date, with the year only when it is not this year
+// (design/92-day-separator/).
+const dayLabel = { Today: "Today", Yesterday: "Yesterday", Date: "Wednesday, October 14" };
+const daySeparators = Object.entries(dayLabel).map(([day, label]) => {
+  const id = `day-separator-${day.toLowerCase()}`;
+  return component(
+    id,
+    "Conversation",
+    "Day separator",
+    { Day: day },
+    {
+      width: 720,
+      layout: "horizontal",
+      padding: ["$spacing/1", 0],
+      justifyContent: "center",
+      children: [text(`${id}-label`, "Label", label, 12, "400", "$color/muted-foreground", { lineHeight: LINE_12 })],
+    },
+  );
+});
+
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
@@ -2995,6 +3017,7 @@ const rows = [
   [runRow],
   workHeaders.slice(0, 3),
   workHeaders.slice(3),
+  daySeparators,
 ];
 let y = 0;
 for (const row of rows) {
