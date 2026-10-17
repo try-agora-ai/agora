@@ -207,12 +207,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     fontsourceFamilies,
     tailwindTheme(),
   );
-  problems.push(...typeLiteralProblems(webSources()));
   if (problems.length > 0) {
     console.error(problems.join("\n"));
     console.error(
       "The library is the source of the tokens (ADR-0028): change the value in design/spike-pen/build-lib.mjs, run it, and copy it to apps/web/src/index.css.",
     );
-    process.exit(1);
   }
+  const literals = typeLiteralProblems(webSources());
+  if (literals.length > 0) console.error(literals.join("\n"));
+  if (problems.length > 0 || literals.length > 0) process.exit(1);
 }
