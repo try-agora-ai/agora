@@ -205,6 +205,14 @@ test("a row with an empty criterion fails and says what to fill", () => {
   }
 });
 
+// fails if: an image in the proof column, which GitHub shows as a screenshot, counts as no proof
+test("an image is a proof, with or without alternative text", () => {
+  for (const proof of ["![resultado](https://example.com/result.png)", "![](https://example.com/result.png)"]) {
+    const criteria = `| Critério | Estado | Prova |\n| --- | --- | --- |\n| A tela mostra o erro | Verificado | ${proof} |`;
+    assert.deepEqual(checkPrBody(filled({ criteria })), [], proof);
+  }
+});
+
 // fails if: a heading or a table inside a code block or a <details> counts as part of the description's structure
 test("a title or a table inside a code block or a <details> does not count", () => {
   const fenced = filled({
@@ -306,6 +314,28 @@ test("an indented </details> inside the HTML block closes it", () => {
     "## O que mudou\n\n<details>\n<summary>Saída</summary>\n    </details>",
   );
   assert.deepEqual(checkPrBody(body), []);
+});
+
+// fails if: a <details> opened inside <pre>, which GitHub closes with the </pre>, folds the rest of the description
+test("a <details> inside a <pre> is closed with it", () => {
+  const body = filled().replace("## O que mudou\n\nTexto.", "## O que mudou\n\n<pre>`<details>`</pre>");
+  assert.deepEqual(checkPrBody(body), []);
+});
+
+// fails if: a <details> opened in a list item or a quote, which GitHub closes with the block, folds the rest away
+test("a <details> inside a list item or a quote is closed with the block", () => {
+  for (const block of ["- <details>", "> <details>"]) {
+    const body = filled().replace("## O que mudou\n\nTexto.", `## O que mudou\n\n${block}`);
+    assert.deepEqual(checkPrBody(body), [], block);
+  }
+});
+
+// fails if: the end of an emphasis or of a <p>, which GitHub's HTML parser does not let close a <details>, unfolds it
+test("a <details> inside an emphasis or a <p> still folds the rest of the description", () => {
+  for (const inline of ["*a <details> b*", "<b><details></b>", "<p><details></p>"]) {
+    const body = filled().replace("## O que mudou\n\nTexto.", `## O que mudou\n\n${inline}`);
+    assert.ok(checkPrBody(body).includes('Missing section "## Revisão independente".'), inline);
+  }
 });
 
 // fails if: a second "## Critérios de aceite" goes unnoticed and only the first one is read

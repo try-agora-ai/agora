@@ -43,19 +43,36 @@ const CLOSING_LIKE = /^((closes|fixes|resolves):? +\S*#\d+|sem issue associada:)
 const NO_ISSUE_LINE = /^sem issue associada: *(.*)$/im;
 const HAS_TEXT = /[\p{L}\p{N}]/u;
 const HAS_LETTER = /\p{L}/u;
-// A tag opens or closes a fold only inside raw HTML: escaped, in code or in a code span, it is text (GFM, 6.6).
-const DETAILS_TAG = /<(\/?)details(?=[\s/>]|$)/gi;
+// A tag opens or closes an element only inside raw HTML: escaped, in code or in a code span, it is text (GFM, 6.6).
+const HTML_TAG = /<(\/?)([a-z][a-z\d-]*)(?=[\s/>]|$)/gi;
+// Elements whose end tag never closes a <details> opened after them: void elements have no end tag, a <details>
+// start tag ends the <p>, and the HTML parser reopens a formatting element (`<em>`, `<a>`) around the <details>.
+const NOT_CONTAINING = new Set(
+  "area base br col embed hr img input link meta source track wbr p a b big code em font i nobr s small strike strong tt u".split(
+    " ",
+  ),
+);
+// The Markdown blocks that GitHub renders as an element holding what is inside them (`<li>`, `<blockquote>`, `<td>`).
+// A paragraph is not one, for the same reason as `<p>`.
+const MARKDOWN_CONTAINERS = new Set([
+  "blockquote",
+  "footnoteDefinition",
+  "heading",
+  "list",
+  "listItem",
+  "table",
+  "tableCell",
+  "tableRow",
+]);
 
 const normalize = (text) => text.trim().toLowerCase();
 const clean = (cell) => (cell ?? "").replace(/[`*_]/g, "").trim();
 const lineOf = (text, index) => text.slice(0, index).split("\n").length;
-const textOf = (node) => node.value ?? (node.children ?? []).map(textOf).join("");
-
-/** Calls `visit` on every node of the tree, in the order of the source. */
-function walk(node, visit) {
-  visit(node);
-  for (const child of node.children ?? []) walk(child, visit);
-}
+// An image has no text node, but GitHub shows it: a screenshot is a proof even without alternative text.
+const textOf = (node) =>
+  node.type === "image" || node.type === "imageReference"
+    ? node.alt || node.url || node.identifier
+    : (node.value ?? (node.children ?? []).map(textOf).join(""));
 
 /**
  * The second-level titles and the tables of the description's structure, read by a GFM parser: outside code
@@ -66,14 +83,29 @@ function structuralBlocks(body) {
   const tree = fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
   const headings = [];
   const tables = [];
-  let details = 0;
+  // The elements open at this point of the source, as GitHub's HTML parser nests them: an end tag closes every
+  // element opened after its own, so a <details> opened inside a `<pre>` or a list item folds nothing past it.
+  const open = [];
+  const read = (node) => {
+    if (node.type === "html") {
+      for (const [, closing, name] of node.value.matchAll(HTML_TAG)) {
+        const tag = name.toLowerCase();
+        if (NOT_CONTAINING.has(tag)) continue;
+        if (!closing) open.push(tag);
+        else if (open.lastIndexOf(tag) !== -1) open.length = open.lastIndexOf(tag);
+      }
+      return;
+    }
+    const depth = open.length;
+    for (const child of node.children ?? []) read(child);
+    // Closing the block closes what was opened inside it; a `</details>` inside may have closed more already.
+    if (MARKDOWN_CONTAINERS.has(node.type)) open.length = Math.min(open.length, depth);
+  };
   for (const block of tree.children) {
-    if (details === 0 && block.type === "heading" && block.depth === 2) headings.push(block);
-    if (details === 0 && block.type === "table") tables.push(block);
-    walk(block, (node) => {
-      if (node.type !== "html") return;
-      for (const [, closing] of node.value.matchAll(DETAILS_TAG)) details = Math.max(0, details + (closing ? -1 : 1));
-    });
+    const folded = open.includes("details");
+    if (!folded && block.type === "heading" && block.depth === 2) headings.push(block);
+    if (!folded && block.type === "table") tables.push(block);
+    read(block);
   }
   return { headings, tables };
 }
