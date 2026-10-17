@@ -3,8 +3,14 @@
   "ignore": ["apps/web/src/components/ui/**", "apps/web/src/hooks/use-mobile.ts", "apps/web/src/lib/utils.ts"],
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.mjs", "tests/*.ts", "design/spike-pen/build-lib.mjs", "design/spike-pen/check-pen.mjs"],
-      "project": ["scripts/**/*.mjs", "tests/**/*.ts", "design/spike-pen/**/*.mjs"]
+      "entry": [
+        "scripts/*.mjs",
+        "tests/*.ts",
+        "design/spike-pen/build-lib.mjs",
+        "design/spike-pen/check-pen.mjs",
+        "e2e/*.spec.ts"
+      ],
+      "project": ["scripts/**/*.mjs", "tests/**/*.ts", "design/spike-pen/**/*.mjs", "e2e/**/*.ts"]
     },
     "apps/api": {
       "entry": ["src/instrument.ts"],

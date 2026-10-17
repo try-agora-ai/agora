@@ -1,0 +1,30 @@
+// The only file of the end-to-end tests and the demo that reads or writes environment variables.
+
+/** What every process of the stack gets from the machine: where to find programs, and the caches under HOME. */
+export const machineEnv = () => ({ PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" });
+
+const STACK_VARIABLE = "AGORA_E2E_STACK";
+
+/** What the tests need to reach the stack. */
+export type StackInfo = {
+  webUrl: string;
+  /** The environment of the run worker, except where its model provider is: the test starts the worker. */
+  workerEnv: Record<string, string>;
+};
+
+/** Playwright's workers inherit the environment the global setup leaves: that is how they find the stack. */
+export function shareStack(info: StackInfo): void {
+  process.env[STACK_VARIABLE] = JSON.stringify(info);
+}
+
+export function sharedStack(): StackInfo {
+  const raw = process.env[STACK_VARIABLE];
+  if (!raw) throw new Error("The end-to-end stack is not up: run the tests with `bun run test:e2e`");
+  return JSON.parse(raw);
+}
+
+/** `bun run demo:model`: where it listens and how long each reply takes. */
+export const demoModelConfig = () => ({
+  port: Number(process.env.DEMO_MODEL_PORT ?? 4010),
+  delayMs: Number(process.env.DEMO_MODEL_DELAY_MS ?? 15_000),
+});
