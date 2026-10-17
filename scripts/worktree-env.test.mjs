@@ -37,6 +37,11 @@ const exampleEnv = {
   REDIS_URL: "redis://localhost:6379",
   TEST_DATABASE_ADMIN_URL: "postgres://agora:agora@localhost:5432/postgres",
   TEST_REDIS_URL: "redis://localhost:6379",
+  QDRANT_PORT: "6333",
+  QDRANT_GRPC_PORT: "6334",
+  CORE_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_core",
+  QDRANT_URL: "http://localhost:6334",
+  TEST_QDRANT_URL: "http://localhost:6334",
 };
 const plan = (overrides) =>
   planWorktreeEnv({
@@ -149,6 +154,41 @@ test("shared mode uses the Temporal of the main checkout", () => {
   assert.deepEqual(
     { port: updates.TEMPORAL_PORT, ui: updates.TEMPORAL_UI_PORT, address: updates.TEMPORAL_ADDRESS },
     { port: "7300", ui: "8300", address: "localhost:7300" },
+  );
+});
+
+// fails if: two worktrees with their own infrastructure publish Qdrant on the same ports, or the Core and its tests
+// look for Qdrant and the Core's database on another port than the worktree publishes (#238)
+test("own mode gives Qdrant its own ports and points the Core's addresses at the worktree's infrastructure", () => {
+  const updates = plan({ ownInfra: true, reserved: [3110, 5183, 5544, 6390, 6634] });
+  assert.deepEqual(
+    {
+      http: updates.QDRANT_PORT,
+      grpc: updates.QDRANT_GRPC_PORT,
+      qdrant: updates.QDRANT_URL,
+      testQdrant: updates.TEST_QDRANT_URL,
+      database: updates.CORE_DATABASE_URL,
+    },
+    {
+      http: "6635",
+      grpc: "6834",
+      qdrant: "http://localhost:6834/",
+      testQdrant: "http://localhost:6834/",
+      database: "postgres://agora:agora@localhost:5433/agora_core",
+    },
+  );
+});
+
+// fails if: a worktree in shared mode loses the Core's variables because the main checkout's .env predates them
+test("shared mode falls back to the example's Qdrant and Core addresses when the main checkout lacks them", () => {
+  const updates = plan({});
+  assert.deepEqual(
+    { grpc: updates.QDRANT_GRPC_PORT, qdrant: updates.TEST_QDRANT_URL, database: updates.CORE_DATABASE_URL },
+    {
+      grpc: "6334",
+      qdrant: "http://localhost:6334",
+      database: "postgres://agora:agora@localhost:5432/agora_core",
+    },
   );
 });
 

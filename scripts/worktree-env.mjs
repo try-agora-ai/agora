@@ -18,6 +18,9 @@ const FIRST_PORT = {
   REDIS_PORT: 6380,
   TEMPORAL_PORT: 7234,
   TEMPORAL_UI_PORT: 8234,
+  // Above Valkey's search range and below Temporal's (#238).
+  QDRANT_PORT: 6634,
+  QDRANT_GRPC_PORT: 6834,
 };
 const SEARCH_LENGTH = 200;
 const OWN_PROJECT_PREFIX = "agora-wt-";
@@ -27,7 +30,12 @@ const INFRA_KEYS = [
   "TEMPORAL_PORT",
   "TEMPORAL_UI_PORT",
   "TEMPORAL_ADDRESS",
+  "QDRANT_PORT",
+  "QDRANT_GRPC_PORT",
   "API_DATABASE_URL",
+  "CORE_DATABASE_URL",
+  "QDRANT_URL",
+  "TEST_QDRANT_URL",
   "REDIS_URL",
   "TEST_DATABASE_ADMIN_URL",
   "TEST_REDIS_URL",
@@ -38,6 +46,9 @@ const URL_PORT_KEY = {
   TEST_DATABASE_ADMIN_URL: "POSTGRES_PORT",
   REDIS_URL: "REDIS_PORT",
   TEST_REDIS_URL: "REDIS_PORT",
+  CORE_DATABASE_URL: "POSTGRES_PORT",
+  QDRANT_URL: "QDRANT_GRPC_PORT",
+  TEST_QDRANT_URL: "QDRANT_GRPC_PORT",
 };
 
 function composeProjectName(worktreeName) {
@@ -85,12 +96,17 @@ export function planWorktreeEnv({ name, exampleEnv, mainEnv, mainComposeFile, cu
     updates.REDIS_PORT = String(pick("REDIS_PORT"));
     updates.TEMPORAL_PORT = String(pick("TEMPORAL_PORT"));
     updates.TEMPORAL_UI_PORT = String(pick("TEMPORAL_UI_PORT"));
+    updates.QDRANT_PORT = String(pick("QDRANT_PORT"));
+    updates.QDRANT_GRPC_PORT = String(pick("QDRANT_GRPC_PORT"));
     // Temporal's address is host:port, not a URL.
     updates.TEMPORAL_ADDRESS = `localhost:${updates.TEMPORAL_PORT}`;
-    for (const [key, portKey] of Object.entries(URL_PORT_KEY)) updates[key] = withPort(mainEnv[key], updates[portKey]);
+    for (const [key, portKey] of Object.entries(URL_PORT_KEY)) {
+      updates[key] = withPort(mainEnv[key] ?? exampleEnv[key], updates[portKey]);
+    }
     return updates;
   }
-  for (const key of INFRA_KEYS) updates[key] = mainEnv[key];
+  // A main checkout whose .env predates a variable runs its infrastructure on the example's default.
+  for (const key of INFRA_KEYS) updates[key] = mainEnv[key] ?? exampleEnv[key];
   // The same compose file as the main checkout: from another path, the bind mount of
   // docker/postgres/init changes the config hash and compose recreates the shared containers.
   updates.COMPOSE_FILE = mainComposeFile;
@@ -124,7 +140,7 @@ export function applyEnvUpdates(text, updates) {
   return `${lines.join("\n")}\n`;
 }
 
-const PORT_KEYS = ["PORT", "WEB_PORT", "POSTGRES_PORT", "REDIS_PORT", "TEMPORAL_PORT", "TEMPORAL_UI_PORT"];
+const PORT_KEYS = Object.keys(FIRST_PORT);
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const readEnv = (file) => (existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : undefined);
@@ -310,7 +326,7 @@ async function main(args) {
   });
 
   const infra = ownInfra
-    ? `own (${updates.COMPOSE_PROJECT_NAME}, Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT}, Temporal ${updates.TEMPORAL_PORT}); start it with \`bun run infra:up\``
+    ? `own (${updates.COMPOSE_PROJECT_NAME}, Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT}, Temporal ${updates.TEMPORAL_PORT}, Qdrant ${updates.QDRANT_GRPC_PORT}); start it with \`bun run infra:up\``
     : `shared with the main checkout (Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT})`;
   console.log(
     `[worktree-env] API on ${updates.API_ORIGIN}, web on http://localhost:${updates.WEB_PORT}; infrastructure: ${infra}.`,
