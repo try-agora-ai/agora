@@ -1,4 +1,4 @@
-import { PersonAvatar } from "./person-avatar.tsx";
+import { Avatar } from "./avatar.tsx";
 
 // #138: past three faces the header would crowd the Room's name; the rest is a count.
 const MOST_FACES = 3;
@@ -15,7 +15,7 @@ export function OnlinePeople({ people }: { people: Array<{ userId: string; name:
     <ul aria-label="Online" className="flex items-center gap-1">
       {people.slice(0, MOST_FACES).map(({ userId, name }) => (
         <li key={userId} aria-label={name} title={name}>
-          <PersonAvatar name={name} presence="online" />
+          <Avatar kind="person" name={name} presence="online" />
         </li>
       ))}
       {more > 0 && (

@@ -554,6 +554,42 @@
                     "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
                   },
                   {
+                    "group": ["@/components/ui/avatar", "**/components/ui/avatar"],
+                    "message": "Only People / Avatar (apps/web/src/components/agora/avatar.tsx, #88) composes the shadcn avatar. Use <Avatar kind=… /> from there."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/components/agora/avatar.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": ["@agora/domain", "@agora/domain/*", "drizzle-orm", "drizzle-orm/*", "pg", "@redis/*"],
+                    "message": "apps/web imports only @agora/contracts and the API client type (import type from @agora/api/client). Call the API instead."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
                     "group": ["@opentelemetry/*"],
                     "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
