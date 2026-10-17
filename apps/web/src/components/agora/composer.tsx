@@ -25,11 +25,12 @@ import {
   serializeDraft,
 } from "@/lib/mentions.ts";
 import { cn } from "@/lib/utils.ts";
+import { Mention } from "./mention.tsx";
 import { MentionList } from "./mention-list.tsx";
 import { TypingLine } from "./typing-line.tsx";
 
 /** What the Room does with the composer from outside: give back a message the API refused, with its mentions. */
-export type RoomComposerHandle = {
+export type ComposerHandle = {
   giveBack: (text: string, message: string, mentionSpans?: MessageMentions["mentionSpans"]) => void;
 };
 
@@ -45,24 +46,35 @@ type Props = {
   candidates: MentionTarget[];
   /** "View Room members", at the foot of the list. */
   onViewMembers: () => void;
-  ref?: Ref<RoomComposerHandle>;
+  ref?: Ref<ComposerHandle>;
 };
 
 // The same limit as the API's; checked here too so the person learns it without losing the text.
 const MAX_MESSAGE_LENGTH = 20_000;
 // Founder's decision (#111): the counter shows from 95% of the limit.
 const NEAR_LIMIT_LENGTH = 19_000;
+const EMPTY_TEXT = "Write a message before sending it.";
 const TOO_LONG_TEXT = "This message is too long. Shorten it to send.";
 
 function refusalOf(text: string): string | null {
-  if (text.trim() === "") return "Write a message before sending it.";
+  if (text.trim() === "") return EMPTY_TEXT;
   if (text.trim().length > MAX_MESSAGE_LENGTH) return TOO_LONG_TEXT;
   return null;
 }
 
+/** The State of Room / Composer in the library; Refused is a message the API gave back, with its reason. */
+function stateOf(text: string, refusal: string | null) {
+  const length = text.trim().length;
+  if (refusal === EMPTY_TEXT) return "errorEmpty";
+  if (refusal === TOO_LONG_TEXT || length > MAX_MESSAGE_LENGTH) return "errorTooLong";
+  if (refusal !== null) return "refused";
+  if (length >= NEAR_LIMIT_LENGTH) return "nearLimit";
+  return text === "" ? "empty" : "drafting";
+}
+
 /**
- * Figma: Conversation / Composer, State=Error empty, Error too long and Near limit. The line above the composer: what
- * to fix, red, and the counter from 19,000 characters, red only over the limit.
+ * pen.dev: Room / Composer, State=Error empty, Error too long, Near limit and Refused. The line above the composer:
+ * what to fix, red, and the counter from 19,000 characters, red only over the limit.
  */
 function composerNote(text: string, refusal: string | null) {
   const length = text.trim().length;
@@ -86,9 +98,9 @@ function MentionHighlights({ draft, scrollTop }: { draft: Draft; scrollTop: numb
   for (const mention of draft.mentions) {
     parts.push(draft.text.slice(from, mention.start));
     parts.push(
-      <mark key={mention.start} data-draft-mention={mention.type} className="rounded-sm bg-accent text-transparent">
+      <Mention key={mention.start} kind={mention.type === "agent" ? "agent" : "person"} place="composer">
         {draft.text.slice(mention.start, mention.end)}
-      </mark>,
+      </Mention>,
     );
     from = mention.end;
   }
@@ -104,11 +116,11 @@ function MentionHighlights({ draft, scrollTop }: { draft: Draft; scrollTop: numb
 }
 
 /**
- * Figma: Conversation / Composer. The message being written, what to fix in it, and the send button. Typing `@`, or
+ * pen.dev: Room / Composer (design/spike-pen/build-lib.mjs, ADR-0028). The message being written, what to fix in it, and the send button. Typing `@`, or
  * the mention button, opens the list of who can be mentioned; a name written whole by hand becomes a mention too.
  * Nothing runs before the message is sent: a mention is part of the draft until then.
  */
-export function RoomComposer({ roomName, onSend, onDraftChange, typingNames, candidates, onViewMembers, ref }: Props) {
+export function Composer({ roomName, onSend, onDraftChange, typingNames, candidates, onViewMembers, ref }: Props) {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [caret, setCaret] = useState(0);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -214,7 +226,7 @@ export function RoomComposer({ roomName, onSend, onDraftChange, typingNames, can
   }
 
   return (
-    <div className="relative flex shrink-0 flex-col gap-2">
+    <div data-state={stateOf(draft.text, refusal)} className="relative flex shrink-0 flex-col gap-2">
       {listOpen && (
         <MentionList
           id={listId}

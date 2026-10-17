@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
 import { cn } from "@/lib/utils.ts";
-import { AgentBadge } from "./agent-badge.tsx";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
+import { Mention } from "./mention.tsx";
 
 /** Where a mention sits in the text of a message (#17). */
 type MentionSpan = { start: number; end: number; type: "agent" | "user"; id: string };
@@ -46,12 +46,9 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
     if (span.start > from) parts.push(text.slice(from, span.start));
     const name = nameOf?.(span);
     parts.push(
-      <span key={span.start} className="inline-flex items-baseline gap-1">
-        <span data-mention={span.type} className="rounded-sm bg-accent px-0.5 font-medium text-accent-foreground">
-          {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
-        </span>
-        {span.type === "agent" && <AgentBadge />}
-      </span>,
+      <Mention key={span.start} kind={span.type === "agent" ? "agent" : "person"} place="message">
+        {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
+      </Mention>,
     );
     from = span.end;
   }
