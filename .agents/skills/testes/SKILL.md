@@ -70,12 +70,12 @@ O que não fazer com cada um: unidade não toca banco; rota não repete a lógic
 ```
 tests/                            # setup compartilhado pelos pacotes que usam banco
   constants.ts                    # número de workers, nomes dos bancos e prefixos do Redis
-  global-setup.ts                 # banco modelo pelas migrations reais + um banco por worker
+  global-setup.ts                 # banco modelo pelas migrations reais + um banco por worker; apaga os da execução no fim
   setup.integration.ts            # liga o worker ao seu banco; limpa antes de cada teste
   vitest.integration.ts           # integrationTest("<pacote>"), usado no vitest.config.ts do pacote
 packages/domain/src/
   testing/                        # exportado como @agora/domain/testing
-    worker.ts                     # initTestWorker(), resetTestWorker(), closeTestWorker(), createScratchDatabase(), missingDatabase(), urlForDatabase()
+    worker.ts                     # initTestWorker(), resetTestWorker(), deleteTestWorkerKeys(), closeTestWorker(), createScratchDatabase(), missingDatabase(), urlForDatabase()
     index.ts                      # o que o pacote exporta: só o que está listado aqui
     deps.ts                       # makeTestDeps(), closeTestResources(), unreachableDb(), unreachableRedis()
     logger.ts                     # logger em memória usado por makeTestDeps(); interno, não exportado
@@ -101,7 +101,7 @@ O setup da raiz não é importado por código de pacote. Ele chama `initTestWork
 
 - **Postgres e Redis são reais, e o "Redis" é o Valkey 9.1 (ADR-0017).** O código, as variáveis e esta skill ainda dizem Redis até a renomeação; `packages/domain/src/platform/redis.int.test.ts` falha se os testes apontarem para um Redis de verdade, e mostra como testar Pub/Sub, expiração e contador contra o servidor. Sobem por `docker compose` na sua máquina e como service containers no CI. O esquema de teste é criado pelas migrations reais, porque um esquema criado de outro jeito não é o que vai para produção.
 - **Um banco por worker do Vitest, `TRUNCATE` antes de cada teste.** Transação com rollback por teste não é usada: ela põe tudo numa conexão só, e um teste de lock passa sem nunca disputar o lock.
-- **O nome do banco de teste leva o pacote: `agora_test_<pacote>_w<N>`.** O `<pacote>` é o nome passado a `integrationTest("<pacote>")`. Sem ele, `domain` e `api` rodando ao mesmo tempo recriam e apagam o banco um do outro. O prefixo do Redis segue a mesma regra (`test:<pacote>:w<N>:`).
+- **O nome do banco de teste leva o pacote e a execução: `agora_test_<pacote>_<execução>_w<N>`.** O `<pacote>` é o nome passado a `integrationTest("<pacote>")`, e a `<execução>`, um id sorteado pelo `global-setup` a cada vez. Sem eles, `domain` e `api` rodando ao mesmo tempo, ou o mesmo pacote em dois worktrees, recriam e apagam o banco um do outro. O prefixo do Redis segue a mesma regra (`test:<pacote>:<execução>:w<N>:`). Cada execução apaga os seus bancos no fim e segura um advisory lock enquanto roda; a próxima apaga os bancos de quem morreu sem soltar o lock.
 - **Redis com prefixo por worker em chaves e em canais.** Canal de Pub/Sub ignora o número do banco; sem prefixo, um worker recebe os eventos do vizinho.
 - **Cada teste cria os seus dados, num workspace novo, por factory.** Nada de dado criado em `beforeAll`: ele some no `TRUNCATE` do segundo teste.
 - **Todo comportamento com dados de um workspace tem um caso com dois workspaces**, provando que um não enxerga o outro. Todo comportamento com permissão tem o caso negado (sem sessão, sem papel, não membro). Suíte que só testa o usuário certo nunca viu o caminho proibido.
@@ -118,8 +118,8 @@ O setup da raiz não é importado por código de pacote. Ele chama `initTestWork
 
 Banco por worker e limpeza já existem; leia os arquivos em vez de reescrevê-los:
 
-- `tests/global-setup.ts` cria o banco modelo com as migrations reais e copia um banco por worker.
-- `tests/setup.integration.ts` roda em cada worker: chama `initTestWorker()` com o banco e o prefixo do Redis daquele worker, `resetTestWorker()` antes de cada teste e `closeTestResources()` depois.
+- `tests/global-setup.ts` cria o banco modelo com as migrations reais e copia um banco por worker; no fim, apaga os bancos da execução.
+- `tests/setup.integration.ts` roda em cada worker: chama `initTestWorker()` com o banco e o prefixo do Redis daquele worker, `resetTestWorker()` antes de cada teste, `closeTestResources()` depois, e `deleteTestWorkerKeys()` depois do último.
 - `packages/domain/src/testing/worker.ts` recusa rodar fora de um banco com `_test_` no nome e faz o `TRUNCATE` com `lock_timeout`, para uma transação esquecida virar erro em vez de travamento.
 
 Um pacote novo que usa banco só precisa disto:
