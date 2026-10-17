@@ -99,6 +99,18 @@ Quem escreveu não revisa, e o revisor é de outra ferramenta que o autor: o que
     O `checkout` devolve os arquivos da `development`, inclusive os de mesmo nome que os seus; o laço apaga só os seus que a `development` não tem; o `db:generate` gera, com o próximo número, só a diferença entre o último snapshot da `development` e o seu schema. A última linha tem de mostrar só `A` (o seu `.sql` e o snapshot novo) e `M` no `meta/_journal.json`: um `D`, ou um `M` num `.sql`, quer dizer que uma migration da `development` foi apagada ou mudada, e você recomeça do `checkout`. Se você tinha editado o SQL gerado à mão, refaça a edição no arquivo novo. A pasta `meta` sai do gerador, nunca da mão.
   - ADR: renomeie o arquivo para o próximo número livre e troque o número em todo lugar que o cita (`git grep -n <número>` acha o `ADR-<número>` e os links para o arquivo).
 
+## Promoção para a `main`
+
+A promoção de `development` para a `main` (ADR-0016) leva junto uma retro: o "Retorno sobre as instruções" dos pull requests vira proposta de mudança, em vez de ficar parado na descrição. Quem abre o pull request da promoção faz, antes:
+
+1. **Reúne o retorno.** A data da última promoção sai de `gh pr list --base main --state merged --limit 1 --json mergedAt`; os pull requests desde ela, de `gh pr list --base development --state merged --search "merged:>=<data>" --limit 200 --json number,body`. Fica a seção "Retorno sobre as instruções" de cada um, menos as que dizem "Nada".
+2. **Lê as recusas.** As issues das retros anteriores (`gh issue list --state all --search "Retro da promoção in:title"`) registram o que o fundador recusou. Proposta recusada não volta, salvo com fato novo, dito na proposta.
+3. **Roda a skill `retro` sobre esse material.** Ela só carrega pelo nome (`/retro`, ou lendo `.agents/skills/retro/SKILL.md`). Cada proposta vira check, regra ou ponteiro, e cita os pull requests de origem.
+4. **Abre uma issue** chamada `Retro da promoção de <data>`, no modelo de `docs/agents/issue-tracker.md`, com uma proposta por item. Sem retorno nenhum, a issue não é aberta, e a descrição da promoção diz isso.
+5. **Registra a resposta.** O fundador responde a cada proposta na issue; a recusada fica escrita nela, com o motivo, antes de a issue fechar. A aceita vira issue de trabalho.
+
+A descrição do pull request da promoção cita a issue da retro.
+
 ## Limpeza
 
 Você desfaz o que abriu e não toca no que não abriu. Ao terminar a tarefa, e antes de dizer que terminou:

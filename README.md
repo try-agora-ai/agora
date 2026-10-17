@@ -65,6 +65,7 @@ bun run verify                                    # o que o CI roda: lint, front
 | `bun run check:glossary` | Procura sinônimos que o glossário manda não usar e falha se achar algum. |
 | `bun run check:skills` | Confere as skills de `.agents/skills/`: caractere Unicode invisível e byte NUL fora de imagem em todas; nas do Ágora, também comando executado ao carregar e versão móvel em `allowed-tools`. |
 | `bun run check:agents` | Confere se o `AGENTS.md` da raiz cabe no limite de 100 linhas e 1.500 palavras. |
+| `bun run check:docs` | Confere os ponteiros de todo `AGENTS.md`, de `docs/` e das skills do Ágora (link relativo, `bun run <script>`, skill e ADR citados) e se o mapa de `docs/README.md`, o índice dos ADRs e o catálogo das skills batem com as pastas. |
 | `bun run check:pr <arquivo>` | Confere, antes de abrir um pull request, a origem e o destino das branches, a descrição (modelo, `Testes alterados:`, `Dependência nova:`) e os commits, contra a `origin/development` (`--base origin/main` para uma promoção). |
 | `bun run branches:prune` | Apaga as branches locais já mescladas em `development` e os worktrees cuja branch não existe mais no remoto. Nunca toca em `development` nem na `main`. `--dry-run` só mostra. |
 | `bun run arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
