@@ -1,7 +1,7 @@
 import { Pencil, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { OnlinePeople } from "./online-people.tsx";
+import { PeopleGroup } from "./people-group.tsx";
 
 type Props =
   | {
@@ -36,7 +36,7 @@ export function WorkHeader(props: Props) {
         props.action
       ) : (
         <>
-          <OnlinePeople people={props.online} />
+          <PeopleGroup who="online" people={props.online} />
           {props.rename && (
             <Button variant="ghost" size="icon" className="size-9" aria-label="Rename Room" onClick={props.rename}>
               <Pencil className="size-5" />

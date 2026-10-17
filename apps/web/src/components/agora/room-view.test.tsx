@@ -41,13 +41,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA = ADA) {
+type OpenedRoom = typeof ROOM & { agents?: Array<{ agentId: string; name: string; archived: boolean }> };
+
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA = ADA, opened: OpenedRoom = ROOM) {
   const api = fakeApiFetch(routes);
   const live = fakeRealtime();
   const client = createApiClient({ fetch: api.fetch });
   const signedOut: string[] = [];
   // Keyed by the Room, as Work renders it: opening another Room mounts a new RoomView.
-  const view = (room: typeof ROOM) => (
+  const view = (room: OpenedRoom) => (
     <RoomView
       key={room.id}
       client={client}
@@ -60,7 +62,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
       onRemoved={() => undefined}
     />
   );
-  const { rerender } = render(view(ROOM));
+  const { rerender } = render(view(opened));
   /** Opens another Room in the same tab. */
   const open = (room: typeof ROOM) => rerender(view(room));
   return { ...api, live, signedOut, open, sent: () => PostMessageBody.array().parse(api.bodies) };
@@ -512,6 +514,26 @@ it("a Room without messages shows its start, with the composer focused, and the 
   expect(composer()).toBeEnabled();
   expect(screen.getByRole("button", { name: "Add people" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Add agent" })).toBeVisible();
+});
+
+// fails if: the start of the Room leaves out who is in it, counts an archived agent, drops Add people or Add agent,
+// or the group does not open the Members panel
+it("the start of the Room shows the group of its people and agents, beside Add people and Add agent", async () => {
+  const agent = (n: number, name: string, archived = false) => ({
+    agentId: `agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d${n}`,
+    name,
+    archived,
+  });
+  renderRoom({ [EVENTS]: EMPTY }, ADA, { ...ROOM, agents: [agent(1, "Atlas"), agent(2, "Old helper", true)] });
+
+  await screen.findByRole("heading", { level: 2, name: "This is the start of Product launch" });
+  const group = screen.getByRole("button", { name: "2 people and 1 agent in this Room" });
+  expect(screen.getByRole("button", { name: "Add people" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Add agent" })).toBeVisible();
+  expect(screen.queryByRole("complementary", { name: "Members" })).toBeNull();
+
+  fireEvent.click(group);
+  expect(screen.getByRole("complementary", { name: "Members" })).toBeVisible();
 });
 
 // fails if: a member who is not an admin is offered to add people or agents
