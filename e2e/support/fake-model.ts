@@ -28,7 +28,10 @@ export class FakeModel {
   private readonly fallback: (() => FakeModelAnswer) | undefined;
   private readonly waiters: Array<{ count: number; resolve: () => void }> = [];
   private readonly open = new Set<ServerResponse>();
-  private readonly server = createServer((request, response) => void this.handle(request, response));
+  private readonly server = createServer((request, response) => {
+    // A client that drops the connection mid-body rejects the read: only that request ends, the fake goes on.
+    this.handle(request, response).catch(() => response.destroy());
+  });
 
   constructor(options: FakeModelOptions = {}) {
     this.script = [...(options.script ?? [])];

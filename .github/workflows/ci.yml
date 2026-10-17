@@ -82,7 +82,8 @@ jobs:
         run: bun run check:docs
       - name: Types
         run: bun run typecheck
-      # `bun run test` runs the tests of `scripts/` first (`bun run test:scripts`) and then those of the packages.
+      # `bun run test` runs the tests of `scripts/` and `e2e/support/` first (`bun run test:scripts`) and then those
+      # of the packages.
       - name: Tests
         run: bun run test
       - name: Build
