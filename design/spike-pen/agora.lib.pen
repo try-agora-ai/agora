@@ -13660,6 +13660,873 @@
       ],
       "x": 1600,
       "y": 15600
+    },
+    {
+      "type": "frame",
+      "id": "composer-drafting",
+      "name": "Room / Composer / State=Drafting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Composer",
+        "variant": {
+          "State": "Drafting"
+        }
+      },
+      "width": 720,
+      "height": 112,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/composer",
+      "fill": "$color/background",
+      "stroke": "$color/ring",
+      "strokeWidth": 2,
+      "children": [
+        {
+          "type": "frame",
+          "id": "composer-drafting-draft",
+          "name": "Draft",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "composer-drafting-draft-1",
+              "name": "Text",
+              "content": "Can ",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "ref",
+              "id": "composer-drafting-draft-2",
+              "name": "Mention",
+              "ref": "mention-agent-composer",
+              "descendants": {
+                "mention-agent-composer-name": {
+                  "content": "@Atlas"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "composer-drafting-draft-3",
+              "name": "Text",
+              "content": " review the timeline with ",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "ref",
+              "id": "composer-drafting-draft-4",
+              "name": "Mention",
+              "ref": "mention-person-composer",
+              "descendants": {
+                "mention-person-composer-name": {
+                  "content": "@Ana Souza"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "composer-drafting-draft-5",
+              "name": "Text",
+              "content": " before Friday?",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "composer-drafting-actions",
+          "name": "Actions",
+          "width": "fill_container",
+          "height": 36,
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "children": [
+            {
+              "type": "ref",
+              "id": "composer-drafting-mention",
+              "name": "Mention someone",
+              "ref": "button-ghost-icon",
+              "descendants": {
+                "button-ghost-icon-glyph": {
+                  "icon": "at-sign",
+                  "name": "Icon / Lucide / at-sign"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "composer-drafting-send",
+              "name": "Send",
+              "ref": "button-icon"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 16000
+    },
+    {
+      "type": "frame",
+      "id": "composer-error-empty",
+      "name": "Room / Composer / State=Error empty",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Composer",
+        "variant": {
+          "State": "Error empty"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "gap": "$spacing/2",
+      "children": [
+        {
+          "type": "frame",
+          "id": "composer-error-empty-note",
+          "name": "Note",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "children": [
+            {
+              "type": "text",
+              "id": "composer-error-empty-note-text",
+              "name": "Text",
+              "content": "Write a message before sending it.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/destructive",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "composer-error-empty-box",
+          "name": "Box",
+          "width": "fill_container",
+          "height": 112,
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "padding": "$spacing/4",
+          "cornerRadius": "$radius/composer",
+          "fill": "$color/background",
+          "stroke": "$color/destructive",
+          "strokeWidth": 2,
+          "children": [
+            {
+              "type": "text",
+              "id": "composer-error-empty-placeholder",
+              "name": "Placeholder",
+              "content": "Message #general…",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "frame",
+              "id": "composer-error-empty-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "height": 36,
+              "layout": "horizontal",
+              "gap": "$spacing/3",
+              "alignItems": "center",
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "composer-error-empty-mention",
+                  "name": "Mention someone",
+                  "ref": "button-ghost-icon",
+                  "descendants": {
+                    "button-ghost-icon-glyph": {
+                      "icon": "at-sign",
+                      "name": "Icon / Lucide / at-sign"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "composer-error-empty-send",
+                  "name": "Send",
+                  "ref": "button-icon"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 800,
+      "y": 16000
+    },
+    {
+      "type": "frame",
+      "id": "composer-error-too-long",
+      "name": "Room / Composer / State=Error too long",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Composer",
+        "variant": {
+          "State": "Error too long"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "gap": "$spacing/2",
+      "children": [
+        {
+          "type": "frame",
+          "id": "composer-error-too-long-note",
+          "name": "Note",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "children": [
+            {
+              "type": "text",
+              "id": "composer-error-too-long-note-text",
+              "name": "Text",
+              "content": "This message is too long. Shorten it to send.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/destructive",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "composer-error-too-long-note-counter",
+              "name": "Counter",
+              "content": "20,412 / 20,000",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/destructive",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "composer-error-too-long-box",
+          "name": "Box",
+          "width": "fill_container",
+          "height": 112,
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "padding": "$spacing/4",
+          "cornerRadius": "$radius/composer",
+          "fill": "$color/background",
+          "stroke": "$color/destructive",
+          "strokeWidth": 2,
+          "children": [
+            {
+              "type": "text",
+              "id": "composer-error-too-long-draft",
+              "name": "Text",
+              "content": "Here is the whole launch brief, pasted from the doc: goals, scope, timeline, risks and every open question…",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "composer-error-too-long-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "height": 36,
+              "layout": "horizontal",
+              "gap": "$spacing/3",
+              "alignItems": "center",
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "composer-error-too-long-mention",
+                  "name": "Mention someone",
+                  "ref": "button-ghost-icon",
+                  "descendants": {
+                    "button-ghost-icon-glyph": {
+                      "icon": "at-sign",
+                      "name": "Icon / Lucide / at-sign"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "composer-error-too-long-send",
+                  "name": "Send",
+                  "ref": "button-icon"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 16400
+    },
+    {
+      "type": "frame",
+      "id": "composer-near-limit",
+      "name": "Room / Composer / State=Near limit",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Composer",
+        "variant": {
+          "State": "Near limit"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "gap": "$spacing/2",
+      "children": [
+        {
+          "type": "frame",
+          "id": "composer-near-limit-note",
+          "name": "Note",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "children": [
+            {
+              "type": "text",
+              "id": "composer-near-limit-note-text",
+              "name": "Text",
+              "content": "Messages can have up to 20,000 characters.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "composer-near-limit-note-counter",
+              "name": "Counter",
+              "content": "19,240 / 20,000",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "composer-near-limit-box",
+          "name": "Box",
+          "width": "fill_container",
+          "height": 112,
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "padding": "$spacing/4",
+          "cornerRadius": "$radius/composer",
+          "fill": "$color/background",
+          "stroke": "$color/ring",
+          "strokeWidth": 2,
+          "children": [
+            {
+              "type": "text",
+              "id": "composer-near-limit-draft",
+              "name": "Text",
+              "content": "Here is the whole launch brief, pasted from the doc: goals, scope, timeline, risks and every open question…",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "composer-near-limit-actions",
+              "name": "Actions",
+              "width": "fill_container",
+              "height": 36,
+              "layout": "horizontal",
+              "gap": "$spacing/3",
+              "alignItems": "center",
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "composer-near-limit-mention",
+                  "name": "Mention someone",
+                  "ref": "button-ghost-icon",
+                  "descendants": {
+                    "button-ghost-icon-glyph": {
+                      "icon": "at-sign",
+                      "name": "Icon / Lucide / at-sign"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "composer-near-limit-send",
+                  "name": "Send",
+                  "ref": "button-icon"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "x": 800,
+      "y": 16400
+    },
+    {
+      "type": "frame",
+      "id": "mention-list-filtering",
+      "name": "Conversation / Mention list / State=Filtering",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention list",
+        "variant": {
+          "State": "Filtering"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-list-filtering-options",
+          "name": "Options",
+          "width": "fill_container",
+          "layout": "vertical",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "mention-list-filtering-option-1",
+              "name": "Option",
+              "ref": "mention-option-agent-active",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-agent-active-name": {
+                  "content": "Atlas"
+                },
+                "mention-option-agent-active-avatar/avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-filtering-option-2",
+              "name": "Option",
+              "ref": "mention-option-person-default",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-person-default-name": {
+                  "content": "Ana Souza"
+                },
+                "mention-option-person-default-avatar/avatar-person-initials": {
+                  "content": "AS"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-filtering-rule",
+          "name": "Separator",
+          "width": "fill_container",
+          "height": 1,
+          "fill": "$color/border"
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-filtering-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "mention-list-filtering-members",
+              "name": "View Room members",
+              "ref": "button-ghost",
+              "width": "fill_container",
+              "justifyContent": "start",
+              "descendants": {
+                "button-ghost-label": {
+                  "content": "View Room members"
+                },
+                "button-ghost-leading": {
+                  "enabled": true,
+                  "icon": "users",
+                  "name": "Icon / Lucide / users"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 16800
+    },
+    {
+      "type": "frame",
+      "id": "mention-list-keyboard",
+      "name": "Conversation / Mention list / State=Keyboard",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention list",
+        "variant": {
+          "State": "Keyboard"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-list-keyboard-options",
+          "name": "Options",
+          "width": "fill_container",
+          "layout": "vertical",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "mention-list-keyboard-option-1",
+              "name": "Option",
+              "ref": "mention-option-agent-default",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-agent-default-name": {
+                  "content": "Atlas"
+                },
+                "mention-option-agent-default-avatar/avatar-person-initials": {
+                  "content": "AT"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-keyboard-option-2",
+              "name": "Option",
+              "ref": "mention-option-agent-default",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-agent-default-name": {
+                  "content": "Nova"
+                },
+                "mention-option-agent-default-avatar/avatar-person-initials": {
+                  "content": "NO"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-keyboard-option-3",
+              "name": "Option",
+              "ref": "mention-option-person-active",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-person-active-name": {
+                  "content": "Ana Souza"
+                },
+                "mention-option-person-active-avatar/avatar-person-initials": {
+                  "content": "AS"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-keyboard-option-4",
+              "name": "Option",
+              "ref": "mention-option-person-default",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-person-default-name": {
+                  "content": "Bruno Lima"
+                },
+                "mention-option-person-default-avatar/avatar-person-initials": {
+                  "content": "BL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-keyboard-rule",
+          "name": "Separator",
+          "width": "fill_container",
+          "height": 1,
+          "fill": "$color/border"
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-keyboard-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "mention-list-keyboard-members",
+              "name": "View Room members",
+              "ref": "button-ghost",
+              "width": "fill_container",
+              "justifyContent": "start",
+              "descendants": {
+                "button-ghost-label": {
+                  "content": "View Room members"
+                },
+                "button-ghost-leading": {
+                  "enabled": true,
+                  "icon": "users",
+                  "name": "Icon / Lucide / users"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 800,
+      "y": 16800
+    },
+    {
+      "type": "frame",
+      "id": "mention-list-no-matching-agents",
+      "name": "Conversation / Mention list / State=No matching agents",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention list",
+        "variant": {
+          "State": "No matching agents"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-list-no-matching-agents-options",
+          "name": "Options",
+          "width": "fill_container",
+          "layout": "vertical",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "mention-list-no-matching-agents-note",
+              "name": "Note",
+              "width": "fill_container",
+              "padding": [
+                "$spacing/2",
+                "$spacing/3"
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "mention-list-no-matching-agents-note-text",
+                  "name": "Text",
+                  "content": "No matching agents.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground"
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "mention-list-no-matching-agents-option-1",
+              "name": "Option",
+              "ref": "mention-option-person-active",
+              "width": "fill_container",
+              "descendants": {
+                "mention-option-person-active-name": {
+                  "content": "Bruno Lima"
+                },
+                "mention-option-person-active-avatar/avatar-person-initials": {
+                  "content": "BL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-no-matching-agents-rule",
+          "name": "Separator",
+          "width": "fill_container",
+          "height": 1,
+          "fill": "$color/border"
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-no-matching-agents-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "mention-list-no-matching-agents-members",
+              "name": "View Room members",
+              "ref": "button-ghost",
+              "width": "fill_container",
+              "justifyContent": "start",
+              "descendants": {
+                "button-ghost-label": {
+                  "content": "View Room members"
+                },
+                "button-ghost-leading": {
+                  "enabled": true,
+                  "icon": "users",
+                  "name": "Icon / Lucide / users"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 17200
+    },
+    {
+      "type": "frame",
+      "id": "mention-list-no-results",
+      "name": "Conversation / Mention list / State=No results",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Mention list",
+        "variant": {
+          "State": "No results"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "mention-list-no-results-options",
+          "name": "Options",
+          "width": "fill_container",
+          "layout": "vertical",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "mention-list-no-results-note",
+              "name": "Note",
+              "width": "fill_container",
+              "padding": [
+                "$spacing/2",
+                "$spacing/3"
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "mention-list-no-results-note-text",
+                  "name": "Text",
+                  "content": "No matching agents.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-no-results-rule",
+          "name": "Separator",
+          "width": "fill_container",
+          "height": 1,
+          "fill": "$color/border"
+        },
+        {
+          "type": "frame",
+          "id": "mention-list-no-results-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "padding": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "mention-list-no-results-members",
+              "name": "View Room members",
+              "ref": "button-ghost",
+              "width": "fill_container",
+              "justifyContent": "start",
+              "descendants": {
+                "button-ghost-label": {
+                  "content": "View Room members"
+                },
+                "button-ghost-leading": {
+                  "enabled": true,
+                  "icon": "users",
+                  "name": "Icon / Lucide / users"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 800,
+      "y": 17200
     }
   ]
 }

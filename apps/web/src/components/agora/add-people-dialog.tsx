@@ -142,7 +142,7 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
                   disabled={submitting}
                   className="sr-only"
                 />
-                <MentionOption kind="person" name={person.name} detail={person.email} />
+                <MentionOption kind="person" state="default" name={person.name} detail={person.email} />
                 <span className="flex size-5 shrink-0 items-center justify-center text-primary" aria-hidden>
                   {selected && <Check className="size-5" />}
                 </span>
