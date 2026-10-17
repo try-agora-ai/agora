@@ -1,0 +1,109 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "ejYy1",
+      "x": 0,
+      "y": 0,
+      "name": "Work / Header / Context=Work, Rename=No, Online=No",
+      "width": 952,
+      "height": 52,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "uR32V",
+          "type": "ref",
+          "ref": "agora:work-header-work",
+          "name": "Work / Header",
+          "width": "fill_container"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "shjec",
+      "x": 0,
+      "y": 120,
+      "name": "Work / Header / Context=Room, Rename=Yes, Online=Yes",
+      "width": 952,
+      "height": 52,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "L7v5NG",
+          "type": "ref",
+          "ref": "agora:work-header-room-rename-yes-online-yes",
+          "name": "Work / Header",
+          "width": "fill_container"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Xryma",
+      "x": 0,
+      "y": 240,
+      "name": "Work / Header / Context=Room, Rename=Yes, Online=No",
+      "width": 952,
+      "height": 52,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "iGgWV",
+          "type": "ref",
+          "ref": "agora:work-header-room-rename-yes-online-no",
+          "name": "Work / Header",
+          "width": "fill_container"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "evHHx",
+      "x": 0,
+      "y": 360,
+      "name": "Work / Header / Context=Room, Rename=No, Online=Yes",
+      "width": 952,
+      "height": 52,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "yLy0h",
+          "type": "ref",
+          "ref": "agora:work-header-room-rename-no-online-yes",
+          "name": "Work / Header",
+          "width": "fill_container"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "lpddz",
+      "x": 0,
+      "y": 480,
+      "name": "Work / Header / Context=Room, Rename=No, Online=No",
+      "width": 952,
+      "height": 52,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "jwpvF",
+          "type": "ref",
+          "ref": "agora:work-header-room-rename-no-online-no",
+          "name": "Work / Header",
+          "width": "fill_container"
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "e972c567-4bed-458d-bea3-72d40c95b54b"
+}
