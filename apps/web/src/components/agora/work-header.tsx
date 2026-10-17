@@ -31,7 +31,7 @@ type Props =
 export function WorkHeader(props: Props) {
   return (
     <header className="flex h-13 shrink-0 items-center gap-3">
-      <h1 className="flex-1 truncate text-lg leading-[27px] font-semibold">{props.title}</h1>
+      <h1 className="flex-1 truncate text-lg leading-normal font-semibold">{props.title}</h1>
       {props.context === "Work" ? (
         props.action
       ) : (
