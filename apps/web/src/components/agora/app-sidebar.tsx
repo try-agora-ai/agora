@@ -64,7 +64,7 @@ export function AppSidebar(props: Props) {
   const current = props.area;
   const areaButton = (area: typeof current) =>
     current === area
-      ? "h-10 gap-2 rounded-lg text-[13px] text-foreground w-31"
+      ? "h-10 gap-2 rounded-lg text-13 text-foreground w-31"
       : "size-10 rounded-lg text-sidebar-foreground";
 
   return (
@@ -118,11 +118,11 @@ export function AppSidebar(props: Props) {
         <div className="flex h-11 items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent p-2">
           <span
             aria-hidden
-            className="flex w-6 items-center justify-center rounded-md bg-secondary text-[11px] leading-[17px] text-foreground"
+            className="flex w-6 items-center justify-center rounded-md bg-secondary text-11 leading-4.25 text-foreground"
           >
             {initialsOf(workspace.name)}
           </span>
-          <span className="truncate text-[13px] font-medium">{workspace.name}</span>
+          <span className="truncate text-13 font-medium">{workspace.name}</span>
         </div>
       </SidebarHeader>
       <SidebarContent className="gap-1">
@@ -138,7 +138,7 @@ export function AppSidebar(props: Props) {
           <SidebarGroup className="gap-1 p-0">
             <SidebarGroupLabel
               id="manage-label"
-              className="h-auto px-0 text-xs leading-[18px] font-normal text-sidebar-foreground"
+              className="h-auto px-0 text-xs leading-normal font-normal text-sidebar-foreground"
             >
               Manage
             </SidebarGroupLabel>

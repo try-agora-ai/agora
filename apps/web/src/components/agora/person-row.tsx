@@ -30,8 +30,8 @@ export function PersonRow({ name, email, role, canCreateAgents, busy, menu }: Pr
       <span className="flex min-w-0 items-center gap-2.5">
         <Avatar kind="person" name={name} />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-sm leading-[21px]">{name}</span>
-          <span className="truncate text-[13px] leading-5 text-muted-foreground">{email}</span>
+          <span className="truncate text-sm leading-normal">{name}</span>
+          <span className="truncate text-13 leading-5 text-muted-foreground">{email}</span>
         </span>
       </span>
       <span className="text-sm">{role === "owner" ? "Owner" : "Member"}</span>

@@ -32,7 +32,7 @@ export function AgentRow({ name, archived, canRemove, busy, onRemove }: Props) {
     <li aria-label={name} className={cn("flex h-13 items-center gap-3 rounded-md px-3 py-2", open && "bg-muted")}>
       <Avatar kind="agent" name={name} />
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="truncate text-sm leading-[21px] font-medium">{name}</span>
+        <span className="truncate text-sm leading-normal font-medium">{name}</span>
         <AgentBadge />
         {archived && <AgentBadge kind="archived" />}
       </span>
@@ -52,7 +52,7 @@ export function AgentRow({ name, archived, canRemove, busy, onRemove }: Props) {
           <DropdownMenuContent align="end" className="w-70">
             <DropdownMenuItem variant="destructive" onSelect={onRemove} className="items-start gap-2 p-2">
               <UserMinus aria-hidden className="mt-0.5" />
-              <span className="text-[13px] leading-5 font-medium">Remove from Room</span>
+              <span className="text-13 leading-5 font-medium">Remove from Room</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

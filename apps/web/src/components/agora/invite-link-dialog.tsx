@@ -23,7 +23,7 @@ export function InviteLinkDialog({ open, onClose, links }: Props) {
       <DialogSurface size="medium">
         <DialogHeader className="pr-8">
           <DialogTitle className="text-lg leading-6 font-semibold">Share the invite link</DialogTitle>
-          <DialogDescription className="leading-[21px]">
+          <DialogDescription className="leading-normal">
             Each link works once, for 7 days, and only for the email it was made for.
           </DialogDescription>
         </DialogHeader>
@@ -66,7 +66,7 @@ function InviteLink({ email, link }: { email: string; link: string }) {
 
   return (
     <li className="flex flex-col gap-1.5">
-      <p className="text-[13px] leading-5">The email to {email} wasn't sent. Send this link another way.</p>
+      <p className="text-13 leading-5">The email to {email} wasn't sent. Send this link another way.</p>
       <div className="flex gap-2">
         <Input
           ref={field}
@@ -81,7 +81,7 @@ function InviteLink({ email, link }: { email: string; link: string }) {
         </Button>
       </div>
       {copy === "failed" && (
-        <p role="alert" className="text-xs leading-[18px] text-destructive">
+        <p role="alert" className="text-xs leading-normal text-destructive">
           Couldn't copy. The link is selected: copy it by hand.
         </p>
       )}

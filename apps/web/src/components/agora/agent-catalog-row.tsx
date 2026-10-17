@@ -38,13 +38,13 @@ export function AgentCatalogRow({ agent, onOpen, onEdit, onArchive, onRestore }:
         <Avatar kind="agent" name={agent.name} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-2">
-            <span className="truncate text-sm leading-[21px] font-medium">{agent.name}</span>
+            <span className="truncate text-sm leading-normal font-medium">{agent.name}</span>
             <AgentBadge />
           </span>
-          <span className="truncate text-[13px] leading-5 text-muted-foreground">{agent.description}</span>
+          <span className="truncate text-13 leading-5 text-muted-foreground">{agent.description}</span>
         </span>
       </button>
-      <span className="w-40 shrink-0 truncate text-[13px] leading-5 text-muted-foreground">{agent.model.name}</span>
+      <span className="w-40 shrink-0 truncate text-13 leading-5 text-muted-foreground">{agent.model.name}</span>
       {agent.canManage && !agent.archived && (
         <RowMenu label={agent.name} open={menuOpen} onOpenChange={setMenuOpen} busy={false}>
           <MenuItem icon={Pencil} label="Edit" onSelect={onEdit} />

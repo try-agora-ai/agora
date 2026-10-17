@@ -27,8 +27,8 @@ export function InviteRow({ email, sent, expiresIn, busy, menu }: Props) {
       <span className="flex min-w-0 items-center gap-2.5">
         <Avatar kind="invite" />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-sm leading-[21px]">{email}</span>
-          <span className="truncate text-[13px] leading-5 text-muted-foreground">{sent}</span>
+          <span className="truncate text-sm leading-normal">{email}</span>
+          <span className="truncate text-13 leading-5 text-muted-foreground">{sent}</span>
         </span>
       </span>
       {/* ADR-0026: every invite joins as a member; an Owner promotes later. */}

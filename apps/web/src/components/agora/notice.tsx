@@ -17,7 +17,7 @@ export function Notice({ variant = "error", children, label, icon }: Props) {
     return (
       <p
         role="alert"
-        className="flex gap-2 rounded-md border border-destructive p-3 text-[13px] leading-[1.5] text-destructive"
+        className="flex gap-2 rounded-md border border-destructive p-3 text-13 leading-normal text-destructive"
       >
         <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
         <span className="min-w-0 flex-1">{children}</span>
@@ -29,7 +29,7 @@ export function Notice({ variant = "error", children, label, icon }: Props) {
     <p
       role="note"
       aria-label={label}
-      className="flex gap-2 rounded-md bg-accent p-3 text-[13px] leading-[1.5] text-foreground"
+      className="flex gap-2 rounded-md bg-accent p-3 text-13 leading-normal text-foreground"
     >
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-foreground" />
       <span className="min-w-0 flex-1">{children}</span>

@@ -209,6 +209,66 @@
       "type": "string",
       "value": "Instrument Serif"
     },
+    "text/11": {
+      "type": "number",
+      "value": 11
+    },
+    "text/13": {
+      "type": "number",
+      "value": 13
+    },
+    "text/26": {
+      "type": "number",
+      "value": 26
+    },
+    "text/38": {
+      "type": "number",
+      "value": 38
+    },
+    "text/40": {
+      "type": "number",
+      "value": 40
+    },
+    "text/44": {
+      "type": "number",
+      "value": 44
+    },
+    "text/56": {
+      "type": "number",
+      "value": 56
+    },
+    "text/xs": {
+      "type": "number",
+      "value": 12
+    },
+    "text/sm": {
+      "type": "number",
+      "value": 14
+    },
+    "text/base": {
+      "type": "number",
+      "value": 16
+    },
+    "text/5xl": {
+      "type": "number",
+      "value": 48
+    },
+    "leading/normal": {
+      "type": "number",
+      "value": 1.5
+    },
+    "leading/display": {
+      "type": "number",
+      "value": 1.1
+    },
+    "leading/wordmark": {
+      "type": "number",
+      "value": 1.02
+    },
+    "leading/tagline": {
+      "type": "number",
+      "value": 1.45
+    },
     "color/ring-50": {
       "type": "color",
       "value": "#245cff80"

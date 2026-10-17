@@ -54,7 +54,7 @@ export function SystemLine({ event, authorName }: { event: SystemEvent; authorNa
   return (
     <p
       role="note"
-      className="flex items-center justify-center gap-1.5 py-1 text-xs leading-[18px] text-muted-foreground"
+      className="flex items-center justify-center gap-1.5 py-1 text-xs leading-normal text-muted-foreground"
     >
       <Icon aria-hidden className="size-3.5 shrink-0" />
       {text}

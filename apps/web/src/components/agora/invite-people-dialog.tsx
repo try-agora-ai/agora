@@ -177,7 +177,7 @@ export function InvitePeopleDialog({
       size="medium"
     >
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={fieldId} className="text-[13px] leading-5 font-medium">
+        <label htmlFor={fieldId} className="text-13 leading-5 font-medium">
           Emails
         </label>
         <div
@@ -220,7 +220,7 @@ export function InvitePeopleDialog({
           />
         </div>
         {messages.length === 0 ? (
-          <p className="flex items-center gap-1.5 text-xs leading-[18px] text-muted-foreground">
+          <p className="flex items-center gap-1.5 text-xs leading-normal text-muted-foreground">
             <Info aria-hidden className="size-3.5" />
             Separate emails with commas or spaces.
           </p>
@@ -230,7 +230,7 @@ export function InvitePeopleDialog({
               <li
                 key={message.text}
                 className={cn(
-                  "flex items-center gap-1.5 text-xs leading-[18px]",
+                  "flex items-center gap-1.5 text-xs leading-normal",
                   message.kind === "error" ? "text-destructive" : "text-accent-foreground",
                 )}
               >
@@ -245,7 +245,7 @@ export function InvitePeopleDialog({
           </ul>
         )}
       </div>
-      <p className="text-[13px] leading-5 text-muted-foreground">
+      <p className="text-13 leading-5 text-muted-foreground">
         Everyone joins as a Member. You can make someone an Owner here later.
       </p>
     </FormDialog>

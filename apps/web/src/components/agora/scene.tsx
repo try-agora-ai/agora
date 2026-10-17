@@ -12,13 +12,13 @@ export function Scene() {
       <img src={painting} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
       {/* The shade keeps the ivory text readable on the bright painting. */}
       <div aria-hidden className="absolute inset-0 -z-10 bg-sidebar/35" />
-      <Wordmark as="h1" color="ivory" className="text-[56px] md:text-5xl" />
+      <Wordmark as="h1" color="ivory" className="text-56 md:text-5xl" />
       <div className="hidden flex-col gap-3 text-sidebar-foreground md:flex">
-        <p className="font-serif text-[44px] leading-[1.1]">
+        <p className="font-serif text-44 leading-display">
           Great work.
           <br /> Shared intelligence.
         </p>
-        <p className="text-base leading-[1.45]">People and agents, working together.</p>
+        <p className="text-base leading-tagline">People and agents, working together.</p>
       </div>
     </div>
   );

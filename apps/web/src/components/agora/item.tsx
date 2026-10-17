@@ -36,7 +36,7 @@ export function Item({ state, icon: Icon, label, href, onOpen, mentioned = false
       <SidebarMenuButton
         asChild
         isActive={active}
-        className="h-9 gap-2 rounded-lg p-2 text-[13px] font-medium data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground [&_svg]:size-5"
+        className="h-9 gap-2 rounded-lg p-2 text-13 font-medium data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground [&_svg]:size-5"
       >
         <a href={href} aria-current={active ? "page" : undefined} onClick={inPage(onOpen)}>
           <Icon aria-hidden />
@@ -53,7 +53,7 @@ export function Item({ state, icon: Icon, label, href, onOpen, mentioned = false
               <span
                 aria-hidden
                 className={cn(
-                  "shrink-0 text-[13px] leading-5 font-semibold",
+                  "shrink-0 text-13 leading-5 font-semibold",
                   active ? "text-sidebar-primary-foreground" : "text-sidebar-primary",
                 )}
               >

@@ -28,10 +28,10 @@ export function MentionOption({ kind, state, name, detail }: Props) {
       <Avatar kind={kind} name={name} />
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-sm leading-[21px] font-medium">{name}</span>
+          <span className="truncate text-sm leading-normal font-medium">{name}</span>
           {kind === "agent" && <AgentBadge />}
         </span>
-        {detail && <span className="truncate text-xs leading-[18px] text-muted-foreground">{detail}</span>}
+        {detail && <span className="truncate text-xs leading-normal text-muted-foreground">{detail}</span>}
       </span>
     </span>
   );

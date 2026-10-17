@@ -54,18 +54,18 @@ export function ConfirmDialog({
       >
         <DialogHeader className="pr-8">
           <DialogTitle className="text-lg leading-6 font-semibold">{title}</DialogTitle>
-          <DialogDescription className="leading-[21px]">{description}</DialogDescription>
+          <DialogDescription className="leading-normal">{description}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
           <Separator />
           {/* A new attempt replaces the error of the last one: while submitting, only the action on its way shows. */}
           {submitting ? (
-            <p role="status" className="text-[13px] leading-5 text-muted-foreground">
+            <p role="status" className="text-13 leading-5 text-muted-foreground">
               {submittingText}
             </p>
           ) : (
             submitError !== null && (
-              <p role="alert" className="text-[13px] leading-5 text-destructive">
+              <p role="alert" className="text-13 leading-5 text-destructive">
                 {submitError}
               </p>
             )

@@ -68,7 +68,7 @@ export function FormDialog({
         <form onSubmit={submit} noValidate className="flex flex-col gap-5">
           <DialogHeader className="pr-8">
             <DialogTitle className="text-lg leading-6 font-semibold">{title}</DialogTitle>
-            <DialogDescription className="leading-[21px]">{description}</DialogDescription>
+            <DialogDescription className="leading-normal">{description}</DialogDescription>
           </DialogHeader>
           {children}
           <div className="flex flex-col gap-4">
@@ -76,10 +76,7 @@ export function FormDialog({
             {(submitting || submitError !== null) && (
               <p
                 role={submitError === null ? "status" : "alert"}
-                className={cn(
-                  "text-[13px] leading-5",
-                  submitError === null ? "text-muted-foreground" : "text-destructive",
-                )}
+                className={cn("text-13 leading-5", submitError === null ? "text-muted-foreground" : "text-destructive")}
               >
                 {submitError ?? submittingText}
               </p>
