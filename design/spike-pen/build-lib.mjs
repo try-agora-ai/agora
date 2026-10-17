@@ -1,31 +1,56 @@
 // Spike #130: writes agora.lib.pen straight as JSON, without the pen.dev app.
-// Variables come from the hex :root block of apps/web/src/index.css, named as in docs/DESIGN.md ("Variáveis").
+// ADR-0028: the values of the tokens are written here, named as in docs/DESIGN.md ("Variáveis"); apps/web/src/index.css
+// copies them, and `bun run check:tokens` reports any difference.
 // Variants live in `metadata`, as the Zoppy design system does: pen.dev has no native variant sets.
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const css = readFileSync(join(here, "../../apps/web/src/index.css"), "utf8");
 
-// The last :root block holds the Agora values; the first one is the shadcn default it overrides.
-const roots = [...css.matchAll(/:root\s*{([^}]*)}/g)];
-const root = roots.at(-1)[1];
-const declarations = Object.fromEntries([...root.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+const colors = {
+  background: "#ffffff",
+  foreground: "#252b28",
+  card: "#ffffff",
+  "card-foreground": "#252b28",
+  popover: "#ffffff",
+  "popover-foreground": "#252b28",
+  primary: "#245cff",
+  "primary-foreground": "#ffffff",
+  secondary: "#dcdad2",
+  "secondary-foreground": "#252b28",
+  muted: "#f7f7f4",
+  "muted-foreground": "#5f6861",
+  accent: "#edf2ff",
+  "accent-foreground": "#245cff",
+  border: "#dedfd8",
+  input: "#dedfd8",
+  ring: "#245cff",
+  destructive: "#b42318",
+  sidebar: "#202522",
+  "sidebar-foreground": "#f3eee4",
+  "sidebar-primary": "#245cff",
+  "sidebar-primary-foreground": "#ffffff",
+  "sidebar-accent": "#2d3430",
+  "sidebar-accent-foreground": "#f3eee4",
+  "sidebar-border": "#424b45",
+  "sidebar-ring": "#8ca9ff",
+  "message-own": "#dcdad2",
+  "agent-tint": "#edf2ff",
+  "action-hover": "#1d4bd1",
+};
 
 const variables = {};
-for (const [name, value] of Object.entries(declarations)) {
-  if (value.startsWith("#")) variables[`color/${name}`] = { type: "color", value };
-}
+for (const [name, value] of Object.entries(colors)) variables[`color/${name}`] = { type: "color", value };
 
-// --radius and the shadcn multipliers in the @theme block; 1rem = 16px.
-const radius = Number.parseFloat(declarations.radius) * 16;
+// --radius in px (0.75rem) and the shadcn multipliers of the @theme block of index.css.
+const radius = 12;
 const radii = { sm: 0.6, md: 0.8, lg: 1, xl: 1.4, "2xl": 1.8 };
 for (const [size, factor] of Object.entries(radii)) {
   variables[`radius/${size}`] = { type: "number", value: Math.round(radius * factor * 10) / 10 };
 }
 variables["radius/full"] = { type: "number", value: 9999 };
-variables["radius/composer"] = { type: "number", value: Number.parseFloat(declarations["composer-radius"]) };
+variables["radius/composer"] = { type: "number", value: 18 };
 
 // Tailwind spacing scale: step 1 = 4px (docs/DESIGN.md).
 for (const step of [0.5, 1, 1.5, 2, 3, 4, 4.5, 5, 6, 7, 8, 10, 12, 16]) {
@@ -2696,7 +2721,7 @@ const agentProfiles = ["Workspace", "Archived"].map((kind) => {
 // and the shadcn focus ring (`ring-ring/50`, 3 px). It sits over the
 // top left corner of the sidebar, 12 px from each edge (design/179-skip-link/).
 // pen.dev takes opacity only in the hex, so the Tailwind `ring/50` is a variable derived from `ring` (docs/DESIGN.md).
-variables["color/ring-50"] = { type: "color", value: `${declarations.ring}80` };
+variables["color/ring-50"] = { type: "color", value: `${colors.ring}80` };
 const skipLink = component(
   "skip-link-focused",
   "Navigation",
