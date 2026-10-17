@@ -9,11 +9,13 @@ import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 // cancelled during the model's turn. The current code must replay each one without a nondeterminism error
 // (`patched("run-outcomes-37")`).
 
-const histories = ["before-37-posted", "before-37-refused", "before-37-cancelled"];
+const histories = ["agent-run-posted", "agent-run-model-refused", "agent-run-cancelled"];
 
 // fails if: a change to the run's workflow without `patched()` breaks the runs started before it
 it.each(histories)("the history %s, recorded before #37, replays on the current workflow", async (name) => {
-  const history = JSON.parse(readFileSync(new URL(`./histories/${name}.json`, import.meta.url), "utf8"));
+  const history = JSON.parse(
+    readFileSync(new URL(`./histories/before-37/development-89e301b/${name}.json`, import.meta.url), "utf8"),
+  );
 
   const replayed = Worker.runReplayHistory(
     { workflowsPath, interceptors: { workflowModules: workflowInterceptorModules } },
