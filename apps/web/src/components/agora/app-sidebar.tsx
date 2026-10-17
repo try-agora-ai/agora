@@ -71,7 +71,7 @@ const NAV_ITEM =
  * for each Room and the "+" that opens New room; in Manage (pen.dev, #123 and #21), its pages. The button of the
  * current area shows its name; the others are icons.
  */
-export function WorkSidebar(props: Props) {
+export function AppSidebar(props: Props) {
   const { user, workspace, onOpenWork, onOpenLibrary, onOpenManage, onSignOut, signingOut, signOutError } = props;
   const current = props.area === "manage" ? "manage" : props.libraryOpen ? "library" : "work";
   const areaButton = (area: typeof current) =>

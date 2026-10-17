@@ -7,7 +7,7 @@ import { InvitePeopleDialog } from "@/components/agora/invite-people-dialog.tsx"
 import { MembersConfirmation } from "@/components/agora/members-confirmation.tsx";
 import { PendingInvites, PeopleList } from "@/components/agora/members-lists.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
-import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
+import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -71,7 +71,7 @@ export function Members({
 
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
-      <WorkSidebar
+      <AppSidebar
         area="manage"
         page="members"
         onOpenMembers={() => undefined}

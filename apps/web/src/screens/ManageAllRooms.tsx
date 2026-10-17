@@ -2,7 +2,7 @@ import type { MeResponse } from "@agora/contracts";
 import { type CSSProperties, useState } from "react";
 import { AllRooms } from "@/components/agora/all-rooms.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
-import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
+import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
@@ -59,7 +59,7 @@ export function ManageAllRooms({
 
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
-      <WorkSidebar
+      <AppSidebar
         area="manage"
         page="all-rooms"
         onOpenMembers={onOpenMembers}

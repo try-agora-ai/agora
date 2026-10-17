@@ -9,7 +9,7 @@ import { RoomView } from "@/components/agora/room-view.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
-import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
+import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -300,7 +300,7 @@ export function Work({
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
       {/* Before the sidebar, so it is the first Tab; only with a Room open is there a conversation to skip to. */}
       {room?.kind === "loaded" && <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>}
-      <WorkSidebar
+      <AppSidebar
         area="work"
         onOpenManage={onOpenManage}
         user={user}

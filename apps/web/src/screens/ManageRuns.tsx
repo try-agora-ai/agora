@@ -1,7 +1,7 @@
 import type { MeResponse } from "@agora/contracts";
 import { type CSSProperties, useState } from "react";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
-import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
+import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { WorkspaceRuns } from "@/components/agora/workspace-runs.tsx";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
@@ -54,7 +54,7 @@ export function ManageRuns({
 
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
-      <WorkSidebar
+      <AppSidebar
         area="manage"
         page="runs"
         onOpenMembers={onOpenMembers}
