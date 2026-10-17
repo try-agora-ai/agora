@@ -54,9 +54,10 @@ As capturas do app (`implemented/`, 1280 × 800, dados de exemplo de `bun run de
 | `implemented/room-empty-just-you.png` | `png/room-empty-just-you.png` | `Room / People group`, `Who=Room, More=No` → `people-group.tsx` |
 | `implemented/room-empty-group-focused.png` | `png/room-empty-group-focused.png` | O mesmo, com o foco do teclado (Shift+Tab a partir do compositor) |
 | `implemented/room-empty-group-opened-members.png` | — | Enter no grupo abre o painel Members |
-| `implemented/room-after-adding-a-person.png` | — | Depois de acrescentar alguém, a Room não está mais vazia |
+| `implemented/room-start-after-adding-a-person.png` | `png/room-empty-people-and-an-agent.png` | Depois de "Ana Lima added Bruno Costa", o começo continua, com o grupo das duas pessoas e a linha abaixo dele (#221) |
+| `implemented/room-after-the-first-message.png` | — | A primeira mensagem tira o começo da Room; a linha de sistema fica (#221) |
 
-**Achado:** o começo da Room só aparece enquanto o log está vazio, e acrescentar uma pessoa ou um agent grava uma linha no log ("Ana Lima added Bruno Costa"). Então, no app de hoje, o grupo da Room vazia só mostra quem a criou; as telas com quatro, nove e 105 só existem se o começo da Room ficar até a primeira mensagem, como no protótipo. Isso é regra de produto e fica para o fundador decidir.
+**Até a primeira mensagem (#221):** o começo da Room fica enquanto ela não tem mensagem de pessoa nem de agent; as linhas de sistema ("Ana Lima added Bruno Costa") aparecem abaixo dele, e o grupo mostra quem foi adicionado. Decisão padrão do orquestrador em 2026-10-17, com a recomendação do autor do #95, a confirmar pelo fundador. Os dados de exemplo não têm agent ativo no workspace da Acme, então a captura mostra duas pessoas, não o agent do desenho; as linhas de sistema não estão no desenho.
 
 ## Como refazer
 

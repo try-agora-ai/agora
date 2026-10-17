@@ -23,9 +23,9 @@ type Props = {
   /** The runs that stopped or failed whose line the Room shows until dismissed (#20). */
   notices: RunNotice[];
   nameOf: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
-  /** Who is in an empty Room, shown at its start (#95). */
+  /** Who is in a Room without messages, shown at its start (#95). */
   emptyPeople: ReactNode;
-  /** What the start of an empty Room offers: adding people and agents, for an admin. */
+  /** What the start of a Room without messages offers: adding people and agents, for an admin. */
   emptyActions: ReactNode;
   /** Whether the conversation follows new messages; the composer sets it when the person sends. */
   stickToBottom: RefObject<boolean>;
@@ -38,7 +38,7 @@ const LOAD_OLDER_THRESHOLD_PX = 48;
 export const CONVERSATION_ID = "conversation";
 
 /**
- * The conversation by seq, or the start of the Room while it has no messages: the history pages, the messages and
+ * The conversation by seq, below the start of the Room while it has no messages: the history pages, the messages and
  * lines of the log, what this person is still sending, and the agents working (#19), after the last message or pinned
  * above the composer while the conversation is scrolled up.
  */
@@ -92,6 +92,14 @@ export function RoomConversation({
 
   // #92: a run's state has no line of its own, so it starts no day; what this person is still sending is from now.
   const shown = log.events.filter((event) => event.type !== "run.state_changed" && event.type !== "run.dismissed");
+  // #221: the lines of the log (who was added, a rename) keep the start; the first message, even one still on its way,
+  // takes it away. Limit: the API does not say whether a Room has messages, so while older pages are still to load
+  // (over 50 lines of the log) there may be one above and the start stays hidden until they are loaded.
+  const atStart =
+    log.history.kind === "loaded" &&
+    !log.hasOlder &&
+    log.pending.length === 0 &&
+    !log.events.some((event) => event.type === "message.posted");
   const days = dayBreaks(
     [
       ...shown.map((event) => ({ key: `event-${event.seq}`, at: new Date(event.createdAt) })),
@@ -168,7 +176,7 @@ export function RoomConversation({
       >
         {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
         {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
-        {log.history.kind === "loaded" && log.events.length === 0 && log.pending.length === 0 && (
+        {atStart && (
           <div className="flex flex-1 items-center justify-center">
             <WorkEmptyState
               icon={Hash}
