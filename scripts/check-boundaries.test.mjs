@@ -33,6 +33,26 @@ test("relativeImports finds static, type, re-export, side-effect and dynamic imp
   ]);
 });
 
+// fails if: a comment hides an import from the check, or a commented-out import is reported (#42)
+test("relativeImports reads past comments between the braces and ignores an import that is only in a comment", () => {
+  const source = [
+    "import {",
+    "  a, // don't",
+    "  b, // one; two",
+    '} from "../beta/secret.ts";',
+    '// import { c } from "../beta/commented.ts";',
+    '/* import { d } from "../beta/block.ts"; */',
+    'const url = "https://example.com"; // import { e } from "../beta/after-string.ts";',
+    'import { f } from "./kept.ts";',
+  ].join("\n");
+  assert.deepEqual(relativeImports(source), ["../beta/secret.ts", "./kept.ts"]);
+});
+
+// fails if: a dynamic import written with backticks escapes the check (#42)
+test("relativeImports finds a dynamic import written with backticks and no interpolation", () => {
+  assert.deepEqual(relativeImports("const m = await import(`../beta/secret.ts`);"), ["../beta/secret.ts"]);
+});
+
 // fails if: a module can reach into another module's internals
 test("a module importing another module's internal file is reported; through index.ts it passes", () => {
   const problems = findBoundaryViolations([

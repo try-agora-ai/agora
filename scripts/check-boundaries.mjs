@@ -12,13 +12,20 @@ import { fileURLToPath } from "node:url";
 
 const DOMAIN_SRC = "packages/domain/src";
 const IMPORT =
-  /(?:\bimport\b|\bexport\b)\s+(?:type\s+)?(?:[^'"`;]*?\bfrom\s*)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
+  /(?:\bimport\b|\bexport\b)\s+(?:type\s+)?(?:[^'"`;]*?\bfrom\s*)?["']([^"']+)["']|\bimport\s*\(\s*(?:["']([^"']+)["']|`([^`$]+)`)\s*\)/g;
+// A string is matched first so that a `//` or `/*` inside it is not taken for a comment.
+const STRING_OR_COMMENT = /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
 
-/** Relative imports of a source file, as written. */
+/**
+ * Relative imports of a source file, as written, outside comments. Not covered, as a text read can tell: an
+ * `import()` whose path is built (a template with `${}`, a variable), `require()`, and import text inside a string,
+ * which is reported as if it were an import.
+ */
 export function relativeImports(source) {
   const found = [];
-  for (const match of source.matchAll(IMPORT)) {
-    const specifier = match[1] ?? match[2] ?? "";
+  const code = source.replace(STRING_OR_COMMENT, (_comment, string) => string ?? "");
+  for (const match of code.matchAll(IMPORT)) {
+    const specifier = match[1] ?? match[2] ?? match[3] ?? "";
     if (specifier.startsWith(".")) found.push(specifier);
   }
   return found;
