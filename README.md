@@ -44,7 +44,7 @@ Num git worktree, rode `bun run worktree:env` antes do `bun run dev`: ele escolh
 
 ## Como testar
 
-Os testes de integração usam Postgres e Valkey de verdade, os mesmos do `docker compose`. Um teste (`packages/domain/src/platform/redis.int.test.ts`) falha se o `TEST_REDIS_URL` apontar para um Redis. O setup cria um banco de teste por worker do Vitest a partir das migrations reais; o banco de desenvolvimento não é tocado.
+Os testes de integração usam Postgres e Valkey de verdade, os mesmos do `docker compose`. Um teste (`packages/domain/src/platform/redis.int.test.ts`) falha se o `TEST_REDIS_URL` apontar para um Redis. O setup cria um banco de teste por worker do Vitest a partir das migrations reais; o banco de desenvolvimento não é tocado. Os nomes dos bancos e o prefixo das chaves levam um id da execução, e cada execução apaga os seus bancos no fim: dois worktrees podem rodar a suíte ao mesmo tempo no mesmo Postgres e no mesmo Valkey. Os bancos de uma execução interrompida são apagados pela próxima do mesmo pacote.
 
 ```bash
 bun run infra:up                                  # uma vez
