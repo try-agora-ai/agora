@@ -14,94 +14,122 @@ import { fileURLToPath } from "node:url";
 
 const FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 
+// Every list says what a field may hold, and anything missing from it is refused: a new dependency needs a line
+// here, so it is a decision the review sees (#30). A field with no list holds nothing.
+const TOOLS = ["@types/node", "typescript", "vitest"];
+
 export const BOUNDARIES = {
   "packages/contracts": {
-    dependencies: { only: [/^zod$/] },
+    dependencies: ["zod"],
+    devDependencies: ["typescript", "vitest"],
   },
   "packages/domain": {
     // ADR-0034: of Temporal, only the client, for the adapter that launches runs; the worker is apps/run-worker.
     // ADR-0033: and the client's OpenTelemetry interceptor, which carries the trace into the workflow.
-    dependencies: {
-      never: [
-        /^hono$/,
-        /^@hono\//,
-        /^@temporalio\/(?!(client|interceptors-opentelemetry-v2)$)/,
-        /^@agora\/(api|web)$/,
-        /^@opentelemetry\//,
-      ],
-    },
+    // ADR-0020: Better Auth and pi live here, each behind a port, and the apps reach them through this package.
+    dependencies: [
+      "@agora/contracts",
+      "drizzle-orm",
+      "pg",
+      "@redis/client",
+      "better-auth",
+      "@earendil-works/pi-agent-core",
+      "@earendil-works/pi-ai",
+      "@temporalio/client",
+      "@temporalio/interceptors-opentelemetry-v2",
+    ],
+    devDependencies: [...TOOLS, "@types/pg", "drizzle-kit"],
   },
   // ADR-0033: the only package that imports OpenTelemetry, and it imports nothing else.
   "packages/telemetry": {
-    dependencies: { only: [/^@opentelemetry\//] },
+    dependencies: [/^@opentelemetry\//],
+    devDependencies: TOOLS,
   },
+  // The transport shell of HTTP: the database, Redis, the login, the models and Temporal come through @agora/domain.
   "apps/api": {
-    // ADR-0020: Better Auth is a dependency of packages/domain only, where its adapter lives. So are pi and the
-    // Temporal client (#18).
-    dependencies: {
-      never: [
-        /^drizzle-orm$/,
-        /^pg$/,
-        /^@redis\//,
-        /^redis$/,
-        /^@agora\/web$/,
-        /^better-auth$/,
-        /^@better-auth\//,
-        /^@earendil-works\//,
-        /^@temporalio\//,
-        /^@opentelemetry\//,
-      ],
-    },
+    dependencies: [
+      "@agora/contracts",
+      "@agora/domain",
+      "@agora/telemetry",
+      "hono",
+      "@hono/node-server",
+      "@hono/zod-validator",
+      "zod",
+    ],
+    devDependencies: TOOLS,
   },
+  // The transport shell of Temporal (#18): the database, the login and the models come through @agora/domain.
   "apps/run-worker": {
-    // The transport shell of Temporal (#18): data, the login and the models come through @agora/domain.
-    dependencies: {
-      never: [
-        /^drizzle-orm$/,
-        /^pg$/,
-        /^@redis\//,
-        /^redis$/,
-        /^hono$/,
-        /^@hono\//,
-        /^@agora\/(api|web)$/,
-        /^better-auth$/,
-        /^@better-auth\//,
-        /^@earendil-works\//,
-        /^@opentelemetry\//,
-      ],
-    },
+    dependencies: [
+      "@agora/contracts",
+      "@agora/domain",
+      "@agora/telemetry",
+      "@temporalio/activity",
+      "@temporalio/client",
+      "@temporalio/common",
+      "@temporalio/interceptors-opentelemetry-v2",
+      "@temporalio/worker",
+      "@temporalio/workflow",
+      "zod",
+    ],
+    devDependencies: [...TOOLS, "@temporalio/testing"],
   },
   "apps/web": {
-    // The API client type is type-only: it belongs in devDependencies.
-    dependencies: {
-      never: [
-        /^@agora\/(domain|api|telemetry)$/,
-        /^drizzle-orm$/,
-        /^pg$/,
-        /^@redis\//,
-        /^better-auth$/,
-        /^@better-auth\//,
-        /^@opentelemetry\//,
-      ],
-    },
-    devDependencies: { never: [/^@agora\/domain$/] },
+    dependencies: [
+      "@agora/contracts",
+      "hono",
+      "zod",
+      "react",
+      "react-dom",
+      "radix-ui",
+      "class-variance-authority",
+      "cn",
+      "lucide-react",
+      "tailwindcss",
+      "@tailwindcss/vite",
+      "tw-animate-css",
+      "@fontsource-variable/dm-sans",
+      "@fontsource/instrument-serif",
+    ],
+    // The API client type is type-only, so @agora/api is a devDependency; @agora/domain is never one.
+    devDependencies: [
+      ...TOOLS,
+      "@agora/api",
+      "vite",
+      "@vitejs/plugin-react",
+      "jsdom",
+      "@testing-library/jest-dom",
+      "@testing-library/react",
+      "@types/react",
+      "@types/react-dom",
+      "shadcn",
+    ],
   },
 };
+
+const allows = (entry, name) => (entry instanceof RegExp ? entry.test(name) : entry === name);
 
 /** @param {Record<string, object>} manifests package.json contents by directory (`"."` is the root) */
 export function findBoundaryProblems(manifests, boundaries = BOUNDARIES) {
   const problems = [];
-  for (const [dir, fields] of Object.entries(boundaries)) {
-    for (const [field, rule] of Object.entries(fields)) {
-      for (const name of Object.keys(manifests[dir]?.[field] ?? {})) {
-        const forbidden = rule.never?.some((pattern) => pattern.test(name));
-        const unlisted = rule.only && !rule.only.some((pattern) => pattern.test(name));
-        if (forbidden || unlisted) {
-          problems.push(
-            `${dir}/package.json: "${name}" is not allowed in ${field}. Remove it and reach that code through ` +
-              "the package that owns it.",
-          );
-        }
+  for (const [dir, manifest] of Object.entries(manifests)) {
+    if (dir === ".") continue;
+    const lists = boundaries[dir];
+    if (lists === undefined) {
+      problems.push(
+        `${dir}/package.json: the package has no list of allowed dependencies. Add one to BOUNDARIES in ` +
+          "scripts/check-deps.mjs, with what each field may hold.",
+      );
+      continue;
+    }
+    for (const field of FIELDS) {
+      for (const name of Object.keys(manifest[field] ?? {})) {
+        if ((lists[field] ?? []).some((entry) => allows(entry, name))) continue;
+        problems.push(
+          `${dir}/package.json: "${name}" is not allowed in ${field}. Remove it and reach that code through ` +
+            "the package that owns it; if it does belong here, add it to the list of this package in " +
+            "scripts/check-deps.mjs.",
+        );
       }
     }
   }
