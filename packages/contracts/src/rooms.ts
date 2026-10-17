@@ -219,6 +219,18 @@ const FailedRun = z.strictObject({
 });
 
 /**
+ * #37: a run whose workflow was cancelled while it worked, what it left in the Room, and who asked for it: the text it
+ * had written, posted with a notice (`partial_posted`), or nothing (`nothing_posted`), which the Room shows as a line
+ * until it is dismissed.
+ */
+const CancelledRun = z.strictObject({
+  ...runOf,
+  status: z.literal("cancelled"),
+  reason: z.enum(["partial_posted", "nothing_posted"]),
+  requestedBy: UserId,
+});
+
+/**
  * A run of an agent changed state (#18): `queued` when a person's mention asked for it, `working` while the model
  * generates, `done` when the reply is ready. `triggerSeq` is the seq of the message that asked for it. Nobody typed
  * it, so its author is the system. #20: a run that posted nothing because it reached one of its limits
@@ -234,6 +246,7 @@ const RunStateChanged = z.strictObject({
     z.strictObject({ ...runOf, status: z.enum(["queued", "working", "done"]) }),
     LimitReachedRun,
     FailedRun,
+    CancelledRun,
   ]),
   createdAt: z.iso.datetime(),
 });
@@ -362,6 +375,13 @@ export const DismissRunBody = z.strictObject({ eventId: z.uuid() });
  * nobody dismissed, in the order they were asked for. The web shows a line for each until it is dismissed.
  */
 export const RunsNeedingAttentionResponse = z.strictObject({
-  runs: z.array(z.discriminatedUnion("status", [LimitReachedRun, FailedRun])),
+  runs: z.array(
+    z.discriminatedUnion("status", [
+      LimitReachedRun,
+      FailedRun,
+      // #37: only a cancelled run that posted nothing has a line.
+      CancelledRun.extend({ reason: z.literal("nothing_posted") }),
+    ]),
+  ),
 });
 export type RunsNeedingAttentionResponse = z.infer<typeof RunsNeedingAttentionResponse>;

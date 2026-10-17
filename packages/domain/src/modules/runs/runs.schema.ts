@@ -18,9 +18,10 @@ import { room } from "../rooms/index.ts";
 /**
  * One piece of work of an agent (#18): a person mentioned it in a message, and it answers that message. Never
  * deleted (ADR-0024). `status` goes queued → working → done, or from working to `limit_reached` or `failed`, which
- * post nothing (#20); each change enters the Room's log as `run.state_changed` in the same transaction. `outcome`
- * says how a finished run ended (#19, #20), without its content. #22: what it spent, summed across every attempt of
- * its model's turn, is kept for the Owner's Runs: never anything of the conversation.
+ * post nothing (#20), or to `cancelled`, which posts what it had written, if anything (#37); each change enters the
+ * Room's log as `run.state_changed` in the same transaction. `outcome` says how a finished run ended (#19, #20, #37),
+ * without its content. #22: what it spent, summed across every attempt of its model's turn, is kept for the Owner's
+ * Runs: never anything of the conversation.
  */
 export const run = pgTable(
   "run",
@@ -54,6 +55,9 @@ export const run = pgTable(
     outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
     // Whole millionths of a dollar (ADR-0036): an estimate, the tokens priced by the model's table.
     costMicroUsd: bigint("cost_micro_usd", { mode: "number" }).notNull().default(0),
+    // #37: the calls to the model whose usage never arrived (aborted, or open when a worker died), which the cost
+    // leaves out: above zero, the cost is incomplete, never a call counted as free (ADR-0037).
+    unknownUsageCalls: integer("unknown_usage_calls").notNull().default(0),
   },
   (table) => [
     foreignKey({
@@ -85,31 +89,42 @@ export const run = pgTable(
     // #18: the same message processed twice asks the same agent once. The database guarantees it, not the code.
     uniqueIndex("run_room_id_trigger_seq_agent_id_key").on(table.roomId, table.triggerSeq, table.agentId),
     // #20: the runs of a Room whose line is still shown, read each time the Room opens; few, so the index stays small.
+    // #37: a run cancelled before writing anything has one too.
     index("run_undismissed_room_id_idx")
       .on(table.roomId)
-      .where(sql`${table.status} in ('limit_reached', 'failed') and ${table.dismissedAt} is null`),
+      .where(
+        sql`(${table.status} in ('limit_reached', 'failed') or (${table.status} = 'cancelled' and ${table.outcome} = 'nothing_posted')) and ${table.dismissedAt} is null`,
+      ),
     // The search for runs stuck in queued or working, which stays small: done is where runs end.
     // #22: the Owner's Runs, newest first, in pages.
     index("run_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt.desc(), table.id.desc()),
     index("run_unfinished_created_at_idx").on(table.createdAt).where(sql`${table.status} in ('queued', 'working')`),
-    check("run_status_check", sql`${table.status} in ('queued', 'working', 'done', 'limit_reached', 'failed')`),
+    check(
+      "run_status_check",
+      sql`${table.status} in ('queued', 'working', 'done', 'limit_reached', 'failed', 'cancelled')`,
+    ),
     check("run_started_at_check", sql`(${table.status} = 'queued') = (${table.startedAt} is null)`),
     check(
       "run_finished_at_check",
-      sql`(${table.status} in ('done', 'limit_reached', 'failed')) = (${table.finishedAt} is not null)`,
+      sql`(${table.status} in ('done', 'limit_reached', 'failed', 'cancelled')) = (${table.finishedAt} is not null)`,
     ),
     check(
       "run_outcome_check",
-      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error'))`,
+      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted'))`,
     ),
-    // #20: a run that stopped or failed always says why; only a done run from before #19 has no outcome.
-    check("run_reason_check", sql`${table.status} not in ('limit_reached', 'failed') or ${table.outcome} is not null`),
+    // #20: a run that stopped or failed always says why; only a done run from before #19 has no outcome. #37: and a
+    // cancelled one says what it left in the Room.
+    check(
+      "run_reason_check",
+      sql`${table.status} not in ('limit_reached', 'failed', 'cancelled') or ${table.outcome} is not null`,
+    ),
     check("run_dismissed_check", sql`(${table.dismissedAt} is null) = (${table.dismissedBy} is null)`),
     check(
       "run_dismissed_status_check",
-      sql`${table.dismissedAt} is null or ${table.status} in ('limit_reached', 'failed')`,
+      sql`${table.dismissedAt} is null or ${table.status} in ('limit_reached', 'failed') or (${table.status} = 'cancelled' and ${table.outcome} = 'nothing_posted')`,
     ),
     check("run_trigger_seq_check", sql`${table.triggerSeq} > 0`),
+    check("run_unknown_usage_calls_check", sql`${table.unknownUsageCalls} >= 0`),
     check(
       "run_spent_check",
       sql`${table.steps} >= 0 and ${table.activeMs} >= 0 and ${table.inputTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.costMicroUsd} >= 0`,

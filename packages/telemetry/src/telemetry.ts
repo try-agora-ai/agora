@@ -206,7 +206,8 @@ function errorType(error: unknown): string {
  */
 export async function traceModelCall<
   T extends {
-    usage: {
+    /** None for a call cut short (#37): the provider reports zero for it, which is not what it charged. */
+    usage?: {
       /** The input tokens neither read from nor written to the cache, as pi counts them. */
       inputTokens: number;
       outputTokens: number;
@@ -214,6 +215,8 @@ export async function traceModelCall<
       cacheWriteTokens: number;
       costUsd: number;
     };
+    // Whatever else the reply carries, which never reaches the span.
+    [field: string]: unknown;
   },
 >(model: string, call: () => Promise<T>): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
@@ -226,6 +229,7 @@ export async function traceModelCall<
     async (span) => {
       try {
         const reply = await call();
+        if (reply.usage === undefined) return reply;
         const { inputTokens, cacheReadTokens, cacheWriteTokens } = reply.usage;
         span.setAttributes({
           // The convention counts the cached tokens in the input's; pi counts them apart.

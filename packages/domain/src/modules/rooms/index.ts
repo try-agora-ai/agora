@@ -23,10 +23,12 @@ export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 export {
+  isRunCancellation,
   isRunFailure,
   isRunLimit,
   type Mention,
   type RoomEvent,
+  type RunCancellation,
   type RunFailure,
   type RunLimit,
   type RunStatus,

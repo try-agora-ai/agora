@@ -24,6 +24,9 @@ const WorkerEnv = z.object({
   RUN_HEARTBEAT_TIMEOUT_MS: ms(30_000),
   RUN_MAX_HEARTBEAT_THROTTLE_MS: ms(2_000),
   RUN_MODEL_TIMEOUT_MS: ms(600_000),
+  // #37, item 4: a stream of the model silent this long has hung; the call is aborted and the attempt retried. A
+  // starting value, to calibrate: reasoning models stay silent for long stretches before they write.
+  RUN_STREAM_IDLE_TIMEOUT_MS: ms(60_000),
   // #20 decision: 4 attempts, the wait doubling from 2 seconds (2, 4, 8 s), for a failure of the provider for now.
   RUN_MODEL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(4),
   RUN_MODEL_RETRY_INITIAL_MS: ms(2_000),
@@ -109,6 +112,7 @@ export function loadConfig(env: Env = process.env) {
       heartbeatIntervalMs: parsed.RUN_HEARTBEAT_INTERVAL_MS,
       heartbeatTimeoutMs: parsed.RUN_HEARTBEAT_TIMEOUT_MS,
       modelTimeoutMs: parsed.RUN_MODEL_TIMEOUT_MS,
+      streamIdleTimeoutMs: parsed.RUN_STREAM_IDLE_TIMEOUT_MS,
       modelMaxAttempts: parsed.RUN_MODEL_MAX_ATTEMPTS,
       modelRetryInitialMs: parsed.RUN_MODEL_RETRY_INITIAL_MS,
       contextTokens: parsed.RUN_CONTEXT_TOKENS,

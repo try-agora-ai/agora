@@ -59,6 +59,17 @@ it("the input tokens of a model's call include the cached ones, which also have 
   });
 });
 
+// fails if: a call cut short (#37), whose usage the provider reports as zero though it charged what it sent, exports
+// zero tokens and zero cost as if they were known
+it("a model's call cut short leaves a span without tokens nor cost", async () => {
+  const reply = await traceModelCall("gpt-4.1-mini", async () => ({ kind: "aborted", text: canary }));
+
+  expect(reply.text).toBe(canary);
+  const [span] = memory.getFinishedSpans();
+  expect(span?.attributes).toEqual({ "gen_ai.operation.name": "chat", "gen_ai.request.model": "gpt-4.1-mini" });
+  expect(span?.ended).toBe(true);
+});
+
 // fails if: a failed call leaves its span without the error status and a type for it, or the call's error is lost
 it.each([
   { error: Object.assign(new Error(canary), { name: "AgentRuntimeError", status: 503 }), type: "503" },

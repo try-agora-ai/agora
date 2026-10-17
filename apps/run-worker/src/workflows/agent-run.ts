@@ -5,27 +5,30 @@ import {
   ActivityFailure,
   ApplicationFailure,
   CancellationScope,
+  CancelledFailure,
   isCancellation,
+  patched,
   proxyActivities,
   proxyLocalActivities,
   TimeoutFailure,
 } from "@temporalio/workflow";
 import type { RunActivities, RunEnd } from "../activities/index.ts";
-import { MODEL_REFUSED, MODEL_UNAVAILABLE } from "./model-failure.ts";
+import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
-const { markRunWorking, postReply, endRun } = proxyActivities<RunActivities>({ startToCloseTimeout: "30 seconds" });
+const { markRunWorking, postReply, endRun, endCancelledRun } = proxyActivities<RunActivities>({
+  startToCloseTimeout: "30 seconds",
+});
 
 /**
- * One run of an agent (#18, #19): working, the model's turn, then the reply posted whole, once, or the run ended
- * without posting when whoever asked can no longer read the Room or the agent left it. Its id is the run's (`run_…`).
- * The reply is held in the run's state, here, until it is posted: nothing of it reaches the Room before.
- *
- * #20: the run always ends on its own. At one of its limits it posts nothing and ends limit_reached; when the model
- * keeps failing, refuses, or the model's turn outlasts the run's total time, it posts nothing and ends failed.
+ * #37 changed the steps of a run. The Run Worker is deployed on staging (#189): a run started before the change
+ * replays the steps it started with, and every new one takes the #37 ones (skill `arquitetura`, "Decisões que podem
+ * mudar"). The old steps go once no run started before the deploy is open.
  */
-export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
-  const settings = await runSettings();
+const RUN_OUTCOMES_PATCH = "run-outcomes-37";
+
+/** The model's turn, as both versions of the run call it. */
+function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
   const { generateReply } = proxyActivities<RunActivities>({
     startToCloseTimeout: settings.modelTimeoutMs,
     heartbeatTimeout: settings.heartbeatTimeoutMs,
@@ -39,6 +42,78 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
       backoffCoefficient: 2,
     },
   });
+  return generateReply;
+}
+
+/**
+ * One run of an agent (#18, #19): working, the model's turn, then the reply posted whole, once, or the run ended
+ * without posting when whoever asked can no longer read the Room or the agent left it. Its id is the run's (`run_…`).
+ * The reply is held in the run's state, here, until it is posted: nothing of it reaches the Room before.
+ *
+ * #20: the run always ends on its own. At one of its limits it posts nothing and ends limit_reached; when the model
+ * keeps failing, refuses, or the model's turn outlasts the run's total time, it posts nothing and ends failed.
+ *
+ * #37: cancelled, the run posts what the agent had written, with the fixed notice, or nothing if it had written
+ * nothing, and ends cancelled; the workflow ends cancelled too. The outcomes, in one table, are in ADR-0037.
+ */
+export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
+  if (!patched(RUN_OUTCOMES_PATCH)) return runBefore37(request);
+  // #37: the text of a turn the workflow's cancellation stopped, posted once the run is cancelled.
+  let partial = "";
+  try {
+    const settings = await runSettings();
+    const generateReply = modelTurn(settings);
+    await markRunWorking(request);
+    let generated: Awaited<ReturnType<typeof generateReply>>;
+    try {
+      // #20, item 6: the safety net. Past the run's total time the scope is cancelled, and the call to the model with
+      // it.
+      generated = await CancellationScope.withTimeout(settings.maxDurationMs, () =>
+        generateReply(request, { keepPartial: true }),
+      );
+    } catch (error) {
+      const failure = failureOf(error);
+      if (failure === undefined) throw error;
+      return await settled(() => endRun(request, failure, lastHeartbeatOf(error)));
+    }
+    if (generated.kind === "cancelled") {
+      // The safety net's timer stopped the turn while the workflow was not cancelled: the run ran out of time, and
+      // what it wrote stays out of the Room, as for every failure (ADR-0036).
+      if (!workflowCancelled()) return await settled(() => endRun(request, "timeout"));
+      partial = generated.text;
+      throw new CancelledFailure("The run was cancelled");
+    }
+    if (generated.kind === "ended") return await settled(() => endRun(request, generated.outcome));
+    // #20: a run at one of its limits posts nothing; the Room sees it stopped.
+    if (generated.kind === "limit_reached") return await settled(() => endRun(request, generated.limit));
+    // A turn that finished as the cancellation arrived posts its whole reply: the run did finish.
+    return await settled(() => postReply(request, generated.text));
+  } catch (error) {
+    if (!isCancellation(error) || !workflowCancelled()) throw error;
+    // #37, item 2: the workflow is cancelled, so its steps from here run where the cancellation does not reach. The
+    // run may still be queued, cancelled before it started working.
+    await CancellationScope.nonCancellable(async () => {
+      await markRunWorking(request);
+      await endCancelledRun(request, partial);
+    });
+    // The workflow ends cancelled, as Temporal was asked.
+    throw error;
+  }
+}
+
+/** The workflow itself was cancelled; a scope it opened may be cancelled while it is not. */
+const workflowCancelled = () => CancellationScope.current().consideredCancelled;
+
+/**
+ * #37: a step that writes how the run ended runs to its end once the model's turn is over, even if the workflow is
+ * cancelled meanwhile: the run never stays working because a cancellation arrived between the turn and the post.
+ */
+const settled = (step: () => Promise<RunEnd>) => CancellationScope.nonCancellable(step);
+
+/** The run's steps as #20 left them, for the runs started before #37 (`RUN_OUTCOMES_PATCH`). */
+async function runBefore37(request: RunRequest): Promise<RunEnd> {
+  const settings = await runSettings();
+  const generateReply = modelTurn(settings);
   await markRunWorking(request);
   let generated: Awaited<ReturnType<typeof generateReply>>;
   try {
@@ -57,12 +132,13 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
 
 /**
  * Why the model's turn failed, from what Temporal reports once it stops retrying; undefined when the run is not to
- * end failed: the workflow itself was cancelled (left for #37), or the run is gone.
+ * end failed: the workflow itself was cancelled (#37), or the run is gone. A stream that stayed silent on the last
+ * attempt timed out (#37).
  */
 function failureOf(error: unknown): RunFailure | undefined {
   if (isCancellation(error)) {
     // Only the safety net's timer cancels the scope while the workflow is not cancelled.
-    return CancellationScope.current().consideredCancelled ? undefined : "timeout";
+    return workflowCancelled() ? undefined : "timeout";
   }
   if (!(error instanceof ActivityFailure)) return undefined;
   const cause = error.cause;
@@ -71,6 +147,16 @@ function failureOf(error: unknown): RunFailure | undefined {
   if (!(cause instanceof ApplicationFailure)) return "unexpected_error";
   if (cause.type === MODEL_REFUSED) return "model_refused";
   if (cause.type === MODEL_UNAVAILABLE) return "model_unavailable";
+  if (cause.type === MODEL_STALLED) return "timeout";
   if (cause.type === "run_not_found") return undefined;
   return "unexpected_error";
+}
+
+/**
+ * #37: the heartbeat Temporal kept of a model's turn whose worker stopped answering on its last attempt, for the run
+ * to record what that attempt spent and the call it left open; undefined for any other failure, whose attempt wrote it.
+ */
+function lastHeartbeatOf(error: unknown): unknown {
+  if (!(error instanceof ActivityFailure) || !(error.cause instanceof TimeoutFailure)) return undefined;
+  return error.cause.lastHeartbeatDetails;
 }

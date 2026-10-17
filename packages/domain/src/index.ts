@@ -75,6 +75,7 @@ export {
   afterWork,
   changeRunState,
   dismissRun,
+  endCancelledRun,
   endRunWithoutReply,
   generateRunReply,
   listRunsNeedingAttention,

@@ -22,12 +22,13 @@ type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
 
 /**
  * Where a run of an agent is (#18): asked for, generating, finished; or, posting nothing, stopped at one of its limits
- * or failed (#20).
+ * or failed (#20); or cancelled while it worked, with what it had written posted, if anything (#37).
  */
-export type RunStatus = "queued" | "working" | "done" | "failed" | "limit_reached";
+export type RunStatus = "queued" | "working" | "done" | "failed" | "limit_reached" | "cancelled";
 
 const RUN_LIMITS = ["step_limit", "active_time_limit", "cost_limit"] as const;
 const RUN_FAILURES = ["model_unavailable", "model_refused", "timeout", "unexpected_error"] as const;
+const RUN_CANCELLATIONS = ["partial_posted", "nothing_posted"] as const;
 
 /** The limit a run stopped at (#20). */
 export type RunLimit = (typeof RUN_LIMITS)[number];
@@ -35,23 +36,31 @@ export type RunLimit = (typeof RUN_LIMITS)[number];
 /** Why a run failed (#20): never the provider's words, which may echo the conversation (ADR-0014). */
 export type RunFailure = (typeof RUN_FAILURES)[number];
 
+/** What a cancelled run left in the Room (#37): the text it had written, or nothing, when it had written none. */
+export type RunCancellation = (typeof RUN_CANCELLATIONS)[number];
+
 export const isRunLimit = (reason: unknown): reason is RunLimit => RUN_LIMITS.some((limit) => limit === reason);
 
 export const isRunFailure = (reason: unknown): reason is RunFailure =>
   RUN_FAILURES.some((failure) => failure === reason);
 
+export const isRunCancellation = (reason: unknown): reason is RunCancellation =>
+  RUN_CANCELLATIONS.some((cancellation) => cancellation === reason);
+
 type RunPayload = { runId: string; agentId: string; triggerSeq: number };
 
 /**
  * A run changed state (#18); `triggerSeq` is the seq of the message that asked for it. A run that stopped at a limit
- * or failed says why, and who asked for it: they may dismiss the Room's line of it (#20).
+ * or failed says why, and who asked for it: they may dismiss the Room's line of it (#20). So does a cancelled run,
+ * which has a line only when it posted nothing (#37).
  */
 type RunStateChanged = {
   type: "run.state_changed";
   payload:
     | (RunPayload & { status: "queued" | "working" | "done" })
     | (RunPayload & { status: "limit_reached"; reason: RunLimit; requestedBy: string })
-    | (RunPayload & { status: "failed"; reason: RunFailure; requestedBy: string });
+    | (RunPayload & { status: "failed"; reason: RunFailure; requestedBy: string })
+    | (RunPayload & { status: "cancelled"; reason: RunCancellation; requestedBy: string });
 };
 
 /** A person dismissed, for everyone in the Room, the line of a run that stopped or failed (#20). */

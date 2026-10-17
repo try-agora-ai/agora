@@ -2,7 +2,10 @@ import type { RoomEvent, RunsNeedingAttentionResponse } from "@agora/contracts";
 import { useEffect, useState } from "react";
 import { type ApiClient, dismissRun, fetchRunsNeedingAttention } from "@/lib/api.ts";
 
-/** A run that stopped at a limit or failed and whose line the Room shows until it is dismissed (#20). */
+/**
+ * A run that stopped at a limit or failed (#20), or was cancelled before writing anything (#37), and whose line the
+ * Room shows until it is dismissed.
+ */
 export type RunNeedingAttention = RunsNeedingAttentionResponse["runs"][number];
 
 type Options = { client: ApiClient; roomId: string; events: RoomEvent[] };
@@ -34,6 +37,10 @@ export function useRunsNeedingAttention({ client, roomId, events }: Options) {
     if (event.type !== "run.state_changed") continue;
     const { payload } = event;
     if (payload.status === "limit_reached" || payload.status === "failed") byRun.set(payload.runId, payload);
+    // #37: a cancelled run that posted its text has the notice in its message, and no line.
+    if (payload.status === "cancelled" && payload.reason === "nothing_posted") {
+      byRun.set(payload.runId, { ...payload, reason: payload.reason });
+    }
   }
   const runs = [...byRun.values()].filter((run) => !dismissed.has(run.runId) && !dismissing.has(run.runId));
 

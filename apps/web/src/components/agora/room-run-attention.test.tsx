@@ -152,3 +152,34 @@ it("a dismissal in the log takes the line away, even when the list still had the
   expect(await screen.findByText("O Atlas pode resumir os riscos?")).toBeVisible();
   expect(screen.queryByRole("status", { name: "Atlas needs attention" })).toBeNull();
 });
+
+// fails if: a run cancelled before its agent wrote anything (#37) shows nothing in the Room, an empty message, or a
+// line in the conversation's language instead of English; or one cancelled after writing, which posted its text with
+// the notice, also gets a line
+it("a run cancelled before writing anything shows its line in English, and one that posted its text shows none", async () => {
+  const cancelled = (seq: number, runId: string, reason: "nothing_posted" | "partial_posted") => ({
+    seq,
+    eventId: eventId(seq),
+    type: "run.state_changed",
+    author: { type: "system" },
+    payload: { runId, agentId: ATLAS, triggerSeq: 1, status: "cancelled", reason, requestedBy: BEA.id },
+    createdAt: at,
+  });
+  const other = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
+  roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: {
+      status: 200,
+      body: {
+        events: [request, cancelled(2, RUN, "nothing_posted"), cancelled(3, other, "partial_posted")],
+        lastSeq: 3,
+      },
+    },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: { status: 200, body: { runs: [] } },
+  });
+
+  const line = await noticeLine();
+
+  expect(line).toHaveTextContent("Atlas was stopped before finishing · nothing was posted");
+  expect(within(line).getByRole("button", { name: "Dismiss" })).toBeVisible();
+  expect(screen.getAllByRole("status", { name: "Atlas needs attention" })).toHaveLength(1);
+});

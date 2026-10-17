@@ -9,10 +9,14 @@ import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, 
 import { buildRunContext } from "./run-context.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
 
-/** The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20). */
+/**
+ * The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20); or that `signal`
+ * stopped it, with the text it had written and no usage (#37).
+ */
 type GeneratedRunReply =
   | { kind: "finished"; text: string; usage: AgentUsage; spent: RunSpent }
-  | { kind: "limit_reached"; limit: RunLimit; spent: RunSpent };
+  | { kind: "limit_reached"; limit: RunLimit; spent: RunSpent }
+  | { kind: "aborted"; text: string; spent: RunSpent };
 
 /**
  * The agent's reply for a run (#18): its context sent to the model through the agent runtime. It posts nothing:
@@ -25,6 +29,8 @@ type GeneratedRunReply =
  * worker died, still counts.
  *
  * #22: what the run spent is written to it as the attempt ends, however it ends: the Owner's Runs read it there.
+ * #37: with it, the calls whose usage never arrived: `unknownUsageCalls` of the attempts before, and this one's if
+ * `signal` aborted it.
  */
 export async function generateRunReply(
   deps: Pick<Deps, "db" | "logger" | "clock"> & { agentRuntime: AgentRuntime },
@@ -34,8 +40,9 @@ export async function generateRunReply(
   let spent = input.spent;
   // This attempt's tokens; the ones read from or written to the cache count as input, as the telemetry counts them.
   const tokens = { inputTokens: 0, outputTokens: 0 };
+  let unknownUsageCalls = input.unknownUsageCalls;
   try {
-    return await generate(deps, auth, {
+    const generated = await generate(deps, auth, {
       ...input,
       onSpent: (next) => {
         spent = next;
@@ -46,8 +53,10 @@ export async function generateRunReply(
         tokens.outputTokens += usage.outputTokens;
       },
     });
+    if (generated.ok && generated.value.kind === "aborted") unknownUsageCalls += 1;
+    return generated;
   } finally {
-    await recordRunSpent(deps.db, auth, { runId: input.runId, spent, ...tokens });
+    await recordRunSpent(deps.db, auth, { runId: input.runId, spent, ...tokens, unknownUsageCalls });
   }
 }
 
@@ -57,7 +66,10 @@ type GenerateInput = {
   signal: AbortSignal;
   limits: RunLimits;
   spent: RunSpent;
+  /** The calls of the attempts before this one whose usage never arrived (#37), as the heartbeat carries them. */
+  unknownUsageCalls: number;
   onSpent: (spent: RunSpent) => void;
+  onProgress: () => void;
 };
 
 async function generate(
@@ -87,6 +99,7 @@ async function generate(
     reply = await deps.agentRuntime.reply({
       ...context.value,
       signal: input.signal,
+      onProgress: input.onProgress,
       afterModelCall: (usage) => {
         input.onUsage(usage);
         record(afterModelCall(spent, usage));
@@ -96,6 +109,8 @@ async function generate(
   } finally {
     record(spent);
   }
+  // #37: stopped from outside, whether it passed a limit or not; the caller knows why.
+  if (reply.kind === "aborted") return ok({ kind: "aborted", text: reply.text, spent });
   if (reply.kind === "stopped") {
     const limit = reachedLimit(spent, input.limits);
     if (limit === null) throw new Error("The agent runtime stopped a reply below every limit");
