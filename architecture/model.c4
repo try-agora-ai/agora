@@ -356,9 +356,9 @@ model {
           Adotado do pi (MIT): pi-ai e pi-agent-core, com loop, streaming, tool calls,
           steer/followUp e hooks (transformContext, prepareRequest, finishTurn,
           beforeToolCall), atrás de uma interface AgentRuntime própria. Feito pelo
-          Ágora no adaptador, porque o pi-agent-core não tem: limite de steps por run
-          (o último step mantém as tools com tool choice none e força a resposta
-          final, como na Dust); compaction via transformContext/prepareRequest (a
+          Ágora no adaptador, porque o pi-agent-core não tem: limite de steps, tempo e
+          custo por run, conferido no finishTurn antes da chamada seguinte (no limite o
+          run para e nada é postado, ADR-0036); compaction via transformContext/prepareRequest (a
           portar do pi-coding-agent/durable ou da Dust); autoria das mensagens no
           histórico da Room.
           O agent decide sozinho o que buscar durante o raciocínio (como na Dust), mas

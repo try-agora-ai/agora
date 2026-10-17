@@ -37,7 +37,7 @@ views {
     agora.core.search -> agora.qdrant 'filtro dentro da busca'
     agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'G2: rotula ou retém o resultado'
     agora.runWorker.agentRuntime <- agora.runWorker.toolGateway 'resultado rotulado volta ao loop'
-    agora.runWorker.agentRuntime -> llm 'continua (repete a busca se precisar, até o limite de steps; o último step força a resposta final)'
+    agora.runWorker.agentRuntime -> llm 'continua (repete a busca se precisar, até o limite de steps, tempo ou custo; no limite o run para sem postar)'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g4 'G4: versão das permissões e citações'
     agora.runWorker.gate.g4 -> agora.postgres 'versão vigente e recortes'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'G5: post atômico'

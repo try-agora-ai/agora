@@ -9,7 +9,7 @@ export const queuedEventId = (roomId: string, triggerSeq: number, agentId: strin
   nameBasedUuid(`run.queued:${roomId}:${triggerSeq}:${agentId}`);
 
 /** Every later state: one per run and state. */
-export const stateEventId = (runId: string, status: "working" | "done"): string =>
+export const stateEventId = (runId: string, status: "working" | "done" | "limit_reached" | "failed"): string =>
   nameBasedUuid(`run.${status}:${runId}`);
 
 /** The reply of a run (#19, item 4): one per run, so a repeated post finds the message it already wrote. */

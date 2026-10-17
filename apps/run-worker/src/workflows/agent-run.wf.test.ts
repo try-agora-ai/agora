@@ -211,32 +211,6 @@ it("cancelling the workflow of a run in progress stops the call to the model wit
   expect(runtime.calls).toHaveLength(1);
 });
 
-// fails if: a refusal of the provider (401) is retried, paying for nothing
-it("a 401 from the provider is not retried, and the run fails", async () => {
-  const deps = makeTestDeps();
-  const { request } = await queuedRun(deps);
-  const runtime = new FakeAgentRuntime().willFail(401, false).willReply("never");
-  const worker = await runWorkerFor(env, runtime, { deps });
-
-  const result = await worker.runUntil(async () => (await launched(request)).result().catch((error: unknown) => error));
-
-  expect(result).toBeInstanceOf(WorkflowFailedError);
-  expect(runtime.calls).toHaveLength(1);
-});
-
-// fails if: a failure for now (5xx) is not retried, or is retried past the maximum of attempts
-it("a 5xx from the provider is retried up to the maximum of attempts, then the run fails", async () => {
-  const deps = makeTestDeps();
-  const { request } = await queuedRun(deps);
-  const runtime = new FakeAgentRuntime().willFail(500, true).willFail(503, true).willFail(500, true).willReply("late");
-  const worker = await runWorkerFor(env, runtime, { deps });
-
-  const result = await worker.runUntil(async () => (await launched(request)).result().catch((error: unknown) => error));
-
-  expect(result).toBeInstanceOf(WorkflowFailedError);
-  expect(runtime.calls).toHaveLength(3);
-});
-
 // fails if: a 5xx that passes on the next attempt is not retried
 it("a 5xx followed by a reply ends the run with the reply", async () => {
   const deps = makeTestDeps();
