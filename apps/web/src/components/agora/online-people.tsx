@@ -21,7 +21,7 @@ export function OnlinePeople({ people }: { people: Array<{ userId: string; name:
       {more > 0 && (
         <li
           aria-label={`${more} more online`}
-          className="flex size-8 items-center justify-center rounded-full bg-secondary text-xs leading-[18px] text-foreground"
+          className="flex size-8 items-center justify-center rounded-full bg-secondary text-xs leading-normal text-foreground"
         >
           +{more}
         </li>

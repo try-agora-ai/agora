@@ -1,5 +1,4 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
-import { Pencil, Users } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -14,7 +13,6 @@ import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentDialog } from "./add-agent-dialog.tsx";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
-import { OnlinePeople } from "./online-people.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { RenameRoomDialog } from "./rename-room-dialog.tsx";
 import { RoomComposer, type RoomComposerHandle } from "./room-composer.tsx";
@@ -265,32 +263,14 @@ export function RoomView({
   return (
     <div className="flex h-svh">
       <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
-        <WorkHeader title={roomName}>
-          <OnlinePeople
-            people={people.members.filter((member) => member.userId !== user.id && present.has(member.userId))}
-          />
-          {people.isAdmin && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9"
-              aria-label="Rename Room"
-              onClick={() => setRenaming(true)}
-            >
-              <Pencil className="size-5" />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-9 aria-expanded:bg-secondary"
-            aria-label="Members"
-            aria-expanded={showMembers}
-            onClick={() => setShowMembers((shown) => !shown)}
-          >
-            <Users className="size-5" />
-          </Button>
-        </WorkHeader>
+        <WorkHeader
+          context="Room"
+          title={roomName}
+          online={people.members.filter((member) => member.userId !== user.id && present.has(member.userId))}
+          rename={people.isAdmin ? () => setRenaming(true) : undefined}
+          membersOpen={showMembers}
+          toggleMembers={() => setShowMembers((shown) => !shown)}
+        />
         {banner}
         <RoomConversation
           log={log}

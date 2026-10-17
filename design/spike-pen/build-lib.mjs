@@ -2851,6 +2851,108 @@ const runRow = component(
   },
 );
 
+// #90: the header above the work area, a faithful copy of work-header.tsx in production. Same height and place in
+// and out of a Room: Context=Work is the title alone, with an Action a screen may turn on (the New agent of
+// Library → Agents); Context=Room adds who else has the Room open (Online=Yes: three faces and the excess, #138), the
+// rename of an admin (Rename=Yes, #115) and Members (#14). The icon buttons are the shadcn ghost `size="icon"` of
+// production: 36 px, the glyph in primary. 952 wide: the Room column of a 1280 px window.
+const headerVariants = [
+  ["Work", "No", "No"],
+  ["Room", "Yes", "Yes"],
+  ["Room", "Yes", "No"],
+  ["Room", "No", "Yes"],
+  ["Room", "No", "No"],
+];
+const headerButton = (id, name, glyph) => ({
+  type: "ref",
+  id,
+  name,
+  ref: "button-ghost-icon",
+  width: 36,
+  height: 36,
+  descendants: {
+    "button-ghost-icon-glyph": { icon: glyph, name: `Icon / Lucide / ${glyph}`, fill: "$color/primary" },
+  },
+});
+const workHeaders = headerVariants.map(([context, rename, online]) => {
+  const id = `work-header-${context}${context === "Room" ? `-rename-${rename}-online-${online}` : ""}`.toLowerCase();
+  const room = context === "Room";
+  const faces = ["AN", "BL", "MC"].map((initials, i) => ({
+    type: "ref",
+    id: `${id}-face-${i + 1}`,
+    name: "Avatar",
+    ref: "avatar-person-online",
+    descendants: { "avatar-person-online-initials": { content: initials } },
+  }));
+  return component(
+    id,
+    "Work",
+    "Header",
+    { Context: context, Rename: rename, Online: online },
+    {
+      width: 952,
+      height: 52,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      alignItems: "center",
+      fill: "$color/background",
+      children: [
+        text(`${id}-title`, "Title", room ? "launch-plan" : "Work", 18, "600", "$color/foreground", {
+          textGrowth: "fixed-width",
+          width: "fill_container",
+          lineHeight: 1.5,
+        }),
+        ...(room
+          ? [
+              ...(online === "Yes"
+                ? [
+                    {
+                      type: "frame",
+                      id: `${id}-online`,
+                      name: "Online",
+                      layout: "horizontal",
+                      gap: "$spacing/1",
+                      alignItems: "center",
+                      children: [
+                        ...faces,
+                        {
+                          type: "frame",
+                          id: `${id}-more`,
+                          name: "More",
+                          width: 32,
+                          height: 32,
+                          layout: "horizontal",
+                          justifyContent: "center",
+                          alignItems: "center",
+                          cornerRadius: "$radius/full",
+                          fill: "$color/secondary",
+                          children: [text(`${id}-more-count`, "Count", "+2", 12, "400", "$color/foreground")],
+                        },
+                      ],
+                    },
+                  ]
+                : []),
+              ...(rename === "Yes" ? [headerButton(`${id}-rename`, "Rename Room", "pencil")] : []),
+              headerButton(`${id}-members`, "Members", "users"),
+            ]
+          : [
+              {
+                type: "ref",
+                id: `${id}-action`,
+                name: "Action",
+                ref: "button-default",
+                enabled: false,
+                descendants: {
+                  "button-default-leading": { enabled: true },
+                  "button-default-label": { content: "New agent" },
+                },
+              },
+            ]),
+      ],
+    },
+  );
+});
+
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
@@ -2891,6 +2993,8 @@ const rows = [
   [activityHeader, ...describedAgentRows],
   [skipLink, ...profileButtons],
   [runRow],
+  workHeaders.slice(0, 3),
+  workHeaders.slice(3),
 ];
 let y = 0;
 for (const row of rows) {

@@ -12836,6 +12836,435 @@
       ],
       "x": 0,
       "y": 14000
+    },
+    {
+      "type": "frame",
+      "id": "work-header-work",
+      "name": "Work / Header / Context=Work, Rename=No, Online=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Header",
+        "variant": {
+          "Context": "Work",
+          "Rename": "No",
+          "Online": "No"
+        }
+      },
+      "width": 952,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "alignItems": "center",
+      "fill": "$color/background",
+      "children": [
+        {
+          "type": "text",
+          "id": "work-header-work-title",
+          "name": "Title",
+          "content": "Work",
+          "fontFamily": "$font/sans",
+          "fontSize": 18,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "work-header-work-action",
+          "name": "Action",
+          "ref": "button-default",
+          "enabled": false,
+          "descendants": {
+            "button-default-leading": {
+              "enabled": true
+            },
+            "button-default-label": {
+              "content": "New agent"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 14400
+    },
+    {
+      "type": "frame",
+      "id": "work-header-room-rename-yes-online-yes",
+      "name": "Work / Header / Context=Room, Rename=Yes, Online=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Header",
+        "variant": {
+          "Context": "Room",
+          "Rename": "Yes",
+          "Online": "Yes"
+        }
+      },
+      "width": 952,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "alignItems": "center",
+      "fill": "$color/background",
+      "children": [
+        {
+          "type": "text",
+          "id": "work-header-room-rename-yes-online-yes-title",
+          "name": "Title",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 18,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "work-header-room-rename-yes-online-yes-online",
+          "name": "Online",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "work-header-room-rename-yes-online-yes-face-1",
+              "name": "Avatar",
+              "ref": "avatar-person-online",
+              "descendants": {
+                "avatar-person-online-initials": {
+                  "content": "AN"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "work-header-room-rename-yes-online-yes-face-2",
+              "name": "Avatar",
+              "ref": "avatar-person-online",
+              "descendants": {
+                "avatar-person-online-initials": {
+                  "content": "BL"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "work-header-room-rename-yes-online-yes-face-3",
+              "name": "Avatar",
+              "ref": "avatar-person-online",
+              "descendants": {
+                "avatar-person-online-initials": {
+                  "content": "MC"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "work-header-room-rename-yes-online-yes-more",
+              "name": "More",
+              "width": 32,
+              "height": 32,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/full",
+              "fill": "$color/secondary",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "work-header-room-rename-yes-online-yes-more-count",
+                  "name": "Count",
+                  "content": "+2",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "work-header-room-rename-yes-online-yes-rename",
+          "name": "Rename Room",
+          "ref": "button-ghost-icon",
+          "width": 36,
+          "height": 36,
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "pencil",
+              "name": "Icon / Lucide / pencil",
+              "fill": "$color/primary"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "work-header-room-rename-yes-online-yes-members",
+          "name": "Members",
+          "ref": "button-ghost-icon",
+          "width": 36,
+          "height": 36,
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "users",
+              "name": "Icon / Lucide / users",
+              "fill": "$color/primary"
+            }
+          }
+        }
+      ],
+      "x": 1032,
+      "y": 14400
+    },
+    {
+      "type": "frame",
+      "id": "work-header-room-rename-yes-online-no",
+      "name": "Work / Header / Context=Room, Rename=Yes, Online=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Header",
+        "variant": {
+          "Context": "Room",
+          "Rename": "Yes",
+          "Online": "No"
+        }
+      },
+      "width": 952,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "alignItems": "center",
+      "fill": "$color/background",
+      "children": [
+        {
+          "type": "text",
+          "id": "work-header-room-rename-yes-online-no-title",
+          "name": "Title",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 18,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "work-header-room-rename-yes-online-no-rename",
+          "name": "Rename Room",
+          "ref": "button-ghost-icon",
+          "width": 36,
+          "height": 36,
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "pencil",
+              "name": "Icon / Lucide / pencil",
+              "fill": "$color/primary"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "work-header-room-rename-yes-online-no-members",
+          "name": "Members",
+          "ref": "button-ghost-icon",
+          "width": 36,
+          "height": 36,
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "users",
+              "name": "Icon / Lucide / users",
+              "fill": "$color/primary"
+            }
+          }
+        }
+      ],
+      "x": 2064,
+      "y": 14400
+    },
+    {
+      "type": "frame",
+      "id": "work-header-room-rename-no-online-yes",
+      "name": "Work / Header / Context=Room, Rename=No, Online=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Header",
+        "variant": {
+          "Context": "Room",
+          "Rename": "No",
+          "Online": "Yes"
+        }
+      },
+      "width": 952,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "alignItems": "center",
+      "fill": "$color/background",
+      "children": [
+        {
+          "type": "text",
+          "id": "work-header-room-rename-no-online-yes-title",
+          "name": "Title",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 18,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "work-header-room-rename-no-online-yes-online",
+          "name": "Online",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "work-header-room-rename-no-online-yes-face-1",
+              "name": "Avatar",
+              "ref": "avatar-person-online",
+              "descendants": {
+                "avatar-person-online-initials": {
+                  "content": "AN"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "work-header-room-rename-no-online-yes-face-2",
+              "name": "Avatar",
+              "ref": "avatar-person-online",
+              "descendants": {
+                "avatar-person-online-initials": {
+                  "content": "BL"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "work-header-room-rename-no-online-yes-face-3",
+              "name": "Avatar",
+              "ref": "avatar-person-online",
+              "descendants": {
+                "avatar-person-online-initials": {
+                  "content": "MC"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "work-header-room-rename-no-online-yes-more",
+              "name": "More",
+              "width": 32,
+              "height": 32,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/full",
+              "fill": "$color/secondary",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "work-header-room-rename-no-online-yes-more-count",
+                  "name": "Count",
+                  "content": "+2",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "work-header-room-rename-no-online-yes-members",
+          "name": "Members",
+          "ref": "button-ghost-icon",
+          "width": 36,
+          "height": 36,
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "users",
+              "name": "Icon / Lucide / users",
+              "fill": "$color/primary"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 14800
+    },
+    {
+      "type": "frame",
+      "id": "work-header-room-rename-no-online-no",
+      "name": "Work / Header / Context=Room, Rename=No, Online=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Header",
+        "variant": {
+          "Context": "Room",
+          "Rename": "No",
+          "Online": "No"
+        }
+      },
+      "width": 952,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "alignItems": "center",
+      "fill": "$color/background",
+      "children": [
+        {
+          "type": "text",
+          "id": "work-header-room-rename-no-online-no-title",
+          "name": "Title",
+          "content": "launch-plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 18,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "work-header-room-rename-no-online-no-members",
+          "name": "Members",
+          "ref": "button-ghost-icon",
+          "width": 36,
+          "height": 36,
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "users",
+              "name": "Icon / Lucide / users",
+              "fill": "$color/primary"
+            }
+          }
+        }
+      ],
+      "x": 1032,
+      "y": 14800
     }
   ]
 }

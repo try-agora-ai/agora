@@ -170,14 +170,18 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
 
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-      <WorkHeader title="Agents">
-        {catalog?.canCreate && (
-          <Button onClick={() => setForm("new")}>
-            <Plus aria-hidden />
-            New agent
-          </Button>
-        )}
-      </WorkHeader>
+      <WorkHeader
+        context="Work"
+        title="Agents"
+        action={
+          catalog?.canCreate && (
+            <Button onClick={() => setForm("new")}>
+              <Plus aria-hidden />
+              New agent
+            </Button>
+          )
+        }
+      />
       {banner}
       {loadError !== null && <p role="alert">{loadError}</p>}
       {catalog === null && loadError === null && <Skeleton className="h-13" />}
