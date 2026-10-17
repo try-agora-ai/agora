@@ -29,7 +29,7 @@ function fixture(t, files = {}) {
       "| --- | --- |",
       "| Terms | [`docs/GLOSSARY.md`](GLOSSARY.md) |",
       "| Decisions | [`docs/adr/`](adr/README.md) |",
-      "| Skill settings | [`docs/agents/`](agents/domain.md) |",
+      "| Skill settings | [`docs/agents/`](agents/domain.md), [`issue-tracker.md`](agents/issue-tracker.md) |",
       "",
     ].join("\n"),
     "docs/GLOSSARY.md": "# Glossary\n\nSee [the map](README.md#map).\n",
@@ -99,9 +99,36 @@ test("a document of docs/ outside the map fails, and a map entry that does not e
   ]);
 
   const map =
-    "# Map\n\n| [`docs/GLOSSARY.md`](GLOSSARY.md) | [`docs/adr/`](adr/README.md) | [`docs/agents/`](agents/domain.md) | [`docs/cloud.md`](cloud.md) |\n";
+    "# Map\n\n| [`docs/GLOSSARY.md`](GLOSSARY.md) | [`docs/adr/`](adr/README.md) | [`docs/agents/`](agents/domain.md) [x](agents/issue-tracker.md) | [`docs/cloud.md`](cloud.md) |\n";
   assert.deepEqual(checkDocs(fixture(t, { "docs/README.md": map })), [
     'docs/README.md:3: link to "docs/cloud.md", which does not exist.',
+  ]);
+});
+
+// fails if: the map entry of a folder lets every document of that folder out of the map
+test("a document of a folder the map names is out of the map unless the folder's README, linked from the map, links to it", (t) => {
+  assert.deepEqual(checkDocs(fixture(t, { "docs/agents/review.md": "# Review\n" })), [
+    "docs/agents/review.md: not in the map of docs/README.md. Add a row that links to it.",
+  ]);
+
+  assert.deepEqual(checkDocs(fixture(t, { "docs/adr/notes.md": "# Notes\n" })), [
+    "docs/adr/notes.md: not in the map of docs/README.md. Add a row that links to it.",
+  ]);
+});
+
+// fails if: a link written as [text](<path>) is not followed
+test("a link whose target is between angle brackets is checked like any other", (t) => {
+  const agents = "# Agents\n\nSee [review](<docs/NAO-EXISTE.md>) and [terms](<docs/GLOSSARY.md>).\n";
+  assert.deepEqual(checkDocs(fixture(t, { "AGENTS.md": agents })), [
+    'AGENTS.md:3: link to "docs/NAO-EXISTE.md", which does not exist.',
+  ]);
+});
+
+// fails if: a folder with the name of the script is taken for the script
+test("a bun run whose name is only a folder of the repository fails", (t) => {
+  const problems = checkDocs(fixture(t, { "AGENTS.md": "# Agents\n\nRun `bun run docs`.\n" }));
+  assert.deepEqual(problems, [
+    'AGENTS.md:3: "bun run docs" names no script of a package.json nor a binary in node_modules/.bin.',
   ]);
 });
 
@@ -112,9 +139,9 @@ test("an ADR outside the index fails, and an index row without its ADR fails", (
   ]);
 
   const index =
-    "# ADR\n\n| Nº | Decision |\n| --- | --- |\n| [0001](0001-first.md) | First |\n| [0003](0003-third.md) | Third |\n";
+    "# ADR\n\nFormat: [`0000-modelo.md`](0000-modelo.md).\n\n| Nº | Decision |\n| --- | --- |\n| [0001](0001-first.md) | First |\n| [0003](0003-third.md) | Third |\n";
   assert.deepEqual(checkDocs(fixture(t, { "docs/adr/README.md": index })), [
-    'docs/adr/README.md:6: link to "docs/adr/0003-third.md", which does not exist.',
+    'docs/adr/README.md:8: link to "docs/adr/0003-third.md", which does not exist.',
   ]);
 });
 

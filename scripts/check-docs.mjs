@@ -16,7 +16,8 @@ const SKILLS_CATALOG = `${SKILLS_DIR}/README.md`;
 /** Folders that hold no document of ours, or that are not ours. */
 const SKIPPED_DIRS = new Set(["node_modules", "dist", "build", "target", "coverage"]);
 
-const LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+/** A target is either `<…>`, which may hold spaces (CommonMark), or a run without spaces. */
+const LINK = /\[[^\]]*\]\((?:<([^>\n]*)>|([^)\s<]+))(?:\s+"[^"]*")?\)/g;
 const INLINE_CODE = /(`+)[\s\S]*?\1/g;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 /** Stops at what ends a command in prose or in a table: a backtick, a pipe, a closing parenthesis. */
@@ -43,7 +44,11 @@ function listFiles(root, dir, keep) {
   return found.sort();
 }
 
-/** Each line with its number and whether it sits inside a fenced code block. */
+/**
+ * Lines with their number and a flag for fenced code blocks: a link in a block is an example and is not
+ * followed, but a command in it is still checked, since a block of commands is what agents copy. A fence
+ * closes only on its own character, so a ``` line inside a ~~~ block does not end it.
+ */
 function linesOf(text) {
   let fence = null;
   return text.split("\n").map((line, index) => {
@@ -58,8 +63,9 @@ function linesOf(text) {
 /** Repository paths that the links of a line point at; external links and anchors are not followed. */
 function linkTargets(root, file, line) {
   const targets = [];
-  for (const [, raw] of line.replace(INLINE_CODE, "").matchAll(LINK)) {
-    if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("#") || raw.includes("<")) continue;
+  for (const [, bracketed, bare] of line.replace(INLINE_CODE, "").matchAll(LINK)) {
+    const raw = bracketed ?? bare;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("#") || raw === "") continue;
     const path = decodeURI(raw.replace(/[#?].*$/, ""));
     const from = path.startsWith("/") ? root : join(root, dirname(file));
     targets.push(toPosix(relative(root, join(from, path))));
@@ -103,9 +109,7 @@ function pointerProblems(root, file, scripts) {
       const name = token.replace(/[.,;:]+$/, "");
       // `--filter <package>` and `--cwd <dir>` run a script of one package; placeholders name no script.
       if (name.startsWith("-") || /[<…]/.test(name)) continue;
-      if (scripts.has(name) || existsSync(join(root, "node_modules/.bin", name)) || existsSync(join(root, name))) {
-        continue;
-      }
+      if (scripts.has(name) || existsSync(join(root, "node_modules/.bin", name))) continue;
       problems.push(`${where}: "bun run ${name}" names no script of a package.json nor a binary in node_modules/.bin.`);
     }
     for (const [, list] of line.matchAll(SKILL_LIST)) {
@@ -123,20 +127,36 @@ function pointerProblems(root, file, scripts) {
   return problems;
 }
 
-/** Every document of `docs/` is linked from the map, itself or through a folder entry (a link labelled `docs/x/`). */
+/** The repository paths that the links of `file`, outside code blocks, point at. */
+function linksOf(root, file) {
+  return new Set(
+    linesOf(readText(root, file))
+      .filter(({ inFence }) => !inFence)
+      .flatMap(({ line }) => linkTargets(root, file, line)),
+  );
+}
+
+/**
+ * Every document of `docs/` is linked from the map, or from the `README.md` of its own folder when the map links
+ * that README. Naming a folder is not enough: a document nobody links is a document nobody finds.
+ */
 function docsMapProblems(root) {
   if (!existsSync(join(root, DOCS_MAP))) return [];
-  const linked = new Set();
-  const folders = [];
-  for (const { line, inFence } of linesOf(readText(root, DOCS_MAP))) {
-    if (inFence) continue;
-    for (const target of linkTargets(root, DOCS_MAP, line)) linked.add(target);
-    for (const [, label] of line.matchAll(/\[`([^`\]]+\/)`\]\(/g)) folders.push(label);
-  }
+  const linked = linksOf(root, DOCS_MAP);
+  const inFolderIndex = (path) => {
+    const readme = `${posix.dirname(path)}/README.md`;
+    return (
+      readme !== DOCS_MAP && linked.has(readme) && existsSync(join(root, readme)) && linksOf(root, readme).has(path)
+    );
+  };
   return listFiles(root, "docs", (path) => path.endsWith(".md"))
-    .filter((path) => path !== DOCS_MAP && !linked.has(path) && !folders.some((folder) => path.startsWith(folder)))
+    .filter((path) => path !== DOCS_MAP && !isIndexedAdr(path) && !linked.has(path) && !inFolderIndex(path))
     .map((path) => `${path}: not in the map of ${DOCS_MAP}. Add a row that links to it.`);
 }
+
+/** The ADRs that `adrIndexProblems` holds to the index; the map leaves them to it, for one message per ADR. */
+const isIndexedAdr = (path) =>
+  posix.dirname(path) === ADR_DIR && ADR_FILE.test(posix.basename(path)) && !path.startsWith(`${ADR_DIR}/0000-`);
 
 /** Every numbered ADR but the template (`0000`) has a row in the index. */
 function adrIndexProblems(root) {
@@ -145,8 +165,8 @@ function adrIndexProblems(root) {
   for (const { line, inFence } of linesOf(readText(root, ADR_INDEX))) {
     if (!inFence && line.startsWith("|")) for (const target of linkTargets(root, ADR_INDEX, line)) rows.add(target);
   }
-  return listFiles(root, ADR_DIR, (path) => ADR_FILE.test(posix.basename(path)))
-    .filter((path) => !path.startsWith(`${ADR_DIR}/0000-`) && !rows.has(path))
+  return listFiles(root, ADR_DIR, isIndexedAdr)
+    .filter((path) => !rows.has(path))
     .map((path) => `${path}: not in the index of ${ADR_INDEX}. Add its row.`);
 }
 
