@@ -110,7 +110,7 @@ export function RoomMembersPanel({
       {/* pen.dev, Room / Members / Agents, admin view (#17): the agents under a heading of their own. */}
       <section aria-labelledby="room-agents-heading" className="flex min-h-0 flex-col gap-2">
         <div className="flex items-center gap-2">
-          <h2 id="room-agents-heading" className="flex-1 text-xs leading-[18px] font-medium text-muted-foreground">
+          <h2 id="room-agents-heading" className="flex-1 text-xs leading-normal font-medium text-muted-foreground">
             Agents
           </h2>
           {isAdmin && (
@@ -121,7 +121,7 @@ export function RoomMembersPanel({
           )}
         </div>
         {agents.length === 0 ? (
-          <p className="px-3 text-xs leading-[18px] text-muted-foreground">
+          <p className="px-3 text-xs leading-normal text-muted-foreground">
             No agents yet. Add one to make it available to mention.
           </p>
         ) : (

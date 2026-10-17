@@ -99,7 +99,7 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
     >
       <div className="flex min-h-0 flex-col gap-4">
         <Field className="gap-2">
-          <FieldLabel htmlFor="add-people-search" className="text-[13px] leading-5 font-normal">
+          <FieldLabel htmlFor="add-people-search" className="text-13 leading-5 font-normal">
             Search
           </FieldLabel>
           <Input
@@ -111,14 +111,14 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
             aria-describedby="add-people-hint"
             autoComplete="off"
             // Figma: Controls / Form field, the same input as New room's.
-            className="h-auto px-3 py-3 text-sm leading-[21px] md:text-sm"
+            className="h-auto px-3 py-3 text-sm leading-normal md:text-sm"
           />
-          <FieldDescription id="add-people-hint" className="text-xs leading-[18px]">
+          <FieldDescription id="add-people-hint" className="text-xs leading-normal">
             Only admins can add members. Everyone added sees the whole conversation.
           </FieldDescription>
         </Field>
         <div className="flex max-h-[min(344px,40vh)] flex-col gap-2 overflow-y-auto">
-          <p className="text-xs leading-[18px] font-medium text-muted-foreground">
+          <p className="text-xs leading-normal font-medium text-muted-foreground">
             {`People in ${workspaceName} workspace`.toUpperCase()}
           </p>
           {people !== null && shown.length === 0 && (

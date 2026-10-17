@@ -46,7 +46,7 @@ function wordsOf(names: string[]): ReactNode {
 export function TypingLine({ names }: Props) {
   if (names.length === 0) return null;
   return (
-    <div role="status" aria-label="Typing" className="flex items-center gap-2 py-1 text-[13px] leading-5">
+    <div role="status" aria-label="Typing" className="flex items-center gap-2 py-1 text-13 leading-5">
       <WorkingDots />
       <p className="truncate">{wordsOf(names)}</p>
     </div>

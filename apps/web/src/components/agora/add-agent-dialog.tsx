@@ -97,7 +97,7 @@ export function AddAgentDialog({ open, onClose, roomName, loadCandidates, onAdd 
     >
       <div className="flex min-h-0 flex-col gap-4">
         <Field className="gap-2">
-          <FieldLabel htmlFor="add-agent-search" className="text-[13px] leading-5 font-normal">
+          <FieldLabel htmlFor="add-agent-search" className="text-13 leading-5 font-normal">
             Search
           </FieldLabel>
           <Input
@@ -108,14 +108,14 @@ export function AddAgentDialog({ open, onClose, roomName, loadCandidates, onAdd 
             placeholder="Search agents by name"
             aria-describedby="add-agent-hint"
             autoComplete="off"
-            className="h-auto px-3 py-3 text-sm leading-[21px] md:text-sm"
+            className="h-auto px-3 py-3 text-sm leading-normal md:text-sm"
           />
-          <FieldDescription id="add-agent-hint" className="text-xs leading-[18px]">
+          <FieldDescription id="add-agent-hint" className="text-xs leading-normal">
             Only admins can add agents. An agent acts only when someone in the Room mentions it.
           </FieldDescription>
         </Field>
         <div className="flex max-h-[min(344px,40vh)] flex-col gap-2 overflow-y-auto">
-          <p className="text-xs leading-[18px] font-medium text-muted-foreground">AGENTS IN THE WORKSPACE</p>
+          <p className="text-xs leading-normal font-medium text-muted-foreground">AGENTS IN THE WORKSPACE</p>
           {agents !== null && shown.length === 0 && (
             <p className="text-sm text-muted-foreground">
               {agents.length === 0

@@ -90,11 +90,11 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
         </Button>
         {failure !== null && <Notice>{failure}</Notice>}
         {/* pen.dev "Check your email · 390": the link takes its own line on a narrow screen. */}
-        <p className="flex flex-col items-start gap-2 text-[13px] text-muted-foreground md:block">
+        <p className="flex flex-col items-start gap-2 text-13 text-muted-foreground md:block">
           Didn't get it? Check your spam folder, or{" "}
           <Button
             variant="link"
-            className="h-auto p-0 text-[13px]"
+            className="h-auto p-0 text-13"
             disabled={sending}
             onClick={() => void send(step.email)}
           >
@@ -108,7 +108,7 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
   const emailForm = (label: string) => (
     <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={fieldId} className="text-[13px] font-medium">
+        <label htmlFor={fieldId} className="text-13 font-medium">
           Email
         </label>
         <Input

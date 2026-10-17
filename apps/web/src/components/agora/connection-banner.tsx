@@ -39,7 +39,7 @@ export function ConnectionBanner({ state, onTryNow }: Props) {
         role="status"
         aria-label="Connection"
         className={cn(
-          "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 rounded-lg border border-border pt-3 pr-3 pb-2 pl-4 text-[13px] leading-[1.5]",
+          "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 rounded-lg border border-border pt-3 pr-3 pb-2 pl-4 text-13 leading-normal",
           "@min-[720px]:grid-cols-[auto_minmax(0,1fr)_auto] @min-[720px]:items-center @min-[720px]:py-1.5 @min-[720px]:pr-2",
           state === "still-reconnecting" ? "bg-secondary" : "bg-muted",
         )}

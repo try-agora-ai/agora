@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fontsourceFamilies, tokenProblems } from "./check-tokens.mjs";
+import { fontsourceFamilies, tailwindTheme, tokenProblems, typeLiteralProblems, webSources } from "./check-tokens.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -54,7 +54,7 @@ const css = `@import "tailwindcss";
 
 test("the library and index.css of the repository agree", () => {
   const library = JSON.parse(read("design/spike-pen/agora.lib.pen")).variables;
-  assert.deepEqual(tokenProblems(library, read("apps/web/src/index.css"), fontsourceFamilies), []);
+  assert.deepEqual(tokenProblems(library, read("apps/web/src/index.css"), fontsourceFamilies, tailwindTheme()), []);
 });
 
 test("the same values on both sides pass, whatever the case of the hex", () => {
@@ -162,4 +162,115 @@ test("bun run verify runs the token check", () => {
 // fails if: the generator goes back to reading the values from the CSS, making the CSS the source again (ADR-0028)
 test("build-lib.mjs writes the values of the tokens instead of reading them from the CSS", () => {
   assert.doesNotMatch(read("design/spike-pen/build-lib.mjs"), /readFileSync\([^)]*index\.css/);
+});
+
+// The type scale of the fixture: sizes and line heights the CSS declares, and ones it takes from Tailwind's theme.
+const typeLib = {
+  "text/13": { type: "number", value: 13 },
+  "text/xs": { type: "number", value: 12 },
+  "leading/display": { type: "number", value: 1.1 },
+  "leading/normal": { type: "number", value: 1.5 },
+};
+const tailwind = { "text-xs": "0.75rem", "text-xs--line-height": "calc(1 / 0.75)", "leading-normal": "1.5" };
+const typeCss = css.replace("  --radius-sm:", "  --text-13: 13px;\n  --leading-display: 1.1;\n  --radius-sm:");
+
+test("the type scale of the library is the one of index.css and of the Tailwind theme", () => {
+  assert.deepEqual(tokenProblems({ ...lib, ...typeLib }, typeCss, families, tailwind), []);
+});
+
+// fails if: a size or a line height changed on one side only slips by
+test("a size or a line height with another value is reported with the library value", () => {
+  assert.deepEqual(
+    tokenProblems(
+      { ...lib, ...typeLib },
+      typeCss.replace("--text-13: 13px", "--text-13: 0.875rem"),
+      families,
+      tailwind,
+    ),
+    ["--text-13 in index.css is 14 px; the library has text/13 = 13."],
+  );
+  assert.deepEqual(
+    tokenProblems(
+      { ...lib, ...typeLib },
+      typeCss.replace("--leading-display: 1.1", "--leading-display: 1.2"),
+      families,
+      tailwind,
+    ),
+    ["--leading-display in index.css is 1.2; the library has leading/display = 1.1."],
+  );
+  assert.deepEqual(tokenProblems({ ...lib, ...typeLib }, typeCss, families, { ...tailwind, "text-xs": "0.8rem" }), [
+    "--text-xs of the Tailwind theme is 12.8 px; the library has text/xs = 12.",
+  ]);
+});
+
+// fails if: a step of the scale exists on one side only
+test("a size or a line height on one side only is reported", () => {
+  assert.deepEqual(
+    tokenProblems({ ...lib, ...typeLib, "text/26": { type: "number", value: 26 } }, typeCss, families, tailwind),
+    [
+      "text/26 in the library has no --text-26 in the @theme of index.css nor in the Tailwind theme; add --text-26: 26px.",
+    ],
+  );
+  assert.deepEqual(
+    tokenProblems(
+      { ...lib, ...typeLib },
+      typeCss.replace("--text-13: 13px;", "--text-13: 13px;\n  --text-hero: 60px;\n  --text-hero--line-height: 1;"),
+      families,
+      tailwind,
+    ),
+    ["--text-hero in index.css has no variable in the library (text/hero)."],
+  );
+  assert.deepEqual(
+    tokenProblems(
+      { ...lib, ...typeLib },
+      typeCss.replace("--leading-display: 1.1;", "--leading-display: 1.1;\n  --leading-tagline: 1.45;"),
+      families,
+      tailwind,
+    ),
+    ["--leading-tagline in index.css has no variable in the library (leading/tagline)."],
+  );
+});
+
+// fails if: a line height in px is read as a ratio, or a size in another unit as pixels
+test("line heights are ratios and sizes are px or rem", () => {
+  assert.deepEqual(
+    tokenProblems(
+      { ...lib, ...typeLib },
+      typeCss.replace("--leading-display: 1.1", "--leading-display: 17px"),
+      families,
+      tailwind,
+    ),
+    ["--leading-display in index.css is 17px; write it as a ratio of the font size, as the lineHeight of the library."],
+  );
+  assert.deepEqual(
+    tokenProblems({ ...lib, ...typeLib }, typeCss.replace("--text-13: 13px", "--text-13: 13pt"), families, tailwind),
+    ["--text-13 in index.css is 13pt; write it in px or rem, the units the check compares."],
+  );
+});
+
+// fails if: a literal size or line height comes back to a component of the web
+test("a literal text size or line height in the web is reported where it is", () => {
+  const source = [
+    'export const A = () => <p className="text-[13px] leading-5">a</p>;',
+    'export const B = () => <p className="md:text-[length:0.8rem] leading-[18px]">b</p>;',
+    'export const C = () => <p className="leading-[1.1] text-[#fff] text-[color:var(--x)] rounded-[10px]">c</p>;',
+  ].join("\n");
+  assert.deepEqual(typeLiteralProblems([{ path: "apps/web/src/components/agora/planted.tsx", source }]), [
+    'apps/web/src/components/agora/planted.tsx:1: text-[13px] is a literal text size; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").',
+    'apps/web/src/components/agora/planted.tsx:2: text-[length:0.8rem] is a literal text size; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").',
+    'apps/web/src/components/agora/planted.tsx:2: leading-[18px] is a literal line height; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").',
+    'apps/web/src/components/agora/planted.tsx:3: leading-[1.1] is a literal line height; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").',
+  ]);
+});
+
+// fails if: the components of the repository keep a literal, or the check reads the shadcn code it must not edit
+test("the web has no literal text size or line height outside components/ui", () => {
+  const sources = webSources();
+  assert.ok(sources.some((s) => s.path === "apps/web/src/components/agora/message-bubble.tsx"));
+  assert.ok(sources.some((s) => s.path === "apps/web/src/screens/SignIn.tsx"));
+  assert.deepEqual(
+    sources.filter((s) => s.path.startsWith("apps/web/src/components/ui/")),
+    [],
+  );
+  assert.deepEqual(typeLiteralProblems(sources), []);
 });

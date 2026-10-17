@@ -40,7 +40,7 @@ export function AuthHeader({ title, children, icon }: HeaderProps) {
       )}
       <div className="flex flex-col gap-2">
         {/* Level 2: the Scene's wordmark is the page's only level-1 heading. */}
-        <h2 className="font-serif text-[40px] leading-[1.1]">{title}</h2>
+        <h2 className="font-serif text-40 leading-display">{title}</h2>
         {children !== undefined && <p className="text-sm leading-normal text-muted-foreground">{children}</p>}
       </div>
     </header>

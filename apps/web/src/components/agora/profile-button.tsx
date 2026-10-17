@@ -31,7 +31,7 @@ export function ProfileButton({ name, email, onSignOut, signingOut }: Props) {
             this button (Chrome keeps aria-hidden text in an aria-labelledby name). */}
         <SidebarMenuButton
           aria-label={name}
-          className="h-auto gap-2 rounded-lg p-2 text-[13px] font-medium aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground"
+          className="h-auto gap-2 rounded-lg p-2 text-13 font-medium aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground"
         >
           <Avatar kind="person" name={name} />
           <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -41,8 +41,8 @@ export function ProfileButton({ name, email, onSignOut, signingOut }: Props) {
       <DropdownMenuContent side="top" align="start">
         {/* The button may cut the name; the menu says whose account it is in full. */}
         <DropdownMenuLabel className="flex flex-col gap-0.5 p-2">
-          <span className="text-[13px] leading-5 font-medium text-foreground">{name}</span>
-          <span className="truncate text-xs leading-[18px] font-normal text-muted-foreground">{email}</span>
+          <span className="text-13 leading-5 font-medium text-foreground">{name}</span>
+          <span className="truncate text-xs leading-normal font-normal text-muted-foreground">{email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <MenuItem icon={LogOut} label="Sign out" onSelect={onSignOut} />

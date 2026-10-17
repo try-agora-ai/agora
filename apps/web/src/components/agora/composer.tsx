@@ -108,7 +108,7 @@ function MentionHighlights({ draft, scrollTop }: { draft: Draft; scrollTop: numb
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 overflow-hidden text-sm leading-[21px] break-words whitespace-pre-wrap text-transparent"
+      className="pointer-events-none absolute inset-0 overflow-hidden text-sm leading-normal break-words whitespace-pre-wrap text-transparent"
     >
       <div style={{ transform: `translateY(${-scrollTop}px)` }}>{parts}</div>
     </div>
@@ -239,7 +239,7 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
       )}
       <TypingLine names={typingNames} />
       {note !== null && (
-        <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-[18px]">
+        <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-normal">
           {note.error !== null ? (
             <p role="alert" className="font-medium text-destructive">
               {note.error}
@@ -287,7 +287,7 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
             aria-activedescendant={listOpen && shown.length > 0 ? `${listId}-${activeIndex}` : undefined}
             // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write.
             autoFocus
-            className="relative h-full min-h-0 resize-none rounded-none border-0 bg-transparent p-0 text-sm leading-[21px] shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+            className="relative h-full min-h-0 resize-none rounded-none border-0 bg-transparent p-0 text-sm leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
           />
         </div>
         <div className="flex h-9 items-center justify-between gap-3">

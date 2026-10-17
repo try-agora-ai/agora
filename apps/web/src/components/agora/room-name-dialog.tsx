@@ -81,7 +81,7 @@ export function RoomNameDialog({
       submitError={submitError}
     >
       <Field className="gap-2">
-        <FieldLabel htmlFor="room-name" className="text-[13px] leading-5 font-normal">
+        <FieldLabel htmlFor="room-name" className="text-13 leading-5 font-normal">
           Name
         </FieldLabel>
         <Input
@@ -97,12 +97,12 @@ export function RoomNameDialog({
           readOnly={submitting}
           autoComplete="off"
           // Figma: the error is the red border alone, without the focus-like ring.
-          className="h-auto px-3 py-3 text-sm leading-[21px] aria-invalid:ring-0 md:text-sm"
+          className="h-auto px-3 py-3 text-sm leading-normal aria-invalid:ring-0 md:text-sm"
         />
         <FieldDescription
           id="room-name-hint"
           role={refusal === null ? undefined : "alert"}
-          className={cn("text-xs leading-[18px]", refusal !== null && "text-destructive")}
+          className={cn("text-xs leading-normal", refusal !== null && "text-destructive")}
         >
           {refusal ?? `Up to ${MAX_LENGTH} characters.${length >= COUNTER_FROM ? counter : ""}`}
         </FieldDescription>

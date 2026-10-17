@@ -26,7 +26,7 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
     <div className="absolute right-0 bottom-full left-0 z-10 mb-2 flex max-h-80 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
       <div id={id} role="listbox" aria-label="Mention" className="flex min-h-0 flex-col overflow-y-auto p-1">
         {noAgent && (
-          <p className="px-3 py-2 text-xs leading-[18px] text-muted-foreground">
+          <p className="px-3 py-2 text-xs leading-normal text-muted-foreground">
             {hasAgents ? "No matching agents." : "No agents in this Room yet."}
           </p>
         )}

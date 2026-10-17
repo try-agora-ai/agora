@@ -28,7 +28,7 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }
       <div className="flex items-center">
         <SidebarGroupLabel
           id="rooms-label"
-          className="h-auto flex-1 px-0 text-xs leading-[18px] font-normal text-sidebar-foreground"
+          className="h-auto flex-1 px-0 text-xs leading-normal font-normal text-sidebar-foreground"
         >
           Rooms
         </SidebarGroupLabel>
@@ -49,7 +49,7 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }
       )}
       {rooms === null && error === null && <Skeleton className="h-9 bg-sidebar-accent" />}
       {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}
-      {rooms?.length === 0 && <p className="text-xs leading-[18px] text-sidebar-foreground/64">No Rooms yet</p>}
+      {rooms?.length === 0 && <p className="text-xs leading-normal text-sidebar-foreground/64">No Rooms yet</p>}
       {rooms !== null && (
         <SidebarMenu aria-labelledby="rooms-label" className="gap-1">
           {rooms.map((room) => (
