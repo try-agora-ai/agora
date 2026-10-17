@@ -47,6 +47,7 @@ async function runThatCost(
     limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
     spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
     onSpent: () => undefined,
+    onProgress: () => undefined,
   });
   const ended = await endRunWithoutReply(deps, scene.owner, { runId, outcome: "agent_not_in_room" });
   if (!ended.ok) throw new Error(ended.error.code);
