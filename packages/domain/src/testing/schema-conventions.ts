@@ -1,5 +1,7 @@
-import { is } from "drizzle-orm";
+import { is, sql } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+import type { Db } from "../platform/db/create-db.ts";
+import type { Tx } from "../platform/db/tx.ts";
 
 // Database naming rules of ADR-0015, checked against the Drizzle schema by `schema.unit.test.ts` and against the
 // database the migrations build by `schema.int.test.ts`. Not covered: the type of `id` and of `workspace_id`, the
@@ -26,7 +28,7 @@ const REQUIRED_COLUMNS = ["id", "created_at"];
 const isTimestamptz = (type: string) => type.startsWith("timestamp") && type.includes("with time zone");
 
 /** A table as both the Drizzle schema and `information_schema` can describe it. */
-export type TableShape = {
+type TableShape = {
   name: string;
   columns: Array<{ name: string; type: string; notNull: boolean; primaryKey: boolean }>;
 };
@@ -99,6 +101,48 @@ export function tableConventionProblems(tables: TableShape[]): string[] {
     }
   }
   return problems;
+}
+
+type ColumnRow = {
+  table_name: string;
+  column_name: string;
+  data_type: string;
+  not_null: boolean;
+  primary_key: boolean;
+};
+
+/**
+ * The tables of the `public` schema as the database has them, without the control table of the migration applier
+ * (ADR-0003), which is not a table of the product.
+ */
+export async function databaseTables(db: Db | Tx): Promise<TableShape[]> {
+  const { rows } = await db.execute<ColumnRow>(sql`
+    SELECT c.table_name, c.column_name, c.data_type, c.is_nullable = 'NO' AS not_null,
+      EXISTS (
+        SELECT 1
+        FROM information_schema.table_constraints k
+        JOIN information_schema.key_column_usage u
+          ON u.constraint_schema = k.constraint_schema AND u.constraint_name = k.constraint_name
+        WHERE k.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
+          AND k.table_name = c.table_name AND u.column_name = c.column_name
+      ) AS primary_key
+    FROM information_schema.columns c
+    JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+    WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.table_name <> 'agora_migrations'
+    ORDER BY c.table_name, c.ordinal_position
+  `);
+  const tables = new Map<string, TableShape>();
+  for (const row of rows) {
+    const table = tables.get(row.table_name) ?? { name: row.table_name, columns: [] };
+    table.columns.push({
+      name: row.column_name,
+      type: row.data_type,
+      notNull: row.not_null,
+      primaryKey: row.primary_key,
+    });
+    tables.set(row.table_name, table);
+  }
+  return [...tables.values()];
 }
 
 /** The rules above, for the tables found among `schemaExports` (the module object of `schema.ts`). */
