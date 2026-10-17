@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { RunOutcome } from "./runs.repo.ts";
-import { findWorkspaceRun, sumWorkspaceRuns } from "./runs.repo.ts";
+import { findWorkspaceRun, sumWorkspaceRuns } from "./workspace-runs.repo.ts";
 
 /** What the metrics count of a finished run (#22): ids, state and what it spent; never anything of the conversation. */
 export type FinishedRunReport = {

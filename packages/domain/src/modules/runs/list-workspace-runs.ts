@@ -3,13 +3,13 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { canSeeRuns } from "../policy/index.ts";
+import type { RunCursor } from "./runs.repo.ts";
 import {
   findWorkspaceRuns,
-  type RunCursor,
   sumWorkspaceRuns,
   type WorkspaceRunFilter,
   type WorkspaceRunRow,
-} from "./runs.repo.ts";
+} from "./workspace-runs.repo.ts";
 
 /** A run of the Owner's Runs: who asked by name, and how long it took from being asked for to its end. */
 export type WorkspaceRun = WorkspaceRunRow & {
