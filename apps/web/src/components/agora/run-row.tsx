@@ -14,6 +14,7 @@ const STATE: Record<Run["status"], { label: string; variant: "secondary" | "outl
   done: { label: "Done", variant: "secondary" },
   limit_reached: { label: "Stopped", variant: "outline" },
   failed: { label: "Failed", variant: "destructive" },
+  cancelled: { label: "Cancelled", variant: "outline" },
 };
 
 /** pen.dev: "1m 12s", "18s", "1h 4m"; a run not finished yet has no duration. */
