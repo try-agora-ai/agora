@@ -2,17 +2,30 @@
 // (design/spike-pen/agora.lib.pen), the source of the design (ADR-0028). The values are written in
 // design/spike-pen/build-lib.mjs; a change goes there first, then the generated library, then index.css.
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const declarations = (body) =>
   Object.fromEntries([...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 
-// 1rem = 16px, as the generator has always converted --radius.
-const pixels = (value) => Number.parseFloat(value) * (value.endsWith("rem") ? 16 : 1);
+// 1rem = 16px, as the generator has always converted --radius. Any other unit is not a pixel count: NaN.
+const pixels = (value) => {
+  const [, number, unit] = value.match(/^(\d*\.?\d+)(px|rem)$/) ?? [];
+  return unit === undefined ? Number.NaN : Number(number) * (unit === "rem" ? 16 : 1);
+};
 const round = (value) => Math.round(value * 10) / 10;
 
+const webRequire = createRequire(new URL("../apps/web/package.json", import.meta.url));
+
+/** The families the @font-face rules of an @fontsource import of the web declare, as the browser will see them. */
+export function fontsourceFamilies(specifier) {
+  const path = webRequire.resolve(specifier.endsWith(".css") ? specifier : `${specifier}/index.css`);
+  const faces = readFileSync(path, "utf8").matchAll(/font-family:\s*['"]([^'"]+)['"]/g);
+  return [...new Set([...faces].map((m) => m[1]))];
+}
+
 /** Returns one message per difference between the library variables and index.css; empty when they agree. */
-export function tokenProblems(variables, source) {
+export function tokenProblems(variables, source, familiesOf) {
   const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
   const theme = css.match(/@theme inline\s*{([^}]*)}/)?.[1] ?? "";
   const outsideTheme = css.replace(/@theme inline\s*{[^}]*}/, "");
@@ -59,18 +72,23 @@ export function tokenProblems(variables, source) {
     }
   }
 
-  const radius = pixels(root.radius ?? "NaN");
+  const radius = pixels(root.radius ?? "");
   for (const [property, key] of [
     ["radius", "radius/lg"],
     ["composer-radius", "radius/composer"],
   ]) {
     const value = variables[key]?.value;
-    const css = pixels(root[property] ?? "NaN");
-    if (value !== undefined && css !== value) {
+    if (value === undefined) continue;
+    const css = pixels(root[property] ?? "");
+    if (Number.isNaN(css)) {
+      problems.push(
+        `--${property} in index.css is ${root[property]}; write it in px or rem, the units the check compares.`,
+      );
+    } else if (css !== value) {
       problems.push(`--${property} in index.css is ${css} px; the library has ${key} = ${value}.`);
     }
   }
-  // The other sizes are --radius times the shadcn multipliers of the @theme block.
+  // The other sizes are --radius times the shadcn multipliers of the @theme block; var(--radius) is a multiplier of 1.
   for (const [key, { value }] of Object.entries(variables)) {
     const [group, size] = key.split("/");
     if (group !== "radius" || size === "full" || size === "composer") continue;
@@ -79,8 +97,10 @@ export function tokenProblems(variables, source) {
       problems.push(`${key} in the library has no --radius-${size} in the @theme of index.css.`);
       continue;
     }
-    if (rule === "var(--radius)") continue;
-    const css = round(radius * Number(rule.match(/^calc\(var\(--radius\) \* ([\d.]+)\)$/)?.[1]));
+    if (Number.isNaN(radius)) continue;
+    const multiplier = rule === "var(--radius)" ? 1 : Number(rule.match(/^calc\(var\(--radius\) \* ([\d.]+)\)$/)?.[1]);
+    if (key === "radius/lg" && multiplier === 1) continue; // already compared above, as --radius
+    const css = round(radius * multiplier);
     if (css !== value) problems.push(`--radius-${size} in index.css is ${css} px; the library has ${key} = ${value}.`);
   }
 
@@ -91,11 +111,20 @@ export function tokenProblems(variables, source) {
     const family = (themed[`font-${role}`] ?? "").split(",")[0].trim().replaceAll('"', "");
     if (family.replace(/ Variable$/, "") !== font) {
       problems.push(`font/${role} in the library is "${font}"; --font-${role} in index.css starts with "${family}".`);
+      continue;
     }
     const slug = font.toLowerCase().replaceAll(" ", "-");
-    if (!new RegExp(`@import "@fontsource(-variable)?/${slug}[/"]`).test(css)) {
+    const specifier = css.match(new RegExp(`@import "(@fontsource(?:-variable)?/${slug}(?:/[^"]*)?)"`))?.[1];
+    if (specifier === undefined) {
       problems.push(
         `font/${role} in the library is "${font}", and index.css imports no @fontsource package for it (@fontsource/${slug}).`,
+      );
+      continue;
+    }
+    const served = familiesOf(specifier);
+    if (!served.includes(family)) {
+      problems.push(
+        `font/${role} in the library is "${font}"; --font-${role} in index.css starts with "${family}", which ${specifier} does not declare (${served.map((f) => `"${f}"`).join(", ")}).`,
       );
     }
   }
@@ -107,6 +136,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const problems = tokenProblems(
     JSON.parse(read("design/spike-pen/agora.lib.pen")).variables,
     read("apps/web/src/index.css"),
+    fontsourceFamilies,
   );
   if (problems.length > 0) {
     console.error(problems.join("\n"));
