@@ -119,10 +119,11 @@ async function cancelWhenWriting(client: Client, workflowId: string) {
 
 const withoutStacks = (key: string, value: unknown) => (key === "stackTrace" ? "" : value);
 
-async function record(env: TestWorkflowEnvironment, mode: "with-interceptors" | "without-interceptors") {
+type Mode = "with-interceptors" | "without-interceptors";
+
+/** A worker and a client of `env` with the activities `fakeActivities` gives `scenarioOf`, traced or not as `mode`. */
+async function connect(env: TestWorkflowEnvironment, mode: Mode, scenarioOf: Map<string, Scenario>) {
   const traced = mode === "with-interceptors";
-  const names: Scenario[] = ["posted", "limit-reached", "requester-lost-access", "model-refused", "cancelled"];
-  const requests = names.map((name, index) => ({ name, request: requestOf(traced ? 1 : 2, index) }));
   const worker = await Worker.create({
     connection: env.nativeConnection,
     namespace: env.namespace ?? "default",
@@ -130,7 +131,7 @@ async function record(env: TestWorkflowEnvironment, mode: "with-interceptors" | 
     // Not the default `pid@host`: the files are committed, and the machine's name has no place in them.
     identity: IDENTITY,
     workflowsPath,
-    activities: fakeActivities(new Map(requests.map(({ name, request }) => [request.runId, name]))),
+    activities: fakeActivities(scenarioOf),
     ...(traced
       ? {
           interceptors: {
@@ -147,6 +148,28 @@ async function record(env: TestWorkflowEnvironment, mode: "with-interceptors" | 
     identity: IDENTITY,
     ...(traced ? { interceptors: { workflow: [new OpenTelemetryWorkflowClientInterceptor()] } } : {}),
   });
+  return { worker, client };
+}
+
+/** Writes the history of `workflowId` (its last execution, or `runId`) to `<dir><file>.json`. */
+async function write(client: Client, dir: string, file: string, workflowId: string, runId?: string) {
+  const history = await client.workflow.getHandle(workflowId, runId).fetchHistory();
+  // A failure's stack holds the paths of this machine; a replay never reads it.
+  const json = JSON.stringify(JSON.parse(historyToJSON(history), withoutStacks), null, 2);
+  writeFileSync(`${dir}${file}.json`, `${json}\n`);
+}
+
+async function record(env: TestWorkflowEnvironment, mode: Mode) {
+  const names: Scenario[] = ["posted", "limit-reached", "requester-lost-access", "model-refused", "cancelled"];
+  const requests = names.map((name, index) => ({
+    name,
+    request: requestOf(mode === "with-interceptors" ? 1 : 2, index),
+  }));
+  const { worker, client } = await connect(
+    env,
+    mode,
+    new Map(requests.map(({ name, request }) => [request.runId, name])),
+  );
   const [first] = requests;
   if (!first) throw new Error("no scenario");
   const queueId = agentQueueWorkflowId(first.request.roomId, first.request.agentId);
@@ -173,23 +196,66 @@ async function record(env: TestWorkflowEnvironment, mode: "with-interceptors" | 
   const dir = `${HISTORIES_DIR}${mode}/`;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const write = async (file: string, workflowId: string) => {
-    const history = await client.workflow.getHandle(workflowId).fetchHistory();
-    // A failure's stack holds the paths of this machine; a replay never reads it.
-    const json = JSON.stringify(JSON.parse(historyToJSON(history), withoutStacks), null, 2);
-    writeFileSync(`${dir}${file}.json`, `${json}\n`);
-  };
-  await write("agent-queue", queueId);
-  for (const { name, request } of requests) await write(`agent-run-${name}`, runWorkflowId(request.runId));
+  await write(client, dir, "agent-queue", queueId);
+  for (const { name, request } of requests) await write(client, dir, `agent-run-${name}`, runWorkflowId(request.runId));
+}
+
+/**
+ * #196: the queue continuing as new with runs still waiting, on a server that suggests it after every event. Three
+ * runs wait in its first task; the second execution starts with two of them waiting, and is the one recorded.
+ */
+async function recordContinued(env: TestWorkflowEnvironment, mode: Mode) {
+  const requests = [5, 6, 7].map((index) => requestOf(mode === "with-interceptors" ? 1 : 2, index));
+  const { worker, client } = await connect(env, mode, new Map());
+  const [first] = requests;
+  if (!first) throw new Error("no request");
+  const queueId = agentQueueWorkflowId(first.roomId, first.agentId);
+  let firstRunId: string | undefined;
+  for (const request of requests) {
+    const handle = await client.workflow.signalWithStart(AGENT_QUEUE_WORKFLOW, {
+      workflowId: queueId,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [],
+      signal: ENQUEUE_RUN_SIGNAL,
+      signalArgs: [request],
+    });
+    firstRunId ??= handle.signaledRunId;
+  }
+  await worker.runUntil(async () => {
+    for (const request of requests) {
+      const run = client.workflow.getHandle(runWorkflowId(request.runId));
+      while (
+        !(await run.describe().then(
+          () => true,
+          () => false,
+        ))
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      await run.result();
+    }
+  });
+  // Continued once more after the last run, the queue waits, empty, for the next one.
+  await client.workflow.getHandle(queueId).terminate();
+  const events = (await client.workflow.getHandle(queueId, firstRunId).fetchHistory()).events ?? [];
+  const second = events.at(-1)?.workflowExecutionContinuedAsNewEventAttributes?.newExecutionRunId ?? undefined;
+  if (!second) throw new Error("the queue did not continue as new");
+  await write(client, `${HISTORIES_DIR}${mode}/`, "agent-queue-continued", queueId, second);
 }
 
 // With a tracer provider, the client's interceptor has a span to put in the headers, as the API's request does.
 startTelemetry({ serviceName: "agora-histories" });
 const env = await TestWorkflowEnvironment.createLocal();
+const continuing = await TestWorkflowEnvironment.createLocal({
+  server: { extraArgs: ["--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=1"] },
+});
 try {
-  await record(env, "with-interceptors");
-  await record(env, "without-interceptors");
+  for (const mode of ["with-interceptors", "without-interceptors"] as const) {
+    await record(env, mode);
+    await recordContinued(continuing, mode);
+  }
 } finally {
+  await continuing.teardown();
   await env.teardown();
   await shutdownTelemetry(1_000);
 }
