@@ -49,8 +49,8 @@ async function runToEnd(request: RunRequest): Promise<unknown> {
 }
 
 /**
- * What the Room's log holds of the run: the agents' messages, and each state, with its reason when it has one: since
- * #233 a run that failed or stopped has none in the Room, only in its record.
+ * What the Room's log holds of the run: the agents' messages, and each state, with its reason when it has one: a run
+ * that stopped at a limit says which, and one that failed says not why, which stays in its record (ADR-0040).
  */
 async function roomLog(deps: TestDeps, owner: AuthContext, roomId: string) {
   const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
@@ -85,7 +85,7 @@ it("a run with its limit of steps reduced to 2 ends limit_reached, without posti
   expect(runtime.modelCalls).toBe(2);
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "limit_reached"],
+    states: ["queued", "working", "limit_reached:step_limit"],
   });
 });
 
@@ -102,7 +102,7 @@ it("a run whose calls to the model cost past its reduced limit ends limit_reache
   expect(runtime.modelCalls).toBe(2);
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "limit_reached"],
+    states: ["queued", "working", "limit_reached:cost_limit"],
   });
 });
 
@@ -119,7 +119,7 @@ it("a reply whose last call to the model passes the limit of cost ends limit_rea
   expect(end).toEqual({ outcome: "cost_limit" });
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "limit_reached"],
+    states: ["queued", "working", "limit_reached:cost_limit"],
   });
 });
 
@@ -183,7 +183,7 @@ it("a run whose active work passes its reduced limit of time ends limit_reached,
   expect(runtime.modelCalls).toBeLessThan(50);
   expect(await roomLog(deps, owner, roomId)).toEqual({
     agentMessages: [],
-    states: ["queued", "working", "limit_reached"],
+    states: ["queued", "working", "limit_reached:active_time_limit"],
   });
 });
 
