@@ -302,10 +302,11 @@ const CUT = [
   ["cut", "Engineering handbook", "Page in Team handbook", "file-text"],
   ["cut", "API reference", "Page in Specs", "file-text"],
 ];
+// The page lists the first two, so they are one skipped for its type and one for its size (#240).
 const SKIPPED = [
   ["skipped", "Office floor plan.png", "File in Roadmap · 3.1 MB", "image", "Images aren't supported."],
-  ["skipped", "Q3 board recording.mp4", "File in Meeting notes · 1.2 GB", "video", "Video isn't supported."],
   ["skipped", "Market study 2026.pdf", "File in Roadmap · 64 MB", "file-text", "Over 50 MB, the limit for a file."],
+  ["skipped", "Q3 board recording.mp4", "File in Meeting notes · 1.2 GB", "video", "Video isn't supported."],
 ];
 const EDIT = ["outline", "Edit selection", "list-checks"];
 const notionPage = (cfg, cut = CUT, skipped = SKIPPED, counts = ["3", "12"]) =>
@@ -457,6 +458,12 @@ function build(file) {
     throw new Error(`${file}: pen failed, see logs/${file}.txt`);
   }
   const doc = JSON.parse(readFileSync(pen, "utf8"));
+  // A literal, not PENDING: emptying PENDING must fail here too. The founder's approval is pending (#2, review 1 of #263).
+  const unmarked = doc.children.map((n) => n.name).filter((name) => !name.endsWith(" · pending founder approval"));
+  if (unmarked.length) {
+    rmSync(exportDir, { recursive: true, force: true });
+    throw new Error(`${file}: screens without "pending founder approval": ${unmarked.join(", ")}`);
+  }
   // The screens drawn, not the PNGs in exportDir: pen.dev can exit 0 with some of them missing (#224).
   const ids = new Map(doc.children.map((n) => [n.name, n.id]));
   movePngs(

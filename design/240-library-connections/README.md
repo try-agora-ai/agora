@@ -25,7 +25,7 @@ Os PNG ficam em `png/<tela>.png` (escala 1, 1440 × 900), e os dos componentes n
 | Sincronizando | `library-connections-notion-syncing-…` (e o Drive em `library-connections-connected-…`) |
 | Sincronizado com a contagem | `library-connections-notion-synced-…` |
 | Com erro | `library-connections-notion-sync-error-…` (e o Drive em `library-connections-needs-reconnecting-…`) |
-| Documentos cortados pelo teto e ignorados (tipo ou tamanho), com a contagem | `library-connections-notion-synced-…` (as duas listas e os contadores) |
+| Documentos cortados pelo teto e ignorados (tipo ou tamanho), com a contagem | `library-connections-notion-synced-…` (as duas listas e os contadores; entre os ignorados, um pelo tipo e o PDF de 64 MB pelo tamanho) |
 | "Needs reconnecting", com "Reconnect" | `library-connections-needs-reconnecting-…`, `library-connections-notion-needs-reconnecting-…`, `library-connections-reconnect-notion-…` |
 | Reconexão recusada (conta de outro workspace do Notion) | `library-connections-reconnect-refused-…` |
 | Files: enviar e arrastar | `library-files-no-files-…`, `library-files-uploading-…`, `library-files-dragging-…` |
@@ -87,3 +87,4 @@ Entraram num módulo novo da área `Library`, `design/spike-pen/lib/library.mjs`
 - Sem estado de carregamento da lista: o código mostra um `Skeleton` da altura de uma linha.
 - A página de outro provedor que não o Notion não foi desenhada: a do Drive é a mesma, com pastas e shared drives no lugar de páginas e bases de dados.
 - Desconectar uma Connection não está na issue nem no épico e não foi desenhado.
+- Os checks de desenho (`check-pen.mjs`, `bun run test:scripts`) conferem tokens, referências e a exportação, não as regras do produto. Duas têm guarda própria: `build.mjs` recusa um `.pen` com uma tela sem "· pending founder approval" no nome, e um teste de `scripts/design-generators.test.mjs` exige que a página de uma Connection liste um documento ignorado pelo tamanho. Que um member não veja "Connections" na sidebar só se confere nos PNG.

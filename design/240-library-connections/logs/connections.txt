@@ -13,20 +13,20 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / No connections · pending founder approval": "OZGv4" (= screen)
-"Page": "Bo2V3"
-"Sidebar": "tILYB"
-"Content": "ceZ6z"
-"Main": "VwG0D"
-"Header": "andyd"
-"Title": "XzORN"
-"Description": "meVqR"
-"List": "G1Kzsm"
-"Notion": "vtHpA"
-"Google Drive": "eqF52"
-"Mark": "Z7Nul"
-"Files": "N5KiN"
-"Mark": "qexN6"
+"Library / Connections / No connections · pending founder approval": "eO7hM" (= screen)
+"Page": "J9wtyS"
+"Sidebar": "h7rTiU"
+"Content": "GLT4N"
+"Main": "GWWpl"
+"Header": "uVtWo"
+"Title": "APFAD"
+"Description": "uiD5V"
+"List": "cydko"
+"Notion": "Vnm8t"
+"Google Drive": "MVKf7"
+"Mark": "zPcfC"
+"Files": "PoPtD"
+"Mark": "a1yziO"
 ```
 
 ## issues detected:
@@ -44,20 +44,20 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Connected · pending founder approval": "yAImJ" (= screen)
-"Page": "M66FsK"
-"Sidebar": "HLk3Q"
-"Content": "d0ryF"
-"Main": "mBGMx"
-"Header": "Srt0X"
-"Title": "ayz8B"
-"Description": "Xk66r"
-"List": "x7Usi"
-"Notion": "hEE0T"
-"Google Drive": "hnPkJ"
-"Mark": "wfzLZ"
-"Files": "U8p0V"
-"Mark": "QdUwE"
+"Library / Connections / Connected · pending founder approval": "Mmlln" (= screen)
+"Page": "L2pr5o"
+"Sidebar": "q0rWD"
+"Content": "JzTS9"
+"Main": "aLJXv"
+"Header": "O0Sf57"
+"Title": "tjIIc"
+"Description": "G6cTq"
+"List": "QWsZ8"
+"Notion": "dte8f"
+"Google Drive": "XYyJX"
+"Mark": "qUTaQ"
+"Files": "Y5jZ9"
+"Mark": "k5ujwq"
 ```
 
 ## issues detected:
@@ -74,59 +74,23 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Connect Notion · pending founder approval": "m52ivT" (= screen)
-"Page": "WxLnh"
-"Sidebar": "WcG0y"
-"Content": "Uoca8"
-"Main": "T4eXYV"
-"Header": "fF4uq"
-"Title": "j6lo36"
-"Description": "ktZsT"
-"List": "EZEAC"
-"Notion": "l03JDU"
-"Google Drive": "vH1sf"
-"Mark": "CdDa5"
-"Files": "KE45G"
-"Mark": "htGF9"
-"Scrim": "qLnej"
-"Dialog": "a6faDy"
-"Body": "ej0ga"
-```
-
-## issues detected:
-- Collapsed size: node 'agora:connection-row-not-connected-status' uses 'fit_content' sizing on the vertical axis but has no children to size from, so its vertical size collapses to zero and the node becomes invisible. Add children, or give it a fixed size or 'fill_container' sizing.
-- Node 'agora:app-sidebar-library-some-content' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
-- Node 'agora:dialog-form-small-default-body' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
-- Collapsed size: node 'agora:dialog-form-small-default-body' uses 'fit_content' sizing on the vertical axis but has no children to size from, so its vertical size collapses to zero and the node becomes invisible. Add children, or give it a fixed size or 'fill_container' sizing.
-
-
-Review these issues and attempt to resolve them in subsequent calls.
-
-
-OK
-
-Global variables (e.g. screen) carry over to subsequent calls!
-
-## Created nodes by name
-Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
-```
-"Library / Connections / Connect Google Drive · pending founder approval": "tB1wh" (= screen)
-"Page": "RF9AI"
-"Sidebar": "AMgyf"
-"Content": "J7dq1s"
-"Main": "z088c"
-"Header": "hK316"
-"Title": "prIi4"
-"Description": "HqLOM"
-"List": "AIuBs"
-"Notion": "IqiTW"
-"Google Drive": "g2qDu"
-"Mark": "C5wau"
-"Files": "OiWgv"
-"Mark": "OYMhs"
-"Scrim": "H9OAJ"
-"Dialog": "AiXoJ"
-"Body": "Z1Y22"
+"Library / Connections / Connect Notion · pending founder approval": "nzDb8" (= screen)
+"Page": "kHrz0"
+"Sidebar": "i4DgxE"
+"Content": "kcj8h"
+"Main": "o8G1g"
+"Header": "rZ49Z"
+"Title": "G7GKW"
+"Description": "Bl2dh"
+"List": "mpd6E"
+"Notion": "YgMiR"
+"Google Drive": "nKfyU"
+"Mark": "x3X20U"
+"Files": "hAyrl"
+"Mark": "d7Nr0"
+"Scrim": "qSNPv"
+"Dialog": "G2QKj"
+"Body": "Q4O2W"
 ```
 
 ## issues detected:
@@ -146,20 +110,56 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Back from Notion · Connecting · pending founder approval": "rWvI0" (= screen)
-"Page": "A0mlV2"
-"Sidebar": "ymAo5"
-"Content": "Hu5tk"
-"Main": "pH96p"
-"Header": "dKCQO"
-"Title": "p6iFH1"
-"Description": "BF37b"
-"List": "EqdMv"
-"Notion": "LvYZb"
-"Google Drive": "tuORy"
-"Mark": "bqJ98"
-"Files": "ZbXck"
-"Mark": "h0z3ek"
+"Library / Connections / Connect Google Drive · pending founder approval": "D1TnfR" (= screen)
+"Page": "oZjmG"
+"Sidebar": "YtZSJ"
+"Content": "SM12F"
+"Main": "DmVup"
+"Header": "SKsOP"
+"Title": "SOudy"
+"Description": "QJeKa"
+"List": "Niw33"
+"Notion": "ulZuU"
+"Google Drive": "D70c3P"
+"Mark": "XQXeC"
+"Files": "rymJO"
+"Mark": "v7NDd"
+"Scrim": "W3aYn"
+"Dialog": "tV7lh"
+"Body": "I6UtrI"
+```
+
+## issues detected:
+- Collapsed size: node 'agora:connection-row-not-connected-status' uses 'fit_content' sizing on the vertical axis but has no children to size from, so its vertical size collapses to zero and the node becomes invisible. Add children, or give it a fixed size or 'fill_container' sizing.
+- Node 'agora:app-sidebar-library-some-content' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
+- Node 'agora:dialog-form-small-default-body' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
+- Collapsed size: node 'agora:dialog-form-small-default-body' uses 'fit_content' sizing on the vertical axis but has no children to size from, so its vertical size collapses to zero and the node becomes invisible. Add children, or give it a fixed size or 'fill_container' sizing.
+
+
+Review these issues and attempt to resolve them in subsequent calls.
+
+
+OK
+
+Global variables (e.g. screen) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Library / Connections / Back from Notion · Connecting · pending founder approval": "IwYWw" (= screen)
+"Page": "THW1j"
+"Sidebar": "u8YI87"
+"Content": "NSDL2"
+"Main": "iNsw3"
+"Header": "WNjQP"
+"Title": "wZTGj"
+"Description": "znLmH"
+"List": "VHkKa"
+"Notion": "T5MCX"
+"Google Drive": "MGvew"
+"Mark": "U3gv6D"
+"Files": "u9pLg"
+"Mark": "CNSpJ"
 ```
 
 ## issues detected:
@@ -177,21 +177,21 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Not authorized · pending founder approval": "w4JVIV" (= screen)
-"Page": "UOYE3"
-"Sidebar": "pwl81"
-"Content": "vkOzh"
-"Main": "KRmUz"
-"Header": "YkYKe"
-"Title": "cK38c"
-"Description": "XqK9R"
-"Notice": "Ea9Os"
-"List": "UQWCx"
-"Notion": "EobiU"
-"Google Drive": "n4qdTY"
-"Mark": "eLSdp"
-"Files": "vA5EC"
-"Mark": "oLwWv"
+"Library / Connections / Not authorized · pending founder approval": "eq0fT" (= screen)
+"Page": "RAkit"
+"Sidebar": "z8LcRR"
+"Content": "w1FbqH"
+"Main": "c4Sq8"
+"Header": "y735zg"
+"Title": "SBrmg"
+"Description": "OmOcs"
+"Notice": "Q6jmRd"
+"List": "j1ZRg"
+"Notion": "k4sO39"
+"Google Drive": "R3xd6"
+"Mark": "o78lNM"
+"Files": "PqEN9"
+"Mark": "p9XZn4"
 ```
 
 ## issues detected:
@@ -209,21 +209,21 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Expired · pending founder approval": "v0lzMW" (= screen)
-"Page": "P3oixG"
-"Sidebar": "pVGU4"
-"Content": "LMYo2"
-"Main": "NsRQF"
-"Header": "O8UAUE"
-"Title": "RtFCM"
-"Description": "rbOOH"
-"Notice": "f7msX6"
-"List": "bMgVM"
-"Notion": "b3XBN"
-"Google Drive": "hDtbX"
-"Mark": "A7ogo"
-"Files": "ZchyN"
-"Mark": "S0yrH"
+"Library / Connections / Expired · pending founder approval": "exVYR" (= screen)
+"Page": "Hq33t"
+"Sidebar": "eX5z4"
+"Content": "jPnNc"
+"Main": "HRT72"
+"Header": "kXAN6"
+"Title": "b5rdx9"
+"Description": "lhvdp"
+"Notice": "H3Jt8"
+"List": "x32Ex"
+"Notion": "dSkr4"
+"Google Drive": "omwiw"
+"Mark": "zTXHm"
+"Files": "WCaug"
+"Mark": "aQyC4"
 ```
 
 ## issues detected:
@@ -241,23 +241,23 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Choose Notion pages · pending founder approval": "mDPSu" (= screen)
-"Page": "dAycJ"
-"Sidebar": "eOpcO"
-"Content": "gXf7y"
-"Main": "ZvikQ"
-"Header": "X1XWqc"
-"Title": "zR7AL"
-"Description": "JhibI"
-"List": "KHqPt"
-"Notion": "M9d3Vi"
-"Google Drive": "LEiy5"
-"Mark": "B8MUPw"
-"Files": "gKMmK"
-"Mark": "R4xah2"
-"Scrim": "zRfus"
-"Dialog": "EnVxO"
-"Body": "giBss"
+"Library / Connections / Choose Notion pages · pending founder approval": "V1AdL" (= screen)
+"Page": "c8a6QN"
+"Sidebar": "OcdEN"
+"Content": "ncpyn"
+"Main": "Wka13"
+"Header": "masx4"
+"Title": "MnVZ5"
+"Description": "VFdZR"
+"List": "RnTSy"
+"Notion": "R35gtT"
+"Google Drive": "jRaBg"
+"Mark": "p7SkKR"
+"Files": "TFEFQ"
+"Mark": "w9kQp"
+"Scrim": "eoB3k"
+"Dialog": "L1vtZ"
+"Body": "f1uGeT"
 ```
 
 ## issues detected:
@@ -277,23 +277,23 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Choose Google Drive folders · pending founder approval": "ccizf" (= screen)
-"Page": "WIouN"
-"Sidebar": "PiMuI"
-"Content": "my13y"
-"Main": "SOQpl"
-"Header": "ReFYD"
-"Title": "smjG4"
-"Description": "RJOKx"
-"List": "Gps9Z"
-"Notion": "q2QNB"
-"Google Drive": "mXn28"
-"Mark": "C2rRpz"
-"Files": "Wt396"
-"Mark": "LnN8P"
-"Scrim": "kEyql"
-"Dialog": "mVTUX"
-"Body": "vULWh"
+"Library / Connections / Choose Google Drive folders · pending founder approval": "t0O6R8" (= screen)
+"Page": "ujg3G"
+"Sidebar": "TgQhV"
+"Content": "mTwfm"
+"Main": "iJ52y"
+"Header": "l8vSU6"
+"Title": "f9I9y5"
+"Description": "NZhS9"
+"List": "KnKdE"
+"Notion": "s1QlVG"
+"Google Drive": "ECd1n"
+"Mark": "F2qOVf"
+"Files": "PbPB6"
+"Mark": "oqKzZ"
+"Scrim": "AIdS9"
+"Dialog": "XIoBd"
+"Body": "ASFml"
 ```
 
 ## issues detected:
@@ -313,20 +313,20 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Needs reconnecting · pending founder approval": "FODVv" (= screen)
-"Page": "XOM6I"
-"Sidebar": "IVdPU"
-"Content": "dceBg"
-"Main": "mqgla"
-"Header": "PSR0g"
-"Title": "U56Wej"
-"Description": "znfMK"
-"List": "Y4ljkP"
-"Notion": "nExKe"
-"Google Drive": "f2V6n9"
-"Mark": "xcBiv"
-"Files": "hOQwv"
-"Mark": "zx9sL"
+"Library / Connections / Needs reconnecting · pending founder approval": "J31gaX" (= screen)
+"Page": "WhqDi"
+"Sidebar": "PyZMK"
+"Content": "rjePf"
+"Main": "hlEeO"
+"Header": "z9hSD"
+"Title": "IEy8r"
+"Description": "tDBTI"
+"List": "A6IcU6"
+"Notion": "Ovxo1"
+"Google Drive": "a5Gez"
+"Mark": "Wcod4"
+"Files": "wFqKc"
+"Mark": "Su5xn"
 ```
 
 ## issues detected:
@@ -343,17 +343,17 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Member view · pending founder approval": "J5pck" (= screen)
-"Page": "Y6cXr7"
-"Sidebar": "tDONC"
-"Content": "yTVhF"
-"Main": "QsFEk"
-"Header": "IiyLe"
-"Title": "H1KKg5"
-"List": "GWesR"
-"Atlas": "E4f5XH"
-"Editor": "KhQuS"
-"Scout": "g5Rf2G"
+"Library / Connections / Member view · pending founder approval": "BNh3z" (= screen)
+"Page": "Dv1x7"
+"Sidebar": "Z1hnx"
+"Content": "lIFaU"
+"Main": "LYYut"
+"Header": "C9c08q"
+"Title": "Y30RN"
+"List": "CkJIh"
+"Atlas": "W3NiX"
+"Editor": "XHiZa"
+"Scout": "FJ34I"
 ```
 
 ## issues detected:
@@ -370,22 +370,22 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Connections / Member view · Direct link · pending founder approval": "rfPEE" (= screen)
-"Page": "gVvYQ"
-"Sidebar": "q7oP4"
-"Content": "quV1Y"
-"Main": "skF9Q"
-"Empty": "CuSxp"
-"Icon": "KITlE"
-"Icon / Lucide / file-question": "Vjw0W"
-"Texts": "Y1LBb"
-"Title": "MJGrp"
-"Body": "HqKug"
-"Go to Agents": "DD7GX"
+"Library / Connections / Member view · Direct link · pending founder approval": "oip5h" (= screen)
+"Page": "Ze9Rz"
+"Sidebar": "A25Udu"
+"Content": "rkBVT"
+"Main": "PD8yO"
+"Empty": "i9tVsl"
+"Icon": "o2XqZ"
+"Icon / Lucide / file-question": "VVTNm"
+"Texts": "NZTjM"
+"Title": "jZsau"
+"Body": "SvcKq"
+"Go to Agents": "TXHpy"
 ```
 
 ## issues detected:
-- Icon 'file-question' on node 'Vjw0W' was not found in the 'lucide' icon set.
+- Icon 'file-question' on node 'VVTNm' was not found in the 'lucide' icon set.
 - Node 'agora:app-sidebar-library-some-content' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
 
 
@@ -397,18 +397,18 @@ OK
 Global variables (e.g. ids) carry over to subsequent calls!
 
 ## Print output
-Exported /tmp/pen-connections-s9tdpu/OZGv4.png  
-Exported /tmp/pen-connections-s9tdpu/yAImJ.png  
-Exported /tmp/pen-connections-s9tdpu/m52ivT.png  
-Exported /tmp/pen-connections-s9tdpu/tB1wh.png  
-Exported /tmp/pen-connections-s9tdpu/rWvI0.png  
-Exported /tmp/pen-connections-s9tdpu/w4JVIV.png  
-Exported /tmp/pen-connections-s9tdpu/v0lzMW.png  
-Exported /tmp/pen-connections-s9tdpu/mDPSu.png  
-Exported /tmp/pen-connections-s9tdpu/ccizf.png  
-Exported /tmp/pen-connections-s9tdpu/FODVv.png  
-Exported /tmp/pen-connections-s9tdpu/J5pck.png  
-Exported /tmp/pen-connections-s9tdpu/rfPEE.png
+Exported /tmp/pen-connections-Dax9lq/eO7hM.png  
+Exported /tmp/pen-connections-Dax9lq/Mmlln.png  
+Exported /tmp/pen-connections-Dax9lq/nzDb8.png  
+Exported /tmp/pen-connections-Dax9lq/D1TnfR.png  
+Exported /tmp/pen-connections-Dax9lq/IwYWw.png  
+Exported /tmp/pen-connections-Dax9lq/eq0fT.png  
+Exported /tmp/pen-connections-Dax9lq/exVYR.png  
+Exported /tmp/pen-connections-Dax9lq/V1AdL.png  
+Exported /tmp/pen-connections-Dax9lq/t0O6R8.png  
+Exported /tmp/pen-connections-Dax9lq/J31gaX.png  
+Exported /tmp/pen-connections-Dax9lq/BNh3z.png  
+Exported /tmp/pen-connections-Dax9lq/oip5h.png
 
 
 Saved /home/acer-nitro/work/agora-wt-240/design/240-library-connections/connections.pen

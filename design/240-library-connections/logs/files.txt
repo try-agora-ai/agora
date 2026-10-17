@@ -13,21 +13,21 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Files / No files · pending founder approval": "faKEK" (= screen)
-"Page": "vJsSv"
-"Sidebar": "UYuIi"
-"Content": "NqdXM"
-"Main": "Ridkn"
-"Back": "qUyPl"
-"Icon / Lucide / chevron-left": "aZIdJ"
-"Label": "meq9a"
-"Title": "XOS2n"
-"Mark": "i9dWL"
-"Texts": "AjnXc"
-"Name": "E6mPB"
-"Meta": "p7OBC"
-"Drop zone": "n3vEIG"
-"No files": "y6zmxf"
+"Library / Files / No files · pending founder approval": "EoQ8u" (= screen)
+"Page": "XcDwJ"
+"Sidebar": "QYGmU"
+"Content": "juMfR"
+"Main": "Aynyd"
+"Back": "i6KdVs"
+"Icon / Lucide / chevron-left": "lz5Kn"
+"Label": "EdRXi"
+"Title": "Z2BrgI"
+"Mark": "JyLkc"
+"Texts": "zTvBK"
+"Name": "NJIuE"
+"Meta": "gVRzH"
+"Drop zone": "b4GZu"
+"No files": "JCp0b"
 ```
 
 ## issues detected:
@@ -44,25 +44,25 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Files / Dragging · pending founder approval": "AUW4a" (= screen)
-"Page": "LVIeL"
-"Sidebar": "T7imeG"
-"Content": "c6mf9"
-"Main": "JWvOJ"
-"Back": "QonhR"
-"Icon / Lucide / chevron-left": "jb5Sc"
-"Label": "aacJQ"
-"Title": "pXdJ8"
-"Mark": "tSu94"
-"Texts": "WwqDy"
-"Name": "xruni"
-"Meta": "MBMKf"
-"Drop zone": "bbje2"
-"List": "d8BupH"
-"pricing-2026.csv": "M0KClC"
-"sales-playbook.docx": "k1JxV"
-"support-tickets-2025.txt": "rHDW0"
-"signed-contract-scan.pdf": "x8HfY"
+"Library / Files / Dragging · pending founder approval": "gqvf2" (= screen)
+"Page": "stxuZ"
+"Sidebar": "kpXmG"
+"Content": "FDeJb"
+"Main": "gPtkM"
+"Back": "NaiAS"
+"Icon / Lucide / chevron-left": "F3smDv"
+"Label": "kfdnj"
+"Title": "d06LyS"
+"Mark": "YV60c"
+"Texts": "Tf93W"
+"Name": "u6YG8v"
+"Meta": "i75L1l"
+"Drop zone": "IHW0Q"
+"List": "y5GsM"
+"pricing-2026.csv": "kK7Kh"
+"sales-playbook.docx": "iA0b9"
+"support-tickets-2025.txt": "DXFJC"
+"signed-contract-scan.pdf": "EWFHB"
 ```
 
 ## issues detected:
@@ -79,26 +79,26 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Files / Uploading · pending founder approval": "OGQUh" (= screen)
-"Page": "U727c"
-"Sidebar": "Y1BTT"
-"Content": "B4uTkz"
-"Main": "Edf6C"
-"Back": "k14yD"
-"Icon / Lucide / chevron-left": "tSteU"
-"Label": "GwsMh"
-"Title": "Pwmp5"
-"Mark": "Jx76F"
-"Texts": "Yj8j4"
-"Name": "YjnE8"
-"Meta": "FNWFx"
-"Drop zone": "eEaom"
-"List": "IkWgx"
-"q3-board-deck.pptx": "iNkoA"
-"pricing-2026.csv": "UO3pi"
-"sales-playbook.docx": "Q0AACg"
-"support-tickets-2025.txt": "p9uNgI"
-"signed-contract-scan.pdf": "UCxLP"
+"Library / Files / Uploading · pending founder approval": "IrOsK" (= screen)
+"Page": "nUatq"
+"Sidebar": "bFwcR"
+"Content": "DhIcK"
+"Main": "AcoXc"
+"Back": "CZLmx"
+"Icon / Lucide / chevron-left": "Dzcoh"
+"Label": "xR2jl"
+"Title": "BACpk"
+"Mark": "njwxQ"
+"Texts": "bHf13"
+"Name": "tZeLf"
+"Meta": "P8gjq7"
+"Drop zone": "Xb7RA"
+"List": "u3R58"
+"q3-board-deck.pptx": "DslTT"
+"pricing-2026.csv": "vg0Xq"
+"sales-playbook.docx": "LsN5O"
+"support-tickets-2025.txt": "LW50P"
+"signed-contract-scan.pdf": "Xj0AF"
 ```
 
 ## issues detected:
@@ -115,25 +115,25 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Files / Uploaded · pending founder approval": "criGP" (= screen)
-"Page": "Cg7dC"
-"Sidebar": "jgZG2"
-"Content": "GKmER"
-"Main": "X1y8s"
-"Back": "Y1qYl"
-"Icon / Lucide / chevron-left": "BidmQ"
-"Label": "BCikF"
-"Title": "QHutm"
-"Mark": "s7kUv"
-"Texts": "IJSlp"
-"Name": "lI4LE"
-"Meta": "Y3UdG3"
-"Drop zone": "cghig"
-"List": "urPTc"
-"pricing-2026.csv": "cDeew"
-"sales-playbook.docx": "cX2Lp"
-"support-tickets-2025.txt": "G6RM3G"
-"signed-contract-scan.pdf": "CJ0ab"
+"Library / Files / Uploaded · pending founder approval": "bZAfg" (= screen)
+"Page": "K1ITT"
+"Sidebar": "SrYaF"
+"Content": "QclHb"
+"Main": "l0XWk"
+"Back": "jUeut"
+"Icon / Lucide / chevron-left": "DAQTH"
+"Label": "n4vWA"
+"Title": "pmeaa"
+"Mark": "GQPvm"
+"Texts": "vlTcS"
+"Name": "FebcA"
+"Meta": "D95LQ"
+"Drop zone": "f8DQs"
+"List": "ebGM3"
+"pricing-2026.csv": "yfovf"
+"sales-playbook.docx": "vjWyP"
+"support-tickets-2025.txt": "l4juHl"
+"signed-contract-scan.pdf": "j5LLRh"
 ```
 
 ## issues detected:
@@ -150,26 +150,26 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Files / Over 50 MB · pending founder approval": "R8VJA" (= screen)
-"Page": "H7xIP"
-"Sidebar": "FIpfM"
-"Content": "c22dl"
-"Main": "zw4Zy"
-"Back": "TctB6"
-"Icon / Lucide / chevron-left": "y1exsG"
-"Label": "VzVwJ"
-"Title": "fZDGt"
-"Mark": "AIxTj"
-"Texts": "A28EB"
-"Name": "i72Oq"
-"Meta": "nxfvs"
-"Notice": "mJz3T"
-"Drop zone": "E8HSj6"
-"List": "cBpF9"
-"pricing-2026.csv": "cixjZ"
-"sales-playbook.docx": "uCpRb"
-"support-tickets-2025.txt": "p2imYJ"
-"signed-contract-scan.pdf": "hKjdZ"
+"Library / Files / Over 50 MB · pending founder approval": "c0THy7" (= screen)
+"Page": "WPCIk"
+"Sidebar": "K3Sgd4"
+"Content": "R9jPt3"
+"Main": "EpmB9"
+"Back": "EsXuV"
+"Icon / Lucide / chevron-left": "rMNRo"
+"Label": "GTYym"
+"Title": "UxRc7"
+"Mark": "N7p9o"
+"Texts": "jMYQu"
+"Name": "Gnn5K"
+"Meta": "iZGBC"
+"Notice": "I3tX1j"
+"Drop zone": "Cjeps"
+"List": "Yk4kB"
+"pricing-2026.csv": "Gj57z"
+"sales-playbook.docx": "u2LIW"
+"support-tickets-2025.txt": "SxHwd"
+"signed-contract-scan.pdf": "tIIHW"
 ```
 
 ## issues detected:
@@ -186,26 +186,26 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Files / Unsupported type · pending founder approval": "WElhi" (= screen)
-"Page": "iapL7"
-"Sidebar": "A02JOl"
-"Content": "foKQc"
-"Main": "EyCiq"
-"Back": "zXUVp"
-"Icon / Lucide / chevron-left": "N0dMOJ"
-"Label": "Px5xe"
-"Title": "Gojxv"
-"Mark": "C0Kuyn"
-"Texts": "WkMBn"
-"Name": "dNNkn"
-"Meta": "SYchH"
-"Notice": "IQ8YW"
-"Drop zone": "T9Ssg"
-"List": "CQjKv"
-"pricing-2026.csv": "FXg3z"
-"sales-playbook.docx": "AsUqj"
-"support-tickets-2025.txt": "WEIK7"
-"signed-contract-scan.pdf": "g3FKP"
+"Library / Files / Unsupported type · pending founder approval": "Oc3E9" (= screen)
+"Page": "LKIYY"
+"Sidebar": "V4cjoY"
+"Content": "k57kJz"
+"Main": "JeTgS"
+"Back": "RRJvZ"
+"Icon / Lucide / chevron-left": "Q85Yt"
+"Label": "hOJ6K"
+"Title": "w15l2"
+"Mark": "o4UtTP"
+"Texts": "LPkdT"
+"Name": "HZ5up"
+"Meta": "j2h6YW"
+"Notice": "k5Qj9"
+"Drop zone": "kgtWD"
+"List": "PwNZt"
+"pricing-2026.csv": "Sn50l"
+"sales-playbook.docx": "o2Eyat"
+"support-tickets-2025.txt": "UDfXD"
+"signed-contract-scan.pdf": "G5o2B"
 ```
 
 ## issues detected:
@@ -220,12 +220,12 @@ OK
 Global variables (e.g. ids) carry over to subsequent calls!
 
 ## Print output
-Exported /tmp/pen-files-Bx9zPs/faKEK.png  
-Exported /tmp/pen-files-Bx9zPs/AUW4a.png  
-Exported /tmp/pen-files-Bx9zPs/OGQUh.png  
-Exported /tmp/pen-files-Bx9zPs/criGP.png  
-Exported /tmp/pen-files-Bx9zPs/R8VJA.png  
-Exported /tmp/pen-files-Bx9zPs/WElhi.png
+Exported /tmp/pen-files-IevDdZ/EoQ8u.png  
+Exported /tmp/pen-files-IevDdZ/gqvf2.png  
+Exported /tmp/pen-files-IevDdZ/IrOsK.png  
+Exported /tmp/pen-files-IevDdZ/bZAfg.png  
+Exported /tmp/pen-files-IevDdZ/c0THy7.png  
+Exported /tmp/pen-files-IevDdZ/Oc3E9.png
 
 
 Saved /home/acer-nitro/work/agora-wt-240/design/240-library-connections/files.pen

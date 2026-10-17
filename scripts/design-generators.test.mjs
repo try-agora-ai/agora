@@ -20,6 +20,7 @@ const TARGETS = {
   "180-profile-menu": ["sidebar", "components"],
   "21-owner-rooms": ["room-read-only", "all-rooms", "components"],
   "22-runs": ["runs", "components"],
+  "240-library-connections": ["connections", "status", "files", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
   "92-day-separator": ["screen", "components"],
@@ -86,3 +87,35 @@ for (const [generator, target] of cases) {
     assert.deepEqual(files(png), before);
   });
 }
+
+// Stands in for pen.dev and keeps only the commands it was sent, so a test can read what a screen draws.
+const RECORDING_PEN = `#!/usr/bin/env node
+require("node:fs").writeFileSync(process.env.PEN_COMMANDS, require("node:fs").readFileSync(0, "utf8"));
+process.exit(1);
+`;
+
+// fails if: no screen of a Connection's page lists a document skipped for its size, a state #240 asks for (review 1 of #263)
+test("240-library-connections status: a Connection's page shows a document skipped for its size", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "design-generator-test-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "pen"), RECORDING_PEN);
+  chmodSync(join(bin, "pen"), 0o755);
+  cpSync(join(design, "240-library-connections"), join(root, "design/240-library-connections"), { recursive: true });
+  cpSync(join(design, "move-pngs.mjs"), join(root, "design/move-pngs.mjs"));
+  const commands = join(root, "commands.txt");
+
+  spawnSync(process.execPath, [join(root, "design/240-library-connections/build.mjs"), "status"], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PEN_COMMANDS: commands },
+  });
+
+  const screens = readFileSync(commands, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("execute("))
+    .map((line) => JSON.parse(line.slice("execute(".length, -1)))
+    .filter(({ input }) => input.includes("Over 50 MB, the limit for a file."))
+    .map(({ description }) => description);
+  assert.notDeepEqual(screens, []);
+});
