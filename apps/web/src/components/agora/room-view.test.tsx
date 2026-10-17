@@ -570,7 +570,8 @@ it("a Room whose log has only system lines keeps its start, with the lines below
   expect(line).toHaveTextContent("Ada Lovelace added Bea Souza");
   const start = screen.queryByRole("heading", START);
   expect(start).toBeVisible();
-  expect(start?.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  if (!start) throw new Error("expected the start of the Room");
+  expect(start.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole("button", { name: "2 people in this Room" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Add people" })).toBeVisible();
 });
