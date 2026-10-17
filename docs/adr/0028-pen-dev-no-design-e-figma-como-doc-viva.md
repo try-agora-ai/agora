@@ -31,7 +31,7 @@ O design deixa de depender da cota da Figma e entra no diff, onde todo agente l�
 
 ## Como é conferido
 
-`node design/spike-pen/check-pen.mjs <arquivos .pen>` confere que a tela só usa componentes e variantes da biblioteca e variáveis `$agora:`; `scripts/check-pen.test.mjs`, no `bun run verify`, confere o check. O check não roda sobre `design/` no CI: rodá-lo é passo da issue de design, com a saída em `logs/check.txt`. Regra visual (quebra de texto, sobreposição, alinhamento) e a sincronização com o Figma são só revisão. No pull request de cada componente, o revisor confere nome do arquivo, do componente e das props contra o nome na biblioteca do pen.dev e a captura do app contra o PNG; também só revisão.
+`node design/spike-pen/check-pen.mjs <arquivos .pen>` confere que a tela só usa componentes e variantes da biblioteca e variáveis `$agora:`; `scripts/check-pen.test.mjs`, no `bun run verify`, confere o check. Os valores dos tokens são escritos em `build-lib.mjs`, e o `bun run check:tokens` (`scripts/check-tokens.mjs`, com teste), no `bun run verify`, acusa qualquer diferença entre as variáveis do `agora.lib.pen` e o `apps/web/src/index.css` (#87). O check não roda sobre `design/` no CI: rodá-lo é passo da issue de design, com a saída em `logs/check.txt`. Regra visual (quebra de texto, sobreposição, alinhamento) e a sincronização com o Figma são só revisão. No pull request de cada componente, o revisor confere nome do arquivo, do componente e das props contra o nome na biblioteca do pen.dev e a captura do app contra o PNG; também só revisão.
 
 ## Quando rever
 
