@@ -74,7 +74,7 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
     } catch (error) {
       const failure = failureOf(error);
       if (failure === undefined) throw error;
-      return await settled(() => endRun(request, failure));
+      return await settled(() => endRun(request, failure, lastHeartbeatOf(error)));
     }
     if (generated.kind === "cancelled") {
       // The safety net's timer stopped the turn while the workflow was not cancelled: the run ran out of time, and
@@ -150,4 +150,13 @@ function failureOf(error: unknown): RunFailure | undefined {
   if (cause.type === MODEL_STALLED) return "timeout";
   if (cause.type === "run_not_found") return undefined;
   return "unexpected_error";
+}
+
+/**
+ * #37: the heartbeat Temporal kept of a model's turn whose worker stopped answering on its last attempt, for the run
+ * to record what that attempt spent and the call it left open; undefined for any other failure, whose attempt wrote it.
+ */
+function lastHeartbeatOf(error: unknown): unknown {
+  if (!(error instanceof ActivityFailure) || !(error.cause instanceof TimeoutFailure)) return undefined;
+  return error.cause.lastHeartbeatDetails;
 }

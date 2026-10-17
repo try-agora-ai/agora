@@ -3,7 +3,13 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
-import { type AuthContext, createTemporalRunLauncher, listRoomEvents, queueRuns } from "@agora/domain";
+import {
+  type AuthContext,
+  createTemporalRunLauncher,
+  listRoomEvents,
+  listWorkspaceRuns,
+  queueRuns,
+} from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, roomWithAgent, testWorkerConnections } from "@agora/domain/testing";
 import { defaultPayloadConverter } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
@@ -260,4 +266,35 @@ it("killing the worker in the middle of a call to the model leaves the run's cos
   expect(results).toContainEqual(
     expect.objectContaining({ kind: "reply", cost: { microUsd: 20_000, complete: false } }),
   );
+});
+
+// fails if: the call a dead worker left open on the model's last attempt is counted only by an attempt that never
+// comes, nor what that attempt spent, so the failed run's cost reads as complete and short (review of #204, round 1)
+it("killing the worker on the model's last attempt records the open call as unknown and what the attempt spent", async () => {
+  const deps = makeTestDeps();
+  const { request, owner } = await queuedRun(deps);
+  const settings = { modelMaxAttempts: 1, heartbeatIntervalMs: 200 };
+  const doomed = await startDoomedWorker(3_000, { settings, modelCalls: 2 });
+  await launcher.launch(request);
+  await doomed.said("generating");
+  const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+  // Killed once the server holds a heartbeat of the third call, open: the two before it cost US$ 0.01 each.
+  const heartbeat = async () => {
+    const [payload] = (await handle.describe()).raw.pendingActivities?.[0]?.heartbeatDetails?.payloads ?? [];
+    return payload ? defaultPayloadConverter.fromPayload<{ steps: number; callOpen: boolean }>(payload) : null;
+  };
+  await expect.poll(heartbeat, { timeout: 10_000 }).toMatchObject({ steps: 2, callOpen: true });
+
+  doomed.child.kill("SIGKILL");
+  await once(doomed.child, "exit");
+  // No attempt is left: the survivor only runs the workflow to its end.
+  const worker = await runWorkerFor(env, new FakeAgentRuntime(), { deps, settings });
+  const end = await worker.runUntil(handle.result());
+
+  expect(end).toEqual({ outcome: "timeout" });
+  const listed = await listWorkspaceRuns(deps, owner, { limit: 10 });
+  if (!listed.ok) throw new Error(listed.error.code);
+  expect(listed.value.runs).toMatchObject([
+    { status: "failed", outcome: "timeout", unknownUsageCalls: 1, steps: 2, costMicroUsd: 20_000 },
+  ]);
 });

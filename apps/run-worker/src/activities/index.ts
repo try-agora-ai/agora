@@ -125,9 +125,19 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       return { outcome: ended.value.outcome };
     },
 
-    /** The run ends without posting, and records why (#19): or it stopped at a limit, or it failed (#20). */
-    async endRun(request: RunRequest, outcome: EndedBeforeReply | RunLimit | RunFailure): Promise<RunEnd> {
-      const ended = await endRunWithoutReply(deps, authOf(request), { runId: request.runId, outcome });
+    /**
+     * The run ends without posting, and records why (#19): or it stopped at a limit, or it failed (#20).
+     *
+     * #37: `lastHeartbeat` is the one Temporal kept of a model's turn whose worker stopped answering on its last
+     * attempt: what that attempt spent, and the call it left open, are recorded here, as no attempt after it will.
+     */
+    async endRun(
+      request: RunRequest,
+      outcome: EndedBeforeReply | RunLimit | RunFailure,
+      lastHeartbeat?: unknown,
+    ): Promise<RunEnd> {
+      const spent = lastHeartbeat === undefined ? undefined : leftBy(heartbeatOf(lastHeartbeat));
+      const ended = await endRunWithoutReply(deps, authOf(request), { runId: request.runId, outcome, spent });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The run could not end", ended.error.code);
       await reportEnd(request);
       return { outcome: ended.value.outcome };
@@ -152,12 +162,8 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       const fields = { runId: `run_${request.runId}`, attempt: context.info.attempt };
       // The source of the counter of attempts after the first of the model's turn (#37, observability).
       if (context.info.attempt > 1) deps.logger.info("run model call retried", fields);
-      let spent: RunSpent = { steps: before.steps, activeMs: before.activeMs, costMicroUsd: before.costMicroUsd };
+      let { spent, unknownUsageCalls } = leftBy(before);
       let spentAt = deps.clock.now().getTime();
-      // A worker that died with a call open: the provider was paid for it, and its usage never arrived. Counted from
-      // the start of the generation, so a worker that died before the call is counted too: the cost errs as unknown,
-      // never as complete.
-      let unknownUsageCalls = before.unknownUsageCalls + (before.callOpen ? 1 : 0);
       let callOpen = false;
       const details = (now: RunSpent): Heartbeat => ({ ...now, unknownUsageCalls, callOpen });
       // A call to the model can outlast many beats without telling `onSpent`: each beat adds the time worked since
@@ -289,6 +295,19 @@ function heartbeatOf(details: unknown): Heartbeat {
     costMicroUsd: value("costMicroUsd"),
     unknownUsageCalls: value("unknownUsageCalls"),
     callOpen: field("callOpen") === true,
+  };
+}
+
+/**
+ * What the attempts up to the one that kept `heartbeat` spent. A call left open there was paid for, and its usage never
+ * arrived; the time before a call counts as one too, as a worker may die before or after it starts: the cost errs as
+ * unknown, never as complete.
+ */
+function leftBy(heartbeat: Heartbeat): { spent: RunSpent; unknownUsageCalls: number } {
+  const { steps, activeMs, costMicroUsd } = heartbeat;
+  return {
+    spent: { steps, activeMs, costMicroUsd },
+    unknownUsageCalls: heartbeat.unknownUsageCalls + (heartbeat.callOpen ? 1 : 0),
   };
 }
 
