@@ -2975,6 +2975,288 @@ const daySeparators = Object.entries(dayLabel).map(([day, label]) => {
   );
 });
 
+// #89: the sidebar as it is in production (apps/web, app-sidebar.tsx), copied, not redesigned. The sizes are the
+// ones the running app measures; the texts keep its line heights (13/19.5, 12/18, 11/17).
+// The Tailwind `sidebar-foreground/64` of "No Rooms yet" is a variable derived from the token (docs/DESIGN.md).
+variables["color/sidebar-foreground-64"] = { type: "color", value: `${colors["sidebar-foreground"]}a3` };
+
+// One link of the sidebar: a page of Manage, and the row of a Room in production (the "@" of a mention follows the
+// label there). Active is the page or the Room open, in the sidebar's primary colour.
+const navItems = ["Default", "Active"].map((state) => {
+  const id = `nav-item-${state.toLowerCase()}`;
+  const color = state === "Active" ? "$color/sidebar-primary-foreground" : "$color/sidebar-foreground";
+  return component(
+    id,
+    "Navigation",
+    "Item",
+    { State: state },
+    {
+      width: 240,
+      height: 36,
+      layout: "horizontal",
+      gap: "$spacing/2",
+      padding: "$spacing/2",
+      alignItems: "center",
+      cornerRadius: "$radius/lg",
+      ...(state === "Active" && { fill: "$color/sidebar-primary" }),
+      children: [
+        icon(`${id}-icon`, "users", 20, color),
+        text(`${id}-label`, "Label", "Members", 13, "500", color, {
+          lineHeight: 1.5,
+          textGrowth: "fixed-width",
+          width: "fill_container",
+        }),
+      ],
+    },
+  );
+});
+
+// The whole sidebar, as an Owner sees it (a member has no Manage: the screen turns `-area-manage` off). Area is the
+// area open, the only one whose button shows its name; Rooms=Empty says "No Rooms yet" under the label. Manage lists
+// its pages instead of the Rooms, so it has only Rooms=Some. Work has a Room open; Library and Manage → Members open
+// a page, so in Library no Room is active.
+const AREAS = [
+  ["Work", "panels-top-left"],
+  ["Library", "library"],
+  ["Manage", "settings-2"],
+];
+const sidebarVariants = [
+  ["Work", "Some"],
+  ["Work", "Empty"],
+  ["Library", "Some"],
+  ["Library", "Empty"],
+  ["Manage", "Some"],
+];
+const navItemRef = (id, name, state, glyph, label) => ({
+  type: "ref",
+  id,
+  name,
+  ref: `nav-item-${state.toLowerCase()}`,
+  width: "fill_container",
+  descendants: {
+    [`nav-item-${state.toLowerCase()}-icon`]: { icon: glyph, name: `Icon / Lucide / ${glyph}` },
+    [`nav-item-${state.toLowerCase()}-label`]: { content: label },
+  },
+});
+const groupLabel = (id, content) =>
+  text(id, "Label", content, 12, "400", "$color/sidebar-foreground", {
+    lineHeight: LINE_12,
+    textGrowth: "fixed-width",
+    width: "fill_container",
+  });
+const appSidebars = sidebarVariants.map(([area, rooms]) => {
+  const id = `app-sidebar-${area}-${rooms}`.toLowerCase();
+  const areaButton = ([name, glyph]) =>
+    name === area
+      ? {
+          type: "frame",
+          id: `${id}-area-${name.toLowerCase()}`,
+          name,
+          // w-31 for Work and Library; Manage grows with its padding (px-3), as the code draws it.
+          ...(name === "Manage" ? { padding: [0, "$spacing/3"] } : { width: 124, padding: [0, "$spacing/4"] }),
+          height: 40,
+          layout: "horizontal",
+          gap: "$spacing/2",
+          justifyContent: "center",
+          alignItems: "center",
+          cornerRadius: "$radius/lg",
+          fill: "$color/secondary",
+          children: [
+            icon(`${id}-area-${name.toLowerCase()}-icon`, glyph, 20, "$color/foreground"),
+            text(`${id}-area-${name.toLowerCase()}-label`, "Label", name, 13, "500", "$color/foreground", {
+              lineHeight: 1.5,
+            }),
+          ],
+        }
+      : {
+          type: "frame",
+          id: `${id}-area-${name.toLowerCase()}`,
+          name,
+          width: 40,
+          height: 40,
+          layout: "horizontal",
+          justifyContent: "center",
+          alignItems: "center",
+          cornerRadius: "$radius/lg",
+          children: [icon(`${id}-area-${name.toLowerCase()}-icon`, glyph, 20, "$color/sidebar-foreground")],
+        };
+  const roomsGroup = [
+    {
+      type: "frame",
+      id: `${id}-rooms-head`,
+      name: "Head",
+      width: "fill_container",
+      height: 24,
+      layout: "horizontal",
+      alignItems: "center",
+      children: [
+        groupLabel(`${id}-rooms-label`, "Rooms"),
+        {
+          type: "frame",
+          id: `${id}-new-room`,
+          name: "New room",
+          width: 24,
+          height: 24,
+          layout: "horizontal",
+          justifyContent: "center",
+          alignItems: "center",
+          cornerRadius: "$radius/md",
+          children: [icon(`${id}-new-room-icon`, "plus", 24, "$color/sidebar-foreground")],
+        },
+      ],
+    },
+    rooms === "Empty"
+      ? text(`${id}-no-rooms`, "No Rooms", "No Rooms yet", 12, "400", "$color/sidebar-foreground-64", {
+          lineHeight: LINE_12,
+        })
+      : {
+          type: "frame",
+          id: `${id}-rooms-list`,
+          name: "Rooms",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/1",
+          children: [
+            ["Weekly sync", "Default"],
+            ["Launch plan", area === "Work" ? "Active" : "Default"],
+            ["General", "Default"],
+          ].map(([name, state], i) => navItemRef(`${id}-room-${i + 1}`, `Item / ${name}`, state, "hash", name)),
+        },
+  ];
+  const manageGroup = [
+    groupLabel(`${id}-manage-label`, "Manage"),
+    {
+      type: "frame",
+      id: `${id}-manage-list`,
+      name: "Pages",
+      width: "fill_container",
+      layout: "vertical",
+      gap: "$spacing/1",
+      children: [
+        ["Members", "users", "Active"],
+        ["All rooms", "messages-square", "Default"],
+        ["Runs", "activity", "Default"],
+      ].map(([name, glyph, state], i) => navItemRef(`${id}-page-${i + 1}`, `Item / ${name}`, state, glyph, name)),
+    },
+  ];
+  return component(
+    id,
+    "Navigation",
+    "AppSidebar",
+    { Area: area, Rooms: rooms },
+    {
+      width: 272,
+      height: 900,
+      layout: "vertical",
+      gap: "$spacing/4",
+      padding: "$spacing/4",
+      fill: "$color/sidebar",
+      // The border-r of the code: a stroke on the right edge only.
+      stroke: "$color/sidebar-border",
+      strokeWidth: { right: 1 },
+      strokeAlignment: "inner",
+      children: [
+        {
+          type: "frame",
+          id: `${id}-header`,
+          name: "Header",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/4",
+          children: [
+            {
+              type: "ref",
+              id: `${id}-wordmark`,
+              name: "Wordmark",
+              ref: "wordmark-ivory",
+              // The sidebar sets the wordmark on a 44 px line (leading-11), not the 1.02 of the brand pages.
+              descendants: { "wordmark-ivory-text": { lineHeight: 44 / 38 } },
+            },
+            {
+              type: "frame",
+              id: `${id}-areas`,
+              name: "Areas",
+              layout: "horizontal",
+              gap: "$spacing/1",
+              children: AREAS.map(areaButton),
+            },
+            {
+              type: "frame",
+              id: `${id}-workspace`,
+              name: "Workspace",
+              width: "fill_container",
+              height: 44,
+              layout: "horizontal",
+              gap: "$spacing/2",
+              padding: "$spacing/2",
+              alignItems: "center",
+              cornerRadius: "$radius/lg",
+              fill: "$color/sidebar-accent",
+              stroke: "$color/sidebar-border",
+              strokeWidth: 1,
+              strokeAlignment: "inner",
+              children: [
+                {
+                  type: "frame",
+                  id: `${id}-workspace-mark`,
+                  name: "Mark",
+                  width: 24,
+                  layout: "horizontal",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  cornerRadius: "$radius/md",
+                  fill: "$color/secondary",
+                  children: [
+                    text(`${id}-workspace-initials`, "Initials", "AC", 11, "400", "$color/foreground", {
+                      lineHeight: 17 / 11,
+                    }),
+                  ],
+                },
+                text(`${id}-workspace-name`, "Name", "Acme", 13, "500", "$color/sidebar-foreground", {
+                  lineHeight: 1.5,
+                  textGrowth: "fixed-width",
+                  width: "fill_container",
+                }),
+              ],
+            },
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-content`,
+          name: "Content",
+          width: "fill_container",
+          height: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/1",
+          children: area === "Manage" ? manageGroup : roomsGroup,
+        },
+        {
+          type: "frame",
+          id: `${id}-footer`,
+          name: "Footer",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/2",
+          children: [
+            {
+              type: "ref",
+              id: `${id}-profile`,
+              name: "Profile button",
+              ref: "profile-button-default",
+              width: "fill_container",
+              descendants: {
+                "profile-button-default-avatar/avatar-person-initials": { content: "AL" },
+                "profile-button-default-name": { content: "Ana Lima" },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  );
+});
+
 // Lay the components out in rows so the library is readable on the canvas.
 const rows = [
   buttons,
@@ -3018,6 +3300,11 @@ const rows = [
   workHeaders.slice(0, 3),
   workHeaders.slice(3),
   daySeparators,
+  // #89: the AppSidebar is 900 tall, so it takes three rows.
+  navItems,
+  appSidebars,
+  [],
+  [],
 ];
 let y = 0;
 for (const row of rows) {

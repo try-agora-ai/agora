@@ -1,0 +1,36 @@
+[INFO] Starting pen.dev (headless)...
+[INFO] Ready.
+
+pen.dev Interactive Shell
+File: /home/acer-nitro/work/agora-wt-89/design/89-navigation/navigation.pen
+Type tool calls like: read_skill({ path: "pen-schema.md" })
+Type save() to save, exit() to quit.
+
+pen > OK
+
+Global variables (e.g. root) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Work / Sidebar / Every area": "TH9rF"
+"Area=Work, Rooms=Some": "FosFD"
+"Area=Work, Rooms=Empty": "y6Mcl"
+"Area=Library, Rooms=Some": "VwtBQ"
+"Area=Library, Rooms=Empty": "Ye4we"
+"Area=Manage, Rooms=Some": "Z4U2c"
+"Member · Area=Work, Rooms=Some": "U9V6QV"
+```
+
+
+OK
+
+Global variables (e.g. root) carry over to subsequent calls!
+
+## Print output
+Exported /tmp/pen-nav-Xsl3Td/TH9rF.png
+
+
+Saved /home/acer-nitro/work/agora-wt-89/design/89-navigation/navigation.pen
+
+Goodbye.
