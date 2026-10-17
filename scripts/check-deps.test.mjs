@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findBoundaryProblems, findCatalogProblems, findTrustProblems, readCatalog } from "./check-deps.mjs";
+import {
+  findBoundaryProblems,
+  findCatalogProblems,
+  findSourceProblems,
+  findTrustProblems,
+  readCatalog,
+} from "./check-deps.mjs";
 
 const script = fileURLToPath(new URL("./check-deps.mjs", import.meta.url));
 
@@ -145,6 +151,50 @@ test("a catalog reference without an entry, and an entry nobody uses, are both r
 
 test("workspace packages do not need a catalog entry", () => {
   assert.deepEqual(findCatalogProblems({ "apps/api": { dependencies: { "@agora/domain": "workspace:*" } } }, {}), []);
+});
+
+// fails if: a catalog entry, an override or a resolution installs another package, or code from outside the
+// registry, under a name the review already knows (#42)
+for (const [spec, allowed] of [
+  ["^4.6.5", true],
+  ["1.1.0", true],
+  ["~0.4.0", true],
+  [">=1.2.0 <2", true],
+  ["1.0.0-beta.1", true],
+  ["npm:left-pad@^1.3.0", false],
+  ["git+https://github.com/someone/zod.git", false],
+  ["github:someone/zod", false],
+  ["someone/zod", false],
+  ["file:../zod", false],
+  ["link:zod", false],
+  ["https://example.com/zod-4.6.5.tgz", false],
+  ["latest", false],
+]) {
+  test(`"${spec}" as a version is ${allowed ? "allowed" : "refused"} in the catalog, overrides and resolutions`, () => {
+    const problems = findSourceProblems({
+      ".": {
+        workspaces: { catalog: { zod: spec } },
+        overrides: { zod: spec },
+        resolutions: { zod: spec },
+      },
+    });
+    assert.deepEqual(
+      problems.map((problem) => problem.split(". ")[0]),
+      allowed
+        ? []
+        : ["workspaces.catalog", "overrides", "resolutions"].map(
+            (field) => `package.json: "zod" in ${field} is "${spec}", which is not a version range`,
+          ),
+    );
+  });
+}
+
+test("a refused source says to declare the other package under its own name", () => {
+  const [problem] = findSourceProblems({ ".": { workspaces: { catalog: { zod: "npm:left-pad@^1.3.0" } } } });
+  assert.match(
+    problem,
+    /Declare the package you want under its own name, with a version range, and say so in a "Dependência nova:" line/,
+  );
 });
 
 // fails if: a dependency gets to run code on `bun install`
