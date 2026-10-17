@@ -4,6 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { changeRunState } from "./change-run-state.ts";
+import { endCancelledRun } from "./end-cancelled-run.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
@@ -47,6 +48,8 @@ async function runThatCost(
     limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
     spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
     onSpent: () => undefined,
+    unknownUsageCalls: 0,
+    onProgress: () => undefined,
   });
   const ended = await endRunWithoutReply(deps, scene.owner, { runId, outcome: "agent_not_in_room" });
   if (!ended.ok) throw new Error(ended.error.code);
@@ -91,6 +94,49 @@ it("a finished run is reported with its state, model, workspace and what it spen
   expect(
     await reportFinishedRun(deps, scene.owner, { runId: queued?.runId ?? "", dailyCostAlertMicroUsd: 20_000_000 }),
   ).toBeUndefined();
+});
+
+// fails if: a cancelled run (#37) is left out of the metrics, or reported without what it spent before it stopped
+it("a cancelled run is reported as cancelled, with what it spent before it stopped", async () => {
+  const { deps, at } = depsAt("2026-03-01T10:00:00.000Z");
+  const scene = await roomWithAgent(deps, ada);
+  const [queued] = await queueRuns(deps, scene.owner, {
+    ...scene,
+    agentIds: [scene.agentId],
+    triggerSeq: scene.requestSeq,
+  });
+  const runId = queued?.runId ?? "";
+  await changeRunState(deps, scene.owner, { runId, status: "working" });
+  const runtime = new FakeAgentRuntime().willReply("a first step", {
+    inputTokens: 300,
+    outputTokens: 40,
+    costUsd: 0.05,
+  });
+  await generateRunReply({ ...deps, agentRuntime: runtime }, scene.owner, {
+    runId,
+    contextTokens: 10_000,
+    signal: new AbortController().signal,
+    limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
+    spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
+    onSpent: () => undefined,
+    unknownUsageCalls: 0,
+    onProgress: () => undefined,
+  });
+  at("2026-03-01T10:00:03.000Z");
+  const ended = await endCancelledRun(deps, scene.owner, { runId, text: "A versão nova" });
+  if (!ended.ok) throw new Error(ended.error.code);
+
+  const report = await reportFinishedRun(deps, scene.owner, { runId, dailyCostAlertMicroUsd: 20_000_000 });
+
+  expect(report).toMatchObject({
+    status: "cancelled",
+    outcome: "partial_posted",
+    durationMs: 3000,
+    steps: 1,
+    inputTokens: 300,
+    outputTokens: 40,
+    costMicroUsd: 50_000,
+  });
 });
 
 // fails if: the alert is not raised when the day's runs pass the threshold, is raised again the same day, counts

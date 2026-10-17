@@ -16,6 +16,7 @@ import {
   runWorkflowId,
 } from "@agora/contracts";
 import { shutdownTelemetry, startTelemetry, workflowSpans } from "@agora/telemetry";
+import { Context } from "@temporalio/activity";
 import { Client } from "@temporalio/client";
 import { ApplicationFailure } from "@temporalio/common";
 import { historyToJSON } from "@temporalio/common/lib/proto-utils.js";
@@ -39,6 +40,8 @@ const SCENARIOS = {
   "limit-reached": { kind: "limit_reached", limit: "step_limit" },
   "requester-lost-access": { kind: "ended", outcome: "requester_lost_access" },
   "model-refused": { kind: "refused" },
+  // #37: the workflow cancelled during the model's turn, after the agent wrote a little.
+  cancelled: { kind: "cancelled" },
 } as const;
 type Scenario = keyof typeof SCENARIOS;
 
@@ -66,6 +69,7 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
     generateReply: async (request) => {
       const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
       if (scenario.kind === "refused") throw ApplicationFailure.nonRetryable("refused", MODEL_REFUSED);
+      if (scenario.kind === "cancelled") return untilCancelled();
       if (scenario.kind !== "reply") return scenario;
       const usage = {
         inputTokens: 1000,
@@ -74,18 +78,50 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
         cacheWriteTokens: 0,
         totalTokens: 1500,
       };
-      return { kind: "reply", text: "Friday.", usage: { ...usage, costUsd: 0.006 } };
+      return {
+        kind: "reply",
+        text: "Friday.",
+        usage: { known: true, ...usage, costUsd: 0.006 },
+        cost: { microUsd: 6000, complete: true },
+      };
     },
     postReply: async () => ({ outcome: "posted" }),
+    endCancelledRun: async () => ({ outcome: "partial_posted" }),
     endRun: async (_request, outcome) => ({ outcome }),
   };
+}
+
+/** The model's turn writing until its workflow cancels it: the heartbeat is how the cancellation reaches it. */
+async function untilCancelled() {
+  const context = Context.current();
+  while (!context.cancellationSignal.aborted) {
+    context.heartbeat();
+    await context.sleep(100).catch(() => undefined);
+  }
+  return {
+    kind: "cancelled",
+    text: "Fri",
+    usage: { known: false },
+    cost: { microUsd: 0, complete: false },
+  } as const;
+}
+
+/** Cancels the run's workflow once its model's turn has sent a heartbeat: a cancellation reaches it only then. */
+async function cancelWhenWriting(client: Client, workflowId: string) {
+  const handle = client.workflow.getHandle(workflowId);
+  for (;;) {
+    const described = await handle.describe().catch(() => undefined);
+    if (described?.raw.pendingActivities?.[0]?.lastHeartbeatTime) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  await handle.cancel();
 }
 
 const withoutStacks = (key: string, value: unknown) => (key === "stackTrace" ? "" : value);
 
 async function record(env: TestWorkflowEnvironment, mode: "with-interceptors" | "without-interceptors") {
   const traced = mode === "with-interceptors";
-  const names: Scenario[] = ["posted", "limit-reached", "requester-lost-access", "model-refused"];
+  const names: Scenario[] = ["posted", "limit-reached", "requester-lost-access", "model-refused", "cancelled"];
   const requests = names.map((name, index) => ({ name, request: requestOf(traced ? 1 : 2, index) }));
   const worker = await Worker.create({
     connection: env.nativeConnection,
@@ -124,8 +160,15 @@ async function record(env: TestWorkflowEnvironment, mode: "with-interceptors" | 
         signalArgs: [request],
       });
     }
+    for (const { name, request } of requests) {
+      if (name === "cancelled") await cancelWhenWriting(client, runWorkflowId(request.runId));
+    }
     await client.workflow.getHandle(queueId).result();
-    for (const { request } of requests) await client.workflow.getHandle(runWorkflowId(request.runId)).result();
+    for (const { name, request } of requests) {
+      const ended = client.workflow.getHandle(runWorkflowId(request.runId)).result();
+      // A cancelled workflow fails with the cancellation, as it was asked to.
+      await (name === "cancelled" ? ended.catch(() => undefined) : ended);
+    }
   });
   const dir = `${HISTORIES_DIR}${mode}/`;
   rmSync(dir, { recursive: true, force: true });

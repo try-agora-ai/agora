@@ -33,18 +33,24 @@ async function failures(options: ReplayWorkerOptions): Promise<string[]> {
 }
 
 // fails if: the folder of histories lost a recording, so the replay would pass with nothing to replay
-it("the histories of the queue and of a run's four endings are recorded with and without the interceptors", () => {
-  expect(recorded).toEqual(
-    ["with-interceptors", "without-interceptors"].flatMap((mode) =>
-      [
-        "agent-queue",
-        "agent-run-limit-reached",
-        "agent-run-model-refused",
-        "agent-run-posted",
-        "agent-run-requester-lost-access",
-      ].map((name) => `${mode}/${name}.json`),
+it("the histories of the queue and of a run's endings are recorded with and without the interceptors", () => {
+  const modes = ["with-interceptors", "without-interceptors"];
+  const before37 = [
+    "agent-queue",
+    "agent-run-limit-reached",
+    "agent-run-model-refused",
+    "agent-run-posted",
+    "agent-run-requester-lost-access",
+  ];
+  const now = [...before37.slice(0, 1), "agent-run-cancelled", ...before37.slice(1)];
+  expect(recorded).toEqual([
+    // #37: the runs' workflow as development had it before #37's `patched("run-outcomes-37")`, kept replaying.
+    ...["agent-run-cancelled", "agent-run-model-refused", "agent-run-posted"].map(
+      (name) => `before-37/development-89e301b/${name}.json`,
     ),
-  );
+    ...modes.flatMap((mode) => before37.map((name) => `before-37/${mode}/${name}.json`)),
+    ...modes.flatMap((mode) => now.map((name) => `${mode}/${name}.json`)),
+  ]);
 });
 
 // fails if: a change to a workflow, or to the interceptors' version, makes a history recorded before fail to replay

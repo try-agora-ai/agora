@@ -145,6 +145,28 @@ it("a filter asks the API again and shows only its runs", async () => {
   expect(within(screen.getByRole("region", { name: "Estimated cost" })).getByText("$0.0042")).toBeVisible();
 });
 
+// fails if: a run cancelled before it wrote anything (#37) has no state of its own in the list, or cannot be filtered
+it("a cancelled run shows Cancelled and why, and the state filter asks for the cancelled runs", async () => {
+  const cancelled = run(3, { status: "cancelled", outcome: "nothing_posted", steps: 0, costMicroUsd: 0 });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([run(1), cancelled], null),
+      [runsUrl({ status: "cancelled" })]: page([cancelled], null, { count: 1, costMicroUsd: 0 }),
+    },
+    "/manage/runs",
+  );
+  await waitFor(() => expect(rows()).toHaveLength(2));
+  expect(rows()[1]).toMatch(/Cancellednothing posted$/);
+
+  fireEvent.pointerDown(screen.getByRole("button", { name: "State: All states" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Cancelled" }));
+
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(screen.getByRole("button", { name: "State: Cancelled" })).toBeVisible();
+});
+
 // fails if: Load more does not ask for the page after the last one shown, or replaces the runs already shown
 it("Load more brings the next page after the runs shown", async () => {
   renderApp(

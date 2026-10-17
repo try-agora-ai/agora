@@ -54,9 +54,11 @@ export async function dismissRun(
           return ok(undefined);
         }
         const current = await findRun(tx, auth, run.id);
-        return current?.status === "limit_reached" || current?.status === "failed"
-          ? err({ code: "run_already_dismissed" })
-          : err({ code: "run_not_dismissable" });
+        const hadLine =
+          current?.status === "limit_reached" ||
+          current?.status === "failed" ||
+          (current?.status === "cancelled" && current.outcome === "nothing_posted");
+        return hadLine ? err({ code: "run_already_dismissed" }) : err({ code: "run_not_dismissable" });
       },
     },
   );

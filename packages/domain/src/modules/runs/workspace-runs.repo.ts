@@ -40,6 +40,8 @@ export type WorkspaceRunRow = {
   inputTokens: number;
   outputTokens: number;
   costMicroUsd: number;
+  /** #37: the calls whose usage never arrived; above zero, `costMicroUsd` leaves them out. */
+  unknownUsageCalls: number;
 };
 
 const workspaceRunColumns = {
@@ -62,6 +64,7 @@ const workspaceRunColumns = {
   inputTokens: run.inputTokens,
   outputTokens: run.outputTokens,
   costMicroUsd: run.costMicroUsd,
+  unknownUsageCalls: run.unknownUsageCalls,
 };
 
 const toWorkspaceRunRow = (

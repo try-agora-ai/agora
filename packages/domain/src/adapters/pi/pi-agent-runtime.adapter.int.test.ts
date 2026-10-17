@@ -23,6 +23,7 @@ const input = (overrides: { model?: string; signal?: AbortSignal } = {}) => ({
   model: overrides.model ?? "gpt-4.1",
   signal: overrides.signal ?? new AbortController().signal,
   afterModelCall: () => true,
+  onProgress: () => undefined,
 });
 
 const textsOf = (body: unknown): string[] => JSON.stringify(body).match(/\[(Maya|Atlas)\]: [^"]*/g) ?? [];
@@ -126,18 +127,32 @@ describe("the pi agent runtime", () => {
     expect(String(failure)).not.toContain("fake status");
   });
 
-  // fails if: aborting the signal does not stop the call to the model
-  it("aborting the signal stops the call and fails", async () => {
+  // fails if: aborting the signal does not stop the call to the model, or loses what the model wrote until then
+  // (#37, item 2)
+  it("aborting the signal stops the call, and the reply ends with the text written so far", async () => {
     const runtime = await startRuntime();
     fake.willAnswer({ kind: "endless", piece: "and " });
     const controller = new AbortController();
+    let events = 0;
+    const heard: Array<{ totalTokens: number; costUsd: number }> = [];
 
-    const reply = runtime.reply(input({ signal: controller.signal })).catch((error: unknown) => error);
-    await expect.poll(() => fake.requests.length).toBe(1);
+    const reply = runtime.reply({
+      ...input({ signal: controller.signal }),
+      onProgress: () => events++,
+      afterModelCall: (usage) => {
+        heard.push({ totalTokens: usage.totalTokens, costUsd: usage.costUsd });
+        return true;
+      },
+    });
+    await expect.poll(() => events).toBeGreaterThan(3);
     controller.abort();
 
-    expect(await reply).toBeInstanceOf(AgentRuntimeError);
+    const aborted = await reply;
+    expect(aborted.kind).toBe("aborted");
+    expect(aborted.kind === "aborted" && aborted.text).toMatch(/^(and )+$/);
     await expect.poll(() => fake.closedEarly).toBe(1);
+    // The provider's usage of a call cut short: zero, though it sent tokens and charges them (#37, item 3).
+    expect(heard).toEqual([{ totalTokens: 0, costUsd: 0 }]);
   });
 
   // fails if: a model the provider does not offer reaches the network, or is retried

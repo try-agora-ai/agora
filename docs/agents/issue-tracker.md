@@ -17,6 +17,7 @@ Pull requests não são fila de pedidos neste repositório.
 
 - **Spec (`to-spec`):** é o corpo do **épico**, uma issue com o rótulo `type: epic`, nas seções Resultado, Demonstração, O que entra, O que não entra e Decisões já tomadas. Para trabalho que cabe numa issue só, não há spec.
 - **Tickets (`to-tickets`):** uma issue por fatia, com `type: issue`, sub-issue do épico, bloqueios nativos em ordem de dependência, publicadas só depois do "sim" do fundador à quebra.
+- **Pesquisa, plano e handoff:** comentário na issue do trabalho (`gh issue comment <n> --body-file <arquivo>`), nunca arquivo do repositório. Vale também para a `research`, que sugere gravar um Markdown: o comentário leva as fontes e a data de consulta, e o que dele virar regra entra na issue, num ADR ou numa skill.
 - **Mapa do `wayfinder`:** uma issue com `type: epic` e o rótulo `wayfinder:map`; os tickets-pergunta são sub-issues com o rótulo `wayfinder:research`, `wayfinder:prototype`, `wayfinder:grilling` ou `wayfinder:task`. Esses rótulos são os únicos que uma skill cria: no primeiro uso, com `gh label create`.
 
 ## Modelo da issue

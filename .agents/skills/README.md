@@ -15,6 +15,8 @@ Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) (licença em [
 | Skill | Quando usar |
 | --- | --- |
 | `grill-with-docs` | O fundador traz algo a definir: entrevista em rodadas, com a resposta recomendada, gravando glossário e ADR. Usa `grilling` e `domain-modeling`. |
+| `grilling` | Entrevista em rodadas que põe à prova um plano ou uma decisão, sem gravar nada; a `grill-with-docs` a usa. |
+| `domain-modeling` | Ao discutir um termo do produto, editar `docs/GLOSSARY.md` ou registrar um ADR; a `grill-with-docs` a usa. As regras de `docs/agents/domain.md` valem por cima dela. |
 | `to-spec` | Depois da entrevista de um épico: escreve a spec no corpo do épico, sem nova entrevista. |
 | `to-tickets` | Quebra o épico em issues verticais, com sub-issues e bloqueios; publica só depois do "sim" do fundador. |
 | `wayfinder` | Épico nebuloso demais para uma entrevista: issue-mapa com perguntas resolvidas uma por sessão. |
@@ -36,10 +38,12 @@ As skills ensinam o como. O porquê de cada escolha de engenharia está nos ADRs
 
 ## Para aceitar uma skill nova
 
+O critério de escrita é o da skill `writing-for-agents`: ela vale para a skill e para todo documento que um agente lê. Além dele:
+
 - Ensina um padrão que vai se repetir, não um caso único.
 - A `description` diz o assunto, quando usar e a fronteira com as vizinhas, sem resumir o passo a passo.
 - Corpo com até cerca de 300 linhas, o mais importante no topo, detalhes em `references/`.
 - Cada regra tem o motivo. O que o lint já impõe não é repetido.
 - Não contradiz outra skill, o `AGENTS.md` nem um ADR aceito: valores e nomes são definidos num lugar só.
 - Usa os termos do glossário.
-- Traz as armadilhas conhecidas e um checklist verificável.
+- Traz as armadilhas conhecidas e um checklist verificável. Cada armadilha nova cita a issue ou o pull request de origem. A armadilha que passa a ser coberta por um check sai da skill no pull request que cria o check.

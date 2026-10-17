@@ -71,13 +71,19 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         },
       });
       const assistants: AssistantMessage[] = [];
+      // #37: what the call in progress wrote so far, kept from the stream as it comes; an abort ends the reply with
+      // it. As the final text is the last call's, so is the partial one.
+      let written = "";
       const unsubscribe = agent.subscribe((event) => {
+        input.onProgress();
+        if (event.type === "message_start" && event.message.role === "assistant") written = "";
+        if (event.type === "message_update" && event.message.role === "assistant") written = textOf(event.message);
         if (event.type === "message_end" && event.message.role === "assistant") assistants.push(event.message);
       });
       const abort = () => agent.abort();
       input.signal.addEventListener("abort", abort, { once: true });
       try {
-        if (input.signal.aborted) throw new AgentRuntimeError("Aborted before the call", { retryable: true });
+        if (input.signal.aborted) return { kind: "aborted", text: "" };
         // prompt() does not reject on a model error nor on an abort: it resolves, and the outcome is in the last
         // message (spike #7).
         await agent.prompt(input.messages.map(userMessage));
@@ -87,8 +93,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       }
 
       const last = assistants.at(-1);
-      // After an abort pi may report "error" rather than "aborted"; the caller tells a cancellation by its signal.
-      if (input.signal.aborted) throw new AgentRuntimeError("The call to the model was aborted", { retryable: true });
+      // After an abort pi may report "error" rather than "aborted"; the signal tells a cancellation (spike #7).
+      if (input.signal.aborted) return { kind: "aborted", text: written };
       if (!last) throw new AgentRuntimeError("The model produced no reply", { retryable: true });
       if (last.stopReason === "error" || last.stopReason === "aborted") throw failureOf(last);
 

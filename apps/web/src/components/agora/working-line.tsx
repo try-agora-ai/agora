@@ -39,6 +39,8 @@ const WHY: Record<RunNotice["reason"], string> = {
   model_refused: "couldn't finish: the model refused the request",
   timeout: "couldn't finish: it ran out of time",
   unexpected_error: "couldn't finish: something went wrong",
+  // #37 decision: the same words as the notice after the text of a run cancelled once it had written some.
+  nothing_posted: "was stopped before finishing",
 };
 
 const frame = (placement: Props["placement"]) =>

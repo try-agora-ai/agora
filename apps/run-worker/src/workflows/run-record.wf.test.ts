@@ -119,3 +119,52 @@ it("a run the provider refused records model_refused as its reason", async () =>
 
   expect(await runsOf(deps, owner)).toMatchObject([{ status: "failed", outcome: "model_refused" }]);
 });
+
+// fails if: a run cancelled after writing (#37) does not keep how it ended, or is not reported when it ends, so the
+// metrics and the workspace's daily cost alert never hear of it
+it("a cancelled run records cancelled with its partial posted, and is reported as it ends", async () => {
+  const deps = makeTestDeps();
+  const { request, owner } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willWriteUntilAborted("Friday, after");
+  const worker = await runWorkerFor(env, runtime, { deps, settings: { dailyCostAlertMicroUsd: 0 } });
+
+  await worker.runUntil(async () => {
+    await launcher.launch(request);
+    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+    await runtime.partialWritten();
+    await expect
+      .poll(async () => (await handle.describe()).raw.pendingActivities?.[0]?.lastHeartbeatTime ?? null, {
+        timeout: 10_000,
+      })
+      .not.toBeNull();
+    await handle.cancel();
+    await handle.result().catch(() => undefined);
+  });
+
+  expect(await runsOf(deps, owner)).toMatchObject([
+    { status: "cancelled", outcome: "partial_posted", unknownUsageCalls: 1 },
+  ]);
+  expect(deps.logger.lines.filter((line) => line.msg === "workspace daily run cost above threshold")).toHaveLength(1);
+});
+
+// fails if: a call whose usage never arrived (#37: a stream aborted for its silence) leaves no trace in the run's
+// record, so its cost reads as complete, on a run that posted and on one that failed alike
+it.each([
+  ["stalls once, then posts", 1, { status: "done", outcome: "posted", unknownUsageCalls: 1 }],
+  ["stalls on both attempts", 2, { status: "failed", outcome: "timeout", unknownUsageCalls: 2 }],
+] as const)("a run whose stream %s records the calls whose usage is unknown", async (_, stalls, record) => {
+  const deps = makeTestDeps();
+  const { request, owner } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willGenerateUntilAborted();
+  if (stalls === 2) runtime.willGenerateUntilAborted();
+  else runtime.willReply("Friday.", { outputTokens: 5, costUsd: 0.001 });
+  const worker = await runWorkerFor(env, runtime, {
+    deps,
+    settings: { streamIdleTimeoutMs: 500, modelMaxAttempts: 2, modelRetryInitialMs: 100 },
+  });
+
+  await worker.runUntil(runToEnd(request));
+
+  expect(await runsOf(deps, owner)).toMatchObject([record]);
+});

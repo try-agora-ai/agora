@@ -37,6 +37,7 @@ const STATES: Array<{ value: Status | typeof ALL; name: string }> = [
   { value: "queued", name: "Queued" },
   { value: "limit_reached", name: "Stopped" },
   { value: "failed", name: "Failed" },
+  { value: "cancelled", name: "Cancelled" },
 ];
 const isStatus = (value: string): value is Status => STATES.some((state) => state.value === value && value !== ALL);
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });

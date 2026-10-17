@@ -50,6 +50,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0012_run_outcome.sql",
     "0013_run_limits.sql",
     "0014_run_record.sql",
+    "0015_run_cancelled.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

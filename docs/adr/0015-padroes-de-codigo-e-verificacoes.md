@@ -63,6 +63,7 @@ Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo 
 - **Banco.** As colunas obrigatórias são conferidas só pelo nome: `created_at` como `text`, `workspace_id` anulável e `id` sem chave passam. Plural irregular (`people`) passa; nomes como `series` são acusados por engano, e a mensagem diz como liberar.
 - **Commits.** Assunto sem sentido (`chore: x`) ou em português passa: a máquina confere a forma.
 - **Rust.** `#[allow(clippy::unwrap_used)]` e crate sem `[lints] workspace = true` escapam.
+- **Ponteiros dos documentos.** `bun run check:docs` só lê o link relativo: um caminho escrito entre crases (`docs/REVIEW.md`), a âncora depois de `#`, o script de `bun run --filter <pacote>` e a skill citada sem a palavra "skill" antes passam sem conferência. As skills instaladas não são lidas.
 - **Os próprios checks.** Um pull request pode afrouxar `scripts/check-*.mjs`, `biome.json`, `knip.json` ou um workflow e passar por causa disso.
 
 ## Como é conferido
@@ -83,12 +84,13 @@ Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo 
 | Formato de commits e do título | `scripts/check-commits.mjs`, no mesmo workflow |
 | Tamanho do `AGENTS.md` da raiz (100 linhas e 1.500 palavras) | `pnpm check:agents` (`scripts/check-agents-md.mjs`, com teste) |
 | Tokens e fontes do `index.css` iguais às variáveis da biblioteca do pen.dev (ADR-0028) | `bun run check:tokens` (`scripts/check-tokens.mjs`, com teste) |
+| Ponteiros dos documentos lidos por agentes (link relativo, `bun run <script>`, skill e ADR citados) e os três índices (mapa de `docs/README.md`, índice dos ADRs, catálogo das skills) | `bun run check:docs` (`scripts/check-docs.mjs`, com teste) |
 | Sem vulnerabilidade alta ou crítica no que vai para produção | `bun audit --prod --audit-level=high`, passo do job "Lint, types, tests and build" do CI. Fica fora do `bun run verify` porque consulta o registro de pacotes pela rede (#32) |
 | Migration aplicada não muda | o aplicador recusa (`packages/domain/src/platform/db/migrate.ts`, coberto por `migrate.int.test.ts`) |
 | Rust | job "Rust (fmt, clippy and tests)" do CI, `rust/Cargo.toml` (`[workspace.lints]`), `rust/clippy.toml`, `rust/rustfmt.toml`. **Nunca executado no CI:** ainda não há crate, e o job só roda os comandos quando houver um |
 | Idioma, comentários, tamanho e forma, escopo, e tudo de "O que os checks não barram" | só revisão, pelo roteiro de `docs/REVIEW.md` |
 
-O lint e os checks `check:deps`, `check:boundaries`, `check:unused`, `check:patterns`, `check:glossary`, `check:agents` e `check:tokens` rodam em `pnpm verify` e no CI (job "Lint, types, tests and build"). Os que leem a descrição, os commits e as branches rodam só no pull request (job "Branches, description, tests, dependencies and commits"), sobre o commit do próprio pull request comparado com o ponto em que ele saiu da branch de destino, para não acusar o que outro pull request já levou para lá. Antes de abrir, `pnpm check:pr <arquivo>` roda todos.
+O lint e os checks `check:deps`, `check:boundaries`, `check:unused`, `check:patterns`, `check:glossary`, `check:agents`, `check:tokens` e `check:docs` rodam em `pnpm verify` e no CI (job "Lint, types, tests and build"). Os que leem a descrição, os commits e as branches rodam só no pull request (job "Branches, description, tests, dependencies and commits"), sobre o commit do próprio pull request comparado com o ponto em que ele saiu da branch de destino, para não acusar o que outro pull request já levou para lá. Antes de abrir, `pnpm check:pr <arquivo>` roda todos.
 
 ## Quando rever
 

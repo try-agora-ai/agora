@@ -128,11 +128,13 @@ it("a launched run runs as the workflow with the run's id, goes queued, working,
       defaultPayloadConverter.fromPayload(payload),
     ),
   );
-  // What crosses Temporal's serialization from the model's turn (#18, item 12): small and plain.
+  // What crosses Temporal's serialization from the model's turn (#18, item 12): small and plain. #37: the usage says it
+  // is known, and the run's cost whether every call told its own.
   expect(results).toContainEqual({
     kind: "reply",
     text: "Olá, Ágora — ação, 日本語, 🙂.",
     usage: {
+      known: true,
       inputTokens: 29,
       outputTokens: 15,
       cacheReadTokens: 0,
@@ -140,6 +142,7 @@ it("a launched run runs as the workflow with the run's id, goes queued, working,
       totalTokens: 44,
       costUsd: 0.000010700000000000001,
     },
+    cost: { microUsd: 11, complete: true },
   });
   expect(runtime.calls).toHaveLength(1);
   expect(await runStatuses(deps, owner, roomId)).toEqual(["queued", "working", "done"]);

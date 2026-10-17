@@ -8,6 +8,7 @@ import {
   WorkspaceResponse,
   WorkspaceRunsResponse,
 } from "@agora/contracts";
+import { changeRunState, endCancelledRun } from "@agora/domain";
 import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -110,6 +111,29 @@ it("the query filters by Room, agent, state and period, and pages with next", as
   const after = await runs(`?before=${encodeURIComponent(`2026-01-01T00:00:00.000Z_${page.runs[0]?.id}`)}`);
   expect(after.runs).toEqual([]);
   expect((await app.request("/runs?before=yesterday", { headers: acme.session })).status).toBe(400);
+});
+
+// fails if: a run cancelled before it wrote anything (#37) is left out of the Owner's Runs, answers outside the contract,
+// or its state cannot be filtered
+it("a cancelled run is listed as cancelled with nothing posted, and filtered by its state", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const acme = await workspaceWithRun(app, deps, ada, "Acme");
+  const runs = async (query: string) =>
+    expectJson(await app.request(`/runs${query}`, { headers: acme.session }), 200, WorkspaceRunsResponse);
+  const runId = fromPublicId("run", (await runs("")).runs[0]?.id ?? "") ?? "";
+  const auth = {
+    userId: fromPublicId("user", acme.userId) ?? "",
+    workspaceId: fromPublicId("workspace", acme.workspaceId) ?? "",
+    role: "owner" as const,
+  };
+  await changeRunState(deps, auth, { runId, status: "working" });
+  await endCancelledRun(deps, auth, { runId, text: "" });
+
+  const cancelled = await runs("?status=cancelled");
+
+  expect(cancelled.runs).toMatchObject([{ status: "cancelled", outcome: "nothing_posted" }]);
+  expect(cancelled.total.count).toBe(1);
 });
 
 // fails if: a cursor of the right shape with an impossible date or a malformed id reaches the database and answers 500
