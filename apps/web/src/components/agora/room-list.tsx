@@ -1,0 +1,70 @@
+import type { RoomListResponse } from "@agora/contracts";
+import { Hash, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { roomPath } from "@/lib/route.ts";
+import { Item } from "./item.tsx";
+
+type Props = {
+  /** `null` while the list loads; State=Empty is an empty list. */
+  rooms: RoomListResponse["rooms"] | null;
+  /** Message to show when the list could not be loaded. */
+  error: string | null;
+  selectedRoomId: string | null;
+  onOpenRoom: (roomId: string) => void;
+  onNewRoom: () => void;
+};
+
+/**
+ * pen.dev: Navigation / Room list (State=Some|Empty|Loading|Error), design/91-room-list/. The person's Rooms in Work
+ * and Library, a Navigation / Item each, and the "+" that opens New room. Each State is what these props show, not a
+ * prop. The "@" is the Room's `mentioned`; no reading of the list says yet that an agent works in a Room, so the
+ * Item's Working=Yes has no data here.
+ */
+export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }: Props) {
+  return (
+    <SidebarGroup className="gap-1 p-0">
+      <div className="flex items-center">
+        <SidebarGroupLabel
+          id="rooms-label"
+          className="h-auto flex-1 px-0 text-xs leading-[18px] font-normal text-sidebar-foreground"
+        >
+          Rooms
+        </SidebarGroupLabel>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg:not([class*='size-'])]:size-6"
+          aria-label="New room"
+          onClick={onNewRoom}
+        >
+          <Plus />
+        </Button>
+      </div>
+      {error !== null && (
+        <p role="alert" className="text-xs">
+          {error}
+        </p>
+      )}
+      {rooms === null && error === null && <Skeleton className="h-9 bg-sidebar-accent" />}
+      {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}
+      {rooms?.length === 0 && <p className="text-xs leading-[18px] text-sidebar-foreground/64">No Rooms yet</p>}
+      {rooms !== null && (
+        <SidebarMenu aria-labelledby="rooms-label" className="gap-1">
+          {rooms.map((room) => (
+            <Item
+              key={room.id}
+              state={room.id === selectedRoomId ? "active" : "default"}
+              icon={Hash}
+              label={room.name}
+              href={roomPath(room.id)}
+              onOpen={() => onOpenRoom(room.id)}
+              mentioned={room.mentioned}
+            />
+          ))}
+        </SidebarMenu>
+      )}
+    </SidebarGroup>
+  );
+}
