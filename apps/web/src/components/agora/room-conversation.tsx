@@ -101,7 +101,6 @@ export function RoomConversation({
     return label === undefined ? null : <DaySeparator label={label} />;
   };
 
-  /** One event of the log shown in the conversation: a message, or the line of a change of the Room. */
   function itemOf(event: (typeof shown)[number]) {
     if (event.type === "message.posted" && event.author.type === "agent") {
       const { replyToSeq } = event.payload;
