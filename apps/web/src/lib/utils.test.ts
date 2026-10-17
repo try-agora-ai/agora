@@ -6,7 +6,9 @@ const css = readFileSync(`${import.meta.dirname}/../index.css`, "utf8");
 
 // #225: the steps of the type scale that index.css adds to Tailwind's theme.
 const steps = (group: "text" | "leading") =>
-  [...css.matchAll(new RegExp(`--${group}-([\\w-]+):`, "g"))].map((m) => m[1]).filter((step) => !step.includes("--"));
+  [...css.matchAll(new RegExp(`--${group}-([\\w-]+):`, "g"))]
+    .map((m) => m[1] ?? "")
+    .filter((step) => !step.includes("--"));
 
 describe("cn with the type scale of index.css", () => {
   it("knows the steps the scale adds", () => {
