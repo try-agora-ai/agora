@@ -8,6 +8,9 @@
 //   node scripts/check-pr-body.mjs            # in CI: reads the event at GITHUB_EVENT_PATH
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
 import { exemptionFor } from "./pr-context.mjs";
 
 /** Required sections, in the template order. */
@@ -40,58 +43,71 @@ const CLOSING_LIKE = /^((closes|fixes|resolves):? +\S*#\d+|sem issue associada:)
 const NO_ISSUE_LINE = /^sem issue associada: *(.*)$/im;
 const HAS_TEXT = /[\p{L}\p{N}]/u;
 const HAS_LETTER = /\p{L}/u;
-// A backtick fence has no backtick after it: "```code```" at the start of a line is inline code (GFM, 4.5).
-const FENCE_OPEN = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;
-/**
- * Four columns of indentation: an indented code block, or the continuation of a paragraph. Neither is a title,
- * a table row nor a tag that folds the description.
- */
-const INDENTED = /^(?: {4}| {0,3}\t)/;
-// A tag escaped with a backslash is text; a closing tag may have spaces before its ">" (GFM, 6.6).
-const DETAILS_OPEN = /(?<!\\)<details(?=[\s/>]|$)/gi;
-const DETAILS_CLOSE = /(?<!\\)<\/details\s*>/gi;
+// A tag opens or closes an element only inside raw HTML: escaped, in code or in a code span, it is text (GFM, 6.6).
+const HTML_TAG = /<(\/?)([a-z][a-z\d-]*)(?=[\s/>]|$)/gi;
+// Elements whose end tag never closes a <details> opened after them: void elements have no end tag, a <details>
+// start tag ends the <p>, and the HTML parser reopens a formatting element (`<em>`, `<a>`) around the <details>.
+const NOT_CONTAINING = new Set(
+  "area base br col embed hr img input link meta source track wbr p a b big code em font i nobr s small strike strong tt u".split(
+    " ",
+  ),
+);
+// The Markdown blocks that GitHub renders as an element holding what is inside them (`<li>`, `<blockquote>`, `<td>`).
+// A paragraph is not one, for the same reason as `<p>`.
+const MARKDOWN_CONTAINERS = new Set([
+  "blockquote",
+  "footnoteDefinition",
+  "heading",
+  "list",
+  "listItem",
+  "table",
+  "tableCell",
+  "tableRow",
+]);
 
 const normalize = (text) => text.trim().toLowerCase();
-const cellsOf = (line) =>
-  line
-    .trim()
-    .replace(/^\||\|$/g, "")
-    .split("|")
-    .map((cell) => cell.trim());
-const isSeparator = (cells) => cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 const clean = (cell) => (cell ?? "").replace(/[`*_]/g, "").trim();
 const lineOf = (text, index) => text.slice(0, index).split("\n").length;
+// An image has no text node, but GitHub shows it: a screenshot is a proof even without alternative text.
+const textOf = (node) =>
+  node.type === "image" || node.type === "imageReference"
+    ? node.alt || node.url || node.identifier
+    : (node.value ?? (node.children ?? []).map(textOf).join(""));
 
 /**
- * Whether each line is part of the description's structure: outside code blocks and outside `<details>`.
- * A title or a table there is shown as code or folded away, so it is not a section nor the criteria table.
- *
- * This is a hand-written reader of the GFM subset the template uses, with no Markdown parser in the lockfile:
- * it does not follow lists, block quotes, link reference definitions nor HTML blocks other than `<details>`.
+ * The second-level titles and the tables of the description's structure, read by a GFM parser: outside code
+ * and outside `<details>`. A title or a table there is shown as code or folded away, so it is not a section nor
+ * the criteria table. Only top-level blocks count, as on the template: a title in a list or a quote is not one.
  */
-function structuralLines(lines) {
-  let fence;
-  let details = 0;
-  return lines.map((line) => {
-    if (fence) {
-      const close = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
-      if (close.test(line)) fence = undefined;
-      return false;
+function structuralBlocks(body) {
+  const tree = fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+  const headings = [];
+  const tables = [];
+  // The elements open at this point of the source, as GitHub's HTML parser nests them: an end tag closes every
+  // element opened after its own, so a <details> opened inside a `<pre>` or a list item folds nothing past it.
+  const open = [];
+  const read = (node) => {
+    if (node.type === "html") {
+      for (const [, closing, name] of node.value.matchAll(HTML_TAG)) {
+        const tag = name.toLowerCase();
+        if (NOT_CONTAINING.has(tag)) continue;
+        if (!closing) open.push(tag);
+        else if (open.lastIndexOf(tag) !== -1) open.length = open.lastIndexOf(tag);
+      }
+      return;
     }
-    const open = FENCE_OPEN.exec(line);
-    if (open) {
-      fence = open[1];
-      return false;
-    }
-    if (INDENTED.test(line)) return false;
-    // A tag inside inline code is shown as text: `<details>` in a sentence folds nothing.
-    const html = line.replace(/(`+)[^`][\s\S]*?\1/g, "");
-    const opened = (html.match(DETAILS_OPEN) ?? []).length;
-    const closed = (html.match(DETAILS_CLOSE) ?? []).length;
-    const outside = details === 0 && opened === 0;
-    details = Math.max(0, details + opened - closed);
-    return outside;
-  });
+    const depth = open.length;
+    for (const child of node.children ?? []) read(child);
+    // Closing the block closes what was opened inside it; a `</details>` inside may have closed more already.
+    if (MARKDOWN_CONTAINERS.has(node.type)) open.length = Math.min(open.length, depth);
+  };
+  for (const block of tree.children) {
+    const folded = open.includes("details");
+    if (!folded && block.type === "heading" && block.depth === 2) headings.push(block);
+    if (!folded && block.type === "table") tables.push(block);
+    read(block);
+  }
+  return { headings, tables };
 }
 
 /** Returns the list of problems in the description; an empty list means it follows the template. */
@@ -111,16 +127,17 @@ export function checkPrBody(rawBody) {
   }
 
   const lines = body.split("\n");
-  const structural = structuralLines(lines);
-  const sections = [];
-  for (const [index, line] of lines.entries()) {
-    const heading = structural[index] && /^## +(.+?)\s*$/.exec(line);
-    if (heading) sections.push({ title: normalize(heading[1]), line: index });
-  }
+  const { headings, tables } = structuralBlocks(body);
+  // Line indexes from 0: `line` is where the title starts, `next` the first line after it (a setext title has two).
+  const sections = headings.map((heading) => ({
+    title: normalize(textOf(heading)),
+    line: heading.position.start.line - 1,
+    next: heading.position.end.line,
+  }));
   const contentOf = (title) => {
     const at = sections.findIndex((section) => section.title === normalize(title));
     if (at === -1) return undefined;
-    return { from: sections[at].line + 1, to: sections[at + 1]?.line ?? lines.length };
+    return { from: sections[at].next, to: sections[at + 1]?.line ?? lines.length };
   };
 
   let previous = -1;
@@ -155,16 +172,13 @@ export function checkPrBody(rawBody) {
   if (range) {
     // Only the first table is the criteria table: the section may carry others below it, such as the local CI
     // results (pull request #197).
-    const isRow = (index) => structural[index] && lines[index].trim().startsWith("|");
-    let start = range.from;
-    while (start < range.to && !isRow(start)) start += 1;
-    let end = start;
-    while (end < range.to && isRow(end)) end += 1;
-    const rows = lines
-      .slice(start, end)
-      .map(cellsOf)
-      .filter((cells) => !isSeparator(cells))
-      .slice(1); // the first row is the header
+    const table = tables.find((block) => {
+      const line = block.position.start.line - 1;
+      return line >= range.from && line < range.to;
+    });
+    const rows = (table?.children ?? [])
+      .slice(1) // the first row is the header
+      .map((row) => row.children.map(textOf));
     if (rows.length === 0) {
       errors.push(`The "${CRITERIA_SECTION}" table needs at least one row: Critério | Estado | Prova.`);
     }
