@@ -210,9 +210,9 @@ export function InviteDetails({ invite, email, joining, failed, message, onJoin,
           {initialsOf(invite.workspaceName)}
         </span>
         <p className="text-sm text-muted-foreground">{invite.inviterName} invited you to join</p>
-        <h2 className="font-serif text-[40px] leading-[1.1]">{invite.workspaceName}</h2>
+        <h2 className="font-serif text-40 leading-display">{invite.workspaceName}</h2>
       </div>
-      <dl className="flex flex-col gap-3 rounded-lg border border-border p-4 text-[13px]">
+      <dl className="flex flex-col gap-3 rounded-lg border border-border p-4 text-13">
         <div className="flex justify-between gap-4">
           <dt className="text-muted-foreground">You'll join as</dt>
           <dd>Member</dd>
@@ -233,14 +233,9 @@ export function InviteDetails({ invite, email, joining, failed, message, onJoin,
           You're not part of {invite.workspaceName} until you join.
         </p>
       </div>
-      <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+      <p className="flex items-center gap-2 text-13 text-muted-foreground">
         Not {email}?
-        <Button
-          variant="link"
-          className="h-auto p-0 text-[13px]"
-          onClick={signOut.onSignOut}
-          disabled={signOut.leaving}
-        >
+        <Button variant="link" className="h-auto p-0 text-13" onClick={signOut.onSignOut} disabled={signOut.leaving}>
           Sign out
         </Button>
       </p>

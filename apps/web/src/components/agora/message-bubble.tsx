@@ -104,20 +104,20 @@ export function MessageBubble(props: Props) {
           >
             {state === "mentionsYou" && <span className="sr-only">Mentions you</span>}
             {agent ? (
-              <p className="flex items-center gap-2 text-[13px] leading-5 font-medium">
+              <p className="flex items-center gap-2 text-13 leading-5 font-medium">
                 {authorName}
                 <Badge variant="agent">Agent</Badge>
               </p>
             ) : (
-              <p className={cn("text-[13px] leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
+              <p className={cn("text-13 leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
             )}
-            <p data-testid="message-text" className="text-sm leading-[21px] break-words whitespace-pre-wrap">
+            <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
               {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf) : text}
             </p>
           </div>
           {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
           {props.state === "notSent" && (
-            <p className="flex items-center gap-1.5 text-xs leading-[18px]">
+            <p className="flex items-center gap-1.5 text-xs leading-normal">
               <span className="font-medium text-destructive">Not sent</span>
               <span aria-hidden="true" className="text-muted-foreground">
                 ·
@@ -136,5 +136,5 @@ export function MessageBubble(props: Props) {
 
 function Sending({ writtenAt }: { writtenAt: number }) {
   const slow = useAfter(writtenAt, SLOW_SEND_MS);
-  return slow ? <p className="text-xs leading-[18px] text-muted-foreground">Sending…</p> : null;
+  return slow ? <p className="text-xs leading-normal text-muted-foreground">Sending…</p> : null;
 }

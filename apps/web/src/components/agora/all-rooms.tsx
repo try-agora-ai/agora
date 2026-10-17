@@ -94,7 +94,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
   return (
     <div className="flex h-svh flex-col gap-6 overflow-y-auto px-12 pt-12 pb-8">
       <header className="flex flex-col gap-1">
-        <h1 className="text-[26px] leading-9 font-semibold">All rooms</h1>
+        <h1 className="text-26 leading-9 font-semibold">All rooms</h1>
         <p className="text-sm text-muted-foreground">
           {`Every Room in ${workspaceName}. Opening a Room you're not in is recorded in the Access log.`}
         </p>
@@ -131,7 +131,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                       <a
                         href={roomPath(room.id)}
                         onClick={open(room.id)}
-                        className={`${COLUMNS_ROOMS} h-11 rounded-md text-[13px] hover:bg-muted focus-visible:bg-muted focus-visible:outline-none`}
+                        className={`${COLUMNS_ROOMS} h-11 rounded-md text-13 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none`}
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -186,7 +186,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                   {log.value.map((entry) => (
                     <li
                       key={`${entry.userId}:${entry.roomId}:${entry.openedAt}`}
-                      className={`${COLUMNS_LOG} h-14 text-[13px]`}
+                      className={`${COLUMNS_LOG} h-14 text-13`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <Avatar kind="person" name={entry.ownerName} />

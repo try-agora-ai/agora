@@ -45,8 +45,8 @@ export function MemberRow({ name, role, presence, items, busy, onAction }: Props
     <li aria-label={name} className={cn("flex h-13 items-center gap-3 rounded-md px-3 py-2", open && "bg-muted")}>
       <Avatar kind="person" name={name} presence={presence} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm leading-[21px] font-medium">{name}</span>
-        <span className="truncate text-xs leading-[18px] text-muted-foreground">
+        <span className="truncate text-sm leading-normal font-medium">{name}</span>
+        <span className="truncate text-xs leading-normal text-muted-foreground">
           {role === "admin" ? "Admin" : "Member"}
         </span>
       </span>
@@ -79,9 +79,9 @@ export function MemberRow({ name, role, presence, items, busy, onAction }: Props
                   >
                     <Icon aria-hidden className="mt-0.5" />
                     <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="text-[13px] leading-5 font-medium">{item.label}</span>
+                      <span className="text-13 leading-5 font-medium">{item.label}</span>
                       {unavailable !== undefined && (
-                        <span className="text-xs leading-[18px] text-muted-foreground">{unavailable}</span>
+                        <span className="text-xs leading-normal text-muted-foreground">{unavailable}</span>
                       )}
                     </span>
                   </DropdownMenuItem>

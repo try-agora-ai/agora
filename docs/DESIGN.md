@@ -54,7 +54,7 @@ O nome do componente é também a ligação com o código (ADR-0023): `Conversat
 
 Os tokens do Figma viram as variáveis CSS da web com o mesmo nome, trocando `/` por `-` e tirando o grupo `color`: `color/primary-foreground` no Figma é `--primary-foreground` e `radius/lg` é `--radius-lg` no CSS. Só há o modo `Light`.
 
-**A fonte dos valores é a biblioteca do pen.dev (ADR-0028, #87).** As cores, o raio (`--radius`, de que saem os tamanhos pelos multiplicadores do `@theme`), o raio do compositor e as fontes são escritos em `design/spike-pen/build-lib.mjs`. Para mudar um token: mude o valor lá, gere a biblioteca (`node design/spike-pen/build-lib.mjs`) e copie o valor para o `:root` (ou o `@theme`, no caso das fontes e dos multiplicadores) de `apps/web/src/index.css`. O `bun run check:tokens`, no `verify`, compara as variáveis do `agora.lib.pen` com o `index.css`, token por token e nos dois sentidos, e diz o valor esperado; ele também recusa um segundo bloco de valores no CSS (o padrão do shadcn, um modo escuro). As variáveis `spacing/*` são a escala do Tailwind, que o CSS não redefine, e uma fonte nova entra com o pacote `@fontsource` dela importado no `index.css`, com a família exata que o `@font-face` do pacote declara (`"DM Sans Variable"`, no `@fontsource-variable`). Os raios do CSS são escritos em `px` ou `rem`; outra unidade é recusada.
+**A fonte dos valores é a biblioteca do pen.dev (ADR-0028, #87).** As cores, o raio (`--radius`, de que saem os tamanhos pelos multiplicadores do `@theme`), o raio do compositor e as fontes são escritos em `design/spike-pen/build-lib.mjs`. Para mudar um token: mude o valor lá, gere a biblioteca (`node design/spike-pen/build-lib.mjs`) e copie o valor para o `:root` (ou o `@theme`, no caso das fontes e dos multiplicadores) de `apps/web/src/index.css`. O `bun run check:tokens`, no `verify`, compara as variáveis do `agora.lib.pen` com o `index.css` (inclusive a escala tipográfica, abaixo), token por token e nos dois sentidos, e diz o valor esperado; ele também recusa um segundo bloco de valores no CSS (o padrão do shadcn, um modo escuro). As variáveis `spacing/*` são a escala do Tailwind, que o CSS não redefine, e uma fonte nova entra com o pacote `@fontsource` dela importado no `index.css`, com a família exata que o `@font-face` do pacote declara (`"DM Sans Variable"`, no `@fontsource-variable`). Os raios do CSS são escritos em `px` ou `rem`; outra unidade é recusada.
 
 | Variable collection do Figma | Para quê | Forma | Exemplo |
 | --- | --- | --- | --- |
@@ -66,6 +66,34 @@ Os tokens do Figma viram as variáveis CSS da web com o mesmo nome, trocando `/`
 - Um token do Ágora tem nome de papel, não de cor: `agent-tint`, não `blue-light`. Entra nesta página no pull request que o cria.
 - Toda variável tem escopo definido (cor de preenchimento, de texto, de borda, espaçamento, raio), para aparecer só onde faz sentido.
 - Uma cor com opacidade do Tailwind (`ring-ring/50`) vira, na biblioteca do pen.dev, uma variável derivada do token, `color/<token>-<opacidade>` (`color/ring-50`), porque o pen.dev só aceita opacidade no hex. Ela não tem variável CSS própria: o código continua com a classe do Tailwind.
+
+### Escala tipográfica
+
+Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): variáveis `text/<passo>` e `leading/<passo>` da biblioteca do pen.dev, escritas em `design/spike-pen/build-lib.mjs`, que viram `--text-<passo>` e `--leading-<passo>` no `@theme` de `apps/web/src/index.css` e as classes `text-<passo>` e `leading-<passo>` do Tailwind. O passo que o Tailwind já tem fica com o nome dele e não é redeclarado no CSS; o `check:tokens` o compara com o tema do Tailwind instalado.
+
+| Variável | Valor | Classe | Onde |
+| --- | --- | --- | --- |
+| `text/11` | 11 px | `text-11` | Badge de agent, iniciais do workspace |
+| `text/xs` | 12 px | `text-xs` (Tailwind) | Legendas, dicas, metadados |
+| `text/13` | 13 px | `text-13` | Rótulos, itens de menu, linhas secundárias |
+| `text/sm` | 14 px | `text-sm` (Tailwind) | Corpo, mensagens, campos |
+| `text/base` | 16 px | `text-base` (Tailwind) | Legenda da cena da marca |
+| `text/26` | 26 px | `text-26` | Título de página (All rooms) |
+| `text/38` | 38 px | `text-38` | Wordmark |
+| `text/40` | 40 px | `text-40` | Títulos das páginas de entrada |
+| `text/44` | 44 px | `text-44` | Título da cena da marca |
+| `text/5xl` | 48 px | `text-5xl` (Tailwind) | Wordmark da cena, da largura `md` para cima |
+| `text/56` | 56 px | `text-56` | Wordmark da cena em tela estreita |
+| `leading/normal` | 1,5 | `leading-normal` (Tailwind) | Texto de 12 e 14 px (as linhas de 18 e 21 px) e os avisos de 13 px |
+| `leading/display` | 1,1 | `leading-display` | Títulos em Instrument Serif |
+| `leading/wordmark` | 1,02 | `leading-wordmark` | Wordmark |
+| `leading/tagline` | 1,45 | `leading-tagline` | Legenda da cena da marca |
+
+- O tamanho que o Tailwind não tem leva o número de pixels no nome; a altura de linha leva o papel, porque em `leading-*` um número é passo do espaçamento (`leading-5` são 20 px).
+- A altura de linha da biblioteca é proporção, como o `lineHeight` do pen.dev. A que é medida fixa vem da escala de espaçamento: `leading-5` (20 px, o texto de 13 px), `leading-4`, `leading-9`, `leading-11` e `leading-4.25` (17 px, as iniciais do workspace).
+- O tamanho do CSS não tem par `--line-height`: `text-13` muda só o tamanho, como o literal que substituiu, e a altura de linha vem de um `leading-*` ou do pai.
+- Um passo novo entra na biblioteca, no `@theme` e no `cn` de `apps/web/src/lib/utils.ts`, que precisa conhecê-lo para não tomar `text-13` por cor (o teste `utils.test.ts` lê o `@theme` e acusa o que falta).
+- Fora de `components/ui`, o `check:tokens` recusa, com o arquivo e a linha, todo valor arbitrário em `text-[…]`, `text-(…)`, `leading-[…]`, `leading-(…)` e na altura de linha depois da barra (`text-sm/[18px]`): `text-[13px]`, `text-[calc(13px)]`, `text-[clamp(13px,1vw,16px)]`, `text-[#fff]`. Passam só um `var()` de um token declarado no `index.css` (`text-[var(--text-13)]`, `text-(--text-13)`) e uma cor com a dica `color:` do Tailwind (`text-[color:var(--x)]`).
 
 ### Estilos de texto
 

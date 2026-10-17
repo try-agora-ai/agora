@@ -18,7 +18,7 @@ export function ReplyQuote({ authorName, text, onClick }: Props) {
       type="button"
       aria-label={`Go to the request of ${authorName}: ${text}`}
       onClick={onClick}
-      className="flex max-w-full items-center gap-2 self-start rounded-sm bg-muted px-2 py-1 text-xs leading-[18px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="flex max-w-full items-center gap-2 self-start rounded-sm bg-muted px-2 py-1 text-xs leading-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <Reply aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="shrink-0 font-medium text-foreground">{authorName}</span>

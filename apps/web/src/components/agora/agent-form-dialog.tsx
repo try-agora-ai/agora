@@ -36,7 +36,7 @@ const draftOf = (agent: AgentResponse | null): Draft =>
 // The limit of the contract, so the hint and the API never disagree.
 const DESCRIPTION_MAX = AgentBody.shape.description.maxLength ?? 160;
 
-const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-[21px] aria-invalid:ring-0 md:text-sm";
+const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0 md:text-sm";
 
 /**
  * The form of the agent catalog (#16): create, or edit every field, the name included, as form.pen of
@@ -92,13 +92,13 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
     <FieldDescription
       id={`agent-${key}-hint`}
       role={errors[key] === undefined ? undefined : "alert"}
-      className={cn("text-xs leading-[18px]", errors[key] !== undefined && "text-destructive")}
+      className={cn("text-xs leading-normal", errors[key] !== undefined && "text-destructive")}
     >
       {errors[key] ?? text}
     </FieldDescription>
   );
   const label = (key: AgentField, text: string) => (
-    <FieldLabel htmlFor={`agent-${key}`} className="text-[13px] leading-5 font-medium">
+    <FieldLabel htmlFor={`agent-${key}`} className="text-13 leading-5 font-medium">
       {text}
     </FieldLabel>
   );

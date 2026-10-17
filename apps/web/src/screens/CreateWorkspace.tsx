@@ -42,7 +42,7 @@ export function CreateWorkspace({ userName, onCreate }: Props) {
       </AuthHeader>
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="workspace-name" className="text-[13px] font-medium">
+          <label htmlFor="workspace-name" className="text-13 font-medium">
             Workspace name
           </label>
           <Input
@@ -66,7 +66,7 @@ export function CreateWorkspace({ userName, onCreate }: Props) {
           Create workspace
         </Button>
       </form>
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-13 text-muted-foreground">
         Your workspace starts with General, a Room for everyone you invite.
       </p>
     </AuthPage>

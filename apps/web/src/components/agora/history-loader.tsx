@@ -28,7 +28,7 @@ export function HistoryLoader(props: Props) {
     return (
       <div
         role="status"
-        className="flex h-8 shrink-0 items-center justify-center gap-2 text-xs leading-[18px] text-muted-foreground"
+        className="flex h-8 shrink-0 items-center justify-center gap-2 text-xs leading-normal text-muted-foreground"
       >
         <Spinner aria-hidden="true" className="text-primary" />
         Loading earlier messages…
@@ -36,7 +36,7 @@ export function HistoryLoader(props: Props) {
     );
   }
   return (
-    <div className="flex h-8 shrink-0 items-center justify-center gap-2 text-xs leading-[18px]">
+    <div className="flex h-8 shrink-0 items-center justify-center gap-2 text-xs leading-normal">
       <span className="text-muted-foreground">Couldn’t load earlier messages.</span>
       <Button variant="link" size="sm" className="h-auto p-0 text-xs font-medium" onClick={props.onRetry}>
         Try again

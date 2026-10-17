@@ -21,7 +21,7 @@ export function SkipLink({ targetId, children }: Props) {
     <a
       href={`#${targetId}`}
       onClick={skip}
-      className="fixed top-3 left-3 z-50 rounded-lg border border-border bg-background px-3 py-2 text-[13px] font-medium text-foreground outline-none not-focus:sr-only focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="fixed top-3 left-3 z-50 rounded-lg border border-border bg-background px-3 py-2 text-13 font-medium text-foreground outline-none not-focus:sr-only focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {children}
     </a>

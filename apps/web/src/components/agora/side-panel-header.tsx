@@ -11,7 +11,7 @@ type Props = {
 export function SidePanelHeader({ onClose }: Props) {
   return (
     <header className="flex h-13 shrink-0 items-center gap-2">
-      <p className="flex h-9 items-center gap-2 rounded-lg bg-muted px-2 text-sm leading-[21px]">
+      <p className="flex h-9 items-center gap-2 rounded-lg bg-muted px-2 text-sm leading-normal">
         <Users aria-hidden className="size-[18px]" />
         Members
       </p>

@@ -45,7 +45,7 @@ export function AgentProfile({ agent, onClose, onEdit, onArchive, onRestore }: P
                     <AgentBadge />
                     {agent.archived && <AgentBadge kind="archived" />}
                   </div>
-                  <SheetDescription className="text-sm leading-[21px]">
+                  <SheetDescription className="text-sm leading-normal">
                     {agent.description === "" ? "No description." : agent.description}
                   </SheetDescription>
                 </div>
@@ -56,7 +56,7 @@ export function AgentProfile({ agent, onClose, onEdit, onArchive, onRestore }: P
                   </Button>
                 </SheetClose>
               </div>
-              <dl className="grid grid-cols-[120px_1fr] gap-x-6 gap-y-3 text-sm leading-[21px]">
+              <dl className="grid grid-cols-[120px_1fr] gap-x-6 gap-y-3 text-sm leading-normal">
                 <dt className="text-muted-foreground">Model</dt>
                 <dd>{agent.model.name}</dd>
                 <dt className="text-muted-foreground">Current version</dt>

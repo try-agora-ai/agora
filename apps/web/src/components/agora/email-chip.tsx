@@ -20,7 +20,7 @@ type Props = {
 export function EmailChip({ email, state, disabled, onRemove }: Props) {
   const Icon = state === "error" ? CircleAlert : state === "resend" ? RefreshCw : null;
   return (
-    <li className={cn("flex h-7 items-center gap-1.5 rounded-sm px-2 text-[13px]", LOOK[state])}>
+    <li className={cn("flex h-7 items-center gap-1.5 rounded-sm px-2 text-13", LOOK[state])}>
       {Icon && <Icon aria-hidden className="size-3.5" />}
       {email}
       <button

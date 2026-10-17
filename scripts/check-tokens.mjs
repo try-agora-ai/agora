@@ -1,7 +1,7 @@
 // Checks that the tokens of the web (apps/web/src/index.css) are the variables of the pen.dev library
 // (design/spike-pen/agora.lib.pen), the source of the design (ADR-0028). The values are written in
 // design/spike-pen/build-lib.mjs; a change goes there first, then the generated library, then index.css.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -24,8 +24,62 @@ export function fontsourceFamilies(specifier) {
   return [...new Set([...faces].map((m) => m[1]))];
 }
 
+/** The declarations of the Tailwind theme the web builds with, for the steps of the scale index.css does not redefine. */
+export function tailwindTheme() {
+  return declarations(readFileSync(webRequire.resolve("tailwindcss/theme.css"), "utf8"));
+}
+
+const web = new URL("../apps/web/src/", import.meta.url);
+
+/** The TypeScript sources of the web, without components/ui: shadcn code, not edited by hand (apps/web/AGENTS.md). */
+export function webSources() {
+  return readdirSync(web, { recursive: true })
+    .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("components/ui/"))
+    .sort()
+    .map((file) => ({ path: `apps/web/src/${file}`, source: readFileSync(new URL(file, web), "utf8") }));
+}
+
+/** The names of the custom properties index.css declares, in :root and in @theme, without the leading dashes. */
+export function declaredTokens(source) {
+  return new Set(Object.keys(declarations(source.replace(/\/\*[\s\S]*?\*\//g, ""))));
+}
+
+// Every arbitrary value of text-* and leading-*: `text-[…]`, `text-(…)`, `leading-[…]`, `leading-(…)`, and the line
+// height after the slash of a size (`text-sm/[18px]`).
+const ARBITRARY = /\b(?:(text|leading)-(?:\[([^\]]*)\]|\(([^)]*)\))|text-[\w.-]+\/(?:\[([^\]]*)\]|\(([^)]*)\)))/g;
+
+/**
+ * #225: one message per arbitrary text or line height value. The rule is a refusal with two exceptions, not a list of
+ * the shapes a literal takes: `calc(13px)` and `clamp(…)` are sizes as much as `13px` is. Allowed are a var() of a
+ * token index.css declares (`text-[var(--text-13)]`, `text-(--text-13)`) and a color with Tailwind's `color:` hint.
+ */
+export function typeLiteralProblems(sources, declared) {
+  const allowed = (group, value, shorthand) => {
+    if (group === "text" && value.startsWith("color:")) return true;
+    const unhinted = value.replace(/^(?:length|number):/, "");
+    const name = unhinted.match(shorthand ? /^--([\w-]+)$/ : /^var\(--([\w-]+)\)$/)?.[1];
+    return name !== undefined && declared.has(name);
+  };
+  return sources.flatMap(({ path, source }) =>
+    source
+      .split("\n")
+      .flatMap((line, index) =>
+        [...line.matchAll(ARBITRARY)]
+          .filter(([, group, bracket, paren, slashBracket, slashParen]) =>
+            group
+              ? !allowed(group, bracket ?? paren, paren !== undefined)
+              : !allowed("leading", slashBracket ?? slashParen, slashParen !== undefined),
+          )
+          .map(
+            ([literal, group]) =>
+              `${path}:${index + 1}: ${literal} is an arbitrary ${group === "text" ? "text value" : "line height"}; use a step of the type scale, a var() of a token declared in apps/web/src/index.css, or a color with the color: hint (docs/DESIGN.md, "Escala tipográfica").`,
+          ),
+      ),
+  );
+}
+
 /** Returns one message per difference between the library variables and index.css; empty when they agree. */
-export function tokenProblems(variables, source, familiesOf) {
+export function tokenProblems(variables, source, familiesOf, tailwind = {}) {
   const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
   const theme = css.match(/@theme inline\s*{([^}]*)}/)?.[1] ?? "";
   const outsideTheme = css.replace(/@theme inline\s*{[^}]*}/, "");
@@ -128,6 +182,43 @@ export function tokenProblems(variables, source, familiesOf) {
       );
     }
   }
+  // #225: the type scale. A step the CSS does not declare is Tailwind's (`text-xs`); line heights are ratios, as the
+  // lineHeight of the library, and sizes are px or rem.
+  for (const [group, unit] of [
+    ["text", "px"],
+    ["leading", ""],
+  ]) {
+    const read = (value) => (unit === "px" ? pixels(value) : /^\d*\.?\d+$/.test(value) ? Number(value) : Number.NaN);
+    const fix =
+      unit === "px"
+        ? "write it in px or rem, the units the check compares."
+        : "write it as a ratio of the font size, as the lineHeight of the library.";
+    for (const [name, value] of Object.entries(themed)) {
+      if (!name.startsWith(`${group}-`) || name.includes("--")) continue;
+      const step = name.slice(group.length + 1);
+      if (!variables[`${group}/${step}`])
+        problems.push(`--${name} in index.css has no variable in the library (${group}/${step}).`);
+      else if (Number.isNaN(read(value))) problems.push(`--${name} in index.css is ${value}; ${fix}`);
+    }
+    for (const [key, { value }] of Object.entries(variables)) {
+      const [keyGroup, step] = key.split("/");
+      if (keyGroup !== group) continue;
+      const name = `${group}-${step}`;
+      const [where, css] = name in themed ? ["index.css", themed[name]] : ["the Tailwind theme", tailwind[name]];
+      if (css === undefined) {
+        problems.push(
+          `${key} in the library has no --${name} in the @theme of index.css nor in the Tailwind theme; add --${name}: ${value}${unit}.`,
+        );
+        continue;
+      }
+      const actual = round(read(css) * 1000) / 1000;
+      if (!Number.isNaN(actual) && actual !== value) {
+        problems.push(
+          `--${name} ${where === "index.css" ? "in" : "of"} ${where} is ${actual}${unit && ` ${unit}`}; the library has ${key} = ${value}.`,
+        );
+      }
+    }
+  }
   return problems;
 }
 
@@ -137,12 +228,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     JSON.parse(read("design/spike-pen/agora.lib.pen")).variables,
     read("apps/web/src/index.css"),
     fontsourceFamilies,
+    tailwindTheme(),
   );
   if (problems.length > 0) {
     console.error(problems.join("\n"));
     console.error(
       "The library is the source of the tokens (ADR-0028): change the value in design/spike-pen/build-lib.mjs, run it, and copy it to apps/web/src/index.css.",
     );
-    process.exit(1);
   }
+  const literals = typeLiteralProblems(webSources(), declaredTokens(read("apps/web/src/index.css")));
+  if (literals.length > 0) console.error(literals.join("\n"));
+  if (problems.length > 0 || literals.length > 0) process.exit(1);
 }

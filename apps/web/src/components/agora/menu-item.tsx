@@ -23,9 +23,9 @@ export function MenuItem({ icon: Icon, label, destructive = false, unavailable, 
     >
       <Icon aria-hidden className="mt-0.5" />
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-[13px] leading-5 font-medium">{label}</span>
+        <span className="text-13 leading-5 font-medium">{label}</span>
         {unavailable !== undefined && (
-          <span className="text-xs leading-[18px] text-muted-foreground">{unavailable}</span>
+          <span className="text-xs leading-normal text-muted-foreground">{unavailable}</span>
         )}
       </span>
     </DropdownMenuItem>

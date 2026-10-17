@@ -8,7 +8,7 @@ export function AgentBadge({ kind = "agent" }: { kind?: "agent" | "archived" }) 
   return (
     <Badge
       variant={kind === "agent" ? "secondary" : "outline"}
-      className="h-4.5 rounded-md px-1.5 text-[11px] leading-4 font-medium"
+      className="h-4.5 rounded-md px-1.5 text-11 leading-4 font-medium"
     >
       {kind === "agent" ? "Agent" : "Archived"}
     </Badge>

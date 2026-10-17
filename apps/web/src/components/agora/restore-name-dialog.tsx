@@ -46,7 +46,7 @@ export function RestoreWithNameDialog({
       submitError={null}
     >
       <Field className="gap-2">
-        <FieldLabel htmlFor="restore-name" className="text-[13px] leading-5 font-medium">
+        <FieldLabel htmlFor="restore-name" className="text-13 leading-5 font-medium">
           Name
         </FieldLabel>
         <Input
@@ -60,12 +60,12 @@ export function RestoreWithNameDialog({
           aria-describedby="restore-name-hint"
           readOnly={submitting}
           autoComplete="off"
-          className="h-auto px-3 py-2 text-sm leading-[21px] aria-invalid:ring-0 md:text-sm"
+          className="h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0 md:text-sm"
         />
         <FieldDescription
           id="restore-name-hint"
           role={refusal === null ? undefined : "alert"}
-          className={cn("text-xs leading-[18px]", refusal !== null && "text-destructive")}
+          className={cn("text-xs leading-normal", refusal !== null && "text-destructive")}
         >
           {refusal ?? "People will mention this agent with @name."}
         </FieldDescription>

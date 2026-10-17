@@ -13,7 +13,7 @@ export function Wordmark({ color, as: Tag = "p", className }: Props) {
   return (
     <Tag
       className={cn(
-        "font-serif text-[38px] leading-[1.02]",
+        "font-serif text-38 leading-wordmark",
         color === "ivory" ? "text-sidebar-foreground" : "text-foreground",
         className,
       )}

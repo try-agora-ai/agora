@@ -23,7 +23,7 @@ export function WorkEmptyState({ icon: Icon, title, description, people, childre
         <EmptyTitle role="heading" aria-level={2} className="text-base leading-6 font-semibold">
           {title}
         </EmptyTitle>
-        <EmptyDescription className="text-sm leading-[21px]">{description}</EmptyDescription>
+        <EmptyDescription className="text-sm leading-normal">{description}</EmptyDescription>
       </EmptyHeader>
       {people}
       {children && <EmptyContent className="flex-row justify-center gap-2">{children}</EmptyContent>}

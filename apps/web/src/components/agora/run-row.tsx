@@ -49,7 +49,7 @@ export function RunRow({ run }: { run: Run }) {
   const state = STATE[run.status];
   const reason = reasonOf(run);
   return (
-    <li className={`${RUN_COLUMNS} h-13 text-[13px]`}>
+    <li className={`${RUN_COLUMNS} h-13 text-13`}>
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate font-medium">{run.agentName}</span>
         <span className="truncate text-xs text-muted-foreground">{`v${run.agentVersion} · ${run.model}`}</span>
