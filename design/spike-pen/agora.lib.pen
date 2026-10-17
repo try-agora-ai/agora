@@ -14535,13 +14535,15 @@
     {
       "type": "frame",
       "id": "nav-item-default",
-      "name": "Navigation / Item / State=Default",
+      "name": "Navigation / Item / State=Default, Mentioned=No, Working=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Navigation / Item",
         "variant": {
-          "State": "Default"
+          "State": "Default",
+          "Mentioned": "No",
+          "Working": "No"
         }
       },
       "width": 240,
@@ -14582,13 +14584,15 @@
     {
       "type": "frame",
       "id": "nav-item-active",
-      "name": "Navigation / Item / State=Active",
+      "name": "Navigation / Item / State=Active, Mentioned=No, Working=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
         "component": "Navigation / Item",
         "variant": {
-          "State": "Active"
+          "State": "Active",
+          "Mentioned": "No",
+          "Working": "No"
         }
       },
       "width": 240,
@@ -16202,6 +16206,779 @@
       ],
       "x": 1408,
       "y": 18000
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default-mentioned",
+      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "Yes",
+          "Working": "No"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-mentioned-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 0,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default-working",
+      "name": "Navigation / Item / State=Default, Mentioned=No, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "No",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-working-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-default-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        }
+      ],
+      "x": 320,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default-mentioned-working",
+      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "Yes",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-mentioned-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-working-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-default-mentioned-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-working-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 640,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-mentioned",
+      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "Yes",
+          "Working": "No"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-mentioned-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 960,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-working",
+      "name": "Navigation / Item / State=Active, Mentioned=No, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "No",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-working-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-active-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          }
+        }
+      ],
+      "x": 1280,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-mentioned-working",
+      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "Yes",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-mentioned-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-working-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-active-mentioned-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-working-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 1600,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "room-list-some",
+      "name": "Navigation / Room list / State=Some",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room list",
+        "variant": {
+          "State": "Some"
+        }
+      },
+      "width": 240,
+      "layout": "vertical",
+      "gap": "$spacing/1",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-list-some-head",
+          "name": "Head",
+          "width": "fill_container",
+          "height": 24,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-list-some-label",
+              "name": "Label",
+              "content": "Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "room-list-some-new-room",
+              "name": "New room",
+              "width": 24,
+              "height": 24,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/md",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "room-list-some-new-room-icon",
+                  "name": "Icon / Lucide / plus",
+                  "library": "lucide",
+                  "icon": "plus",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/sidebar-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "room-list-some-rooms",
+          "name": "Rooms",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "room-list-some-room-1",
+              "name": "Item / Weekly sync",
+              "ref": "nav-item-default",
+              "width": "fill_container",
+              "descendants": {
+                "nav-item-default-icon": {
+                  "icon": "hash",
+                  "name": "Icon / Lucide / hash"
+                },
+                "nav-item-default-label": {
+                  "content": "Weekly sync"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "room-list-some-room-2",
+              "name": "Item / Launch plan",
+              "ref": "nav-item-active",
+              "width": "fill_container",
+              "descendants": {
+                "nav-item-active-icon": {
+                  "icon": "hash",
+                  "name": "Icon / Lucide / hash"
+                },
+                "nav-item-active-label": {
+                  "content": "Launch plan"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "room-list-some-room-3",
+              "name": "Item / General",
+              "ref": "nav-item-default",
+              "width": "fill_container",
+              "descendants": {
+                "nav-item-default-icon": {
+                  "icon": "hash",
+                  "name": "Icon / Lucide / hash"
+                },
+                "nav-item-default-label": {
+                  "content": "General"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 19600
+    },
+    {
+      "type": "frame",
+      "id": "room-list-empty",
+      "name": "Navigation / Room list / State=Empty",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room list",
+        "variant": {
+          "State": "Empty"
+        }
+      },
+      "width": 240,
+      "layout": "vertical",
+      "gap": "$spacing/1",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-list-empty-head",
+          "name": "Head",
+          "width": "fill_container",
+          "height": 24,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-list-empty-label",
+              "name": "Label",
+              "content": "Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "room-list-empty-new-room",
+              "name": "New room",
+              "width": 24,
+              "height": 24,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/md",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "room-list-empty-new-room-icon",
+                  "name": "Icon / Lucide / plus",
+                  "library": "lucide",
+                  "icon": "plus",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/sidebar-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "room-list-empty-no-rooms",
+          "name": "No Rooms",
+          "content": "No Rooms yet",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground-64",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "room-list-empty-rooms",
+          "name": "Rooms",
+          "width": "fill_container",
+          "height": 0
+        }
+      ],
+      "x": 320,
+      "y": 19600
+    },
+    {
+      "type": "frame",
+      "id": "room-list-loading",
+      "name": "Navigation / Room list / State=Loading",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room list",
+        "variant": {
+          "State": "Loading"
+        }
+      },
+      "width": 240,
+      "layout": "vertical",
+      "gap": "$spacing/1",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-list-loading-head",
+          "name": "Head",
+          "width": "fill_container",
+          "height": 24,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-list-loading-label",
+              "name": "Label",
+              "content": "Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "room-list-loading-new-room",
+              "name": "New room",
+              "width": 24,
+              "height": 24,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/md",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "room-list-loading-new-room-icon",
+                  "name": "Icon / Lucide / plus",
+                  "library": "lucide",
+                  "icon": "plus",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/sidebar-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "room-list-loading-skeleton",
+          "name": "Skeleton",
+          "width": "fill_container",
+          "height": 36,
+          "cornerRadius": "$radius/md",
+          "fill": "$color/sidebar-accent"
+        }
+      ],
+      "x": 640,
+      "y": 19600
+    },
+    {
+      "type": "frame",
+      "id": "room-list-error",
+      "name": "Navigation / Room list / State=Error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room list",
+        "variant": {
+          "State": "Error"
+        }
+      },
+      "width": 240,
+      "layout": "vertical",
+      "gap": "$spacing/1",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-list-error-head",
+          "name": "Head",
+          "width": "fill_container",
+          "height": 24,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-list-error-label",
+              "name": "Label",
+              "content": "Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "room-list-error-new-room",
+              "name": "New room",
+              "width": 24,
+              "height": 24,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/md",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "room-list-error-new-room-icon",
+                  "name": "Icon / Lucide / plus",
+                  "library": "lucide",
+                  "icon": "plus",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/sidebar-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "room-list-error-error",
+          "name": "Error",
+          "content": "Could not reach the API.",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.3333333333333333
+        }
+      ],
+      "x": 960,
+      "y": 19600
     }
   ]
 }

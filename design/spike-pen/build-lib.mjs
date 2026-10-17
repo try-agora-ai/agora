@@ -3204,6 +3204,8 @@ variables["color/sidebar-foreground-64"] = { type: "color", value: `${colors["si
 
 // One link of the sidebar: a page of Manage, and the row of a Room in production (the "@" of a mention follows the
 // label there). Active is the page or the Room open, in the sidebar's primary colour.
+// #91: Mentioned and Working are axes added after these two, which keep their ids and drawing as Mentioned=No,
+// Working=No (the variants with a signal are `navRoomItems`, below).
 const navItems = ["Default", "Active"].map((state) => {
   const id = `nav-item-${state.toLowerCase()}`;
   const color = state === "Active" ? "$color/sidebar-primary-foreground" : "$color/sidebar-foreground";
@@ -3211,7 +3213,7 @@ const navItems = ["Default", "Active"].map((state) => {
     id,
     "Navigation",
     "Item",
-    { State: state },
+    { State: state, Mentioned: "No", Working: "No" },
     {
       width: 240,
       height: 36,
@@ -3229,6 +3231,157 @@ const navItems = ["Default", "Active"].map((state) => {
           width: "fill_container",
         }),
       ],
+    },
+  );
+});
+
+// #91: the signals a Room of the list carries after its name. Mentioned=Yes is the "@" of a mention not seen yet,
+// copied from the app (13 SemiBold, `sidebar-primary`). Working=Yes is the working dots of #176 while an agent has a
+// run in that Room; with both, the dots come first and the "@" keeps the right edge it has alone, as #176 drew them.
+// On State=Active both take `sidebar-primary-foreground`: the app's `sidebar-primary` "@" would vanish on the
+// `sidebar-primary` fill (new drawing, founder's acceptance pending).
+const navRoomItems = ["Default", "Active"].flatMap((state) =>
+  [
+    ["Yes", "No"],
+    ["No", "Yes"],
+    ["Yes", "Yes"],
+  ].map(([mentioned, working]) => {
+    const kind = [mentioned === "Yes" && "mentioned", working === "Yes" && "working"].filter(Boolean).join("-");
+    const id = `nav-item-${state.toLowerCase()}-${kind}`;
+    const color = state === "Active" ? "$color/sidebar-primary-foreground" : "$color/sidebar-foreground";
+    const signal = state === "Active" ? "$color/sidebar-primary-foreground" : "$color/sidebar-primary";
+    return component(
+      id,
+      "Navigation",
+      "Item",
+      { State: state, Mentioned: mentioned, Working: working },
+      {
+        width: 240,
+        height: 36,
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: "$spacing/2",
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        ...(state === "Active" && { fill: "$color/sidebar-primary" }),
+        children: [
+          icon(`${id}-icon`, "hash", 20, color),
+          text(`${id}-label`, "Label", "Launch plan", 13, "500", color, {
+            lineHeight: 1.5,
+            textGrowth: "fixed-width",
+            width: "fill_container",
+          }),
+          ...(working === "Yes"
+            ? [
+                {
+                  type: "ref",
+                  id: `${id}-dots`,
+                  name: "Working dots",
+                  ref: "working-dots",
+                  descendants: Object.fromEntries([1, 2, 3].map((n) => [`working-dots-dot-${n}`, { fill: color }])),
+                },
+              ]
+            : []),
+          ...(mentioned === "Yes"
+            ? [text(`${id}-mention`, "Mention", "@", 13, "600", signal, { lineHeight: 20 / 13 })]
+            : []),
+        ],
+      },
+    );
+  }),
+);
+
+// #91: the list of Rooms of Work and Library, as the app draws it under the workspace (room-list.tsx), copied, not
+// redesigned: "Rooms" with the "+" of New room, then a Navigation / Item for each Room. Rooms=Empty says "No Rooms
+// yet", neutral on purpose (#108); Loading is the skeleton of one row, Error the message the list could not load
+// with, in the 12/16 of the app. Some has Launch plan open; the signals are variants of the Item.
+const roomLists = ["Some", "Empty", "Loading", "Error"].map((state) => {
+  const id = `room-list-${state.toLowerCase()}`;
+  const body = {
+    Some: () => ({
+      type: "frame",
+      id: `${id}-rooms`,
+      name: "Rooms",
+      width: "fill_container",
+      layout: "vertical",
+      gap: "$spacing/1",
+      children: [
+        ["Weekly sync", "Default"],
+        ["Launch plan", "Active"],
+        ["General", "Default"],
+      ].map(([name, itemState], i) => ({
+        type: "ref",
+        id: `${id}-room-${i + 1}`,
+        name: `Item / ${name}`,
+        ref: `nav-item-${itemState.toLowerCase()}`,
+        width: "fill_container",
+        descendants: {
+          [`nav-item-${itemState.toLowerCase()}-icon`]: { icon: "hash", name: "Icon / Lucide / hash" },
+          [`nav-item-${itemState.toLowerCase()}-label`]: { content: name },
+        },
+      })),
+    }),
+    // The app keeps the list, empty and 0 tall, after the text: it takes the 4 px of the gap.
+    Empty: () => [
+      text(`${id}-no-rooms`, "No Rooms", "No Rooms yet", 12, "400", "$color/sidebar-foreground-64", {
+        lineHeight: LINE_12,
+      }),
+      { type: "frame", id: `${id}-rooms`, name: "Rooms", width: "fill_container", height: 0 },
+    ],
+    Loading: () => ({
+      type: "frame",
+      id: `${id}-skeleton`,
+      name: "Skeleton",
+      width: "fill_container",
+      height: 36,
+      cornerRadius: "$radius/md",
+      fill: "$color/sidebar-accent",
+    }),
+    Error: () =>
+      text(`${id}-error`, "Error", "Could not reach the API.", 12, "400", "$color/sidebar-foreground", {
+        lineHeight: 16 / 12,
+      }),
+  }[state];
+  return component(
+    id,
+    "Navigation",
+    "Room list",
+    { State: state },
+    {
+      width: 240,
+      layout: "vertical",
+      gap: "$spacing/1",
+      children: [
+        {
+          type: "frame",
+          id: `${id}-head`,
+          name: "Head",
+          width: "fill_container",
+          height: 24,
+          layout: "horizontal",
+          alignItems: "center",
+          children: [
+            text(`${id}-label`, "Label", "Rooms", 12, "400", "$color/sidebar-foreground", {
+              lineHeight: LINE_12,
+              textGrowth: "fixed-width",
+              width: "fill_container",
+            }),
+            {
+              type: "frame",
+              id: `${id}-new-room`,
+              name: "New room",
+              width: 24,
+              height: 24,
+              layout: "horizontal",
+              justifyContent: "center",
+              alignItems: "center",
+              cornerRadius: "$radius/md",
+              children: [icon(`${id}-new-room-icon`, "plus", 24, "$color/sidebar-foreground")],
+            },
+          ],
+        },
+        body(),
+      ].flat(),
     },
   );
 });
@@ -3533,6 +3686,9 @@ const rows = [
   appSidebars,
   [],
   [],
+  // #91: below everything else, so no component above moves.
+  navRoomItems,
+  roomLists,
 ];
 let y = 0;
 for (const row of rows) {
