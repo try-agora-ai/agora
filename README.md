@@ -42,6 +42,57 @@ Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGR
 
 Num git worktree, rode `bun run worktree:env` antes do `bun run dev`: ele escolhe portas livres para a API e a web e aponta o worktree para o Postgres e o Valkey do checkout principal. Para um Postgres e um Valkey só do worktree, use `bun run worktree:env --own-infra`. As regras estão em [`docs/ORCHESTRATION.md`](docs/ORCHESTRATION.md).
 
+## Demonstração do épico Room viva
+
+Este roteiro mostra a primeira etapa do produto funcionando de ponta a ponta: duas pessoas conversam numa Room, chamam o agent Atlas, o serviço que executa o agent é reiniciado no meio de uma resposta e o Owner do workspace lê a Room sem ser membro. Leva uns 15 minutos. Tudo roda na sua máquina, com dados fictícios, e nenhum modelo de verdade é chamado. O mesmo roteiro roda sozinho no teste `bun run test:e2e` (`e2e/room-viva.spec.ts`).
+
+### Pré-requisitos
+
+- O que "Como rodar" pede: Node.js 24, o Bun do `package.json` e Docker com `docker compose`.
+- Um navegador com uma janela anônima, ou dois navegadores diferentes (Chrome e Firefox, por exemplo): cada pessoa precisa de uma sessão própria, e duas abas da mesma janela dividem a sessão.
+- Três terminais abertos na pasta do repositório.
+- Nenhuma chave de modelo. O roteiro usa um provedor de modelos simulado (`bun run demo:model`), que responde sempre o mesmo resumo depois de 15 segundos. Para usar a OpenAI de verdade, ponha uma `OPENAI_API_KEY` no `.env` e pule o terminal 2; a resposta do agent muda e chega mais rápido, e aí reinicie o worker logo depois de enviar a mensagem do passo 5.
+
+### Preparação
+
+1. **Terminal 1**, a API, a web, o banco e o Temporal, sem o run worker:
+
+   ```bash
+   bun install
+   NODE_ENV=development DEV_SIGN_IN=true DEV_RUN_WORKER=false bun run dev
+   ```
+
+   Espere as linhas da API e da web pararem de aparecer. O comando também grava os dados de exemplo de "Entrar sem OAuth" (Acme e Globex).
+
+2. **Terminal 2**, o provedor de modelos simulado: `bun run demo:model`. Ele mostra `demo model: listening on http://127.0.0.1:4010/v1`. Se a porta 4010 estiver ocupada, use outra com `DEMO_MODEL_PORT=4011 bun run demo:model` e troque o endereço no passo seguinte.
+
+3. **Terminal 3**, os dados da demonstração e depois o run worker:
+
+   ```bash
+   DEV_SIGN_IN=true bun run demo:seed
+   OPENAI_BASE_URL=http://127.0.0.1:4010/v1 bun run --cwd apps/run-worker dev
+   ```
+
+   O `demo:seed` termina com a linha `demo data in place`. Ele cria o workspace Northwind com três pessoas, Helena Prado (Owner), Igor Santos e Julia Reis, o agent Atlas e a Room "Launch planning" com quatro mensagens. Rodar de novo não duplica nada nem falha. O worker está pronto quando escreve `run worker started`.
+
+4. Abra `http://localhost:5173` (ou a porta de `WEB_PORT` no `.env`) num navegador e na janela anônima. A página de entrada mostra a seção "Sign in as…" com todas as pessoas de exemplo.
+
+### Os sete passos
+
+1. **Duas pessoas entram no mesmo workspace.** No navegador A, clique em "Igor Santos"; no B, em "Julia Reis". As duas caem em Work, com "Northwind" no topo da barra lateral e a Room "Launch planning" na lista.
+2. **Igor cria uma Room e adiciona Julia e o Atlas.** No A, clique em "New room", dê o nome "Launch day" e clique em "Create room". A Room abre vazia, com "This is the start of Launch day". Clique em "Add people", marque Julia Reis e clique em "Add 1 member"; depois em "Add agent", marque Atlas e clique em "Add 1 agent". A conversa mostra "Igor Santos added Julia Reis" e "Igor Santos added Atlas". No B, a Room "Launch day" entra na lista quando Julia volta à janela (ou em até 30 segundos); abra-a.
+3. **As duas trocam mensagens.** Comece a escrever no A sem enviar: acima da caixa de texto do B aparece "Igor Santos is typing…". Envie, responda pelo B e mande mais uma pelo A. As duas janelas mostram as mesmas mensagens na mesma ordem.
+4. **Igor chama o Atlas.** No A, escreva `@Atl`, escolha "Atlas" na lista que abre e complete: `@Atlas resuma o que combinamos`. Envie. Nas duas janelas aparece "Atlas is writing…"; uns 15 segundos depois a resposta entra inteira, de uma vez ("Here is what you agreed on: …"), e a linha some.
+5. **O run worker é reiniciado no meio de uma resposta.** No A, envie `@Atlas liste os próximos passos`. Assim que aparecer "Atlas is writing…", vá ao terminal 3, aperte `Ctrl+C` e, com o worker encerrado (`run worker stopped`), rode de novo `OPENAI_BASE_URL=http://127.0.0.1:4010/v1 bun run --cwd apps/run-worker dev`. A linha "Atlas is writing…" pode sumir enquanto o worker está parado. Uns 15 segundos depois de `run worker started`, a resposta chega nas duas janelas, uma vez só: a Room tem duas respostas do Atlas, não três.
+6. **Julia fecha e reabre o navegador.** Feche o navegador B inteiro (ou a janela anônima). No A, envie duas mensagens. Reabra o B, entre de novo como Julia Reis se pedir, e abra "Launch day": estão lá as duas mensagens que ela perdeu, na ordem, nenhuma repetida.
+7. **O Owner lê a Room sem ser membro.** Num terceiro navegador, ou depois de sair (menu com o nome da pessoa, embaixo à esquerda), entre como "Helena Prado". Em "Manage", abra "All rooms" e clique em "Launch day": a conversa inteira aparece, com a faixa "Read-only" e "You're reading as a workspace Owner". Volte a "All rooms" e abra a aba "Access log": há uma linha com Helena Prado, Launch day e a data e a hora da abertura. Em "Runs", os dois runs do Atlas nos passos 4 e 5 aparecem como "Done", com duração e custo estimado.
+
+### Depois dos sete passos
+
+- **Provedor fora do ar.** Pare o terminal 2 (`Ctrl+C`) e mencione o Atlas de novo. Depois de algumas tentativas (uns 15 segundos), a Room mostra "Atlas couldn't finish: the model didn't respond · nothing was posted", e a conversa segue normalmente. Não aparece uma mensagem do agent: é uma linha de estado, e nada é postado (ADR-0036). Suba o `demo:model` de novo para voltar.
+- **Pessoa de fora do workspace.** Copie o endereço da Room "Launch day", saia e entre como "Carla Dias" (workspace Globex). Abrir o endereço mostra "Room not found".
+- **Encerrar.** `Ctrl+C` nos três terminais. `bun run infra:down` derruba Postgres, Valkey e Temporal; os dados ficam no volume do Postgres, e o `demo:seed` pode rodar de novo da próxima vez.
+
 ## Como testar
 
 Os testes de integração usam Postgres e Valkey de verdade, os mesmos do `docker compose`. Um teste (`packages/domain/src/platform/redis.int.test.ts`) falha se o `TEST_REDIS_URL` apontar para um Redis. O setup cria um banco de teste por worker do Vitest a partir das migrations reais; o banco de desenvolvimento não é tocado. Os nomes dos bancos e o prefixo das chaves levam um id da execução, e cada execução apaga os seus bancos no fim: dois worktrees podem rodar a suíte ao mesmo tempo no mesmo Postgres e no mesmo Valkey. Os bancos de uma execução interrompida são apagados pela próxima do mesmo pacote.
@@ -71,6 +122,9 @@ bun run verify                                    # o que o CI roda: lint, front
 | `bun run branches:prune` | Apaga as branches locais já mescladas em `development` e os worktrees cuja branch não existe mais no remoto. Nunca toca em `development` nem na `main`. `--dry-run` só mostra. |
 | `bun run arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
 | `bun run test:scripts` | Testes dos scripts de `scripts/`, em `node:test`. |
+| `bun run test:e2e` | As jornadas de ponta a ponta no navegador (`e2e/`, Playwright): os sete passos da demonstração, o provedor de modelos fora do ar e a pessoa de fora do workspace. Sobe tudo sozinho, num banco próprio, com o Temporal de teste e o run worker de verdade, e derruba no fim; precisa de `bun run infra:up` e, uma vez por máquina, do navegador: `npx playwright install --only-shell chromium`. Leva cerca de um minuto e fica fora do `bun run verify`. |
+| `bun run demo:seed` | Grava os dados fictícios da demonstração (workspace Northwind, três pessoas, o agent Atlas e uma Room com mensagens). Pede `DEV_SIGN_IN=true` e `NODE_ENV=development`; rodar de novo não muda nada. |
+| `bun run demo:model` | Provedor de modelos simulado da demonstração, que fala a API da OpenAI e responde sempre o mesmo texto depois de `DEMO_MODEL_DELAY_MS`. |
 | `node scripts/figma-comments.mjs list <file-key> <section.json>` | Lista, em JSON, os threads abertos de comentário do Figma na seção descrita pelo recorte, com as respostas. Lê o token de `~/.config/agora/figma-token` (ou do arquivo em `FIGMA_TOKEN_FILE`) e nunca o imprime. Como montar o recorte está em [`docs/DESIGN.md`](docs/DESIGN.md). |
 | `node scripts/figma-comments.mjs reply <file-key> <section.json> <root-comment-id> <message.txt>` | Responde a um thread aberto da mesma seção com o texto do arquivo. Recusa comentário de outra seção, resposta, thread resolvido e texto vazio, e nunca repete um POST que falhou. |
 | `bun run typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
@@ -79,7 +133,7 @@ bun run verify                                    # o que o CI roda: lint, front
 | `bun run db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `bun run db:migrate` | Aplica as migrations pendentes no banco da API. |
 
-O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em quatro jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `bun run verify` e Postgres e Valkey como service containers; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", que só passa a conferir algo quando existir um crate; e "Container images", que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
+O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em cinco jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `bun run verify` e Postgres e Valkey como service containers; "End-to-end journeys", que roda `bun run test:e2e` no Chromium e guarda os traces de uma jornada que falhou; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", que só passa a conferir algo quando existir um crate; e "Container images", que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
 
 ## Branches
 
@@ -99,6 +153,7 @@ packages/
     migrations/   SQL das migrations, gerado pelo Drizzle Kit e revisado.
 rust/             Lugar reservado: workspace Cargo do núcleo de dados e do cofre de credenciais.
 tests/            Setup compartilhado dos testes de integração.
+e2e/              Jornadas de ponta a ponta no navegador (Playwright) e o provedor de modelos simulado da demonstração.
 scripts/          Comando de desenvolvimento e checagens.
 docs/             Mapa da documentação, decisões de arquitetura (adr/) e glossário.
 architecture/     Modelo de arquitetura em LikeC4.
@@ -182,6 +237,8 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. O `.env.example` traz `development`, para a máquina local subir sem a chave do Resend. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |
+| `DEV_RUN_WORKER` | `bun run dev` | não (`true`) | `false` deixa o run worker de fora do `bun run dev`, para rodá-lo num terminal próprio e reiniciá-lo sozinho, como no passo 5 da demonstração. |
+| `DEMO_MODEL_PORT`, `DEMO_MODEL_DELAY_MS` | `bun run demo:model` | não (4010, 15000) | Porta do provedor de modelos simulado e quanto ele espera, em ms, antes de responder. |
 | `TEMPORAL_ADDRESS` | API e run worker | não (`localhost:7233`) | `host:porta` do Temporal: o servidor de desenvolvimento do `compose.yaml` ou o do Temporal Cloud ([ADR-0021](docs/adr/0021-railway-production-hosting.md)). |
 | `TEMPORAL_NAMESPACE` | API e run worker | não (`default`) | Namespace do Temporal. |
 | `TEMPORAL_API_KEY` | API e run worker | no Temporal Cloud, sim | Chave de API do Temporal Cloud; liga o TLS. Vazia, a conexão é sem TLS (só o servidor de desenvolvimento). |
