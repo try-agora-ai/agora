@@ -14,11 +14,20 @@ import {
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { AGENTS_PATH, ALL_ROOMS_PATH, INVITE_PATH, isManagePath, MEMBERS_PATH, roomPath } from "@/lib/route.ts";
+import {
+  AGENTS_PATH,
+  ALL_ROOMS_PATH,
+  INVITE_PATH,
+  isManagePath,
+  MEMBERS_PATH,
+  RUNS_PATH,
+  roomPath,
+} from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
 import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
 import { ManageAllRooms } from "@/screens/ManageAllRooms.tsx";
+import { ManageRuns } from "@/screens/ManageRuns.tsx";
 import { Members } from "@/screens/Members.tsx";
 import { type EmailLinkOutcome, SignIn } from "@/screens/SignIn.tsx";
 import { Work } from "@/screens/Work.tsx";
@@ -218,7 +227,24 @@ export default function App({
         onOpenWork={() => go("/")}
         onOpenLibrary={() => go(AGENTS_PATH)}
         onOpenMembers={() => go(MEMBERS_PATH)}
+        onOpenRuns={() => go(RUNS_PATH)}
         onOpenRoom={(roomId) => go(roomPath(roomId))}
+      />
+    );
+  }
+  if (me.workspace.role === "owner" && path.replace(/\/$/, "") === RUNS_PATH) {
+    return (
+      <ManageRuns
+        client={client}
+        realtime={realtime}
+        user={me.user}
+        workspace={me.workspace}
+        onSignedOut={signedOut}
+        onSignOut={endSession}
+        onOpenWork={() => go("/")}
+        onOpenLibrary={() => go(AGENTS_PATH)}
+        onOpenMembers={() => go(MEMBERS_PATH)}
+        onOpenAllRooms={() => go(ALL_ROOMS_PATH)}
       />
     );
   }
@@ -235,6 +261,7 @@ export default function App({
         onOpenWork={() => go("/")}
         onOpenLibrary={() => go(AGENTS_PATH)}
         onOpenAllRooms={() => go(ALL_ROOMS_PATH)}
+        onOpenRuns={() => go(RUNS_PATH)}
         onOwnAccessChanged={() => {
           go("/");
           void load();

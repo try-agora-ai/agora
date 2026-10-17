@@ -1,6 +1,16 @@
-import { isSpanContextValid, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import {
+  type Context,
+  context,
+  createContextKey,
+  isSpanContextValid,
+  metrics,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+} from "@opentelemetry/api";
 import { type AnyValue, logs, SeverityNumber } from "@opentelemetry/api-logs";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
+import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { PgInstrumentation } from "@opentelemetry/instrumentation-pg";
 import {
@@ -11,14 +21,17 @@ import {
   resourceFromAttributes,
 } from "@opentelemetry/resources";
 import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
+import { MeterProvider, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import {
   BatchSpanProcessor,
   NodeTracerProvider,
   NoopSpanProcessor,
+  type Span,
   type SpanProcessor,
 } from "@opentelemetry/sdk-trace-node";
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
+  ATTR_AGORA_RUN_ID,
   ATTR_ERROR_TYPE,
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
@@ -36,10 +49,38 @@ import {
   LOG_SPAN_ID,
   LOG_TRACE_ID,
 } from "./names.ts";
-import { safeSpanExporter } from "./safe-span-exporter.ts";
+import { safeSpanExporters } from "./safe-span-exporter.ts";
 
 type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
 type Started = WorkflowSpans & { shutdown(): Promise<unknown> };
+
+const RUN_ID_KEY = createContextKey(ATTR_AGORA_RUN_ID);
+
+/**
+ * #22: every span opened inside a run carries the run's id, the automatic ones (Postgres) included: an
+ * instrumentation's span does not take its parent's attributes, so this copies the id from the context when the span
+ * opens.
+ */
+class RunIdSpanProcessor implements SpanProcessor {
+  onStart(span: Span, parentContext: Context): void {
+    const runId = parentContext.getValue(RUN_ID_KEY);
+    if (typeof runId === "string") span.setAttribute(ATTR_AGORA_RUN_ID, runId);
+  }
+  onEnd(): void {
+    // The id is set when the span opens; nothing is left to do when it ends.
+  }
+  forceFlush(): Promise<void> {
+    return Promise.resolve();
+  }
+  shutdown(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+/** Runs `fn` as part of the run `runId` (`run_…`): every span opened inside it carries the run's id (#22). */
+export function inRun<T>(runId: string, fn: () => T): T {
+  return context.with(context.active().setValue(RUN_ID_KEY, runId), fn);
+}
 
 declare global {
   // The entry loaded by `node --import` and the program are bundled apart, each with its own copy of this module; the
@@ -48,7 +89,7 @@ declare global {
 }
 
 /**
- * Starts the OpenTelemetry SDK: traces and logs to OTLP/HTTP (ADR-0033), Postgres through the official pg
+ * Starts the OpenTelemetry SDK: traces, logs and metrics to OTLP/HTTP (ADR-0033), Postgres through the official pg
  * instrumentation. The exporters read their address and credentials from the standard variables
  * (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`); the resource reads `OTEL_SERVICE_NAME` and
  * `OTEL_RESOURCE_ATTRIBUTES`, and takes `serviceName` when they do not name the service. Call it before the program
@@ -60,8 +101,8 @@ export function startTelemetry(options: { serviceName: string }): void {
   const resource = resourceFromAttributes({ "service.name": options.serviceName }).merge(
     detectResources({ detectors: [envDetector] }),
   );
-  const processor = new BatchSpanProcessor(safeSpanExporter(new OTLPTraceExporter()));
-  const tracerProvider = new NodeTracerProvider({ resource, spanProcessors: [processor] });
+  const processor = new BatchSpanProcessor(safeSpanExporters([new OTLPTraceExporter()]));
+  const tracerProvider = new NodeTracerProvider({ resource, spanProcessors: [new RunIdSpanProcessor(), processor] });
   tracerProvider.register();
   // Log records come only from our logger, whose fields are already the ones a log line may carry.
   const loggerProvider = new LoggerProvider({
@@ -69,13 +110,19 @@ export function startTelemetry(options: { serviceName: string }): void {
     processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
   });
   logs.setGlobalLoggerProvider(loggerProvider);
+  // #22: the metrics of the runs, read and exported every minute (the SDK's default) and on shutdown.
+  const meterProvider = new MeterProvider({
+    resource,
+    readers: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],
+  });
+  metrics.setGlobalMeterProvider(meterProvider);
   // Only queries made inside a request: background work does not open traces of its own. Never
   // `enhancedDatabaseReporting`, which records the parameters.
   new PgInstrumentation({ requireParentSpan: true });
   globalThis.agoraTelemetry = {
     processor,
     resource,
-    shutdown: () => Promise.all([tracerProvider.shutdown(), loggerProvider.shutdown()]),
+    shutdown: () => Promise.all([tracerProvider.shutdown(), loggerProvider.shutdown(), meterProvider.shutdown()]),
   };
 }
 

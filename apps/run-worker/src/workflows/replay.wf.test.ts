@@ -1,0 +1,70 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { historyFromJSON } from "@temporalio/common/lib/proto-utils.js";
+import { type ReplayWorkerOptions, Worker } from "@temporalio/worker";
+import { expect, it } from "vitest";
+import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
+
+// #22 (the founder's decision 1 on #8): the histories recorded with and without Temporal's OpenTelemetry interceptors
+// replay against the workflows as they are now, with the interceptors on, as the worker runs, and off. A change to a
+// workflow that breaks a run already open fails here; `bun run histories:record` records new ones when a change is
+// meant to change the history (a `patched()` keeps the old ones replaying).
+
+const HISTORIES = fileURLToPath(new URL("./histories/", import.meta.url));
+
+/** Every recorded history, as `<mode>/<file>`. */
+const recorded = readdirSync(HISTORIES, { recursive: true, encoding: "utf8" })
+  .filter((path) => path.endsWith(".json"))
+  .sort();
+
+async function* histories() {
+  for (const path of recorded) {
+    yield { workflowId: path, history: historyFromJSON(JSON.parse(readFileSync(`${HISTORIES}${path}`, "utf8"))) };
+  }
+}
+
+/** The histories that fail to replay with `options`, with why. */
+async function failures(options: ReplayWorkerOptions): Promise<string[]> {
+  const failed: string[] = [];
+  for await (const result of Worker.runReplayHistories(options, histories())) {
+    if (result.error) failed.push(`${result.workflowId}: ${result.error.message}`);
+  }
+  return failed;
+}
+
+// fails if: the folder of histories lost a recording, so the replay would pass with nothing to replay
+it("the histories of the queue and of a run's four endings are recorded with and without the interceptors", () => {
+  expect(recorded).toEqual(
+    ["with-interceptors", "without-interceptors"].flatMap((mode) =>
+      [
+        "agent-queue",
+        "agent-run-limit-reached",
+        "agent-run-model-refused",
+        "agent-run-posted",
+        "agent-run-requester-lost-access",
+      ].map((name) => `${mode}/${name}.json`),
+    ),
+  );
+});
+
+// fails if: a change to a workflow, or to the interceptors' version, makes a history recorded before fail to replay
+it("every recorded history replays with the interceptors on, as the worker runs", async () => {
+  expect(await failures({ workflowsPath, interceptors: { workflowModules: workflowInterceptorModules } })).toEqual([]);
+});
+
+// fails if: turning the interceptors off would break a workflow already open (the investigation of #8 says it does not)
+it("every recorded history replays with the interceptors off", async () => {
+  expect(await failures({ workflowsPath })).toEqual([]);
+});
+
+// fails if: the interceptor moves apart from the SDK, or floats with a range: its histories are only proved for the
+// version they were recorded with
+it("the OpenTelemetry interceptor is pinned to the version of Temporal's SDK", () => {
+  const root: { workspaces: { catalog: Record<string, string> } } = JSON.parse(
+    readFileSync(fileURLToPath(new URL("../../../../package.json", import.meta.url)), "utf8"),
+  );
+  const catalog = root.workspaces.catalog;
+  expect(catalog["@temporalio/interceptors-opentelemetry-v2"]).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(catalog["@temporalio/interceptors-opentelemetry-v2"]).toBe(catalog["@temporalio/workflow"]);
+  expect(catalog["@temporalio/worker"]).toBe(catalog["@temporalio/workflow"]);
+});

@@ -22,6 +22,8 @@ O worker de execução durável dos agents, sobre o Temporal (#18). É uma casca
 
 Os testes (`bun run --filter @agora/run-worker test`) sobem o próprio servidor do Temporal pelo SDK (`TestWorkflowEnvironment.createLocal()`, que baixa o binário na primeira vez) e precisam do Postgres e do Valkey do `bun run infra:up`. O provedor de modelos é sempre falso nos testes.
 
+O `replay.wf.test.ts` reexecuta os históricos gravados em `src/workflows/histories/` contra o código atual dos workflows. Quando uma mudança de workflow deve mudar o histórico, primeiro faça os históricos gravados passarem no replay (com `patched()`: são as execuções que podem estar abertas no staging); depois grave-os de novo com `bun run histories:record`, dentro de `apps/run-worker`, e versione o que ele escreve. O comando sobe o próprio Temporal de teste, com activities falsas, e apaga e reescreve as pastas `with-interceptors` e `without-interceptors`.
+
 ## Imagem
 
 `docker build -f apps/run-worker/Dockerfile -t agora-run-worker .`, a partir da raiz. A base é `node:24-slim`: o binário nativo do Temporal só existe para glibc e não carrega no alpine. O worker não cabe num arquivo único, como a API: o bundle deixa `@temporalio/*` de fora, e a imagem leva esses pacotes no `node_modules`. `scripts/smoke-images.sh` sobe a imagem contra o servidor de desenvolvimento do Temporal e conclui um run.

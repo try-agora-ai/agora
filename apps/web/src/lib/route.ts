@@ -32,7 +32,10 @@ export const MEMBERS_PATH = "/manage/members";
 /** Manage → All rooms, only for Owners (#21). */
 export const ALL_ROOMS_PATH = "/manage/rooms";
 
-/** Manage is for Owners only; All rooms has its address, and any other address under Manage opens Members. */
+/** Manage → Runs, only for Owners (#22). */
+export const RUNS_PATH = "/manage/runs";
+
+/** Manage is for Owners only; All rooms and Runs have their addresses, and any other address under Manage opens Members. */
 export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
 
 /** Where an invite link lands, with the token in the fragment (ADR-0026). */

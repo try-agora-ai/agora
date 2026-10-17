@@ -23,6 +23,8 @@ import {
   RunsNeedingAttentionResponse,
   SignInPeopleResponse,
   WorkspaceResponse,
+  type WorkspaceRunsQuery,
+  WorkspaceRunsResponse,
 } from "@agora/contracts";
 import { hc } from "hono/client";
 
@@ -277,6 +279,21 @@ export async function fetchAccessLog(
   }
   if (res.status === 403) return refusal(res);
   return read(async () => res, 200, AccessLogResponse);
+}
+
+/** Manage → Runs (#22): a page of the workspace's runs, filtered, with the total. `refused` for anyone else. */
+export async function fetchWorkspaceRuns(
+  client: ApiClient,
+  query: Omit<WorkspaceRunsQuery, "limit">,
+): Promise<ApiResult<WorkspaceRunsResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.runs.$get({ query });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 403) return refusal(res);
+  return read(async () => res, 200, WorkspaceRunsResponse);
 }
 
 /** "Make admin" (`admin`) or "Remove admin role" (`member`). */

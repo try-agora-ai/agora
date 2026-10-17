@@ -1,9 +1,10 @@
-import { and, asc, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { isRunFailure, isRunLimit, type RunFailure, type RunLimit, type RunStatus } from "../rooms/index.ts";
+import type { RunSpent } from "./run-budget.ts";
 import { run } from "./runs.schema.ts";
 
 /** How a done run ended (#19): its reply posted, or why the reply did not enter the Room. */
@@ -40,7 +41,8 @@ const runColumns = {
   outcome: run.outcome,
 };
 
-const asStatus = (status: string): RunStatus => {
+/** The status of a run row; shared with `workspace-runs.repo.ts`, which reads the same table. */
+export const asStatus = (status: string): RunStatus => {
   // The check constraint on run.status allows only these.
   if (
     status === "queued" ||
@@ -54,7 +56,8 @@ const asStatus = (status: string): RunStatus => {
   throw new Error(`run.status has an unknown value: ${status}`);
 };
 
-const asOutcome = (outcome: string | null): RunOutcome | null => {
+/** The outcome of a run row; shared with `workspace-runs.repo.ts`. */
+export const asOutcome = (outcome: string | null): RunOutcome | null => {
   // The check constraint on run.outcome allows only these.
   if (
     outcome === null ||
@@ -128,6 +131,28 @@ export async function transitionRun(
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, change.runId), eq(run.status, change.from)))
     .returning({ id: run.id });
   return rows.length > 0;
+}
+
+/**
+ * Keeps what the run spent at the end of one attempt of its model's turn (#22). `spent` is the run's whole, carried
+ * from attempt to attempt by the heartbeat (ADR-0036): it only grows, so `greatest` keeps a late write of an attempt
+ * Temporal already gave up on from lowering it. The tokens are this attempt's own, added.
+ */
+export async function recordRunSpent(
+  db: Db,
+  auth: AuthContext,
+  input: { runId: string; spent: RunSpent; inputTokens: number; outputTokens: number },
+): Promise<void> {
+  await db
+    .update(run)
+    .set({
+      steps: sql`greatest(${run.steps}, ${input.spent.steps})`,
+      activeMs: sql`greatest(${run.activeMs}, ${input.spent.activeMs})`,
+      costMicroUsd: sql`greatest(${run.costMicroUsd}, ${input.spent.costMicroUsd})`,
+      inputTokens: sql`${run.inputTokens} + ${input.inputTokens}`,
+      outputTokens: sql`${run.outputTokens} + ${input.outputTokens}`,
+    })
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, input.runId)));
 }
 
 /** A place in the order of runs by when they were asked for, then by id: where a sweep across workspaces stopped. */

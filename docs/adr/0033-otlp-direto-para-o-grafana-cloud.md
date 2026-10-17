@@ -52,6 +52,7 @@ O ADR-0014 decidiu emitir telemetria em OpenTelemetry para uma só ferramenta, s
 - `scripts/smoke-images.sh` exige um span do Postgres vindo da imagem da API e, da imagem do worker, o span do workflow e o do modelo.
 - `biome.json` (`noRestrictedImports`) e `bun run check:deps` barram `@opentelemetry/*` fora de `packages/telemetry`.
 - Falta: a prova no Grafana Cloud do staging (feita pelo orquestrador na #173) e a amostragem, que hoje é 100%.
+- A #22 acrescentou as métricas dos runs no mesmo endpoint, `agora.run.id` em todo span de um run, a barreira para todo exportador registrado e o encerramento com o coletor pendurado: o ADR-0038 diz como e onde é conferido.
 
 ## Quando rever
 

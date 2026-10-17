@@ -21,6 +21,7 @@ type Props = {
   onOpenWork: () => void;
   onOpenLibrary: () => void;
   onOpenMembers: () => void;
+  onOpenRuns: () => void;
   /** A Room chosen in the list: it opens in Work, read-only when the Owner is not a member (#21). */
   onOpenRoom: (roomId: string) => void;
 };
@@ -43,6 +44,7 @@ export function ManageAllRooms({
   onOpenWork,
   onOpenLibrary,
   onOpenMembers,
+  onOpenRuns,
   onOpenRoom,
 }: Props) {
   const connection = useConnectionBanner(realtime);
@@ -62,6 +64,7 @@ export function ManageAllRooms({
         page="all-rooms"
         onOpenMembers={onOpenMembers}
         onOpenAllRooms={() => undefined}
+        onOpenRuns={onOpenRuns}
         user={user}
         workspace={workspace}
         onOpenWork={onOpenWork}
