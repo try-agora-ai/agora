@@ -85,14 +85,17 @@ it('Mentioned=Yes, Working=Yes puts the working dots before the "@", both hidden
   expect(dots?.compareDocumentPosition(at)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
-// fails if: on the Room open the "@" or the dots keep the sidebar primary, the colour of the fill they sit on
+// fails if: on the Room open the "@" or the dots keep the sidebar primary, the colour of the fill they sit on, or the
+// dots are not drawn at all
 it.each([
   ["default", "text-sidebar-primary", "bg-sidebar-foreground"],
   ["active", "text-sidebar-primary-foreground", "bg-sidebar-primary-foreground"],
-] as const)("State=%s draws the @ in %s and the dots in %s", (state, at, dot) => {
+] as const)("State=%s draws the @ in %s and three dots in %s", (state, at, dot) => {
   renderRoom(state, { mentioned: true, working: true });
 
   const link = screen.getByRole("link");
   expect(within(link).getByText("@")).toHaveClass(at);
-  for (const each of link.querySelectorAll(".working-dot")) expect(each).toHaveClass(dot);
+  const dots = [...link.querySelectorAll('[data-slot="working-dots"] > .working-dot')];
+  expect(dots).toHaveLength(3);
+  for (const each of dots) expect(each).toHaveClass("size-[5px]", "rounded-full", dot);
 });
