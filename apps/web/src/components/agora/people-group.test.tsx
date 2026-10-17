@@ -56,12 +56,34 @@ it("Who=Room names one person in the singular and leaves out agents it does not 
   expect(faces(group("1 person in this Room"))).toEqual([["person", "AL"]]);
 });
 
-// fails if: the group cannot be opened from the keyboard, or opening it does not reach the Members panel
-it("Who=Room is a button: focused and pressed, it opens what it was given", () => {
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * The Tab order of the page: with no positive `tabindex` (asserted below), it is the document order of the elements
+ * that take the focus. jsdom does not move the focus on Tab, so the test reads the order the browser follows.
+ */
+const tabOrder = () => [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.tabIndex >= 0);
+
+// fails if: the group is left out of the Tab order, cannot be opened from the keyboard, or does not reach the Members panel
+it("Who=Room is a button in the Tab order: reached by Tab and pressed, it opens what it was given", () => {
   const opened: string[] = [];
-  render(<PeopleGroup who="room" people={PEOPLE.slice(0, 2)} agents={[]} onOpen={() => opened.push("members")} />);
+  render(
+    <>
+      <button type="button">Before</button>
+      <PeopleGroup who="room" people={PEOPLE.slice(0, 2)} agents={[]} onOpen={() => opened.push("members")} />
+      <button type="button">After</button>
+    </>,
+  );
 
   const button = group("2 people in this Room");
+  const order = tabOrder();
+  expect(order.filter((el) => el.tabIndex > 0)).toEqual([]);
+  expect(order.map((el) => el.getAttribute("aria-label") ?? el.textContent)).toEqual([
+    "Before",
+    "2 people in this Room",
+    "After",
+  ]);
   button.focus();
   expect(button).toHaveFocus();
   fireEvent.click(button);
