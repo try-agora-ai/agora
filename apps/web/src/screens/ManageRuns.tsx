@@ -1,7 +1,7 @@
 import type { MeResponse } from "@agora/contracts";
 import { type CSSProperties, useState } from "react";
+import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
-import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
 import { WorkspaceRuns } from "@/components/agora/workspace-runs.tsx";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
@@ -23,7 +23,7 @@ type Props = {
   onOpenAllRooms: () => void;
 };
 
-// Figma: the AppSidebar is 272 px wide.
+// pen.dev: Navigation / AppSidebar is 272 px wide.
 const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sidebar-width": "17rem" };
 
 /**
@@ -54,7 +54,7 @@ export function ManageRuns({
 
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
-      <WorkSidebar
+      <AppSidebar
         area="manage"
         page="runs"
         onOpenMembers={onOpenMembers}

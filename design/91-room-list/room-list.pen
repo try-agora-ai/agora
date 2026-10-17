@@ -1,0 +1,101 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "XaU2X",
+      "x": 0,
+      "y": 0,
+      "name": "Work / Room list / Every state",
+      "fill": "$agora:color/sidebar",
+      "gap": "$agora:spacing/10",
+      "padding": "$agora:spacing/4",
+      "children": [
+        {
+          "id": "mPK6l",
+          "type": "ref",
+          "ref": "agora:room-list-some",
+          "name": "Room list / State=Some"
+        },
+        {
+          "id": "IWFxs",
+          "type": "ref",
+          "ref": "agora:room-list-empty",
+          "name": "Room list / State=Empty"
+        },
+        {
+          "id": "R7964m",
+          "type": "ref",
+          "ref": "agora:room-list-loading",
+          "name": "Room list / State=Loading"
+        },
+        {
+          "id": "DS5nN",
+          "type": "ref",
+          "ref": "agora:room-list-error",
+          "name": "Room list / State=Error"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Y8IwLO",
+      "x": 0,
+      "y": 320,
+      "name": "Work / Room list / Signals",
+      "fill": "$agora:color/sidebar",
+      "gap": "$agora:spacing/10",
+      "padding": "$agora:spacing/4",
+      "children": [
+        {
+          "id": "lgQ0C",
+          "type": "ref",
+          "ref": "agora:room-list-some",
+          "name": "Room list / Signals",
+          "descendants": {
+            "agora:room-list-some-room-1": {
+              "id": "paWWo",
+              "type": "ref",
+              "ref": "agora:nav-item-default-mentioned",
+              "name": "Item / Weekly sync",
+              "width": "fill_container",
+              "descendants": {
+                "agora:nav-item-default-mentioned-label": {
+                  "content": "Weekly sync"
+                }
+              }
+            },
+            "agora:room-list-some-room-2": {
+              "id": "o9P6dR",
+              "type": "ref",
+              "ref": "agora:nav-item-active-working",
+              "name": "Item / Launch plan",
+              "width": "fill_container",
+              "descendants": {
+                "agora:nav-item-active-working-label": {
+                  "content": "Launch plan"
+                }
+              }
+            },
+            "agora:room-list-some-room-3": {
+              "id": "wqlBl",
+              "type": "ref",
+              "ref": "agora:nav-item-default-mentioned-working",
+              "name": "Item / General",
+              "width": "fill_container",
+              "descendants": {
+                "agora:nav-item-default-mentioned-working-label": {
+                  "content": "General"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "50f0cd35-4b30-4be4-90f8-0251b7ea29ed"
+}

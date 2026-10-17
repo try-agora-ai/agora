@@ -1,0 +1,109 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { RoomList } from "./room-list.tsx";
+
+const rooms = [
+  { id: "room_01a149ef-68cc-745b-8e55-086b22242784", name: "Weekly sync", mentioned: true },
+  { id: "room_01a149ef-6823-7b03-b68c-97fd680ae6d8", name: "Launch plan", mentioned: false },
+  { id: "room_01a149ef-6833-7b03-b68c-97fd680ae6d9", name: "General", mentioned: false },
+].map((room) => ({ ...room, createdAt: "2026-10-17T12:00:00.000Z" }));
+
+const renderList = (props: Partial<Parameters<typeof RoomList>[0]> = {}) => {
+  const onOpenRoom = vi.fn();
+  const onNewRoom = vi.fn();
+  const view = render(
+    <SidebarProvider>
+      <RoomList
+        rooms={rooms}
+        error={null}
+        selectedRoomId={rooms[1]?.id ?? null}
+        onOpenRoom={onOpenRoom}
+        onNewRoom={onNewRoom}
+        {...props}
+      />
+    </SidebarProvider>,
+  );
+  return { ...view, onOpenRoom, onNewRoom };
+};
+
+// fails if: State=Some loses the list's name, its order, or the Room open stops being announced as the current page
+it("State=Some lists the Rooms under the name Rooms, with the Room open as the current page", () => {
+  renderList();
+
+  const list = screen.getByRole("list", { name: "Rooms" });
+  expect(
+    within(list)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href")),
+  ).toEqual([
+    "/rooms/room_01a149ef-68cc-745b-8e55-086b22242784",
+    "/rooms/room_01a149ef-6823-7b03-b68c-97fd680ae6d8",
+    "/rooms/room_01a149ef-6833-7b03-b68c-97fd680ae6d9",
+  ]);
+  expect(within(list).getByRole("link", { current: "page" })).toHaveAccessibleName("Launch plan");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: the "@" of a mention is only a symbol, with nothing for a screen reader
+it('a mentioned Room is read as "mentioned", and the "@" itself is hidden from screen readers', () => {
+  renderList();
+
+  const link = screen.getByRole("link", { name: "Weekly sync, mentioned" });
+  expect(within(link).getByText("@")).toHaveAttribute("aria-hidden");
+  expect(screen.getByRole("link", { name: "General" })).not.toHaveTextContent("@");
+});
+
+// fails if: the "+" has no name, or a click on it or on a Room does not reach the screen
+it('the "+" is named New room and opens it; a Room opens in the page', () => {
+  const { onOpenRoom, onNewRoom } = renderList();
+
+  fireEvent.click(screen.getByRole("button", { name: "New room" }));
+  expect(onNewRoom).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("link", { name: "General" }));
+  expect(onOpenRoom).toHaveBeenCalledWith("room_01a149ef-6833-7b03-b68c-97fd680ae6d9");
+});
+
+// fails if: the "+" or a Room leaves the keyboard's reach, or the order of Tab stops following the list
+it('the keyboard reaches the "+" and then each Room, in the order of the list', () => {
+  const { container } = renderList();
+
+  const stops = [...container.querySelectorAll<HTMLElement>("a[href], button")].filter(
+    (element) => element.tabIndex >= 0,
+  );
+  expect(stops.map((element) => element.textContent || element.getAttribute("aria-label"))).toEqual([
+    "New room",
+    "Weekly sync@, mentioned",
+    "Launch plan",
+    "General",
+  ]);
+});
+
+// fails if: Rooms=Empty hints at Rooms the person cannot see, or shows the error or the skeleton
+it('State=Empty says only "No Rooms yet"', () => {
+  const { container } = renderList({ rooms: [] });
+
+  expect(screen.getByText("No Rooms yet")).toBeVisible();
+  expect(screen.queryAllByRole("link")).toEqual([]);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+});
+
+// fails if: State=Loading shows no placeholder, or says the list is empty before it arrives
+it("State=Loading shows the skeleton of a row and no list yet", () => {
+  const { container } = renderList({ rooms: null });
+
+  expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+  expect(screen.queryByRole("list", { name: "Rooms" })).toBeNull();
+  expect(screen.queryByText("No Rooms yet")).toBeNull();
+});
+
+// fails if: State=Error is silent, or still shows the skeleton beside the message
+it("State=Error announces why the list could not load, without the skeleton", () => {
+  const { container } = renderList({ rooms: null, error: "Could not reach the API." });
+
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the API.");
+  expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+  expect(screen.getByRole("button", { name: "New room" })).toBeVisible();
+});

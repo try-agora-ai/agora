@@ -3,11 +3,12 @@
 // The instances are as wide as the Room column of a 1280 px window, so the PNGs sit beside the app's captures.
 // Usage: node design/90-header/build.mjs [header|components]... Each run draws the file from scratch.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+import { movePngs } from "../move-pngs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const lib = join(here, "../spike-pen/agora.lib.pen");
@@ -62,18 +63,22 @@ function header() {
 function components() {
   const nodes = headers();
   const dir = join(here, "png");
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
   const exportDir = mkdtempSync(join(tmpdir(), "pen-header-"));
   const copy = mkdtempSync(join(tmpdir(), "pen-lib-"));
   const ids = nodes.map((n) => n.id);
   const input = `execute(${JSON.stringify({ input: `Export(${JSON.stringify(ids)},"png",${JSON.stringify(exportDir)},{scale:2})` })})\nexit()\n`;
   const run = spawnSync("pen", ["interactive", "-i", lib, "-o", join(copy, "lib.pen")], { input, encoding: "utf8" });
   rmSync(copy, { recursive: true, force: true });
-  if (run.status !== 0 || readdirSync(exportDir).length !== ids.length)
+  if (run.status !== 0 || readdirSync(exportDir).length !== ids.length) {
+    rmSync(exportDir, { recursive: true, force: true });
     throw new Error(`components: export failed\n${run.stdout}`);
-  for (const node of nodes) renameSync(join(exportDir, `${node.id}.png`), join(dir, `${slug(node.name)}.png`));
-  rmSync(exportDir, { recursive: true, force: true });
+  }
+  movePngs(
+    exportDir,
+    dir,
+    nodes.map((node) => [`${node.id}.png`, `${slug(node.name)}.png`]),
+    { replace: true },
+  );
   process.stdout.write(`components: ${ids.length} PNGs\n`);
 }
 

@@ -212,6 +212,10 @@
     "color/ring-50": {
       "type": "color",
       "value": "#245cff80"
+    },
+    "color/sidebar-foreground-64": {
+      "type": "color",
+      "value": "#f3eee4a3"
     }
   },
   "children": [
@@ -14527,6 +14531,2454 @@
       ],
       "x": 800,
       "y": 17200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default",
+      "name": "Navigation / Item / State=Default, Mentioned=No, Working=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "No",
+          "Working": "No"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-icon",
+          "name": "Icon / Lucide / users",
+          "library": "lucide",
+          "icon": "users",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-label",
+          "name": "Label",
+          "content": "Members",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        }
+      ],
+      "x": 0,
+      "y": 17600
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active",
+      "name": "Navigation / Item / State=Active, Mentioned=No, Working=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "No",
+          "Working": "No"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-icon",
+          "name": "Icon / Lucide / users",
+          "library": "lucide",
+          "icon": "users",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-label",
+          "name": "Label",
+          "content": "Members",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        }
+      ],
+      "x": 320,
+      "y": 17600
+    },
+    {
+      "type": "frame",
+      "id": "app-sidebar-work-some",
+      "name": "Navigation / AppSidebar / Area=Work, Rooms=Some",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / AppSidebar",
+        "variant": {
+          "Area": "Work",
+          "Rooms": "Some"
+        }
+      },
+      "width": 272,
+      "height": 900,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/4",
+      "fill": "$color/sidebar",
+      "stroke": "$color/sidebar-border",
+      "strokeWidth": {
+        "right": 1
+      },
+      "strokeAlignment": "inner",
+      "children": [
+        {
+          "type": "frame",
+          "id": "app-sidebar-work-some-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-work-some-wordmark",
+              "name": "Wordmark",
+              "ref": "wordmark-ivory",
+              "descendants": {
+                "wordmark-ivory-text": {
+                  "lineHeight": 1.1578947368421053
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-work-some-areas",
+              "name": "Areas",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-some-area-work",
+                  "name": "Work",
+                  "width": 124,
+                  "padding": [
+                    0,
+                    "$spacing/4"
+                  ],
+                  "height": 40,
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-work-some-area-work-icon",
+                      "name": "Icon / Lucide / panels-top-left",
+                      "library": "lucide",
+                      "icon": "panels-top-left",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-work-some-area-work-label",
+                      "name": "Label",
+                      "content": "Work",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-some-area-library",
+                  "name": "Library",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-work-some-area-library-icon",
+                      "name": "Icon / Lucide / library",
+                      "library": "lucide",
+                      "icon": "library",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-some-area-manage",
+                  "name": "Manage",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-work-some-area-manage-icon",
+                      "name": "Icon / Lucide / settings-2",
+                      "library": "lucide",
+                      "icon": "settings-2",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-work-some-workspace",
+              "name": "Workspace",
+              "width": "fill_container",
+              "height": 44,
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "padding": "$spacing/2",
+              "alignItems": "center",
+              "cornerRadius": "$radius/lg",
+              "fill": "$color/sidebar-accent",
+              "stroke": "$color/sidebar-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-some-workspace-mark",
+                  "name": "Mark",
+                  "width": 24,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/md",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-work-some-workspace-initials",
+                      "name": "Initials",
+                      "content": "AC",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 11,
+                      "fontWeight": "400",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5454545454545454
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "app-sidebar-work-some-workspace-name",
+                  "name": "Name",
+                  "content": "Acme",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/sidebar-foreground",
+                  "lineHeight": 1.5,
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-work-some-content",
+          "name": "Content",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "app-sidebar-work-some-rooms-head",
+              "name": "Head",
+              "width": "fill_container",
+              "height": 24,
+              "layout": "horizontal",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "app-sidebar-work-some-rooms-label",
+                  "name": "Label",
+                  "content": "Rooms",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/sidebar-foreground",
+                  "lineHeight": 1.5,
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-some-new-room",
+                  "name": "New room",
+                  "width": 24,
+                  "height": 24,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/md",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-work-some-new-room-icon",
+                      "name": "Icon / Lucide / plus",
+                      "library": "lucide",
+                      "icon": "plus",
+                      "width": 24,
+                      "height": 24,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-work-some-rooms-list",
+              "name": "Rooms",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "app-sidebar-work-some-room-1",
+                  "name": "Item / Weekly sync",
+                  "ref": "nav-item-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "nav-item-default-icon": {
+                      "icon": "hash",
+                      "name": "Icon / Lucide / hash"
+                    },
+                    "nav-item-default-label": {
+                      "content": "Weekly sync"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "app-sidebar-work-some-room-2",
+                  "name": "Item / Launch plan",
+                  "ref": "nav-item-active",
+                  "width": "fill_container",
+                  "descendants": {
+                    "nav-item-active-icon": {
+                      "icon": "hash",
+                      "name": "Icon / Lucide / hash"
+                    },
+                    "nav-item-active-label": {
+                      "content": "Launch plan"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "app-sidebar-work-some-room-3",
+                  "name": "Item / General",
+                  "ref": "nav-item-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "nav-item-default-icon": {
+                      "icon": "hash",
+                      "name": "Icon / Lucide / hash"
+                    },
+                    "nav-item-default-label": {
+                      "content": "General"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-work-some-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-work-some-profile",
+              "name": "Profile button",
+              "ref": "profile-button-default",
+              "width": "fill_container",
+              "descendants": {
+                "profile-button-default-avatar/avatar-person-initials": {
+                  "content": "AL"
+                },
+                "profile-button-default-name": {
+                  "content": "Ana Lima"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 18000
+    },
+    {
+      "type": "frame",
+      "id": "app-sidebar-work-empty",
+      "name": "Navigation / AppSidebar / Area=Work, Rooms=Empty",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / AppSidebar",
+        "variant": {
+          "Area": "Work",
+          "Rooms": "Empty"
+        }
+      },
+      "width": 272,
+      "height": 900,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/4",
+      "fill": "$color/sidebar",
+      "stroke": "$color/sidebar-border",
+      "strokeWidth": {
+        "right": 1
+      },
+      "strokeAlignment": "inner",
+      "children": [
+        {
+          "type": "frame",
+          "id": "app-sidebar-work-empty-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-work-empty-wordmark",
+              "name": "Wordmark",
+              "ref": "wordmark-ivory",
+              "descendants": {
+                "wordmark-ivory-text": {
+                  "lineHeight": 1.1578947368421053
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-work-empty-areas",
+              "name": "Areas",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-empty-area-work",
+                  "name": "Work",
+                  "width": 124,
+                  "padding": [
+                    0,
+                    "$spacing/4"
+                  ],
+                  "height": 40,
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-work-empty-area-work-icon",
+                      "name": "Icon / Lucide / panels-top-left",
+                      "library": "lucide",
+                      "icon": "panels-top-left",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-work-empty-area-work-label",
+                      "name": "Label",
+                      "content": "Work",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-empty-area-library",
+                  "name": "Library",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-work-empty-area-library-icon",
+                      "name": "Icon / Lucide / library",
+                      "library": "lucide",
+                      "icon": "library",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-empty-area-manage",
+                  "name": "Manage",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-work-empty-area-manage-icon",
+                      "name": "Icon / Lucide / settings-2",
+                      "library": "lucide",
+                      "icon": "settings-2",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-work-empty-workspace",
+              "name": "Workspace",
+              "width": "fill_container",
+              "height": 44,
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "padding": "$spacing/2",
+              "alignItems": "center",
+              "cornerRadius": "$radius/lg",
+              "fill": "$color/sidebar-accent",
+              "stroke": "$color/sidebar-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-empty-workspace-mark",
+                  "name": "Mark",
+                  "width": 24,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/md",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-work-empty-workspace-initials",
+                      "name": "Initials",
+                      "content": "AC",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 11,
+                      "fontWeight": "400",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5454545454545454
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "app-sidebar-work-empty-workspace-name",
+                  "name": "Name",
+                  "content": "Acme",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/sidebar-foreground",
+                  "lineHeight": 1.5,
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-work-empty-content",
+          "name": "Content",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "app-sidebar-work-empty-rooms-head",
+              "name": "Head",
+              "width": "fill_container",
+              "height": 24,
+              "layout": "horizontal",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "app-sidebar-work-empty-rooms-label",
+                  "name": "Label",
+                  "content": "Rooms",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/sidebar-foreground",
+                  "lineHeight": 1.5,
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-work-empty-new-room",
+                  "name": "New room",
+                  "width": 24,
+                  "height": 24,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/md",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-work-empty-new-room-icon",
+                      "name": "Icon / Lucide / plus",
+                      "library": "lucide",
+                      "icon": "plus",
+                      "width": 24,
+                      "height": 24,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "app-sidebar-work-empty-no-rooms",
+              "name": "No Rooms",
+              "content": "No Rooms yet",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground-64",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-work-empty-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-work-empty-profile",
+              "name": "Profile button",
+              "ref": "profile-button-default",
+              "width": "fill_container",
+              "descendants": {
+                "profile-button-default-avatar/avatar-person-initials": {
+                  "content": "AL"
+                },
+                "profile-button-default-name": {
+                  "content": "Ana Lima"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 352,
+      "y": 18000
+    },
+    {
+      "type": "frame",
+      "id": "app-sidebar-library-some",
+      "name": "Navigation / AppSidebar / Area=Library, Rooms=Some",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / AppSidebar",
+        "variant": {
+          "Area": "Library",
+          "Rooms": "Some"
+        }
+      },
+      "width": 272,
+      "height": 900,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/4",
+      "fill": "$color/sidebar",
+      "stroke": "$color/sidebar-border",
+      "strokeWidth": {
+        "right": 1
+      },
+      "strokeAlignment": "inner",
+      "children": [
+        {
+          "type": "frame",
+          "id": "app-sidebar-library-some-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-library-some-wordmark",
+              "name": "Wordmark",
+              "ref": "wordmark-ivory",
+              "descendants": {
+                "wordmark-ivory-text": {
+                  "lineHeight": 1.1578947368421053
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-library-some-areas",
+              "name": "Areas",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-some-area-work",
+                  "name": "Work",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-library-some-area-work-icon",
+                      "name": "Icon / Lucide / panels-top-left",
+                      "library": "lucide",
+                      "icon": "panels-top-left",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-some-area-library",
+                  "name": "Library",
+                  "width": 124,
+                  "padding": [
+                    0,
+                    "$spacing/4"
+                  ],
+                  "height": 40,
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-library-some-area-library-icon",
+                      "name": "Icon / Lucide / library",
+                      "library": "lucide",
+                      "icon": "library",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-library-some-area-library-label",
+                      "name": "Label",
+                      "content": "Library",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-some-area-manage",
+                  "name": "Manage",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-library-some-area-manage-icon",
+                      "name": "Icon / Lucide / settings-2",
+                      "library": "lucide",
+                      "icon": "settings-2",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-library-some-workspace",
+              "name": "Workspace",
+              "width": "fill_container",
+              "height": 44,
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "padding": "$spacing/2",
+              "alignItems": "center",
+              "cornerRadius": "$radius/lg",
+              "fill": "$color/sidebar-accent",
+              "stroke": "$color/sidebar-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-some-workspace-mark",
+                  "name": "Mark",
+                  "width": 24,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/md",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-library-some-workspace-initials",
+                      "name": "Initials",
+                      "content": "AC",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 11,
+                      "fontWeight": "400",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5454545454545454
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "app-sidebar-library-some-workspace-name",
+                  "name": "Name",
+                  "content": "Acme",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/sidebar-foreground",
+                  "lineHeight": 1.5,
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-library-some-content",
+          "name": "Content",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "app-sidebar-library-some-rooms-head",
+              "name": "Head",
+              "width": "fill_container",
+              "height": 24,
+              "layout": "horizontal",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "app-sidebar-library-some-rooms-label",
+                  "name": "Label",
+                  "content": "Rooms",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/sidebar-foreground",
+                  "lineHeight": 1.5,
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-some-new-room",
+                  "name": "New room",
+                  "width": 24,
+                  "height": 24,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/md",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-library-some-new-room-icon",
+                      "name": "Icon / Lucide / plus",
+                      "library": "lucide",
+                      "icon": "plus",
+                      "width": 24,
+                      "height": 24,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-library-some-rooms-list",
+              "name": "Rooms",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "app-sidebar-library-some-room-1",
+                  "name": "Item / Weekly sync",
+                  "ref": "nav-item-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "nav-item-default-icon": {
+                      "icon": "hash",
+                      "name": "Icon / Lucide / hash"
+                    },
+                    "nav-item-default-label": {
+                      "content": "Weekly sync"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "app-sidebar-library-some-room-2",
+                  "name": "Item / Launch plan",
+                  "ref": "nav-item-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "nav-item-default-icon": {
+                      "icon": "hash",
+                      "name": "Icon / Lucide / hash"
+                    },
+                    "nav-item-default-label": {
+                      "content": "Launch plan"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "app-sidebar-library-some-room-3",
+                  "name": "Item / General",
+                  "ref": "nav-item-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "nav-item-default-icon": {
+                      "icon": "hash",
+                      "name": "Icon / Lucide / hash"
+                    },
+                    "nav-item-default-label": {
+                      "content": "General"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-library-some-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-library-some-profile",
+              "name": "Profile button",
+              "ref": "profile-button-default",
+              "width": "fill_container",
+              "descendants": {
+                "profile-button-default-avatar/avatar-person-initials": {
+                  "content": "AL"
+                },
+                "profile-button-default-name": {
+                  "content": "Ana Lima"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 704,
+      "y": 18000
+    },
+    {
+      "type": "frame",
+      "id": "app-sidebar-library-empty",
+      "name": "Navigation / AppSidebar / Area=Library, Rooms=Empty",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / AppSidebar",
+        "variant": {
+          "Area": "Library",
+          "Rooms": "Empty"
+        }
+      },
+      "width": 272,
+      "height": 900,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/4",
+      "fill": "$color/sidebar",
+      "stroke": "$color/sidebar-border",
+      "strokeWidth": {
+        "right": 1
+      },
+      "strokeAlignment": "inner",
+      "children": [
+        {
+          "type": "frame",
+          "id": "app-sidebar-library-empty-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-library-empty-wordmark",
+              "name": "Wordmark",
+              "ref": "wordmark-ivory",
+              "descendants": {
+                "wordmark-ivory-text": {
+                  "lineHeight": 1.1578947368421053
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-library-empty-areas",
+              "name": "Areas",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-empty-area-work",
+                  "name": "Work",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-library-empty-area-work-icon",
+                      "name": "Icon / Lucide / panels-top-left",
+                      "library": "lucide",
+                      "icon": "panels-top-left",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-empty-area-library",
+                  "name": "Library",
+                  "width": 124,
+                  "padding": [
+                    0,
+                    "$spacing/4"
+                  ],
+                  "height": 40,
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-library-empty-area-library-icon",
+                      "name": "Icon / Lucide / library",
+                      "library": "lucide",
+                      "icon": "library",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-library-empty-area-library-label",
+                      "name": "Label",
+                      "content": "Library",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-empty-area-manage",
+                  "name": "Manage",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-library-empty-area-manage-icon",
+                      "name": "Icon / Lucide / settings-2",
+                      "library": "lucide",
+                      "icon": "settings-2",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-library-empty-workspace",
+              "name": "Workspace",
+              "width": "fill_container",
+              "height": 44,
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "padding": "$spacing/2",
+              "alignItems": "center",
+              "cornerRadius": "$radius/lg",
+              "fill": "$color/sidebar-accent",
+              "stroke": "$color/sidebar-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-empty-workspace-mark",
+                  "name": "Mark",
+                  "width": 24,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/md",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-library-empty-workspace-initials",
+                      "name": "Initials",
+                      "content": "AC",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 11,
+                      "fontWeight": "400",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5454545454545454
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "app-sidebar-library-empty-workspace-name",
+                  "name": "Name",
+                  "content": "Acme",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/sidebar-foreground",
+                  "lineHeight": 1.5,
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-library-empty-content",
+          "name": "Content",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "app-sidebar-library-empty-rooms-head",
+              "name": "Head",
+              "width": "fill_container",
+              "height": 24,
+              "layout": "horizontal",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "app-sidebar-library-empty-rooms-label",
+                  "name": "Label",
+                  "content": "Rooms",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/sidebar-foreground",
+                  "lineHeight": 1.5,
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-library-empty-new-room",
+                  "name": "New room",
+                  "width": 24,
+                  "height": 24,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/md",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-library-empty-new-room-icon",
+                      "name": "Icon / Lucide / plus",
+                      "library": "lucide",
+                      "icon": "plus",
+                      "width": 24,
+                      "height": 24,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "app-sidebar-library-empty-no-rooms",
+              "name": "No Rooms",
+              "content": "No Rooms yet",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground-64",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-library-empty-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-library-empty-profile",
+              "name": "Profile button",
+              "ref": "profile-button-default",
+              "width": "fill_container",
+              "descendants": {
+                "profile-button-default-avatar/avatar-person-initials": {
+                  "content": "AL"
+                },
+                "profile-button-default-name": {
+                  "content": "Ana Lima"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 1056,
+      "y": 18000
+    },
+    {
+      "type": "frame",
+      "id": "app-sidebar-manage-some",
+      "name": "Navigation / AppSidebar / Area=Manage, Rooms=Some",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / AppSidebar",
+        "variant": {
+          "Area": "Manage",
+          "Rooms": "Some"
+        }
+      },
+      "width": 272,
+      "height": 900,
+      "layout": "vertical",
+      "gap": "$spacing/4",
+      "padding": "$spacing/4",
+      "fill": "$color/sidebar",
+      "stroke": "$color/sidebar-border",
+      "strokeWidth": {
+        "right": 1
+      },
+      "strokeAlignment": "inner",
+      "children": [
+        {
+          "type": "frame",
+          "id": "app-sidebar-manage-some-header",
+          "name": "Header",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/4",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-manage-some-wordmark",
+              "name": "Wordmark",
+              "ref": "wordmark-ivory",
+              "descendants": {
+                "wordmark-ivory-text": {
+                  "lineHeight": 1.1578947368421053
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-manage-some-areas",
+              "name": "Areas",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-manage-some-area-work",
+                  "name": "Work",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-manage-some-area-work-icon",
+                      "name": "Icon / Lucide / panels-top-left",
+                      "library": "lucide",
+                      "icon": "panels-top-left",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-manage-some-area-library",
+                  "name": "Library",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-manage-some-area-library-icon",
+                      "name": "Icon / Lucide / library",
+                      "library": "lucide",
+                      "icon": "library",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/sidebar-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-manage-some-area-manage",
+                  "name": "Manage",
+                  "padding": [
+                    0,
+                    "$spacing/3"
+                  ],
+                  "height": 40,
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/lg",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "app-sidebar-manage-some-area-manage-icon",
+                      "name": "Icon / Lucide / settings-2",
+                      "library": "lucide",
+                      "icon": "settings-2",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$color/foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-manage-some-area-manage-label",
+                      "name": "Label",
+                      "content": "Manage",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-manage-some-workspace",
+              "name": "Workspace",
+              "width": "fill_container",
+              "height": 44,
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "padding": "$spacing/2",
+              "alignItems": "center",
+              "cornerRadius": "$radius/lg",
+              "fill": "$color/sidebar-accent",
+              "stroke": "$color/sidebar-border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "app-sidebar-manage-some-workspace-mark",
+                  "name": "Mark",
+                  "width": 24,
+                  "layout": "horizontal",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "cornerRadius": "$radius/md",
+                  "fill": "$color/secondary",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "app-sidebar-manage-some-workspace-initials",
+                      "name": "Initials",
+                      "content": "AC",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 11,
+                      "fontWeight": "400",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5454545454545454
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "app-sidebar-manage-some-workspace-name",
+                  "name": "Name",
+                  "content": "Acme",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/sidebar-foreground",
+                  "lineHeight": 1.5,
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-manage-some-content",
+          "name": "Content",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "text",
+              "id": "app-sidebar-manage-some-manage-label",
+              "name": "Label",
+              "content": "Manage",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "app-sidebar-manage-some-manage-list",
+              "name": "Pages",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/1",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "app-sidebar-manage-some-page-1",
+                  "name": "Item / Members",
+                  "ref": "nav-item-active",
+                  "width": "fill_container",
+                  "descendants": {
+                    "nav-item-active-icon": {
+                      "icon": "users",
+                      "name": "Icon / Lucide / users"
+                    },
+                    "nav-item-active-label": {
+                      "content": "Members"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "app-sidebar-manage-some-page-2",
+                  "name": "Item / All rooms",
+                  "ref": "nav-item-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "nav-item-default-icon": {
+                      "icon": "messages-square",
+                      "name": "Icon / Lucide / messages-square"
+                    },
+                    "nav-item-default-label": {
+                      "content": "All rooms"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "app-sidebar-manage-some-page-3",
+                  "name": "Item / Runs",
+                  "ref": "nav-item-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "nav-item-default-icon": {
+                      "icon": "activity",
+                      "name": "Icon / Lucide / activity"
+                    },
+                    "nav-item-default-label": {
+                      "content": "Runs"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "app-sidebar-manage-some-footer",
+          "name": "Footer",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "ref",
+              "id": "app-sidebar-manage-some-profile",
+              "name": "Profile button",
+              "ref": "profile-button-default",
+              "width": "fill_container",
+              "descendants": {
+                "profile-button-default-avatar/avatar-person-initials": {
+                  "content": "AL"
+                },
+                "profile-button-default-name": {
+                  "content": "Ana Lima"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 1408,
+      "y": 18000
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default-mentioned",
+      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "Yes",
+          "Working": "No"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-mentioned-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 0,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default-working",
+      "name": "Navigation / Item / State=Default, Mentioned=No, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "No",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-working-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-default-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        }
+      ],
+      "x": 320,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default-mentioned-working",
+      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "Yes",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-mentioned-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-working-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-default-mentioned-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-working-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 640,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-mentioned",
+      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "Yes",
+          "Working": "No"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-mentioned-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 960,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-working",
+      "name": "Navigation / Item / State=Active, Mentioned=No, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "No",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-working-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-active-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          }
+        }
+      ],
+      "x": 1280,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-mentioned-working",
+      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "Yes",
+          "Working": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-mentioned-working-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-working-label",
+          "name": "Label",
+          "content": "Launch plan",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5,
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-active-mentioned-working-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-working-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 1600,
+      "y": 19200
+    },
+    {
+      "type": "frame",
+      "id": "room-list-some",
+      "name": "Navigation / Room list / State=Some",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room list",
+        "variant": {
+          "State": "Some"
+        }
+      },
+      "width": 240,
+      "layout": "vertical",
+      "gap": "$spacing/1",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-list-some-head",
+          "name": "Head",
+          "width": "fill_container",
+          "height": 24,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-list-some-label",
+              "name": "Label",
+              "content": "Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "room-list-some-new-room",
+              "name": "New room",
+              "width": 24,
+              "height": 24,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/md",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "room-list-some-new-room-icon",
+                  "name": "Icon / Lucide / plus",
+                  "library": "lucide",
+                  "icon": "plus",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/sidebar-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "room-list-some-rooms",
+          "name": "Rooms",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "room-list-some-room-1",
+              "name": "Item / Weekly sync",
+              "ref": "nav-item-default",
+              "width": "fill_container",
+              "descendants": {
+                "nav-item-default-icon": {
+                  "icon": "hash",
+                  "name": "Icon / Lucide / hash"
+                },
+                "nav-item-default-label": {
+                  "content": "Weekly sync"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "room-list-some-room-2",
+              "name": "Item / Launch plan",
+              "ref": "nav-item-active",
+              "width": "fill_container",
+              "descendants": {
+                "nav-item-active-icon": {
+                  "icon": "hash",
+                  "name": "Icon / Lucide / hash"
+                },
+                "nav-item-active-label": {
+                  "content": "Launch plan"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "room-list-some-room-3",
+              "name": "Item / General",
+              "ref": "nav-item-default",
+              "width": "fill_container",
+              "descendants": {
+                "nav-item-default-icon": {
+                  "icon": "hash",
+                  "name": "Icon / Lucide / hash"
+                },
+                "nav-item-default-label": {
+                  "content": "General"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 19600
+    },
+    {
+      "type": "frame",
+      "id": "room-list-empty",
+      "name": "Navigation / Room list / State=Empty",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room list",
+        "variant": {
+          "State": "Empty"
+        }
+      },
+      "width": 240,
+      "layout": "vertical",
+      "gap": "$spacing/1",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-list-empty-head",
+          "name": "Head",
+          "width": "fill_container",
+          "height": 24,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-list-empty-label",
+              "name": "Label",
+              "content": "Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "room-list-empty-new-room",
+              "name": "New room",
+              "width": 24,
+              "height": 24,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/md",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "room-list-empty-new-room-icon",
+                  "name": "Icon / Lucide / plus",
+                  "library": "lucide",
+                  "icon": "plus",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/sidebar-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "room-list-empty-no-rooms",
+          "name": "No Rooms",
+          "content": "No Rooms yet",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground-64",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "room-list-empty-rooms",
+          "name": "Rooms",
+          "width": "fill_container",
+          "height": 0
+        }
+      ],
+      "x": 320,
+      "y": 19600
+    },
+    {
+      "type": "frame",
+      "id": "room-list-loading",
+      "name": "Navigation / Room list / State=Loading",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room list",
+        "variant": {
+          "State": "Loading"
+        }
+      },
+      "width": 240,
+      "layout": "vertical",
+      "gap": "$spacing/1",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-list-loading-head",
+          "name": "Head",
+          "width": "fill_container",
+          "height": 24,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-list-loading-label",
+              "name": "Label",
+              "content": "Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "room-list-loading-new-room",
+              "name": "New room",
+              "width": 24,
+              "height": 24,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/md",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "room-list-loading-new-room-icon",
+                  "name": "Icon / Lucide / plus",
+                  "library": "lucide",
+                  "icon": "plus",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/sidebar-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "room-list-loading-skeleton",
+          "name": "Skeleton",
+          "width": "fill_container",
+          "height": 36,
+          "cornerRadius": "$radius/md",
+          "fill": "$color/sidebar-accent"
+        }
+      ],
+      "x": 640,
+      "y": 19600
+    },
+    {
+      "type": "frame",
+      "id": "room-list-error",
+      "name": "Navigation / Room list / State=Error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Room list",
+        "variant": {
+          "State": "Error"
+        }
+      },
+      "width": 240,
+      "layout": "vertical",
+      "gap": "$spacing/1",
+      "children": [
+        {
+          "type": "frame",
+          "id": "room-list-error-head",
+          "name": "Head",
+          "width": "fill_container",
+          "height": 24,
+          "layout": "horizontal",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "room-list-error-label",
+              "name": "Label",
+              "content": "Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "room-list-error-new-room",
+              "name": "New room",
+              "width": 24,
+              "height": 24,
+              "layout": "horizontal",
+              "justifyContent": "center",
+              "alignItems": "center",
+              "cornerRadius": "$radius/md",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "room-list-error-new-room-icon",
+                  "name": "Icon / Lucide / plus",
+                  "library": "lucide",
+                  "icon": "plus",
+                  "width": 24,
+                  "height": 24,
+                  "fill": "$color/sidebar-foreground"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "room-list-error-error",
+          "name": "Error",
+          "content": "Could not reach the API.",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/sidebar-foreground",
+          "lineHeight": 1.3333333333333333
+        }
+      ],
+      "x": 960,
+      "y": 19600
     }
   ]
 }

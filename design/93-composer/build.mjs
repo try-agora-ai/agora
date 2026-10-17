@@ -4,11 +4,12 @@
 // `$agora:` variables (docs/research/pen-dev.md). The column is as wide as the Room column of a 1280 px window.
 // Usage: node design/93-composer/build.mjs [screens|components]... Each run draws the file from scratch.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+import { movePngs } from "../move-pngs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const lib = join(here, "../spike-pen/agora.lib.pen");
@@ -95,13 +96,14 @@ function screens() {
     rmSync(exportDir, { recursive: true, force: true });
     throw new Error("screens: pen failed, see logs/screens.txt");
   }
-  // The export names each PNG by node id; the saved file gives each id its frame name.
-  const names = new Map(JSON.parse(readFileSync(pen, "utf8")).children.map((node) => [node.id, node.name]));
-  const dir = join(here, "png");
-  mkdirSync(dir, { recursive: true });
-  for (const file of pngs)
-    copyFileSync(join(exportDir, file), join(dir, `${slug(names.get(file.replace(/\.png$/, "")))}.png`));
-  rmSync(exportDir, { recursive: true, force: true });
+  // The export names each PNG by node id; the saved file gives each frame its id. The list is the screens drawn,
+  // not the PNGs in exportDir: pen.dev can exit 0 with some of them missing (#224).
+  const ids = new Map(JSON.parse(readFileSync(pen, "utf8")).children.map((node) => [node.name, node.id]));
+  movePngs(
+    exportDir,
+    join(here, "png"),
+    SCREENS.map(([name]) => [`${ids.get(name)}.png`, `${slug(name)}.png`]),
+  );
   process.stdout.write(`composer.pen: ${SCREENS.length} screens\n`);
 }
 
@@ -111,8 +113,6 @@ function components() {
     COMPONENTS.includes(n.metadata?.component),
   );
   const dir = join(here, "png", "components");
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
   const exportDir = mkdtempSync(join(tmpdir(), "pen-composer-"));
   const copy = mkdtempSync(join(tmpdir(), "pen-lib-"));
   const ids = nodes.map((n) => n.id);
@@ -123,8 +123,12 @@ function components() {
     rmSync(exportDir, { recursive: true, force: true });
     throw new Error(`components: export failed\n${run.stdout}`);
   }
-  for (const node of nodes) copyFileSync(join(exportDir, `${node.id}.png`), join(dir, `${slug(node.name)}.png`));
-  rmSync(exportDir, { recursive: true, force: true });
+  movePngs(
+    exportDir,
+    dir,
+    nodes.map((node) => [`${node.id}.png`, `${slug(node.name)}.png`]),
+    { replace: true },
+  );
   process.stdout.write(`components: ${ids.length} PNGs\n`);
 }
 

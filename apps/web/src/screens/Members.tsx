@@ -1,13 +1,13 @@
 import type { MeResponse } from "@agora/contracts";
 import { UserPlus } from "lucide-react";
 import { type CSSProperties, useState } from "react";
+import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { InviteLinkDialog } from "@/components/agora/invite-link-dialog.tsx";
 import { InvitePeopleDialog } from "@/components/agora/invite-people-dialog.tsx";
 import { MembersConfirmation } from "@/components/agora/members-confirmation.tsx";
 import { PendingInvites, PeopleList } from "@/components/agora/members-lists.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
-import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,7 +35,7 @@ type Props = {
   onOwnAccessChanged: () => void;
 };
 
-// Figma: the AppSidebar is 272 px wide.
+// pen.dev: Navigation / AppSidebar is 272 px wide.
 const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sidebar-width": "17rem" };
 
 /**
@@ -71,7 +71,7 @@ export function Members({
 
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
-      <WorkSidebar
+      <AppSidebar
         area="manage"
         page="members"
         onOpenMembers={() => undefined}
