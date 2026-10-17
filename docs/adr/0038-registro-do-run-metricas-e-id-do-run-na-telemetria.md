@@ -42,7 +42,7 @@ O ADR-0036 guarda o gasto do run (passos, tempo ativo e custo) nos detalhes do h
 - `apps/run-worker/src/workflows/run-record.wf.test.ts`: o run terminado grava passos, tokens, custo, modelo, versão, quem pediu e estado; o limite e a falha gravam o código.
 - `packages/domain/src/modules/runs/list-workspace-runs.int.test.ts`, `report-finished-run.int.test.ts`, `packages/domain/src/modules/policy/can-see-runs.unit.test.ts` e `apps/api/src/routes/runs.routes.int.test.ts`: lista, filtros, páginas, total, 403 ao membro, isolamento entre workspaces, a escrita atrasada de uma tentativa, o alerta uma vez por dia.
 - `apps/run-worker/src/telemetry.int.test.ts`: todo span do run, os do `pg` inclusive, com `agora.run.id`, e nenhum `run_id`; as métricas chegam ao receptor OTLP; com o coletor pendurado, o run termina e o worker sai em menos de 5 s com código 0. `apps/api/src/telemetry.int.test.ts`: o mesmo encerramento na API.
-- `packages/telemetry/src/safe-span-exporter.unit.test.ts` (o id do run e o segundo exportador) e `record-finished-run.unit.test.ts` (as métricas).
+- `packages/telemetry/src/safe-span-exporter.unit.test.ts` (o id do run e o segundo exportador) e `run-metrics.unit.test.ts` (as métricas).
 - `scripts/check-code-patterns.test.mjs` (SQL montado) e `apps/run-worker/src/workflows/replay.wf.test.ts` (replay e versão fixada).
 - `apps/web/src/screens/Manage.runs.test.tsx`: a tela Runs do Owner, os filtros, "Load more", vazio, falha, e o membro sem Runs.
 
