@@ -250,21 +250,44 @@ async function demoRoomPath(page: Page) {
   return (await link.getAttribute("href")) ?? "";
 }
 
-// fails if: with the model provider down the Room hangs on "is writing", or says nothing about the failure
-test("with the model provider down, the Room says the agent couldn't finish and goes on", async ({ browser }) => {
+const RETRIED = "Summary again: notes on Thursday, launch on Friday at 10am.";
+
+// fails if: with the model provider down the Room hangs on "is writing", shows the technical reason, or posts nothing
+// fails if: Try again with the provider back does not bring the reply, or brings it twice
+test("with the model provider down, the Room says the agent couldn't respond, and Try again brings the reply once", async ({
+  browser,
+}) => {
   const { page, context } = await signedIn(browser, "Igor Santos");
-  await page.goto(await demoRoomPath(page));
+  const roomPath = await demoRoomPath(page);
+  await page.goto(roomPath);
   const agentReplies = await agentMessagesOf(page);
   model.willAnswer({ kind: "status", status: 503 }, { kind: "status", status: 503 });
 
   await mentionAtlas(page, "resuma de novo");
 
-  await expect(page.getByRole("status", { name: "Atlas needs attention" })).toContainText(
-    "couldn't finish: the model didn't respond",
-  );
+  // #233 (ADR-0040): "couldn't respond", without the reason, which only the Owner's Runs show.
+  const notice = page.getByRole("status", { name: "Atlas needs attention" });
+  await expect(notice).toContainText("Atlas couldn't respond");
+  await expect(notice).not.toContainText("model");
   await expect(page.getByRole("status", { name: "Agents working" })).toHaveCount(0);
   expect(await agentMessagesOf(page)).toEqual(agentReplies);
   await send(page, "Never mind, I'll write it myself");
+
+  const before = model.received;
+  const reply = gate();
+  model.willAnswer({ kind: "reply", text: RETRIED, after: reply.opened });
+  await notice.getByRole("button", { name: "Try again" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByRole("status", { name: "Agents working" })).toContainText("Atlas is writing");
+  reply.open();
+
+  await expect.poll(() => agentMessagesOf(page)).toEqual([...agentReplies, RETRIED]);
+  await expect(page.getByRole("status", { name: "Agents working" })).toHaveCount(0);
+  expect(model.received).toBe(before + 1);
+  // Read again from the server, not from what the page kept: the reply is in the Room's log once.
+  await page.reload();
+  await expect.poll(() => agentMessagesOf(page)).toEqual([...agentReplies, RETRIED]);
+  await expect(page.getByRole("status", { name: "Atlas needs attention" })).toHaveCount(0);
   await context.close();
 });
 
