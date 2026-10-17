@@ -3,11 +3,12 @@
 // the four states of the list as the app has them, and the list with the signals of a Room.
 // Usage: node design/91-room-list/build.mjs [screen|components]... Each run draws the file from scratch.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+import { movePngs } from "../move-pngs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const lib = join(here, "../spike-pen/agora.lib.pen");
@@ -20,12 +21,6 @@ const slug = (name) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-
-// The temporary folder can be on another filesystem than the repository, where a rename fails (EXDEV): copy instead.
-const move = (from, to) => {
-  copyFileSync(from, to);
-  rmSync(from);
-};
 
 // Helpers for the execute call; an override of a child of an instance needs the library alias in each id of its path.
 const PRELUDE = `
@@ -85,18 +80,17 @@ ${signals}`;
     throw new Error("screen: pen failed, see logs/screen.txt");
   }
   const names = JSON.parse(readFileSync(pen, "utf8")).children.map((n) => [n.id, n.name]);
-  mkdirSync(join(here, "png"), { recursive: true });
-  for (const [id, name] of names) move(join(exportDir, `${id}.png`), join(here, "png", `${slug(name)}.png`));
-  rmSync(exportDir, { recursive: true, force: true });
+  movePngs(
+    exportDir,
+    join(here, "png"),
+    names.map(([id, name]) => [`${id}.png`, `${slug(name)}.png`]),
+  );
   process.stdout.write(`room-list.pen: ${names.length} screens\n`);
 }
 
 // Each variant of the two library components, at scale 1, the scale of the captures of the app they sit beside.
 function components() {
   const nodes = libraryNodes();
-  const dir = join(here, "png", "components");
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
   const exportDir = mkdtempSync(join(tmpdir(), "pen-room-list-"));
   const copy = mkdtempSync(join(tmpdir(), "pen-lib-"));
   const ids = nodes.map((n) => n.id);
@@ -107,8 +101,12 @@ function components() {
     rmSync(exportDir, { recursive: true, force: true });
     throw new Error(`components: export failed\n${run.stdout}`);
   }
-  for (const node of nodes) move(join(exportDir, `${node.id}.png`), join(dir, `${slug(node.name)}.png`));
-  rmSync(exportDir, { recursive: true, force: true });
+  movePngs(
+    exportDir,
+    join(here, "png", "components"),
+    nodes.map((node) => [`${node.id}.png`, `${slug(node.name)}.png`]),
+    { replace: true },
+  );
   process.stdout.write(`components: ${ids.length} PNGs\n`);
 }
 

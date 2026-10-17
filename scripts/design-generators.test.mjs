@@ -21,6 +21,7 @@ const TARGETS = {
   "21-owner-rooms": ["room-read-only", "all-rooms", "components"],
   "22-runs": ["runs", "components"],
   "90-header": ["components"],
+  "91-room-list": ["screen", "components"],
   "92-day-separator": ["screen", "components"],
   "93-composer": ["screens", "components"],
   "95-people-group": ["empty-room", "components"],
