@@ -89,7 +89,7 @@ Legenda da coluna "De propósito?":
 | Linha de sistema | Não existe | Adicionado, removido, saiu, promovido, rebaixado, renomeado | App à frente | sim: #138 | Manter |
 | "Digitando" | Não existe | "Ana is typing…" | App à frente | sim: #15, glossário "digitando" | Manter |
 | Compositor | Anexar, mencionar, ditar, "Write with AI", placeholder variável, aviso de erro com ação, spinner "Waiting for response" | Texto, enviar, contador a partir de 19.000, erros | Falta o botão de menção. Anexar, ditar e "Write with AI" não têm épico | Menção: adiado, #17. O resto: não decidido | Menção na #17 e na #93. Anexar, ditar e "Write with AI": pergunta ao fundador (seção 5) |
-| Aviso do compositor | `ComposerNotice` com título, ação opcional, some em 6 s | Uma linha acima do compositor: "Write a message before sending it.", o aviso de mensagem longa com borda vermelha e o contador a partir de 19.000 caracteres; o texto digitado fica (`room-composer.tsx`) | O app não tem título, ação nem sumiço automático | sim: formato em linha aprovado na #111 (`Conversation / Composer`, `State=Error empty`, `Error too long` e `Near limit`) | Manter. Tirar o `Feedback / Composer notice` da #93 na reescrita da proposta D |
+| Aviso do compositor | `ComposerNotice` com título, ação opcional, some em 6 s | Uma linha acima do compositor: "Write a message before sending it.", o aviso de mensagem longa com borda vermelha e o contador a partir de 19.000 caracteres; o texto digitado fica (`composer.tsx`) | O app não tem título, ação nem sumiço automático | sim: formato em linha aprovado na #111 (`Conversation / Composer`, `State=Error empty`, `Error too long` e `Near limit`) | Manter. Tirar o `Feedback / Composer notice` da #93 na reescrita da proposta D |
 | Grupo de pessoas | `RoomPeople` com "+n" (1, 4, 9 e 105 na galeria) | `OnlinePeople` no header, até 3 rostos | O app só mostra quem está online | não | #95 |
 | Avatar de agent | Iniciais em fundo azul claro; Metis com imagem | Não existe (o catálogo usa iniciais) | Falta a variante de agent | não | #88 |
 | Faixa de conexão | Não existe | Connecting, Reconnecting, Still reconnecting, Offline | App à frente; falta em Manage → Members, que o desenho previa | sim: #121, `design/121-reconnect/areas.pen` | Proposta C |
@@ -109,7 +109,7 @@ As issues de componente #88 a #95 cobrem boa parte da seção 2, mas o "O que co
 | #90 | header da Room | `work-header.tsx` |
 | #91 | lista de Rooms | dentro de `work-sidebar.tsx` |
 | #92 | balão de mensagem | `room-message.tsx` |
-| #93 | compositor | `room-composer.tsx` |
+| #93 | compositor | `composer.tsx` |
 | #94 | lista de menção | não |
 | #95 | grupo de pessoas | `online-people.tsx`, só a parte de presença |
 

@@ -90,7 +90,7 @@ const on=fr(h,"Online",{gap:S(1),alignItems:"center"});face(on,"bruno");
 ref(h,"Members","button-ghost-icon",{"button-ghost-icon-glyph":{icon:"users",name:"Icon / Lucide / users",fill:C("foreground")}},cfg.panel?{fill:C("secondary")}:{});
 const log=fr(main,"Conversation",{width:"fill_container",height:"fill_container",layout:"vertical",gap:S(5),justifyContent:"end"});
 for(const item of cfg.log)item[0]==="line"?line(log,item[1],item[2]):message(log,item[1],cfg.me,item[2],item[3]);
-// What to fix in the message, on the line above the composer, which turns red (room-composer.tsx).
+// What to fix in the message, on the line above the composer, which turns red (composer.tsx).
 if(cfg.refusal)tx(main,"Note",cfg.refusal,12,"500","destructive");
 const P="composer-with-mention-button";
 const comp=ref(main,"Composer",P,{[P+"-placeholder"]:{content:"Message launch-plan…"}},{width:"fill_container",...(cfg.refusal?{stroke:C("destructive")}:{})});
