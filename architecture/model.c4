@@ -520,7 +520,7 @@ model {
     // ── Núcleo de dados (Rust) ──
 
     core = servico 'Core (núcleo de dados)' {
-      #rust #v1 #fork-dust #e2
+      #rust #v1 #fork-dust #e2 #construindo
       technology 'Rust, axum, tokio'
       description '''
         Dono do índice da Library. Recebe documentos, divide em trechos, gera
@@ -538,12 +538,12 @@ model {
       }
 
       ingest = modulo 'Ingestion' {
-        #rust #v1 #fork-dust #e2
+        #rust #v1 #fork-dust #e2 #construindo
         description 'Extrai texto de PDF/Office (kreuzberg), divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage.'
       }
 
       index = modulo 'Library Index' {
-        #rust #v1 #fork-dust #e2
+        #rust #v1 #fork-dust #e2 #construindo
         description '''
           DataSource (conteúdo sincronizado), nós, hierarquia e trechos. Não guarda
           Collection nem View (são da Library): aplica o filtro "descendente de"
@@ -554,8 +554,8 @@ model {
       }
 
       search = modulo 'Search' {
-        #rust #v1 #fork-dust #gate #e2
-        description 'Busca densa (fork dos filtros/Qdrant da Dust) + esparsa/BM25 (código novo; a Dust busca conteúdo só por vetor), com filtros de seleção e das Collections permitidas do run (da Room ou, no Metis, da pessoa) aplicados dentro do Qdrant, não depois. Recebe a cada busca as Collections permitidas já resolvidas em recortes (parents) pela tool de busca. Falha fechada sem esse filtro.'
+        #rust #v1 #fork-dust #gate #e2 #construindo
+        description 'Só busca densa (fork dos filtros/Qdrant da Dust; sem BM25 nem busca por título, #2), com o filtro das Collections permitidas do run (da Room ou, no Metis, da pessoa) aplicado dentro do Qdrant, não depois: o workspace e os recortes (data source + parents) já resolvidos pela tool de busca. Falha fechada: busca sem filtro ou com filtro vazio é recusada, e o tipo do filtro em Rust não tem construtor sem ele (ADR-0041).'
       }
 
       tables = modulo 'Tables Worker' {
@@ -623,7 +623,7 @@ model {
     }
 
     qdrant = armazenamento 'Qdrant' {
-      #v1 #adotado #e2
+      #v1 #adotado #e2 #construindo
       technology 'Qdrant'
       description 'Vetores dos trechos com payload de workspace, data source, parents (hierarquia), document_id e timestamp. A Collection não é gravada no vetor: ela vira filtro (data source + "descendente de" via parents, uma disjunção por view) aplicado dentro da busca. Por isso criar ou editar uma Collection e páginas novas não exigem reindexar (DEC-053).'
       style {

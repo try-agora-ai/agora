@@ -21,6 +21,18 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - Notion https://developers.notion.com/llms.txt
 - Google Drive: página de https://developers.google.com/workspace/drive/api + `.md.txt`
 
+## Núcleo em Rust (`rust/`)
+
+As versões estão em `rust/crates/*/Cargo.toml` e no `rust/Cargo.lock`, escolhidas para o Rust 1.90.
+
+- axum **0.8** https://docs.rs/axum/0.8
+- sqlx **0.8**, não a 0.9 (pede Rust 1.94), e sem as macros de consulta conferidas em compilação https://docs.rs/sqlx/0.8
+- qdrant-client **1.19**, por gRPC, com o servidor 1.19 https://docs.rs/qdrant-client/1.19
+- schemars **1**, JSON Schema 2020-12 https://docs.rs/schemars/1
+- tiktoken-rs, tokenizador cl100k https://docs.rs/tiktoken-rs
+- OpenTelemetry **0.33** (`opentelemetry`, `opentelemetry_sdk`, `opentelemetry-otlp`) e tracing-opentelemetry 0.34 https://docs.rs/opentelemetry_sdk/0.33
+- json-schema-to-zod, no script `scripts/core-schemas.mjs`, gerando Zod 4 https://github.com/StefanTerdell/json-schema-to-zod
+
 ## Web e ferramentas
 
 - React 19 https://react.dev/llms.txt
