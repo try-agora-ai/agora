@@ -5,7 +5,9 @@
 //   (`../../contracts/src` has no "packages" in its text, and it skips the exports and every import rule) (#30);
 // - in packages/domain, a module in `src/modules/<a>` imports another module only through that module's
 //   `index.ts`;
-// - in packages/domain, `src/platform` and `src/ports` do not import modules.
+// - in packages/domain, `src/platform` and `src/ports` do not import modules;
+// - in packages/domain, a module imports nothing else outside `src/modules` but `platform/`, `ports/` and `deps.ts`,
+//   and its tests also `testing/`.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +38,16 @@ const moduleOf = (path) => /^modules\/([^/]+)\//.exec(path)?.[1];
 const layerOf = (path) => /^(platform|ports)\//.exec(path)?.[1];
 
 /**
+ * What a module file may import outside `modules/`. A closed list, so that a file elsewhere in `src` cannot become a
+ * way into another module's internals (`../../hop.ts` re-exporting them; `testing/` imports them) and a module does
+ * not depend on an adapter (skill `arquitetura`, "Quem pode importar quem") (#42).
+ */
+const reachableFromModule = (path, target) =>
+  layerOf(target) !== undefined ||
+  target === "deps.ts" ||
+  (/\.test\.[cm]?[jt]sx?$/.test(path) && target.startsWith("testing/"));
+
+/**
  * @param {{ path: string, source: string }[]} files paths relative to `packages/domain/src`, with `/`
  * @returns {string[]} one message per forbidden import
  */
@@ -47,8 +59,17 @@ export function findBoundaryViolations(files) {
     for (const specifier of relativeImports(source)) {
       const target = posix.normalize(posix.join(posix.dirname(path), specifier));
       const to = moduleOf(target);
-      if (to === undefined) continue;
       const where = `${DOMAIN_SRC}/${path}: import "${specifier}"`;
+      if (to === undefined) {
+        if (from !== undefined && !reachableFromModule(path, target)) {
+          problems.push(
+            `${where}: module "${from}" imports ${target}, outside modules/, platform/ and ports/. A module reaches ` +
+              "another module only through its index.ts, and what it shares goes to platform/. An adapter is " +
+              "reached through its port in ports/, and deps.ts hands it in.",
+          );
+        }
+        continue;
+      }
       if (layer) {
         problems.push(
           `${where}: ${layer}/ must not import a module. Move what is shared into ${layer}/, or have the module ` +

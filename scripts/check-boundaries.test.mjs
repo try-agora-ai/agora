@@ -82,6 +82,29 @@ test("platform and ports importing a module are reported, even through index.ts"
   assert.match(problems[1], /ports\/ must not import a module/);
 });
 
+// fails if: a module reaches another module's internals through a file outside modules/ that re-exports them, or
+// depends on an adapter instead of its port (#42)
+test("a module imports outside modules/ only platform/, ports/ and deps.ts, and a test of a module also testing/", () => {
+  const problems = findBoundaryViolations([
+    { path: "modules/alpha/a.ts", source: 'import { x } from "../../hop.ts";' },
+    { path: "modules/alpha/b.ts", source: 'import { pi } from "../../adapters/pi/pi-runtime.ts";' },
+    { path: "modules/alpha/c.ts", source: 'import { scenario } from "../../testing/people.ts";' },
+    { path: "modules/alpha/ok.ts", source: 'import type { Deps } from "../../deps.ts";' },
+    { path: "modules/alpha/ok2.ts", source: 'import { ids } from "../../platform/ids.ts";' },
+    { path: "modules/alpha/ok3.ts", source: 'import type { Mailer } from "../../ports/mailer.ts";' },
+    { path: "modules/alpha/a.int.test.ts", source: 'import { scenario } from "../../testing/people.ts";' },
+  ]);
+  assert.deepEqual(
+    problems.map((problem) => problem.split(". ")[0]),
+    [
+      'packages/domain/src/modules/alpha/a.ts: import "../../hop.ts": module "alpha" imports hop.ts, outside modules/, platform/ and ports/',
+      'packages/domain/src/modules/alpha/b.ts: import "../../adapters/pi/pi-runtime.ts": module "alpha" imports adapters/pi/pi-runtime.ts, outside modules/, platform/ and ports/',
+      'packages/domain/src/modules/alpha/c.ts: import "../../testing/people.ts": module "alpha" imports testing/people.ts, outside modules/, platform/ and ports/',
+    ],
+  );
+  assert.match(problems[1], /An adapter is reached through its port in ports\/, and deps\.ts hands it in/);
+});
+
 test("files outside modules, platform and ports may import module files (schema.ts gathers the tables)", () => {
   const files = [
     { path: "schema.ts", source: 'export * from "./modules/rooms/rooms.schema.ts";' },
