@@ -7,7 +7,7 @@ import { findWorkspaceRun, sumWorkspaceRuns } from "./workspace-runs.repo.ts";
 /** What the metrics count of a finished run (#22): ids, state and what it spent; never anything of the conversation. */
 export type FinishedRunReport = {
   workspaceId: string;
-  status: "done" | "limit_reached" | "failed";
+  status: "done" | "limit_reached" | "failed" | "cancelled";
   outcome: RunOutcome | null;
   model: string;
   /** From when it was asked for to its end, the wait in its agent's queue included. */
@@ -34,7 +34,7 @@ export async function reportFinishedRun(
 ): Promise<FinishedRunReport | undefined> {
   const run = await findWorkspaceRun(deps.db, auth, input.runId);
   if (!run || run.finishedAt === null) return undefined;
-  if (run.status !== "done" && run.status !== "limit_reached" && run.status !== "failed") return undefined;
+  if (run.status === "queued" || run.status === "working") return undefined;
   const workspaceId = toPublicId("workspace", auth.workspaceId);
   await alertOnDailyCost(deps, auth, workspaceId, input.dailyCostAlertMicroUsd);
   return {

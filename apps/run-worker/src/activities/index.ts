@@ -121,6 +121,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     async endCancelledRun(request: RunRequest, text: string): Promise<RunEnd> {
       const ended = await endCancelledRun(deps, authOf(request), { runId: request.runId, text });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The cancelled run could not end", ended.error.code);
+      await reportEnd(request);
       return { outcome: ended.value.outcome };
     },
 

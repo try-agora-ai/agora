@@ -119,3 +119,29 @@ it("a run the provider refused records model_refused as its reason", async () =>
 
   expect(await runsOf(deps, owner)).toMatchObject([{ status: "failed", outcome: "model_refused" }]);
 });
+
+// fails if: a run cancelled after writing (#37) does not keep how it ended, or is not reported when it ends, so the
+// metrics and the workspace's daily cost alert never hear of it
+it("a cancelled run records cancelled with its partial posted, and is reported as it ends", async () => {
+  const deps = makeTestDeps();
+  const { request, owner } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willWriteUntilAborted("Friday, after");
+  const worker = await runWorkerFor(env, runtime, { deps, settings: { dailyCostAlertMicroUsd: 0 } });
+
+  await worker.runUntil(async () => {
+    await launcher.launch(request);
+    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+    await runtime.partialWritten();
+    await expect
+      .poll(async () => (await handle.describe()).raw.pendingActivities?.[0]?.lastHeartbeatTime ?? null, {
+        timeout: 10_000,
+      })
+      .not.toBeNull();
+    await handle.cancel();
+    await handle.result().catch(() => undefined);
+  });
+
+  expect(await runsOf(deps, owner)).toMatchObject([{ status: "cancelled", outcome: "partial_posted" }]);
+  expect(deps.logger.lines.filter((line) => line.msg === "workspace daily run cost above threshold")).toHaveLength(1);
+});
