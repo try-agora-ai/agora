@@ -1,9 +1,10 @@
-// Checks two patterns the linter has no rule for (ADR-0015):
+// Checks three patterns the linter has no rule for (ADR-0015):
 //
 // - a test turned off without `.skip`: `it.todo`, `test.skipIf(...)`, `describe.runIf(...)`, `it.fails`,
 //   `test.fixme` (Playwright), `xit`, and the `skip` and `todo` options of node:test. Biome (`noSkippedTests`) only sees `.skip`;
 // - a `catch` whose body is only a comment: Biome (`noEmptyBlockStatements`) accepts it, and the error is
-//   swallowed all the same.
+//   swallowed all the same;
+// - SQL built by concatenating or interpolating values (#22).
 //
 // Usage: node scripts/check-code-patterns.mjs
 import { readFileSync } from "node:fs";
@@ -107,6 +108,62 @@ export function findSilentCatches(path, source) {
     );
 }
 
+/**
+ * Code that only runs against the test databases, and the spikes: their SQL builds names (a table list, a database
+ * name), never values someone typed.
+ */
+const SQL_EXEMPT = /(^|\/)testing\/|^tests\/|^experiments\//;
+// The text straight in the call, or as the `text` of the object pg also takes (`query({ text, values })`).
+const SQL_TEMPLATE = /\.(?:query|execute)\(\s*(?:\{[^`]*?\btext\s*:\s*)?`([^`]*)`/g;
+// What a plain template may put in SQL: a name, never a value. A constant of the code, or an identifier escaped by
+// the driver (a name cannot be a parameter).
+const SQL_NAME = /^\s*(?:[A-Z][A-Z0-9_]*|[\w$.]+\.escapeIdentifier\([\w$.]+\))\s*$/;
+const interpolatesValue = (template) =>
+  [...template.matchAll(/\$\{([^}]*)\}/g)].some((part) => !SQL_NAME.test(part[1]));
+const SQL_CONCATENATION = /\.(?:query|execute)\(\s*(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[\w$.]+)\s*\+/g;
+// A string that starts a query, lower or upper case, joined to something with `+` wherever it is, so also when it is
+// assigned to a name before the call. Capitalized words ("Select a Room") are text for people.
+const SQL_LITERAL_CONCATENATION = /(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)')\s*\+/g;
+const STARTS_A_QUERY =
+  /^\s*(?:(?:select|with)\s.*\bfrom\b|insert\s+into\b|update\s+\S+\s+set\b|delete\s+from\b|(?:SELECT|WITH)\s.*\bFROM\b|INSERT\s+INTO\b|UPDATE\s+\S+\s+SET\b|DELETE\s+FROM\b)/;
+// `sql.raw` of a constant of the code (an upper-case name or a plain string) puts no value in the text.
+const SQL_RAW = /\bsql\.raw\(\s*(?![A-Z][A-Z0-9_]*\s*\)|"[^"$`]*"\s*\)|'[^'$`]*'\s*\))/g;
+
+/**
+ * #22 (the founder's decision 3 on #8): the text of every query is parameterized, with only placeholders (`$1`) and
+ * never a value, because the text reaches the telemetry. Drizzle's `sql` tag already turns each `${value}` into a
+ * parameter; a plain template or a concatenation passed to `query`/`execute`, or `sql.raw` of anything but a
+ * constant, puts the value in the text. Not covered, as a text read can tell: a template with a value assigned to a
+ * name before the call, a text built by a function or `join`, and SQL that does not start with a query's keywords.
+ *
+ * @param {string} path
+ * @param {string} source
+ * @returns {string[]} one message per query built from values
+ */
+export function findBuiltSql(path, source) {
+  if (TEST_FILE.test(path) || SQL_EXEMPT.test(path)) return [];
+  const code = withoutComments(source);
+  const problems = [];
+  for (const match of code.matchAll(SQL_TEMPLATE)) {
+    if (interpolatesValue(match[1])) problems.push(match.index);
+  }
+  for (const pattern of [SQL_CONCATENATION, SQL_RAW]) {
+    for (const match of code.matchAll(pattern)) problems.push(match.index);
+  }
+  for (const match of code.matchAll(SQL_LITERAL_CONCATENATION)) {
+    if (STARTS_A_QUERY.test(match[1] ?? match[2])) problems.push(match.index);
+  }
+  // One message per line: a concatenation inside the call is caught by two patterns.
+  const lines = [...new Set(problems.map((index) => lineOf(source, index)))];
+  return lines
+    .sort((a, b) => a - b)
+    .map(
+      (line) =>
+        `${path}:${line}: this SQL is built from values, which then reach the database and the ` +
+        "telemetry inside the query's text. Use Drizzle's sql`` tag, or pass the values as parameters ($1, $2).",
+    );
+}
+
 /** Our source files: not copied code, build output, the tests of the checks or an installed skill. */
 export const isChecked = (path, installedSkills = []) =>
   SOURCE_FILE.test(path) &&
@@ -129,10 +186,16 @@ function main() {
       if (error.code === "ENOENT") continue;
       throw error;
     }
-    problems.push(...findDisabledTests(path, source), ...findSilentCatches(path, source));
+    problems.push(
+      ...findDisabledTests(path, source),
+      ...findSilentCatches(path, source),
+      ...findBuiltSql(path, source),
+    );
   }
   if (problems.length === 0) {
-    console.log(`check:patterns: ${paths.length} file(s), no disabled test and no comment-only catch`);
+    console.log(
+      `check:patterns: ${paths.length} file(s), no disabled test, no comment-only catch and no SQL built from values`,
+    );
     return 0;
   }
   console.error(problems.join("\n"));

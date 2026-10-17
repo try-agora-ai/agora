@@ -1,0 +1,153 @@
+// Records the histories `replay.wf.test.ts` replays (#22): the workflows of a run as they are now, run once with
+// Temporal's OpenTelemetry interceptors (the trace in the headers, as in production) and once without them. Run it
+// again, and commit what it writes, when a change to a workflow is meant to change its history: the replay test
+// proves that the histories recorded before still replay. The activities are fakes with the real ones' types: a
+// replay never runs an activity, it reads its result from the history.
+//
+// Usage, from apps/run-worker: bun run histories:record
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  AGENT_QUEUE_WORKFLOW,
+  agentQueueWorkflowId,
+  ENQUEUE_RUN_SIGNAL,
+  RUN_TASK_QUEUE,
+  type RunRequest,
+  runWorkflowId,
+} from "@agora/contracts";
+import { shutdownTelemetry, startTelemetry, workflowSpans } from "@agora/telemetry";
+import { Client } from "@temporalio/client";
+import { ApplicationFailure } from "@temporalio/common";
+import { historyToJSON } from "@temporalio/common/lib/proto-utils.js";
+import { OpenTelemetryWorkflowClientInterceptor } from "@temporalio/interceptors-opentelemetry-v2/lib/client/index.js";
+import {
+  makeWorkflowExporter,
+  OpenTelemetryActivityInboundInterceptor,
+} from "@temporalio/interceptors-opentelemetry-v2/lib/worker/index.js";
+import { TestWorkflowEnvironment } from "@temporalio/testing";
+import { Worker } from "@temporalio/worker";
+import type { RunActivities } from "../activities/index.ts";
+import { loadConfig } from "../config.ts";
+import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
+import { MODEL_REFUSED } from "../workflows/model-failure.ts";
+
+const HISTORIES_DIR = fileURLToPath(new URL("../workflows/histories/", import.meta.url));
+
+/** How each recorded run ends: the model's turn the fake activity hands to the workflow. */
+const SCENARIOS = {
+  posted: { kind: "reply" },
+  "limit-reached": { kind: "limit_reached", limit: "step_limit" },
+  "requester-lost-access": { kind: "ended", outcome: "requester_lost_access" },
+  "model-refused": { kind: "refused" },
+} as const;
+type Scenario = keyof typeof SCENARIOS;
+
+const IDENTITY = "agora-histories";
+
+const settings = loadConfig({ API_DATABASE_URL: "unused", REDIS_URL: "unused", OPENAI_API_KEY: "unused" }).run;
+
+/** The ids of one recording: fixed, so the files keep their names; a mode apart from the other. */
+function requestOf(mode: number, scenario: number): RunRequest {
+  const id = (kind: number) => `0199e5c2-0000-7000-8000-${String(kind * 100 + mode * 10 + scenario).padStart(12, "0")}`;
+  return {
+    runId: id(1),
+    roomId: id(2),
+    agentId: id(5),
+    workspaceId: id(3),
+    requestedBy: id(4),
+    role: "owner",
+  };
+}
+
+function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
+  return {
+    runSettings: async () => ({ ...settings }),
+    markRunWorking: async () => undefined,
+    generateReply: async (request) => {
+      const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
+      if (scenario.kind === "refused") throw ApplicationFailure.nonRetryable("refused", MODEL_REFUSED);
+      if (scenario.kind !== "reply") return scenario;
+      const usage = {
+        inputTokens: 1000,
+        outputTokens: 500,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        totalTokens: 1500,
+      };
+      return { kind: "reply", text: "Friday.", usage: { ...usage, costUsd: 0.006 } };
+    },
+    postReply: async () => ({ outcome: "posted" }),
+    endRun: async (_request, outcome) => ({ outcome }),
+  };
+}
+
+const withoutStacks = (key: string, value: unknown) => (key === "stackTrace" ? "" : value);
+
+async function record(env: TestWorkflowEnvironment, mode: "with-interceptors" | "without-interceptors") {
+  const traced = mode === "with-interceptors";
+  const names: Scenario[] = ["posted", "limit-reached", "requester-lost-access", "model-refused"];
+  const requests = names.map((name, index) => ({ name, request: requestOf(traced ? 1 : 2, index) }));
+  const worker = await Worker.create({
+    connection: env.nativeConnection,
+    namespace: env.namespace ?? "default",
+    taskQueue: RUN_TASK_QUEUE,
+    // Not the default `pid@host`: the files are committed, and the machine's name has no place in them.
+    identity: IDENTITY,
+    workflowsPath,
+    activities: fakeActivities(new Map(requests.map(({ name, request }) => [request.runId, name]))),
+    ...(traced
+      ? {
+          interceptors: {
+            workflowModules: workflowInterceptorModules,
+            activity: [(context) => ({ inbound: new OpenTelemetryActivityInboundInterceptor(context) })],
+          },
+          sinks: { exporter: makeWorkflowExporter(workflowSpans().processor, workflowSpans().resource) },
+        }
+      : {}),
+  });
+  const client = new Client({
+    connection: env.connection,
+    namespace: env.namespace ?? "default",
+    identity: IDENTITY,
+    ...(traced ? { interceptors: { workflow: [new OpenTelemetryWorkflowClientInterceptor()] } } : {}),
+  });
+  const [first] = requests;
+  if (!first) throw new Error("no scenario");
+  const queueId = agentQueueWorkflowId(first.request.roomId, first.request.agentId);
+  await worker.runUntil(async () => {
+    for (const { request } of requests) {
+      await client.workflow.signalWithStart(AGENT_QUEUE_WORKFLOW, {
+        workflowId: queueId,
+        taskQueue: RUN_TASK_QUEUE,
+        args: [],
+        signal: ENQUEUE_RUN_SIGNAL,
+        signalArgs: [request],
+      });
+    }
+    await client.workflow.getHandle(queueId).result();
+    for (const { request } of requests) await client.workflow.getHandle(runWorkflowId(request.runId)).result();
+  });
+  const dir = `${HISTORIES_DIR}${mode}/`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const write = async (file: string, workflowId: string) => {
+    const history = await client.workflow.getHandle(workflowId).fetchHistory();
+    // A failure's stack holds the paths of this machine; a replay never reads it.
+    const json = JSON.stringify(JSON.parse(historyToJSON(history), withoutStacks), null, 2);
+    writeFileSync(`${dir}${file}.json`, `${json}\n`);
+  };
+  await write("agent-queue", queueId);
+  for (const { name, request } of requests) await write(`agent-run-${name}`, runWorkflowId(request.runId));
+}
+
+// With a tracer provider, the client's interceptor has a span to put in the headers, as the API's request does.
+startTelemetry({ serviceName: "agora-histories" });
+const env = await TestWorkflowEnvironment.createLocal();
+try {
+  await record(env, "with-interceptors");
+  await record(env, "without-interceptors");
+} finally {
+  await env.teardown();
+  await shutdownTelemetry(1_000);
+}
+process.exit(0);

@@ -8,7 +8,8 @@
     "start": "node --enable-source-maps --import ./dist/instrument.mjs dist/main.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "node bundle-workflows.ts && bun build src/main.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@temporalio/*' --external=pg-native"
+    "build": "node bundle-workflows.ts && bun build src/main.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@temporalio/*' --external=pg-native",
+    "histories:record": "node src/testing/record-histories.ts"
   },
   "dependencies": {
     "@agora/contracts": "workspace:*",

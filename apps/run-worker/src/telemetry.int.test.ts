@@ -117,6 +117,14 @@ function canariesIn(...sources: unknown[]): string[] {
  * the API and the worker export to. The API starts at once; the worker, when the test calls `startWorker()`.
  */
 async function startStack(...answers: Parameters<FakeOpenAiResponses["willAnswer"]>) {
+  return startStackExportingTo(undefined, ...answers);
+}
+
+/** `startStack`, with the API and the worker exporting to `collector` instead of the fake receiver. */
+async function startStackExportingTo(
+  collector: string | undefined,
+  ...answers: Parameters<FakeOpenAiResponses["willAnswer"]>
+) {
   const receiver = await startOtlpReceiver();
   stops.push(receiver.close);
   const openai = new FakeOpenAiResponses().willAnswer(...answers);
@@ -133,7 +141,7 @@ async function startStack(...answers: Parameters<FakeOpenAiResponses["willAnswer
     REDIS_URL: inject("redisUrl"),
     TEMPORAL_ADDRESS: env.address,
     TEMPORAL_NAMESPACE: env.namespace ?? "default",
-    OTEL_EXPORTER_OTLP_ENDPOINT: receiver.endpoint,
+    OTEL_EXPORTER_OTLP_ENDPOINT: collector ?? receiver.endpoint,
   };
   const api = await startService(
     API_DIR,
@@ -180,6 +188,16 @@ async function startStack(...answers: Parameters<FakeOpenAiResponses["willAnswer
         body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentionOf(text, agentId)) }),
       });
       return posted.status;
+    },
+    /** The ids of the Room's runs, as the telemetry names them (`run_…`). */
+    runIds: async () => {
+      const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+      if (!log.ok) throw new Error(log.error.code);
+      return [
+        ...new Set(
+          log.value.events.flatMap((e) => (e.type === "run.state_changed" ? [toPublicId("run", e.payload.runId)] : [])),
+        ),
+      ];
     },
     /** Resolves once `count` runs of the Room are done. */
     runsDone: (count: number) =>
@@ -285,6 +303,113 @@ it("each run stays in the trace of the request that asked for it, even when its 
   for (const request of requests) {
     expect(runs.filter((run) => run.traceId === request.traceId)).toHaveLength(1);
   }
+});
+
+// fails if: a span of the run, the workflow's, an activity's, the model's or one of the automatic Postgres spans, does
+// not carry the run's id under its own name, or any span names an attribute run_id, Temporal's name for its own ids
+// (#22)
+it("every span of a run carries agora.run.id, the Postgres ones included, and none is named run_id", async () => {
+  const { receiver, api, startWorker, mention, runsDone, runIds } = await startStack({
+    kind: "reply",
+    text: reply,
+    usage: { input: 1000, output: 500 },
+  });
+  const worker = await startWorker();
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [runId] = await runIds();
+  const root = receiver.spans.find((span) => span.name === "RunWorkflow:agentRunWorkflow");
+  const ofRun = new Set([root?.spanId]);
+  // The run's spans: its workflow's and every span below it, in the order the receiver got them or not.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const span of receiver.spans) {
+      if (!ofRun.has(span.spanId) && ofRun.has(span.parentSpanId)) {
+        ofRun.add(span.spanId);
+        grew = true;
+      }
+    }
+  }
+  const spans = receiver.spans.filter((span) => ofRun.has(span.spanId));
+  expect(spans.some((span) => span.attributes["db.operation.name"] !== undefined)).toBe(true);
+  expect(spans.some((span) => span.name === "chat gpt-4.1")).toBe(true);
+  expect(spans.filter((span) => span.attributes["agora.run.id"] !== runId).map((span) => span.name)).toEqual([]);
+  expect(receiver.spans.filter((span) => "run_id" in span.attributes).map((span) => span.name)).toEqual([]);
+});
+
+// fails if: the worker does not export the metrics of a finished run (its state, cost by workspace and model, tokens
+// by model) to the OTLP endpoint (#22)
+it("a finished run's metrics reach the OTLP endpoint", async () => {
+  const { receiver, api, startWorker, mention, runsDone } = await startStack({
+    kind: "reply",
+    text: reply,
+    usage: { input: 1000, output: 500 },
+  });
+  const worker = await startWorker();
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const exported = receiver.raw
+    .filter((request) => request.path === "/v1/metrics")
+    .map((request) => request.body.toString("latin1"))
+    .join("\n");
+  for (const expected of [
+    "agora.run.count",
+    "agora.run.duration",
+    "agora.run.cost",
+    "agora.run.token.usage",
+    "agora.workspace.id",
+    "gpt-4.1",
+    "posted",
+  ]) {
+    expect({ expected, found: exported.includes(expected) }).toEqual({ expected, found: true });
+  }
+  expect(canariesIn(exported)).toEqual([]);
+});
+
+/**
+ * A collector that is down the worst way: it takes the connection and never answers, so an export waits for its own
+ * timeout (10 s in the OTLP exporter) instead of failing at once.
+ */
+async function hangingCollector(): Promise<string> {
+  const sockets = new Set<import("node:net").Socket>();
+  const server = createServer((socket) => sockets.add(socket)).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  stops.push(async () => {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no TCP port");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+// fails if: a collector that does not answer holds up a run, or the worker's exit waits for it past the telemetry's
+// deadline (3 s) or ends as a failure (#22)
+it("with the collector down, a run still ends at once and the worker exits within the deadline with code 0", async () => {
+  const { api, startWorker, mention, runsDone } = await startStackExportingTo(await hangingCollector(), {
+    kind: "reply",
+    text: reply,
+    usage: { input: 1000, output: 500 },
+  });
+  const worker = await startWorker();
+
+  const asked = performance.now();
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(performance.now() - asked).toBeLessThan(10_000);
+
+  const stopping = performance.now();
+  expect(await worker.stop()).toBe(0);
+  expect(performance.now() - stopping).toBeLessThan(5_000);
+  expect(await api.stop()).toBe(0);
 });
 
 /** The mention of the test helper, with the agent's id as the API takes it. */

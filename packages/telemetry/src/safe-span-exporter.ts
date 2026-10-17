@@ -4,19 +4,35 @@ import {
   ALLOWED_EVENT,
   ALLOWED_EVENT_ATTRIBUTES,
   ALLOWED_SPAN_ATTRIBUTES,
+  ATTR_AGORA_RUN_ID,
   ATTR_DB_COLLECTION_NAME,
   ATTR_DB_OPERATION_NAME,
   ATTR_DB_QUERY_TEXT,
+  ATTR_TEMPORAL_WORKFLOW_ID,
   GEN_AI_OPERATION_CHAT,
   HTTP_METHOD_OTHER,
   HTTP_METHODS,
   PG_CONNECTION_SPANS,
   PG_QUERY_SPAN_PREFIX,
+  RUN_ID,
   SQL_OPERATION_OTHER,
   SQL_OPERATIONS,
   TEMPORAL_SPAN_OPERATIONS,
   UNKNOWN_SPAN_NAME,
 } from "./names.ts";
+
+/**
+ * #22: a span of a run's workflow carries the run's id. The spans of the workflows are made in Temporal's sandbox,
+ * which no span processor of this process sees open; their workflow's id is the run's (`run_…`). The interceptor
+ * names it `temporalWorkflowId`, and its sink copies the workflow's info, `workflowId` among it, onto each span; both
+ * are read here, before the list drops the second.
+ */
+function runIdOf(attributes: Attributes): string | undefined {
+  for (const value of [attributes[ATTR_AGORA_RUN_ID], attributes[ATTR_TEMPORAL_WORKFLOW_ID], attributes.workflowId]) {
+    if (typeof value === "string" && RUN_ID.test(value)) return value;
+  }
+  return undefined;
+}
 
 function pick(attributes: Attributes, allowed: ReadonlySet<string>): Attributes {
   return Object.fromEntries(Object.entries(attributes).filter(([key]) => allowed.has(key)));
@@ -69,7 +85,10 @@ function describeQuery(sql: unknown): Attributes {
  */
 function sanitizeSpan(span: ReadableSpan): ReadableSpan {
   let name = span.name;
-  let attributes = pick(span.attributes, ALLOWED_SPAN_ATTRIBUTES);
+  const runId = runIdOf(span.attributes);
+  // Only a run's id leaves under the run's name, whatever a span set there.
+  const { [ATTR_AGORA_RUN_ID]: _set, ...allowed } = pick(span.attributes, ALLOWED_SPAN_ATTRIBUTES);
+  let attributes: Attributes = runId === undefined ? allowed : { ...allowed, [ATTR_AGORA_RUN_ID]: runId };
   if (name.startsWith(PG_QUERY_SPAN_PREFIX)) {
     // The pg instrumentation names a query by the name of a prepared statement or by the first word of the SQL,
     // and records the SQL text: both are replaced by the operation and the table, as the convention names them.
@@ -120,4 +139,36 @@ export function safeSpanExporter(inner: SpanExporter): SpanExporter {
     shutdown: () => inner.shutdown(),
     forceFlush: () => inner.forceFlush?.() ?? Promise.resolve(),
   };
+}
+
+type ExportResult = Parameters<Parameters<SpanExporter["export"]>[1]>[0];
+/** `ExportResultCode.SUCCESS` of `@opentelemetry/core`, which this package does not depend on. */
+const SUCCESS: ExportResult = { code: 0 };
+
+/**
+ * #22: every exporter of `exporters` gets the spans already through the list, OTLP and any other registered next to
+ * it. The spans are filtered once; the export ends when every exporter answered, failed if any failed.
+ */
+export function safeSpanExporters(exporters: SpanExporter[]): SpanExporter {
+  const all: SpanExporter = {
+    export: (spans, resultCallback) => {
+      let pending = exporters.length;
+      let failed: ExportResult | undefined;
+      if (pending === 0) resultCallback(SUCCESS);
+      for (const exporter of exporters) {
+        exporter.export(spans, (result) => {
+          if (result.code !== SUCCESS.code) failed ??= result;
+          pending -= 1;
+          if (pending === 0) resultCallback(failed ?? SUCCESS);
+        });
+      }
+    },
+    shutdown: async () => {
+      await Promise.all(exporters.map((exporter) => exporter.shutdown()));
+    },
+    forceFlush: async () => {
+      await Promise.all(exporters.map((exporter) => exporter.forceFlush?.()));
+    },
+  };
+  return safeSpanExporter(all);
 }

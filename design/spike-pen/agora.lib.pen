@@ -12507,6 +12507,232 @@
       ],
       "x": 0,
       "y": 13600
+    },
+    {
+      "type": "frame",
+      "id": "run-row-default",
+      "name": "Agents / Run row / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Run row",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 1040,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "run-row-default-agent",
+          "name": "Agent",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "run-row-default-agent-name",
+              "name": "Name",
+              "content": "Atlas",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "run-row-default-model",
+              "name": "Version and model",
+              "content": "v3 · gpt-4.1",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-room",
+          "name": "Room",
+          "width": 144,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "run-row-default-room-icon",
+              "name": "Icon / Lucide / hash",
+              "library": "lucide",
+              "icon": "hash",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "run-row-default-room-name",
+              "name": "Name",
+              "content": "launch-plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-requester",
+          "name": "Asked by",
+          "width": 128,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "run-row-default-requester-name",
+              "name": "Name",
+              "content": "Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-duration",
+          "name": "Duration",
+          "width": 72,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "run-row-default-duration-text",
+              "name": "Duration",
+              "content": "1m 12s",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-steps",
+          "name": "Steps",
+          "width": 48,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "run-row-default-steps-text",
+              "name": "Steps",
+              "content": "3",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-tokens",
+          "name": "Tokens",
+          "width": 104,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "run-row-default-tokens-text",
+              "name": "Tokens",
+              "content": "12.4k / 860",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-cost",
+          "name": "Cost",
+          "width": 72,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "run-row-default-cost-text",
+              "name": "Cost",
+              "content": "$0.0318",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-state",
+          "name": "State",
+          "width": 176,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "run-row-default-badge",
+              "name": "State",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Done"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "run-row-default-reason",
+              "name": "Reason",
+              "content": "step limit",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "enabled": false
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 14000
     }
   ]
 }
