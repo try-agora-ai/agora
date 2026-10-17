@@ -117,7 +117,7 @@ test("SQL built by concatenation or by interpolating a value is reported with th
     `await pool.query(\`update run set status = \${"'done'"}\`);`,
     // The concatenation is assigned before the call, and the call only sees a name.
     'const text = "select * from run where id = " + runId;',
-    "const where = 'delete from run where workspace_id = ' + workspaceId;",
+    "const where = 'delete from scratch where workspace_id = ' + workspaceId;",
     // The text goes in an object, which pg also takes.
     `await client.query({ text: \`select * from run where id = '\${runId}'\` });`,
     `await client.query({ name: "run", text: \`select * from run where id = '\${runId}'\`, values: [] });`,
