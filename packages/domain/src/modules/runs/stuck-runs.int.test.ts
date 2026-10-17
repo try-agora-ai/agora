@@ -62,10 +62,21 @@ it("runs queued or working for longer than the limit are reported, from every wo
 it("every one of 101 stuck runs is reported once, and the next sweep reports only the run that got stuck since", async () => {
   const deps = makeTestDeps(); // its clock stays at 2026-01-01T00:00:00Z: every run below is created then
   const acme = await roomWithAgent(deps, ada);
-  const queued = await Promise.all(
-    Array.from({ length: 101 }, (_, index) =>
-      queueRuns(deps, acme.owner, { roomId: acme.roomId, triggerSeq: 1_000 + index, agentIds: [acme.agentId] }),
-    ),
+  const [queued] = await queueRuns(deps, acme.owner, {
+    roomId: acme.roomId,
+    triggerSeq: acme.requestSeq,
+    agentIds: [acme.agentId],
+  });
+  // The other 100 runs in one statement, copies of the first for later messages, as 100 more queueRuns would leave
+  // them. Written directly because the 100 calls took this test past Vitest's limit under load; what is under test
+  // is the sweep's paging, not the writer, and the first run still goes through queueRuns.
+  const copies = await deps.db.$client.query<{ id: string }>(
+    `insert into run (id, workspace_id, room_id, agent_id, agent_version_id, trigger_seq, requested_by, status, created_at)
+     select gen_random_uuid(), workspace_id, room_id, agent_id, agent_version_id, trigger_seq + n, requested_by,
+       status, created_at
+     from run, generate_series(1, 100) as n where run.id = $1
+     returning id`,
+    [queued?.runId],
   );
   const at = (iso: string) => ({ ...deps, clock: { now: () => new Date(iso) } });
 
@@ -78,8 +89,11 @@ it("every one of 101 stuck runs is reported once, and the next sweep reports onl
   });
   const third = await reportStuckRuns(at("2026-01-01T00:15:01.000Z"), { stuckAfterMs: 600_000, after: second.after });
 
+  expect(copies.rowCount).toBe(100);
   expect([first.reported, second.reported, third.reported]).toEqual([101, 0, 1]);
   const alerted = deps.logger.lines.filter((line) => line.msg === "run stuck").map((line) => line.runId);
   expect(alerted).toHaveLength(102);
-  expect(new Set(alerted)).toEqual(new Set([...queued.flat(), late].map((run) => `run_${run?.runId}`)));
+  expect(new Set(alerted)).toEqual(
+    new Set([queued?.runId, ...copies.rows.map((row) => row.id), late?.runId].map((runId) => `run_${runId}`)),
+  );
 });
