@@ -4,8 +4,8 @@ import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } fro
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
 import { HistoryLoader } from "./history-loader.tsx";
+import { MessageBubble } from "./message-bubble.tsx";
 import { ReplyQuote } from "./reply-quote.tsx";
-import { RoomMessage } from "./room-message.tsx";
 import { SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { type RunNotice, WorkingLine } from "./working-line.tsx";
@@ -122,11 +122,12 @@ export function RoomConversation({
             const { replyToSeq } = event.payload;
             const request = replyToSeq === undefined ? undefined : quotes.requestAt(replyToSeq);
             return (
-              <RoomMessage
+              <MessageBubble
                 key={event.seq}
                 seq={event.seq}
                 side="start"
                 actor="agent"
+                state="default"
                 authorName={agentName(event.author.id)}
                 text={event.payload.text}
                 quote={
@@ -146,38 +147,40 @@ export function RoomConversation({
               />
             );
           }
-          return event.type === "message.posted" ? (
-            <RoomMessage
-              key={event.seq}
-              seq={event.seq}
-              highlighted={quotes.highlighted === event.seq}
-              side={event.author.id === user.id ? "end" : "start"}
-              authorName={names.get(event.author.id) ?? "Unknown person"}
-              text={event.payload.text}
-              mentionSpans={event.payload.mentionSpans}
-              nameOf={nameOf}
-              mentionsYou={
-                event.author.id !== user.id &&
-                (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id)
-              }
-            />
-          ) : (
-            <SystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
-          );
+          if (event.type === "message.posted") {
+            const own = event.author.id === user.id;
+            const mentionsYou =
+              !own &&
+              (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id);
+            return (
+              <MessageBubble
+                key={event.seq}
+                seq={event.seq}
+                highlighted={quotes.highlighted === event.seq}
+                {...(own
+                  ? { side: "end", actor: "self", state: "default" }
+                  : { side: "start", actor: "person", state: mentionsYou ? "mentionsYou" : "default" })}
+                authorName={names.get(event.author.id) ?? "Unknown person"}
+                text={event.payload.text}
+                mentionSpans={event.payload.mentionSpans}
+                nameOf={nameOf}
+              />
+            );
+          }
+          return <SystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />;
         })}
         {log.pending.map((message) => (
-          <RoomMessage
+          <MessageBubble
             key={message.eventId}
             side="end"
+            actor="self"
+            {...(message.status === "sending"
+              ? { state: "sending", writtenAt: message.writtenAt }
+              : { state: "notSent", onRetry: () => log.retry(message.eventId) })}
             authorName={user.name}
             text={message.text}
             mentionSpans={message.mentions?.mentionSpans}
             nameOf={nameOf}
-            delivery={{
-              status: message.status,
-              writtenAt: message.writtenAt,
-              onRetry: () => log.retry(message.eventId),
-            }}
           />
         ))}
         {atBottom && <WorkingLine names={writingAgents} notices={notices} placement="inline" />}
