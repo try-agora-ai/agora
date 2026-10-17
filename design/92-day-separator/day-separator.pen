@@ -1,0 +1,197 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "PHsLg",
+      "x": 0,
+      "y": 0,
+      "name": "Room / Conversation / Day separators",
+      "width": 952,
+      "fill": "$agora:color/background",
+      "layout": "vertical",
+      "gap": "$agora:spacing/5",
+      "padding": [
+        "$agora:spacing/4",
+        0,
+        "$agora:spacing/5",
+        0
+      ],
+      "children": [
+        {
+          "id": "lTDc0",
+          "type": "ref",
+          "ref": "agora:work-header-room-rename-no-online-no",
+          "name": "Work / Header",
+          "width": "fill_container",
+          "descendants": {
+            "agora:work-header-room-rename-no-online-no-title": {
+              "content": "launch-plan"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "dxixN",
+          "name": "Conversation",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$agora:spacing/5",
+          "children": [
+            {
+              "id": "U2yAe",
+              "type": "ref",
+              "ref": "agora:day-separator-date",
+              "name": "Day separator / Wednesday, October 14",
+              "width": "fill_container",
+              "descendants": {
+                "agora:day-separator-date-label": {
+                  "content": "Wednesday, October 14"
+                }
+              }
+            },
+            {
+              "id": "tTQIS",
+              "type": "ref",
+              "ref": "agora:message-start-default",
+              "name": "Message / Ana Souza",
+              "width": "fill_container",
+              "descendants": {
+                "agora:message-start-default-avatar-initials": {
+                  "content": "AS"
+                },
+                "agora:message-start-default-author": {
+                  "content": "Ana Souza"
+                },
+                "agora:message-start-default-text": {
+                  "content": "The launch brief is ready for review."
+                }
+              }
+            },
+            {
+              "id": "IQcDS",
+              "type": "ref",
+              "ref": "agora:message-end-default",
+              "name": "Message / Maya Chen",
+              "width": "fill_container",
+              "descendants": {
+                "agora:message-end-default-text": {
+                  "content": "Thanks, I'll read it tonight."
+                },
+                "agora:message-end-default-avatar-initials": {
+                  "content": "MC"
+                }
+              }
+            },
+            {
+              "id": "dTayb",
+              "type": "ref",
+              "ref": "agora:day-separator-yesterday",
+              "name": "Day separator / Yesterday",
+              "width": "fill_container",
+              "descendants": {
+                "agora:day-separator-yesterday-label": {
+                  "content": "Yesterday"
+                }
+              }
+            },
+            {
+              "id": "ysIFX",
+              "type": "ref",
+              "ref": "agora:message-start-default",
+              "name": "Message / Bruno Lima",
+              "width": "fill_container",
+              "descendants": {
+                "agora:message-start-default-avatar-initials": {
+                  "content": "BL"
+                },
+                "agora:message-start-default-author": {
+                  "content": "Bruno Lima"
+                },
+                "agora:message-start-default-text": {
+                  "content": "Legal asked for the final pricing table by Thursday."
+                }
+              }
+            },
+            {
+              "id": "a9rkF",
+              "type": "ref",
+              "ref": "agora:message-end-default",
+              "name": "Message / Maya Chen",
+              "width": "fill_container",
+              "descendants": {
+                "agora:message-end-default-text": {
+                  "content": "Noted. I will send it after the review."
+                },
+                "agora:message-end-default-avatar-initials": {
+                  "content": "MC"
+                }
+              }
+            },
+            {
+              "id": "VVmjG",
+              "type": "ref",
+              "ref": "agora:day-separator-today",
+              "name": "Day separator / Today",
+              "width": "fill_container",
+              "descendants": {
+                "agora:day-separator-today-label": {
+                  "content": "Today"
+                }
+              }
+            },
+            {
+              "id": "tm6qN",
+              "type": "ref",
+              "ref": "agora:message-start-default",
+              "name": "Message / Ana Souza",
+              "width": "fill_container",
+              "descendants": {
+                "agora:message-start-default-avatar-initials": {
+                  "content": "AS"
+                },
+                "agora:message-start-default-author": {
+                  "content": "Ana Souza"
+                },
+                "agora:message-start-default-text": {
+                  "content": "Pricing page copy goes to legal this morning."
+                }
+              }
+            },
+            {
+              "id": "yiOn0",
+              "type": "ref",
+              "ref": "agora:message-end-default",
+              "name": "Message / Maya Chen",
+              "width": "fill_container",
+              "descendants": {
+                "agora:message-end-default-text": {
+                  "content": "Great, I'll keep the brief in sync with it."
+                },
+                "agora:message-end-default-avatar-initials": {
+                  "content": "MC"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "Ut02E",
+          "type": "ref",
+          "ref": "agora:composer-empty",
+          "name": "Composer",
+          "width": "fill_container",
+          "descendants": {
+            "agora:composer-empty-placeholder": {
+              "content": "Message launch-plan…"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "3678d93b-2400-49f6-99f6-3bf56eff72dd"
+}

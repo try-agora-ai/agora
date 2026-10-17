@@ -9,20 +9,23 @@ import { Badge } from "./badge.tsx";
 /** Where a mention sits in the text of a message (#17). */
 type MentionSpan = { start: number; end: number; type: "agent" | "user"; id: string };
 
-type Props = {
-  /** `end` for the person's own messages, `start` for everyone else's. */
-  side: "start" | "end";
+/**
+ * pen.dev Side, Actor and State of Conversation / Message bubble: the person's own messages are Side=End,
+ * Actor=Self, and only they have a delivery state; everyone else's are Side=Start, and only they can mention the reader.
+ */
+type Variant =
+  | { side: "start"; actor: "person" | "agent"; state: "default" | "mentionsYou" }
+  | { side: "end"; actor: "self"; state: "default" }
+  /** An own message without a seq yet, with when it was written. */
+  | { side: "end"; actor: "self"; state: "sending"; writtenAt: number }
+  | { side: "end"; actor: "self"; state: "notSent"; onRetry: () => void };
+
+type Props = Variant & {
   authorName: string;
   text: string;
-  /** Only for an own message without a seq yet, with when it was written. */
-  delivery?: { status: "sending" | "failed"; writtenAt: number; onRetry: () => void };
   /** The mentions in the text (#17); each shows highlighted, with the name `nameOf` gives, or as it was written. */
   mentionSpans?: MentionSpan[];
   nameOf?: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
-  /** The message mentions the person reading: it gets a highlight of its own. */
-  mentionsYou?: boolean;
-  /** pen.dev Actor: a person's message, or an agent's reply (#19), with the agent's avatar and badge. */
-  actor?: "person" | "agent";
   /** Above the message: the quote of the request an agent's reply answers (#19). */
   quote?: ReactNode;
   /** Its seq, for the quote that leads to it. */
@@ -60,23 +63,12 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
 const SLOW_SEND_MS = 1_000;
 
 /**
- * Figma: Conversation / Message bubble (380:23278). Others' messages show the name over a light bubble with the
- * avatar on the left; own messages use the darker bubble with the avatar on the right and the name only for screen
- * readers. Under an own message without a seq: Sending…, or Not sent · Try again with a red border.
+ * pen.dev: Conversation / Message bubble (design/spike-pen/build-lib.mjs, ADR-0028). Others' messages show the name
+ * over a light bubble with the avatar on the left; own messages use the darker bubble with the avatar on the right and
+ * the name only for screen readers. Under an own message without a seq: Sending…, or Not sent · Try again with a red border.
  */
-export function RoomMessage({
-  side,
-  authorName,
-  text,
-  delivery,
-  mentionSpans = [],
-  nameOf,
-  mentionsYou = false,
-  actor = "person",
-  quote,
-  seq,
-  highlighted = false,
-}: Props) {
+export function MessageBubble(props: Props) {
+  const { side, actor, state, authorName, text, mentionSpans = [], nameOf, quote, seq, highlighted = false } = props;
   const agent = actor === "agent";
   // pen.dev: the agent's bubble overrides the initials of People / Avatar, Kind=Agent, to the foreground (#176).
   const avatar = agent ? (
@@ -89,7 +81,8 @@ export function RoomMessage({
       data-side={side}
       data-seq={seq}
       data-actor={actor}
-      data-mentions-you={mentionsYou ? "true" : undefined}
+      data-state={state}
+      data-mentions-you={state === "mentionsYou" ? "true" : undefined}
       data-highlighted={highlighted ? "true" : undefined}
       className={cn(
         "flex flex-col gap-1 rounded-lg transition-colors",
@@ -107,12 +100,12 @@ export function RoomMessage({
             className={cn(
               "flex max-w-full flex-col gap-2 rounded-lg px-5 py-3",
               side === "end" ? "bg-secondary" : "bg-muted",
-              delivery?.status === "failed" && "border border-destructive",
+              state === "notSent" && "border border-destructive",
               // pen.dev: Conversation / Message bubble, State=Mentions you (#17): a ring of the primary color.
-              mentionsYou && "ring-1 ring-primary",
+              state === "mentionsYou" && "ring-1 ring-primary",
             )}
           >
-            {mentionsYou && <span className="sr-only">Mentions you</span>}
+            {state === "mentionsYou" && <span className="sr-only">Mentions you</span>}
             {agent ? (
               <p className="flex items-center gap-2 text-[13px] leading-5 font-medium">
                 {authorName}
@@ -125,14 +118,14 @@ export function RoomMessage({
               {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf) : text}
             </p>
           </div>
-          {delivery?.status === "sending" && <Sending writtenAt={delivery.writtenAt} />}
-          {delivery?.status === "failed" && (
+          {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
+          {props.state === "notSent" && (
             <p className="flex items-center gap-1.5 text-xs leading-[18px]">
               <span className="font-medium text-destructive">Not sent</span>
               <span aria-hidden="true" className="text-muted-foreground">
                 ·
               </span>
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs font-medium" onClick={delivery.onRetry}>
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs font-medium" onClick={props.onRetry}>
                 Try again
               </Button>
             </p>

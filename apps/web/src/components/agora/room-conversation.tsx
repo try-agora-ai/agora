@@ -1,11 +1,13 @@
 import type { MeResponse } from "@agora/contracts";
 import { Hash } from "lucide-react";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
+import { dayBreaks } from "@/lib/day.ts";
+import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
+import { MessageBubble } from "./message-bubble.tsx";
 import { ReplyQuote } from "./reply-quote.tsx";
-import { RoomMessage } from "./room-message.tsx";
 import { SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { type RunNotice, WorkingLine } from "./working-line.tsx";
@@ -88,6 +90,70 @@ export function RoomConversation({
     }
   }
 
+  // #92: a run's state has no line of its own, so it starts no day; what this person is still sending is from now.
+  const shown = log.events.filter((event) => event.type !== "run.state_changed" && event.type !== "run.dismissed");
+  const days = dayBreaks(
+    [
+      ...shown.map((event) => ({ key: `event-${event.seq}`, at: new Date(event.createdAt) })),
+      ...log.pending.map((message) => ({ key: `pending-${message.eventId}`, at: new Date(message.writtenAt) })),
+    ],
+    new Date(),
+  );
+  const dayAbove = (key: string) => {
+    const label = days.get(key);
+    return label === undefined ? null : <DaySeparator label={label} />;
+  };
+
+  function itemOf(event: (typeof shown)[number]) {
+    if (event.type === "message.posted" && event.author.type === "agent") {
+      const { replyToSeq } = event.payload;
+      const request = replyToSeq === undefined ? undefined : quotes.requestAt(replyToSeq);
+      return (
+        <MessageBubble
+          seq={event.seq}
+          side="start"
+          actor="agent"
+          state="default"
+          authorName={agentName(event.author.id)}
+          text={event.payload.text}
+          quote={
+            replyToSeq !== undefined &&
+            request?.type === "message.posted" && (
+              <ReplyQuote
+                authorName={
+                  request.author.type === "agent"
+                    ? agentName(request.author.id)
+                    : (names.get(request.author.id) ?? "Unknown person")
+                }
+                text={request.payload.text}
+                onClick={() => void quotes.goToRequest(replyToSeq)}
+              />
+            )
+          }
+        />
+      );
+    }
+    if (event.type === "message.posted") {
+      const own = event.author.id === user.id;
+      const mentionsYou =
+        !own && (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id);
+      return (
+        <MessageBubble
+          seq={event.seq}
+          highlighted={quotes.highlighted === event.seq}
+          {...(own
+            ? { side: "end", actor: "self", state: "default" }
+            : { side: "start", actor: "person", state: mentionsYou ? "mentionsYou" : "default" })}
+          authorName={names.get(event.author.id) ?? "Unknown person"}
+          text={event.payload.text}
+          mentionSpans={event.payload.mentionSpans}
+          nameOf={nameOf}
+        />
+      );
+    }
+    return <SystemLine event={event} authorName={names.get(event.author.id) ?? "Someone"} />;
+  }
+
   return (
     <>
       <section
@@ -120,69 +186,27 @@ export function RoomConversation({
         )}
         {/* A run's state (#18) has no line of its own in the conversation: while it works, the Room shows the
             working line, and then its reply (#19); stopped or failed, the working line says so until dismissed (#20). */}
-        {log.events.map((event) => {
-          if (event.type === "run.state_changed" || event.type === "run.dismissed") return null;
-          if (event.type === "message.posted" && event.author.type === "agent") {
-            const { replyToSeq } = event.payload;
-            const request = replyToSeq === undefined ? undefined : quotes.requestAt(replyToSeq);
-            return (
-              <RoomMessage
-                key={event.seq}
-                seq={event.seq}
-                side="start"
-                actor="agent"
-                authorName={agentName(event.author.id)}
-                text={event.payload.text}
-                quote={
-                  replyToSeq !== undefined &&
-                  request?.type === "message.posted" && (
-                    <ReplyQuote
-                      authorName={
-                        request.author.type === "agent"
-                          ? agentName(request.author.id)
-                          : (names.get(request.author.id) ?? "Unknown person")
-                      }
-                      text={request.payload.text}
-                      onClick={() => void quotes.goToRequest(replyToSeq)}
-                    />
-                  )
-                }
-              />
-            );
-          }
-          return event.type === "message.posted" ? (
-            <RoomMessage
-              key={event.seq}
-              seq={event.seq}
-              highlighted={quotes.highlighted === event.seq}
-              side={event.author.id === user.id ? "end" : "start"}
-              authorName={names.get(event.author.id) ?? "Unknown person"}
-              text={event.payload.text}
-              mentionSpans={event.payload.mentionSpans}
-              nameOf={nameOf}
-              mentionsYou={
-                event.author.id !== user.id &&
-                (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id)
-              }
-            />
-          ) : (
-            <SystemLine key={event.seq} event={event} authorName={names.get(event.author.id) ?? "Someone"} />
-          );
-        })}
+        {shown.map((event) => (
+          <Fragment key={`event-${event.seq}`}>
+            {dayAbove(`event-${event.seq}`)}
+            {itemOf(event)}
+          </Fragment>
+        ))}
         {log.pending.map((message) => (
-          <RoomMessage
-            key={message.eventId}
-            side="end"
-            authorName={user.name}
-            text={message.text}
-            mentionSpans={message.mentions?.mentionSpans}
-            nameOf={nameOf}
-            delivery={{
-              status: message.status,
-              writtenAt: message.writtenAt,
-              onRetry: () => log.retry(message.eventId),
-            }}
-          />
+          <Fragment key={`pending-${message.eventId}`}>
+            {dayAbove(`pending-${message.eventId}`)}
+            <MessageBubble
+              side="end"
+              actor="self"
+              {...(message.status === "sending"
+                ? { state: "sending", writtenAt: message.writtenAt }
+                : { state: "notSent", onRetry: () => log.retry(message.eventId) })}
+              authorName={user.name}
+              text={message.text}
+              mentionSpans={message.mentions?.mentionSpans}
+              nameOf={nameOf}
+            />
+          </Fragment>
         ))}
         {atBottom && <WorkingLine names={writingAgents} notices={notices} placement="inline" />}
       </section>

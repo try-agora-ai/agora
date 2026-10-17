@@ -13555,6 +13555,111 @@
       ],
       "x": 2040,
       "y": 15200
+    },
+    {
+      "type": "frame",
+      "id": "day-separator-today",
+      "name": "Conversation / Day separator / Day=Today",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Day separator",
+        "variant": {
+          "Day": "Today"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "text",
+          "id": "day-separator-today-label",
+          "name": "Label",
+          "content": "Today",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 0,
+      "y": 15600
+    },
+    {
+      "type": "frame",
+      "id": "day-separator-yesterday",
+      "name": "Conversation / Day separator / Day=Yesterday",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Day separator",
+        "variant": {
+          "Day": "Yesterday"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "text",
+          "id": "day-separator-yesterday-label",
+          "name": "Label",
+          "content": "Yesterday",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 800,
+      "y": 15600
+    },
+    {
+      "type": "frame",
+      "id": "day-separator-date",
+      "name": "Conversation / Day separator / Day=Date",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Day separator",
+        "variant": {
+          "Day": "Date"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "text",
+          "id": "day-separator-date-label",
+          "name": "Label",
+          "content": "Wednesday, October 14",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 1600,
+      "y": 15600
     }
   ]
 }
