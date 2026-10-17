@@ -79,7 +79,7 @@ if(cfg.agents.length===0){const e=fr(sec,"Empty",{width:"fill_container",padding
 tx(e,"Text","No agents yet. Add one to make it available to mention.",12,"400","muted-foreground",{textGrowth:"fixed-width",width:"fill_container",lineHeight:1.5})}
 else{const al=fr(sec,"Agent list",{width:"fill_container",layout:"vertical",gap:S(1)});
 for(const a of cfg.agents){const P="agent-row-"+(a.key===cfg.active?"active":"default");const[n,ini]=PEOPLE[a.key];
-rows[a.key]=ref(al,n,P,{[P+"-name"]:{content:n},[P+"-avatar/avatar-person-initials"]:{content:ini},[P+"-archived"]:{enabled:!!a.archived},[P+"-menu"]:{enabled:!!cfg.admin}},{width:"fill_container"})}}
+rows[a.key]=ref(al,n,P,{[P+"-name"]:{content:n},[P+"-avatar/avatar-agent-initials"]:{content:ini},[P+"-archived"]:{enabled:!!a.archived},[P+"-menu"]:{enabled:!!cfg.admin}},{width:"fill_container"})}}
 return rows};
 const room=(screen,cfg)=>{
 const pg=fr(screen,"Page",{x:0,y:0,width:W,height:H,fill:C("background")});
@@ -170,7 +170,7 @@ const membersScreens = [
 const ADD = `
 const AGENT_DETAIL={atlas:"Summarizes long threads and drafts replies.",nova:"Answers questions about the launch plan.",scout:"Researches competitors on the web."};
 const option=(who,chosen)=>{const P="mention-option-agent-default";const[n,ini]=PEOPLE[who];
-return OR(n,P,{[P+"-name"]:{content:n},[P+"-avatar/avatar-person-initials"]:{content:ini},[P+"-detail"]:{enabled:true,content:AGENT_DETAIL[who]},[P+"-check"]:{enabled:chosen}},{width:"fill_container"})};
+return OR(n,P,{[P+"-name"]:{content:n},[P+"-avatar/avatar-agent-initials"]:{content:ini},[P+"-detail"]:{enabled:true,content:AGENT_DETAIL[who]},[P+"-check"]:{enabled:chosen}},{width:"fill_container"})};
 const addAgent=(state,cfg)=>{
 const P="dialog-form-medium-"+state;
 const primary=P+"-primary/button-default"+(state==="submitting"?"-loading":"")+"-label";

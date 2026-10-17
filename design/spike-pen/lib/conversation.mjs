@@ -439,7 +439,7 @@ const mentionList = (state, note, rows) => {
     width: "fill_container",
     descendants: {
       [`mention-option-${kind}-${active ? "active" : "default"}-name`]: { content: name },
-      [`mention-option-${kind}-${active ? "active" : "default"}-avatar/avatar-person-initials`]: { content: initials },
+      [`mention-option-${kind}-${active ? "active" : "default"}-avatar/avatar-${kind}-initials`]: { content: initials },
     },
   });
   const options = rows.map((row, i) => option(i + 1, ...row));

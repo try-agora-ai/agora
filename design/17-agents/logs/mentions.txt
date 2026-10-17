@@ -2,7 +2,7 @@
 [INFO] Ready.
 
 pen.dev Interactive Shell
-File: /home/acer-nitro/work/agora-wt-17/design/17-agents/mentions.pen
+File: /home/acer-nitro/work/agora-wt-217/design/17-agents/mentions.pen
 Type tool calls like: read_skill({ path: "pen-schema.md" })
 Type save() to save, exit() to quit.
 
@@ -13,35 +13,35 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Room / Mentions / Mention list": "EKOwp" (= screen)
-"Page": "RyOCd"
-"Sidebar": "bXCc3"
-"Wordmark": "r1GFAX"
-"Rooms": "PZxhN"
-"Label": "NgGp9"
-"Room item / general": "y6fK4"
-"Room item / launch-plan": "mo4j0"
-"Room item / research": "MfznU"
-"Room item / budget-review": "X9f940"
-"Spacer": "A591d"
-"Footer": "s6kc8T"
-"Ana Souza": "F2lTG"
-"Name": "CqHJc"
-"Sign out": "rlCsf"
-"Room": "ikfAS"
-"Header": "Q3osAv"
-"Title": "M5tzvd"
-"Online": "e2hGd"
-"Bruno Lima": "I5mj6"
-"Members": "UDUIm"
-"Conversation": "r7tc5v"
-"System line / agent-added": "c3B9B"
-"Message / Bruno Lima": "NvcB7"
-"Message / Ana Souza": "T5ce1"
-"Text": "hxkUx"
-"Composer": "J1GAkf"
-"Draft": "I8gq5v"
-"Mention list": "UeKof"
+"Room / Mentions / Mention list": "X05JKG" (= screen)
+"Page": "EMeAI"
+"Sidebar": "dUxBc"
+"Wordmark": "g9V216"
+"Rooms": "wGSRF"
+"Label": "yNEHR"
+"Room item / general": "wRmxI"
+"Room item / launch-plan": "ld9Su"
+"Room item / research": "tbOqH"
+"Room item / budget-review": "DD4z3"
+"Spacer": "PJUDn"
+"Footer": "n7a3m"
+"Ana Souza": "UKSa4"
+"Name": "k8uS46"
+"Sign out": "Q2vohb"
+"Room": "elxEi"
+"Header": "jgXWL"
+"Title": "Kw2UU"
+"Online": "xpEfx"
+"Bruno Lima": "x7t5i"
+"Members": "dK4hq"
+"Conversation": "VMJwF"
+"System line / agent-added": "P90u9"
+"Message / Bruno Lima": "DlVoI"
+"Message / Ana Souza": "MnxWC"
+"Text": "mcjll"
+"Composer": "BhALg"
+"Draft": "WBLN0"
+"Mention list": "n8jKLO"
 ```
 
 ## issues detected:
@@ -58,35 +58,35 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Room / Mentions / No agents in the Room": "KqxV7" (= screen)
-"Page": "Whu2x"
-"Sidebar": "fLw9z"
-"Wordmark": "K6xdE"
-"Rooms": "TuJaX"
-"Label": "z2zumo"
-"Room item / general": "IgEsi"
-"Room item / launch-plan": "cDxYF"
-"Room item / research": "ut8K8"
-"Room item / budget-review": "hTg8d"
-"Spacer": "XftzP"
-"Footer": "zKQyE"
-"Ana Souza": "Chz7i"
-"Name": "IxpLc"
-"Sign out": "LloKh"
-"Room": "f4Lv8"
-"Header": "q9eH2"
-"Title": "B6OuKO"
-"Online": "wr7oP"
-"Bruno Lima": "qnuuU"
-"Members": "Gt6q2"
-"Conversation": "Qdw5x"
-"System line / agent-added": "jDCKT"
-"Message / Bruno Lima": "X90Km"
-"Message / Ana Souza": "WE1TN"
-"Text": "S4PNyy"
-"Composer": "yhEzF"
-"Draft": "O0FYe"
-"Mention list": "z5sXaD"
+"Room / Mentions / No agents in the Room": "M0EI6" (= screen)
+"Page": "FowzH"
+"Sidebar": "YLUyc"
+"Wordmark": "oLhMi"
+"Rooms": "nsJg0"
+"Label": "RuHbQ"
+"Room item / general": "GU7kJ"
+"Room item / launch-plan": "HuwSP"
+"Room item / research": "hkMmM"
+"Room item / budget-review": "uPlXz"
+"Spacer": "szoYN"
+"Footer": "r3uVck"
+"Ana Souza": "zOT3y"
+"Name": "gBrhi"
+"Sign out": "m5xvxl"
+"Room": "rJlL2"
+"Header": "tWDB7"
+"Title": "SMEqm"
+"Online": "Uhew8"
+"Bruno Lima": "y1E6l"
+"Members": "HGDez"
+"Conversation": "x0ICQS"
+"System line / agent-added": "hMPkX"
+"Message / Bruno Lima": "namCI"
+"Message / Ana Souza": "x8lL0R"
+"Text": "xbLBY"
+"Composer": "G5IPOJ"
+"Draft": "A1p6I"
+"Mention list": "xzUw7"
 ```
 
 ## issues detected:
@@ -103,34 +103,34 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Room / Mentions / Mention in the draft": "Bm2SD" (= screen)
-"Page": "V3wUkG"
-"Sidebar": "VUyDA"
-"Wordmark": "EfSOl"
-"Rooms": "WrCVs"
-"Label": "QKphE"
-"Room item / general": "ZILIw"
-"Room item / launch-plan": "Z8AcX"
-"Room item / research": "HwIgL"
-"Room item / budget-review": "KfBwu"
-"Spacer": "o2kECD"
-"Footer": "cN703"
-"Ana Souza": "AvnVw"
-"Name": "PWv1v"
-"Sign out": "kkQ4Q"
-"Room": "UIvUz"
-"Header": "yoaI9"
-"Title": "mbjdn"
-"Online": "f3EwWb"
-"Bruno Lima": "D7yHK"
-"Members": "tGFjg"
-"Conversation": "tRcJX"
-"System line / agent-added": "pB2iR"
-"Message / Bruno Lima": "g3SnJ"
-"Message / Ana Souza": "nZQJ3"
-"Text": "sCnHf"
-"Composer": "Z9rFJ"
-"Draft": "UQYIp"
+"Room / Mentions / Mention in the draft": "mEh8z" (= screen)
+"Page": "y7yxPf"
+"Sidebar": "g9PcE"
+"Wordmark": "Xfj9u"
+"Rooms": "lawL7"
+"Label": "E8HFD"
+"Room item / general": "T45Jba"
+"Room item / launch-plan": "mmSjR"
+"Room item / research": "F2eUox"
+"Room item / budget-review": "M8LLYW"
+"Spacer": "ejDLd"
+"Footer": "j4gPJ"
+"Ana Souza": "wyT3c"
+"Name": "ptrbi"
+"Sign out": "dM7Qv"
+"Room": "fef3W"
+"Header": "FRhEH"
+"Title": "VUS26"
+"Online": "ybFeL"
+"Bruno Lima": "mT9Wz"
+"Members": "X4IEP"
+"Conversation": "yJpne"
+"System line / agent-added": "sChC7"
+"Message / Bruno Lima": "M8A5Ez"
+"Message / Ana Souza": "u3c1cK"
+"Text": "Byr4e"
+"Composer": "es0Vw"
+"Draft": "MZQCd"
 ```
 
 ## issues detected:
@@ -147,35 +147,35 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Room / Mentions / Mention not available": "fOFu0" (= screen)
-"Page": "h3SwQ6"
-"Sidebar": "W7weP"
-"Wordmark": "yqnpp"
-"Rooms": "cTcRm"
-"Label": "eMSwD"
-"Room item / general": "J1De3z"
-"Room item / launch-plan": "rIkxw"
-"Room item / research": "Y0x3K5"
-"Room item / budget-review": "zHtnM"
-"Spacer": "t8EvC"
-"Footer": "MkIhY"
-"Ana Souza": "rczbn"
-"Name": "VcDL7"
-"Sign out": "b17I0"
-"Room": "bEwWb"
-"Header": "NodnG"
-"Title": "sVJyZ"
-"Online": "S9ViTo"
-"Bruno Lima": "ayW01"
-"Members": "hYzX9"
-"Conversation": "ThGZF"
-"System line / agent-added": "D7ucy"
-"Message / Bruno Lima": "dtAKC"
-"Message / Ana Souza": "VSVMX"
-"Text": "c0mSZ7"
-"Note": "NIIEg"
-"Composer": "E8w0I2"
-"Draft": "a3AryC"
+"Room / Mentions / Mention not available": "iidhy" (= screen)
+"Page": "m8f8A"
+"Sidebar": "FMVWy"
+"Wordmark": "qWHxm"
+"Rooms": "ZhLNC"
+"Label": "PWUYG"
+"Room item / general": "jD5bW"
+"Room item / launch-plan": "vDmqX"
+"Room item / research": "MVsxu"
+"Room item / budget-review": "PQT44"
+"Spacer": "l66iYX"
+"Footer": "ZWENF"
+"Ana Souza": "LAKyK"
+"Name": "GV2WK"
+"Sign out": "zWmcf"
+"Room": "jeyEc"
+"Header": "YJkrm"
+"Title": "V6je5"
+"Online": "ZQPoH"
+"Bruno Lima": "KguKR"
+"Members": "YszOB"
+"Conversation": "a9bNQ"
+"System line / agent-added": "j9MR7"
+"Message / Bruno Lima": "y0szX"
+"Message / Ana Souza": "WMSu5"
+"Text": "vl1BJ"
+"Note": "ur9cc"
+"Composer": "owhHq"
+"Draft": "uSuY3"
 ```
 
 ## issues detected:
@@ -192,35 +192,35 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Room / Mentions / Mentions in the conversation": "M9Dpb" (= screen)
-"Page": "BSj0W"
-"Sidebar": "hy10b"
-"Wordmark": "uoQz4"
-"Rooms": "xwMKx"
-"Label": "v0RaW4"
-"Room item / general": "R5hqDF"
-"Room item / launch-plan": "L8wdOF"
-"Room item / research": "a4ulh"
-"Room item / budget-review": "a2456q"
-"Spacer": "e5NnAb"
-"Footer": "i2CWuY"
-"Ana Souza": "W9fej"
-"Name": "iV0C4"
-"Sign out": "Sj5CZ"
-"Room": "w3ttJg"
-"Header": "rVmqt"
-"Title": "J1vSU"
-"Online": "K3d12R"
-"Bruno Lima": "Ieejt"
-"Members": "D9ndA"
-"Conversation": "kXPtn"
-"System line / agent-added": "VXfdD"
-"Message / Bruno Lima": "i7iz4"
-"Message / Carla Dias": "czup8"
-"Text": "k5dJk"
-"Message / Ana Souza": "D3YXWC"
-"Text": "SXxXk"
-"Composer": "Nbr5P"
+"Room / Mentions / Mentions in the conversation": "WXIfG" (= screen)
+"Page": "C7TYn"
+"Sidebar": "LyaPk"
+"Wordmark": "NCb4F"
+"Rooms": "CvdlC"
+"Label": "Iq4Iz"
+"Room item / general": "P5mKZ"
+"Room item / launch-plan": "KyD3C"
+"Room item / research": "yNPst"
+"Room item / budget-review": "m3IBDA"
+"Spacer": "uALVB"
+"Footer": "ZhUSV"
+"Ana Souza": "qIoPm"
+"Name": "p9Dfd7"
+"Sign out": "yNrnl"
+"Room": "mu0sB"
+"Header": "ObSyW"
+"Title": "qMBTE"
+"Online": "w52AH"
+"Bruno Lima": "kztvi"
+"Members": "eKdbd"
+"Conversation": "KajGO"
+"System line / agent-added": "RvbEc"
+"Message / Bruno Lima": "I0w3WQ"
+"Message / Carla Dias": "iwogs"
+"Text": "FVL8I"
+"Message / Ana Souza": "s3mMwJ"
+"Text": "I2jriz"
+"Composer": "vm5CC"
 ```
 
 ## issues detected:
@@ -238,35 +238,35 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Work / Rooms / Mentioned": "CteDq" (= screen)
-"Page": "DzML1"
-"Sidebar": "P0yKm"
-"Wordmark": "Zeihm"
-"Rooms": "NyvBI"
-"Label": "OPU2X"
-"Room item / general": "g3ciC"
-"Room item / launch-plan": "xevXB"
-"Room item / research": "L609P"
-"Room item / budget-review": "IpDj7"
-"Spacer": "VQsFj"
-"Footer": "kBG42"
-"Ana Souza": "omo1W"
-"Name": "a8roG"
-"Sign out": "ZMAnv"
-"Room": "b4RMHQ"
-"Header": "IC2cU"
-"Title": "OOUCw"
-"Online": "mVBog"
-"Bruno Lima": "L2eZTi"
-"Members": "pyZgi"
-"Conversation": "OUz42"
-"System line / agent-added": "Xh6Yl"
-"Message / Bruno Lima": "FJNiB"
-"Message / Carla Dias": "P5Imlz"
-"Text": "n6SwC0"
-"Message / Ana Souza": "yIbu5"
-"Text": "dDgBH"
-"Composer": "p7B9M"
+"Work / Rooms / Mentioned": "EUnQN" (= screen)
+"Page": "G2elP"
+"Sidebar": "LsNBL"
+"Wordmark": "Ql3Kr"
+"Rooms": "A5Gz3"
+"Label": "rwBUH"
+"Room item / general": "r7CTn"
+"Room item / launch-plan": "qIB6u"
+"Room item / research": "nrY3B"
+"Room item / budget-review": "O0MJY3"
+"Spacer": "lTGKv"
+"Footer": "OfgsP"
+"Ana Souza": "UTQiF"
+"Name": "bca4z"
+"Sign out": "yMSVL"
+"Room": "rZGVM"
+"Header": "TalJ4"
+"Title": "o3jonQ"
+"Online": "Q9N53Z"
+"Bruno Lima": "SeHJC"
+"Members": "L1F1XC"
+"Conversation": "EBsIr"
+"System line / agent-added": "DvavD"
+"Message / Bruno Lima": "j3DwdU"
+"Message / Carla Dias": "KZRro"
+"Text": "J1J4qj"
+"Message / Ana Souza": "ExIyX"
+"Text": "m486bX"
+"Composer": "m6n3yI"
 ```
 
 ## issues detected:
@@ -282,14 +282,14 @@ OK
 Global variables (e.g. ids) carry over to subsequent calls!
 
 ## Print output
-Exported /tmp/pen-mentions-B2kkwR/EKOwp.png  
-Exported /tmp/pen-mentions-B2kkwR/KqxV7.png  
-Exported /tmp/pen-mentions-B2kkwR/Bm2SD.png  
-Exported /tmp/pen-mentions-B2kkwR/fOFu0.png  
-Exported /tmp/pen-mentions-B2kkwR/M9Dpb.png  
-Exported /tmp/pen-mentions-B2kkwR/CteDq.png
+Exported /tmp/pen-mentions-yjL9C8/X05JKG.png  
+Exported /tmp/pen-mentions-yjL9C8/M0EI6.png  
+Exported /tmp/pen-mentions-yjL9C8/mEh8z.png  
+Exported /tmp/pen-mentions-yjL9C8/iidhy.png  
+Exported /tmp/pen-mentions-yjL9C8/WXIfG.png  
+Exported /tmp/pen-mentions-yjL9C8/EUnQN.png
 
 
-Saved /home/acer-nitro/work/agora-wt-17/design/17-agents/mentions.pen
+Saved /home/acer-nitro/work/agora-wt-217/design/17-agents/mentions.pen
 
 Goodbye.

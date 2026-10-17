@@ -321,8 +321,8 @@ export const agentRows = ["Default", "Active"].map((state) => {
           type: "ref",
           id: `${id}-avatar`,
           name: "Avatar",
-          ref: "avatar-person",
-          descendants: { "avatar-person-initials": { content: "AT" } },
+          ref: "avatar-agent",
+          descendants: { "avatar-agent-initials": { content: "AT" } },
         },
         {
           type: "frame",
