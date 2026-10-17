@@ -1,0 +1,74 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "TH9rF",
+      "x": 0,
+      "y": 0,
+      "name": "Work / Sidebar / Every area",
+      "fill": "$agora:color/background",
+      "gap": "$agora:spacing/10",
+      "padding": "$agora:spacing/10",
+      "children": [
+        {
+          "id": "FosFD",
+          "type": "ref",
+          "ref": "agora:app-sidebar-work-some",
+          "name": "Area=Work, Rooms=Some"
+        },
+        {
+          "id": "y6Mcl",
+          "type": "ref",
+          "ref": "agora:app-sidebar-work-empty",
+          "name": "Area=Work, Rooms=Empty"
+        },
+        {
+          "id": "VwtBQ",
+          "type": "ref",
+          "ref": "agora:app-sidebar-library-some",
+          "name": "Area=Library, Rooms=Some"
+        },
+        {
+          "id": "Ye4we",
+          "type": "ref",
+          "ref": "agora:app-sidebar-library-empty",
+          "name": "Area=Library, Rooms=Empty"
+        },
+        {
+          "id": "Z4U2c",
+          "type": "ref",
+          "ref": "agora:app-sidebar-manage-some",
+          "name": "Area=Manage, Rooms=Some"
+        },
+        {
+          "id": "U9V6QV",
+          "type": "ref",
+          "ref": "agora:app-sidebar-work-some",
+          "name": "Member · Area=Work, Rooms=Some",
+          "descendants": {
+            "agora:app-sidebar-work-some-area-manage": {
+              "enabled": false
+            },
+            "agora:app-sidebar-work-some-workspace-initials": {
+              "content": "GL"
+            },
+            "agora:app-sidebar-work-some-workspace-name": {
+              "content": "Globex"
+            },
+            "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+              "content": "DR"
+            },
+            "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+              "content": "Davi Rocha"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "feac3535-a11f-4a73-8ca6-7d4e4c492854"
+}

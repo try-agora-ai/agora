@@ -2,6 +2,7 @@ import type { MeResponse, RoomListResponse, RoomResponse } from "@agora/contract
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
+import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
@@ -9,7 +10,6 @@ import { RoomView } from "@/components/agora/room-view.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
-import { WorkSidebar } from "@/components/agora/work-sidebar.tsx";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,7 +38,7 @@ type Props = {
 // How often the list of Rooms is read again while no Room is open (#17).
 const LIST_POLL_MS = 30_000;
 
-// Figma: the AppSidebar is 272 px wide.
+// pen.dev: Navigation / AppSidebar is 272 px wide.
 const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sidebar-width": "17rem" };
 
 type RoomState =
@@ -300,8 +300,8 @@ export function Work({
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
       {/* Before the sidebar, so it is the first Tab; only with a Room open is there a conversation to skip to. */}
       {room?.kind === "loaded" && <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>}
-      <WorkSidebar
-        area="work"
+      <AppSidebar
+        area={route.kind === "agents" ? "library" : "work"}
         onOpenManage={onOpenManage}
         user={user}
         workspace={workspace}
@@ -309,7 +309,6 @@ export function Work({
         roomsError={roomsError}
         selectedRoomId={roomId}
         onOpenRoom={openRoom}
-        libraryOpen={route.kind === "agents"}
         onOpenLibrary={() => go(AGENTS_PATH)}
         onOpenWork={() => go("/")}
         onNewRoom={() => setCreatingRoom(true)}
