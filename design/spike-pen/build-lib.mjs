@@ -2184,7 +2184,7 @@ const mentionOptions = ["Agent", "Person"].flatMap((kind) =>
 
 // The list of who can be mentioned, over the composer and as wide as it: agents first, then people; a line says when
 // the Room has no agent to mention; "View Room members" at the foot.
-const mentionLists = ["Default", "No agents"].map((state) => {
+const mentionList = (state, note, rows) => {
   const id = `mention-list-${state}`.toLowerCase().replaceAll(" ", "-");
   const option = (n, kind, active, name, initials) => ({
     type: "ref",
@@ -2197,15 +2197,7 @@ const mentionLists = ["Default", "No agents"].map((state) => {
       [`mention-option-${kind}-${active ? "active" : "default"}-avatar/avatar-person-initials`]: { content: initials },
     },
   });
-  const options =
-    state === "Default"
-      ? [
-          option(1, "agent", true, "Atlas", "AT"),
-          option(2, "agent", false, "Nova", "NO"),
-          option(3, "person", false, "Ana Souza", "AS"),
-          option(4, "person", false, "Bruno Lima", "BL"),
-        ]
-      : [option(1, "person", true, "Ana Souza", "AS"), option(2, "person", false, "Bruno Lima", "BL")];
+  const options = rows.map((row, i) => option(i + 1, ...row));
   return component(
     id,
     "Conversation",
@@ -2227,7 +2219,7 @@ const mentionLists = ["Default", "No agents"].map((state) => {
           layout: "vertical",
           padding: "$spacing/1",
           children: [
-            ...(state === "No agents"
+            ...(note
               ? [
                   {
                     type: "frame",
@@ -2235,16 +2227,7 @@ const mentionLists = ["Default", "No agents"].map((state) => {
                     name: "Note",
                     width: "fill_container",
                     padding: ["$spacing/2", "$spacing/3"],
-                    children: [
-                      text(
-                        `${id}-note-text`,
-                        "Text",
-                        "No agents in this Room yet.",
-                        12,
-                        "400",
-                        "$color/muted-foreground",
-                      ),
-                    ],
+                    children: [text(`${id}-note-text`, "Text", note, 12, "400", "$color/muted-foreground")],
                   },
                 ]
               : []),
@@ -2283,7 +2266,36 @@ const mentionLists = ["Default", "No agents"].map((state) => {
       ],
     },
   );
-});
+};
+const everyone = [
+  ["agent", true, "Atlas", "AT"],
+  ["agent", false, "Nova", "NO"],
+  ["person", false, "Ana Souza", "AS"],
+  ["person", false, "Bruno Lima", "BL"],
+];
+const mentionLists = [
+  mentionList("Default", null, everyone),
+  mentionList("No agents", "No agents in this Room yet.", [
+    ["person", true, "Ana Souza", "AS"],
+    ["person", false, "Bruno Lima", "BL"],
+  ]),
+];
+// #93 (copy of production, #17): the other states of the list, as mention-list.tsx shows them. Filtering is "@a"; Keyboard,
+// the arrows moved down to the third row; No matching agents is "@b", which finds a person and no agent; No results,
+// a query that finds no one.
+const mentionListStates = [
+  mentionList("Filtering", null, [
+    ["agent", true, "Atlas", "AT"],
+    ["person", false, "Ana Souza", "AS"],
+  ]),
+  mentionList(
+    "Keyboard",
+    null,
+    everyone.map(([kind, , name, initials], i) => [kind, i === 2, name, initials]),
+  ),
+  mentionList("No matching agents", "No matching agents.", [["person", true, "Bruno Lima", "BL"]]),
+  mentionList("No results", "No matching agents.", []),
+];
 
 // A mention in a message: the name highlighted, with the Agent badge after an agent. In the composer, only the
 // highlight behind the text being written.
@@ -2379,6 +2391,148 @@ const mentionComposer = component(
     ],
   },
 );
+
+// #93 (copy of production, #17 and #111): the composer as composer.tsx draws it, with the mention button. Drafting
+// has a mention of an agent and of a person, highlighted behind the text; the line above says what to fix in red
+// (Error empty, Error too long) or how long the message may be (Near limit), with the counter from 19,000 characters,
+// red only over 20,000. An error draws the border and the ring of composer.tsx in destructive: two pixels.
+const LINE_14 = 1.5;
+const draftLine = (id, pieces) => ({
+  type: "frame",
+  id: `${id}-draft`,
+  name: "Draft",
+  width: "fill_container",
+  layout: "horizontal",
+  alignItems: "center",
+  children: pieces.map((piece, i) =>
+    typeof piece === "string"
+      ? text(`${id}-draft-${i + 1}`, "Text", piece, 14, "400", "$color/foreground", { lineHeight: LINE_14 })
+      : {
+          type: "ref",
+          id: `${id}-draft-${i + 1}`,
+          name: "Mention",
+          ref: `mention-${piece.kind}-composer`,
+          descendants: { [`mention-${piece.kind}-composer-name`]: { content: piece.name } },
+        },
+  ),
+});
+const composerBox = (id, content, error) => ({
+  width: "fill_container",
+  height: 112,
+  layout: "vertical",
+  gap: "$spacing/4",
+  padding: "$spacing/4",
+  cornerRadius: "$radius/composer",
+  fill: "$color/background",
+  stroke: error ? "$color/destructive" : "$color/border",
+  strokeWidth: error ? 2 : 1,
+  children: [
+    content,
+    {
+      type: "frame",
+      id: `${id}-actions`,
+      name: "Actions",
+      width: "fill_container",
+      height: 36,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      alignItems: "center",
+      justifyContent: "space_between",
+      children: [
+        {
+          type: "ref",
+          id: `${id}-mention`,
+          name: "Mention someone",
+          ref: "button-ghost-icon",
+          descendants: { "button-ghost-icon-glyph": { icon: "at-sign", name: "Icon / Lucide / at-sign" } },
+        },
+        { type: "ref", id: `${id}-send`, name: "Send", ref: "button-icon" },
+      ],
+    },
+  ],
+});
+const longDraft = (id) =>
+  text(
+    `${id}-draft`,
+    "Text",
+    "Here is the whole launch brief, pasted from the doc: goals, scope, timeline, risks and every open question…",
+    14,
+    "400",
+    "$color/foreground",
+    { lineHeight: LINE_14 },
+  );
+const composerNotes = {
+  "Error empty": { note: "Write a message before sending it.", error: true },
+  "Error too long": { note: "This message is too long. Shorten it to send.", counter: "20,412 / 20,000", error: true },
+  "Near limit": { note: "Messages can have up to 20,000 characters.", counter: "19,240 / 20,000", error: false },
+};
+const composerStates = [
+  component(
+    "composer-drafting",
+    "Room",
+    "Composer",
+    { State: "Drafting" },
+    {
+      ...composerBox(
+        "composer-drafting",
+        draftLine("composer-drafting", [
+          "Can ",
+          { kind: "agent", name: "@Atlas" },
+          " review the timeline with ",
+          { kind: "person", name: "@Ana Souza" },
+          " before Friday?",
+        ]),
+        false,
+      ),
+      width: 720,
+    },
+  ),
+  ...Object.entries(composerNotes).map(([state, { note, counter, error }]) => {
+    const id = `composer-${state}`.toLowerCase().replaceAll(" ", "-");
+    const look = error ? ["500", "$color/destructive"] : ["400", "$color/muted-foreground"];
+    return component(
+      id,
+      "Room",
+      "Composer",
+      { State: state },
+      {
+        width: 720,
+        layout: "vertical",
+        gap: "$spacing/2",
+        children: [
+          {
+            type: "frame",
+            id: `${id}-note`,
+            name: "Note",
+            width: "fill_container",
+            layout: "horizontal",
+            gap: "$spacing/3",
+            alignItems: "center",
+            justifyContent: "space_between",
+            children: [
+              text(`${id}-note-text`, "Text", note, 12, ...look, { lineHeight: LINE_12 }),
+              ...(counter
+                ? [text(`${id}-note-counter`, "Counter", counter, 12, ...look, { lineHeight: LINE_12 })]
+                : []),
+            ],
+          },
+          {
+            type: "frame",
+            id: `${id}-box`,
+            name: "Box",
+            ...composerBox(
+              id,
+              state === "Error empty"
+                ? text(`${id}-placeholder`, "Placeholder", "Message #general…", 14, "400", "$color/muted-foreground")
+                : longDraft(id),
+              error,
+            ),
+          },
+        ],
+      },
+    );
+  }),
+];
 
 // An agent put in the Room or taken out of it, as the other changes of the Room: the icon tells which.
 const agentLines = [
@@ -3018,6 +3172,11 @@ const rows = [
   workHeaders.slice(0, 3),
   workHeaders.slice(3),
   daySeparators,
+  // #93: below everything else, so no component above moves.
+  composerStates.slice(0, 2),
+  composerStates.slice(2),
+  mentionListStates.slice(0, 2),
+  mentionListStates.slice(2),
 ];
 let y = 0;
 for (const row of rows) {

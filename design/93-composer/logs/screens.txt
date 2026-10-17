@@ -1,0 +1,70 @@
+[INFO] Starting pen.dev (headless)...
+[INFO] Ready.
+
+pen.dev Interactive Shell
+File: /home/acer-nitro/work/agora-wt-93/design/93-composer/composer.pen
+Type tool calls like: read_skill({ path: "pen-schema.md" })
+Type save() to save, exit() to quit.
+
+pen > OK
+
+Global variables (e.g. root) carry over to subsequent calls!
+
+## Created nodes by name
+Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
+```
+"Room / Composer / Empty": "L4f4ot"
+"Composer": "xwICk"
+"Room / Composer / Drafting": "urBUc"
+"Composer": "bB9CC"
+"Room / Composer / Error empty": "LmqUa"
+"Composer": "SzIzr"
+"Room / Composer / Error too long": "Bdge8"
+"Composer": "MMa5U"
+"Room / Composer / Near limit": "yurEj"
+"Composer": "zOjOx"
+"Room / Composer / Refused by the API": "miyic"
+"Composer": "KZR6Z"
+"Room / Mentions / Open": "whPBk"
+"Mention list": "E1nct"
+"Composer": "S62je"
+"Room / Mentions / Filtering": "QMIBL"
+"Mention list": "nD0xm"
+"Composer": "S6Erq"
+"Room / Mentions / Keyboard": "i8moS9"
+"Mention list": "wUex0"
+"Composer": "O5uul"
+"Room / Mentions / No matching agents": "X3zKfc"
+"Mention list": "B9sMY"
+"Composer": "sGWiU"
+"Room / Mentions / No results": "liOTb"
+"Mention list": "y6GdN"
+"Composer": "AFv4R"
+"Room / Mentions / No agents in the Room": "dCbdW"
+"Mention list": "bD9Ds"
+"Composer": "c4VrS"
+```
+
+
+OK
+
+Global variables (e.g. root) carry over to subsequent calls!
+
+## Print output
+Exported /tmp/pen-composer-gbD5ll/L4f4ot.png  
+Exported /tmp/pen-composer-gbD5ll/urBUc.png  
+Exported /tmp/pen-composer-gbD5ll/LmqUa.png  
+Exported /tmp/pen-composer-gbD5ll/Bdge8.png  
+Exported /tmp/pen-composer-gbD5ll/yurEj.png  
+Exported /tmp/pen-composer-gbD5ll/miyic.png  
+Exported /tmp/pen-composer-gbD5ll/whPBk.png  
+Exported /tmp/pen-composer-gbD5ll/QMIBL.png  
+Exported /tmp/pen-composer-gbD5ll/i8moS9.png  
+Exported /tmp/pen-composer-gbD5ll/X3zKfc.png  
+Exported /tmp/pen-composer-gbD5ll/liOTb.png  
+Exported /tmp/pen-composer-gbD5ll/dCbdW.png
+
+
+Saved /home/acer-nitro/work/agora-wt-93/design/93-composer/composer.pen
+
+Goodbye.
