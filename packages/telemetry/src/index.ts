@@ -1,7 +1,7 @@
+export { recordFinishedRun } from "./run-metrics.ts";
 export {
   exportLog,
   inRun,
-  recordFinishedRun,
   shutdownTelemetry,
   startTelemetry,
   traceFields,

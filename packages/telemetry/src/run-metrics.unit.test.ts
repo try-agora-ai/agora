@@ -1,7 +1,7 @@
 import { metrics } from "@opentelemetry/api";
 import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import { expect, it } from "vitest";
-import { recordFinishedRun } from "./telemetry.ts";
+import { recordFinishedRun } from "./run-metrics.ts";
 
 // #22: the metrics of the runs: by final state, their duration, their cost by run and by workspace, tokens by model.
 
