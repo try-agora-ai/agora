@@ -88,7 +88,11 @@ ref(col,"Composer","composer-empty",{"composer-empty-placeholder":{content:"Mess
     rmSync(exportDir, { recursive: true, force: true });
     throw new Error("screen: pen failed, see logs/screen.txt");
   }
-  movePngs(exportDir, join(here, "png"), [[pngs[0], "room-conversation-day-separators.png"]]);
+  // The screen drawn, not the PNG in exportDir: pen.dev can exit 0 with it missing (#224).
+  const id = JSON.parse(readFileSync(pen, "utf8")).children.find(
+    (node) => node.name === "Room / Conversation / Day separators",
+  )?.id;
+  movePngs(exportDir, join(here, "png"), [[`${id}.png`, "room-conversation-day-separators.png"]]);
   process.stdout.write("day-separator.pen: 1 screen\n");
 }
 

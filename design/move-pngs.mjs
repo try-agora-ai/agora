@@ -5,9 +5,17 @@
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-// `files` pairs each exported file name with its name in `dir`. With `replace`, `dir` ends with exactly these PNGs:
-// the ones the export no longer has are removed (subdirectories are kept). The export directory is always removed.
+// `files` pairs each file the export was asked for with its name in `dir`: the caller lists what it expects, not what
+// pen.dev wrote, because pen.dev can exit 0 with PNGs missing (#224). If any is missing, nothing in `dir` changes.
+// With `replace`, `dir` ends with exactly these PNGs: the others are removed (subdirectories are kept). The export
+// directory is always removed.
 export function movePngs(exportDir, dir, files, { replace = false } = {}) {
+  const exported = new Set(readdirSync(exportDir));
+  const missing = files.map(([from]) => from).filter((from) => !exported.has(from));
+  if (missing.length > 0) {
+    rmSync(exportDir, { recursive: true, force: true });
+    throw new Error(`the export is missing ${missing.join(", ")}`);
+  }
   mkdirSync(dir, { recursive: true });
   const staging = mkdtempSync(join(dir, ".export-"));
   try {

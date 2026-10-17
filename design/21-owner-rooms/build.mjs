@@ -265,11 +265,12 @@ function build(file) {
     throw new Error(`${file}: pen failed, see logs/${file}.txt`);
   }
   const doc = JSON.parse(readFileSync(pen, "utf8"));
-  const names = new Map(doc.children.map((n) => [`${n.id}.png`, n.name]));
+  // The screens drawn, not the PNGs in exportDir: pen.dev can exit 0 with some of them missing (#224).
+  const ids = new Map(doc.children.map((n) => [n.name, n.id]));
   movePngs(
     exportDir,
     join(here, "png"),
-    readdirSync(exportDir).map((png) => [png, `${slug(names.get(png))}.png`]),
+    screens.map(([name]) => [`${ids.get(name)}.png`, `${slug(name)}.png`]),
   );
   const problems = output.split("\n").filter((l) => l.includes("problem "));
   process.stdout.write(`${file}.pen: ${screens.length} screens${problems.length ? `\n${problems.join("\n")}` : ""}\n`);

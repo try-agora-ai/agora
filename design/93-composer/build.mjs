@@ -96,12 +96,13 @@ function screens() {
     rmSync(exportDir, { recursive: true, force: true });
     throw new Error("screens: pen failed, see logs/screens.txt");
   }
-  // The export names each PNG by node id; the saved file gives each id its frame name.
-  const names = new Map(JSON.parse(readFileSync(pen, "utf8")).children.map((node) => [node.id, node.name]));
+  // The export names each PNG by node id; the saved file gives each frame its id. The list is the screens drawn,
+  // not the PNGs in exportDir: pen.dev can exit 0 with some of them missing (#224).
+  const ids = new Map(JSON.parse(readFileSync(pen, "utf8")).children.map((node) => [node.name, node.id]));
   movePngs(
     exportDir,
     join(here, "png"),
-    pngs.map((file) => [file, `${slug(names.get(file.replace(/\.png$/, "")))}.png`]),
+    SCREENS.map(([name]) => [`${ids.get(name)}.png`, `${slug(name)}.png`]),
   );
   process.stdout.write(`composer.pen: ${SCREENS.length} screens\n`);
 }
