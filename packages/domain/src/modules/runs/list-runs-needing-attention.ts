@@ -1,19 +1,13 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
-import {
-  isRunFailure,
-  isRunLimit,
-  type RoomNotFound,
-  type RunFailure,
-  type RunLimit,
-  requireRoomAccess,
-} from "../rooms/index.ts";
+import { isRunLimit, type RoomNotFound, type RunLimit, requireRoomAccess } from "../rooms/index.ts";
 import { findUndismissedRuns } from "./runs.repo.ts";
 
 /**
  * A run whose line the Room shows: it stopped at a limit or failed (#20), or was cancelled before writing anything
- * (#37), and nobody dismissed it.
+ * (#37), and nobody dismissed it nor tried it again (#233). Which limit it stopped at is said, for the Room's sentence
+ * of it; why it failed is not the Room's (ADR-0040).
  */
 export type RunNeedingAttention = {
   runId: string;
@@ -22,7 +16,7 @@ export type RunNeedingAttention = {
   requestedBy: string;
 } & (
   | { status: "limit_reached"; reason: RunLimit }
-  | { status: "failed"; reason: RunFailure }
+  | { status: "failed" }
   | { status: "cancelled"; reason: "nothing_posted" }
 );
 
@@ -42,12 +36,11 @@ export async function listRunsNeedingAttention(
   return ok(
     runs.map((run) => {
       const base = { runId: run.id, agentId: run.agentId, triggerSeq: run.triggerSeq, requestedBy: run.requestedBy };
-      // The check constraints give each of these statuses one of its own reasons.
+      // The check constraints give a run stopped at a limit one of the limits.
       if (run.status === "limit_reached" && isRunLimit(run.outcome)) {
         return { ...base, status: run.status, reason: run.outcome };
       }
-      if (run.status === "failed" && isRunFailure(run.outcome))
-        return { ...base, status: run.status, reason: run.outcome };
+      if (run.status === "failed") return { ...base, status: run.status };
       if (run.status === "cancelled" && run.outcome === "nothing_posted") {
         return { ...base, status: run.status, reason: run.outcome };
       }

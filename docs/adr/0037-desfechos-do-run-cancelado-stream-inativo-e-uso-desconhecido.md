@@ -1,6 +1,6 @@
 # ADR-0037: O run cancelado posta o parcial com um aviso fixo ou nada e termina `cancelled`, o stream sem eventos é abortado e repetido, e o uso de uma chamada abortada fica desconhecido
 
-Status: proposta
+Status: proposta; emendada pelo ADR-0040 (texto da linha de falha e de limite, Try again, o motivo fora da Room)
 Data: 2026-10-16
 Origem: #37 (decisões recomendadas na issue, tomadas pelo autor e abertas ao fundador no pull request)
 
@@ -15,11 +15,12 @@ A #18 fez do run um workflow no Temporal, a #19 reteve a resposta até o post e 
   | Desfecho | Quando | Estado final e `run.outcome` | O que a Room mostra | Teste |
   | --- | --- | --- | --- | --- |
   | Concluído | O modelo terminou a resposta | `done`, `posted` | A resposta do agent, com `replyToSeq` | `agent-run.wf.test.ts` |
-  | Falhou | Tentativas esgotadas ou recusa do provedor | `failed`, `model_unavailable`, `model_refused` ou `unexpected_error` | Nada postado; a linha "Atlas couldn't finish: … · nothing was posted" até alguém dispensar (ADR-0036) | `run-limits.wf.test.ts` |
-  | Limite | Passos, tempo ativo ou custo | `limit_reached`, com o limite | Nada postado; a linha "Atlas stopped at the … limit · nothing was posted" (ADR-0036) | `run-limits.wf.test.ts` |
+  | Falhou | Tentativas esgotadas ou recusa do provedor | `failed`, `model_unavailable`, `model_refused` ou `unexpected_error` | Nada postado; a linha "Atlas couldn't respond", sem o motivo e sem frase embaixo, com Try again e Dismiss, até alguém dispensar ou repetir (ADR-0040) | `run-limits.wf.test.ts`, `room-run-attention.test.tsx` |
+  | Limite | Passos, tempo ativo ou custo | `limit_reached`, com o limite | Nada postado; a mesma linha "Atlas couldn't respond", com a frase do limite embaixo ("This message used too many resources.", "Too many steps, try narrowing down the question." ou "It took too long."), Try again e Dismiss (ADR-0040) | `run-limits.wf.test.ts`, `room-run-attention.test.tsx` |
+  | Repetido | Quem pediu ou um admin clicou Try again na linha de falha ou de limite | O run repetido continua `failed` ou `limit_reached`, dispensado; o run novo nasce `queued` com `retry_of` e segue esta tabela | A linha some; o run novo trabalha e responde à mesma mensagem (ADR-0040) | `retry-run.int.test.ts`, `run-retry.wf.test.ts` |
   | Cancelado com texto | O workflow recebeu um pedido de cancelamento depois de o agent escrever | `cancelled`, `partial_posted` | Uma mensagem do agent com o texto parcial, uma linha em branco e "Atlas was stopped before finishing.", com `replyToSeq` | `run-outcomes.wf.test.ts`, `end-cancelled-run.int.test.ts` |
-  | Cancelado sem texto | O mesmo, antes de qualquer texto | `cancelled`, `nothing_posted` | Nada postado; a linha "Atlas was stopped before finishing · nothing was posted" até alguém dispensar | `run-outcomes.wf.test.ts`, `room-run-attention.test.tsx` |
-  | Expirado | O tempo máximo da activity ou do run, ou o stream sem eventos em todas as tentativas | `failed`, `timeout` | A linha de falha "Atlas couldn't finish: it ran out of time · nothing was posted" | `run-outcomes.wf.test.ts`, `run-limits.wf.test.ts` |
+  | Cancelado sem texto | O mesmo, antes de qualquer texto | `cancelled`, `nothing_posted` | Nada postado; a linha "Atlas was stopped before finishing · nothing was posted", só com Dismiss, até alguém dispensar (sem Try again, ADR-0040) | `run-outcomes.wf.test.ts`, `room-run-attention.test.tsx` |
+  | Expirado | O tempo máximo da activity ou do run, ou o stream sem eventos em todas as tentativas | `failed`, `timeout` | A linha de falha "Atlas couldn't respond", sem frase embaixo, com Try again (ADR-0040) | `run-outcomes.wf.test.ts`, `run-limits.wf.test.ts` |
   | Encerramento do worker | O worker para com a geração em curso | Nenhum: o estado não muda | Nada; outro worker gera de novo e o run termina por outra linha | `run-outcomes.wf.test.ts`, `worker-failure.wf.test.ts` |
 
 - **"Expirado" é `failed` com `timeout`**, não um estado próprio: a Room tem uma linha só de falha, e o motivo diz o resto.

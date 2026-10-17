@@ -215,7 +215,7 @@ it("seeding again refuses a Room where another person sent a sample message with
   });
   expect(added.status).toBe(201);
   const posted = await asPerson(app, "bruno@acme.test", "POST", `/rooms/${launchPlan.id}/messages`, {
-    eventId: "31c74d6b-ddc9-8170-b4d1-b624cbbfa5d3",
+    eventId: "03b985df-3cc4-533b-9e37-04c75dd4ca36",
     text: "Kicking off the launch plan for the new onboarding.",
   });
   expect(posted.status).toBe(201);

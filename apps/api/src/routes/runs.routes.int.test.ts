@@ -3,12 +3,13 @@ import {
   fromPublicId,
   MeResponse,
   Problem,
+  RetryRunResponse,
   RoomCreatedResponse,
   RoomEvent,
   WorkspaceResponse,
   WorkspaceRunsResponse,
 } from "@agora/contracts";
-import { changeRunState, endCancelledRun } from "@agora/domain";
+import { changeRunState, endCancelledRun, endRunWithoutReply } from "@agora/domain";
 import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -177,4 +178,39 @@ it("an Owner does not see the runs of another workspace", async () => {
 
   expect(body.runs.map((run) => run.roomId)).toEqual([globex.roomId]);
   expect(body.runs.map((run) => run.roomId)).not.toContain(acme.roomId);
+});
+
+// fails if: the Owner's Runs do not show why a run failed, nor link it with the run "Try again" launched for it (#233)
+it("a run tried again is listed with why it failed and the run that repeats it, and that run with the one it repeats", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const acme = await workspaceWithRun(app, deps, ada, "Acme");
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  await endRunWithoutReply(deps, auth, { runId: launched.runId, outcome: "model_unavailable" });
+  const original = `run_${launched.runId}`;
+  const { runId: retry } = await expectJson(
+    await app.request(`/rooms/${acme.roomId}/runs/${original}/retry`, { method: "POST", headers: acme.session }),
+    201,
+    RetryRunResponse,
+  );
+
+  const body = await expectJson(await app.request("/runs", { headers: acme.session }), 200, WorkspaceRunsResponse);
+
+  const linked = body.runs.map((run) => ({
+    id: run.id,
+    status: run.status,
+    outcome: run.outcome,
+    retryOf: run.retryOf,
+    retriedBy: run.retriedBy,
+  }));
+  expect(linked).toHaveLength(2);
+  expect(linked).toEqual(
+    expect.arrayContaining([
+      { id: original, status: "failed", outcome: "model_unavailable", retryOf: null, retriedBy: retry },
+      { id: retry, status: "queued", outcome: null, retryOf: original, retriedBy: null },
+    ]),
+  );
 });

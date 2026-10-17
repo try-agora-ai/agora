@@ -8,6 +8,12 @@ import { nameBasedUuid } from "../../platform/ids.ts";
 export const queuedEventId = (roomId: string, triggerSeq: number, agentId: string): string =>
   nameBasedUuid(`run.queued:${roomId}:${triggerSeq}:${agentId}`);
 
+/**
+ * The queued state of the run that repeats `runId` (#233): one per repeated run, so every click of "Try again", by
+ * anyone, finds the run the first one launched.
+ */
+export const retryEventId = (runId: string): string => nameBasedUuid(`run.retry:${runId}`);
+
 /** Every later state: one per run and state. */
 export const stateEventId = (
   runId: string,

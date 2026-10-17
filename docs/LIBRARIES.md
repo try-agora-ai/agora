@@ -29,7 +29,7 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - shadcn https://ui.shadcn.com/llms.txt (skill `shadcn`)
 - Radix `https://www.radix-ui.com/primitives/docs/components/<nome>.md`
 - Vitest 5 https://vitest.dev/llms.txt
-- Playwright 1.64 https://playwright.dev/docs/intro (jornadas de `e2e/`, ADR-0040)
+- Playwright 1.64 https://playwright.dev/docs/intro (jornadas de `e2e/`, ADR-0041)
 - Biome 2 `bun run biome explain <regra>`
 - LikeC4 https://likec4.dev/llms.txt (skill `likec4-dsl`)
 - GitHub Actions https://docs.github.com/llms.txt

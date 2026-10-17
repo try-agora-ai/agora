@@ -62,6 +62,7 @@ export {
   RemoveRoomAgentBody,
   RemoveRoomMemberBody,
   RenameRoomBody,
+  RetryRunResponse,
   RoomAgentParam,
   RoomCandidatesResponse,
   RoomCreatedResponse,

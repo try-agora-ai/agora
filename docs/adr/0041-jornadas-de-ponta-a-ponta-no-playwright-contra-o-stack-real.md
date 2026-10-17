@@ -1,4 +1,4 @@
-# ADR-0040: As jornadas de ponta a ponta rodam no Playwright contra o stack real que o próprio teste sobe, com o provedor de modelos simulado na rede
+# ADR-0041: As jornadas de ponta a ponta rodam no Playwright contra o stack real que o próprio teste sobe, com o provedor de modelos simulado na rede
 
 Status: proposta
 Data: 2026-10-17

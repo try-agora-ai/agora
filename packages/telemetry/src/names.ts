@@ -45,6 +45,8 @@ export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
  * writes its own execution's id under those.
  */
 export const ATTR_AGORA_RUN_ID = "agora.run.id";
+/** #233: the run a run launched again by "Try again" repeats, as the API names it (`run_…`). */
+export const ATTR_AGORA_RUN_RETRY_OF = "agora.run.retry_of";
 /** A run's id, as the API and its workflow name it (ADR-0013, `runWorkflowId`). */
 export const RUN_ID = /^run_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

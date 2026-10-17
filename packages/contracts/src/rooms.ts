@@ -202,7 +202,10 @@ const RoomRenamed = z.strictObject({
 
 const runOf = { runId: RunId, agentId: AgentId, triggerSeq: z.number().int().positive() };
 
-/** #20: a run that reached one of its limits, why, and who asked for it. It posted nothing. */
+/**
+ * #20: a run that reached one of its limits, which one, and who asked for it. It posted nothing. ADR-0040: the Room
+ * says a sentence of its own for each limit.
+ */
 const LimitReachedRun = z.strictObject({
   ...runOf,
   status: z.literal("limit_reached"),
@@ -210,13 +213,8 @@ const LimitReachedRun = z.strictObject({
   requestedBy: UserId,
 });
 
-/** #20: a run that failed, why in a closed list (never the provider's words), and who asked for it. */
-const FailedRun = z.strictObject({
-  ...runOf,
-  status: z.literal("failed"),
-  reason: z.enum(["model_unavailable", "model_refused", "timeout", "unexpected_error"]),
-  requestedBy: UserId,
-});
+/** #20: a run that failed, and who asked for it. It posted nothing. ADR-0040: why is not said to the Room. */
+const FailedRun = z.strictObject({ ...runOf, status: z.literal("failed"), requestedBy: UserId });
 
 /**
  * #37: a run whose workflow was cancelled while it worked, what it left in the Room, and who asked for it: the text it
@@ -234,8 +232,8 @@ const CancelledRun = z.strictObject({
  * A run of an agent changed state (#18): `queued` when a person's mention asked for it, `working` while the model
  * generates, `done` when the reply is ready. `triggerSeq` is the seq of the message that asked for it. Nobody typed
  * it, so its author is the system. #20: a run that posted nothing because it reached one of its limits
- * (`limit_reached`) or failed (`failed`) says why and who asked for it: the Room shows a line of it until that person
- * or an admin of the Room dismisses it.
+ * (`limit_reached`) or failed (`failed`) says who asked for it: the Room shows a line of it until that person or an
+ * admin of the Room dismisses it or tries it again (#233).
  */
 const RunStateChanged = z.strictObject({
   seq: z.number().int().positive(),
@@ -243,7 +241,9 @@ const RunStateChanged = z.strictObject({
   type: z.literal("run.state_changed"),
   author: z.strictObject({ type: z.literal("system") }),
   payload: z.discriminatedUnion("status", [
-    z.strictObject({ ...runOf, status: z.enum(["queued", "working", "done"]) }),
+    // #233: a run launched again by "Try again" on the line of a run that failed or stopped says which one it repeats.
+    z.strictObject({ ...runOf, status: z.literal("queued"), retryOf: RunId.optional() }),
+    z.strictObject({ ...runOf, status: z.enum(["working", "done"]) }),
     LimitReachedRun,
     FailedRun,
     CancelledRun,
@@ -369,6 +369,13 @@ export const RoomRunParam = z.strictObject({ roomId: RoomId, runId: RunId });
  * the Room, dismisses its line for everyone in the Room. `eventId` as in a message.
  */
 export const DismissRunBody = z.strictObject({ eventId: z.uuid() });
+
+/**
+ * Response of `POST /rooms/:roomId/runs/:runId/retry` (#233): the run "Try again" launched for the same message, the
+ * same one for every click (201 for the click that launched it, 200 for the others).
+ */
+export const RetryRunResponse = z.strictObject({ runId: RunId });
+export type RetryRunResponse = z.infer<typeof RetryRunResponse>;
 
 /**
  * Response of `GET /rooms/:roomId/runs/attention` (#20): the runs of the Room that stopped or failed and whose line

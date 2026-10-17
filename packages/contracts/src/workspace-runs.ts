@@ -87,6 +87,9 @@ export const WorkspaceRunsResponse = z.strictObject({
       inputTokens: z.number().int().min(0),
       outputTokens: z.number().int().min(0),
       costMicroUsd: z.number().int().min(0),
+      /** #233: the run this one repeats, launched by "Try again"; and the run "Try again" launched for this one. */
+      retryOf: RunId.nullable(),
+      retriedBy: RunId.nullable(),
     }),
   ),
   next: RunsCursor.nullable(),

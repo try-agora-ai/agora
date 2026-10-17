@@ -6,7 +6,9 @@ import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { RoomView } from "./room-view.tsx";
 
 // #20: a run that stopped at a limit or failed posts nothing; the Room shows a line of it, for everyone, until who
-// asked or an admin dismisses it (pen.dev Conversation / Working line, State=Stopped|Failed, #176).
+// asked or an admin dismisses it (pen.dev Conversation / Working line, State=Stopped|Failed, #176). #233 (founder's
+// decision of 2026-10-17): the line reads "Atlas couldn't respond", without the technical reason, and offers Try
+// again to the same people who may dismiss it.
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
 const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", name: "Bea Ortiz", email: "bea@example.com" };
@@ -44,7 +46,6 @@ const failed = {
     agentId: ATLAS,
     triggerSeq: 1,
     status: "failed",
-    reason: "model_unavailable",
     requestedBy: BEA.id,
   },
   createdAt: at,
@@ -71,9 +72,9 @@ function roomOf(viewer: typeof ADA, routes: Parameters<typeof fakeApiFetch>[0]) 
 
 const noticeLine = () => screen.findByRole("status", { name: "Atlas needs attention" });
 
-// fails if: a failed run shows nothing in the Room, shows the provider's words, reads in the conversation's language
-// instead of English, offers to try again, or keeps its line once who asked dismissed it
-it("who asked sees the line of a run that failed in plain English, without Try again, and dismisses it", async () => {
+// fails if: a failed run shows nothing in the Room, shows why it failed, reads in the conversation's language instead
+// of English, does not offer who asked to try again, or keeps its line once who asked dismissed it
+it("who asked sees that Atlas couldn't respond, with Try again and Dismiss, and dismisses it", async () => {
   const api = roomOf(BEA, {
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
@@ -85,17 +86,42 @@ it("who asked sees the line of a run that failed in plain English, without Try a
 
   const line = await noticeLine();
 
-  expect(line).toHaveTextContent("Atlas couldn't finish: the model didn't respond · nothing was posted");
-  expect(within(line).queryByRole("button", { name: /try again/i })).toBeNull();
+  expect(line).toHaveTextContent(/^Atlas couldn't respondTry againDismiss$/);
+  expect(within(line).getByRole("button", { name: "Try again" })).toBeVisible();
   fireEvent.click(within(line).getByRole("button", { name: "Dismiss" }));
   await waitFor(() => expect(screen.queryByRole("status", { name: "Atlas needs attention" })).toBeNull());
   expect(api.requests).toContain(`POST /api/rooms/${ROOM_ID}/runs/${RUN}/dismiss`);
   expect(api.bodies).toEqual([expect.objectContaining({ eventId: expect.any(String) })]);
 });
 
-// fails if: a run that stopped before the page of the log the Room opened with is not shown, or a member who neither
-// asked nor is an admin is offered to dismiss it for everyone
-it("a run listed as stopped shows its limit to everyone, and Dismiss only to who may", async () => {
+// fails if: a run that stopped at a limit does not say, under "couldn't respond", the founder's sentence for that
+// limit (#233, approved on 2026-10-17 after the research on Dust), or says it in other words
+it.each([
+  { reason: "cost_limit", sentence: "This message used too many resources." },
+  { reason: "step_limit", sentence: "Too many steps, try narrowing down the question." },
+  { reason: "active_time_limit", sentence: "It took too long." },
+])(
+  "a run that stopped at its $reason reads that Atlas couldn't respond, and why in the Room's words",
+  async ({ reason, sentence }) => {
+    const stopped = {
+      ...failed,
+      payload: { runId: RUN, agentId: ATLAS, triggerSeq: 1, status: "limit_reached", reason, requestedBy: BEA.id },
+    };
+    roomOf(BEA, {
+      [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, stopped], lastSeq: 2 } },
+      [`/api/rooms/${ROOM_ID}/runs/attention`]: { status: 200, body: { runs: [] } },
+    });
+
+    const line = await noticeLine();
+
+    expect(line).toHaveTextContent(`Atlas couldn't respond${sentence}Try againDismiss`);
+    expect(within(line).getByText(sentence)).toBeVisible();
+  },
+);
+
+// fails if: a run that stopped before the page of the log the Room opened with is not shown, does not say the
+// sentence of its limit, or a member who neither asked nor is an admin is offered to dismiss it or try it again
+it("a run listed as stopped reads that Atlas couldn't respond, without Try again nor Dismiss for who may not", async () => {
   roomOf(BEA, {
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [], lastSeq: 40 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
@@ -117,12 +143,13 @@ it("a run listed as stopped shows its limit to everyone, and Dismiss only to who
 
   const line = await noticeLine();
 
-  expect(line).toHaveTextContent("Atlas stopped at the step limit · nothing was posted");
+  expect(line).toHaveTextContent(/^Atlas couldn't respondToo many steps, try narrowing down the question\.$/);
   expect(within(line).queryByRole("button", { name: "Dismiss" })).toBeNull();
+  expect(within(line).queryByRole("button", { name: "Try again" })).toBeNull();
 });
 
-// fails if: an admin of the Room who did not ask is not offered to dismiss the line
-it("an admin of the Room may dismiss the line of someone else's run", async () => {
+// fails if: an admin of the Room who did not ask is not offered to dismiss the line or to try the run again
+it("an admin of the Room may dismiss the line of someone else's run, or try it again", async () => {
   roomOf(ADA, {
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: { status: 200, body: { runs: [] } },
@@ -131,6 +158,71 @@ it("an admin of the Room may dismiss the line of someone else's run", async () =
   const line = await noticeLine();
 
   expect(within(line).getByRole("button", { name: "Dismiss" })).toBeVisible();
+  expect(within(line).getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+// fails if: Try again does not ask the API for the run again, sends it twice for a double click, or leaves the line
+// on screen once the new run is on its way (#233)
+it("Try again asks the API once for the run again, and the line goes", async () => {
+  const api = roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: { status: 200, body: { runs: [{ ...failed.payload }] } },
+    [`POST /api/rooms/${ROOM_ID}/runs/${RUN}/retry`]: {
+      status: 201,
+      body: { runId: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d9" },
+    },
+  });
+
+  const button = within(await noticeLine()).getByRole("button", { name: "Try again" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+
+  await waitFor(() => expect(screen.queryByRole("status", { name: "Atlas needs attention" })).toBeNull());
+  expect(api.requests.filter((call) => call.endsWith("/retry"))).toEqual([
+    `POST /api/rooms/${ROOM_ID}/runs/${RUN}/retry`,
+  ]);
+});
+
+// fails if: a refused Try again (the person lost the right to it) takes the line away with no run on its way
+it("a Try again the API refuses puts the line back", async () => {
+  roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: { status: 200, body: { runs: [] } },
+    [`POST /api/rooms/${ROOM_ID}/runs/${RUN}/retry`]: {
+      status: 403,
+      body: { type: "about:blank", title: "Forbidden", status: 403, code: "forbidden" },
+    },
+  });
+
+  fireEvent.click(within(await noticeLine()).getByRole("button", { name: "Try again" }));
+
+  expect(await noticeLine()).toBeVisible();
+});
+
+// fails if: the run someone else launched again with Try again, which reaches the Room as its queued event, leaves
+// the line of the run it repeats on screen
+it("a run launched again in the log takes away the line of the run it repeats", async () => {
+  const retried = {
+    seq: 3,
+    eventId: eventId(3),
+    type: "run.state_changed",
+    author: { type: "system" },
+    payload: {
+      runId: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d9",
+      agentId: ATLAS,
+      triggerSeq: 1,
+      status: "queued",
+      retryOf: RUN,
+    },
+    createdAt: at,
+  };
+  roomOf(ADA, {
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed, retried], lastSeq: 3 } },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: { status: 200, body: { runs: [{ ...failed.payload }] } },
+  });
+
+  expect(await screen.findByText("O Atlas pode resumir os riscos?")).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Atlas needs attention" })).toBeNull();
 });
 
 // fails if: a dismissal by someone else, which reaches the Room as an event of its log, leaves the line on screen,
@@ -181,5 +273,7 @@ it("a run cancelled before writing anything shows its line in English, and one t
 
   expect(line).toHaveTextContent("Atlas was stopped before finishing · nothing was posted");
   expect(within(line).getByRole("button", { name: "Dismiss" })).toBeVisible();
+  // #233: someone asked for it to stop, so it is not offered again.
+  expect(within(line).queryByRole("button", { name: "Try again" })).toBeNull();
   expect(screen.getAllByRole("status", { name: "Atlas needs attention" })).toHaveLength(1);
 });

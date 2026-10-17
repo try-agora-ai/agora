@@ -42,6 +42,9 @@ export const ProblemCode = z.enum([
   "event_id_conflict",
   // #20: the run did not stop at a limit nor fail, so it has no line in the Room to dismiss.
   "run_not_dismissable",
+  // #233: the run did not fail nor stop at a limit, its line was dismissed, or its agent left the Room: there is
+  // nothing to try again.
+  "run_not_retryable",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

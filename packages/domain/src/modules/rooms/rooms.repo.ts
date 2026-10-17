@@ -6,7 +6,6 @@ import type { Tx } from "../../platform/db/tx.ts";
 import {
   type AgentChangeType,
   isRunCancellation,
-  isRunFailure,
   isRunLimit,
   type MemberChangeType,
   type Mention,
@@ -515,17 +514,23 @@ function toRoomEvent(row: EventRow): RoomEvent {
       throw new Error("A run.state_changed event has no run");
     }
     const run = { runId, agentId, triggerSeq };
+    if (status === "queued") {
+      // #233: only a run launched again by "Try again" has it.
+      const retryOf = field("retryOf");
+      if (retryOf === undefined) return { ...base, type: "run.state_changed", payload: { ...run, status } };
+      if (typeof retryOf !== "string") throw new Error("A queued run.state_changed event repeats no run");
+      return { ...base, type: "run.state_changed", payload: { ...run, status, retryOf } };
+    }
     if (status !== "limit_reached" && status !== "failed" && status !== "cancelled") {
       return { ...base, type: "run.state_changed", payload: { ...run, status } };
     }
-    // #20, #37: a run that stopped, failed or was cancelled says why, and who asked for it.
-    const reason = field("reason");
+    // #20, #37: a run that stopped, failed or was cancelled says who asked for it.
     const requestedBy = field("requestedBy");
     if (typeof requestedBy !== "string") throw new Error(`A ${status} run.state_changed event has no requester`);
+    // ADR-0040: why a run failed is not read, also from the events written before, which still hold it.
+    if (status === "failed") return { ...base, type: "run.state_changed", payload: { ...run, status, requestedBy } };
+    const reason = field("reason");
     if (status === "limit_reached" && isRunLimit(reason)) {
-      return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
-    }
-    if (status === "failed" && isRunFailure(reason)) {
       return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
     }
     if (status === "cancelled" && isRunCancellation(reason)) {

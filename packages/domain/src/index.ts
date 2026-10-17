@@ -89,6 +89,7 @@ export {
   relaunchQueuedRuns,
   reportFinishedRun,
   reportStuckRuns,
+  retryRun,
   type WorkspaceRun,
 } from "./modules/runs/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";

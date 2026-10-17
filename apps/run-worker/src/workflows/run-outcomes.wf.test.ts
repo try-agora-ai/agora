@@ -257,7 +257,7 @@ it("a stream that hangs on every attempt ends the run failed with timeout, posti
   expect(await runStates(deps, owner, roomId)).toEqual([
     { status: "queued" },
     { status: "working" },
-    { status: "failed", reason: "timeout", requestedBy: owner.userId },
+    { status: "failed", requestedBy: owner.userId },
   ]);
 });
 
@@ -276,7 +276,7 @@ it("a model's turn past the activity's maximum time ends the run failed with tim
   expect(await runStates(deps, owner, roomId)).toEqual([
     { status: "queued" },
     { status: "working" },
-    { status: "failed", reason: "timeout", requestedBy: owner.userId },
+    { status: "failed", requestedBy: owner.userId },
   ]);
 });
 

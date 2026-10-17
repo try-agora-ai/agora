@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, lt, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -42,7 +43,13 @@ export type WorkspaceRunRow = {
   costMicroUsd: number;
   /** #37: the calls whose usage never arrived; above zero, `costMicroUsd` leaves them out. */
   unknownUsageCalls: number;
+  /** #233: the run this one repeats, launched by "Try again"; and the run that repeats this one. */
+  retryOf: string | null;
+  retriedBy: string | null;
 };
+
+// #233: the run that repeats a run, at most one (the unique index on `retry_of`).
+const retry = alias(run, "retry");
 
 const workspaceRunColumns = {
   id: run.id,
@@ -65,6 +72,8 @@ const workspaceRunColumns = {
   outputTokens: run.outputTokens,
   costMicroUsd: run.costMicroUsd,
   unknownUsageCalls: run.unknownUsageCalls,
+  retryOf: run.retryOf,
+  retriedBy: retry.id,
 };
 
 const toWorkspaceRunRow = (
@@ -98,6 +107,7 @@ export async function findWorkspaceRuns(
     .innerJoin(room, and(eq(room.workspaceId, run.workspaceId), eq(room.id, run.roomId)))
     .innerJoin(agent, and(eq(agent.workspaceId, run.workspaceId), eq(agent.id, run.agentId)))
     .innerJoin(agentVersion, and(eq(agentVersion.agentId, run.agentId), eq(agentVersion.id, run.agentVersionId)))
+    .leftJoin(retry, and(eq(retry.workspaceId, run.workspaceId), eq(retry.retryOf, run.id)))
     .where(
       and(
         whereWorkspaceRuns(auth, query),
@@ -118,6 +128,7 @@ export async function findWorkspaceRun(db: Db, auth: AuthContext, runId: string)
     .innerJoin(room, and(eq(room.workspaceId, run.workspaceId), eq(room.id, run.roomId)))
     .innerJoin(agent, and(eq(agent.workspaceId, run.workspaceId), eq(agent.id, run.agentId)))
     .innerJoin(agentVersion, and(eq(agentVersion.agentId, run.agentId), eq(agentVersion.id, run.agentVersionId)))
+    .leftJoin(retry, and(eq(retry.workspaceId, run.workspaceId), eq(retry.retryOf, run.id)))
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)))
     .limit(1);
   return row && toWorkspaceRunRow(row);
