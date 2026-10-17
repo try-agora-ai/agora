@@ -86,11 +86,7 @@
           "buildId": "@temporalio/worker@1.24.0+6b48f469dd056229d229eac74ef3e49cc33e9fb99f8ebb6dd1e0825432fe14b9"
         },
         "sdkMetadata": {
-          "coreUsedFlags": [
-            2,
-            1,
-            3
-          ],
+          "coreUsedFlags": [2, 1, 3],
           "sdkName": "temporal-typescript",
           "sdkVersion": "1.24.0"
         },
@@ -425,9 +421,7 @@
           "buildId": "@temporalio/worker@1.24.0+6b48f469dd056229d229eac74ef3e49cc33e9fb99f8ebb6dd1e0825432fe14b9"
         },
         "sdkMetadata": {
-          "langUsedFlags": [
-            1
-          ]
+          "langUsedFlags": [1]
         },
         "meteringMetadata": {}
       }
