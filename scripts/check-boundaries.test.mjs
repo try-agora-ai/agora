@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -51,6 +51,32 @@ test("relativeImports reads past comments between the braces and ignores an impo
 // fails if: a dynamic import written with backticks escapes the check (#42)
 test("relativeImports finds a dynamic import written with backticks and no interpolation", () => {
   assert.deepEqual(relativeImports("const m = await import(`../beta/secret.ts`);"), ["../beta/secret.ts"]);
+});
+
+// fails if: the `//` that ends a regex literal is read as a comment and hides the import after it (review of #209)
+test("a forbidden import after a regex literal that ends in // is still reported", () => {
+  const source =
+    'export const load = (url: string) => /https?:\\/\\//.test(url) && import("../agents/create-agent.ts");';
+  const problems = findBoundaryViolations([{ path: "modules/rooms/load.ts", source }]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /module "rooms" reaches into module "agents"/);
+});
+
+// fails if: the code after an interpolated template is read as part of a string, or a `//` in it as a comment
+test("relativeImports reads past a template with an interpolation, a regex with a backtick and a division", () => {
+  const source = [
+    "const a = `x #{y ? `in #{z}` : { k: 1 }.k} // not a comment`;",
+    'import { b } from "./b.ts";',
+    "const c = /`/.test(a) ? 4 / 2 : 1;",
+    'import { d } from "./d.ts";',
+    "const e = `#{d}`;",
+    'import { f } from "./f.ts";',
+    "const g = `g`;",
+  ]
+    .join("\n")
+    // Written as #{ so that the lint does not take the test's own strings for templates.
+    .replaceAll("#{", "${");
+  assert.deepEqual(relativeImports(source), ["./b.ts", "./d.ts", "./f.ts"]);
 });
 
 // fails if: a module can reach into another module's internals
@@ -165,6 +191,8 @@ test("the command exits 1 on a real relative import into another package and on 
     write("apps/web/src/main.ts", "export const ok = 1;\n");
     mkdirSync(join(dir, "scripts"));
     copyFileSync(script, join(dir, "scripts/check-boundaries.mjs"));
+    // The script reads imports with the scanner of the `typescript` package, resolved from the copy's directory.
+    symlinkSync(fileURLToPath(new URL("../node_modules", import.meta.url)), join(dir, "node_modules"));
     const run = () => spawnSync(process.execPath, ["scripts/check-boundaries.mjs"], { cwd: dir, encoding: "utf8" });
     const clean = run();
     assert.equal(clean.status, 0, clean.stderr);

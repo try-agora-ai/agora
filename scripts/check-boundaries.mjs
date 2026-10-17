@@ -11,25 +11,82 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SyntaxKind } from "typescript/unstable/ast";
+import { createScanner } from "typescript/unstable/ast/scanner";
 
 const DOMAIN_SRC = "packages/domain/src";
-const IMPORT =
-  /(?:\bimport\b|\bexport\b)\s+(?:type\s+)?(?:[^'"`;]*?\bfrom\s*)?["']([^"']+)["']|\bimport\s*\(\s*(?:["']([^"']+)["']|`([^`$]+)`)\s*\)/g;
-// A string is matched first so that a `//` or `/*` inside it is not taken for a comment.
-const STRING_OR_COMMENT = /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+/** Tokens after which a `/` divides; after any other token it starts a regex literal. */
+const ENDS_OPERAND = new Set([
+  SyntaxKind.Identifier,
+  SyntaxKind.PrivateIdentifier,
+  SyntaxKind.NumericLiteral,
+  SyntaxKind.BigIntLiteral,
+  SyntaxKind.StringLiteral,
+  SyntaxKind.RegularExpressionLiteral,
+  SyntaxKind.NoSubstitutionTemplateLiteral,
+  SyntaxKind.TemplateTail,
+  SyntaxKind.CloseParenToken,
+  SyntaxKind.CloseBracketToken,
+  SyntaxKind.CloseBraceToken,
+  SyntaxKind.PlusPlusToken,
+  SyntaxKind.MinusMinusToken,
+  SyntaxKind.ThisKeyword,
+  SyntaxKind.SuperKeyword,
+  SyntaxKind.TrueKeyword,
+  SyntaxKind.FalseKeyword,
+  SyntaxKind.NullKeyword,
+]);
+const SPECIFIER = new Set([SyntaxKind.StringLiteral, SyntaxKind.NoSubstitutionTemplateLiteral]);
 
 /**
- * Relative imports of a source file, as written, outside comments. Not covered, as a text read can tell: an
- * `import()` whose path is built (a template with `${}`, a variable), `require()`, and import text inside a string,
- * which is reported as if it were an import.
+ * The tokens of a source file, without comments and whitespace, read by the TypeScript scanner instead of by hand
+ * (review of #209: a hand-written reader took the `//` that ends `/https?:\/\//` for a comment).
+ */
+function tokens(source) {
+  const scanner = createScanner(true, undefined, source);
+  const found = [];
+  // `true` marks a `${` waiting for the `}` that resumes its template; `false` an ordinary brace.
+  const braces = [];
+  let previous;
+  for (let kind = scanner.scan(); kind !== SyntaxKind.EndOfFile; kind = scanner.scan()) {
+    if ((kind === SyntaxKind.SlashToken || kind === SyntaxKind.SlashEqualsToken) && !ENDS_OPERAND.has(previous)) {
+      kind = scanner.reScanSlashToken();
+    } else if (kind === SyntaxKind.CloseBraceToken && braces.at(-1) === true) {
+      kind = scanner.reScanTemplateToken(false);
+      if (kind === SyntaxKind.TemplateTail) braces.pop();
+    } else if (kind === SyntaxKind.CloseBraceToken) {
+      braces.pop();
+    }
+    if (kind === SyntaxKind.TemplateHead) braces.push(true);
+    else if (kind === SyntaxKind.OpenBraceToken) braces.push(false);
+    found.push({ kind, value: scanner.getTokenValue() });
+    previous = kind;
+  }
+  return found;
+}
+
+/**
+ * Relative imports of a source file: `from "…"`, `import "…"` and `import("…")`, outside comments and strings. Not
+ * covered: an `import()` whose path is built (a template with `${}`, a variable), `require()`, and a `/` after `)` or
+ * `}` that starts a regex (`if (a) /re/`), which the scanner, without the parser, reads as a division.
  */
 export function relativeImports(source) {
+  const list = tokens(source);
   const found = [];
-  const code = source.replace(STRING_OR_COMMENT, (_comment, string) => string ?? "");
-  for (const match of code.matchAll(IMPORT)) {
-    const specifier = match[1] ?? match[2] ?? match[3] ?? "";
-    if (specifier.startsWith(".")) found.push(specifier);
-  }
+  list.forEach(({ kind }, i) => {
+    let specifier;
+    if (kind === SyntaxKind.FromKeyword && SPECIFIER.has(list[i + 1]?.kind)) specifier = list[i + 1];
+    else if (kind === SyntaxKind.ImportKeyword && list[i + 1]?.kind === SyntaxKind.StringLiteral)
+      specifier = list[i + 1];
+    else if (
+      kind === SyntaxKind.ImportKeyword &&
+      list[i + 1]?.kind === SyntaxKind.OpenParenToken &&
+      SPECIFIER.has(list[i + 2]?.kind)
+    ) {
+      specifier = list[i + 2];
+    }
+    if (specifier?.value.startsWith(".")) found.push(specifier.value);
+  });
   return found;
 }
 
