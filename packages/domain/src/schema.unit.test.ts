@@ -48,6 +48,31 @@ it("reports each required column that is missing", () => {
   ]);
 });
 
+// fails if: a required column passes on its name alone, whatever its type, key or nullability (#42)
+it("reports an id that is not the primary key, a created_at that is not a NOT NULL timestamptz, and a nullable workspace_id", () => {
+  const noKey = pgTable("room", { id: uuid("id"), workspaceId: workspaceId(), createdAt: createdAt() });
+  const textDate = pgTable("room", { id: id(), workspaceId: workspaceId(), createdAt: text("created_at").notNull() });
+  const nullableDate = pgTable("room", {
+    id: id(),
+    workspaceId: workspaceId(),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+  });
+  const nullableWorkspace = pgTable("room", { id: id(), workspaceId: uuid("workspace_id"), createdAt: createdAt() });
+
+  expect(schemaConventionProblems({ noKey })).toEqual([
+    'Column "room.id": not the primary key. Declare it with .primaryKey().',
+  ]);
+  expect(schemaConventionProblems({ textDate })).toEqual([
+    'Column "room.created_at": type is "text". It is a timestamptz: use timestamp("created_at", { withTimezone: true }).',
+  ]);
+  expect(schemaConventionProblems({ nullableDate })).toEqual([
+    'Column "room.created_at": accepts NULL. Declare it with .notNull().defaultNow().',
+  ]);
+  expect(schemaConventionProblems({ nullableWorkspace })).toEqual([
+    'Column "room.workspace_id": accepts NULL, so a row could belong to no workspace. Declare it with .notNull().',
+  ]);
+});
+
 // fails if: the workspace table itself, or a login table that ADR-0020 makes global, is asked for workspace_id
 it("the workspace table and the global login tables need no workspace_id", () => {
   const tables = Object.fromEntries(
