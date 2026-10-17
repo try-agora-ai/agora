@@ -50,7 +50,8 @@ Pela #20 e pelos ADR-0036 e ADR-0037, um run que falha ou que esbarra num limite
 - Contrato: o `run.state_changed` de `failed` e a resposta de `GET /rooms/:roomId/runs/attention` para o run que falhou perdem `reason`; o de `limit_reached` fica como estava, com o limite; o queued ganha `retryOf` opcional; `GET /runs` ganha `retryOf` e `retriedBy`; há `RetryRunResponse` e o código de problema `run_not_retryable`. A web é o único cliente e sai no mesmo deploy.
 - Os spans feitos no sandbox do Temporal (o do workflow e os `StartActivity:*`) e a local activity `runSettings`, que não recebe o pedido, saem sem `agora.run.retry_of`; levam `agora.run.id`, que liga ao resto do run.
 - O desenho do pen.dev (`Conversation / Working line`, State=Stopped|Failed, #176) ainda mostra o texto antigo, sem Try again nem a frase do limite; a tela segue o texto e a ordem do Dismiss, põe a frase numa segunda linha, em cinza, embaixo do título, e o desenho vai para o pen.dev em seguida.
-- Um evento de pessoa com `eventId` versão 8 passa a ser recusado. Nenhum cliente nosso os gera; um cliente de terceiros que os gerasse recebe 409 e manda outro id.
+- Um evento de pessoa com `eventId` versão 8 passa a ser recusado. A web gera versão 4; um cliente de terceiros que gerasse versão 8 recebe 409 e manda outro id.
+- Os dados de exemplo (`apps/api/src/sample-data.ts`), que gravavam as mensagens das pessoas com ids versão 8, passam a usar UUID versão 5 (SHA-1 sobre um namespace fixo), também derivado de onde vai a mensagem, e o seed continua idempotente. Um banco local semeado antes guarda os ids antigos: o seed seguinte manda de novo as três mensagens de cada Room de exemplo, uma vez. Para voltar ao log limpo, recrie o banco local.
 - A tabela de desfechos do ADR-0037 passa a dizer o texto novo.
 
 ## Como é conferido
