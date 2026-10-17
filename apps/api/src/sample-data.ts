@@ -78,7 +78,7 @@ const WORKSPACES: SampleWorkspace[] = [
 ];
 
 /** `name=value` of each cookie a response sets, as a `cookie` request header. */
-const cookieOf = (response: Response) =>
+export const cookieOf = (response: Response) =>
   response.headers
     .getSetCookie()
     .map((cookie) => cookie.split(";")[0])
@@ -92,7 +92,7 @@ const SAMPLE_NAMESPACE = Buffer.from("f0bccfc690884c72804d37acd0633abc", "hex");
  * A UUID of version 5 (RFC 9562) from where the message goes: version 8 is the system's, and a person's event with
  * one is refused (ADR-0040).
  */
-function messageEventId(email: string, room: string, index: number) {
+export function messageEventId(email: string, room: string, index: number) {
   const bytes = createHash("sha1").update(SAMPLE_NAMESPACE).update(`${email}\n${room}\n${index}`).digest();
   bytes[6] = 0x50 | ((bytes[6] ?? 0) & 0x0f); // version 5
   bytes[8] = 0x80 | ((bytes[8] ?? 0) & 0x3f); // variant 10

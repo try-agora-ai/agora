@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { devServices } from "./dev-services.mjs";
 import { ensureEnv } from "./ensure-env.mjs";
 import { launcherChain, supervise } from "./supervise.mjs";
 
@@ -27,13 +28,7 @@ run("bun", ["run", "db:migrate", "--create-database"]);
 if (process.env.DEV_SIGN_IN === "true") run("bun", ["run", "db:seed"]);
 
 supervise(
-  // `--cwd` and not `--filter`: `--filter` runs the script under Bun's multi-package runner, which prefixes every
-  // line and adds status lines of its own.
-  [
-    { name: "@agora/api", dir: "apps/api" },
-    { name: "@agora/web", dir: "apps/web" },
-    { name: "@agora/run-worker", dir: "apps/run-worker" },
-  ].map(({ name, dir }) => ({ name, command: "bun", args: ["run", "--cwd", dir, "dev"] })),
+  devServices(process.env),
   // `kill -9` on `bun run dev` ends Bun without a word to this process: that is why it is watched.
   { cwd: root, watchPids: launcherChain() },
 );
