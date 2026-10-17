@@ -141,6 +141,44 @@ export function readCatalog(rootManifest) {
   return rootManifest?.workspaces?.catalog ?? {};
 }
 
+// One or more comparators (`^1.2.3`, `>=1.2 <2`, `1.0.0-beta.1`) or hyphen ranges (`1.2.0 - 1.4`), joined by spaces
+// or `||`, as node-semver reads them. Anything else names where the code comes from (`npm:other@1`, `git+…`,
+// `file:`, `link:`, a URL, `user/repo`) or a moving tag. `Bun.semver` cannot decide it: it takes `latest`, and any
+// text it does not parse, for "any version".
+const VERSION = String.raw`v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?`;
+const COMPARATOR = String.raw`(?:${VERSION}\s+-\s+${VERSION}|(?:[\^~]|[<>]=?|=)?${VERSION})`;
+const VERSION_RANGE = new RegExp(String.raw`^\s*${COMPARATOR}(?:\s*(?:\|\|\s*)?${COMPARATOR})*\s*$`);
+
+/**
+ * The fields where a version can point to another package without any dependency name changing: the catalog, and
+ * `overrides` and `resolutions` (Bun reads both). Not covered: the alias in a `bun add npm:…` that lands in a
+ * package.json, which the catalog rule already refuses, and `npx -y` in a script, which stays with the review.
+ *
+ * @param {Record<string, object>} manifests package.json contents by directory (`"."` is the root)
+ */
+export function findSourceProblems(manifests) {
+  const problems = [];
+  for (const [dir, manifest] of Object.entries(manifests)) {
+    const file = dir === "." ? "package.json" : `${dir}/package.json`;
+    const fields = [
+      ["workspaces.catalog", dir === "." ? readCatalog(manifest) : {}],
+      ["overrides", manifest.overrides ?? {}],
+      ["resolutions", manifest.resolutions ?? {}],
+    ];
+    for (const [field, entries] of fields) {
+      for (const [name, spec] of Object.entries(entries)) {
+        if (typeof spec === "string" && VERSION_RANGE.test(spec)) continue;
+        problems.push(
+          `${file}: "${name}" in ${field} is ${JSON.stringify(spec)}, which is not a version range. It installs ` +
+            "other code under a name the review already knows. Declare the package you want under its own name, " +
+            'with a version range, and say so in a "Dependência nova:" line of the pull request description.',
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 /**
  * Without the field, Bun runs the install scripts of the packages on its default trust list (esbuild among
  * them); with a name in it, it runs that package's scripts. Either way, code from the registry runs on install.
@@ -210,6 +248,7 @@ function main() {
   const problems = [
     ...findBoundaryProblems(manifests),
     ...findCatalogProblems(manifests, readCatalog(manifests["."])),
+    ...findSourceProblems(manifests),
     ...findTrustProblems(manifests["."]),
   ];
   if (problems.length > 0) {

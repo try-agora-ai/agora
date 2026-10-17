@@ -3,6 +3,8 @@ import { expect, it } from "vitest";
 import * as schema from "./schema.ts";
 import { schemaConventionProblems } from "./testing/schema-conventions.ts";
 
+const id = () => uuid("id").primaryKey();
+const workspaceId = () => uuid("workspace_id").notNull();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
 // fails if: a table of the real schema breaks a database convention of ADR-0015
@@ -24,9 +26,9 @@ it("a table inside the conventions has no problem, and exports that are not tabl
 
 // fails if: the first table with a plural or non-snake_case name passes
 it("reports a plural table name and a name that is not snake_case", () => {
-  const rooms = pgTable("rooms", { id: uuid("id"), workspaceId: uuid("workspace_id"), createdAt: createdAt() });
-  const camel = pgTable("roomMember", { id: uuid("id"), workspaceId: uuid("workspace_id"), createdAt: createdAt() });
-  const status = pgTable("run_status", { id: uuid("id"), workspaceId: uuid("workspace_id"), createdAt: createdAt() });
+  const rooms = pgTable("rooms", { id: id(), workspaceId: workspaceId(), createdAt: createdAt() });
+  const camel = pgTable("roomMember", { id: id(), workspaceId: workspaceId(), createdAt: createdAt() });
+  const status = pgTable("run_status", { id: id(), workspaceId: workspaceId(), createdAt: createdAt() });
 
   expect(schemaConventionProblems({ rooms })).toEqual([expect.stringContaining('Table "rooms": name looks plural')]);
   expect(schemaConventionProblems({ camel })).toEqual([
@@ -46,12 +48,37 @@ it("reports each required column that is missing", () => {
   ]);
 });
 
+// fails if: a required column passes on its name alone, whatever its type, key or nullability (#42)
+it("reports an id that is not the primary key, a created_at that is not a NOT NULL timestamptz, and a nullable workspace_id", () => {
+  const noKey = pgTable("room", { id: uuid("id"), workspaceId: workspaceId(), createdAt: createdAt() });
+  const textDate = pgTable("room", { id: id(), workspaceId: workspaceId(), createdAt: text("created_at").notNull() });
+  const nullableDate = pgTable("room", {
+    id: id(),
+    workspaceId: workspaceId(),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+  });
+  const nullableWorkspace = pgTable("room", { id: id(), workspaceId: uuid("workspace_id"), createdAt: createdAt() });
+
+  expect(schemaConventionProblems({ noKey })).toEqual([
+    'Column "room.id": not the primary key. Declare it with .primaryKey().',
+  ]);
+  expect(schemaConventionProblems({ textDate })).toEqual([
+    'Column "room.created_at": type is "text". It is a timestamptz: use timestamp("created_at", { withTimezone: true }).',
+  ]);
+  expect(schemaConventionProblems({ nullableDate })).toEqual([
+    'Column "room.created_at": accepts NULL. Declare it with .notNull().defaultNow().',
+  ]);
+  expect(schemaConventionProblems({ nullableWorkspace })).toEqual([
+    'Column "room.workspace_id": accepts NULL, so a row could belong to no workspace. Declare it with .notNull().',
+  ]);
+});
+
 // fails if: the workspace table itself, or a login table that ADR-0020 makes global, is asked for workspace_id
 it("the workspace table and the global login tables need no workspace_id", () => {
   const tables = Object.fromEntries(
     ["workspace", "user", "session", "account", "verification"].map((name) => [
       name,
-      pgTable(name, { id: uuid("id"), createdAt: createdAt() }),
+      pgTable(name, { id: id(), createdAt: createdAt() }),
     ]),
   );
 
@@ -61,8 +88,8 @@ it("the workspace table and the global login tables need no workspace_id", () =>
 // fails if: a camelCase column or a timestamp without time zone passes
 it("reports a column that is not snake_case and a timestamp without time zone", () => {
   const room = pgTable("room", {
-    id: uuid("id"),
-    workspaceId: uuid("workspace_id"),
+    id: id(),
+    workspaceId: workspaceId(),
     createdAt: createdAt(),
     lastSeq: integer(),
     archivedAt: timestamp("archived_at"),

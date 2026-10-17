@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -33,6 +33,52 @@ test("relativeImports finds static, type, re-export, side-effect and dynamic imp
   ]);
 });
 
+// fails if: a comment hides an import from the check, or a commented-out import is reported (#42)
+test("relativeImports reads past comments between the braces and ignores an import that is only in a comment", () => {
+  const source = [
+    "import {",
+    "  a, // don't",
+    "  b, // one; two",
+    '} from "../beta/secret.ts";',
+    '// import { c } from "../beta/commented.ts";',
+    '/* import { d } from "../beta/block.ts"; */',
+    'const url = "https://example.com"; // import { e } from "../beta/after-string.ts";',
+    'import { f } from "./kept.ts";',
+  ].join("\n");
+  assert.deepEqual(relativeImports(source), ["../beta/secret.ts", "./kept.ts"]);
+});
+
+// fails if: a dynamic import written with backticks escapes the check (#42)
+test("relativeImports finds a dynamic import written with backticks and no interpolation", () => {
+  assert.deepEqual(relativeImports("const m = await import(`../beta/secret.ts`);"), ["../beta/secret.ts"]);
+});
+
+// fails if: the `//` that ends a regex literal is read as a comment and hides the import after it (review of #209)
+test("a forbidden import after a regex literal that ends in // is still reported", () => {
+  const source =
+    'export const load = (url: string) => /https?:\\/\\//.test(url) && import("../agents/create-agent.ts");';
+  const problems = findBoundaryViolations([{ path: "modules/rooms/load.ts", source }]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /module "rooms" reaches into module "agents"/);
+});
+
+// fails if: the code after an interpolated template is read as part of a string, or a `//` in it as a comment
+test("relativeImports reads past a template with an interpolation, a regex with a backtick and a division", () => {
+  const source = [
+    "const a = `x #{y ? `in #{z}` : { k: 1 }.k} // not a comment`;",
+    'import { b } from "./b.ts";',
+    "const c = /`/.test(a) ? 4 / 2 : 1;",
+    'import { d } from "./d.ts";',
+    "const e = `#{d}`;",
+    'import { f } from "./f.ts";',
+    "const g = `g`;",
+  ]
+    .join("\n")
+    // Written as #{ so that the lint does not take the test's own strings for templates.
+    .replaceAll("#{", "${");
+  assert.deepEqual(relativeImports(source), ["./b.ts", "./d.ts", "./f.ts"]);
+});
+
 // fails if: a module can reach into another module's internals
 test("a module importing another module's internal file is reported; through index.ts it passes", () => {
   const problems = findBoundaryViolations([
@@ -60,6 +106,29 @@ test("platform and ports importing a module are reported, even through index.ts"
   assert.equal(problems.length, 2);
   assert.match(problems[0], /platform\/ must not import a module\. Move what is shared into platform\//);
   assert.match(problems[1], /ports\/ must not import a module/);
+});
+
+// fails if: a module reaches another module's internals through a file outside modules/ that re-exports them, or
+// depends on an adapter instead of its port (#42)
+test("a module imports outside modules/ only platform/, ports/ and deps.ts, and a test of a module also testing/", () => {
+  const problems = findBoundaryViolations([
+    { path: "modules/alpha/a.ts", source: 'import { x } from "../../hop.ts";' },
+    { path: "modules/alpha/b.ts", source: 'import { pi } from "../../adapters/pi/pi-runtime.ts";' },
+    { path: "modules/alpha/c.ts", source: 'import { scenario } from "../../testing/people.ts";' },
+    { path: "modules/alpha/ok.ts", source: 'import type { Deps } from "../../deps.ts";' },
+    { path: "modules/alpha/ok2.ts", source: 'import { ids } from "../../platform/ids.ts";' },
+    { path: "modules/alpha/ok3.ts", source: 'import type { Mailer } from "../../ports/mailer.ts";' },
+    { path: "modules/alpha/a.int.test.ts", source: 'import { scenario } from "../../testing/people.ts";' },
+  ]);
+  assert.deepEqual(
+    problems.map((problem) => problem.split(". ")[0]),
+    [
+      'packages/domain/src/modules/alpha/a.ts: import "../../hop.ts": module "alpha" imports hop.ts, outside modules/, platform/ and ports/',
+      'packages/domain/src/modules/alpha/b.ts: import "../../adapters/pi/pi-runtime.ts": module "alpha" imports adapters/pi/pi-runtime.ts, outside modules/, platform/ and ports/',
+      'packages/domain/src/modules/alpha/c.ts: import "../../testing/people.ts": module "alpha" imports testing/people.ts, outside modules/, platform/ and ports/',
+    ],
+  );
+  assert.match(problems[1], /An adapter is reached through its port in ports\/, and deps\.ts hands it in/);
 });
 
 test("files outside modules, platform and ports may import module files (schema.ts gathers the tables)", () => {
@@ -122,6 +191,8 @@ test("the command exits 1 on a real relative import into another package and on 
     write("apps/web/src/main.ts", "export const ok = 1;\n");
     mkdirSync(join(dir, "scripts"));
     copyFileSync(script, join(dir, "scripts/check-boundaries.mjs"));
+    // The script reads imports with the scanner of the `typescript` package, resolved from the copy's directory.
+    symlinkSync(fileURLToPath(new URL("../node_modules", import.meta.url)), join(dir, "node_modules"));
     const run = () => spawnSync(process.execPath, ["scripts/check-boundaries.mjs"], { cwd: dir, encoding: "utf8" });
     const clean = run();
     assert.equal(clean.status, 0, clean.stderr);

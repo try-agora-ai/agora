@@ -79,7 +79,7 @@ packages/domain/src/
     index.ts                      # o que o pacote exporta: só o que está listado aqui
     deps.ts                       # makeTestDeps(), closeTestResources(), unreachableDb(), unreachableRedis()
     logger.ts                     # logger em memória usado por makeTestDeps(); interno, não exportado
-    schema-conventions.ts         # schemaConventionProblems(); interno, usado por schema.unit.test.ts
+    schema-conventions.ts         # schemaConventionProblems(), databaseTables(); interno, usado por schema.unit.test.ts e schema.int.test.ts
     factories/                    # (a criar) uma factory por entidade; cenários nomeados
     fakes/                        # (a criar) FakeAgentRuntime, FakeIdentityProvider, FakeMailer…
   modules/<módulo>/               # o teste mora ao lado do código

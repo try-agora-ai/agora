@@ -37,15 +37,24 @@ function declaredDependencies(manifest) {
 }
 
 /**
+ * Names whose installed code a manifest replaces (Bun reads both fields). An entry here can swap the package behind
+ * a name that is already declared, so it is new on its own (#42).
+ */
+const overriddenDependencies = (manifest) =>
+  new Set([...Object.keys(manifest?.overrides ?? {}), ...Object.keys(manifest?.resolutions ?? {})]);
+
+/**
  * @param {{ path: string, before: object | undefined, after: object }[]} manifests
  * @returns {{ name: string, path: string }[]} each dependency a manifest gained
  */
 export function findNewDependencies(manifests) {
   const added = [];
   for (const { path, before, after } of manifests) {
-    const known = declaredDependencies(before);
-    for (const name of declaredDependencies(after)) {
-      if (!known.has(name)) added.push({ name, path });
+    for (const names of [declaredDependencies, overriddenDependencies]) {
+      const known = names(before);
+      for (const name of names(after)) {
+        if (!known.has(name)) added.push({ name, path });
+      }
     }
   }
   return added;
