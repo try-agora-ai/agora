@@ -28,3 +28,9 @@ export function nameBasedUuid(name: string): string {
   const hex = bytes.toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+
+/**
+ * Whether `id` is in the space of `nameBasedUuid` (version 8): the ids the system derives for its own events, which
+ * no person's event may take (ADR-0040).
+ */
+export const isNameBasedUuid = (id: string): boolean => id[14] === "8";

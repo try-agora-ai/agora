@@ -13,6 +13,7 @@ import { listRunsNeedingAttention } from "./list-runs-needing-attention.ts";
 import { listWorkspaceRuns } from "./list-workspace-runs.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { retryRun } from "./retry-run.ts";
+import { retryEventId } from "./run-event-id.ts";
 
 // #233: "Try again" on the line of a run that failed or stopped at a limit launches a new run for the same mention,
 // once, whoever clicks and however many times; the new run keeps the id of the run it repeats.
@@ -150,6 +151,20 @@ it("ten simultaneous clicks of who asked and of an admin launch one run", async 
   expect(results.filter((result) => result.ok && result.value.retried)).toHaveLength(1);
   expect((await runsOf(deps, owner)).map((run) => run.retryOf)).toEqual([null, runId]);
   expect(new Set(deps.runLauncher.launched.map((request) => request.runId)).size).toBe(1);
+});
+
+// fails if: a member blocks Try again by taking, with a message of their own, the event id the system derives from
+// the run (review of #235: the authorized click then answered 500)
+it("a message that takes the event id of the run's retry is refused, and Try again still launches the run", async () => {
+  const deps = makeTestDeps();
+  const { owner, bea: beaAuth, cid: cidAuth, roomId, runId } = await beaRunEnded(deps, "model_unavailable");
+
+  const squatted = await postMessage(deps, cidAuth, { roomId, eventId: retryEventId(runId), text: "mine" });
+  const retried = await retryRun(deps, beaAuth, { roomId, runId }).catch((error: Error) => error.message);
+
+  expect(squatted).toEqual({ ok: false, error: { code: "event_id_conflict" } });
+  expect(retried).toMatchObject({ ok: true, value: { retried: true } });
+  expect((await runsOf(deps, owner)).map((run) => run.retryOf)).toEqual([null, runId]);
 });
 
 // fails if: a click after the retry already ran launches another run, instead of answering the retry there is
