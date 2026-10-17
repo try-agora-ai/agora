@@ -145,6 +145,37 @@ test("an ADR outside the index fails, and an index row without its ADR fails", (
   ]);
 });
 
+// fails if: without an ADR index, a numbered ADR is in neither the map nor an index and still passes
+test("without the ADR index, every ADR is held to the map, and a map link to the missing index fails", (t) => {
+  const map =
+    "# Map\n\n| Terms | [`docs/GLOSSARY.md`](GLOSSARY.md) |\n| Skill settings | [`docs/agents/`](agents/domain.md), [`issue-tracker.md`](agents/issue-tracker.md) |\n";
+  const root = fixture(t, { "docs/README.md": map, "docs/adr/0040-orphan.md": "# ADR-0040: Orphan\n" });
+  rmSync(join(root, "docs/adr/README.md"));
+  assert.deepEqual(checkDocs(root), [
+    "docs/adr/0000-modelo.md: not in the map of docs/README.md. Add a row that links to it.",
+    "docs/adr/0001-first.md: not in the map of docs/README.md. Add a row that links to it.",
+    "docs/adr/0040-orphan.md: not in the map of docs/README.md. Add a row that links to it.",
+  ]);
+
+  const linksTheIndex = fixture(t);
+  rmSync(join(linksTheIndex, "docs/adr/README.md"));
+  assert.deepEqual(checkDocs(linksTheIndex), [
+    'docs/README.md:6: link to "docs/adr/README.md", which does not exist.',
+    "docs/adr/0000-modelo.md: not in the map of docs/README.md. Add a row that links to it.",
+  ]);
+});
+
+// fails if: an ADR index that the map does not link still lets the ADRs out of the map
+test("with an ADR index the map does not link, every ADR is held to the map", (t) => {
+  const map =
+    "# Map\n\n| Terms | [`docs/GLOSSARY.md`](GLOSSARY.md) |\n| Skill settings | [`docs/agents/`](agents/domain.md), [`issue-tracker.md`](agents/issue-tracker.md) |\n";
+  assert.deepEqual(checkDocs(fixture(t, { "docs/README.md": map })), [
+    "docs/adr/0000-modelo.md: not in the map of docs/README.md. Add a row that links to it.",
+    "docs/adr/0001-first.md: not in the map of docs/README.md. Add a row that links to it.",
+    "docs/adr/README.md: not in the map of docs/README.md. Add a row that links to it.",
+  ]);
+});
+
 // fails if: a skill folder is missing from the catalog, or the catalog lists a skill that is gone
 test("a skill outside the catalog fails, and a catalog row without its folder fails", (t) => {
   assert.deepEqual(checkDocs(fixture(t, { ".agents/skills/extra/SKILL.md": "# Extra\n" })), [

@@ -143,6 +143,9 @@ function linksOf(root, file) {
 function docsMapProblems(root) {
   if (!existsSync(join(root, DOCS_MAP))) return [];
   const linked = linksOf(root, DOCS_MAP);
+  // The index lets the ADRs out of the map only when the map links it, like any folder README; a link to a
+  // missing index already fails as a broken link.
+  const adrIndexed = linked.has(ADR_INDEX);
   const inFolderIndex = (path) => {
     const readme = `${posix.dirname(path)}/README.md`;
     return (
@@ -150,11 +153,13 @@ function docsMapProblems(root) {
     );
   };
   return listFiles(root, "docs", (path) => path.endsWith(".md"))
-    .filter((path) => path !== DOCS_MAP && !isIndexedAdr(path) && !linked.has(path) && !inFolderIndex(path))
+    .filter(
+      (path) => path !== DOCS_MAP && !(adrIndexed && isIndexedAdr(path)) && !linked.has(path) && !inFolderIndex(path),
+    )
     .map((path) => `${path}: not in the map of ${DOCS_MAP}. Add a row that links to it.`);
 }
 
-/** The ADRs that `adrIndexProblems` holds to the index; the map leaves them to it, for one message per ADR. */
+/** The ADRs that `adrIndexProblems` holds to the index; when the map links it, the map leaves them to it, for one message per ADR. */
 const isIndexedAdr = (path) =>
   posix.dirname(path) === ADR_DIR && ADR_FILE.test(posix.basename(path)) && !path.startsWith(`${ADR_DIR}/0000-`);
 
