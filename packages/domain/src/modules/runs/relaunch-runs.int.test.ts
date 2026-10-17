@@ -98,18 +98,26 @@ it("a queued run whose workflow exists already is not launched again", async () 
 // queued
 it("a sweep launches every one of 101 runs left queued", async () => {
   const deps = makeTestDeps();
-  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
-  const queued = await Promise.all(
-    Array.from({ length: 101 }, (_, index) =>
-      queueRuns(deps, owner, { roomId, triggerSeq: 1_000 + index, agentIds: [agentId] }),
-    ),
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const [first] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  // The other 100 runs in one statement, copies of the first for later messages, as 100 more queueRuns would leave
+  // them for the sweep. Written directly because the 100 calls took this test past Vitest's limit under load; what is
+  // under test is the sweep's paging, not the writer, and the first run still goes through queueRuns.
+  const copies = await deps.db.$client.query<{ id: string }>(
+    `insert into run (id, workspace_id, room_id, agent_id, agent_version_id, trigger_seq, requested_by, status, created_at)
+     select gen_random_uuid(), workspace_id, room_id, agent_id, agent_version_id, trigger_seq + n, requested_by,
+       status, created_at
+     from run, generate_series(1, 100) as n where run.id = $1
+     returning id`,
+    [first?.runId],
   );
 
   const relaunched = await relaunchQueuedRuns(at(deps, "2026-01-01T00:01:00.000Z"), { queuedForMs: 5_000 });
 
+  expect(copies.rowCount).toBe(100);
   expect(relaunched).toBe(101);
   expect(new Set(deps.runLauncher.launched.map((request) => request.runId))).toEqual(
-    new Set(queued.flat().map((run) => run.runId)),
+    new Set([first?.runId, ...copies.rows.map((row) => row.id)]),
   );
 });
 
