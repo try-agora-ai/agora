@@ -272,3 +272,25 @@ it("a run tried again shows why it failed and that it was tried again, and the n
   expect(screen.getByTitle(`Retry of ${FAILED.id}`)).toBeVisible();
   expect(screen.getByTitle(`Tried again as ${retry.id}`)).toBeVisible();
 });
+
+// fails if: in a chain of Try again (A → B → C), the run in the middle hides that it was tried again, or the run that
+// tried it again (review of #235)
+it("a retry that failed and was tried again shows both links", async () => {
+  const first = run(4, { retriedBy: FAILED.id });
+  const last = run(5, { status: "queued", outcome: null, finishedAt: null, durationMs: null, retryOf: FAILED.id });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([{ ...FAILED, retryOf: first.id, retriedBy: last.id }], null),
+    },
+    "/manage/runs",
+  );
+
+  await waitFor(() =>
+    expect(rows()).toEqual([
+      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused · retry · tried again",
+    ]),
+  );
+  expect(screen.getByTitle(`Retry of ${first.id} · Tried again as ${last.id}`)).toBeVisible();
+});

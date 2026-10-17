@@ -39,16 +39,22 @@ export const formatRunCost = (costMicroUsd: number) => `$${(costMicroUsd / 1_000
 
 /**
  * Why a run stopped, failed or did not post, in the words of its code: "step limit", "model refused". #233: and its
- * link with "Try again": "retry" on the run it launched, "tried again" on the run it repeats, each with the other's
- * id on hover.
+ * links with "Try again": "retry" on the run it launched, "tried again" on the run it repeats, each with the other's
+ * id on hover; a retry tried again in turn has both.
  */
 function reasonOf(run: Run): { text: string; title?: string } | null {
-  const why = run.outcome === null || run.outcome === "posted" ? [] : [run.outcome.replaceAll("_", " ")];
-  if (run.retryOf !== null) return { text: [...why, "retry"].join(" · "), title: `Retry of ${run.retryOf}` };
-  if (run.retriedBy !== null) {
-    return { text: [...why, "tried again"].join(" · "), title: `Tried again as ${run.retriedBy}` };
+  const text = run.outcome === null || run.outcome === "posted" ? [] : [run.outcome.replaceAll("_", " ")];
+  const title: string[] = [];
+  if (run.retryOf !== null) {
+    text.push("retry");
+    title.push(`Retry of ${run.retryOf}`);
   }
-  return why.length === 0 ? null : { text: why.join(" · ") };
+  if (run.retriedBy !== null) {
+    text.push("tried again");
+    title.push(`Tried again as ${run.retriedBy}`);
+  }
+  if (text.length === 0) return null;
+  return title.length === 0 ? { text: text.join(" · ") } : { text: text.join(" · "), title: title.join(" · ") };
 }
 
 /**
