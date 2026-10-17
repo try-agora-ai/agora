@@ -3,6 +3,7 @@ import {
   createRoom,
   createWorkspaceWithDefaultRoom,
   type Deps,
+  listRoomEvents,
   listRooms,
   postMessage,
   resolveViewer,
@@ -102,8 +103,10 @@ export async function seedSampleData(deps: Deps): Promise<void> {
   const direct = deps.identity.directSignIn;
   if (!direct) throw new Error("The sample data needs DEV_SIGN_IN=true and NODE_ENV=development");
 
+  // Read once: each sample person is looked up once, before the run changes them.
+  const people = await direct.listPeople();
   const personWith = async (sample: SamplePerson) => {
-    const existing = (await direct.listPeople()).find((person) => person.email === sample.email);
+    const existing = people.find((person) => person.email === sample.email);
     if (existing) return { userId: existing.id, hasWorkspace: existing.workspaceName !== null };
     const created = await direct.createPerson(sample);
     return { userId: created.userId, hasWorkspace: false };
@@ -119,13 +122,25 @@ export async function seedSampleData(deps: Deps): Promise<void> {
     const existing = await listRooms(deps, auth);
     for (const room of person.rooms) {
       let roomId = existing.find((candidate) => candidate.name === room.name)?.id;
-      if (!roomId) {
+      // #215: what an existing Room already has is not sent again. Only the first page is read; a message not in it
+      // is sent, and the log absorbs the resend, as it absorbs one with the same text.
+      const stored = new Set<string>();
+      if (roomId) {
+        const page = await listRoomEvents(deps, auth, { roomId, limit: room.messages.length });
+        if (!page.ok) throw new Error(`The sample Room cannot be read: ${page.error.code}`);
+        for (const event of page.value.events) {
+          if (event.type === "message.posted" && event.author.type === "user" && event.author.id === auth.userId) {
+            stored.add(`${event.eventId}\n${event.payload.text}`);
+          }
+        }
+      } else {
         const created = await createRoom(deps, auth, { name: room.name });
         if (!created.ok) throw new Error(`The sample Room was refused: ${created.error.code}`);
         roomId = created.value.id;
       }
       for (const [index, text] of room.messages.entries()) {
         const eventId = messageEventId(person.email, room.name, index);
+        if (stored.has(`${eventId}\n${text}`)) continue;
         const posted = await postMessage(deps, auth, { roomId, eventId, text });
         if (!posted.ok) throw new Error(`The sample message was refused: ${posted.error.code}`);
       }

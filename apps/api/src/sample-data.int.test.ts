@@ -1,29 +1,10 @@
-import { MeResponse, RoomEventsResponse, RoomListResponse, SignInPeopleResponse } from "@agora/contracts";
-import { cookiesOf, makeTestDeps } from "@agora/domain/testing";
+import { MeResponse, RoomCreatedResponse, RoomEventsResponse, SignInPeopleResponse } from "@agora/contracts";
+import { makeTestDeps } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { seedSampleData } from "./sample-data.ts";
 import { expectJson } from "./testing/expect-json.ts";
-
-/** The API of `DEV_SIGN_IN=true` with the sample data in it. */
-async function seeded() {
-  const deps = makeTestDeps({}, { directSignIn: true });
-  await seedSampleData(deps);
-  return { deps, app: createApp(deps) };
-}
-
-/** Signs in as the person with `email` through the routes, as the sign-in page does; returns the cookie. */
-async function signInAs(app: ReturnType<typeof createApp>, email: string) {
-  const { people } = await expectJson(await app.request("/auth/people"), 200, SignInPeopleResponse);
-  const person = people.find((candidate) => candidate.email === email);
-  const response = await app.request(`/auth/sign-in-as/${person?.id}`);
-  expect(response.status).toBe(302);
-  return { cookie: cookiesOf(response) };
-}
-
-async function roomsOf(app: ReturnType<typeof createApp>, headers: { cookie: string }) {
-  return (await expectJson(await app.request("/rooms", { headers }), 200, RoomListResponse)).rooms;
-}
+import { roomsOf, seeded, signInAs } from "./testing/sample-data.ts";
 
 // fails if: the sample data lacks a second workspace, the people of each one, or the workspace of a person
 it("has two workspaces with an Owner and a member each", async () => {
@@ -213,6 +194,33 @@ it("seeding again puts a removed Owner back in the sample workspace as its Owner
     ["Launch plan", 3],
     ["Weekly sync", 3],
   ]);
+});
+
+// fails if: the seed skips a message of the sample person because someone else sent one with its id and text (#215)
+it("seeding again refuses a Room where another person sent a sample message with its id", async () => {
+  const { deps, app } = await seeded();
+  const [oldPlan] = (await roomsOf(app, await signInAs(app, "ana@acme.test"))).filter(
+    (room) => room.name === "Launch plan",
+  );
+  const renamed = await asPerson(app, "ana@acme.test", "PATCH", `/rooms/${oldPlan?.id}`, {
+    eventId: "0199f000-0000-7000-8000-000000000001",
+    name: "Old launch plan",
+  });
+  expect(renamed.status).toBe(201);
+  const created = await asPerson(app, "ana@acme.test", "POST", "/rooms", { name: "Launch plan" });
+  const launchPlan = await expectJson(created, 201, RoomCreatedResponse);
+  const added = await asPerson(app, "ana@acme.test", "POST", `/rooms/${launchPlan.id}/members`, {
+    eventId: "0199f000-0000-7000-8000-000000000002",
+    userId: await idOf(app, "bruno@acme.test"),
+  });
+  expect(added.status).toBe(201);
+  const posted = await asPerson(app, "bruno@acme.test", "POST", `/rooms/${launchPlan.id}/messages`, {
+    eventId: "31c74d6b-ddc9-8170-b4d1-b624cbbfa5d3",
+    text: "Kicking off the launch plan for the new onboarding.",
+  });
+  expect(posted.status).toBe(201);
+
+  await expect(seedSampleData(deps)).rejects.toThrow("The sample message was refused: event_id_conflict");
 });
 
 // fails if: the sample data can be written by the API of production
