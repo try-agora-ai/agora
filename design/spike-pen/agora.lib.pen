@@ -13268,6 +13268,296 @@
     },
     {
       "type": "frame",
+      "id": "people-group-room-more-yes",
+      "name": "Room / People group / Who=Room, More=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / People group",
+        "variant": {
+          "Who": "Room",
+          "More": "Yes"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "padding": "$spacing/1",
+      "cornerRadius": "$radius/full",
+      "children": [
+        {
+          "type": "ref",
+          "id": "people-group-room-more-yes-face-1",
+          "name": "Avatar",
+          "ref": "avatar-agent",
+          "descendants": {
+            "avatar-agent-initials": {
+              "content": "AT"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-room-more-yes-face-2",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "AN"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-room-more-yes-face-3",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "BL"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-room-more-yes-face-4",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "CD"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-room-more-yes-face-5",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "DR"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "people-group-room-more-yes-more",
+          "name": "More",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "children": [
+            {
+              "type": "text",
+              "id": "people-group-room-more-yes-more-count",
+              "name": "Count",
+              "content": "+4",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 15200
+    },
+    {
+      "type": "frame",
+      "id": "people-group-room-more-no",
+      "name": "Room / People group / Who=Room, More=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / People group",
+        "variant": {
+          "Who": "Room",
+          "More": "No"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "padding": "$spacing/1",
+      "cornerRadius": "$radius/full",
+      "children": [
+        {
+          "type": "ref",
+          "id": "people-group-room-more-no-face-1",
+          "name": "Avatar",
+          "ref": "avatar-agent",
+          "descendants": {
+            "avatar-agent-initials": {
+              "content": "AT"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-room-more-no-face-2",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "AN"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-room-more-no-face-3",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "BL"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-room-more-no-face-4",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "descendants": {
+            "avatar-person-initials": {
+              "content": "CD"
+            }
+          }
+        }
+      ],
+      "x": 680,
+      "y": 15200
+    },
+    {
+      "type": "frame",
+      "id": "people-group-online-more-yes",
+      "name": "Room / People group / Who=Online, More=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / People group",
+        "variant": {
+          "Who": "Online",
+          "More": "Yes"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "people-group-online-more-yes-face-1",
+          "name": "Avatar",
+          "ref": "avatar-person-online",
+          "descendants": {
+            "avatar-person-online-initials": {
+              "content": "AN"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-online-more-yes-face-2",
+          "name": "Avatar",
+          "ref": "avatar-person-online",
+          "descendants": {
+            "avatar-person-online-initials": {
+              "content": "BL"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-online-more-yes-face-3",
+          "name": "Avatar",
+          "ref": "avatar-person-online",
+          "descendants": {
+            "avatar-person-online-initials": {
+              "content": "MC"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "people-group-online-more-yes-more",
+          "name": "More",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "children": [
+            {
+              "type": "text",
+              "id": "people-group-online-more-yes-more-count",
+              "name": "Count",
+              "content": "+2",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        }
+      ],
+      "x": 1360,
+      "y": 15200
+    },
+    {
+      "type": "frame",
+      "id": "people-group-online-more-no",
+      "name": "Room / People group / Who=Online, More=No",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / People group",
+        "variant": {
+          "Who": "Online",
+          "More": "No"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "people-group-online-more-no-face-1",
+          "name": "Avatar",
+          "ref": "avatar-person-online",
+          "descendants": {
+            "avatar-person-online-initials": {
+              "content": "AN"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "people-group-online-more-no-face-2",
+          "name": "Avatar",
+          "ref": "avatar-person-online",
+          "descendants": {
+            "avatar-person-online-initials": {
+              "content": "BL"
+            }
+          }
+        }
+      ],
+      "x": 2040,
+      "y": 15200
+    },
+    {
+      "type": "frame",
       "id": "day-separator-today",
       "name": "Conversation / Day separator / Day=Today",
       "reusable": true,
@@ -13299,7 +13589,7 @@
         }
       ],
       "x": 0,
-      "y": 15200
+      "y": 15600
     },
     {
       "type": "frame",
@@ -13334,7 +13624,7 @@
         }
       ],
       "x": 800,
-      "y": 15200
+      "y": 15600
     },
     {
       "type": "frame",
@@ -13369,7 +13659,7 @@
         }
       ],
       "x": 1600,
-      "y": 15200
+      "y": 15600
     },
     {
       "type": "frame",
@@ -13491,7 +13781,7 @@
         }
       ],
       "x": 0,
-      "y": 15600
+      "y": 16000
     },
     {
       "type": "frame",
@@ -13591,7 +13881,7 @@
         }
       ],
       "x": 800,
-      "y": 15600
+      "y": 16000
     },
     {
       "type": "frame",
@@ -13703,7 +13993,7 @@
         }
       ],
       "x": 0,
-      "y": 16000
+      "y": 16400
     },
     {
       "type": "frame",
@@ -13815,7 +14105,7 @@
         }
       ],
       "x": 800,
-      "y": 16000
+      "y": 16400
     },
     {
       "type": "frame",
@@ -13913,7 +14203,7 @@
         }
       ],
       "x": 0,
-      "y": 16400
+      "y": 16800
     },
     {
       "type": "frame",
@@ -14041,7 +14331,7 @@
         }
       ],
       "x": 800,
-      "y": 16400
+      "y": 16800
     },
     {
       "type": "frame",
@@ -14146,7 +14436,7 @@
         }
       ],
       "x": 0,
-      "y": 16800
+      "y": 17200
     },
     {
       "type": "frame",
@@ -14236,7 +14526,7 @@
         }
       ],
       "x": 800,
-      "y": 16800
+      "y": 17200
     }
   ]
 }
