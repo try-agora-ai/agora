@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils.ts";
 import { AgentBadge } from "./agent-badge.tsx";
+import { Avatar } from "./avatar.tsx";
 import { MenuItem } from "./menu-item.tsx";
-import { PersonAvatar } from "./person-avatar.tsx";
 import { RowMenu } from "./row-menu.tsx";
 
 type Props = {
@@ -35,7 +35,7 @@ export function AgentCatalogRow({ agent, onOpen, onEdit, onArchive, onRestore }:
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-2 text-left"
       >
-        <PersonAvatar name={agent.name} />
+        <Avatar kind="agent" name={agent.name} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-2">
             <span className="truncate text-sm leading-[21px] font-medium">{agent.name}</span>

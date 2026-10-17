@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
-import { initialsOf } from "@/lib/initials.ts";
 import { cn } from "@/lib/utils.ts";
 import { AgentBadge } from "./agent-badge.tsx";
+import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 
 /** Where a mention sits in the text of a message (#17). */
@@ -71,15 +70,11 @@ const SLOW_SEND_MS = 1_000;
 export function MessageBubble(props: Props) {
   const { side, actor, state, authorName, text, mentionSpans = [], nameOf, quote, seq, highlighted = false } = props;
   const agent = actor === "agent";
-  const avatar = (
-    <Avatar className="after:hidden">
-      {/* pen.dev People / Avatar, Kind=Agent: the agent's tint (#176). */}
-      <AvatarFallback
-        className={cn("text-xs leading-[18px] text-foreground", agent ? "bg-agent-tint" : "bg-secondary")}
-      >
-        {initialsOf(authorName)}
-      </AvatarFallback>
-    </Avatar>
+  // pen.dev: the agent's bubble overrides the initials of People / Avatar, Kind=Agent, to the foreground (#176).
+  const avatar = agent ? (
+    <Avatar kind="agent" name={authorName} className="text-foreground" />
+  ) : (
+    <Avatar kind="person" name={authorName} />
   );
   return (
     <article

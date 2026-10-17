@@ -6,8 +6,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type ApiClient, type ApiFailure, fetchAccessLog, fetchAllRooms } from "@/lib/api.ts";
 import { roomPath } from "@/lib/route.ts";
+import { Avatar } from "./avatar.tsx";
 import { FilterSelect } from "./filter-select.tsx";
-import { PersonAvatar } from "./person-avatar.tsx";
 
 type Props = {
   client: ApiClient;
@@ -189,7 +189,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                       className={`${COLUMNS_LOG} h-14 text-[13px]`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <PersonAvatar name={entry.ownerName} />
+                        <Avatar kind="person" name={entry.ownerName} />
                         <span className="truncate font-medium">{entry.ownerName}</span>
                       </span>
                       <span className="flex min-w-0 items-center gap-2">

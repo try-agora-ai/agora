@@ -56,6 +56,17 @@ it("lists the active agents in Workspace, the archived in Archived, and searches
   await waitFor(() => expect(names("Archived agents")).toEqual(["Atlas"]));
 });
 
+// fails if: an agent of the catalog wears the face of a person (#88: People / Avatar, Kind=Agent)
+it("each agent of the catalog shows the agent avatar", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT], canCreate: true } } });
+
+  await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]));
+  const kinds = within(screen.getByRole("list", { name: "Workspace agents" }))
+    .getAllByRole("listitem")
+    .map((item) => item.querySelector("[data-slot=avatar]")?.getAttribute("data-kind"));
+  expect(kinds).toEqual(["agent", "agent"]);
+});
+
 // fails if: archiving leaves the agent in Workspace, or the confirmation is skipped
 it("archiving after the confirmation moves the agent to Archived", async () => {
   const api = renderCatalog({

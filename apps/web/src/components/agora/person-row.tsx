@@ -1,8 +1,8 @@
 import { Bot } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/utils.ts";
+import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
-import { PersonAvatar } from "./person-avatar.tsx";
 import { RowMenu } from "./row-menu.tsx";
 
 /** The columns of the People and Pending invites tables: name, role, agents or status, and the menu. */
@@ -28,7 +28,7 @@ export function PersonRow({ name, email, role, canCreateAgents, busy, menu }: Pr
   return (
     <li aria-label={name} className={cn(PEOPLE_COLUMNS, "h-15 rounded-md px-3", open && "bg-muted")}>
       <span className="flex min-w-0 items-center gap-2.5">
-        <PersonAvatar name={name} />
+        <Avatar kind="person" name={name} />
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-sm leading-[21px]">{name}</span>
           <span className="truncate text-[13px] leading-5 text-muted-foreground">{email}</span>
