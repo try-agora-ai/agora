@@ -115,6 +115,13 @@ test("SQL built by concatenation or by interpolating a value is reported with th
     `await tx.execute(sql.raw(\`select \${column} from run\`));`,
     "const where = sql.raw(filter);",
     `await pool.query(\`update run set status = \${"'done'"}\`);`,
+    // The concatenation is assigned before the call, and the call only sees a name.
+    'const text = "select * from run where id = " + runId;',
+    "const where = 'delete from run where workspace_id = ' + workspaceId;",
+    // The text goes in an object, which pg also takes.
+    `await client.query({ text: \`select * from run where id = '\${runId}'\` });`,
+    `await client.query({ name: "run", text: \`select * from run where id = '\${runId}'\`, values: [] });`,
+    'await client.query({ text: "select * from run where id = " + runId });',
   ];
   for (const source of cases) {
     const problems = findBuiltSql("packages/domain/src/a.ts", `const a = 1;\n${source}\n`);
@@ -135,6 +142,10 @@ test("parameterized SQL, constant SQL and the test helpers are not reported", ()
     // A name, not a value: a constant of the code, or an identifier escaped by the driver.
     `await client.query(\`select name, checksum from \${CONTROL_TABLE}\`);`,
     `await admin.query(\`CREATE DATABASE \${admin.escapeIdentifier(database)}\`);`,
+    'await client.query({ text: "select * from run where id = $1", values: [runId] });',
+    // Words that read like SQL in a text for people, not a query.
+    'const hint = "Select a Room from the list, " + name;',
+    'const total = "count: " + count;',
   ].join("\n");
   assert.deepEqual(findBuiltSql("packages/domain/src/a.ts", source), []);
   const helper = `await client.query(\`TRUNCATE \${tables} RESTART IDENTITY CASCADE\`);`;
