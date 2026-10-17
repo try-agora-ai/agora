@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { AgentBadge } from "./agent-badge.tsx";
-import { PersonAvatar } from "./person-avatar.tsx";
+import { Avatar } from "./avatar.tsx";
 
 type Props = {
   name: string;
@@ -30,7 +30,7 @@ export function AgentRow({ name, archived, canRemove, busy, onRemove }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <li aria-label={name} className={cn("flex h-13 items-center gap-3 rounded-md px-3 py-2", open && "bg-muted")}>
-      <PersonAvatar name={name} />
+      <Avatar kind="agent" name={name} />
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <span className="truncate text-sm leading-[21px] font-medium">{name}</span>
         <AgentBadge />

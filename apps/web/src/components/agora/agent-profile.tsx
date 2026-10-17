@@ -6,7 +6,7 @@ import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetClose, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { AgentBadge } from "./agent-badge.tsx";
-import { PersonAvatar } from "./person-avatar.tsx";
+import { Avatar } from "./avatar.tsx";
 
 type Props = {
   /** The agent whose profile is open; `null` closes it. */
@@ -38,7 +38,7 @@ export function AgentProfile({ agent, onClose, onEdit, onArchive, onRestore }: P
           {agent !== null && (
             <>
               <div className="flex gap-3">
-                <PersonAvatar name={agent.name} />
+                <Avatar kind="agent" name={agent.name} />
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <div className="flex items-center gap-2">
                     <SheetTitle className="truncate text-lg leading-6 font-semibold">{agent.name}</SheetTitle>

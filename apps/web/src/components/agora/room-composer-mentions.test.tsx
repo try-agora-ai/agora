@@ -91,6 +91,19 @@ it("typing @ lists the Room's agents, not archived, then its people; an agent ou
   expect(within(list()).getByText("No matching agents.")).toBeVisible();
 });
 
+// fails if: an agent in the list wears the face of a person, or a person the agent's (#88: People / Avatar)
+it("in the list each agent shows the agent avatar and each person the person avatar", async () => {
+  renderRoom();
+  await screen.findByRole("textbox", { name: "Message" });
+
+  type("@");
+
+  const kinds = within(list())
+    .getAllByRole("option")
+    .map((option) => option.querySelector("[data-slot=avatar]")?.getAttribute("data-kind"));
+  expect(kinds).toEqual(["agent", "agent", "person", "person"]);
+});
+
 // fails if: a Room without agents shows nothing about it, or the list misses the way to the members
 it("without agents in the Room the list says so, and View Room members opens the panel", async () => {
   renderRoom({}, { agents: [] });

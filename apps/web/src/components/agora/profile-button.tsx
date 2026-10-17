@@ -8,8 +8,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
+import { Avatar } from "./avatar.tsx";
 import { MenuItem } from "./menu-item.tsx";
-import { PersonAvatar } from "./person-avatar.tsx";
 
 type Props = {
   name: string;
@@ -33,7 +33,7 @@ export function ProfileButton({ name, email, onSignOut, signingOut }: Props) {
           aria-label={name}
           className="h-auto gap-2 rounded-lg p-2 text-[13px] font-medium aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground"
         >
-          <PersonAvatar name={name} />
+          <Avatar kind="person" name={name} />
           <span className="min-w-0 flex-1 truncate">{name}</span>
           <ChevronsUpDown aria-hidden className="size-4" />
         </SidebarMenuButton>

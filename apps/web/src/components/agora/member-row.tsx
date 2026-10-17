@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { PersonAvatar } from "./person-avatar.tsx";
+import { Avatar } from "./avatar.tsx";
 
 export type MemberAction = "make-admin" | "remove-admin-role" | "remove" | "leave";
 
@@ -43,7 +43,7 @@ export function MemberRow({ name, role, presence, items, busy, onAction }: Props
   const [open, setOpen] = useState(false);
   return (
     <li aria-label={name} className={cn("flex h-13 items-center gap-3 rounded-md px-3 py-2", open && "bg-muted")}>
-      <PersonAvatar name={name} presence={presence} />
+      <Avatar kind="person" name={name} presence={presence} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm leading-[21px] font-medium">{name}</span>
         <span className="truncate text-xs leading-[18px] text-muted-foreground">

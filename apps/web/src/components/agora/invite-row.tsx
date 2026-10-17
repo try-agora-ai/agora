@@ -1,6 +1,6 @@
-import { Mail } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/utils.ts";
+import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { PEOPLE_COLUMNS } from "./person-row.tsx";
 import { RowMenu } from "./row-menu.tsx";
@@ -25,9 +25,7 @@ export function InviteRow({ email, sent, expiresIn, busy, menu }: Props) {
   return (
     <li aria-label={email} className={cn(PEOPLE_COLUMNS, "h-15 rounded-md px-3", open && "bg-muted")}>
       <span className="flex min-w-0 items-center gap-2.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-muted">
-          <Mail aria-hidden className="size-4 text-muted-foreground" />
-        </span>
+        <Avatar kind="invite" />
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-sm leading-[21px]">{email}</span>
           <span className="truncate text-[13px] leading-5 text-muted-foreground">{sent}</span>
