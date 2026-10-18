@@ -265,6 +265,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `NGINX_RESOLVER` | web | na imagem, sim | Servidor DNS com que o nginx resolve `API_ORIGIN` de novo a cada 10 s, para achar a API depois de um redeploy: `127.0.0.11` numa rede do Docker. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
+| `CORE_URL`, `CORE_API_TOKEN` | API | não; os dois juntos | Endereço interno do Core e o token `api` de `CORE_CALLER_TOKENS` (ao menos 32 caracteres). A Library navega pelos data sources e confere os itens de uma Collection nele ([ADR-0043](docs/adr/0043-collections-e-grants-no-modulo-library-com-a-arvore-do-core-por-uma-porta.md)). Sem eles, a API sobe e as rotas da Library falham. |
 | `CORE_DATABASE_URL` | Core | sim | Endereço do banco próprio do Core, `agora_core` ([ADR-0042](docs/adr/0042-core-em-rust-com-qdrant-filtro-obrigatorio-e-tipos-gerados.md)). O banco precisa existir; o Core aplica as próprias migrations ao subir. |
 | `QDRANT_URL`, `QDRANT_API_KEY` | Core | o endereço, sim; a chave, só se o Qdrant pedir | Qdrant por gRPC (porta 6334 no `compose.yaml`). |
 | `CORE_CALLER_TOKENS` | Core | sim | Um token por serviço que chama o Core, `api=<token>,connectors=<token>`, cada um com ao menos 32 caracteres. Nunca vai para o log. |
