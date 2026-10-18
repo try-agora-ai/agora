@@ -303,10 +303,18 @@ test("241-library-collections editor: a Collection lists what was deleted at the
 });
 
 // The library instances of a screen whose ref starts with the prefix, as [the rest of the ref, ...the parts asked].
+const refsIn = (node, prefix) => nodesIn(node).filter((n) => n.type === "ref" && n.ref.startsWith(`agora:${prefix}`));
 const instances = (node, prefix, ...parts) =>
-  nodesIn(node)
-    .filter((n) => n.type === "ref" && n.ref.startsWith(`agora:${prefix}`))
-    .map((n) => [n.ref.slice(`agora:${prefix}`.length), ...parts.map((part) => field(n, part))]);
+  refsIn(node, prefix).map((n) => [n.ref.slice(`agora:${prefix}`.length), ...parts.map((part) => field(n, part))]);
+// The names of the nodes an instance shows: those of its component in the versioned library (build-lib.test.mjs keeps
+// it equal to what the generator writes) and those the screen put over it. A variant is only a name; what the person
+// can click is a node.
+const library = JSON.parse(readFileSync(join(design, "spike-pen/agora.lib.pen"), "utf8")).children;
+const partsOf = (instance) => {
+  const component = library.find((n) => n.id === instance.ref.slice("agora:".length));
+  assert.ok(component, `no component ${instance.ref} in the library`);
+  return [...nodesIn(component), ...nodesIn(instance)].map((n) => n.name);
+};
 // Every text a node shows: its own texts and the content the screen wrote over its instances.
 const textsIn = (node) =>
   nodesIn(node).flatMap((n) => [
@@ -354,12 +362,20 @@ test("242-room-collections collections: only a Room admin adds and removes Colle
       drawing,
     );
     assert.ok(textsIn(admin).includes("Add collection"), drawing);
+    for (const collection of refsIn(admin, "linked-collection-")) {
+      assert.ok(partsOf(collection).includes("Remove"), `${drawing}: ${collection.ref} has no Remove for the admin`);
+    }
+    const member = framed(screenNamed(screens, "Room / Collections / Member view"), "Collections panel");
+    assert.equal(refsIn(member, "linked-collection-").length, 2, drawing);
     for (const name of ["Room / Collections / Member view", "Room / Collections / Member view · None"]) {
       const panel = framed(screenNamed(screens, name), "Collections panel");
       assert.ok(
         instances(panel, "linked-collection-").every(([view]) => view === "member"),
         `${drawing}: ${name}`,
       );
+      for (const collection of refsIn(panel, "linked-collection-")) {
+        assert.ok(!partsOf(collection).includes("Remove"), `${drawing}: ${name} offers Remove on ${collection.ref}`);
+      }
       assert.ok(!textsIn(panel).includes("Add collection"), `${drawing}: ${name}`);
       assert.ok(textsIn(panel).includes("Only Room admins add and remove Collections."), `${drawing}: ${name}`);
     }
@@ -439,6 +455,7 @@ test("242-room-collections citations: the card shows the passage, and a deleted 
       assert.equal(cards.length, 1, `${drawing}: ${name}`);
       assert.deepEqual(cards[0].slice(0, 2), [card, title], `${drawing}: ${name}`);
       assert.ok(cards[0][2], `${drawing}: ${name} has no passage`);
+      assert.ok(partsOf(refsIn(screen, "citation-card-")[0]).includes("Open"), `${drawing}: ${name} has no Open`);
     }
     const deleted = screenNamed(screens, "Room / Citations / Deleted at the source");
     assert.ok(
@@ -455,5 +472,8 @@ test("242-room-collections citations: the card shows the passage, and a deleted 
       [["notion-missing", "Pricing 2025"]],
       drawing,
     );
+    for (const card of refsIn(deleted, "citation-card-")) {
+      assert.ok(!partsOf(card).includes("Open"), `${drawing}: the deleted document offers Open on ${card.ref}`);
+    }
   }
 });
