@@ -22,7 +22,7 @@ export const collection = pgTable(
     removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
-    // The target of the composite foreign keys of the items and the grants. The audit entries have none (ADR-0043).
+    // The target of the composite foreign keys of the items and the grants. The audit entries have none (ADR-0045).
     unique("collection_workspace_id_id_key").on(table.workspaceId, table.id),
     foreignKey({
       name: "collection_created_by_fk",

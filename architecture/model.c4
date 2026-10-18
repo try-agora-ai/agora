@@ -104,7 +104,7 @@ model {
   }
 
   kms = externo 'KMS externo' {
-    description 'Chave mestra do cofre de Connection Credentials fora do Railway; fornecedor a escolher na issue do cofre (ADR-0021).'
+    description 'Chave mestra do cofre de Connection Credentials fora do Railway; fornecedor a escolher na #99 (ADR-0021). Até lá, a chave vem do ambiente do cofre (ADR-0043).'
   }
 
   observability = externo 'Grafana Cloud' {
@@ -251,7 +251,7 @@ model {
         description '''
           Pessoas, papéis e grants por Collection, concedidos pessoa por pessoa: não
           há grupos na v1 (DEC-061). Guarda só collection_id. No código, os grants
-          ficam no módulo library do domínio, com a Collection (ADR-0043); conceder e
+          ficam no módulo library do domínio, com a Collection (ADR-0045); conceder e
           retirar gravam access.granted e access.revoked no log de auditoria.
           Responde se uma pessoa acessa todas as Collections que a Room declara
           (inclusive as de origem do histórico). Entradas e saídas não mudam as
@@ -312,7 +312,7 @@ model {
           Websites como fonte ficam para a v1.5 (DEC-054). Única dona de Collection e View (recorte por parents), com versão e
           auditoria no Postgres. Não concede acesso: grants ficam em Authz & Grants.
           Navega pela árvore de cada data source e confere os nós escolhidos no
-          Library Index, pela porta LibraryIndex (ADR-0043).
+          Library Index, pela porta LibraryIndex (ADR-0045).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -489,15 +489,17 @@ model {
     }
 
     connectors = servico 'Connectors Worker' {
-      #typescript #v1 #fork-dust #e2
-      technology 'Node.js, Temporal TypeScript SDK, SDKs Notion/Google'
+      #typescript #v1 #fork-dust #e2 #construindo
+      technology 'Node.js, Hono, Temporal TypeScript SDK, Drizzle, SDKs Notion/Google'
       description '''
         Sincronização de Notion e Drive como workflows Temporal: carga inicial do que
         o Owner selecionou, incremental (Notion ~2 min por última edição; Drive ~5 min
         pela Changes API), limpeza periódica, exclusões (diretas no Core, fora da
         fila), limites de taxa, reconexão e status por documento. Converte páginas em
         seções e calcula a hierarquia (parents) de cada item. Envia upserts pela fila.
-        Não lê permissões da origem.
+        Não lê permissões da origem. Banco próprio agora_connectors e HTTP interno só
+        para a API, com token (ADR-0044); fontes por OAuth de um Owner, uma credencial
+        por workspace, e exclusões por varredura, sem webhook.
       '''
       metadata {
         origem 'ConnectorManager e protocolo de upsert da Dust (TS, MIT); providers Notion e Drive: fork dos providers TS da Dust ou escrita própria, a avaliar num spike'
@@ -508,13 +510,15 @@ model {
     }
 
     upsertQueue = fila 'Upsert Queue' {
-      #typescript #v1 #fork-dust #e2
-      technology 'Workflow Temporal + payload no Object Storage'
+      #typescript #v1 #fork-dust #e2 #construindo
+      technology 'Workflow Temporal por documento (task queue upsert-queue) + payload no Object Storage'
       description '''
         Fila entre connectors e Core (DEC-053): controle de vazão, novas tentativas e
         pausa da ingestão. Todo documento é gravado no Object Storage e o workflow
         carrega só a referência (conteúdo fora do histórico do Temporal Cloud). Como
-        na Dust, não garante ordem entre itens do mesmo documento.
+        na Dust, não garante ordem entre itens do mesmo documento. Registra o fim de
+        cada documento: indexado, cortado pelo teto do Core ou falhou com o motivo
+        (ADR-0044).
       '''
       metadata {
         origem 'Padrão da upsert queue da Dust (bucket + workflow), MIT'
@@ -569,13 +573,16 @@ model {
     }
 
     oauth = servico 'Connection Credentials' {
-      #rust #v1 #fork-dust #e2
-      technology 'Rust'
+      #rust #v1 #fork-dust #e2 #construindo
+      technology 'Rust, axum, tokio'
       description '''
         Cofre das credenciais das Connections (não é o login das pessoas): guarda
         tokens cifrados, renova com lock e atende Notion, Drive e servidores MCP com
-        PKCE. Fork do serviço de OAuth da Dust. Os tipos trocados com o lado
-        TypeScript são gerados a partir do Rust (DEC-058, ADR-0002).
+        PKCE. Fork do serviço de OAuth da Dust. Já guarda os tokens de uma Connection
+        com ChaCha20-Poly1305, a chave do ambiente e o workspace e a Connection como
+        dado associado, em banco próprio; só os Connectors leem o access token
+        (#243, ADR-0043). Fluxo OAuth e renovação na #247. Os tipos trocados com o
+        lado TypeScript são gerados a partir do Rust (DEC-058, ADR-0002).
       '''
       metadata {
         origem 'Fork do serviço oauth da Dust (MIT), ~5 mil linhas'
@@ -645,15 +652,15 @@ model {
     }
 
     blob = armazenamento 'Object Storage' {
-      #v1 #adotado #e2
-      technology 'Buckets Railway compatíveis com S3 (ADR-0021)'
+      #v1 #adotado #e2 #construindo
+      technology 'Buckets Railway compatíveis com S3 (ADR-0021); gateway S3 da Versity no compose.yaml e no CI (ADR-0044)'
       description 'Texto bruto e versões dos documentos, payloads da fila de upsert, arquivos enviados e anexos.'
     }
   }
 
   // ───────────────────────── Relações ─────────────────────────
 
-  agora.oauth -> kms 'protege a chave mestra'
+  agora.oauth -> kms 'protege a chave mestra (pendente da #99; até lá, chave do ambiente, ADR-0043)'
   agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
   agora.runWorker -> observability 'traces, logs e métricas dos runs por OTLP/HTTP, no trace da API, com agora.run.id e sem conteúdo das Rooms (#173, #22)'
   agora.connectors -> observability 'OTLP/HTTP'
@@ -747,6 +754,7 @@ model {
   agora.connectors -> drive 'lê arquivos e mudanças'
   agora.connectors -> agora.oauth 'tokens da conexão'
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
+  agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044)'
   agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust)'
   agora.connectors -> agora.api.library 'progresso do sync e pedido de reconexão'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'

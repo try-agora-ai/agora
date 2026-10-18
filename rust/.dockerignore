@@ -1,3 +1,3 @@
-# The Core image is built with rust/ as its context.
+# The images of the Rust services (the Core and the credentials vault) are built with rust/ as their context.
 target
 **/target

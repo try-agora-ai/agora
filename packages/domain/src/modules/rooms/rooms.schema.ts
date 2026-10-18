@@ -175,7 +175,7 @@ export const roomEvent = pgTable(
  * The log of audit (glossary): who did what in the workspace, only ever appended to; a trigger in the migration
  * refuses any update or delete. Its types: `owner.room_opened` (#21), an Owner opened a Room they are not a member of;
  * `access.granted` and `access.revoked` (#245), an Owner granted or revoked a person's access to a Collection
- * (ADR-0043). Ids and the time only, never the content of a message.
+ * (ADR-0045). Ids and the time only, never the content of a message.
  */
 export const auditEntry = pgTable(
   "audit_entry",

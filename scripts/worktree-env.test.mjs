@@ -40,8 +40,13 @@ const exampleEnv = {
   QDRANT_PORT: "6333",
   QDRANT_GRPC_PORT: "6334",
   CORE_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_core",
+  CREDENTIALS_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_credentials",
   QDRANT_URL: "http://localhost:6334",
   TEST_QDRANT_URL: "http://localhost:6334",
+  S3_PORT: "7070",
+  CONNECTORS_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_connectors",
+  CONNECTORS_S3_ENDPOINT: "http://localhost:7070",
+  TEST_S3_URL: "http://agora:agora-local-secret@localhost:7070",
 };
 const plan = (overrides) =>
   planWorktreeEnv({
@@ -189,6 +194,38 @@ test("shared mode falls back to the example's Qdrant and Core addresses when the
       qdrant: "http://localhost:6334",
       database: "postgres://agora:agora@localhost:5432/agora_core",
     },
+  );
+});
+
+// fails if: two worktrees with their own infrastructure publish the S3 server on the same port, or the Connectors and
+// their tests look for it and for their database on another port than the worktree publishes (#244)
+test("own mode gives the S3 server its own port and points the Connectors' addresses at the worktree's infrastructure", () => {
+  const updates = plan({ ownInfra: true, reserved: [3110, 5183, 5544, 6390, 9070] });
+  assert.deepEqual(
+    {
+      port: updates.S3_PORT,
+      endpoint: updates.CONNECTORS_S3_ENDPOINT,
+      test: updates.TEST_S3_URL,
+      database: updates.CONNECTORS_DATABASE_URL,
+    },
+    {
+      port: "9071",
+      endpoint: "http://localhost:9071/",
+      test: "http://agora:agora-local-secret@localhost:9071/",
+      database: "postgres://agora:agora@localhost:5433/agora_connectors",
+    },
+  );
+});
+
+// fails if: the credentials vault looks for its database on another Postgres than the worktree's, or a worktree in
+// shared mode loses its address because the main checkout's .env predates it (#243)
+test("the credentials vault's database follows the worktree's Postgres in both modes", () => {
+  assert.deepEqual(
+    [plan({ ownInfra: true }).CREDENTIALS_DATABASE_URL, plan({}).CREDENTIALS_DATABASE_URL],
+    [
+      "postgres://agora:agora@localhost:5433/agora_credentials",
+      "postgres://agora:agora@localhost:5432/agora_credentials",
+    ],
   );
 });
 

@@ -1,0 +1,38 @@
+{
+  "name": "@agora/connectors",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --import ./src/instrument.ts src/main.ts",
+    "start": "node --enable-source-maps --import ./dist/instrument.mjs dist/main.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "build": "node bundle-workflows.ts && bun build src/main.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@temporalio/*' --external=pg --external=pg-native"
+  },
+  "dependencies": {
+    "@agora/contracts": "workspace:*",
+    "@agora/domain": "workspace:*",
+    "@agora/telemetry": "workspace:*",
+    "@aws-sdk/client-s3": "catalog:",
+    "@hono/node-server": "catalog:",
+    "@temporalio/activity": "catalog:",
+    "@temporalio/client": "catalog:",
+    "@temporalio/interceptors-opentelemetry-v2": "catalog:",
+    "@temporalio/worker": "catalog:",
+    "@temporalio/workflow": "catalog:",
+    "drizzle-orm": "catalog:",
+    "hono": "catalog:",
+    "pg": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@temporalio/testing": "catalog:",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "drizzle-kit": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -80,7 +80,7 @@ export async function listOwnersWithOpenings(db: Db, auth: AuthContext): Promise
 
 type AccessEntryType = "access.granted" | "access.revoked";
 
-/** Appends an entry for an Owner granting or revoking a person's access to a Collection (#245, ADR-0043). */
+/** Appends an entry for an Owner granting or revoking a person's access to a Collection (#245, ADR-0045). */
 export async function insertAccessEntry(
   tx: Tx,
   auth: AuthContext,

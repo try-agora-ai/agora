@@ -10,6 +10,8 @@ type TestEnv = {
   redisIsCloudFallback: boolean;
   /** True only inside a Claude Code cloud session, the one place where the stand-in is allowed. */
   inCloudSession: boolean;
+  /** The S3 server of the Connectors' tests (compose.yaml, `s3`), with its credentials in the URL. */
+  s3Url: string | undefined;
 };
 
 /** Where the test Postgres and Redis are, from the environment or, failing that, from the root `.env`. */
@@ -23,6 +25,7 @@ export function loadTestEnv(): TestEnv {
     redisUrl: process.env.TEST_REDIS_URL,
     redisIsCloudFallback: process.env.AGORA_CLOUD_REDIS_FALLBACK === "true",
     inCloudSession,
+    s3Url: process.env.TEST_S3_URL || undefined,
   };
 }
 

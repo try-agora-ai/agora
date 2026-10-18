@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "bun run check:node && node scripts/dev.mjs",
-    "infra:up": "docker compose up -d --wait postgres redis qdrant",
+    "infra:up": "docker compose up -d --wait postgres redis qdrant s3",
     "infra:down": "docker compose down",
     "worktree:env": "node scripts/worktree-env.mjs",
     "worktree:remove-infra": "node scripts/worktree-env.mjs --remove-infra",
@@ -64,6 +64,7 @@
       "packages/*"
     ],
     "catalog": {
+      "@aws-sdk/client-s3": "^3.1152.0",
       "@biomejs/biome": "^2.5.15",
       "@earendil-works/pi-agent-core": "1.1.0",
       "@earendil-works/pi-ai": "1.1.0",

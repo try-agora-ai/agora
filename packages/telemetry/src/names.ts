@@ -95,6 +95,15 @@ export const GEN_AI_TOKEN_TYPE_INPUT = "input";
 export const GEN_AI_TOKEN_TYPE_OUTPUT = "output";
 
 /**
+ * #244: the metrics of the Connectors' upsert queue. The only attribute is how the upsert ended, a code of our own;
+ * never the document's text, title or key.
+ */
+export const METRIC_UPSERT_COUNT = "agora.upsert.count";
+export const METRIC_UPSERT_ATTEMPTS = "agora.upsert.attempts";
+export const METRIC_UPSERT_QUEUE_DURATION = "agora.upsert.queue.duration";
+export const ATTR_AGORA_UPSERT_STATUS = "agora.upsert.status";
+
+/**
  * #245: the access granted to Collections that is active now, across the workspaces: never a workspace's id as an
  * attribute (ADR-0014). A workspace's own count is in the log line of each grant and revocation.
  */

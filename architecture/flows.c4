@@ -120,7 +120,7 @@ views {
     agora.connectors -> notion 'o que mudou desde a última leitura?'
     agora.connectors -> agora.upsertQueue 'upsert do que foi editado ou criado'
     agora.upsertQueue -> agora.core.ingest 'só recalcula embeddings de trechos que mudaram'
-    notion -> agora.connectors 'webhook: página excluída'
+    agora.connectors -> notion 'varredura: o que foi excluído? (sem webhook, ADR-0044)'
     agora.connectors -> agora.core.ingest 'remove documento (direto, fora da fila)' {
       notes 'Ordenação por documento seria extensão do Ágora, não decidida (como na Dust, a fila não garante ordem).'
     }

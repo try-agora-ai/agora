@@ -1,4 +1,4 @@
-# ADR-0043: Collections e grants ficam no módulo `library` do domínio, a árvore vem do Core pela porta `LibraryIndex`, e conceder e retirar acesso gravam no `audit_entry`
+# ADR-0045: Collections e grants ficam no módulo `library` do domínio, a árvore vem do Core pela porta `LibraryIndex`, e conceder e retirar acesso gravam no `audit_entry`
 
 Status: proposta
 Data: 2026-10-18
