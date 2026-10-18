@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 import { createCollection } from "./create-collection.ts";
