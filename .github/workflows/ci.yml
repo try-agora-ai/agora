@@ -171,8 +171,8 @@ jobs:
     name: Rust (fmt, clippy and tests)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # The Core's tests run against a real Postgres and Qdrant (ADR-0007); each test makes its own database and
-    # collection and drops them at the end.
+    # The Core's and the credentials vault's tests run against a real Postgres (and the Core's against Qdrant,
+    # ADR-0007); each test makes its own database (and collection) and drops them at the end.
     services:
       postgres:
         image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
@@ -225,9 +225,9 @@ jobs:
   images:
     name: Container images
     runs-on: ubuntu-latest
-    # Four images (the Core's compiles Rust) and the run worker's smoke test against Temporal's development server (#18).
+    # Five images (the Core's and the vault's compile Rust) and the run worker's smoke test against Temporal's development server (#18).
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Build api, web, run-worker and core and check that they start with environment variables only
+      - name: Build api, web, run-worker, core and credentials and check that they start with environment variables only
         run: ./scripts/smoke-images.sh
