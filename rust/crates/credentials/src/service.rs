@@ -90,7 +90,7 @@ impl Vault {
     pub async fn store(&self, request: StoreCredentialRequest) -> Result<StoreCredentialResponse, VaultError> {
         check_account(&request.account)?;
         let tokens = self.seal(request.workspace_id, request.connection_id, &request.tokens)?;
-        let id = store::insert_credential(
+        let inserted = store::insert_credential(
             &self.pool,
             NewCredential {
                 workspace: request.workspace_id,
@@ -100,9 +100,55 @@ impl Vault {
                 account: &request.account,
             },
         )
-        .await?
-        .ok_or(VaultError::Exists)?;
-        Ok(StoreCredentialResponse { credential_id: id })
+        .await?;
+        if let Some(id) = inserted {
+            return Ok(StoreCredentialResponse { credential_id: id });
+        }
+        // ADR-0004: a caller that lost the answer sends the same request again and gets the same credential. A
+        // different request is a second credential for the Connection, refused so it does not replace the first.
+        let existing = store::find_credential_of_connection(&self.pool, request.workspace_id, request.connection_id)
+            .await?
+            .ok_or(VaultError::Exists)?;
+        if !self.holds(&existing, request.workspace_id, &request)? {
+            return Err(VaultError::Exists);
+        }
+        Ok(StoreCredentialResponse {
+            credential_id: existing.id,
+        })
+    }
+
+    /// Whether `row` holds what `request` asks to store. The sealed values have random nonces, so the tokens are
+    /// compared opened.
+    fn holds(
+        &self,
+        row: &CredentialRow,
+        workspace: WorkspaceId,
+        request: &StoreCredentialRequest,
+    ) -> Result<bool, VaultError> {
+        if row.provider != request.provider
+            || row.account != request.account
+            || row.access_token_expires_at_ms != request.tokens.access_token_expires_at_ms
+        {
+            return Ok(false);
+        }
+        let open = |sealed: &[u8], field| {
+            let context = Context {
+                workspace,
+                connection: row.connection,
+                field,
+            };
+            self.cipher
+                .open(row.key_version, sealed, &context)
+                .map_err(|error| VaultError::Open(row.id, error))
+        };
+        let access_token = open(&row.encrypted_access_token, Field::AccessToken)?;
+        let refresh_token = row
+            .encrypted_refresh_token
+            .as_deref()
+            .map(|sealed| open(sealed, Field::RefreshToken))
+            .transpose()?;
+        let requested_refresh_token = request.tokens.refresh_token.as_ref().map(Secret::expose);
+        Ok(access_token == request.tokens.access_token.expose() && refresh_token.as_deref() == requested_refresh_token)
     }
 
     pub async fn metadata(&self, request: CredentialRequest) -> Result<CredentialMetadata, VaultError> {
@@ -219,7 +265,7 @@ fn metadata(row: CredentialRow) -> CredentialMetadata {
         provider: row.provider,
         status: row.status,
         account: row.account,
-        has_refresh_token: row.has_refresh_token,
+        has_refresh_token: row.encrypted_refresh_token.is_some(),
         access_token_expires_at_ms: row.access_token_expires_at_ms,
         created_at_ms: row.created_at_ms,
         updated_at_ms: row.updated_at_ms,

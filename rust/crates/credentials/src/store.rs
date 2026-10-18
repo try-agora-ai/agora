@@ -34,7 +34,7 @@ pub struct CredentialRow {
     pub provider: Provider,
     pub status: CredentialStatus,
     pub encrypted_access_token: Vec<u8>,
-    pub has_refresh_token: bool,
+    pub encrypted_refresh_token: Option<Vec<u8>>,
     pub key_version: i16,
     pub access_token_expires_at_ms: Option<i64>,
     pub account: ConnectedAccount,
@@ -49,7 +49,7 @@ struct CredentialRecord {
     provider: String,
     status: String,
     encrypted_access_token: Vec<u8>,
-    has_refresh_token: bool,
+    encrypted_refresh_token: Option<Vec<u8>>,
     key_version: i16,
     access_token_expires_at_ms: Option<i64>,
     account_id: String,
@@ -60,7 +60,7 @@ struct CredentialRecord {
 }
 
 const COLUMNS: &str = "id, connection_id, provider, status, encrypted_access_token,
-    encrypted_refresh_token IS NOT NULL AS has_refresh_token, key_version,
+    encrypted_refresh_token, key_version,
     (extract(epoch FROM access_token_expires_at) * 1000)::bigint AS access_token_expires_at_ms,
     account_id, account_name, account_email,
     (extract(epoch FROM created_at) * 1000)::bigint AS created_at_ms,
@@ -74,7 +74,7 @@ impl CredentialRecord {
             provider: provider_from_column(&self.provider)?,
             status: status_from_column(&self.status)?,
             encrypted_access_token: self.encrypted_access_token,
-            has_refresh_token: self.has_refresh_token,
+            encrypted_refresh_token: self.encrypted_refresh_token,
             key_version: self.key_version,
             access_token_expires_at_ms: self.access_token_expires_at_ms,
             account: ConnectedAccount {
@@ -147,6 +147,22 @@ pub async fn find_credential(
     ))
     .bind(workspace.uuid())
     .bind(credential.uuid())
+    .fetch_optional(pool)
+    .await?;
+    record.map(CredentialRecord::into_row).transpose()
+}
+
+/// The credential in use of a Connection, if it has one.
+pub async fn find_credential_of_connection(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    connection: ConnectionId,
+) -> Result<Option<CredentialRow>, StoreError> {
+    let record: Option<CredentialRecord> = sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM credential WHERE workspace_id = $1 AND connection_id = $2 AND status <> 'retired'"
+    ))
+    .bind(workspace.uuid())
+    .bind(connection.uuid())
     .fetch_optional(pool)
     .await?;
     record.map(CredentialRecord::into_row).transpose()

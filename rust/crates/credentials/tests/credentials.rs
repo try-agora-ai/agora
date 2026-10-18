@@ -1,7 +1,9 @@
 #![cfg(test)]
 mod common;
 
-use common::{API, TestVault, connection, store_body, workspace};
+use agora_credentials::cipher::{Cipher, Context, Field};
+use agora_credentials::ids::{ConnectionId, WorkspaceId};
+use common::{API, KEY, TestVault, connection, store_body, workspace};
 use serde_json::{Value, json};
 use sqlx::Row;
 
@@ -177,6 +179,127 @@ async fn a_connection_with_a_credential_in_use_cannot_store_another() {
         .await;
 
     assert_eq!((status, problem["code"].as_str()), (409, Some("credential_exists")));
+}
+
+// fails if: a caller that lost the answer to a store and sends the same request again cannot learn the credential's
+// id (ADR-0004: an operation between services is retried, so it is idempotent)
+#[tokio::test]
+async fn the_same_store_sent_again_returns_the_credential_already_stored() {
+    let vault = TestVault::start().await;
+    let (ws, conn) = (workspace(), connection());
+    let body = store_body(&ws, &conn, "access", "refresh");
+    let (first, stored) = vault.post_as("/v1/credentials", &body, Some(API)).await;
+
+    let (again, repeated) = vault.post_as("/v1/credentials", &body, Some(API)).await;
+
+    assert_eq!((first, again), (201, 201), "{repeated}");
+    assert_eq!(repeated["credential_id"], stored["credential_id"]);
+}
+
+// fails if: a store that differs from the credential in use in anything but being sent again is taken for a retry,
+// and its caller believes the vault holds what it sent
+#[tokio::test]
+async fn a_store_that_differs_in_any_field_is_not_taken_for_a_retry() {
+    let vault = TestVault::start().await;
+    let (ws, conn) = (workspace(), connection());
+    let id = vault.store(&ws, &conn, "access", "refresh").await;
+    let base = store_body(&ws, &conn, "access", "refresh");
+    let changes: [(&str, &str, Value); 6] = [
+        ("tokens", "access_token", json!("other-access")),
+        ("tokens", "refresh_token", json!("other-refresh")),
+        ("tokens", "refresh_token", Value::Null),
+        ("tokens", "access_token_expires_at_ms", json!(1_760_000_000_001_i64)),
+        ("account", "name", json!("Other")),
+        ("provider", "", json!("google_drive")),
+    ];
+
+    for (object, field, value) in changes {
+        let mut body = base.clone();
+        if field.is_empty() {
+            body[object] = value;
+        } else {
+            body[object][field] = value;
+        }
+        let (status, problem) = vault.post_as("/v1/credentials", &body, Some(API)).await;
+        assert_eq!(
+            (status, problem["code"].as_str()),
+            (409, Some("credential_exists")),
+            "{body}"
+        );
+    }
+    let (status, token) = vault.read_token(&ws, &id).await;
+    assert_eq!((status, &token["access_token"]), (200, &json!("access")));
+}
+
+// fails if: callers that send the same store at the same time, after a timeout, get different ids, a conflict, or
+// leave more than one credential in use
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_same_store_sent_at_the_same_time_stores_one_credential() {
+    let vault = TestVault::start().await;
+    let body = store_body(&workspace(), &connection(), "access", "refresh");
+    let client = reqwest::Client::new();
+
+    let requests: Vec<_> = (0..8)
+        .map(|_| {
+            let request = client
+                .post(format!("{}/v1/credentials", vault.url))
+                .bearer_auth(API)
+                .json(&body);
+            tokio::spawn(async move {
+                let response = request.send().await.unwrap();
+                (response.status().as_u16(), response.json::<Value>().await.unwrap())
+            })
+        })
+        .collect();
+    let mut answers = Vec::new();
+    for request in requests {
+        answers.push(request.await.unwrap());
+    }
+
+    let statuses: Vec<u16> = answers.iter().map(|(status, _)| *status).collect();
+    assert_eq!(statuses, vec![201; 8], "{answers:?}");
+    let ids: std::collections::HashSet<&str> = answers
+        .iter()
+        .map(|(_, body)| body["credential_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    let mut db = vault.admin().await;
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM credential")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+}
+
+// fails if: the reconnection loses the new refresh token, keeps the old one, or seals it for another place
+#[tokio::test]
+async fn the_reconnection_stores_its_new_refresh_token() {
+    let vault = TestVault::start().await;
+    let (ws, conn) = (workspace(), connection());
+    let id = vault.store(&ws, &conn, "first-access", "first-refresh").await;
+    let mut body = replace_body(&ws, &id, "second-access");
+    body["tokens"]["refresh_token"] = json!("second-refresh");
+
+    let (status, replaced) = vault.post_as("/v1/credentials/replace", &body, Some(API)).await;
+
+    assert_eq!(
+        (status, &replaced["has_refresh_token"]),
+        (200, &json!(true)),
+        "{replaced}"
+    );
+    // No route hands out a refresh token (the renewal is the vault's, #247): the test opens the column itself.
+    let mut db = vault.admin().await;
+    let sealed: Vec<u8> = sqlx::query_scalar("SELECT encrypted_refresh_token FROM credential")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let context = Context {
+        workspace: WorkspaceId::parse(&ws).unwrap(),
+        connection: ConnectionId::parse(&conn).unwrap(),
+        field: Field::RefreshToken,
+    };
+    let opened = Cipher::from_environment_key(&KEY).open(1, &sealed, &context);
+    assert_eq!(opened.as_deref(), Ok("second-refresh"));
 }
 
 // fails if: another workspace can read, replace or retire a credential, or learns that it exists
