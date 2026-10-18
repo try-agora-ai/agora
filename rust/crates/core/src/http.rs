@@ -17,8 +17,8 @@ use tracing::{Instrument, field};
 
 use crate::config::Caller;
 use crate::contract::{
-    CreateDataSourceRequest, ErrorCode, HealthResponse, ListNodesRequest, Problem, RemoveDocumentRequest,
-    SearchRequest, SearchResponse, UpsertDocumentRequest,
+    CreateDataSourceRequest, ErrorCode, FindNodesRequest, HealthResponse, ListDataSourcesRequest, ListNodesRequest,
+    Problem, RemoveDocumentRequest, SearchRequest, SearchResponse, UpsertDocumentRequest,
 };
 use crate::filter::{FilterError, SearchFilter};
 use crate::service::{Core, CoreError};
@@ -40,9 +40,11 @@ pub fn router(core: Arc<Core>, callers: Vec<Caller>) -> Router {
     };
     let api = Router::new()
         .route("/v1/data-sources", post(create_data_source))
+        .route("/v1/data-sources/list", post(list_data_sources))
         .route("/v1/documents", post(upsert_document))
         .route("/v1/documents/remove", post(remove_document))
         .route("/v1/nodes", post(list_nodes))
+        .route("/v1/nodes/find", post(find_nodes))
         .route("/v1/search", post(search))
         // At the edge of the sub-router, so a new route cannot be left public by mistake.
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
@@ -157,6 +159,14 @@ async fn create_data_source(State(state): State<AppState>, body: Bytes) -> Resul
     Ok(ok(status, response))
 }
 
+async fn list_data_sources(State(state): State<AppState>, body: Bytes) -> Result<Response, ApiError> {
+    let response = state
+        .core
+        .list_data_sources(parse::<ListDataSourcesRequest>(&body)?)
+        .await?;
+    Ok(ok(StatusCode::OK, response))
+}
+
 async fn upsert_document(State(state): State<AppState>, body: Bytes) -> Result<Response, ApiError> {
     let response = state
         .core
@@ -175,6 +185,11 @@ async fn remove_document(State(state): State<AppState>, body: Bytes) -> Result<R
 
 async fn list_nodes(State(state): State<AppState>, body: Bytes) -> Result<Response, ApiError> {
     let response = state.core.list_nodes(parse::<ListNodesRequest>(&body)?).await?;
+    Ok(ok(StatusCode::OK, response))
+}
+
+async fn find_nodes(State(state): State<AppState>, body: Bytes) -> Result<Response, ApiError> {
+    let response = state.core.find_nodes(parse::<FindNodesRequest>(&body)?).await?;
     Ok(ok(StatusCode::OK, response))
 }
 

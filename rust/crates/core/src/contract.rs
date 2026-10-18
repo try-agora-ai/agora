@@ -39,6 +39,27 @@ pub struct DataSourceResponse {
     pub created: bool,
 }
 
+/// Lists the data sources of a workspace: what a Collection is chosen from.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListDataSourcesRequest {
+    pub workspace_id: WorkspaceId,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct DataSourceSummary {
+    pub data_source_id: DataSourceId,
+    pub external_id: String,
+    pub name: String,
+    pub kind: DataSourceKind,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ListDataSourcesResponse {
+    /// Ordered by name, then by id.
+    pub data_sources: Vec<DataSourceSummary>,
+}
+
 /// One section of a document's text. The sections come in reading order; a section belongs to the nearest
 /// section before it with a lower `level`, and inherits its `prefix` (a heading, for instance).
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
@@ -132,6 +153,22 @@ pub struct ListNodesResponse {
     pub next_cursor: Option<String>,
 }
 
+/// Looks nodes of a data source up by id: a Collection checks the nodes it chose exist before keeping them.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FindNodesRequest {
+    pub workspace_id: WorkspaceId,
+    pub data_source_id: DataSourceId,
+    #[schemars(length(min = 1, max = 256))]
+    pub node_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct FindNodesResponse {
+    /// The active nodes among `node_ids`, ordered by title, then by id; an id the data source does not have is left out.
+    pub nodes: Vec<Node>,
+}
+
 /// A slice of a data source: all of it, or only what descends from one of the given nodes.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -217,12 +254,16 @@ pub fn json_schema() -> serde_json::Value {
     let mut generator = schemars::generate::SchemaSettings::draft2020_12().into_generator();
     generator.subschema_for::<CreateDataSourceRequest>();
     generator.subschema_for::<DataSourceResponse>();
+    generator.subschema_for::<ListDataSourcesRequest>();
+    generator.subschema_for::<ListDataSourcesResponse>();
     generator.subschema_for::<UpsertDocumentRequest>();
     generator.subschema_for::<UpsertDocumentResponse>();
     generator.subschema_for::<RemoveDocumentRequest>();
     generator.subschema_for::<RemoveDocumentResponse>();
     generator.subschema_for::<ListNodesRequest>();
     generator.subschema_for::<ListNodesResponse>();
+    generator.subschema_for::<FindNodesRequest>();
+    generator.subschema_for::<FindNodesResponse>();
     generator.subschema_for::<SearchRequest>();
     generator.subschema_for::<SearchResponse>();
     generator.subschema_for::<HealthResponse>();
