@@ -1,7 +1,7 @@
 #![cfg(test)]
 mod common;
 
-use common::{TestVault, connection, workspace};
+use common::{API, TestVault, connection, store_body, workspace};
 
 /// Copies both sealed tokens of `from` over those of `to`, as someone with write access to the database would.
 async fn copy_sealed_tokens(vault: &TestVault, from: &str, to: &str) {
@@ -47,4 +47,32 @@ async fn a_credential_copied_to_another_connection_does_not_decrypt() {
 
     assert_eq!((status, body["code"].as_str()), (500, Some("internal")), "{body}");
     assert!(!body.to_string().contains("access-of-first"));
+}
+
+// fails if: the retry of a store looks up the credential of the Connection without the workspace, and the same
+// Connection id in another workspace answers it
+#[tokio::test]
+async fn the_same_connection_in_two_workspaces_stores_and_retries_in_each() {
+    let vault = TestVault::start().await;
+    let (a, b, conn) = (workspace(), workspace(), connection());
+    let body_a = store_body(&a, &conn, "access-of-a", "refresh-of-a");
+    let body_b = store_body(&b, &conn, "access-of-b", "refresh-of-b");
+
+    let (first_a, stored_a) = vault.post_as("/v1/credentials", &body_a, Some(API)).await;
+    let (first_b, stored_b) = vault.post_as("/v1/credentials", &body_b, Some(API)).await;
+    let (again_a, repeated_a) = vault.post_as("/v1/credentials", &body_a, Some(API)).await;
+    let (again_b, repeated_b) = vault.post_as("/v1/credentials", &body_b, Some(API)).await;
+
+    assert_eq!(
+        (first_a, first_b, again_a, again_b),
+        (201, 201, 201, 201),
+        "{repeated_a} {repeated_b}"
+    );
+    assert_ne!(stored_a["credential_id"], stored_b["credential_id"]);
+    assert_eq!(repeated_a["credential_id"], stored_a["credential_id"]);
+    assert_eq!(repeated_b["credential_id"], stored_b["credential_id"]);
+    let id_a = stored_a["credential_id"].as_str().unwrap();
+    let id_b = stored_b["credential_id"].as_str().unwrap();
+    assert_eq!(vault.read_token(&a, id_a).await.1["access_token"], "access-of-a");
+    assert_eq!(vault.read_token(&b, id_b).await.1["access_token"], "access-of-b");
 }
