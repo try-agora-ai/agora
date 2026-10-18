@@ -41,7 +41,6 @@ export {
 export {
   type CollectionView,
   createCollection,
-  type GrantView,
   getCollection,
   grantAccess,
   listCollections,

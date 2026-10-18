@@ -4,7 +4,7 @@ import { CollectionId, DataSourceId, UserId } from "./ids.ts";
 // Collections and the access to them, person by person (#245): Library → Collections, managed by Owners.
 
 /** The name of a Collection: one line, unique among the active Collections of the workspace in any case. */
-export const CollectionName = z
+const CollectionName = z
   .string()
   // Before the trim, which would drop a line break at either end.
   .refine((name) => !/[\r\n\u2028\u2029]/.test(name), { error: "The name cannot contain line breaks." })
