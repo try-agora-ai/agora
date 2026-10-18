@@ -555,7 +555,7 @@ model {
 
       search = modulo 'Search' {
         #rust #v1 #fork-dust #gate #e2 #construindo
-        description 'Só busca densa (fork dos filtros/Qdrant da Dust; sem BM25 nem busca por título, #2), com o filtro das Collections permitidas do run (da Room ou, no Metis, da pessoa) aplicado dentro do Qdrant, não depois: o workspace e os recortes (data source + parents) já resolvidos pela tool de busca. Falha fechada: busca sem filtro ou com filtro vazio é recusada, e o tipo do filtro em Rust não tem construtor sem ele (ADR-0041).'
+        description 'Só busca densa (fork dos filtros/Qdrant da Dust; sem BM25 nem busca por título, #2), com o filtro das Collections permitidas do run (da Room ou, no Metis, da pessoa) aplicado dentro do Qdrant, não depois: o workspace e os recortes (data source + parents) já resolvidos pela tool de busca. Falha fechada: busca sem filtro ou com filtro vazio é recusada, e o tipo do filtro em Rust não tem construtor sem ele (ADR-0042).'
       }
 
       tables = modulo 'Tables Worker' {

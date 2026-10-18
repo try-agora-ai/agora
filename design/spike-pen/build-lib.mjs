@@ -35,6 +35,7 @@ import {
   workingLines,
 } from "./lib/conversation.mjs";
 import { connectionBanners, rows as feedbackFamily, notices } from "./lib/feedback.mjs";
+import { rows as libraryFamily } from "./lib/library.mjs";
 import { rows as navigationFamily, profileButtons, roomItems, skipLink } from "./lib/navigation.mjs";
 import { dialogs, menuItems, rows as overlayFamily } from "./lib/overlay.mjs";
 import { agentAvatar, avatars, onlineAvatar, rows as peopleFamily, rowsOfPeople } from "./lib/people.mjs";
@@ -184,6 +185,7 @@ const families = [
   workFamily,
   agentsFamily,
   brandFamily,
+  libraryFamily,
 ];
 const rows = [...canvas, ...families.flat()];
 let y = 0;

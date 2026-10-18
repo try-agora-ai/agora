@@ -1,4 +1,4 @@
-# ADR-0041: O Core é um serviço axum com banco próprio, busca só densa numa collection do Qdrant por modelo, com o filtro obrigatório dentro dela, e entrega os tipos ao TypeScript por JSON Schema
+# ADR-0042: O Core é um serviço axum com banco próprio, busca só densa numa collection do Qdrant por modelo, com o filtro obrigatório dentro dela, e entrega os tipos ao TypeScript por JSON Schema
 
 Status: proposta
 Data: 2026-10-17

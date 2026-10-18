@@ -92,7 +92,7 @@ apps/api/src/
 apps/web/src/
   App.test.tsx
   testing/fake-api.ts             # fakeApiFetch()
-e2e/                              # (a criar) jornadas do Playwright
+e2e/                              # jornadas do Playwright: room-viva.spec.ts, o stack em support/stack.ts
 ```
 
 O setup da raiz não é importado por código de pacote. Ele chama `initTestWorker()` de `@agora/domain/testing`, e os testes pegam tudo por `makeTestDeps()`; assim nenhum pacote importa de fora de si.

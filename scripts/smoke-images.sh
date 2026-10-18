@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 id="agora-smoke-$$"
 env_probe_dir=""
 cleanup() {
-  docker rm -f "$id-web" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
+  docker rm -f -v "$id-web" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
     "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" "agora-core:$id" \
@@ -107,7 +107,7 @@ otel_api="http://$(docker port "$id-otel-api" 3000/tcp | head -n1)"
 wait_for "GET /health on the api with telemetry" curl -fsS "$otel_api/health"
 wait_for "a Postgres span at the OTLP receiver; check the pg external in apps/api build and node_modules in the image" \
   sh -c "docker logs '$id-otlp' 2>&1 | grep -q 'postgres span'"
-docker rm -f "$id-otel-api" "$id-otlp" >/dev/null
+docker rm -f -v "$id-otel-api" "$id-otlp" >/dev/null
 
 echo "== api and web up"
 start_api() {
@@ -143,7 +143,7 @@ echo "$problem" | grep -q '"status":401' ||
 # fails if: nginx keeps the address it resolved at startup and loses the API after it is redeployed elsewhere
 echo "== web: finds the API again after it comes back on another address"
 old_ip=$(api_ip)
-docker rm -f "$id-api" >/dev/null
+docker rm -f -v "$id-api" >/dev/null
 # A container started in between takes the freed address, or the allocator moves past it: either way the new API
 # gets a different one.
 docker run -d --name "$id-holder" --network "$id" "$valkey_image" >/dev/null
@@ -154,7 +154,7 @@ api="http://$(docker port "$id-api" 3000/tcp | head -n1)"
 wait_for "GET /health on the new api" curl -fsS "$api/health"
 wait_for "GET /api/health through the web after the API moved from $old_ip to $new_ip" \
   sh -c "curl -fsS '$web/api/health' | grep -q '\"status\":\"ok\"'"
-docker rm -f "$id-holder" >/dev/null
+docker rm -f -v "$id-holder" >/dev/null
 
 # fails if: a location loses security headers through nginx inheritance, or the API enables CORS/HSTS
 expect_header() {
@@ -295,7 +295,7 @@ wait_for "the run's workflow span at the OTLP receiver; check workflowIntercepto
   sh -c "docker logs '$id-otlp-worker' 2>&1 | grep -q 'workflow span'"
 wait_for "the model's span at the OTLP receiver; check the --import of dist/instrument.mjs in the worker's image" \
   sh -c "docker logs '$id-otlp-worker' 2>&1 | grep -q 'model span'"
-docker rm -f "$id-otlp-worker" >/dev/null
+docker rm -f -v "$id-otlp-worker" >/dev/null
 
 echo "== core: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e QDRANT_URL=http://qdrant:6334 "agora-core:$id" 2>&1); then
@@ -318,7 +318,7 @@ start_core() { # start_core [extra docker run options...]
 start_core
 core="http://$(docker port "$id-core" 3100/tcp | head -n1)"
 wait_for "GET /health on the core" curl -fsS "$core/health"
-docker rm -f "$id-core" >/dev/null
+docker rm -f -v "$id-core" >/dev/null
 # The same database again: the migrations are already there, and the Core starts all the same.
 docker run -d --name "$id-otlp-core" --network "$id" --network-alias otlp-core --entrypoint node "agora-api:$id" -e '
   require("node:http").createServer((req, res) => {
@@ -351,7 +351,7 @@ curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_token" -H "c
   | grep -q '"chunks":\[\]' || { echo "the Core's search inside the filter did not answer" >&2; exit 1; }
 wait_for "the search's span at the OTLP receiver; check the telemetry of rust/crates/core" \
   sh -c "docker logs '$id-otlp-core' 2>&1 | grep -q 'search span'"
-docker rm -f "$id-core" "$id-otlp-core" "$id-qdrant" >/dev/null
+docker rm -f -v "$id-core" "$id-otlp-core" "$id-qdrant" >/dev/null
 
 echo "== api: 503 with Redis down"
 docker stop "$id-redis" >/dev/null

@@ -4,7 +4,7 @@ Workspace Cargo dos serviços em Rust (ADR-0012): o núcleo de dados, que já ex
 
 | Crate | O que é |
 | --- | --- |
-| `crates/core` (`agora-core`) | O Core: data sources, documentos divididos em trechos e com embeddings, e a busca só dentro do filtro (#238, ADR-0041). |
+| `crates/core` (`agora-core`) | O Core: data sources, documentos divididos em trechos e com embeddings, e a busca só dentro do filtro (#238, ADR-0042). |
 
 O que vale para todos:
 

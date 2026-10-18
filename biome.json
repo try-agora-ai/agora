@@ -97,7 +97,13 @@
       }
     },
     {
-      "includes": ["apps/*/src/config.ts", "apps/web/vite.config.ts", "tests/config.ts", "scripts/**"],
+      "includes": [
+        "apps/*/src/config.ts",
+        "apps/web/vite.config.ts",
+        "tests/config.ts",
+        "e2e/support/config.ts",
+        "scripts/**"
+      ],
       "linter": {
         "rules": {
           "style": {
