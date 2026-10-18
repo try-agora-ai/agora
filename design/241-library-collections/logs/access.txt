@@ -13,36 +13,36 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Collections / Product docs · Access · pending founder approval": "PpBvt" (= screen)
-"Page": "B5xXA"
-"Sidebar": "MnBc2"
-"Content": "Z1JkVU"
-"Main": "pBCjO"
-"Back": "vgtVV"
-"Icon / Lucide / chevron-left": "wDNrz"
-"Label": "WcPZJ"
-"Title": "esqwa"
-"Icon": "jS2F5"
-"Icon / Lucide / layers": "YYabB"
-"Texts": "pxdlk"
-"Name": "g1x3r7"
-"Meta": "t91My"
-"Edit": "ykhv0"
-"Remove": "liXGs"
-"Tabs": "m0qzW8"
-"Access · 6": "t1tN6"
-"Content · 5": "dFjDk"
-"Access": "Q7c7y"
-"Head": "Z4qxTj"
-"About": "a3MSLt"
-"Give access": "iQexF"
-"List": "oEfuK"
-"Ana Lima": "tnhoi"
-"Carla Dias": "bxCmC"
-"Bruno Costa": "t9qc7"
-"Diego Alves": "s9bts"
-"Elisa Rocha": "s8ru6u"
-"Felipe Nunes": "c8PFkN"
+"Library / Collections / Product docs · Access · pending founder approval": "KJGSe" (= screen)
+"Page": "X4AngC"
+"Sidebar": "CSAwo"
+"Content": "N7P70e"
+"Main": "XJAg0"
+"Back": "Hronj"
+"Icon / Lucide / chevron-left": "T92cFv"
+"Label": "UC004"
+"Title": "xaBsN"
+"Icon": "S76Off"
+"Icon / Lucide / layers": "M7liVx"
+"Texts": "GZuux"
+"Name": "dAxAB"
+"Meta": "D9FQz"
+"Edit": "QFwBs"
+"Remove": "UGEiM"
+"Tabs": "Kw5ug"
+"Access · 6": "L7yQw"
+"Content · 5": "QWauT"
+"Access": "yij99"
+"Head": "zasV9"
+"About": "DWCKj"
+"Give access": "PztPN"
+"List": "UglSB"
+"Ana Lima": "mLLaX"
+"Carla Dias": "n7qOhX"
+"Bruno Costa": "Bjgku"
+"Diego Alves": "kXT4F"
+"Elisa Rocha": "zPEe3"
+"Felipe Nunes": "MCplV"
 ```
 
 ## issues detected:
@@ -60,39 +60,39 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Collections / Give access · pending founder approval": "X5vBYJ" (= screen)
-"Page": "W1jeg"
-"Sidebar": "ljd6O"
-"Content": "kc3LI"
-"Main": "K64uYb"
-"Back": "Lu3s8"
-"Icon / Lucide / chevron-left": "p5the"
-"Label": "WWoaS"
-"Title": "eaAaq"
-"Icon": "ZN4ff"
-"Icon / Lucide / layers": "uNwzB"
-"Texts": "e6CDz"
-"Name": "YETQz"
-"Meta": "yF5Ia"
-"Edit": "ESgf5"
-"Remove": "JMnEN"
-"Tabs": "EZ4KF"
-"Access · 6": "WFRtD"
-"Content · 5": "buZUf"
-"Access": "Mn2Db"
-"Head": "V8u0DV"
-"About": "XvLr8"
-"Give access": "I4Uoq"
-"List": "t6VAIo"
-"Ana Lima": "R2xKQF"
-"Carla Dias": "oLc1t"
-"Bruno Costa": "VTeUQ"
-"Diego Alves": "m0ODC"
-"Elisa Rocha": "FR7J0"
-"Felipe Nunes": "dpRuk"
-"Scrim": "b2dkdY"
-"Dialog": "Smc0Q"
-"Body": "Q4S48U"
+"Library / Collections / Give access · pending founder approval": "D34m0" (= screen)
+"Page": "HoBGw"
+"Sidebar": "JxsTc"
+"Content": "DrklJ"
+"Main": "y9XLb1"
+"Back": "bSemZ"
+"Icon / Lucide / chevron-left": "uBjsX"
+"Label": "KyOfl"
+"Title": "TMVBb"
+"Icon": "ImaRH"
+"Icon / Lucide / layers": "JT0Vm"
+"Texts": "uBwmk"
+"Name": "I6ZxF"
+"Meta": "E2cumB"
+"Edit": "k1Cbn"
+"Remove": "V2Gsi"
+"Tabs": "nZZwX"
+"Access · 6": "lOhSK"
+"Content · 5": "B1qnk"
+"Access": "E8qXw"
+"Head": "BCj7Q"
+"About": "CcuwF"
+"Give access": "H6Glb"
+"List": "ao45G"
+"Ana Lima": "JcPnP"
+"Carla Dias": "t5p8vn"
+"Bruno Costa": "k7ItAx"
+"Diego Alves": "d7ad4"
+"Elisa Rocha": "w2GczZ"
+"Felipe Nunes": "LdgQn"
+"Scrim": "n2joq"
+"Dialog": "PfnVN"
+"Body": "m9nZG"
 ```
 
 ## issues detected:
@@ -112,38 +112,38 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Collections / Remove access · pending founder approval": "C2Yhs" (= screen)
-"Page": "kcHVI"
-"Sidebar": "vvNLL"
-"Content": "juzSP"
-"Main": "KHHkA"
-"Back": "f3BTG1"
-"Icon / Lucide / chevron-left": "M2ewz7"
-"Label": "KarsJ"
-"Title": "iYUad"
-"Icon": "Q8yBN"
-"Icon / Lucide / layers": "R0CMG"
-"Texts": "DFEkH"
-"Name": "d75bWY"
-"Meta": "J4JXHe"
-"Edit": "cmYK2"
-"Remove": "p4G36"
-"Tabs": "VsXMe"
-"Access · 6": "olUwt"
-"Content · 5": "A1T3X"
-"Access": "AZD0Y"
-"Head": "WsrwB"
-"About": "JJqFK"
-"Give access": "t0TkX"
-"List": "eTvEM"
-"Ana Lima": "t4aQpN"
-"Carla Dias": "AOPNU"
-"Bruno Costa": "tw0Hs"
-"Diego Alves": "PnfPl"
-"Elisa Rocha": "pUrra"
-"Felipe Nunes": "c36kCm"
-"Scrim": "w2YcV"
-"Dialog": "o9d4Yo"
+"Library / Collections / Remove access · pending founder approval": "KBhsi" (= screen)
+"Page": "N2hPu"
+"Sidebar": "mHh2C"
+"Content": "JvllC"
+"Main": "kna5W"
+"Back": "aULAx"
+"Icon / Lucide / chevron-left": "Vxmy2"
+"Label": "h5R9e"
+"Title": "dFaaI"
+"Icon": "MQHIv"
+"Icon / Lucide / layers": "SVgmx"
+"Texts": "HdQdr"
+"Name": "gk6s6"
+"Meta": "A6fcZg"
+"Edit": "eEOTJ"
+"Remove": "g2KFN7"
+"Tabs": "ae6Fe"
+"Access · 6": "Gn5LF"
+"Content · 5": "uKiWG"
+"Access": "ZHUjS"
+"Head": "MAf6i"
+"About": "FiP20"
+"Give access": "uwEGG"
+"List": "M5LMSD"
+"Ana Lima": "BKPnz"
+"Carla Dias": "oKVjO"
+"Bruno Costa": "QoFG8"
+"Diego Alves": "sEvKX"
+"Elisa Rocha": "x5rPC"
+"Felipe Nunes": "ZvPlC"
+"Scrim": "Z2Rwz"
+"Dialog": "hcCoK"
 ```
 
 ## issues detected:
@@ -162,33 +162,33 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Collections / Board materials · Only Owners · pending founder approval": "gzUMi" (= screen)
-"Page": "drkjg"
-"Sidebar": "XDkwM"
-"Content": "nLHqS"
-"Main": "OIvaN"
-"Back": "L4d42"
-"Icon / Lucide / chevron-left": "X1ir6r"
-"Label": "S4CNZu"
-"Title": "Wgqjl"
-"Icon": "w3xkiS"
-"Icon / Lucide / layers": "lXGcZ"
-"Texts": "VUZ5O"
-"Name": "opoYd"
-"Meta": "a32GHl"
-"Edit": "GhsZz"
-"Remove": "M3d0Bu"
-"Tabs": "hLzY6"
-"Access · 2": "GOGp8"
-"Content · 1": "SJ5TA"
-"Access": "S3NRX"
-"Head": "Cm4PF"
-"About": "We4bK"
-"Give access": "h5sq4V"
-"List": "pnpHQ"
-"Ana Lima": "Ke78X"
-"Carla Dias": "UNRky"
-"Nobody else": "C1qDV"
+"Library / Collections / Board materials · Only Owners · pending founder approval": "XU8nN" (= screen)
+"Page": "R0b5Xh"
+"Sidebar": "A1qgA"
+"Content": "FJ3oI"
+"Main": "B6q3LR"
+"Back": "QY4vP"
+"Icon / Lucide / chevron-left": "JhUac"
+"Label": "Ra74S"
+"Title": "PC9dz"
+"Icon": "RX6GY"
+"Icon / Lucide / layers": "PTRgR"
+"Texts": "hyMDT"
+"Name": "pXiqy"
+"Meta": "qtMVd"
+"Edit": "NbKDu"
+"Remove": "llBBA"
+"Tabs": "f3dXW"
+"Access · 2": "c1Dr9z"
+"Content · 1": "dzN1y"
+"Access": "xK3vK"
+"Head": "WRXee"
+"About": "K0fJp"
+"Give access": "C911H"
+"List": "AcThz"
+"Ana Lima": "r2LcaM"
+"Carla Dias": "t4HQLf"
+"Nobody else": "v6BAH"
 ```
 
 ## issues detected:
@@ -206,26 +206,26 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Collections / Member view · Product docs · pending founder approval": "tPyqQ" (= screen)
-"Page": "wDWIb"
-"Sidebar": "bXVrh"
-"Content": "zEmw6"
-"Main": "Ckx5f"
-"Back": "t7YWBy"
-"Icon / Lucide / chevron-left": "r2J5mO"
-"Label": "n7k8O"
-"Title": "i8BN23"
-"Icon": "ke47L"
-"Icon / Lucide / layers": "jeOJq"
-"Texts": "FP1IN"
-"Name": "rnxa8"
-"Meta": "H8uhr"
-"Content": "ES3bc"
-"Roadmap": "japzQ"
-"Specs": "J3e1s"
-"Team handbook": "K28nhR"
-"Google Drive": "dmYBP"
-"sales-playbook.docx": "U6e2B"
+"Library / Collections / Member view · Product docs · pending founder approval": "I6GS3" (= screen)
+"Page": "C8kUR"
+"Sidebar": "O7KwjD"
+"Content": "UAigu"
+"Main": "k1HGzJ"
+"Back": "yg07V"
+"Icon / Lucide / chevron-left": "noijl"
+"Label": "a2BlNK"
+"Title": "aU3jv"
+"Icon": "aQWQ0"
+"Icon / Lucide / layers": "g2ICqi"
+"Texts": "f8NC3"
+"Name": "E1qo0n"
+"Meta": "Bx7qf"
+"Content": "SQxrE"
+"Roadmap": "sQBUY"
+"Specs": "xRLdq"
+"Team handbook": "f2CFg"
+"Product specs": "trxmr"
+"Files": "jKWlV"
 ```
 
 ## issues detected:
@@ -242,22 +242,22 @@ Global variables (e.g. screen) carry over to subsequent calls!
 ## Created nodes by name
 Ids are strings - quote them when used in code. Entries marked `(= variable)` are also held by that global variable, usable directly in later calls:
 ```
-"Library / Collections / Member view · Direct link · pending founder approval": "ClZtJ" (= screen)
-"Page": "xfhA7"
-"Sidebar": "hNTBu"
-"Content": "bQDLE"
-"Main": "DvXwF"
-"Empty": "kp7en"
-"Icon": "JGQSs"
-"Icon / Lucide / file-question": "PJCzt"
-"Texts": "ycIbc"
-"Title": "ZclLc"
-"Body": "W6KUM"
-"Go to Collections": "WNboG"
+"Library / Collections / Member view · Direct link · pending founder approval": "Px8Zq" (= screen)
+"Page": "dhz27"
+"Sidebar": "gxBYN"
+"Content": "fhKo3"
+"Main": "rxJA2"
+"Empty": "NWxLo"
+"Icon": "upaHR"
+"Icon / Lucide / file-question": "j3Btbr"
+"Texts": "vqt8x"
+"Title": "E5bKAL"
+"Body": "lZODx"
+"Go to Collections": "jIfYr"
 ```
 
 ## issues detected:
-- Icon 'file-question' on node 'PJCzt' was not found in the 'lucide' icon set.
+- Icon 'file-question' on node 'j3Btbr' was not found in the 'lucide' icon set.
 - Node 'agora:app-sidebar-library-some-content' has 'fill_container' sizing but is not inside a flexbox layout. Make sure parent has 'layout' property set.
 
 
@@ -269,12 +269,12 @@ OK
 Global variables (e.g. ids) carry over to subsequent calls!
 
 ## Print output
-Exported /tmp/pen-access-EQ6d4o/PpBvt.png  
-Exported /tmp/pen-access-EQ6d4o/X5vBYJ.png  
-Exported /tmp/pen-access-EQ6d4o/C2Yhs.png  
-Exported /tmp/pen-access-EQ6d4o/gzUMi.png  
-Exported /tmp/pen-access-EQ6d4o/tPyqQ.png  
-Exported /tmp/pen-access-EQ6d4o/ClZtJ.png
+Exported /tmp/pen-access-1sTu2v/KJGSe.png  
+Exported /tmp/pen-access-1sTu2v/D34m0.png  
+Exported /tmp/pen-access-1sTu2v/KBhsi.png  
+Exported /tmp/pen-access-1sTu2v/XU8nN.png  
+Exported /tmp/pen-access-1sTu2v/I6GS3.png  
+Exported /tmp/pen-access-1sTu2v/Px8Zq.png
 
 
 Saved /home/acer-nitro/work/agora-wt-241/design/241-library-collections/access.pen
