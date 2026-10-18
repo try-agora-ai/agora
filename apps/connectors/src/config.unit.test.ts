@@ -33,6 +33,12 @@ it("the configuration holds no address of another service's database", () => {
   expect(config.databaseUrl).toBe("postgres://agora:agora@localhost:5432/agora_connectors");
 });
 
+// fails if: the Connectors listen by default on 3200, the credentials vault's port, and the two cannot run side by side
+// on a development machine (#243)
+it("the Connectors listen on 3300 by default", () => {
+  expect(loadConfig(required).port).toBe(3300);
+});
+
 // fails if: a token short enough to guess is accepted, or the refusal prints the token instead of the variable's name
 it("a short token is refused by the variable's name, never by its value", () => {
   expect(() => loadConfig({ ...required, CONNECTORS_API_TOKEN: "short-secret" })).toThrow(

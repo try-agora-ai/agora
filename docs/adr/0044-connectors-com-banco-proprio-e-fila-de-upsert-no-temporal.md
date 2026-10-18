@@ -1,4 +1,4 @@
-# ADR-0043: Os Connectors são um serviço TypeScript com banco próprio, a fila de upsert é um workflow do Temporal por documento com o payload no armazenamento de objetos, e as fontes entram por OAuth de um Owner e por varredura
+# ADR-0044: Os Connectors são um serviço TypeScript com banco próprio, a fila de upsert é um workflow do Temporal por documento com o payload no armazenamento de objetos, e as fontes entram por OAuth de um Owner e por varredura
 
 Status: proposta
 Data: 2026-10-18

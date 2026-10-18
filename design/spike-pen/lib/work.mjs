@@ -441,4 +441,57 @@ export const workHeaders = headerVariants.map(([context, rename, online]) => {
   );
 });
 
-export const rows = [];
+// #242 (proposal, founder's acceptance pending): the Collections tab of the side panel, as Active=Activity: Members,
+// inactive, then Collections (design/242-room-collections/).
+const collectionsHeader = component(
+  "side-panel-header-collections",
+  "Work",
+  "Side panel header",
+  { Active: "Collections" },
+  {
+    width: 312,
+    height: 52,
+    layout: "horizontal",
+    gap: "$spacing/2",
+    alignItems: "center",
+    children: [
+      {
+        type: "frame",
+        id: "side-panel-header-collections-members",
+        name: "Members",
+        layout: "horizontal",
+        padding: "$spacing/2",
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        children: [icon("side-panel-header-collections-members-icon", "users", 18, "$color/muted-foreground")],
+      },
+      {
+        type: "frame",
+        id: "side-panel-header-collections-tab",
+        name: "Tab",
+        height: 36,
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: [0, "$spacing/2"],
+        alignItems: "center",
+        cornerRadius: "$radius/lg",
+        fill: "$color/muted",
+        children: [
+          icon("side-panel-header-collections-icon", "layers", 18, "$color/foreground"),
+          text("side-panel-header-collections-label", "Label", "Collections", 14, "400", "$color/foreground"),
+        ],
+      },
+      { type: "frame", id: "side-panel-header-collections-spacer", name: "Spacer", width: "fill_container", height: 1 },
+      {
+        type: "ref",
+        id: "side-panel-header-collections-close",
+        name: "Close",
+        ref: "button-ghost-icon",
+        descendants: { "button-ghost-icon-glyph": { icon: "x", name: "Icon / Lucide / x" } },
+      },
+    ],
+  },
+);
+
+// #242: the rows of Work; the areas after it in build-lib.mjs move down, and nothing above them moves.
+export const rows = [[collectionsHeader]];

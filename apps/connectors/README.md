@@ -1,6 +1,6 @@
 # apps/connectors
 
-O serviço de Connectors (#244, ADR-0043): a sincronização das fontes externas e a fila de upsert que leva cada documento ao Core. Num processo só, o HTTP interno (Hono), que só a API chama, com token, e o worker do Temporal.
+O serviço de Connectors (#244, ADR-0044): a sincronização das fontes externas e a fila de upsert que leva cada documento ao Core. Num processo só, o HTTP interno (Hono), que só a API chama, com token, e o worker do Temporal.
 
 - **Banco próprio** `agora_connectors` (ADR-0004), conhecido só por `CONNECTORS_DATABASE_URL`. As migrations ficam em `migrations/` e são aplicadas na partida. Para gerar uma nova depois de mudar `src/db/schema.ts`: `bun run --cwd apps/connectors db:generate --name <nome>`.
 - **Fila de upsert:** `POST /v1/upserts` recebe o pedido de upsert do Core (`CoreContract.UpsertDocumentRequest`), grava o payload no armazenamento de objetos e inicia um workflow por documento, na task queue `upsert-queue`, que carrega só ids. `GET /v1/upserts/latest` diz como terminou o último upsert de um documento: `indexed`, `truncated` ou `failed` com o motivo.

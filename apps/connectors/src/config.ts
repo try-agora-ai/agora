@@ -9,7 +9,7 @@ const ConnectorsEnv = z
   .object({
     /** ADR-0004: the Connectors' own database, and the only one they know. */
     CONNECTORS_DATABASE_URL: z.string().min(1),
-    CONNECTORS_PORT: z.coerce.number().int().min(1).max(65_535).default(3200),
+    CONNECTORS_PORT: z.coerce.number().int().min(1).max(65_535).default(3300),
     /** The token the API presents on the internal routes; the API is their only caller. */
     CONNECTORS_API_TOKEN: token,
     /** The Core's internal API, and the Connectors' token in its `CORE_CALLER_TOKENS` (ADR-0042). */

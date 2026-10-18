@@ -47,6 +47,6 @@ COPY --from=build /repo/apps/connectors/dist ./apps/connectors/dist
 COPY apps/connectors/migrations ./apps/connectors/migrations
 WORKDIR /app/apps/connectors
 USER node
-EXPOSE 3200
+EXPOSE 3300
 # The telemetry entry loads first (ADR-0033); without OTEL_EXPORTER_OTLP_ENDPOINT it starts nothing.
 CMD ["node", "--enable-source-maps", "--import", "./dist/instrument.mjs", "dist/main.mjs"]

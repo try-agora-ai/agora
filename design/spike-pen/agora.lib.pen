@@ -17042,6 +17042,2740 @@
     },
     {
       "type": "frame",
+      "id": "source-icon-notion",
+      "name": "Conversation / Source icon / Source=Notion",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Source icon",
+        "variant": {
+          "Source": "Notion"
+        }
+      },
+      "width": 16,
+      "height": 16,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/foreground",
+      "children": [
+        {
+          "type": "text",
+          "id": "source-icon-notion-glyph",
+          "name": "Glyph",
+          "content": "N",
+          "fontFamily": "$font/sans",
+          "fontSize": 10,
+          "fontWeight": "700",
+          "fill": "$color/background"
+        }
+      ],
+      "x": 0,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "source-icon-google-drive",
+      "name": "Conversation / Source icon / Source=Google Drive",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Source icon",
+        "variant": {
+          "Source": "Google Drive"
+        }
+      },
+      "width": 16,
+      "height": 16,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/accent",
+      "children": [
+        {
+          "type": "icon",
+          "id": "source-icon-google-drive-glyph",
+          "name": "Icon / Lucide / triangle",
+          "library": "lucide",
+          "icon": "triangle",
+          "width": 10,
+          "height": 10,
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 96,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "source-icon-file",
+      "name": "Conversation / Source icon / Source=File",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Source icon",
+        "variant": {
+          "Source": "File"
+        }
+      },
+      "width": 16,
+      "height": 16,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "source-icon-file-glyph",
+          "name": "Icon / Lucide / file-text",
+          "library": "lucide",
+          "icon": "file-text",
+          "width": 10,
+          "height": 10,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 192,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "system-line-collection-added",
+      "name": "Conversation / System line / Event=Collection added",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Collection added"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-collection-added-icon",
+          "name": "Icon / Lucide / layers-plus",
+          "library": "lucide",
+          "icon": "layers-plus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-collection-added-text",
+          "name": "Text",
+          "content": "Carla Dias added the Collection Sales playbook",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 288,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "system-line-collection-removed",
+      "name": "Conversation / System line / Event=Collection removed",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Collection removed"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-collection-removed-icon",
+          "name": "Icon / Lucide / circle-minus",
+          "library": "lucide",
+          "icon": "circle-minus",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-collection-removed-text",
+          "name": "Text",
+          "content": "Carla Dias removed the Collection Onboarding",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 1088,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "citation-notion-default",
+      "name": "Conversation / Citation / Source=Notion, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "Notion",
+          "State": "Default"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-notion-default-icon",
+          "name": "Source icon",
+          "ref": "source-icon-notion"
+        },
+        {
+          "type": "text",
+          "id": "citation-notion-default-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 0,
+      "y": 20400
+    },
+    {
+      "type": "frame",
+      "id": "citation-notion-hover",
+      "name": "Conversation / Citation / Source=Notion, State=Hover",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "Notion",
+          "State": "Hover"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/accent",
+      "stroke": "$color/accent",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-notion-hover-icon",
+          "name": "Source icon",
+          "ref": "source-icon-notion"
+        },
+        {
+          "type": "text",
+          "id": "citation-notion-hover-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 680,
+      "y": 20400
+    },
+    {
+      "type": "frame",
+      "id": "citation-notion-focus",
+      "name": "Conversation / Citation / Source=Notion, State=Focus",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "Notion",
+          "State": "Focus"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/accent",
+      "stroke": "$color/ring",
+      "strokeWidth": 2,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-notion-focus-icon",
+          "name": "Source icon",
+          "ref": "source-icon-notion"
+        },
+        {
+          "type": "text",
+          "id": "citation-notion-focus-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 1360,
+      "y": 20400
+    },
+    {
+      "type": "frame",
+      "id": "citation-notion-missing",
+      "name": "Conversation / Citation / Source=Notion, State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "Notion",
+          "State": "Missing"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-notion-missing-icon",
+          "name": "Source icon",
+          "ref": "source-icon-notion",
+          "opacity": 0.5
+        },
+        {
+          "type": "text",
+          "id": "citation-notion-missing-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 2040,
+      "y": 20400
+    },
+    {
+      "type": "frame",
+      "id": "citation-google-drive-default",
+      "name": "Conversation / Citation / Source=Google Drive, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "Google Drive",
+          "State": "Default"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-google-drive-default-icon",
+          "name": "Source icon",
+          "ref": "source-icon-google-drive"
+        },
+        {
+          "type": "text",
+          "id": "citation-google-drive-default-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 2720,
+      "y": 20400
+    },
+    {
+      "type": "frame",
+      "id": "citation-google-drive-hover",
+      "name": "Conversation / Citation / Source=Google Drive, State=Hover",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "Google Drive",
+          "State": "Hover"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/accent",
+      "stroke": "$color/accent",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-google-drive-hover-icon",
+          "name": "Source icon",
+          "ref": "source-icon-google-drive"
+        },
+        {
+          "type": "text",
+          "id": "citation-google-drive-hover-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 3400,
+      "y": 20400
+    },
+    {
+      "type": "frame",
+      "id": "citation-google-drive-focus",
+      "name": "Conversation / Citation / Source=Google Drive, State=Focus",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "Google Drive",
+          "State": "Focus"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/accent",
+      "stroke": "$color/ring",
+      "strokeWidth": 2,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-google-drive-focus-icon",
+          "name": "Source icon",
+          "ref": "source-icon-google-drive"
+        },
+        {
+          "type": "text",
+          "id": "citation-google-drive-focus-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 20800
+    },
+    {
+      "type": "frame",
+      "id": "citation-google-drive-missing",
+      "name": "Conversation / Citation / Source=Google Drive, State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "Google Drive",
+          "State": "Missing"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-google-drive-missing-icon",
+          "name": "Source icon",
+          "ref": "source-icon-google-drive",
+          "opacity": 0.5
+        },
+        {
+          "type": "text",
+          "id": "citation-google-drive-missing-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 680,
+      "y": 20800
+    },
+    {
+      "type": "frame",
+      "id": "citation-file-default",
+      "name": "Conversation / Citation / Source=File, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "File",
+          "State": "Default"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-file-default-icon",
+          "name": "Source icon",
+          "ref": "source-icon-file"
+        },
+        {
+          "type": "text",
+          "id": "citation-file-default-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/foreground"
+        }
+      ],
+      "x": 1360,
+      "y": 20800
+    },
+    {
+      "type": "frame",
+      "id": "citation-file-hover",
+      "name": "Conversation / Citation / Source=File, State=Hover",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "File",
+          "State": "Hover"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/accent",
+      "stroke": "$color/accent",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-file-hover-icon",
+          "name": "Source icon",
+          "ref": "source-icon-file"
+        },
+        {
+          "type": "text",
+          "id": "citation-file-hover-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 2040,
+      "y": 20800
+    },
+    {
+      "type": "frame",
+      "id": "citation-file-focus",
+      "name": "Conversation / Citation / Source=File, State=Focus",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "File",
+          "State": "Focus"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/accent",
+      "stroke": "$color/ring",
+      "strokeWidth": 2,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-file-focus-icon",
+          "name": "Source icon",
+          "ref": "source-icon-file"
+        },
+        {
+          "type": "text",
+          "id": "citation-file-focus-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/accent-foreground"
+        }
+      ],
+      "x": 2720,
+      "y": 20800
+    },
+    {
+      "type": "frame",
+      "id": "citation-file-missing",
+      "name": "Conversation / Citation / Source=File, State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation",
+        "variant": {
+          "Source": "File",
+          "State": "Missing"
+        }
+      },
+      "height": 20,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "ref",
+          "id": "citation-file-missing-icon",
+          "name": "Source icon",
+          "ref": "source-icon-file",
+          "opacity": 0.5
+        },
+        {
+          "type": "text",
+          "id": "citation-file-missing-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 11,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 3400,
+      "y": 20800
+    },
+    {
+      "type": "frame",
+      "id": "citation-card-notion-default",
+      "name": "Conversation / Citation card / Source=Notion, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation card",
+        "variant": {
+          "Source": "Notion",
+          "State": "Default"
+        }
+      },
+      "width": 360,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "citation-card-notion-default-head",
+          "name": "Source",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "citation-card-notion-default-icon",
+              "name": "Source icon",
+              "ref": "source-icon-notion"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-notion-default-location",
+              "name": "Location",
+              "content": "Notion · Product wiki",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "citation-card-notion-default-title",
+          "name": "Title",
+          "content": "Roadmap",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-notion-default-quote",
+          "name": "Quote",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "citation-card-notion-default-bar",
+              "name": "Bar",
+              "width": 2,
+              "height": "fill_container",
+              "cornerRadius": "$radius/full",
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-notion-default-passage",
+              "name": "Passage",
+              "content": "Onboarding drop-off at step 3 is 38%, above the 25% target we set for the launch.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-notion-default-open",
+          "name": "Open",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "citation-card-notion-default-open-label",
+              "name": "Label",
+              "content": "Open in Notion",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/primary",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "icon",
+              "id": "citation-card-notion-default-open-icon",
+              "name": "Icon / Lucide / external-link",
+              "library": "lucide",
+              "icon": "external-link",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/primary"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 21200
+    },
+    {
+      "type": "frame",
+      "id": "citation-card-notion-missing",
+      "name": "Conversation / Citation card / Source=Notion, State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation card",
+        "variant": {
+          "Source": "Notion",
+          "State": "Missing"
+        }
+      },
+      "width": 360,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "citation-card-notion-missing-head",
+          "name": "Source",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "citation-card-notion-missing-icon",
+              "name": "Source icon",
+              "ref": "source-icon-notion"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-notion-missing-location",
+              "name": "Location",
+              "content": "Notion · Product wiki",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "citation-card-notion-missing-title",
+          "name": "Title",
+          "content": "Pricing 2025",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-notion-missing-quote",
+          "name": "Quote",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "citation-card-notion-missing-bar",
+              "name": "Bar",
+              "width": 2,
+              "height": "fill_container",
+              "cornerRadius": "$radius/full",
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-notion-missing-passage",
+              "name": "Passage",
+              "content": "Annual plans keep the 2025 price until renewal; monthly plans move in January.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-notion-missing-foot",
+          "name": "Foot",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "ref",
+              "id": "citation-card-notion-missing-badge",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Deleted in Notion"
+                },
+                "badge-destructive-icon": {
+                  "enabled": true,
+                  "icon": "circle-alert",
+                  "name": "Icon / Lucide / circle-alert"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "citation-card-notion-missing-note",
+              "name": "Note",
+              "content": "This is the passage the agent read before the document was deleted.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 440,
+      "y": 21200
+    },
+    {
+      "type": "frame",
+      "id": "citation-card-google-drive-default",
+      "name": "Conversation / Citation card / Source=Google Drive, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation card",
+        "variant": {
+          "Source": "Google Drive",
+          "State": "Default"
+        }
+      },
+      "width": 360,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "citation-card-google-drive-default-head",
+          "name": "Source",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "citation-card-google-drive-default-icon",
+              "name": "Source icon",
+              "ref": "source-icon-google-drive"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-google-drive-default-location",
+              "name": "Location",
+              "content": "Google Drive · Product specs",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "citation-card-google-drive-default-title",
+          "name": "Title",
+          "content": "Pricing review",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-google-drive-default-quote",
+          "name": "Quote",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "citation-card-google-drive-default-bar",
+              "name": "Bar",
+              "width": 2,
+              "height": "fill_container",
+              "cornerRadius": "$radius/full",
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-google-drive-default-passage",
+              "name": "Passage",
+              "content": "The copy of the new pricing page is waiting for legal; approval is expected after Thursday.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-google-drive-default-open",
+          "name": "Open",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "citation-card-google-drive-default-open-label",
+              "name": "Label",
+              "content": "Open in Google Drive",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/primary",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "icon",
+              "id": "citation-card-google-drive-default-open-icon",
+              "name": "Icon / Lucide / external-link",
+              "library": "lucide",
+              "icon": "external-link",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/primary"
+            }
+          ]
+        }
+      ],
+      "x": 880,
+      "y": 21200
+    },
+    {
+      "type": "frame",
+      "id": "citation-card-google-drive-missing",
+      "name": "Conversation / Citation card / Source=Google Drive, State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation card",
+        "variant": {
+          "Source": "Google Drive",
+          "State": "Missing"
+        }
+      },
+      "width": 360,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "citation-card-google-drive-missing-head",
+          "name": "Source",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "citation-card-google-drive-missing-icon",
+              "name": "Source icon",
+              "ref": "source-icon-google-drive"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-google-drive-missing-location",
+              "name": "Location",
+              "content": "Google Drive · Product specs",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "citation-card-google-drive-missing-title",
+          "name": "Title",
+          "content": "Pricing 2025",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-google-drive-missing-quote",
+          "name": "Quote",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "citation-card-google-drive-missing-bar",
+              "name": "Bar",
+              "width": 2,
+              "height": "fill_container",
+              "cornerRadius": "$radius/full",
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-google-drive-missing-passage",
+              "name": "Passage",
+              "content": "Annual plans keep the 2025 price until renewal; monthly plans move in January.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-google-drive-missing-foot",
+          "name": "Foot",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "ref",
+              "id": "citation-card-google-drive-missing-badge",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Deleted in Google Drive"
+                },
+                "badge-destructive-icon": {
+                  "enabled": true,
+                  "icon": "circle-alert",
+                  "name": "Icon / Lucide / circle-alert"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "citation-card-google-drive-missing-note",
+              "name": "Note",
+              "content": "This is the passage the agent read before the document was deleted.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 21600
+    },
+    {
+      "type": "frame",
+      "id": "citation-card-file-default",
+      "name": "Conversation / Citation card / Source=File, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation card",
+        "variant": {
+          "Source": "File",
+          "State": "Default"
+        }
+      },
+      "width": 360,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "citation-card-file-default-head",
+          "name": "Source",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "citation-card-file-default-icon",
+              "name": "Source icon",
+              "ref": "source-icon-file"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-file-default-location",
+              "name": "Location",
+              "content": "Files · Uploaded by Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "citation-card-file-default-title",
+          "name": "Title",
+          "content": "Support plan.pdf",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-file-default-quote",
+          "name": "Quote",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "citation-card-file-default-bar",
+              "name": "Bar",
+              "width": 2,
+              "height": "fill_container",
+              "cornerRadius": "$radius/full",
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-file-default-passage",
+              "name": "Passage",
+              "content": "There is no runbook for the new plan yet. Support needs two days to rehearse it before launch.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-file-default-open",
+          "name": "Open",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "citation-card-file-default-open-label",
+              "name": "Label",
+              "content": "Open file",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/primary",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "icon",
+              "id": "citation-card-file-default-open-icon",
+              "name": "Icon / Lucide / external-link",
+              "library": "lucide",
+              "icon": "external-link",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/primary"
+            }
+          ]
+        }
+      ],
+      "x": 440,
+      "y": 21600
+    },
+    {
+      "type": "frame",
+      "id": "citation-card-file-missing",
+      "name": "Conversation / Citation card / Source=File, State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Citation card",
+        "variant": {
+          "Source": "File",
+          "State": "Missing"
+        }
+      },
+      "width": 360,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/popover",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000000f",
+        "offset": {
+          "x": 0,
+          "y": 2
+        },
+        "blur": 8
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "citation-card-file-missing-head",
+          "name": "Source",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "citation-card-file-missing-icon",
+              "name": "Source icon",
+              "ref": "source-icon-file"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-file-missing-location",
+              "name": "Location",
+              "content": "Files · Uploaded by Ana Souza",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "citation-card-file-missing-title",
+          "name": "Title",
+          "content": "Pricing 2025",
+          "fontFamily": "$font/sans",
+          "fontSize": 14,
+          "fontWeight": "600",
+          "fill": "$color/foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-file-missing-quote",
+          "name": "Quote",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/3",
+          "children": [
+            {
+              "type": "frame",
+              "id": "citation-card-file-missing-bar",
+              "name": "Bar",
+              "width": 2,
+              "height": "fill_container",
+              "cornerRadius": "$radius/full",
+              "fill": "$color/border"
+            },
+            {
+              "type": "text",
+              "id": "citation-card-file-missing-passage",
+              "name": "Passage",
+              "content": "Annual plans keep the 2025 price until renewal; monthly plans move in January.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "citation-card-file-missing-foot",
+          "name": "Foot",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "children": [
+            {
+              "type": "ref",
+              "id": "citation-card-file-missing-badge",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Deleted from Files"
+                },
+                "badge-destructive-icon": {
+                  "enabled": true,
+                  "icon": "circle-alert",
+                  "name": "Icon / Lucide / circle-alert"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "citation-card-file-missing-note",
+              "name": "Note",
+              "content": "This is the passage the agent read before the document was deleted.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 880,
+      "y": 21600
+    },
+    {
+      "type": "frame",
+      "id": "source-item-notion-default",
+      "name": "Conversation / Source item / Source=Notion, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Source item",
+        "variant": {
+          "Source": "Notion",
+          "State": "Default"
+        }
+      },
+      "width": 500,
+      "height": 28,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "text",
+          "id": "source-item-notion-default-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "source-item-notion-default-icon",
+          "name": "Source icon",
+          "ref": "source-icon-notion"
+        },
+        {
+          "type": "text",
+          "id": "source-item-notion-default-title",
+          "name": "Title",
+          "content": "Roadmap",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "source-item-notion-default-location",
+          "name": "Location",
+          "content": "Notion · Product wiki",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "icon",
+          "id": "source-item-notion-default-open",
+          "name": "Icon / Lucide / external-link",
+          "library": "lucide",
+          "icon": "external-link",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 22000
+    },
+    {
+      "type": "frame",
+      "id": "source-item-notion-missing",
+      "name": "Conversation / Source item / Source=Notion, State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Source item",
+        "variant": {
+          "Source": "Notion",
+          "State": "Missing"
+        }
+      },
+      "width": 500,
+      "height": 28,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "text",
+          "id": "source-item-notion-missing-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "source-item-notion-missing-icon",
+          "name": "Source icon",
+          "ref": "source-icon-notion",
+          "opacity": 0.5
+        },
+        {
+          "type": "text",
+          "id": "source-item-notion-missing-title",
+          "name": "Title",
+          "content": "Pricing 2025",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "source-item-notion-missing-location",
+          "name": "Location",
+          "content": "Notion · Product wiki",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "source-item-notion-missing-badge",
+          "name": "State",
+          "ref": "badge-destructive",
+          "descendants": {
+            "badge-destructive-label": {
+              "content": "Deleted in Notion"
+            },
+            "badge-destructive-icon": {
+              "enabled": true,
+              "icon": "circle-alert",
+              "name": "Icon / Lucide / circle-alert"
+            }
+          }
+        }
+      ],
+      "x": 580,
+      "y": 22000
+    },
+    {
+      "type": "frame",
+      "id": "source-item-google-drive-default",
+      "name": "Conversation / Source item / Source=Google Drive, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Source item",
+        "variant": {
+          "Source": "Google Drive",
+          "State": "Default"
+        }
+      },
+      "width": 500,
+      "height": 28,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "text",
+          "id": "source-item-google-drive-default-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "source-item-google-drive-default-icon",
+          "name": "Source icon",
+          "ref": "source-icon-google-drive"
+        },
+        {
+          "type": "text",
+          "id": "source-item-google-drive-default-title",
+          "name": "Title",
+          "content": "Pricing review",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "source-item-google-drive-default-location",
+          "name": "Location",
+          "content": "Google Drive · Product specs",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "icon",
+          "id": "source-item-google-drive-default-open",
+          "name": "Icon / Lucide / external-link",
+          "library": "lucide",
+          "icon": "external-link",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 1160,
+      "y": 22000
+    },
+    {
+      "type": "frame",
+      "id": "source-item-google-drive-missing",
+      "name": "Conversation / Source item / Source=Google Drive, State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Source item",
+        "variant": {
+          "Source": "Google Drive",
+          "State": "Missing"
+        }
+      },
+      "width": 500,
+      "height": 28,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "text",
+          "id": "source-item-google-drive-missing-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "source-item-google-drive-missing-icon",
+          "name": "Source icon",
+          "ref": "source-icon-google-drive",
+          "opacity": 0.5
+        },
+        {
+          "type": "text",
+          "id": "source-item-google-drive-missing-title",
+          "name": "Title",
+          "content": "Pricing 2025",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "source-item-google-drive-missing-location",
+          "name": "Location",
+          "content": "Google Drive · Product specs",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "source-item-google-drive-missing-badge",
+          "name": "State",
+          "ref": "badge-destructive",
+          "descendants": {
+            "badge-destructive-label": {
+              "content": "Deleted in Google Drive"
+            },
+            "badge-destructive-icon": {
+              "enabled": true,
+              "icon": "circle-alert",
+              "name": "Icon / Lucide / circle-alert"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 22400
+    },
+    {
+      "type": "frame",
+      "id": "source-item-file-default",
+      "name": "Conversation / Source item / Source=File, State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Source item",
+        "variant": {
+          "Source": "File",
+          "State": "Default"
+        }
+      },
+      "width": 500,
+      "height": 28,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "text",
+          "id": "source-item-file-default-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "source-item-file-default-icon",
+          "name": "Source icon",
+          "ref": "source-icon-file"
+        },
+        {
+          "type": "text",
+          "id": "source-item-file-default-title",
+          "name": "Title",
+          "content": "Support plan.pdf",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "source-item-file-default-location",
+          "name": "Location",
+          "content": "Files · Uploaded by Ana Souza",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "icon",
+          "id": "source-item-file-default-open",
+          "name": "Icon / Lucide / external-link",
+          "library": "lucide",
+          "icon": "external-link",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 580,
+      "y": 22400
+    },
+    {
+      "type": "frame",
+      "id": "source-item-file-missing",
+      "name": "Conversation / Source item / Source=File, State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Source item",
+        "variant": {
+          "Source": "File",
+          "State": "Missing"
+        }
+      },
+      "width": 500,
+      "height": 28,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        0,
+        "$spacing/1"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "children": [
+        {
+          "type": "text",
+          "id": "source-item-file-missing-number",
+          "name": "Number",
+          "content": "1",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "source-item-file-missing-icon",
+          "name": "Source icon",
+          "ref": "source-icon-file",
+          "opacity": 0.5
+        },
+        {
+          "type": "text",
+          "id": "source-item-file-missing-title",
+          "name": "Title",
+          "content": "Pricing 2025",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "source-item-file-missing-location",
+          "name": "Location",
+          "content": "Files · Uploaded by Ana Souza",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "ref",
+          "id": "source-item-file-missing-badge",
+          "name": "State",
+          "ref": "badge-destructive",
+          "descendants": {
+            "badge-destructive-label": {
+              "content": "Deleted from Files"
+            },
+            "badge-destructive-icon": {
+              "enabled": true,
+              "icon": "circle-alert",
+              "name": "Icon / Lucide / circle-alert"
+            }
+          }
+        }
+      ],
+      "x": 1160,
+      "y": 22400
+    },
+    {
+      "type": "frame",
+      "id": "linked-collection-admin",
+      "name": "Room / Linked collection / View=Admin",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Linked collection",
+        "variant": {
+          "View": "Admin"
+        }
+      },
+      "width": 312,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "linked-collection-admin-tile",
+          "name": "Icon",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "linked-collection-admin-tile-glyph",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "linked-collection-admin-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "linked-collection-admin-name",
+              "name": "Name",
+              "content": "Product docs",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "linked-collection-admin-meta",
+              "name": "Meta",
+              "content": "Notion, Google Drive and Files · Added by Carla Dias",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "linked-collection-admin-remove",
+          "name": "Remove",
+          "ref": "button-ghost-icon",
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "x",
+              "name": "Icon / Lucide / x"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 22800
+    },
+    {
+      "type": "frame",
+      "id": "linked-collection-member",
+      "name": "Room / Linked collection / View=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Linked collection",
+        "variant": {
+          "View": "Member"
+        }
+      },
+      "width": 312,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "linked-collection-member-tile",
+          "name": "Icon",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "linked-collection-member-tile-glyph",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "linked-collection-member-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "linked-collection-member-name",
+              "name": "Name",
+              "content": "Product docs",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "linked-collection-member-meta",
+              "name": "Meta",
+              "content": "Notion, Google Drive and Files · Added by Carla Dias",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 392,
+      "y": 22800
+    },
+    {
+      "type": "frame",
+      "id": "collection-option-unchecked",
+      "name": "Room / Collection option / State=Unchecked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Collection option",
+        "variant": {
+          "State": "Unchecked"
+        }
+      },
+      "width": 512,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "collection-option-unchecked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/background",
+          "stroke": "$color/input",
+          "strokeWidth": 1,
+          "children": []
+        },
+        {
+          "type": "frame",
+          "id": "collection-option-unchecked-tile",
+          "name": "Icon",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-option-unchecked-tile-glyph",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-option-unchecked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "collection-option-unchecked-name",
+              "name": "Name",
+              "content": "Sales playbook",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "collection-option-unchecked-meta",
+              "name": "Meta",
+              "content": "From Google Drive and Files · 3 items",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "collection-option-unchecked-note",
+          "name": "Note",
+          "content": "In this Room",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5,
+          "enabled": false
+        }
+      ],
+      "x": 0,
+      "y": 23200
+    },
+    {
+      "type": "frame",
+      "id": "collection-option-checked",
+      "name": "Room / Collection option / State=Checked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Collection option",
+        "variant": {
+          "State": "Checked"
+        }
+      },
+      "width": 512,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "collection-option-checked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/primary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-option-checked-check",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 12,
+              "height": 12,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-option-checked-tile",
+          "name": "Icon",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-option-checked-tile-glyph",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-option-checked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "collection-option-checked-name",
+              "name": "Name",
+              "content": "Sales playbook",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "collection-option-checked-meta",
+              "name": "Meta",
+              "content": "From Google Drive and Files · 3 items",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "collection-option-checked-note",
+          "name": "Note",
+          "content": "In this Room",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5,
+          "enabled": false
+        }
+      ],
+      "x": 592,
+      "y": 23200
+    },
+    {
+      "type": "frame",
+      "id": "collection-option-linked",
+      "name": "Room / Collection option / State=Linked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Collection option",
+        "variant": {
+          "State": "Linked"
+        }
+      },
+      "width": 512,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "collection-option-linked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/primary",
+          "opacity": 0.5,
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-option-linked-check",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 12,
+              "height": 12,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-option-linked-tile",
+          "name": "Icon",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-option-linked-tile-glyph",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            }
+          ],
+          "opacity": 0.5
+        },
+        {
+          "type": "frame",
+          "id": "collection-option-linked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "collection-option-linked-name",
+              "name": "Name",
+              "content": "Sales playbook",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "collection-option-linked-meta",
+              "name": "Meta",
+              "content": "From Google Drive and Files · 3 items",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ],
+          "opacity": 0.5
+        },
+        {
+          "type": "text",
+          "id": "collection-option-linked-note",
+          "name": "Note",
+          "content": "In this Room",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5,
+          "enabled": true
+        }
+      ],
+      "x": 1184,
+      "y": 23200
+    },
+    {
+      "type": "frame",
+      "id": "side-panel-header-collections",
+      "name": "Work / Side panel header / Active=Collections",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Work / Side panel header",
+        "variant": {
+          "Active": "Collections"
+        }
+      },
+      "width": 312,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "side-panel-header-collections-members",
+          "name": "Members",
+          "layout": "horizontal",
+          "padding": "$spacing/2",
+          "alignItems": "center",
+          "cornerRadius": "$radius/lg",
+          "children": [
+            {
+              "type": "icon",
+              "id": "side-panel-header-collections-members-icon",
+              "name": "Icon / Lucide / users",
+              "library": "lucide",
+              "icon": "users",
+              "width": 18,
+              "height": 18,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "side-panel-header-collections-tab",
+          "name": "Tab",
+          "height": 36,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "padding": [
+            0,
+            "$spacing/2"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/lg",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "side-panel-header-collections-icon",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 18,
+              "height": 18,
+              "fill": "$color/foreground"
+            },
+            {
+              "type": "text",
+              "id": "side-panel-header-collections-label",
+              "name": "Label",
+              "content": "Collections",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "side-panel-header-collections-spacer",
+          "name": "Spacer",
+          "width": "fill_container",
+          "height": 1
+        },
+        {
+          "type": "ref",
+          "id": "side-panel-header-collections-close",
+          "name": "Close",
+          "ref": "button-ghost-icon",
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "x",
+              "name": "Icon / Lucide / x"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 23600
+    },
+    {
+      "type": "frame",
       "id": "provider-mark-notion",
       "name": "Library / Provider mark / Provider=Notion",
       "reusable": true,
@@ -17072,7 +19806,7 @@
         }
       ],
       "x": 0,
-      "y": 20000
+      "y": 24000
     },
     {
       "type": "frame",
@@ -17106,7 +19840,7 @@
         }
       ],
       "x": 120,
-      "y": 20000
+      "y": 24000
     },
     {
       "type": "frame",
@@ -17142,7 +19876,7 @@
         }
       ],
       "x": 240,
-      "y": 20000
+      "y": 24000
     },
     {
       "type": "frame",
@@ -17237,7 +19971,7 @@
         }
       ],
       "x": 360,
-      "y": 20000
+      "y": 24000
     },
     {
       "type": "frame",
@@ -17323,7 +20057,7 @@
         }
       ],
       "x": 952,
-      "y": 20000
+      "y": 24000
     },
     {
       "type": "frame",
@@ -17418,7 +20152,7 @@
         }
       ],
       "x": 1544,
-      "y": 20000
+      "y": 24000
     },
     {
       "type": "frame",
@@ -17521,7 +20255,7 @@
         }
       ],
       "x": 0,
-      "y": 20400
+      "y": 24400
     },
     {
       "type": "frame",
@@ -17647,7 +20381,7 @@
         }
       ],
       "x": 1160,
-      "y": 20400
+      "y": 24400
     },
     {
       "type": "frame",
@@ -17773,7 +20507,7 @@
         }
       ],
       "x": 2320,
-      "y": 20400
+      "y": 24400
     },
     {
       "type": "frame",
@@ -17894,7 +20628,7 @@
         }
       ],
       "x": 0,
-      "y": 20800
+      "y": 24800
     },
     {
       "type": "frame",
@@ -18020,7 +20754,7 @@
         }
       ],
       "x": 1160,
-      "y": 20800
+      "y": 24800
     },
     {
       "type": "frame",
@@ -18151,7 +20885,7 @@
         }
       ],
       "x": 2320,
-      "y": 20800
+      "y": 24800
     },
     {
       "type": "frame",
@@ -18294,7 +21028,7 @@
         }
       ],
       "x": 0,
-      "y": 21200
+      "y": 25200
     },
     {
       "type": "frame",
@@ -18411,7 +21145,7 @@
         }
       ],
       "x": 1160,
-      "y": 21200
+      "y": 25200
     },
     {
       "type": "frame",
@@ -18528,7 +21262,7 @@
         }
       ],
       "x": 2320,
-      "y": 21200
+      "y": 25200
     },
     {
       "type": "frame",
@@ -18650,7 +21384,7 @@
         }
       ],
       "x": 0,
-      "y": 21600
+      "y": 25600
     },
     {
       "type": "frame",
@@ -18767,7 +21501,7 @@
         }
       ],
       "x": 1160,
-      "y": 21600
+      "y": 25600
     },
     {
       "type": "frame",
@@ -18889,7 +21623,7 @@
         }
       ],
       "x": 2320,
-      "y": 21600
+      "y": 25600
     },
     {
       "type": "frame",
@@ -18965,7 +21699,7 @@
         }
       ],
       "x": 0,
-      "y": 22000
+      "y": 26000
     },
     {
       "type": "frame",
@@ -19041,7 +21775,7 @@
         }
       ],
       "x": 1160,
-      "y": 22000
+      "y": 26000
     },
     {
       "type": "frame",
@@ -19209,7 +21943,7 @@
         }
       ],
       "x": 0,
-      "y": 22400
+      "y": 26400
     },
     {
       "type": "frame",
@@ -19372,7 +22106,7 @@
         }
       ],
       "x": 1160,
-      "y": 22400
+      "y": 26400
     },
     {
       "type": "frame",
@@ -19540,7 +22274,7 @@
         }
       ],
       "x": 0,
-      "y": 22800
+      "y": 26800
     },
     {
       "type": "frame",
@@ -19708,7 +22442,1115 @@
         }
       ],
       "x": 1160,
-      "y": 22800
+      "y": 26800
+    },
+    {
+      "type": "frame",
+      "id": "collection-row-owner",
+      "name": "Collections / Collection row / View=Owner",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Collections / Collection row",
+        "variant": {
+          "View": "Owner"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "collection-row-owner-tile",
+          "name": "Icon",
+          "width": 40,
+          "height": 40,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-row-owner-tile-glyph",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 20,
+              "height": 20,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-row-owner-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "collection-row-owner-name",
+              "name": "Name",
+              "content": "Product docs",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "collection-row-owner-meta",
+              "name": "Meta",
+              "content": "From Notion and Google Drive · 5 items",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-row-owner-access",
+          "name": "Access",
+          "width": 240,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-row-owner-access-icon",
+              "name": "Icon / Lucide / users",
+              "library": "lucide",
+              "icon": "users",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "collection-row-owner-access-text",
+              "name": "Text",
+              "content": "4 people have access",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-row-owner-rooms",
+          "name": "Rooms",
+          "width": 160,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-row-owner-rooms-icon",
+              "name": "Icon / Lucide / hash",
+              "library": "lucide",
+              "icon": "hash",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "collection-row-owner-rooms-text",
+              "name": "Text",
+              "content": "In 2 Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "type": "ref",
+          "id": "collection-row-owner-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "enabled": true
+        }
+      ],
+      "x": 0,
+      "y": 27200
+    },
+    {
+      "type": "frame",
+      "id": "collection-row-member",
+      "name": "Collections / Collection row / View=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Collections / Collection row",
+        "variant": {
+          "View": "Member"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "collection-row-member-tile",
+          "name": "Icon",
+          "width": 40,
+          "height": 40,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-row-member-tile-glyph",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 20,
+              "height": 20,
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-row-member-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "collection-row-member-name",
+              "name": "Name",
+              "content": "Product docs",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "collection-row-member-meta",
+              "name": "Meta",
+              "content": "From Notion and Google Drive · 5 items",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-row-member-access",
+          "name": "Access",
+          "width": 360,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-row-member-access-icon",
+              "name": "Icon / Lucide / user-check",
+              "library": "lucide",
+              "icon": "user-check",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "collection-row-member-access-text",
+              "name": "Text",
+              "content": "Access given by Ana Lima on Oct 5, 2026",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "collection-row-member-rooms",
+          "name": "Rooms",
+          "width": 160,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "collection-row-member-rooms-icon",
+              "name": "Icon / Lucide / hash",
+              "library": "lucide",
+              "icon": "hash",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "collection-row-member-rooms-text",
+              "name": "Text",
+              "content": "In 2 Rooms",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ],
+          "enabled": false
+        },
+        {
+          "type": "ref",
+          "id": "collection-row-member-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon",
+          "enabled": false
+        }
+      ],
+      "x": 1160,
+      "y": 27200
+    },
+    {
+      "type": "frame",
+      "id": "selected-item-default",
+      "name": "Collections / Selected item / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Collections / Selected item",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 400,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "icon",
+          "id": "selected-item-default-icon",
+          "name": "Icon / Lucide / file-text",
+          "library": "lucide",
+          "icon": "file-text",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "selected-item-default-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "selected-item-default-name",
+              "name": "Name",
+              "content": "Roadmap",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "selected-item-default-path",
+              "name": "Path",
+              "content": "Notion · Product wiki",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "selected-item-default-remove",
+          "name": "Remove",
+          "ref": "button-ghost-icon",
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "x",
+              "name": "Icon / Lucide / x"
+            }
+          }
+        }
+      ],
+      "x": 0,
+      "y": 27600
+    },
+    {
+      "type": "frame",
+      "id": "selected-item-missing",
+      "name": "Collections / Selected item / State=Missing",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Collections / Selected item",
+        "variant": {
+          "State": "Missing"
+        }
+      },
+      "width": 400,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "icon",
+          "id": "selected-item-missing-icon",
+          "name": "Icon / Lucide / file-text",
+          "library": "lucide",
+          "icon": "file-text",
+          "width": 16,
+          "height": 16,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "selected-item-missing-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "selected-item-missing-name",
+              "name": "Name",
+              "content": "Pricing 2025",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "selected-item-missing-path",
+              "name": "Path",
+              "content": "Notion · Product wiki",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "selected-item-missing-badge",
+          "name": "State",
+          "ref": "badge-destructive",
+          "descendants": {
+            "badge-destructive-label": {
+              "content": "Deleted in Notion"
+            },
+            "badge-destructive-icon": {
+              "enabled": true,
+              "icon": "circle-alert",
+              "name": "Icon / Lucide / circle-alert"
+            }
+          }
+        },
+        {
+          "type": "ref",
+          "id": "selected-item-missing-remove",
+          "name": "Remove",
+          "ref": "button-ghost-icon",
+          "descendants": {
+            "button-ghost-icon-glyph": {
+              "icon": "x",
+              "name": "Icon / Lucide / x"
+            }
+          }
+        }
+      ],
+      "x": 480,
+      "y": 27600
+    },
+    {
+      "type": "frame",
+      "id": "person-option-unchecked",
+      "name": "Collections / Person option / State=Unchecked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Collections / Person option",
+        "variant": {
+          "State": "Unchecked"
+        }
+      },
+      "width": 512,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "person-option-unchecked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/background",
+          "stroke": "$color/input",
+          "strokeWidth": 1,
+          "children": []
+        },
+        {
+          "type": "frame",
+          "id": "person-option-unchecked-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "person-option-unchecked-avatar-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "person-option-unchecked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "person-option-unchecked-name",
+              "name": "Name",
+              "content": "Elisa Rocha",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "person-option-unchecked-meta",
+              "name": "Meta",
+              "content": "elisa@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "person-option-unchecked-note",
+          "name": "Note",
+          "content": "Has access",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5,
+          "enabled": false
+        }
+      ],
+      "x": 960,
+      "y": 27600
+    },
+    {
+      "type": "frame",
+      "id": "access-row-person",
+      "name": "Collections / Access row / Kind=Person",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Collections / Access row",
+        "variant": {
+          "Kind": "Person"
+        }
+      },
+      "width": 1080,
+      "height": 64,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "access-row-person-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "access-row-person-avatar-initials",
+              "name": "Initials",
+              "content": "BC",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "access-row-person-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "access-row-person-name",
+              "name": "Name",
+              "content": "Bruno Costa",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "access-row-person-meta",
+              "name": "Meta",
+              "content": "bruno@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "access-row-person-status",
+          "name": "Status",
+          "width": 320,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "access-row-person-detail",
+              "name": "Detail",
+              "content": "Given by Ana Lima on Oct 5, 2026",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "access-row-person-actions",
+          "name": "Actions",
+          "width": 120,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "access-row-person-remove",
+              "name": "Remove",
+              "ref": "button-outline",
+              "descendants": {
+                "button-outline-label": {
+                  "content": "Remove"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 28000
+    },
+    {
+      "type": "frame",
+      "id": "access-row-owner",
+      "name": "Collections / Access row / Kind=Owner",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Collections / Access row",
+        "variant": {
+          "Kind": "Owner"
+        }
+      },
+      "width": 1080,
+      "height": 64,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "access-row-owner-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "access-row-owner-avatar-initials",
+              "name": "Initials",
+              "content": "AL",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "access-row-owner-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "access-row-owner-name",
+              "name": "Name",
+              "content": "Ana Lima",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "access-row-owner-meta",
+              "name": "Meta",
+              "content": "ana@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "access-row-owner-status",
+          "name": "Status",
+          "width": 320,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "access-row-owner-badge",
+              "name": "Role",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Owner"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "access-row-owner-detail",
+              "name": "Detail",
+              "content": "Owners always have access",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "access-row-owner-actions",
+          "name": "Actions",
+          "width": 120,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": []
+        }
+      ],
+      "x": 1160,
+      "y": 28000
+    },
+    {
+      "type": "frame",
+      "id": "person-option-checked",
+      "name": "Collections / Person option / State=Checked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Collections / Person option",
+        "variant": {
+          "State": "Checked"
+        }
+      },
+      "width": 512,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "person-option-checked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/primary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "person-option-checked-check",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 12,
+              "height": 12,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "person-option-checked-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "person-option-checked-avatar-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "person-option-checked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "person-option-checked-name",
+              "name": "Name",
+              "content": "Elisa Rocha",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "person-option-checked-meta",
+              "name": "Meta",
+              "content": "elisa@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "person-option-checked-note",
+          "name": "Note",
+          "content": "Has access",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5,
+          "enabled": false
+        }
+      ],
+      "x": 0,
+      "y": 28400
+    },
+    {
+      "type": "frame",
+      "id": "person-option-has-access",
+      "name": "Collections / Person option / State=Has access",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Collections / Person option",
+        "variant": {
+          "State": "Has access"
+        }
+      },
+      "width": 512,
+      "height": 52,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "person-option-has-access-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/primary",
+          "opacity": 0.5,
+          "children": [
+            {
+              "type": "icon",
+              "id": "person-option-has-access-check",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 12,
+              "height": 12,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "person-option-has-access-avatar",
+          "name": "Avatar",
+          "width": 32,
+          "height": 32,
+          "layout": "horizontal",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "person-option-has-access-avatar-initials",
+              "name": "Initials",
+              "content": "AN",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/foreground"
+            }
+          ],
+          "opacity": 0.5
+        },
+        {
+          "type": "frame",
+          "id": "person-option-has-access-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "person-option-has-access-name",
+              "name": "Name",
+              "content": "Elisa Rocha",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "person-option-has-access-meta",
+              "name": "Meta",
+              "content": "elisa@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ],
+          "opacity": 0.5
+        },
+        {
+          "type": "text",
+          "id": "person-option-has-access-note",
+          "name": "Note",
+          "content": "Has access",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5,
+          "enabled": true
+        }
+      ],
+      "x": 592,
+      "y": 28400
     }
   ]
 }

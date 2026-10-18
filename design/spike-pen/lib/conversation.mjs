@@ -639,4 +639,322 @@ export const daySeparators = Object.entries(dayLabel).map(([day, label]) => {
   );
 });
 
-export const rows = [];
+// #242 (proposal, founder's acceptance pending): the citations of an agent's answer (design/242-room-collections/), as
+// Dust does with Notion (#2, citation): a number inline with the icon of the source, the passage the agent read on
+// hover or focus, a click that opens the origin, and the sources cited at the end of the message.
+
+const sourceSlug = (source) => source.toLowerCase().replaceAll(" ", "-");
+const SOURCES = ["Notion", "Google Drive", "File"];
+
+// The mark of each source at the size of text. A placeholder drawn with the tokens, as Library / Provider mark: the
+// code uses the provider's own logo (`Logo / Provider / <brand>`, docs/DESIGN.md); a File is any uploaded file.
+const sourceIconLook = {
+  Notion: { fill: "$color/foreground", letter: "N", color: "$color/background" },
+  "Google Drive": { fill: "$color/accent", glyph: "triangle", color: "$color/accent-foreground" },
+  File: { fill: "$color/background", glyph: "file-text", color: "$color/muted-foreground", stroke: "$color/border" },
+};
+
+const sourceIcons = SOURCES.map((source) => {
+  const look = sourceIconLook[source];
+  const id = `source-icon-${sourceSlug(source)}`;
+  return component(
+    id,
+    "Conversation",
+    "Source icon",
+    { Source: source },
+    {
+      width: 16,
+      height: 16,
+      layout: "horizontal",
+      justifyContent: "center",
+      alignItems: "center",
+      cornerRadius: "$radius/sm",
+      fill: look.fill,
+      ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
+      children: [
+        look.letter
+          ? text(`${id}-glyph`, "Glyph", look.letter, 10, "700", look.color)
+          : icon(`${id}-glyph`, look.glyph, 10, look.color),
+      ],
+    },
+  );
+});
+
+const sourceIcon = (id, source, extra = {}) => ({
+  type: "ref",
+  id,
+  name: "Source icon",
+  ref: `source-icon-${sourceSlug(source)}`,
+  ...extra,
+});
+
+// The number inline, after the passage it backs. Hover and Focus are the same look, Focus with the ring of the
+// keyboard; both open Conversation / Citation card. Missing is a document deleted at the source after the answer:
+// the number stays, so the answer still reads, muted.
+const citationLook = {
+  Default: { fill: "$color/background", stroke: "$color/border", number: "$color/foreground" },
+  Hover: { fill: "$color/accent", stroke: "$color/accent", number: "$color/accent-foreground" },
+  Focus: { fill: "$color/accent", stroke: "$color/ring", strokeWidth: 2, number: "$color/accent-foreground" },
+  Missing: { stroke: "$color/border", number: "$color/muted-foreground", dim: true },
+};
+
+const citations = SOURCES.flatMap((source) =>
+  Object.entries(citationLook).map(([state, look]) => {
+    const id = `citation-${sourceSlug(source)}-${state.toLowerCase()}`;
+    return component(
+      id,
+      "Conversation",
+      "Citation",
+      { Source: source, State: state },
+      {
+        height: 20,
+        layout: "horizontal",
+        gap: "$spacing/1",
+        padding: [0, "$spacing/1"],
+        alignItems: "center",
+        cornerRadius: "$radius/sm",
+        ...(look.fill && { fill: look.fill }),
+        stroke: look.stroke,
+        strokeWidth: look.strokeWidth ?? 1,
+        children: [
+          sourceIcon(`${id}-icon`, source, look.dim ? { opacity: 0.5 } : {}),
+          text(`${id}-number`, "Number", "1", 11, "500", look.number),
+        ],
+      },
+    );
+  }),
+);
+
+// What each source shows in the card and in the list: where the document is, its title, the passage the agent read
+// (kept in the citation, so it shows even when the document is gone) and how it opens. An uploaded file opens through
+// a route of the API that checks the reader can read the Room (#2).
+const sourceText = {
+  Notion: {
+    location: "Notion · Product wiki",
+    title: "Roadmap",
+    passage: "Onboarding drop-off at step 3 is 38%, above the 25% target we set for the launch.",
+    open: "Open in Notion",
+    deleted: "Deleted in Notion",
+  },
+  "Google Drive": {
+    location: "Google Drive · Product specs",
+    title: "Pricing review",
+    passage: "The copy of the new pricing page is waiting for legal; approval is expected after Thursday.",
+    open: "Open in Google Drive",
+    deleted: "Deleted in Google Drive",
+  },
+  File: {
+    location: "Files · Uploaded by Ana Souza",
+    title: "Support plan.pdf",
+    passage: "There is no runbook for the new plan yet. Support needs two days to rehearse it before launch.",
+    open: "Open file",
+    deleted: "Deleted from Files",
+  },
+};
+
+const deletedBadge = (id, label) => ({
+  type: "ref",
+  id,
+  name: "State",
+  ref: "badge-destructive",
+  descendants: {
+    "badge-destructive-label": { content: label },
+    "badge-destructive-icon": { enabled: true, icon: "circle-alert", name: "Icon / Lucide / circle-alert" },
+  },
+});
+
+// The card over a citation, on hover or keyboard focus: the source and where the document is, its title, the passage
+// and Open. Missing keeps the passage and says the document was deleted at the source, with nothing to open.
+const citationCards = SOURCES.flatMap((source) =>
+  ["Default", "Missing"].map((state) => {
+    const id = `citation-card-${sourceSlug(source)}-${state.toLowerCase()}`;
+    const look = sourceText[source];
+    const missing = state === "Missing";
+    return component(
+      id,
+      "Conversation",
+      "Citation card",
+      { Source: source, State: state },
+      {
+        width: 360,
+        layout: "vertical",
+        gap: "$spacing/3",
+        padding: "$spacing/4",
+        cornerRadius: "$radius/lg",
+        fill: "$color/popover",
+        stroke: "$color/border",
+        strokeWidth: 1,
+        // As Conversation / Working line, Placement=Pinned: index.css has no shadow token yet, so the colour is a literal.
+        effect: { type: "shadow", shadowType: "outer", color: "#0000000f", offset: { x: 0, y: 2 }, blur: 8 },
+        children: [
+          {
+            type: "frame",
+            id: `${id}-head`,
+            name: "Source",
+            layout: "horizontal",
+            gap: "$spacing/2",
+            alignItems: "center",
+            children: [
+              sourceIcon(`${id}-icon`, source),
+              text(`${id}-location`, "Location", look.location, 12, "400", "$color/muted-foreground", {
+                lineHeight: LINE_12,
+              }),
+            ],
+          },
+          text(`${id}-title`, "Title", missing ? "Pricing 2025" : look.title, 14, "600", "$color/foreground", {
+            textGrowth: "fixed-width",
+            width: "fill_container",
+            lineHeight: 1.5,
+          }),
+          {
+            type: "frame",
+            id: `${id}-quote`,
+            name: "Quote",
+            width: "fill_container",
+            layout: "horizontal",
+            gap: "$spacing/3",
+            children: [
+              {
+                type: "frame",
+                id: `${id}-bar`,
+                name: "Bar",
+                width: 2,
+                height: "fill_container",
+                cornerRadius: "$radius/full",
+                fill: "$color/border",
+              },
+              text(
+                `${id}-passage`,
+                "Passage",
+                missing
+                  ? "Annual plans keep the 2025 price until renewal; monthly plans move in January."
+                  : look.passage,
+                13,
+                "400",
+                "$color/foreground",
+                { textGrowth: "fixed-width", width: "fill_container", lineHeight: LINE_13 },
+              ),
+            ],
+          },
+          missing
+            ? {
+                type: "frame",
+                id: `${id}-foot`,
+                name: "Foot",
+                width: "fill_container",
+                layout: "vertical",
+                gap: "$spacing/2",
+                children: [
+                  deletedBadge(`${id}-badge`, look.deleted),
+                  text(
+                    `${id}-note`,
+                    "Note",
+                    "This is the passage the agent read before the document was deleted.",
+                    12,
+                    "400",
+                    "$color/muted-foreground",
+                    { textGrowth: "fixed-width", width: "fill_container", lineHeight: LINE_12 },
+                  ),
+                ],
+              }
+            : {
+                type: "frame",
+                id: `${id}-open`,
+                name: "Open",
+                layout: "horizontal",
+                gap: "$spacing/1",
+                alignItems: "center",
+                children: [
+                  link(`${id}-open-label`, "Label", look.open),
+                  icon(`${id}-open-icon`, "external-link", 14, "$color/primary"),
+                ],
+              },
+        ],
+      },
+    );
+  }),
+);
+
+// One source in "Sources", at the end of the answer: each source cited once, in the order of the numbers. A click
+// opens the origin, as the citation does; Missing is muted, with the badge, and opens nothing.
+const sourceItems = SOURCES.flatMap((source) =>
+  ["Default", "Missing"].map((state) => {
+    const id = `source-item-${sourceSlug(source)}-${state.toLowerCase()}`;
+    const look = sourceText[source];
+    const missing = state === "Missing";
+    return component(
+      id,
+      "Conversation",
+      "Source item",
+      { Source: source, State: state },
+      {
+        width: 500,
+        height: 28,
+        layout: "horizontal",
+        gap: "$spacing/2",
+        padding: [0, "$spacing/1"],
+        alignItems: "center",
+        cornerRadius: "$radius/sm",
+        children: [
+          text(`${id}-number`, "Number", "1", 12, "500", "$color/muted-foreground", { lineHeight: LINE_12 }),
+          sourceIcon(`${id}-icon`, source, missing ? { opacity: 0.5 } : {}),
+          text(
+            `${id}-title`,
+            "Title",
+            missing ? "Pricing 2025" : look.title,
+            13,
+            "500",
+            missing ? "$color/muted-foreground" : "$color/foreground",
+            { lineHeight: LINE_13 },
+          ),
+          text(`${id}-location`, "Location", look.location, 12, "400", "$color/muted-foreground", {
+            textGrowth: "fixed-width",
+            width: "fill_container",
+            lineHeight: LINE_12,
+          }),
+          missing
+            ? deletedBadge(`${id}-badge`, look.deleted)
+            : icon(`${id}-open`, "external-link", 14, "$color/muted-foreground"),
+        ],
+      },
+    );
+  }),
+);
+
+// A Collection added to the Room or removed from it, as the other changes of the Room (#248: collection.added and
+// collection.removed).
+const collectionLines = [
+  ["Collection added", "layers-plus", "Carla Dias added the Collection Sales playbook"],
+  ["Collection removed", "circle-minus", "Carla Dias removed the Collection Onboarding"],
+].map(([event, glyph, line]) => {
+  const id = `system-line-${event.toLowerCase().replace(" ", "-")}`;
+  return component(
+    id,
+    "Conversation",
+    "System line",
+    { Event: event },
+    {
+      width: 720,
+      layout: "horizontal",
+      gap: "$spacing/1.5",
+      padding: ["$spacing/1", 0],
+      alignItems: "center",
+      justifyContent: "center",
+      children: [
+        icon(`${id}-icon`, glyph, 14, "$color/muted-foreground"),
+        text(`${id}-text`, "Text", line, 12, "400", "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// #242: the first rows of Conversation; the areas after it in build-lib.mjs move down, and nothing above them moves.
+export const rows = [
+  [...sourceIcons, ...collectionLines],
+  citations.slice(0, 6),
+  citations.slice(6),
+  citationCards.slice(0, 3),
+  citationCards.slice(3),
+  sourceItems.slice(0, 3),
+  sourceItems.slice(3),
+];

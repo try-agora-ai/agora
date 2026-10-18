@@ -104,7 +104,7 @@ model {
   }
 
   kms = externo 'KMS externo' {
-    description 'Chave mestra do cofre de Connection Credentials fora do Railway; fornecedor a escolher na issue do cofre (ADR-0021).'
+    description 'Chave mestra do cofre de Connection Credentials fora do Railway; fornecedor a escolher na #99 (ADR-0021). Até lá, a chave vem do ambiente do cofre (ADR-0043).'
   }
 
   observability = externo 'Grafana Cloud' {
@@ -494,7 +494,7 @@ model {
         fila), limites de taxa, reconexão e status por documento. Converte páginas em
         seções e calcula a hierarquia (parents) de cada item. Envia upserts pela fila.
         Não lê permissões da origem. Banco próprio agora_connectors e HTTP interno só
-        para a API, com token (ADR-0043); fontes por OAuth de um Owner, uma credencial
+        para a API, com token (ADR-0044); fontes por OAuth de um Owner, uma credencial
         por workspace, e exclusões por varredura, sem webhook.
       '''
       metadata {
@@ -514,7 +514,7 @@ model {
         carrega só a referência (conteúdo fora do histórico do Temporal Cloud). Como
         na Dust, não garante ordem entre itens do mesmo documento. Registra o fim de
         cada documento: indexado, cortado pelo teto do Core ou falhou com o motivo
-        (ADR-0043).
+        (ADR-0044).
       '''
       metadata {
         origem 'Padrão da upsert queue da Dust (bucket + workflow), MIT'
@@ -569,13 +569,16 @@ model {
     }
 
     oauth = servico 'Connection Credentials' {
-      #rust #v1 #fork-dust #e2
-      technology 'Rust'
+      #rust #v1 #fork-dust #e2 #construindo
+      technology 'Rust, axum, tokio'
       description '''
         Cofre das credenciais das Connections (não é o login das pessoas): guarda
         tokens cifrados, renova com lock e atende Notion, Drive e servidores MCP com
-        PKCE. Fork do serviço de OAuth da Dust. Os tipos trocados com o lado
-        TypeScript são gerados a partir do Rust (DEC-058, ADR-0002).
+        PKCE. Fork do serviço de OAuth da Dust. Já guarda os tokens de uma Connection
+        com ChaCha20-Poly1305, a chave do ambiente e o workspace e a Connection como
+        dado associado, em banco próprio; só os Connectors leem o access token
+        (#243, ADR-0043). Fluxo OAuth e renovação na #247. Os tipos trocados com o
+        lado TypeScript são gerados a partir do Rust (DEC-058, ADR-0002).
       '''
       metadata {
         origem 'Fork do serviço oauth da Dust (MIT), ~5 mil linhas'
@@ -646,14 +649,14 @@ model {
 
     blob = armazenamento 'Object Storage' {
       #v1 #adotado #e2 #construindo
-      technology 'Buckets Railway compatíveis com S3 (ADR-0021); gateway S3 da Versity no compose.yaml e no CI (ADR-0043)'
+      technology 'Buckets Railway compatíveis com S3 (ADR-0021); gateway S3 da Versity no compose.yaml e no CI (ADR-0044)'
       description 'Texto bruto e versões dos documentos, payloads da fila de upsert, arquivos enviados e anexos.'
     }
   }
 
   // ───────────────────────── Relações ─────────────────────────
 
-  agora.oauth -> kms 'protege a chave mestra'
+  agora.oauth -> kms 'protege a chave mestra (pendente da #99; até lá, chave do ambiente, ADR-0043)'
   agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
   agora.runWorker -> observability 'traces, logs e métricas dos runs por OTLP/HTTP, no trace da API, com agora.run.id e sem conteúdo das Rooms (#173, #22)'
   agora.connectors -> observability 'OTLP/HTTP'
@@ -747,7 +750,7 @@ model {
   agora.connectors -> drive 'lê arquivos e mudanças'
   agora.connectors -> agora.oauth 'tokens da conexão'
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
-  agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0043)'
+  agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044)'
   agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust)'
   agora.connectors -> agora.api.library 'progresso do sync e pedido de reconexão'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'

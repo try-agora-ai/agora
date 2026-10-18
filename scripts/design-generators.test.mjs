@@ -21,6 +21,8 @@ const TARGETS = {
   "21-owner-rooms": ["room-read-only", "all-rooms", "components"],
   "22-runs": ["runs", "components"],
   "240-library-connections": ["connections", "status", "files", "components"],
+  "241-library-collections": ["collections", "editor", "access", "components"],
+  "242-room-collections": ["collections", "citations", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
   "92-day-separator": ["screen", "components"],
@@ -118,4 +120,360 @@ test("240-library-connections status: a Connection's page shows a document skipp
     .filter(({ input }) => input.includes("Over 50 MB, the limit for a file."))
     .map(({ description }) => description);
   assert.notDeepEqual(screens, []);
+});
+
+// Stands in for pen.dev and runs the execute commands it was sent against an in-memory document, with Insert and
+// Replace writing nodes as pen.dev writes them in a .pen (children; a replaced child under the instance's
+// descendants). A test then reads the nodes a screen draws, not the text of the commands (review 1 of #267).
+const DRAWING_PEN = `#!/usr/bin/env node
+const { readFileSync, writeFileSync } = require("node:fs");
+const { runInNewContext } = require("node:vm");
+const args = process.argv.slice(2);
+const output = args[args.indexOf("-o") + 1];
+const doc = { children: [] };
+const byId = new Map([["document", doc]]);
+let next = 0;
+const withIds = (node) => {
+  const id = "n" + next++;
+  byId.set(id, node);
+  for (const child of node.children || []) withIds(child);
+  return Object.assign(node, { id });
+};
+const Insert = (parent, data) => {
+  const node = withIds(structuredClone(data));
+  const into = byId.get(parent);
+  (into.children = into.children || []).push(node);
+  return node.id;
+};
+const Replace = (path, data) => {
+  const [id, child] = path.split("/");
+  const instance = byId.get(id);
+  instance.descendants = { ...instance.descendants, [child]: withIds(structuredClone(data)) };
+};
+// Get(id, visit) walks the node and its children with a context of zero bounds, as nothing is laid out here; with a
+// predicate first (the export at the end), it finds nothing.
+const Get = (from, visit) => {
+  if (typeof from !== "string") return [];
+  const walk = (node, parentCtx) => {
+    const ctx = { node, parentCtx, bounds: { x: 0, y: 0, width: 0, height: 0 } };
+    visit(node, ctx);
+    for (const child of node.children || []) walk(child, ctx);
+  };
+  walk(byId.get(from), null);
+  return [];
+};
+const Delete = (id) => {
+  for (const node of byId.values()) if (node.children) node.children = node.children.filter((child) => child.id !== id);
+  byId.delete(id);
+};
+for (const line of readFileSync(0, "utf8").split("\\n")) {
+  if (!line.startsWith("execute(")) continue;
+  const { input } = JSON.parse(line.slice("execute(".length, -1));
+  runInNewContext(input, { document: "document", Insert, Replace, Get, Delete, Print: () => {}, Export: () => {} });
+}
+writeFileSync(output, JSON.stringify(doc));
+process.exit(1);
+`;
+
+// The screens a generator target draws with the in-memory pen.dev above, as the children of its .pen.
+const drawnScreens = (t, generator, target) => {
+  const root = mkdtempSync(join(tmpdir(), "design-generator-test-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "pen"), DRAWING_PEN);
+  chmodSync(join(bin, "pen"), 0o755);
+  cpSync(join(design, generator), join(root, "design", generator), { recursive: true });
+  cpSync(join(design, "move-pngs.mjs"), join(root, "design/move-pngs.mjs"));
+  const run = spawnSync(process.execPath, [join(root, "design", generator, "build.mjs"), target], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.match(run.stderr, /pen failed/);
+  return JSON.parse(readFileSync(join(root, "design", generator, `${target}.pen`), "utf8")).children;
+};
+const versionedScreens = (generator, target) =>
+  JSON.parse(readFileSync(join(design, generator, `${target}.pen`), "utf8")).children;
+
+// Both the screens the generator draws now and the versioned ones pen.dev drew, so neither can drop the state.
+const bothDrawings = (t, generator, target) => [
+  ["drawn", drawnScreens(t, generator, target)],
+  ["versioned", versionedScreens(generator, target)],
+];
+const screenNamed = (screens, name) => {
+  const screen = screens.find((n) => n.name === `${name} · pending founder approval`);
+  assert.ok(screen, `no screen ${name}`);
+  return screen;
+};
+const nodesIn = (node) => [
+  node,
+  ...(node.children ?? []).flatMap(nodesIn),
+  ...Object.values(node.descendants ?? {})
+    .filter((d) => d.type)
+    .flatMap(nodesIn),
+];
+const framed = (screen, name) => {
+  const frame = nodesIn(screen).find((n) => n.type === "frame" && n.name === name);
+  assert.ok(frame, `no frame ${name} in ${screen.name}`);
+  return frame;
+};
+const field = (instance, part) => instance.descendants?.[`${instance.ref}-${part}`]?.content;
+// The Library / Sync option rows of the tree and the Collections / Selected item rows of Selected.
+const treeOptions = (screen) =>
+  nodesIn(framed(screen, "Tree"))
+    .filter((n) => n.type === "ref" && n.ref.startsWith("agora:sync-option-"))
+    .map((n) => [n.ref.slice("agora:sync-option-".length), field(n, "name"), field(n, "kind")]);
+const selectedItems = (screen) =>
+  nodesIn(framed(screen, "Selected"))
+    .filter((n) => n.type === "ref" && n.ref.startsWith("agora:selected-item-"))
+    .map((n) => [n.ref.slice("agora:selected-item-".length), field(n, "name"), field(n, "path")]);
+
+// fails if: the refused removal stops naming the Rooms the Collection is in, a state #241 asks for (review 1 of #267)
+test("241-library-collections collections: removing a Collection that is in Rooms is refused and names them", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "241-library-collections", "collections")) {
+    const dialog = screenNamed(screens, "Library / Collections / Remove refused").children.find(
+      (n) => n.name === "Dialog",
+    );
+    assert.equal(dialog?.ref, "agora:dialog-alert-small-submit-error", drawing);
+    const rooms = nodesIn(dialog.descendants["agora:dialog-alert-small-submit-error-body"])
+      .filter((n) => n.type === "text")
+      .map((n) => n.content);
+    assert.deepEqual(rooms, ["Weekly sync", "Admin: Carla Dias", "Launch plan", "Admin: Bruno Costa"], drawing);
+  }
+});
+
+// fails if: the tree has no folder of Google Drive or no whole Connection picked, states #241 asks for (review 1 of #267)
+test("241-library-collections editor: picking shows a folder of Google Drive and a whole Connection", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "241-library-collections", "editor")) {
+    const tree = treeOptions(screenNamed(screens, "Library / Collections / New collection · Picking"));
+    assert.deepEqual(
+      tree.filter(([, name]) => ["Google Drive", "Product specs", "Board", "Marketing", "Files"].includes(name)),
+      [
+        ["mixed", "Google Drive", "Whole Connection"],
+        ["checked", "Product specs", "Folder"],
+        ["unchecked", "Board", "Folder"],
+        ["unchecked", "Marketing", "Shared drive"],
+        ["checked", "Files", "Whole Connection"],
+      ],
+      drawing,
+    );
+  }
+});
+
+// fails if: something checked in the tree is not in Selected, or the other way round (review 1 of #267)
+test("241-library-collections editor: Selected lists what is checked in the tree", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "241-library-collections", "editor")) {
+    for (const name of [
+      "Library / Collections / New collection · Picking",
+      "Library / Collections / Edit collection · Deleted at the source",
+    ]) {
+      const screen = screenNamed(screens, name);
+      const checked = treeOptions(screen).filter(([state]) => state === "checked");
+      const selected = selectedItems(screen).filter(([state]) => state === "default");
+      assert.deepEqual(
+        checked.map(([, n]) => n),
+        ["Roadmap", "Specs", "Team handbook", "Product specs", "Files"],
+        `${drawing}: ${name}`,
+      );
+      assert.deepEqual(
+        selected.map(([, n]) => n),
+        ["Roadmap", "Specs", "Team handbook", "Product specs", "Files"],
+        `${drawing}: ${name}`,
+      );
+    }
+  }
+});
+
+// fails if: the edit screen stops listing, marked, what was deleted at the source, a state #241 asks for (review 1 of #267)
+test("241-library-collections editor: a Collection lists what was deleted at the source, marked", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "241-library-collections", "editor")) {
+    const screen = screenNamed(screens, "Library / Collections / Edit collection · Deleted at the source");
+    assert.deepEqual(
+      selectedItems(screen).filter(([state]) => state === "missing"),
+      [["missing", "Pricing 2025", "Notion · Product wiki · Page"]],
+      drawing,
+    );
+    // It is gone from the source, so the tree, which shows only what exists there, leaves it out.
+    assert.deepEqual(
+      treeOptions(screen).filter(([, n]) => n === "Pricing 2025"),
+      [],
+      drawing,
+    );
+  }
+});
+
+// The library instances of a screen whose ref starts with the prefix, as [the rest of the ref, ...the parts asked].
+const refsIn = (node, prefix) => nodesIn(node).filter((n) => n.type === "ref" && n.ref.startsWith(`agora:${prefix}`));
+const instances = (node, prefix, ...parts) =>
+  refsIn(node, prefix).map((n) => [n.ref.slice(`agora:${prefix}`.length), ...parts.map((part) => field(n, part))]);
+// The names of the nodes an instance shows: those of its component in the versioned library (build-lib.test.mjs keeps
+// it equal to what the generator writes) and those the screen put over it. A variant is only a name; what the person
+// can click is a node.
+const library = JSON.parse(readFileSync(join(design, "spike-pen/agora.lib.pen"), "utf8")).children;
+const partsOf = (instance) => {
+  const component = library.find((n) => n.id === instance.ref.slice("agora:".length));
+  assert.ok(component, `no component ${instance.ref} in the library`);
+  return [...nodesIn(component), ...nodesIn(instance)].map((n) => n.name);
+};
+// Every text a node shows: its own texts and the content the screen wrote over its instances.
+const textsIn = (node) =>
+  nodesIn(node).flatMap((n) => [
+    ...(n.type === "text" ? [n.content] : []),
+    ...Object.values(n.descendants ?? {})
+      .filter((d) => !d.type && typeof d.content === "string")
+      .map((d) => d.content),
+  ]);
+const agentAnswer = (screen) => {
+  const answer = nodesIn(screen).find((n) => n.type === "ref" && n.ref === "agora:message-agent-default");
+  assert.ok(answer, `no agent answer in ${screen.name}`);
+  return answer;
+};
+
+// fails if: the dialog stops listing the Collections the admin can add, with the one already in the Room marked (#242)
+test("242-room-collections collections: adding lists the Collections the admin has access to, marking the linked one", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "collections")) {
+    const add = screenNamed(screens, "Room / Collections / Add");
+    assert.deepEqual(
+      instances(add, "collection-option-", "name"),
+      [
+        ["unchecked", "Onboarding"],
+        ["linked", "Product docs"],
+        ["checked", "Sales playbook"],
+      ],
+      drawing,
+    );
+    assert.ok(textsIn(add).includes("Add 1 Collection"), drawing);
+    const none = screenNamed(screens, "Room / Collections / Add · No access");
+    assert.deepEqual(instances(none, "collection-option-"), [], drawing);
+    assert.ok(textsIn(none).includes("You don't have access to any Collection"), drawing);
+  }
+});
+
+// fails if: a member who is not a Room admin is offered to add or remove a Collection (#242)
+test("242-room-collections collections: only a Room admin adds and removes Collections", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "collections")) {
+    const admin = framed(screenNamed(screens, "Room / Collections / Admin view"), "Collections panel");
+    assert.deepEqual(
+      instances(admin, "linked-collection-", "name"),
+      [
+        ["admin", "Product docs"],
+        ["admin", "Sales playbook"],
+      ],
+      drawing,
+    );
+    assert.ok(textsIn(admin).includes("Add collection"), drawing);
+    for (const collection of refsIn(admin, "linked-collection-")) {
+      assert.ok(partsOf(collection).includes("Remove"), `${drawing}: ${collection.ref} has no Remove for the admin`);
+    }
+    const member = framed(screenNamed(screens, "Room / Collections / Member view"), "Collections panel");
+    assert.equal(refsIn(member, "linked-collection-").length, 2, drawing);
+    for (const name of ["Room / Collections / Member view", "Room / Collections / Member view · None"]) {
+      const panel = framed(screenNamed(screens, name), "Collections panel");
+      assert.ok(
+        instances(panel, "linked-collection-").every(([view]) => view === "member"),
+        `${drawing}: ${name}`,
+      );
+      for (const collection of refsIn(panel, "linked-collection-")) {
+        assert.ok(!partsOf(collection).includes("Remove"), `${drawing}: ${name} offers Remove on ${collection.ref}`);
+      }
+      assert.ok(!textsIn(panel).includes("Add collection"), `${drawing}: ${name}`);
+      assert.ok(textsIn(panel).includes("Only Room admins add and remove Collections."), `${drawing}: ${name}`);
+    }
+  }
+});
+
+// fails if: the conversation stops showing a line when a Collection is added to the Room or removed from it (#242)
+test("242-room-collections collections: everyone sees a line when a Collection is added or removed", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "collections")) {
+    const conversation = framed(screenNamed(screens, "Room / Collections / Added and removed"), "Conversation");
+    assert.deepEqual(
+      instances(conversation, "system-line-collection-", "text"),
+      [
+        ["added", "Carla Dias added the Collection Sales playbook"],
+        ["removed", "Carla Dias removed the Collection Onboarding"],
+      ],
+      drawing,
+    );
+  }
+});
+
+// fails if: an answer stops numbering its citations inline with the icon of each source, or stops listing each source
+// once, in the order of the numbers, at the end (#2, citation)
+test("242-room-collections citations: an answer numbers each source inline and lists them at the end", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "citations")) {
+    const three = agentAnswer(screenNamed(screens, "Room / Citations / Three sources"));
+    assert.deepEqual(
+      instances(three, "citation-", "number"),
+      [
+        ["notion-default", "1"],
+        ["google-drive-default", "2"],
+        ["file-default", "3"],
+      ],
+      drawing,
+    );
+    assert.deepEqual(
+      instances(three, "source-item-", "number", "title"),
+      [
+        ["notion-default", "1", "Roadmap"],
+        ["google-drive-default", "2", "Pricing review"],
+        ["file-default", "3", "Support plan.pdf"],
+      ],
+      drawing,
+    );
+    const one = agentAnswer(screenNamed(screens, "Room / Citations / One source"));
+    assert.deepEqual(instances(one, "citation-", "number"), [["notion-default", "1"]], drawing);
+    assert.deepEqual(instances(one, "source-item-", "number"), [["notion-default", "1"]], drawing);
+    // Two marks on one passage sit side by side, and each source is listed once.
+    const two = agentAnswer(screenNamed(screens, "Room / Citations / Two marks in one passage"));
+    const lines = nodesIn(two).filter((n) => n.type === "frame" && n.name === "Line");
+    const marks = lines.map(
+      (line) => (line.children ?? []).filter((n) => n.type === "ref" && n.ref.startsWith("agora:citation-")).length,
+    );
+    assert.ok(marks.includes(2), `${drawing}: ${marks}`);
+    assert.deepEqual(
+      instances(two, "source-item-", "number").map(([, n]) => n),
+      ["1", "2"],
+      drawing,
+    );
+  }
+});
+
+// fails if: hovering or focusing a citation stops showing the passage with its title and source, or a citation of a
+// document deleted at the source still offers to open it (#2, citation)
+test("242-room-collections citations: the card shows the passage, and a deleted document can't be opened", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "citations")) {
+    for (const [name, mark, card, title] of [
+      ["Room / Citations / Hover", "notion-hover", "notion-default", "Roadmap"],
+      ["Room / Citations / Keyboard focus", "file-focus", "file-default", "Support plan.pdf"],
+    ]) {
+      const screen = screenNamed(screens, name);
+      assert.ok(
+        instances(agentAnswer(screen), "citation-").some(([state]) => state === mark),
+        `${drawing}: ${name}`,
+      );
+      const cards = instances(screen, "citation-card-", "title", "passage");
+      assert.equal(cards.length, 1, `${drawing}: ${name}`);
+      assert.deepEqual(cards[0].slice(0, 2), [card, title], `${drawing}: ${name}`);
+      assert.ok(cards[0][2], `${drawing}: ${name} has no passage`);
+      assert.ok(partsOf(refsIn(screen, "citation-card-")[0]).includes("Open"), `${drawing}: ${name} has no Open`);
+    }
+    const deleted = screenNamed(screens, "Room / Citations / Deleted at the source");
+    assert.ok(
+      instances(agentAnswer(deleted), "citation-").some(([state]) => state === "notion-missing"),
+      drawing,
+    );
+    assert.deepEqual(
+      instances(agentAnswer(deleted), "source-item-", "title").filter(([state]) => state.endsWith("-missing")),
+      [["notion-missing", "Pricing 2025"]],
+      drawing,
+    );
+    assert.deepEqual(
+      instances(deleted, "citation-card-", "title").map(([state, title]) => [state, title]),
+      [["notion-missing", "Pricing 2025"]],
+      drawing,
+    );
+    for (const card of refsIn(deleted, "citation-card-")) {
+      assert.ok(!partsOf(card).includes("Open"), `${drawing}: the deleted document offers Open on ${card.ref}`);
+    }
+  }
 });
