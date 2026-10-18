@@ -2,7 +2,7 @@
 
 Este arquivo é a fonte única de instruções, para qualquer ferramenta de agente (Claude Code, Codex): nada aqui depende de uma delas. As skills ficam em `.agents/skills/` (edite lá, nunca por `.claude/skills`, que é um link). Antes de alterar uma pasta, leia o `AGENTS.md` dela, se existir: hoje, `apps/web` e `experiments`.
 
-O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms de conversa. O repositório está no começo: `apps/run-worker`, `apps/connectors` e o código em `rust/` ainda são lugares reservados.
+O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms de conversa. O repositório está no começo: `apps/connectors` ainda é lugar reservado, e `rust/` só tem o Core.
 
 ## Comandos
 

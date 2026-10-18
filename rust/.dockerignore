@@ -1,0 +1,3 @@
+# The Core image is built with rust/ as its context.
+target
+**/target

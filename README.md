@@ -124,6 +124,9 @@ bun run verify                                    # o que o CI roda: lint, front
 | `bun run check:pr <arquivo>` | Confere, antes de abrir um pull request, a origem e o destino das branches, a descrição (modelo, `Testes alterados:`, `Dependência nova:`) e os commits, contra a `origin/development` (`--base origin/main` para uma promoção). |
 | `bun run branches:prune` | Apaga as branches locais já mescladas em `development` e os worktrees cuja branch não existe mais no remoto. Nunca toca em `development` nem na `main`. `--dry-run` só mostra. |
 | `bun run arch:validate` | Valida o modelo de arquitetura em LikeC4 (baixa o LikeC4 com `npx`). |
+| `bun run core:schemas` | Gera de novo o JSON Schema do contrato do Core e, dele, o Zod de `packages/contracts/src/core.generated.ts`. Precisa do `cargo` (ou de `CARGO=<programa>` que faça o papel dele). |
+| `bun run check:core-schemas` | Falha quando `rust/crates/core/src/contract.rs` ou `ids.rs` mudaram depois da última geração, ou quando o Zod gerado foi editado. Não precisa de Rust. |
+| `bun run check:dust` | Confere o aviso de copyright e o commit de origem nos arquivos derivados da Dust, listados em `rust/dust-derived.txt`, e o `LICENSE-DUST` de cada crate. |
 | `bun run test:scripts` | Testes dos scripts de `scripts/` e das peças de `e2e/support/` (o provedor de modelos simulado e o controle dos processos), em `node:test`. |
 | `bun run test:e2e` | As jornadas de ponta a ponta no navegador (`e2e/`, Playwright): os sete passos da demonstração, o provedor de modelos fora do ar e a pessoa de fora do workspace. Sobe tudo sozinho, num banco próprio, com o Temporal de teste e o run worker de verdade, e derruba no fim; precisa de `bun run infra:up` e, uma vez por máquina, do navegador: `npx playwright install --only-shell chromium`. Leva cerca de um minuto e fica fora do `bun run verify`. |
 | `bun run demo:seed` | Grava os dados fictícios da demonstração (workspace Northwind, três pessoas, o agent Atlas e uma Room com mensagens). Pede `DEV_SIGN_IN=true` e `NODE_ENV=development`; rodar de novo não muda nada. |
@@ -136,7 +139,7 @@ bun run verify                                    # o que o CI roda: lint, front
 | `bun run db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `bun run db:migrate` | Aplica as migrations pendentes no banco da API. |
 
-O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em cinco jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `bun run verify` e Postgres e Valkey como service containers; "End-to-end journeys", que roda `bun run test:e2e` no Chromium e guarda os traces de uma jornada que falhou; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", que só passa a conferir algo quando existir um crate; e "Container images", que constrói as imagens de `api` e `web` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
+O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em cinco jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `bun run verify` e Postgres e Valkey como service containers; "End-to-end journeys", que roda `bun run test:e2e` no Chromium e guarda os traces de uma jornada que falhou; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", com `cargo fmt --check`, `clippy` sem avisos, `cargo test` contra Postgres e Qdrant reais e o aviso de copyright da Dust; e "Container images", que constrói as imagens de `api`, `web`, `run-worker` e `core` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
 
 ## Branches
 
@@ -154,7 +157,7 @@ packages/
   contracts/      Formatos de requisição, resposta e evento em Zod, usados pela web e pela API.
   domain/         Regras de negócio, casos de uso e acesso ao banco. Não conhece Hono.
     migrations/   SQL das migrations, gerado pelo Drizzle Kit e revisado.
-rust/             Lugar reservado: workspace Cargo do núcleo de dados e do cofre de credenciais.
+rust/             Workspace Cargo: o Core (núcleo de dados, crates/core); o cofre de credenciais ainda não existe.
 tests/            Setup compartilhado dos testes de integração.
 e2e/              Jornadas de ponta a ponta no navegador (Playwright) e o provedor de modelos simulado da demonstração.
 scripts/          Comando de desenvolvimento e checagens.
@@ -262,8 +265,15 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `API_ORIGIN` | web | na imagem, sim | Para onde `/api` é encaminhado. |
 | `NGINX_RESOLVER` | web | na imagem, sim | Servidor DNS com que o nginx resolve `API_ORIGIN` de novo a cada 10 s, para achar a API depois de um redeploy: `127.0.0.11` numa rede do Docker. |
 | `WEB_PORT` | web, em desenvolvimento | não (5173) | Porta do Vite. |
+| `CORE_DATABASE_URL` | Core | sim | Endereço do banco próprio do Core, `agora_core` ([ADR-0042](docs/adr/0042-core-em-rust-com-qdrant-filtro-obrigatorio-e-tipos-gerados.md)). O banco precisa existir; o Core aplica as próprias migrations ao subir. |
+| `QDRANT_URL`, `QDRANT_API_KEY` | Core | o endereço, sim; a chave, só se o Qdrant pedir | Qdrant por gRPC (porta 6334 no `compose.yaml`). |
+| `CORE_CALLER_TOKENS` | Core | sim | Um token por serviço que chama o Core, `api=<token>,connectors=<token>`, cada um com ao menos 32 caracteres. Nunca vai para o log. |
+| `CORE_PORT` | Core | não (3100) | Porta HTTP do Core. |
+| `CORE_MAX_DOCUMENT_TEXT_BYTES` | Core | não (2000000) | Texto guardado por documento; o que passa é cortado e a resposta diz `truncated`. |
+| `CORE_OPENAI_API_KEY` | Core | em produção, sim | Chave dos embeddings (`text-embedding-3-small`). Vazia, o Core usa o embedder falso dos testes e diz isso no log da partida. |
 | `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Valkey dos testes. |
-| `POSTGRES_PORT`, `REDIS_PORT`, `TEMPORAL_PORT`, `TEMPORAL_UI_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
+| `TEST_QDRANT_URL` | testes do Core (`cargo test`) | sim | Qdrant dos testes do Core, por gRPC; cada teste cria a própria collection do Qdrant e a apaga no fim. Os testes leem do ambiente ou do `.env`. |
+| `POSTGRES_PORT`, `REDIS_PORT`, `TEMPORAL_PORT`, `TEMPORAL_UI_PORT`, `QDRANT_PORT`, `QDRANT_GRPC_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
 
 A API valida as variáveis ao subir. Se faltar uma obrigatória, ela não sobe e a mensagem diz o nome: `Invalid environment: API_DATABASE_URL is required`.
 
@@ -271,16 +281,18 @@ Um valor fora da lista de `NODE_ENV`, como `NODE_ENV=staging`, também impede a 
 
 ## Imagens de contêiner
 
-Cada serviço tem a sua imagem, construída a partir da raiz do repositório, e sobe só com variáveis de ambiente. Nada depende de um provedor de nuvem.
+Cada serviço tem a sua imagem, construída a partir da raiz do repositório (a do Core, a partir de `rust/`), e sobe só com variáveis de ambiente. Nada depende de um provedor de nuvem.
 
 ```bash
 docker build -f apps/api/Dockerfile -t agora-api .
 docker build -f apps/web/Dockerfile -t agora-web .
 docker build -f apps/run-worker/Dockerfile -t agora-run-worker .
+docker build -f rust/crates/core/Dockerfile -t agora-core rust
 
 docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations; o banco precisa existir
 docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... -e RESEND_API_KEY=... -e RESEND_FROM=... agora-api
 docker run -p 8080:8080 -e API_ORIGIN=http://<endereço-da-api>:3000 -e NGINX_RESOLVER=<servidor-dns> agora-web
+docker run -p 3100:3100 -e CORE_DATABASE_URL=... -e QDRANT_URL=... -e CORE_CALLER_TOKENS=api=... -e CORE_OPENAI_API_KEY=... agora-core
 ```
 
 A imagem da web serve os arquivos estáticos com nginx e encaminha `/api` para `API_ORIGIN`, de modo que o navegador sempre fala com uma origem só. O ambiente de staging, e como operá-lo, está em [`docs/staging.md`](docs/staging.md).

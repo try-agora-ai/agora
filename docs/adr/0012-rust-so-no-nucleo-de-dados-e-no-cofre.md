@@ -32,8 +32,11 @@ O Ágora precisa ingerir documentos, dividi-los em trechos, gerar embeddings e b
 
 ## Como é conferido
 
-- **Ainda não implementado.** `rust/Cargo.toml` declara o workspace sem nenhum membro; não há crate, imagem nem job de CI para Rust.
-- Quando o primeiro crate entrar, entram junto: o job de CI (`cargo fmt --check`, `clippy`, `cargo test`), a geração de tipos para o TypeScript e a conferência do aviso de copyright nos arquivos derivados.
+- O núcleo de dados existe desde a #238 (`rust/crates/core`, ADR-0042); o cofre ainda não.
+- Job "Rust (fmt, clippy and tests)" do CI: `cargo fmt --check`, `cargo clippy -D warnings` e `cargo test` contra Postgres e Qdrant reais.
+- Tipos para o TypeScript: `bun run check:core-schemas`, no `bun run verify`, falha quando o Zod gerado em `packages/contracts` está atrás dos tipos Rust.
+- Aviso de copyright: `bun run check:dust` confere os arquivos listados em `rust/dust-derived.txt` (aviso, commit de origem e `LICENSE-DUST`), no `bun run verify` e no job de Rust.
+- Porta em `packages/domain/src/ports/`: ainda não, nasce com o primeiro chamador (#243, #244, #245).
 - "Rust só nesses dois serviços": só revisão.
 
 ## Quando rever

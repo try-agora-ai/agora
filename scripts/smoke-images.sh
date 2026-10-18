@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the `api`, `web` and `run-worker` images and checks that they start with environment variables only,
-# against a throwaway Postgres, Valkey and Temporal development server on their own network. Runs in CI and on your
-# machine.
+# Builds the `api`, `web`, `run-worker` and `core` images and checks that they start with environment variables only,
+# against a throwaway Postgres, Valkey, Qdrant and Temporal development server on their own network. Runs in CI and on
+# your machine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,9 +9,10 @@ id="agora-smoke-$$"
 env_probe_dir=""
 cleanup() {
   docker rm -f -v "$id-web" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
-    "$id-temporal" "$id-openai" "$id-otlp-worker" >/dev/null 2>&1 || true
+    "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
-  docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" >/dev/null 2>&1 || true
+  docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" "agora-core:$id" \
+    >/dev/null 2>&1 || true
   if [ -n "$env_probe_dir" ]; then rm -rf -- "$env_probe_dir"; fi
 }
 trap cleanup EXIT
@@ -32,12 +33,15 @@ fi
 docker build -f apps/api/Dockerfile -t "agora-api:$id" .
 docker build -f apps/web/Dockerfile -t "agora-web:$id" .
 docker build -f apps/run-worker/Dockerfile -t "agora-run-worker:$id" .
+# The Core is built from rust/ alone (#238).
+docker build -f rust/crates/core/Dockerfile -t "agora-core:$id" rust
 
 # Resolve from the tracked Compose file so dependency updates also reach this smoke test.
 infra_images=$(docker compose --file compose.yaml config --images)
 postgres_image=$(echo "$infra_images" | grep '^postgres:')
 valkey_image=$(echo "$infra_images" | grep '^valkey/valkey:')
 temporal_image=$(echo "$infra_images" | grep '^temporalio/temporal:')
+qdrant_image=$(echo "$infra_images" | grep '^qdrant/qdrant:')
 
 docker network create "$id" >/dev/null
 docker run -d --name "$id-postgres" --network "$id" --network-alias postgres \
@@ -293,6 +297,62 @@ wait_for "the model's span at the OTLP receiver; check the --import of dist/inst
   sh -c "docker logs '$id-otlp-worker' 2>&1 | grep -q 'model span'"
 docker rm -f -v "$id-otlp-worker" >/dev/null
 
+echo "== core: refuses to start without a required variable"
+if output=$(docker run --rm --network "$id" -e QDRANT_URL=http://qdrant:6334 "agora-core:$id" 2>&1); then
+  echo "the Core started without CORE_DATABASE_URL; make it fail at startup when the variable is missing" >&2; exit 1
+fi
+echo "$output" | grep -q "CORE_DATABASE_URL is missing" ||
+  { echo "the startup error must name CORE_DATABASE_URL; got: $output" >&2; exit 1; }
+
+# fails if: the Core image cannot apply its migrations, reach Qdrant, answer with its token or refuse a search without
+# a filter; or, with the telemetry on, does not export the search's span (#238)
+echo "== core: up twice on the same database, answers its caller and exports its spans"
+docker run -d --name "$id-qdrant" --network "$id" --network-alias qdrant "$qdrant_image" >/dev/null
+docker exec "$id-postgres" psql -U agora -d agora_api -qc "create database agora_core"
+core_token=smoke-token-of-the-api-service-0000000000
+start_core() { # start_core [extra docker run options...]
+  docker run -d --name "$id-core" --network "$id" -p 127.0.0.1::3100 \
+    -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core -e QDRANT_URL=http://qdrant:6334 \
+    -e CORE_CALLER_TOKENS="api=$core_token" "$@" "agora-core:$id" >/dev/null
+}
+start_core
+core="http://$(docker port "$id-core" 3100/tcp | head -n1)"
+wait_for "GET /health on the core" curl -fsS "$core/health"
+docker rm -f -v "$id-core" >/dev/null
+# The same database again: the migrations are already there, and the Core starts all the same.
+docker run -d --name "$id-otlp-core" --network "$id" --network-alias otlp-core --entrypoint node "agora-api:$id" -e '
+  require("node:http").createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      if (req.url === "/v1/traces" && Buffer.concat(chunks).includes("core.search")) console.log("search span");
+      res.writeHead(200).end();
+    });
+  }).listen(4318);' >/dev/null
+start_core -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp-core:4318 -e OTEL_SERVICE_NAME=agora-core-smoke
+core="http://$(docker port "$id-core" 3100/tcp | head -n1)"
+wait_for "GET /health on the core, started a second time" curl -fsS "$core/health"
+workspace=workspace_0199e5c2-0000-7000-8000-000000000002
+status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$core/v1/data-sources" -H "content-type: application/json" \
+  -d "{\"workspace_id\":\"$workspace\",\"external_id\":\"smoke\",\"name\":\"Smoke\",\"kind\":\"notion\"}")
+[ "$status" = "401" ] || { echo "the Core answered a caller without a token with $status, not 401" >&2; exit 1; }
+source=$(curl -fsS -X POST "$core/v1/data-sources" -H "authorization: Bearer $core_token" \
+  -H "content-type: application/json" \
+  -d "{\"workspace_id\":\"$workspace\",\"external_id\":\"smoke\",\"name\":\"Smoke\",\"kind\":\"notion\"}")
+echo "$source" | grep -q '"data_source_id":"datasource_' ||
+  { echo "the Core did not create the data source; got: $source" >&2; exit 1; }
+refused=$(curl -s -X POST "$core/v1/search" -H "authorization: Bearer $core_token" -H "content-type: application/json" \
+  -d '{"query":"anything","top_k":3}')
+echo "$refused" | grep -q '"code":"filter_missing"' ||
+  { echo "the Core must refuse a search without a filter with filter_missing; got: $refused" >&2; exit 1; }
+data_source=$(echo "$source" | sed -E 's/.*"data_source_id":"([^"]+)".*/\1/')
+curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_token" -H "content-type: application/json" \
+  -d "{\"query\":\"anything\",\"top_k\":3,\"filter\":{\"workspace_id\":\"$workspace\",\"slices\":[{\"data_source_id\":\"$data_source\"}]}}" \
+  | grep -q '"chunks":\[\]' || { echo "the Core's search inside the filter did not answer" >&2; exit 1; }
+wait_for "the search's span at the OTLP receiver; check the telemetry of rust/crates/core" \
+  sh -c "docker logs '$id-otlp-core' 2>&1 | grep -q 'search span'"
+docker rm -f -v "$id-core" "$id-otlp-core" "$id-qdrant" >/dev/null
+
 echo "== api: 503 with Redis down"
 docker stop "$id-redis" >/dev/null
 response=$(curl -s -w '\n%{http_code}' "$api/health")
@@ -300,4 +360,4 @@ echo "$response"
 [ "$(echo "$response" | tail -n1)" = "503" ] && echo "$response" | grep -q '"redis":"down"' ||
   { echo "expected /health to return 503 naming Redis as down; fix the health check" >&2; exit 1; }
 
-echo "api, web and run-worker images start with environment variables only"
+echo "api, web, run-worker and core images start with environment variables only"

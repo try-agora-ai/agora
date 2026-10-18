@@ -1,0 +1,296 @@
+//! The only code that reads or writes the Core's tables. Every query takes the workspace and filters by it, and the
+//! readings of documents see only active rows (ADR-0024).
+
+use std::collections::HashMap;
+
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
+
+use crate::contract::DataSourceKind;
+use crate::ids::{DataSourceId, WorkspaceId};
+
+pub type StoreError = sqlx::Error;
+
+pub struct DataSourceRow {
+    pub id: DataSourceId,
+    pub external_id: String,
+    pub name: String,
+    pub kind: DataSourceKind,
+}
+
+#[derive(sqlx::FromRow)]
+struct DataSourceRecord {
+    id: Uuid,
+    external_id: String,
+    name: String,
+    kind: String,
+}
+
+impl DataSourceRecord {
+    fn into_row(self) -> Result<DataSourceRow, StoreError> {
+        Ok(DataSourceRow {
+            id: DataSourceId::from_uuid(self.id),
+            external_id: self.external_id,
+            name: self.name,
+            kind: kind_from_column(&self.kind)?,
+        })
+    }
+}
+
+fn kind_column(kind: DataSourceKind) -> &'static str {
+    match kind {
+        DataSourceKind::Notion => "notion",
+        DataSourceKind::GoogleDrive => "google_drive",
+        DataSourceKind::Upload => "upload",
+    }
+}
+
+fn kind_from_column(column: &str) -> Result<DataSourceKind, StoreError> {
+    match column {
+        "notion" => Ok(DataSourceKind::Notion),
+        "google_drive" => Ok(DataSourceKind::GoogleDrive),
+        "upload" => Ok(DataSourceKind::Upload),
+        _ => Err(sqlx::Error::Decode("unknown data source kind".into())),
+    }
+}
+
+/// Inserts the data source, or returns the one that already has this external id.
+pub async fn create_data_source(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    external_id: &str,
+    name: &str,
+    kind: DataSourceKind,
+) -> Result<(DataSourceRow, bool), StoreError> {
+    let inserted: Option<DataSourceRecord> = sqlx::query_as(
+        "INSERT INTO data_source (id, workspace_id, external_id, name, kind) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (workspace_id, external_id) DO NOTHING
+         RETURNING id, external_id, name, kind",
+    )
+    .bind(DataSourceId::new_v7().uuid())
+    .bind(workspace.uuid())
+    .bind(external_id)
+    .bind(name)
+    .bind(kind_column(kind))
+    .fetch_optional(pool)
+    .await?;
+    if let Some(record) = inserted {
+        return Ok((record.into_row()?, true));
+    }
+    let existing: DataSourceRecord = sqlx::query_as(
+        "SELECT id, external_id, name, kind FROM data_source WHERE workspace_id = $1 AND external_id = $2",
+    )
+    .bind(workspace.uuid())
+    .bind(external_id)
+    .fetch_one(pool)
+    .await?;
+    Ok((existing.into_row()?, false))
+}
+
+pub async fn find_data_source(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+) -> Result<Option<DataSourceRow>, StoreError> {
+    let record: Option<DataSourceRecord> =
+        sqlx::query_as("SELECT id, external_id, name, kind FROM data_source WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace.uuid())
+            .bind(data_source.uuid())
+            .fetch_optional(pool)
+            .await?;
+    record.map(DataSourceRecord::into_row).transpose()
+}
+
+/// Holds, on this connection, the lock of one document until the connection closes: two writes of the same document
+/// run one after the other, so neither deletes the chunks the other just wrote.
+pub async fn lock_document(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+) -> Result<(), StoreError> {
+    sqlx::query("SELECT pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("{workspace}/{data_source}/{external_id}"))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+pub struct DocumentRow {
+    pub id: Uuid,
+    pub text_hash: String,
+    pub chunk_count: i32,
+}
+
+pub async fn find_active_document(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+) -> Result<Option<DocumentRow>, StoreError> {
+    sqlx::query_as(
+        "SELECT id, text_hash, chunk_count FROM document
+         WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3 AND status = 'active'",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(external_id)
+    .fetch_optional(conn)
+    .await
+}
+
+/// Everything about a document the Core keeps in Postgres, as written by one upsert.
+pub struct DocumentWrite<'a> {
+    pub id: Uuid,
+    pub workspace: WorkspaceId,
+    pub data_source: DataSourceId,
+    pub external_id: &'a str,
+    pub title: &'a str,
+    pub parents: &'a [String],
+    pub kind: &'a str,
+    pub source_url: Option<&'a str>,
+    pub updated_at_ms: i64,
+    pub text_hash: &'a str,
+    pub text_bytes: u64,
+    pub truncated: bool,
+    pub chunk_count: u32,
+}
+
+/// Inserts the document, or updates the active row with the same id.
+pub async fn write_document(conn: &mut PgConnection, doc: &DocumentWrite<'_>) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO document (id, workspace_id, data_source_id, external_id, title, parents, kind, source_url,
+                               source_updated_at, text_hash, text_bytes, truncated, chunk_count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, to_timestamp($9::double precision / 1000), $10, $11, $12, $13)
+         ON CONFLICT (id) DO UPDATE SET
+           title = excluded.title, parents = excluded.parents, kind = excluded.kind, source_url = excluded.source_url,
+           source_updated_at = excluded.source_updated_at, text_hash = excluded.text_hash,
+           text_bytes = excluded.text_bytes, truncated = excluded.truncated, chunk_count = excluded.chunk_count,
+           updated_at = now()
+         WHERE document.workspace_id = excluded.workspace_id AND document.status = 'active'",
+    )
+    .bind(doc.id)
+    .bind(doc.workspace.uuid())
+    .bind(doc.data_source.uuid())
+    .bind(doc.external_id)
+    .bind(doc.title)
+    .bind(doc.parents)
+    .bind(doc.kind)
+    .bind(doc.source_url)
+    .bind(doc.updated_at_ms)
+    .bind(doc.text_hash)
+    .bind(i64::try_from(doc.text_bytes).unwrap_or(i64::MAX))
+    .bind(doc.truncated)
+    .bind(i32::try_from(doc.chunk_count).unwrap_or(i32::MAX))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Marks the active document as removed and returns its key, or `None` when there was none (ADR-0024).
+pub async fn mark_document_removed(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+) -> Result<Option<Uuid>, StoreError> {
+    sqlx::query_scalar(
+        "UPDATE document SET status = 'removed', removed_at = now(), updated_at = now()
+         WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3 AND status = 'active'
+         RETURNING id",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(external_id)
+    .fetch_optional(pool)
+    .await
+}
+
+#[derive(sqlx::FromRow)]
+pub struct NodeRow {
+    pub external_id: String,
+    pub title: String,
+    pub kind: String,
+    pub has_children: bool,
+}
+
+/// The active direct children of `parent`, or the roots when it is `None`, after `after` in (title, id) order.
+pub async fn list_children(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    parent: Option<&str>,
+    after: Option<(&str, &str)>,
+    limit: u32,
+) -> Result<Vec<NodeRow>, StoreError> {
+    sqlx::query_as(
+        "SELECT d.external_id, d.title, d.kind,
+                EXISTS (SELECT 1 FROM document c
+                        WHERE c.workspace_id = d.workspace_id AND c.data_source_id = d.data_source_id
+                          AND c.parent_id = d.external_id AND c.status = 'active') AS has_children
+         FROM document d
+         WHERE d.workspace_id = $1 AND d.data_source_id = $2 AND d.status = 'active'
+           AND d.parent_id IS NOT DISTINCT FROM $3
+           AND ($4::text IS NULL OR (d.title, d.external_id) > ($4, $5))
+         ORDER BY d.title, d.external_id
+         LIMIT $6",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(parent)
+    .bind(after.map(|(title, _)| title))
+    .bind(after.map(|(_, id)| id))
+    .bind(i64::from(limit))
+    .fetch_all(pool)
+    .await
+}
+
+pub struct HitDocument {
+    pub external_id: String,
+    pub title: String,
+    pub source_url: Option<String>,
+    pub source_kind: DataSourceKind,
+}
+
+#[derive(sqlx::FromRow)]
+struct HitRecord {
+    id: Uuid,
+    external_id: String,
+    title: String,
+    source_url: Option<String>,
+    kind: String,
+}
+
+/// The active documents among `keys`: a chunk whose document was removed is not returned, even before Qdrant
+/// forgets it.
+pub async fn active_documents(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    keys: &[Uuid],
+) -> Result<HashMap<Uuid, HitDocument>, StoreError> {
+    let records: Vec<HitRecord> = sqlx::query_as(
+        "SELECT d.id, d.external_id, d.title, d.source_url, s.kind
+         FROM document d JOIN data_source s ON s.workspace_id = d.workspace_id AND s.id = d.data_source_id
+         WHERE d.workspace_id = $1 AND d.id = ANY($2) AND d.status = 'active'",
+    )
+    .bind(workspace.uuid())
+    .bind(keys)
+    .fetch_all(pool)
+    .await?;
+    records
+        .into_iter()
+        .map(|r| {
+            let source_kind = kind_from_column(&r.kind)?;
+            Ok((
+                r.id,
+                HitDocument {
+                    external_id: r.external_id,
+                    title: r.title,
+                    source_url: r.source_url,
+                    source_kind,
+                },
+            ))
+        })
+        .collect()
+}

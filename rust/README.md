@@ -1,31 +1,39 @@
-# rust/ (lugar reservado)
+# rust/
 
-Workspace Cargo dos serviços em Rust: o núcleo de dados e o cofre de credenciais. Nenhum dos dois existe ainda; esta pasta reserva o lugar. O Cargo é para o Rust o que os workspaces do Bun são para o TypeScript: um workspace, vários crates.
+Workspace Cargo dos serviços em Rust (ADR-0012): o núcleo de dados, que já existe, e o cofre de credenciais, que ainda não. O Cargo é para o Rust o que os workspaces do Bun são para o TypeScript: um workspace, vários crates.
 
-O que já está decidido:
+| Crate | O que é |
+| --- | --- |
+| `crates/core` (`agora-core`) | O Core: data sources, documentos divididos em trechos e com embeddings, e a busca só dentro do filtro (#238, ADR-0042). |
 
-- Cada serviço é dono do seu banco Postgres e o conhece por uma variável de ambiente própria. Ninguém mais lê ou grava nessas tabelas.
-- O lado TypeScript fala com eles por HTTP, com tipos gerados a partir do Rust, por uma porta em `packages/domain/src/ports/`.
-- Cada serviço tem a própria imagem de contêiner e recebe toda a configuração por variáveis de ambiente.
+O que vale para todos:
 
-## Como criar o primeiro crate
+- Cada serviço é dono do seu banco Postgres e o conhece por uma variável de ambiente própria (`CORE_DATABASE_URL`). Ninguém mais lê ou grava nessas tabelas.
+- O lado TypeScript fala com eles por HTTP, com tipos gerados a partir do Rust (`bun run core:schemas`), por uma porta em `packages/domain/src/ports/`.
+- Cada serviço tem a própria imagem de contêiner, construída com `rust/` como contexto, e recebe toda a configuração por variáveis de ambiente.
+- O `rust/Cargo.lock` é versionado: o CI roda o Cargo com `--locked`.
 
-O `Cargo.toml` desta pasta já declara o workspace, sem membros. Para o primeiro serviço:
+## Comandos
+
+De dentro de `rust/`, com Postgres e Qdrant de pé (`bun run infra:up` na raiz):
 
 ```
-cd rust
-cargo new --bin crates/<nome>
+cargo test -p agora-core <nome>        # um teste; os de integração leem TEST_DATABASE_ADMIN_URL e TEST_QDRANT_URL do .env
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo run -p agora-core                 # o serviço, com as variáveis CORE_* do .env exportadas
 ```
 
-e acrescente `"crates/<nome>"` a `members` no `Cargo.toml`. O teste de um crate roda com `cargo test -p <crate> <nome>`.
+Mudou `crates/core/src/contract.rs` ou `ids.rs`? Rode `bun run core:schemas` na raiz e versione os dois arquivos gerados; o `bun run verify` falha até isso. Sem `cargo` instalado, aponte `CARGO` para um programa que faça o papel dele.
 
-O `rust/Cargo.lock` é versionado e entra no mesmo pull request do primeiro crate: o CI roda o Cargo com `--locked`, que falha sem ele (`cannot create the lock file ... because --locked was passed`). O `.gitignore` não o ignora; não o acrescente lá.
+## Código derivado da Dust
+
+O Core parte do core da Dust (MIT). Todo arquivo derivado começa com o aviso, o arquivo de origem e o commit, e entra em `dust-derived.txt`; o crate guarda a licença da Dust em `LICENSE-DUST`. `bun run check:dust` confere os três. Ao trazer código novo da Dust, registre o commit de origem no aviso e na lista.
 
 ## Padrões (ADR-0015)
 
-- No `Cargo.toml` de cada crate, escreva `[lints]` com `workspace = true`: é o que liga as regras do workspace. Sem essa linha o crate fica fora delas.
-- `unwrap` e `expect` são negados fora de teste (`[workspace.lints.clippy]` no `Cargo.toml` desta pasta e `clippy.toml`): falha vira erro devolvido, não pânico.
+- Toolchain 1.90 (`rust-version` no `Cargo.toml` desta pasta; o CI instala a mesma).
+- No `Cargo.toml` de cada crate, escreva `[lints]` com `workspace = true`: é o que liga as regras do workspace.
+- `unwrap` e `expect` são negados fora de teste (`[workspace.lints.clippy]` e `clippy.toml`): falha vira erro devolvido, não pânico. Os arquivos de `tests/` começam com `#![cfg(test)]`, que é o que o `clippy` reconhece como teste nos helpers fora de uma função `#[test]`.
 - Formatação por `rustfmt.toml`.
-- O job "Rust (fmt, clippy and tests)" do CI roda `cargo fmt --check`, `cargo clippy -- -D warnings` e `cargo test` quando existir ao menos um crate em `rust/crates/`. Até lá ele só registra que não há crate.
-
-Nada disto foi executado ainda: não há crate, e os arquivos foram escritos sem Cargo instalado. O pull request que criar o primeiro crate confere se o job passa e se o crate herdou as regras.
+- Os testes de integração rodam contra Postgres e Qdrant reais (ADR-0007): cada teste cria o próprio banco e a própria collection do Qdrant e os apaga no fim.

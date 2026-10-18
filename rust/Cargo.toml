@@ -1,8 +1,14 @@
-# Cargo workspace of the Rust services (data core and credential vault).
-# No members yet: see the README.md in this folder.
+# Cargo workspace of the Rust services (data core and credential vault). See the README.md in this folder.
 [workspace]
 resolver = "3"
-members = []
+members = ["crates/core"]
+
+[workspace.package]
+edition = "2024"
+# The toolchain the crates are checked with; the resolver picks dependency versions that build on it.
+rust-version = "1.90"
+license = "MIT"
+publish = false
 
 # Each crate opts in with `[lints] workspace = true` in its own Cargo.toml.
 [workspace.lints.clippy]

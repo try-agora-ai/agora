@@ -11,6 +11,7 @@
         "@temporalio/testing": "catalog:",
         "@types/node": "catalog:",
         "@types/pg": "catalog:",
+        "json-schema-to-zod": "catalog:",
         "knip": "catalog:",
         "mdast-util-from-markdown": "catalog:",
         "mdast-util-gfm": "catalog:",
@@ -191,6 +192,7 @@
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.13",
     "jsdom": "^30.1.2",
+    "json-schema-to-zod": "^2.8.1",
     "knip": "^6.41.0",
     "lucide-react": "^1.54.0",
     "mdast-util-from-markdown": "^2.1.0",
@@ -1438,6 +1440,8 @@
     "json-bigint": ["json-bigint@1.0.0", "", { "dependencies": { "bignumber.js": "^9.0.0" } }, "sha512-SiPv/8VpZuWbvLSMtTDU8hEfrZWg/mH/nV/b4o0CYbSxu1UIQPLdwKOCIyLQX+VIPO5vrLX3i8qtqFyhdPSUSQ=="],
 
     "json-schema-to-ts": ["json-schema-to-ts@3.1.1", "", { "dependencies": { "@babel/runtime": "^7.18.3", "ts-algebra": "^2.0.0" } }, "sha512-+DWg8jCJG2TEnpy7kOm/7/AxaYoaRbjVB4LFZLySZlWn8exGs3A4OLJR966cVvU26N7X9TWxl+Jsw7dzAqKT6g=="],
+
+    "json-schema-to-zod": ["json-schema-to-zod@2.8.1", "", { "bin": { "json-schema-to-zod": "dist/cjs/cli.js" } }, "sha512-fRr1mHgZ7hboLKBUdR428gd9dIHUFGivUqOeiDcSmyXkNZCtB1uGaZLvsjZ4GaN5pwBIs+TGIOf6s+Rp5/R/zA=="],
 
     "json-schema-traverse": ["json-schema-traverse@1.0.0", "", {}, "sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug=="],
 

@@ -1,0 +1,189 @@
+use std::collections::{HashMap, HashSet};
+
+use tracing::{Instrument, field};
+use uuid::Uuid;
+
+use super::text::{check_length, text_hash, truncate};
+use super::{Core, CoreError};
+use crate::contract::{RemoveDocumentRequest, RemoveDocumentResponse, UpsertDocumentRequest, UpsertDocumentResponse};
+use crate::embedder::EmbedError;
+use crate::index::{ChunkPoint, DocumentPayload};
+use crate::split::{self, CHUNK_TOKENS};
+use crate::store::{self, DocumentWrite};
+
+/// Texts per call to the embedder, as in Dust: 128 chunks of 512 tokens stay far below OpenAI's limit per request.
+const TEXTS_PER_EMBEDDING: usize = 128;
+
+impl Core {
+    pub async fn upsert_document(&self, request: UpsertDocumentRequest) -> Result<UpsertDocumentResponse, CoreError> {
+        let span = tracing::info_span!(
+            "core.upsert",
+            chunk_count = field::Empty,
+            reused_chunks = field::Empty,
+            embedded_chunks = field::Empty,
+            truncated = field::Empty,
+            embedder_tokens = field::Empty,
+        );
+        let response = self.upsert_locked(request).instrument(span.clone()).await?;
+        span.record("chunk_count", response.chunk_count);
+        span.record("reused_chunks", response.reused_chunks);
+        span.record("embedded_chunks", response.embedded_chunks);
+        span.record("truncated", response.truncated);
+        Ok(response)
+    }
+
+    async fn upsert_locked(&self, request: UpsertDocumentRequest) -> Result<UpsertDocumentResponse, CoreError> {
+        check_length("document_id", &request.document_id, 1, 512)?;
+        check_length("title", &request.title, 0, 1024)?;
+        check_length("kind", &request.kind, 1, 128)?;
+        if request.parents.first() != Some(&request.document_id) || request.parents.len() > 64 {
+            return Err(CoreError::InvalidRequest(
+                "parents must start with the document's own id and hold at most 64 ids".to_string(),
+            ));
+        }
+        if store::find_data_source(&self.pool, request.workspace_id, request.data_source_id)
+            .await?
+            .is_none()
+        {
+            return Err(CoreError::DataSourceNotFound);
+        }
+        // A connection of its own, closed at the end: if this request is dropped half-way, closing it releases the lock.
+        let mut conn = self.pool.acquire().await?.detach();
+        let (workspace, data_source) = (request.workspace_id, request.data_source_id);
+        store::lock_document(&mut conn, workspace, data_source, &request.document_id).await?;
+        let result = self.write_document(&mut conn, request).await;
+        // Closing the connection releases the lock, on success and on failure alike.
+        let _ = sqlx::Connection::close(conn).await;
+        result
+    }
+
+    async fn write_document(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        request: UpsertDocumentRequest,
+    ) -> Result<UpsertDocumentResponse, CoreError> {
+        let (workspace, data_source) = (request.workspace_id, request.data_source_id);
+        let (sections, text_bytes, truncated) = truncate(request.sections, self.max_text_bytes);
+        let text_hash = text_hash(self.embedder.model(), &request.title, &sections);
+        let existing = store::find_active_document(conn, workspace, data_source, &request.document_id).await?;
+
+        let mut write = DocumentWrite {
+            id: existing.as_ref().map_or_else(Uuid::now_v7, |doc| doc.id),
+            workspace,
+            data_source,
+            external_id: &request.document_id,
+            title: &request.title,
+            parents: &request.parents,
+            kind: &request.kind,
+            source_url: request.source_url.as_deref(),
+            updated_at_ms: request.updated_at_ms,
+            text_hash: &text_hash,
+            text_bytes,
+            truncated,
+            chunk_count: 0,
+        };
+
+        if let Some(doc) = existing.as_ref().filter(|doc| doc.text_hash == text_hash) {
+            // The same text: nothing to split or embed. The parents are written to the index even when the row has
+            // them already: a move whose row write failed left them changed in Qdrant only, and this write undoes it.
+            self.index.set_parents(workspace, doc.id, &request.parents).await?;
+            let chunk_count = u32::try_from(doc.chunk_count).unwrap_or(0);
+            write.chunk_count = chunk_count;
+            store::write_document(conn, &write).await?;
+            tracing::Span::current().record("embedder_tokens", 0);
+            return Ok(UpsertDocumentResponse {
+                document_id: request.document_id.clone(),
+                chunk_count,
+                reused_chunks: chunk_count,
+                embedded_chunks: 0,
+                truncated,
+                text_bytes,
+            });
+        }
+
+        let tree = split::document_tree(&request.title, &sections);
+        let chunks = split::split(&self.tokenizer, CHUNK_TOKENS, &tree)?;
+        let hashes: Vec<String> = chunks
+            .iter()
+            .map(|chunk| blake3::hash(chunk.as_bytes()).to_hex().to_string())
+            .collect();
+
+        // Chunks already embedded for this document keep their vector (Dust's cache by the hash of the chunk's text).
+        let mut vectors = match &existing {
+            Some(doc) => self.index.vectors_by_chunk_hash(workspace, doc.id).await?,
+            None => HashMap::new(),
+        };
+        let reused_chunks = hashes.iter().filter(|hash| vectors.contains_key(*hash)).count();
+        let mut seen = HashSet::new();
+        let missing: Vec<(String, String)> = hashes
+            .iter()
+            .zip(&chunks)
+            .filter(|(hash, _)| !vectors.contains_key(*hash) && seen.insert((*hash).clone()))
+            .map(|(hash, chunk)| (hash.clone(), chunk.clone()))
+            .collect();
+        let mut tokens = 0;
+        for batch in missing.chunks(TEXTS_PER_EMBEDDING) {
+            let texts: Vec<String> = batch.iter().map(|(_, text)| text.clone()).collect();
+            let embeddings = self.embedder.embed(&texts).await?;
+            if embeddings.vectors.len() != texts.len() {
+                return Err(EmbedError::UnexpectedResponse.into());
+            }
+            tokens += embeddings.tokens;
+            for ((hash, _), vector) in batch.iter().zip(embeddings.vectors) {
+                vectors.insert(hash.clone(), vector);
+            }
+        }
+        tracing::Span::current().record("embedder_tokens", tokens);
+
+        let mut points = Vec::with_capacity(chunks.len());
+        for (offset, (chunk, hash)) in chunks.into_iter().zip(hashes).enumerate() {
+            let vector = vectors.get(&hash).cloned().ok_or(EmbedError::UnexpectedResponse)?;
+            let offset = u32::try_from(offset).unwrap_or(u32::MAX);
+            points.push(ChunkPoint {
+                offset,
+                chunk_hash: hash,
+                text: chunk,
+                vector,
+            });
+        }
+        let chunk_count = u32::try_from(points.len()).unwrap_or(u32::MAX);
+        let payload = DocumentPayload {
+            workspace,
+            data_source,
+            document_key: write.id,
+            document_id: &request.document_id,
+            parents: &request.parents,
+            revision: &text_hash,
+        };
+        // Qdrant first: until the row says this revision, a search shows the chunks of the row it reads (or none).
+        self.index.replace_document(&payload, points).await?;
+        write.chunk_count = chunk_count;
+        store::write_document(conn, &write).await?;
+        let reused_chunks = u32::try_from(reused_chunks).unwrap_or(u32::MAX);
+        Ok(UpsertDocumentResponse {
+            document_id: request.document_id.clone(),
+            chunk_count,
+            reused_chunks,
+            embedded_chunks: u32::try_from(missing.len()).unwrap_or(u32::MAX),
+            truncated,
+            text_bytes,
+        })
+    }
+
+    pub async fn remove_document(&self, request: RemoveDocumentRequest) -> Result<RemoveDocumentResponse, CoreError> {
+        let removed = store::mark_document_removed(
+            &self.pool,
+            request.workspace_id,
+            request.data_source_id,
+            &request.document_id,
+        )
+        .await?;
+        // Postgres first: from here on the search drops the document's chunks, even if Qdrant fails below.
+        if let Some(key) = removed {
+            self.index.delete_document(request.workspace_id, key).await?;
+        }
+        Ok(RemoveDocumentResponse {
+            removed: removed.is_some(),
+        })
+    }
+}

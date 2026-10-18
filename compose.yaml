@@ -47,5 +47,21 @@ services:
       timeout: 3s
       retries: 30
 
+  # The Core's vector index (#238). The Core speaks gRPC; the HTTP port serves the dashboard at /dashboard.
+  qdrant:
+    image: qdrant/qdrant:v1.19.2@sha256:b7b0444c4c351c970b98e90a6f89c2ee4287c65b44e52b4cb503fa5b2aa927ad
+    ports:
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      # The image has neither curl nor wget: bash opens the port.
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6334"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   postgres-data:
+  qdrant-data:
