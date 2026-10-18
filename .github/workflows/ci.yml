@@ -63,7 +63,7 @@ jobs:
       TEST_REDIS_URL: redis://localhost:6379
       TEST_S3_URL: http://agora:agora-local-secret@localhost:7070
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Bun installs the dependencies and bundles the API; Node runs everything else (ADR-0019).
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -145,7 +145,7 @@ jobs:
       TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
       TEST_REDIS_URL: redis://localhost:6379
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -172,7 +172,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -217,7 +217,7 @@ jobs:
       TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
       TEST_QDRANT_URL: http://localhost:6334
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Node runs the check of Dust's copyright notice; it needs no `bun install`.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -246,6 +246,6 @@ jobs:
     # server (#18), and the Connectors' upsert against the real Core (#244).
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build api, web, run-worker, core, credentials and connectors and check that they start with environment variables only
         run: ./scripts/smoke-images.sh
