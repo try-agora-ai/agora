@@ -6,6 +6,8 @@
 #![cfg(test)]
 #![allow(dead_code)]
 
+pub mod slow_create;
+
 use std::sync::Arc;
 
 use agora_core::config::{Caller, Config, DEFAULT_MAX_DOCUMENT_TEXT_BYTES};
@@ -234,9 +236,13 @@ async fn execute_as_admin(sql: &str) {
     admin.close().await.expect("close the admin connection");
 }
 
-/// Starts a Core, with a database of its own, against the Qdrant at `qdrant_url`, and returns the error the start
-/// ends with.
-pub async fn start_error(qdrant_url: &str) -> String {
+pub fn qdrant_url() -> String {
+    setting("TEST_QDRANT_URL")
+}
+
+/// Starts a Core, with a database of its own, against the Qdrant at `qdrant_url`, and returns how the start ended:
+/// the name of its collection, then dropped, or the error.
+pub async fn start(qdrant_url: &str) -> Result<String, String> {
     let run = Uuid::new_v4().simple().to_string();
     let database = format!("agora_core_test_{run}");
     execute_as_admin(&format!("CREATE DATABASE {database}")).await;
@@ -246,11 +252,26 @@ pub async fn start_error(qdrant_url: &str) -> String {
         &format!("test_{run}"),
         DEFAULT_MAX_DOCUMENT_TEXT_BYTES,
     );
-    let started = Core::start(&config, Arc::new(FakeEmbedder::default())).await;
+    let started = Core::start(&config, Arc::new(FakeEmbedder::default()))
+        .await
+        .map(|core| core.collection().to_string())
+        .map_err(|error| error.to_string());
     execute_as_admin(&format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)")).await;
-    match started {
+    if let Ok(collection) = &started {
+        let qdrant = qdrant_client::Qdrant::from_url(&setting("TEST_QDRANT_URL"))
+            .skip_compatibility_check()
+            .build()
+            .expect("Qdrant client");
+        qdrant.delete_collection(collection).await.expect("drop the collection");
+    }
+    started
+}
+
+/// Starts a Core as `start` does and returns the error the start ends with.
+pub async fn start_error(qdrant_url: &str) -> String {
+    match start(qdrant_url).await {
         Ok(_) => panic!("the core started against {qdrant_url}"),
-        Err(error) => error.to_string(),
+        Err(error) => error,
     }
 }
 
