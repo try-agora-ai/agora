@@ -616,4 +616,125 @@ export const peopleGroups = ["Room", "Online"].flatMap((who) =>
   }),
 );
 
-export const rows = [];
+// #242 (proposal, founder's acceptance pending): the Collections of a Room (design/242-room-collections/). The Room
+// admin adds the Collections they have access to and removes them; everyone in the Room sees which ones agents
+// search (#248).
+
+const collectionTile = (id) => ({
+  type: "frame",
+  id,
+  name: "Icon",
+  width: 32,
+  height: 32,
+  layout: "horizontal",
+  justifyContent: "center",
+  alignItems: "center",
+  cornerRadius: "$radius/md",
+  fill: "$color/muted",
+  children: [icon(`${id}-glyph`, "layers", 16, "$color/muted-foreground")],
+});
+
+const collectionTexts = (id, name, meta) => ({
+  type: "frame",
+  id: `${id}-texts`,
+  name: "Texts",
+  width: "fill_container",
+  layout: "vertical",
+  gap: "$spacing/0.5",
+  children: [
+    text(`${id}-name`, "Name", name, 14, "500", "$color/foreground", { lineHeight: 1.5 }),
+    text(`${id}-meta`, "Meta", meta, 12, "400", "$color/muted-foreground", {
+      textGrowth: "fixed-width",
+      width: "fill_container",
+      lineHeight: LINE_12,
+    }),
+  ],
+});
+
+// A Collection of the Room, in its Collections panel: where it comes from and who added it. Only a Room admin has
+// Remove.
+const linkedCollections = ["Admin", "Member"].map((view) => {
+  const id = `linked-collection-${view.toLowerCase()}`;
+  return component(
+    id,
+    "Room",
+    "Linked collection",
+    { View: view },
+    {
+      width: 312,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: ["$spacing/2", "$spacing/2"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      children: [
+        collectionTile(`${id}-tile`),
+        collectionTexts(id, "Product docs", "Notion, Google Drive and Files · Added by Carla Dias"),
+        ...(view === "Admin"
+          ? [
+              {
+                type: "ref",
+                id: `${id}-remove`,
+                name: "Remove",
+                ref: "button-ghost-icon",
+                descendants: { "button-ghost-icon-glyph": { icon: "x", name: "Icon / Lucide / x" } },
+              },
+            ]
+          : []),
+      ],
+    },
+  );
+});
+
+// A Collection in the dialog that adds Collections to the Room: only those the admin has access to (#2). Linked is
+// already in the Room: checked and dimmed, so it can't be added twice.
+const optionLook = {
+  Unchecked: { fill: "$color/background", stroke: "$color/input" },
+  Checked: { fill: "$color/primary", glyph: "check" },
+  Linked: { fill: "$color/primary", glyph: "check", dim: true },
+};
+
+const collectionOptions = Object.entries(optionLook).map(([state, look]) => {
+  const id = `collection-option-${state.toLowerCase()}`;
+  const dim = look.dim ? { opacity: 0.5 } : {};
+  return component(
+    id,
+    "Room",
+    "Collection option",
+    { State: state },
+    {
+      width: 512,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: ["$spacing/2", "$spacing/2"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      children: [
+        {
+          type: "frame",
+          id: `${id}-box`,
+          name: "Checkbox",
+          width: 16,
+          height: 16,
+          layout: "horizontal",
+          justifyContent: "center",
+          alignItems: "center",
+          cornerRadius: "$radius/sm",
+          fill: look.fill,
+          ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
+          ...dim,
+          children: look.glyph ? [icon(`${id}-check`, look.glyph, 12, "$color/primary-foreground")] : [],
+        },
+        { ...collectionTile(`${id}-tile`), ...dim },
+        { ...collectionTexts(id, "Sales playbook", "From Google Drive and Files · 3 items"), ...dim },
+        {
+          ...text(`${id}-note`, "Note", "In this Room", 12, "400", "$color/muted-foreground", { lineHeight: LINE_12 }),
+          enabled: look.dim === true,
+        },
+      ],
+    },
+  );
+});
+
+// #242: the rows of Room; the areas after it in build-lib.mjs move down, and nothing above them moves.
+export const rows = [linkedCollections, collectionOptions];
