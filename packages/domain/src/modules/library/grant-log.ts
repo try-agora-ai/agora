@@ -4,8 +4,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 
 /**
  * One line per grant or revocation (#245): the Collection, the person, who did it and how many grants of the
- * workspace are active after it, the source of that metric (without the workspace as a label, ADR-0014). Ids only:
- * no names of people.
+ * workspace are active after it. The metric of active grants is the API's, without the workspace (ADR-0014); this line
+ * is where a workspace's own count is. Ids only: no names of people.
  */
 export function logGrantChange(
   deps: Pick<Deps, "logger">,

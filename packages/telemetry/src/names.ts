@@ -94,6 +94,12 @@ export const ATTR_GEN_AI_TOKEN_TYPE = "gen_ai.token.type";
 export const GEN_AI_TOKEN_TYPE_INPUT = "input";
 export const GEN_AI_TOKEN_TYPE_OUTPUT = "output";
 
+/**
+ * #245: the access granted to Collections that is active now, across the workspaces: never a workspace's id as an
+ * attribute (ADR-0014). A workspace's own count is in the log line of each grant and revocation.
+ */
+export const METRIC_LIBRARY_GRANT_ACTIVE = "agora.library.grant.active";
+
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";
