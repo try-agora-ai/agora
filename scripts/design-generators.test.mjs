@@ -22,6 +22,7 @@ const TARGETS = {
   "22-runs": ["runs", "components"],
   "240-library-connections": ["connections", "status", "files", "components"],
   "241-library-collections": ["collections", "editor", "access", "components"],
+  "242-room-collections": ["collections", "citations", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
   "92-day-separator": ["screen", "components"],
@@ -149,10 +150,26 @@ const Replace = (path, data) => {
   const instance = byId.get(id);
   instance.descendants = { ...instance.descendants, [child]: withIds(structuredClone(data)) };
 };
+// Get(id, visit) walks the node and its children with a context of zero bounds, as nothing is laid out here; with a
+// predicate first (the export at the end), it finds nothing.
+const Get = (from, visit) => {
+  if (typeof from !== "string") return [];
+  const walk = (node, parentCtx) => {
+    const ctx = { node, parentCtx, bounds: { x: 0, y: 0, width: 0, height: 0 } };
+    visit(node, ctx);
+    for (const child of node.children || []) walk(child, ctx);
+  };
+  walk(byId.get(from), null);
+  return [];
+};
+const Delete = (id) => {
+  for (const node of byId.values()) if (node.children) node.children = node.children.filter((child) => child.id !== id);
+  byId.delete(id);
+};
 for (const line of readFileSync(0, "utf8").split("\\n")) {
   if (!line.startsWith("execute(")) continue;
   const { input } = JSON.parse(line.slice("execute(".length, -1));
-  runInNewContext(input, { document: "document", Insert, Replace, Get: () => [], Print: () => {}, Export: () => {} });
+  runInNewContext(input, { document: "document", Insert, Replace, Get, Delete, Print: () => {}, Export: () => {} });
 }
 writeFileSync(output, JSON.stringify(doc));
 process.exit(1);
@@ -280,6 +297,162 @@ test("241-library-collections editor: a Collection lists what was deleted at the
     assert.deepEqual(
       treeOptions(screen).filter(([, n]) => n === "Pricing 2025"),
       [],
+      drawing,
+    );
+  }
+});
+
+// The library instances of a screen whose ref starts with the prefix, as [the rest of the ref, ...the parts asked].
+const instances = (node, prefix, ...parts) =>
+  nodesIn(node)
+    .filter((n) => n.type === "ref" && n.ref.startsWith(`agora:${prefix}`))
+    .map((n) => [n.ref.slice(`agora:${prefix}`.length), ...parts.map((part) => field(n, part))]);
+// Every text a node shows: its own texts and the content the screen wrote over its instances.
+const textsIn = (node) =>
+  nodesIn(node).flatMap((n) => [
+    ...(n.type === "text" ? [n.content] : []),
+    ...Object.values(n.descendants ?? {})
+      .filter((d) => !d.type && typeof d.content === "string")
+      .map((d) => d.content),
+  ]);
+const agentAnswer = (screen) => {
+  const answer = nodesIn(screen).find((n) => n.type === "ref" && n.ref === "agora:message-agent-default");
+  assert.ok(answer, `no agent answer in ${screen.name}`);
+  return answer;
+};
+
+// fails if: the dialog stops listing the Collections the admin can add, with the one already in the Room marked (#242)
+test("242-room-collections collections: adding lists the Collections the admin has access to, marking the linked one", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "collections")) {
+    const add = screenNamed(screens, "Room / Collections / Add");
+    assert.deepEqual(
+      instances(add, "collection-option-", "name"),
+      [
+        ["unchecked", "Onboarding"],
+        ["linked", "Product docs"],
+        ["checked", "Sales playbook"],
+      ],
+      drawing,
+    );
+    assert.ok(textsIn(add).includes("Add 1 Collection"), drawing);
+    const none = screenNamed(screens, "Room / Collections / Add · No access");
+    assert.deepEqual(instances(none, "collection-option-"), [], drawing);
+    assert.ok(textsIn(none).includes("You don't have access to any Collection"), drawing);
+  }
+});
+
+// fails if: a member who is not a Room admin is offered to add or remove a Collection (#242)
+test("242-room-collections collections: only a Room admin adds and removes Collections", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "collections")) {
+    const admin = framed(screenNamed(screens, "Room / Collections / Admin view"), "Collections panel");
+    assert.deepEqual(
+      instances(admin, "linked-collection-", "name"),
+      [
+        ["admin", "Product docs"],
+        ["admin", "Sales playbook"],
+      ],
+      drawing,
+    );
+    assert.ok(textsIn(admin).includes("Add collection"), drawing);
+    for (const name of ["Room / Collections / Member view", "Room / Collections / Member view · None"]) {
+      const panel = framed(screenNamed(screens, name), "Collections panel");
+      assert.ok(
+        instances(panel, "linked-collection-").every(([view]) => view === "member"),
+        `${drawing}: ${name}`,
+      );
+      assert.ok(!textsIn(panel).includes("Add collection"), `${drawing}: ${name}`);
+      assert.ok(textsIn(panel).includes("Only Room admins add and remove Collections."), `${drawing}: ${name}`);
+    }
+  }
+});
+
+// fails if: the conversation stops showing a line when a Collection is added to the Room or removed from it (#242)
+test("242-room-collections collections: everyone sees a line when a Collection is added or removed", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "collections")) {
+    const conversation = framed(screenNamed(screens, "Room / Collections / Added and removed"), "Conversation");
+    assert.deepEqual(
+      instances(conversation, "system-line-collection-", "text"),
+      [
+        ["added", "Carla Dias added the Collection Sales playbook"],
+        ["removed", "Carla Dias removed the Collection Onboarding"],
+      ],
+      drawing,
+    );
+  }
+});
+
+// fails if: an answer stops numbering its citations inline with the icon of each source, or stops listing each source
+// once, in the order of the numbers, at the end (#2, citation)
+test("242-room-collections citations: an answer numbers each source inline and lists them at the end", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "citations")) {
+    const three = agentAnswer(screenNamed(screens, "Room / Citations / Three sources"));
+    assert.deepEqual(
+      instances(three, "citation-", "number"),
+      [
+        ["notion-default", "1"],
+        ["google-drive-default", "2"],
+        ["file-default", "3"],
+      ],
+      drawing,
+    );
+    assert.deepEqual(
+      instances(three, "source-item-", "number", "title"),
+      [
+        ["notion-default", "1", "Roadmap"],
+        ["google-drive-default", "2", "Pricing review"],
+        ["file-default", "3", "Support plan.pdf"],
+      ],
+      drawing,
+    );
+    const one = agentAnswer(screenNamed(screens, "Room / Citations / One source"));
+    assert.deepEqual(instances(one, "citation-", "number"), [["notion-default", "1"]], drawing);
+    assert.deepEqual(instances(one, "source-item-", "number"), [["notion-default", "1"]], drawing);
+    // Two marks on one passage sit side by side, and each source is listed once.
+    const two = agentAnswer(screenNamed(screens, "Room / Citations / Two marks in one passage"));
+    const lines = nodesIn(two).filter((n) => n.type === "frame" && n.name === "Line");
+    const marks = lines.map(
+      (line) => (line.children ?? []).filter((n) => n.type === "ref" && n.ref.startsWith("agora:citation-")).length,
+    );
+    assert.ok(marks.includes(2), `${drawing}: ${marks}`);
+    assert.deepEqual(
+      instances(two, "source-item-", "number").map(([, n]) => n),
+      ["1", "2"],
+      drawing,
+    );
+  }
+});
+
+// fails if: hovering or focusing a citation stops showing the passage with its title and source, or a citation of a
+// document deleted at the source still offers to open it (#2, citation)
+test("242-room-collections citations: the card shows the passage, and a deleted document can't be opened", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "242-room-collections", "citations")) {
+    for (const [name, mark, card, title] of [
+      ["Room / Citations / Hover", "notion-hover", "notion-default", "Roadmap"],
+      ["Room / Citations / Keyboard focus", "file-focus", "file-default", "Support plan.pdf"],
+    ]) {
+      const screen = screenNamed(screens, name);
+      assert.ok(
+        instances(agentAnswer(screen), "citation-").some(([state]) => state === mark),
+        `${drawing}: ${name}`,
+      );
+      const cards = instances(screen, "citation-card-", "title", "passage");
+      assert.equal(cards.length, 1, `${drawing}: ${name}`);
+      assert.deepEqual(cards[0].slice(0, 2), [card, title], `${drawing}: ${name}`);
+      assert.ok(cards[0][2], `${drawing}: ${name} has no passage`);
+    }
+    const deleted = screenNamed(screens, "Room / Citations / Deleted at the source");
+    assert.ok(
+      instances(agentAnswer(deleted), "citation-").some(([state]) => state === "notion-missing"),
+      drawing,
+    );
+    assert.deepEqual(
+      instances(agentAnswer(deleted), "source-item-", "title").filter(([state]) => state.endsWith("-missing")),
+      [["notion-missing", "Pricing 2025"]],
+      drawing,
+    );
+    assert.deepEqual(
+      instances(deleted, "citation-card-", "title").map(([state, title]) => [state, title]),
+      [["notion-missing", "Pricing 2025"]],
       drawing,
     );
   }
