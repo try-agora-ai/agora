@@ -40,6 +40,7 @@ const exampleEnv = {
   QDRANT_PORT: "6333",
   QDRANT_GRPC_PORT: "6334",
   CORE_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_core",
+  CREDENTIALS_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_credentials",
   QDRANT_URL: "http://localhost:6334",
   TEST_QDRANT_URL: "http://localhost:6334",
 };
@@ -189,6 +190,18 @@ test("shared mode falls back to the example's Qdrant and Core addresses when the
       qdrant: "http://localhost:6334",
       database: "postgres://agora:agora@localhost:5432/agora_core",
     },
+  );
+});
+
+// fails if: the credentials vault looks for its database on another Postgres than the worktree's, or a worktree in
+// shared mode loses its address because the main checkout's .env predates it (#243)
+test("the credentials vault's database follows the worktree's Postgres in both modes", () => {
+  assert.deepEqual(
+    [plan({ ownInfra: true }).CREDENTIALS_DATABASE_URL, plan({}).CREDENTIALS_DATABASE_URL],
+    [
+      "postgres://agora:agora@localhost:5433/agora_credentials",
+      "postgres://agora:agora@localhost:5432/agora_credentials",
+    ],
   );
 });
 

@@ -4,3 +4,5 @@
 crates/core/src/split.rs core/src/data_sources/splitter.rs
 crates/core/src/filter.rs core/src/data_sources/data_source.rs core/src/search_filter.rs
 crates/core/src/index.rs core/src/data_sources/data_source.rs core/src/data_sources/qdrant.rs
+crates/credentials/src/cipher.rs core/src/oauth/encryption.rs
+crates/credentials/src/store.rs core/src/oauth/store.rs core/src/oauth/connection.rs
