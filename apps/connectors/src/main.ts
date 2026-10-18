@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createJsonLogger, errorFields } from "@agora/domain/logger";
 import { applyMigrations, ensureDatabase } from "@agora/domain/migrate";
-import { exportLog, shutdownTelemetry, traceFields } from "@agora/telemetry";
+import { exportLog, recordUpsertEnd, shutdownTelemetry, traceFields } from "@agora/telemetry";
 import { serve } from "@hono/node-server";
 import { NativeConnection } from "@temporalio/worker";
 import { createHttpCoreClient } from "./adapters/http-core-client.ts";
@@ -56,6 +56,7 @@ const deps: Deps = {
   clock: systemClock,
   logger,
   upsertRetry: config.upsert.retry,
+  recordUpsertEnd,
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.

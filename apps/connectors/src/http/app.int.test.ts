@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { closeDb, type Db } from "../db/db.ts";
 import { removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
 import { FakeUpsertLauncher } from "../testing/fake-launcher.ts";
+import type { FinishedUpsert } from "../upserts/upserts.ts";
 import { createApp } from "./app.ts";
 
 // #244: the Connectors' internal HTTP: only the API calls it, with its token.
@@ -112,4 +113,38 @@ it("a body that is not a document is refused before it is queued", async () => {
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({ status: 400, code: "invalid_request" });
   expect(launcher.launched).toEqual([]);
+});
+
+/** A launcher Temporal refuses, as when its server is out of reach. */
+class RefusingLauncher extends FakeUpsertLauncher {
+  override async launch(): Promise<void> {
+    throw new Error("Temporal start refused");
+  }
+}
+
+// fails if: an upsert whose workflow never started ends failed without being counted in the metrics
+it("a document whose workflow does not start ends failed, and the metrics count it", async () => {
+  const ended: FinishedUpsert[] = [];
+  const at = new Date("2026-10-18T12:00:00.000Z");
+  const deps = {
+    ...testDeps({ db, bucket, coreUrl: "http://127.0.0.1:9", launcher: new RefusingLauncher(), ended }),
+    clock: { now: () => at },
+  };
+  const app = createApp(deps, { apiToken: API_TOKEN });
+  const auth = { authorization: `Bearer ${API_TOKEN}` };
+
+  const queued = await app.request("/v1/upserts", post(document, auth));
+  const latest = await app.request(
+    `/v1/upserts/latest?workspace_id=${document.workspace_id}&data_source_id=${dataSourceId}&document_id=notion-page-1`,
+    { headers: auth },
+  );
+
+  expect(queued.status).toBe(500);
+  expect(await latest.json()).toEqual({
+    status: "failed",
+    text_bytes: null,
+    attempts: 0,
+    failure_code: "launch_failed",
+  });
+  expect(ended).toEqual([{ status: "failed", attempts: 0, queueMs: 0 }]);
 });

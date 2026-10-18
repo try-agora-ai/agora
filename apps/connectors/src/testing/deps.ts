@@ -13,6 +13,7 @@ import type { UpsertRetry } from "../config.ts";
 import { createDb, type Db } from "../db/db.ts";
 import { type Deps, systemClock } from "../deps.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
+import type { FinishedUpsert } from "../upserts/upserts.ts";
 
 /** The token the fake Core expects, as the Connectors' in its `CORE_CALLER_TOKENS`. */
 export const CORE_TOKEN = "token-of-the-connectors-at-the-core-0000";
@@ -49,13 +50,17 @@ export function testDb(): Db {
   return createDb({ url: testWorkerConnections().databaseUrl, max: 4 });
 }
 
-/** The Connectors' deps over the worker's database, the test bucket and the fake Core at `coreUrl`. */
+/**
+ * The Connectors' deps over the worker's database, the test bucket and the fake Core at `coreUrl`. The upserts that
+ * reached their end go to `ended` instead of the metrics.
+ */
 export function testDeps(options: {
   db: Db;
   bucket: S3BlobStoreOptions;
   coreUrl: string;
   launcher: UpsertLauncher;
   retry?: UpsertRetry;
+  ended?: FinishedUpsert[];
 }): Deps {
   return {
     db: options.db,
@@ -65,5 +70,6 @@ export function testDeps(options: {
     clock: systemClock,
     logger: createJsonLogger({ level: "error" }),
     upsertRetry: options.retry ?? FAST_RETRY,
+    recordUpsertEnd: (upsert) => options.ended?.push(upsert),
   };
 }

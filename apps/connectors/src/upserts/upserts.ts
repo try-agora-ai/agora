@@ -53,11 +53,12 @@ export async function enqueueUpsert(deps: Deps, request: CoreUpsertRequest): Pro
     await deps.launcher.launch({ upsertId, workspaceId, retry: deps.upsertRetry });
   } catch (error) {
     // Without its workflow the upsert would stay queued for good; the caller gets the error and puts it again.
-    await finishUpsert(deps.db, workspaceId, upsertId, {
+    const finished = await finishUpsert(deps.db, workspaceId, upsertId, {
       status: "failed",
       failureCode: "launch_failed",
       finishedAt: deps.clock.now(),
     });
+    if (finished) deps.recordUpsertEnd({ status: "failed", attempts: finished.attempts, queueMs: queueMs(finished) });
     throw error;
   }
   return { upsertId };

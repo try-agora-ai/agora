@@ -1,4 +1,3 @@
-import { recordUpsertEnd } from "@agora/telemetry";
 import { ApplicationFailure, Context } from "@temporalio/activity";
 import type { Deps } from "../deps.ts";
 import type { UpsertWorkflowInput } from "../ports/upsert-launcher.ts";
@@ -21,7 +20,7 @@ export function createUpsertActivities(deps: Deps) {
           ? ApplicationFailure.retryable("The Core did not take the document", sent.error.code)
           : ApplicationFailure.nonRetryable("The Core did not take the document", sent.error.code);
       }
-      if (sent.finished) recordUpsertEnd(sent.finished);
+      if (sent.finished) deps.recordUpsertEnd(sent.finished);
       return sent.value;
     },
 
@@ -32,7 +31,7 @@ export function createUpsertActivities(deps: Deps) {
         upsertId: input.upsertId,
         failureCode,
       });
-      if (finished) recordUpsertEnd(finished);
+      if (finished) deps.recordUpsertEnd(finished);
     },
   };
 }

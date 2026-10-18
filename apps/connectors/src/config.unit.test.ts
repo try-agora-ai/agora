@@ -48,3 +48,21 @@ it("the queue starts with 4 upserts at a time and 10 attempts, the wait doubling
     retry: { maxAttempts: 10, initialMs: 2_000, maxMs: 300_000 },
   });
 });
+
+// fails if: a first wait longer than the ceiling is accepted, which Temporal refuses only when the first document is
+// queued ("RetryPolicy.maximumInterval cannot be less than its initialInterval")
+it("a first wait longer than the ceiling is refused at start", () => {
+  expect(() =>
+    loadConfig({ ...required, CONNECTORS_UPSERT_RETRY_INITIAL_MS: "2000", CONNECTORS_UPSERT_RETRY_MAX_MS: "1000" }),
+  ).toThrow(
+    "Invalid environment: CONNECTORS_UPSERT_RETRY_INITIAL_MS is invalid (at most CONNECTORS_UPSERT_RETRY_MAX_MS)",
+  );
+});
+
+// fails if: a first wait equal to the ceiling, a fixed wait between attempts, is refused
+it("a first wait equal to the ceiling is accepted", () => {
+  expect(
+    loadConfig({ ...required, CONNECTORS_UPSERT_RETRY_INITIAL_MS: "1000", CONNECTORS_UPSERT_RETRY_MAX_MS: "1000" })
+      .upsert.retry,
+  ).toEqual({ maxAttempts: 10, initialMs: 1_000, maxMs: 1_000 });
+});
