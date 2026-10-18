@@ -1,0 +1,88 @@
+import { CoreContract, fromPublicId, toPublicId } from "@agora/contracts";
+import type { IndexedNode, LibraryIndex } from "../../ports/library-index.ts";
+
+// #245: the Library's index through the Core's internal HTTP API (ADR-0042), with the contract generated from its Rust
+// types. Only this file knows the Core's paths and its prefixed ids.
+
+// A tree that takes longer than this to open is reported as a failure, not left hanging.
+const TIMEOUT_MS = 10_000;
+
+/** Why the Core did not answer: the status and the code of its problem, never its detail (it may quote a title). */
+class CoreError extends Error {
+  override name = "CoreError";
+}
+
+type Node = ReturnType<typeof CoreContract.Node.parse>;
+
+const toIndexedNode = (node: Node): IndexedNode => ({
+  id: node.node_id,
+  title: node.title,
+  kind: node.kind,
+  hasChildren: node.has_children,
+});
+
+const bare = (kind: "dataSource", id: string): string => {
+  const uuid = fromPublicId(kind, id);
+  // The contract's schema checked the prefix already; a mismatch is a broken Core.
+  if (uuid === undefined) throw new CoreError(`The Core answered an id that is not a ${kind}`);
+  return uuid;
+};
+
+export function createCoreLibraryIndex(options: { url: string; token: string } | undefined): LibraryIndex {
+  /** The parsed answer; `undefined` when the Core says the workspace has no such data source. */
+  async function post<T>(path: string, body: unknown, schema: { parse(value: unknown): T }): Promise<T | undefined> {
+    // The API starts without the Core, so the rest of it works where the Core is not up yet (#256).
+    if (!options) throw new CoreError("The Core is not configured: set CORE_URL and CORE_API_TOKEN");
+    const response = await fetch(`${options.url}${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${options.token}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const json: unknown = await response.json().catch(() => null);
+    if (response.ok) return schema.parse(json);
+    const problem = CoreContract.Problem.safeParse(json);
+    const code = problem.success ? problem.data.code : "unknown";
+    if (response.status === 404 && code === "data_source_not_found") return undefined;
+    throw new CoreError(`The Core answered ${response.status} ${code}`);
+  }
+
+  const answered = <T>(value: T | undefined): T => {
+    // Only the routes about one data source answer data_source_not_found.
+    if (value === undefined) throw new CoreError("The Core answered data_source_not_found without a data source");
+    return value;
+  };
+
+  return {
+    async listDataSources(workspaceId) {
+      const body = { workspace_id: toPublicId("workspace", workspaceId) };
+      const answer = answered(await post("/v1/data-sources/list", body, CoreContract.ListDataSourcesResponse));
+      return answer.data_sources.map((source) => ({
+        id: bare("dataSource", source.data_source_id),
+        name: source.name,
+        kind: source.kind,
+      }));
+    },
+
+    async listNodes(workspaceId, dataSourceId, page) {
+      const body = {
+        workspace_id: toPublicId("workspace", workspaceId),
+        data_source_id: toPublicId("dataSource", dataSourceId),
+        ...(page.parentId === undefined ? {} : { parent_id: page.parentId }),
+        ...(page.cursor === undefined ? {} : { cursor: page.cursor }),
+      };
+      const answer = await post("/v1/nodes", body, CoreContract.ListNodesResponse);
+      return answer && { nodes: answer.nodes.map(toIndexedNode), nextCursor: answer.next_cursor ?? null };
+    },
+
+    async findNodes(workspaceId, dataSourceId, nodeIds) {
+      const body = {
+        workspace_id: toPublicId("workspace", workspaceId),
+        data_source_id: toPublicId("dataSource", dataSourceId),
+        node_ids: nodeIds,
+      };
+      const answer = await post("/v1/nodes/find", body, CoreContract.FindNodesResponse);
+      return answer?.nodes.map(toIndexedNode);
+    },
+  };
+}

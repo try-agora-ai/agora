@@ -7,9 +7,11 @@ import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
 import { agentRoutes } from "./routes/agents.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
+import { collectionRoutes } from "./routes/collections.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
 import { inviteRoutes } from "./routes/invites.routes.ts";
+import { libraryRoutes } from "./routes/library.routes.ts";
 import { meRoutes } from "./routes/me.routes.ts";
 import { memberRoutes } from "./routes/members.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
@@ -55,6 +57,8 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
     .route("/members", memberRoutes(deps))
     .route("/invites", inviteRoutes(deps))
     .route("/agents", agentRoutes(deps))
+    .route("/collections", collectionRoutes(deps))
+    .route("/library", libraryRoutes(deps))
     .route("/runs", runRoutes(deps));
 }
 

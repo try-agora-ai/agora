@@ -1,0 +1,50 @@
+import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { findActiveRole, holdActiveRole } from "../identity/index.ts";
+import { canManageLibrary, canSeeCollection } from "../policy/index.ts";
+import { hasActiveGrant } from "./grants.repo.ts";
+import { type CollectionRecord, findCollectionRecord, lockCollectionRecord } from "./library.repo.ts";
+
+type NotFound = { code: "collection_not_found" };
+export type ChangeRefusal = NotFound | { code: "forbidden" };
+
+async function canSee(db: Db | Tx, auth: AuthContext, role: WorkspaceRole, collectionId: string): Promise<boolean> {
+  // An Owner sees every Collection: the grant is read only for a member.
+  const granted = role === "owner" ? false : await hasActiveGrant(db, auth, collectionId, auth.userId);
+  return canSeeCollection({ role }, { hasActiveGrant: granted });
+}
+
+/**
+ * The Collection, when the caller sees it, with the role they have now (read from the database, not the session).
+ * Whoever does not see it, a person who left the workspace included, gets `undefined`, as for one that does not exist.
+ */
+export async function findVisibleCollection(
+  db: Db,
+  auth: AuthContext,
+  collectionId: string,
+): Promise<{ record: CollectionRecord; role: WorkspaceRole } | undefined> {
+  const role = await findActiveRole(db, auth, auth.userId);
+  if (!role) return undefined;
+  const record = await findCollectionRecord(db, auth, collectionId);
+  if (!record || !(await canSee(db, auth, role, collectionId))) return undefined;
+  return { record, role };
+}
+
+/**
+ * The Collection locked for a change by the caller, who must manage the Library. The workspace row is held first, so
+ * a change of role in progress finishes before (ADR-0026, order of locks). A member who does not see the Collection
+ * gets `collection_not_found`; one who sees it, through a grant, `forbidden`.
+ */
+export async function holdCollectionForChange(
+  tx: Tx,
+  auth: AuthContext,
+  collectionId: string,
+): Promise<Result<CollectionRecord, ChangeRefusal>> {
+  const role = await holdActiveRole(tx, auth, auth.userId);
+  const record = await lockCollectionRecord(tx, auth, collectionId);
+  if (!role || !record || !(await canSee(tx, auth, role, collectionId))) return err({ code: "collection_not_found" });
+  if (!canManageLibrary({ role })) return err({ code: "forbidden" });
+  return ok(record);
+}

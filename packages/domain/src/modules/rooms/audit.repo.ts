@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -50,7 +50,8 @@ export async function listOwnerOpenings(
   return db
     .select({
       userId: auditEntry.actorId,
-      roomId: auditEntry.roomId,
+      // The Room joined below; audit_entry.room_id is nullable since the access entries (#245).
+      roomId: room.id,
       roomName: room.name,
       openedAt: auditEntry.createdAt,
     })
@@ -75,4 +76,44 @@ export async function listOwnersWithOpenings(db: Db, auth: AuthContext): Promise
     .from(auditEntry)
     .where(and(inWorkspace(auditEntry.workspaceId, auth), eq(auditEntry.type, "owner.room_opened")));
   return rows.map((row) => row.userId);
+}
+
+type AccessEntryType = "access.granted" | "access.revoked";
+
+/** Appends an entry for an Owner granting or revoking a person's access to a Collection (#245, ADR-0043). */
+export async function insertAccessEntry(
+  tx: Tx,
+  auth: AuthContext,
+  values: { id: string; type: AccessEntryType; collectionId: string; subjectId: string; createdAt: Date },
+): Promise<void> {
+  await tx.insert(auditEntry).values({ ...values, workspaceId: auth.workspaceId, actorId: auth.userId });
+}
+
+export type AccessEntryRow = { type: AccessEntryType; actorId: string; subjectId: string; createdAt: Date };
+
+/** The grants and revocations of access to the Collection, the oldest first. */
+export async function listAccessEntries(db: Db, auth: AuthContext, collectionId: string): Promise<AccessEntryRow[]> {
+  const rows = await db
+    .select({
+      type: auditEntry.type,
+      actorId: auditEntry.actorId,
+      subjectId: auditEntry.subjectId,
+      createdAt: auditEntry.createdAt,
+    })
+    .from(auditEntry)
+    .where(
+      and(
+        inWorkspace(auditEntry.workspaceId, auth),
+        inArray(auditEntry.type, ["access.granted", "access.revoked"]),
+        eq(auditEntry.collectionId, collectionId),
+      ),
+    )
+    .orderBy(asc(auditEntry.createdAt), asc(auditEntry.id));
+  return rows.map((row) => {
+    // audit_entry_subject_check: an access entry always has its type among these two and a subject.
+    if ((row.type !== "access.granted" && row.type !== "access.revoked") || row.subjectId === null) {
+      throw new Error("audit_entry has an access entry without its type or subject");
+    }
+    return { type: row.type, actorId: row.actorId, subjectId: row.subjectId, createdAt: row.createdAt };
+  });
 }

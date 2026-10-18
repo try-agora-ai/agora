@@ -12,6 +12,9 @@ const PREFIXES = {
   // #15: the typing message already accepts an agent author; the agent entity itself comes with its own issue.
   agent: "agent",
   run: "run",
+  collection: "collection",
+  // #245: the Core's data source (ADR-0042), with the prefix the Core gives it.
+  dataSource: "datasource",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -36,3 +39,5 @@ export const RoomId = publicIdSchema("room");
 export const InviteId = publicIdSchema("invite");
 export const AgentId = publicIdSchema("agent");
 export const RunId = publicIdSchema("run");
+export const CollectionId = publicIdSchema("collection");
+export const DataSourceId = publicIdSchema("dataSource");

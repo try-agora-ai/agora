@@ -1,0 +1,43 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
+import { ok, type Result } from "../../platform/result.ts";
+import { type ChangeRefusal, holdCollectionForChange } from "./collection-access.ts";
+import { type CollectionItemInput, diffItems, type ItemRefusal, resolveItems } from "./collection-items.ts";
+import { insertItems, listItemRecords, markItemRemoved } from "./library.repo.ts";
+import { logCollectionChange } from "./library-log.ts";
+
+/**
+ * An Owner replaces the items of a Collection with `items` (#245), each checked against the Core first. An item kept
+ * stays as it was, with the title it had; one taken out is marked removed (ADR-0024).
+ */
+export async function setCollectionItems(
+  deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex">,
+  auth: AuthContext,
+  collectionId: string,
+  items: CollectionItemInput[],
+): Promise<Result<{ items: number }, ChangeRefusal | ItemRefusal>> {
+  // Outside the transaction: the Core may answer slowly. The refusal of a person who cannot change the Collection
+  // comes from the transaction, after the Core: the order only changes which error a member sees first.
+  const wanted = await resolveItems(deps, auth, items);
+  if (!wanted.ok) return wanted;
+  const now = deps.clock.now();
+  const outcome = await deps.db.transaction(async (tx) => {
+    const held = await holdCollectionForChange(tx, auth, collectionId);
+    if (!held.ok) return held;
+    const current = (await listItemRecords(tx, auth, [collectionId])).get(collectionId) ?? [];
+    const { removed, added } = diffItems(current, wanted.value);
+    for (const item of removed) await markItemRemoved(tx, auth, collectionId, item, now);
+    await insertItems(
+      tx,
+      auth,
+      collectionId,
+      added.map((item) => ({ ...item, id: uuidv7(now) })),
+      now,
+    );
+    return ok({ items: current.length - removed.length + added.length, changed: removed.length + added.length > 0 });
+  });
+  if (!outcome.ok) return outcome;
+  if (outcome.value.changed) logCollectionChange(deps, auth, "items", { collectionId, items: outcome.value.items });
+  return ok({ items: outcome.value.items });
+}

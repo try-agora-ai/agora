@@ -1,0 +1,52 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { holdActiveRole } from "../identity/index.ts";
+import { canManageLibrary } from "../policy/index.ts";
+import { type CollectionItemInput, type ItemRefusal, resolveItems } from "./collection-items.ts";
+import { type CollectionView, toCollectionView } from "./collection-view.ts";
+import { insertCollection, insertItems, isCollectionNameConflict, isCollectionNameTaken } from "./library.repo.ts";
+import { logCollectionChange } from "./library-log.ts";
+
+type CreateCollectionError = { code: "forbidden" } | { code: "collection_name_taken" } | ItemRefusal;
+
+/**
+ * An Owner creates a Collection with a name and the items they chose (#245). `name` comes already in the format of
+ * the contract (trimmed, within the limits).
+ */
+export async function createCollection(
+  deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex">,
+  auth: AuthContext,
+  input: { name: string; items: CollectionItemInput[] },
+): Promise<Result<CollectionView, CreateCollectionError>> {
+  // A person who cannot create learns it before the Core is asked about the items.
+  if (!canManageLibrary(auth)) return err({ code: "forbidden" });
+  const items = await resolveItems(deps, auth, input.items);
+  if (!items.ok) return items;
+  const now = deps.clock.now();
+  const id = uuidv7(now);
+  try {
+    const outcome = await deps.db.transaction(async (tx) => {
+      // The role as it is now, under the workspace row (ADR-0026): the session's may be from before a demotion.
+      const role = await holdActiveRole(tx, auth, auth.userId);
+      if (!role || !canManageLibrary({ role })) return err({ code: "forbidden" as const });
+      // A readable answer; the unique index is what guarantees it under concurrency.
+      if (await isCollectionNameTaken(tx, auth, input.name)) return err({ code: "collection_name_taken" as const });
+      await insertCollection(tx, auth, { id, name: input.name, now });
+      await insertItems(
+        tx,
+        auth,
+        id,
+        items.value.map((item) => ({ ...item, id: uuidv7(now) })),
+        now,
+      );
+      return ok(toCollectionView({ id, name: input.name, createdAt: now }, items.value, role));
+    });
+    if (outcome.ok) logCollectionChange(deps, auth, "create", { collectionId: id, items: items.value.length });
+    return outcome;
+  } catch (error) {
+    if (isCollectionNameConflict(error)) return err({ code: "collection_name_taken" });
+    throw error;
+  }
+}

@@ -1,0 +1,215 @@
+import {
+  CollectionGrantListResponse,
+  CollectionListResponse,
+  CollectionResponse,
+  DataSourceListResponse,
+  fromPublicId,
+  InviteSentResponse,
+  MeResponse,
+  NodeListResponse,
+  Problem,
+  WorkspaceResponse,
+} from "@agora/contracts";
+import { makeTestDeps, signIn } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+type App = ReturnType<typeof createApp>;
+type TestDeps = ReturnType<typeof makeTestDeps>;
+type Account = { subject: string; email: string; name: string };
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
+const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+
+const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { ...Object.fromEntries(session), "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+async function ownerOf(app: App, deps: TestDeps, account: Account, name: string) {
+  const session = await signIn(deps, "google", account);
+  const workspace = await expectJson(await send(app, session, "POST", "/workspaces", { name }), 201, WorkspaceResponse);
+  const me = await expectJson(await app.request("/me", { headers: session }), 200, MeResponse);
+  return { session, userId: me.user.id, workspaceId: fromPublicId("workspace", workspace.id) ?? "" };
+}
+
+/** The Owner invites `account`, who joins as a member. */
+async function memberOf(app: App, deps: TestDeps, owner: Headers, account: Account) {
+  await expectJson(await send(app, owner, "POST", "/invites", { email: account.email }), 201, InviteSentResponse);
+  const session = await signIn(deps, "google", account);
+  const token = new URL(deps.mailer.lastLinkTo(account.email)).hash.replace(/^#token=/, "");
+  await expectJson(await send(app, session, "POST", "/invites/accept", { token }), 200, WorkspaceResponse);
+  const me = await expectJson(await app.request("/me", { headers: session }), 200, MeResponse);
+  return { session, userId: me.user.id };
+}
+
+/** An Owner with a member and a Drive holding a folder, and the Collection "Sales" made of that folder. */
+async function scenario(app: App, deps: TestDeps) {
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner.session, grace);
+  const drive = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Drive", kind: "google_drive" });
+  deps.libraryIndex.addNode(drive, { id: "folder-sales", title: "Sales", kind: "folder" });
+  const dataSourceId = `datasource_${drive}`;
+  const collection = await expectJson(
+    await send(app, owner.session, "POST", "/collections", {
+      name: "Sales playbook",
+      items: [{ dataSourceId, nodeId: "folder-sales" }],
+    }),
+    201,
+    CollectionResponse,
+  );
+  return { owner, member, dataSourceId, collection };
+}
+
+// fails if: a member without a grant opens the Collection, or one with a grant gets 404, or the revocation is ignored
+it("a member without a grant gets 404; with a grant they list and open it; once revoked, 404 again", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, collection } = await scenario(app, deps);
+  const path = `/collections/${collection.id}`;
+  const grant = `${path}/grants/${member.userId}`;
+
+  expect((await expectJson(await app.request(path, { headers: member.session }), 404, Problem)).code).toBe("not_found");
+
+  expect((await send(app, owner.session, "PUT", grant)).status).toBe(204);
+  const opened = await expectJson(await app.request(path, { headers: member.session }), 200, CollectionResponse);
+  expect({ name: opened.name, canManage: opened.canManage, items: opened.items.map((item) => item.title) }).toEqual({
+    name: "Sales playbook",
+    canManage: false,
+    items: ["Sales"],
+  });
+  const listed = await expectJson(
+    await app.request("/collections", { headers: member.session }),
+    200,
+    CollectionListResponse,
+  );
+  expect({ names: listed.collections.map((c) => c.name), canCreate: listed.canCreate }).toEqual({
+    names: ["Sales playbook"],
+    canCreate: false,
+  });
+
+  expect((await send(app, owner.session, "DELETE", grant)).status).toBe(204);
+  await expectJson(await app.request(path, { headers: member.session }), 404, Problem);
+});
+
+// fails if: a member's attempt to create, rename, change items, grant or browse is not answered with 403
+it("a member is refused with 403 when creating, changing or granting a Collection they see, and when browsing", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, dataSourceId, collection } = await scenario(app, deps);
+  const path = `/collections/${collection.id}`;
+  expect((await send(app, owner.session, "PUT", `${path}/grants/${member.userId}`)).status).toBe(204);
+
+  const attempts = [
+    send(app, member.session, "POST", "/collections", { name: "Mine", items: [] }),
+    send(app, member.session, "PATCH", path, { name: "Renamed" }),
+    send(app, member.session, "PUT", `${path}/items`, { items: [{ dataSourceId }] }),
+    send(app, member.session, "PUT", `${path}/grants/${owner.userId}`),
+    send(app, member.session, "GET", `${path}/grants`),
+    send(app, member.session, "DELETE", path),
+    send(app, member.session, "GET", "/library/data-sources"),
+    send(app, member.session, "GET", `/library/data-sources/${dataSourceId}/nodes`),
+  ];
+  for (const response of await Promise.all(attempts)) {
+    expect((await expectJson(response, 403, Problem)).code).toBe("forbidden");
+  }
+});
+
+// fails if: the Owner's changes do not answer with their status, or an error code is not the contract's
+it("an Owner renames, changes the items, lists the grants and removes, each with its status and code", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, dataSourceId, collection } = await scenario(app, deps);
+  const path = `/collections/${collection.id}`;
+
+  expect((await send(app, owner.session, "PATCH", path, { name: "Sales" })).status).toBe(204);
+  const unknownNode = await send(app, owner.session, "PUT", `${path}/items`, {
+    items: [{ dataSourceId, nodeId: "nobody-knows" }],
+  });
+  expect((await expectJson(unknownNode, 400, Problem)).code).toBe("node_not_found");
+  const unknownSource = await send(app, owner.session, "PUT", `${path}/items`, {
+    items: [{ dataSourceId: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4" }],
+  });
+  expect((await expectJson(unknownSource, 400, Problem)).code).toBe("data_source_not_found");
+  expect((await send(app, owner.session, "PUT", `${path}/items`, { items: [{ dataSourceId }] })).status).toBe(204);
+  expect((await send(app, owner.session, "PUT", `${path}/grants/${member.userId}`)).status).toBe(204);
+
+  const read = await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionResponse);
+  expect({ name: read.name, items: read.items }).toEqual({
+    name: "Sales",
+    items: [{ dataSourceId, nodeId: null, title: "Drive", nodeKind: null }],
+  });
+  const grants = await expectJson(
+    await app.request(`${path}/grants`, { headers: owner.session }),
+    200,
+    CollectionGrantListResponse,
+  );
+  expect(grants.grants.map((grant) => [grant.person.name, grant.grantedBy.name])).toEqual([["Grace", "Ada"]]);
+  const taken = await send(app, owner.session, "POST", "/collections", { name: "SALES", items: [] });
+  expect((await expectJson(taken, 409, Problem)).code).toBe("collection_name_taken");
+
+  expect((await send(app, owner.session, "DELETE", path)).status).toBe(204);
+  await expectJson(await app.request(path, { headers: owner.session }), 404, Problem);
+  await expectJson(
+    await send(app, owner.session, "POST", "/collections", { name: "Sales", items: [] }),
+    201,
+    CollectionResponse,
+  );
+});
+
+// fails if: the tree routes do not give the Core's data sources and children, or an unknown data source is not 404
+it("an Owner browses the data sources and the children of a node", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, dataSourceId } = await scenario(app, deps);
+
+  const sources = await expectJson(
+    await app.request("/library/data-sources", { headers: owner.session }),
+    200,
+    DataSourceListResponse,
+  );
+  const nodes = await expectJson(
+    await app.request(`/library/data-sources/${dataSourceId}/nodes`, { headers: owner.session }),
+    200,
+    NodeListResponse,
+  );
+  const unknown = await app.request("/library/data-sources/datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4/nodes", {
+    headers: owner.session,
+  });
+
+  expect(sources).toEqual({ dataSources: [{ id: dataSourceId, name: "Drive", kind: "google_drive" }] });
+  expect(nodes).toEqual({
+    nodes: [{ id: "folder-sales", title: "Sales", kind: "folder", hasChildren: false }],
+    nextCursor: null,
+  });
+  expect((await expectJson(unknown, 404, Problem)).code).toBe("not_found");
+});
+
+// fails if: a person of another workspace opens, changes or grants access to the Collection
+it("a person of another workspace gets 404 for the Collection", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { collection } = await scenario(app, deps);
+  const outsider = await ownerOf(app, deps, linus, "Globex");
+  const path = `/collections/${collection.id}`;
+
+  const attempts = [
+    send(app, outsider.session, "GET", path),
+    send(app, outsider.session, "PATCH", path, { name: "Taken" }),
+    send(app, outsider.session, "PUT", `${path}/grants/${outsider.userId}`),
+    send(app, outsider.session, "DELETE", path),
+  ];
+  for (const response of await Promise.all(attempts)) {
+    expect((await expectJson(response, 404, Problem)).code).toBe("not_found");
+  }
+  const listed = await expectJson(
+    await app.request("/collections", { headers: outsider.session }),
+    200,
+    CollectionListResponse,
+  );
+  expect(listed.collections).toEqual([]);
+});
