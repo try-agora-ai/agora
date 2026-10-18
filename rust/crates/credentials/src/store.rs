@@ -1,0 +1,218 @@
+// Derived from the Dust core: core/src/oauth/store.rs core/src/oauth/connection.rs, commit 97790b47b2b9f71777e04b97e5bc8e2aa5a32963.
+// Copyright (c) 2022 Stanislas Polu. MIT License: see LICENSE-DUST next to Cargo.toml.
+
+//! The only code that reads or writes the vault's table. Every query takes the workspace and filters by it, and no
+//! reading sees a retired credential (ADR-0024). Tokens arrive here already sealed.
+
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::contract::{ConnectedAccount, CredentialStatus, Provider};
+use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
+
+pub type StoreError = sqlx::Error;
+
+/// The sealed tokens and what to store next to them.
+pub struct SealedTokens {
+    pub access_token: Vec<u8>,
+    pub refresh_token: Option<Vec<u8>>,
+    pub key_version: i16,
+    pub access_token_expires_at_ms: Option<i64>,
+}
+
+pub struct NewCredential<'a> {
+    pub workspace: WorkspaceId,
+    pub connection: ConnectionId,
+    pub provider: Provider,
+    pub tokens: SealedTokens,
+    pub account: &'a ConnectedAccount,
+}
+
+pub struct CredentialRow {
+    pub id: CredentialId,
+    pub connection: ConnectionId,
+    pub provider: Provider,
+    pub status: CredentialStatus,
+    pub encrypted_access_token: Vec<u8>,
+    pub has_refresh_token: bool,
+    pub key_version: i16,
+    pub access_token_expires_at_ms: Option<i64>,
+    pub account: ConnectedAccount,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct CredentialRecord {
+    id: Uuid,
+    connection_id: Uuid,
+    provider: String,
+    status: String,
+    encrypted_access_token: Vec<u8>,
+    has_refresh_token: bool,
+    key_version: i16,
+    access_token_expires_at_ms: Option<i64>,
+    account_id: String,
+    account_name: Option<String>,
+    account_email: Option<String>,
+    created_at_ms: i64,
+    updated_at_ms: i64,
+}
+
+const COLUMNS: &str = "id, connection_id, provider, status, encrypted_access_token,
+    encrypted_refresh_token IS NOT NULL AS has_refresh_token, key_version,
+    (extract(epoch FROM access_token_expires_at) * 1000)::bigint AS access_token_expires_at_ms,
+    account_id, account_name, account_email,
+    (extract(epoch FROM created_at) * 1000)::bigint AS created_at_ms,
+    (extract(epoch FROM updated_at) * 1000)::bigint AS updated_at_ms";
+
+impl CredentialRecord {
+    fn into_row(self) -> Result<CredentialRow, StoreError> {
+        Ok(CredentialRow {
+            id: CredentialId::from_uuid(self.id),
+            connection: ConnectionId::from_uuid(self.connection_id),
+            provider: provider_from_column(&self.provider)?,
+            status: status_from_column(&self.status)?,
+            encrypted_access_token: self.encrypted_access_token,
+            has_refresh_token: self.has_refresh_token,
+            key_version: self.key_version,
+            access_token_expires_at_ms: self.access_token_expires_at_ms,
+            account: ConnectedAccount {
+                id: self.account_id,
+                name: self.account_name,
+                email: self.account_email,
+            },
+            created_at_ms: self.created_at_ms,
+            updated_at_ms: self.updated_at_ms,
+        })
+    }
+}
+
+fn provider_column(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Notion => "notion",
+        Provider::GoogleDrive => "google_drive",
+    }
+}
+
+fn provider_from_column(column: &str) -> Result<Provider, StoreError> {
+    match column {
+        "notion" => Ok(Provider::Notion),
+        "google_drive" => Ok(Provider::GoogleDrive),
+        _ => Err(sqlx::Error::Decode("unknown provider".into())),
+    }
+}
+
+/// The readings select only rows in use, so `retired` never reaches here.
+fn status_from_column(column: &str) -> Result<CredentialStatus, StoreError> {
+    match column {
+        "active" => Ok(CredentialStatus::Active),
+        "invalid" => Ok(CredentialStatus::Invalid),
+        _ => Err(sqlx::Error::Decode("unexpected credential status".into())),
+    }
+}
+
+/// Inserts the credential, or returns `None` when the Connection already has one in use.
+pub async fn insert_credential(pool: &PgPool, new: NewCredential<'_>) -> Result<Option<CredentialId>, StoreError> {
+    let id: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO credential (id, workspace_id, connection_id, provider, encrypted_access_token,
+           encrypted_refresh_token, key_version, access_token_expires_at, account_id, account_name, account_email)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8::bigint / 1000.0), $9, $10, $11)
+         ON CONFLICT (workspace_id, connection_id) WHERE status <> 'retired' DO NOTHING
+         RETURNING id",
+    )
+    .bind(CredentialId::new_v7().uuid())
+    .bind(new.workspace.uuid())
+    .bind(new.connection.uuid())
+    .bind(provider_column(new.provider))
+    .bind(&new.tokens.access_token)
+    .bind(&new.tokens.refresh_token)
+    .bind(new.tokens.key_version)
+    .bind(new.tokens.access_token_expires_at_ms)
+    .bind(&new.account.id)
+    .bind(&new.account.name)
+    .bind(&new.account.email)
+    .fetch_optional(pool)
+    .await?;
+    Ok(id.map(CredentialId::from_uuid))
+}
+
+pub async fn find_credential(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    credential: CredentialId,
+) -> Result<Option<CredentialRow>, StoreError> {
+    let record: Option<CredentialRecord> = sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM credential WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'"
+    ))
+    .bind(workspace.uuid())
+    .bind(credential.uuid())
+    .fetch_optional(pool)
+    .await?;
+    record.map(CredentialRecord::into_row).transpose()
+}
+
+/// The Connection of a credential in use: what its tokens are sealed for.
+pub async fn find_connection(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    credential: CredentialId,
+) -> Result<Option<ConnectionId>, StoreError> {
+    let connection: Option<Uuid> = sqlx::query_scalar(
+        "SELECT connection_id FROM credential WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'",
+    )
+    .bind(workspace.uuid())
+    .bind(credential.uuid())
+    .fetch_optional(pool)
+    .await?;
+    Ok(connection.map(ConnectionId::from_uuid))
+}
+
+/// Puts new tokens and account in a credential in use, sealed for `connection`, and makes it active again.
+pub async fn replace_tokens(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    credential: CredentialId,
+    connection: ConnectionId,
+    tokens: SealedTokens,
+    account: &ConnectedAccount,
+) -> Result<Option<CredentialRow>, StoreError> {
+    // The Connection in the condition: the tokens were sealed for it, and a row of another one must not take them.
+    let record: Option<CredentialRecord> = sqlx::query_as(&format!(
+        "UPDATE credential SET encrypted_access_token = $4, encrypted_refresh_token = $5, key_version = $6,
+           access_token_expires_at = to_timestamp($7::bigint / 1000.0), account_id = $8, account_name = $9,
+           account_email = $10, status = 'active', updated_at = now()
+         WHERE workspace_id = $1 AND id = $2 AND connection_id = $3 AND status <> 'retired'
+         RETURNING {COLUMNS}"
+    ))
+    .bind(workspace.uuid())
+    .bind(credential.uuid())
+    .bind(connection.uuid())
+    .bind(&tokens.access_token)
+    .bind(&tokens.refresh_token)
+    .bind(tokens.key_version)
+    .bind(tokens.access_token_expires_at_ms)
+    .bind(&account.id)
+    .bind(&account.name)
+    .bind(&account.email)
+    .fetch_optional(pool)
+    .await?;
+    record.map(CredentialRecord::into_row).transpose()
+}
+
+/// Marks a credential in use as retired (ADR-0024) and returns when, or `None` when there was none.
+pub async fn retire_credential(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    credential: CredentialId,
+) -> Result<Option<i64>, StoreError> {
+    sqlx::query_scalar(
+        "UPDATE credential SET status = 'retired', retired_at = now(), updated_at = now()
+         WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'
+         RETURNING (extract(epoch FROM retired_at) * 1000)::bigint",
+    )
+    .bind(workspace.uuid())
+    .bind(credential.uuid())
+    .fetch_optional(pool)
+    .await
+}

@@ -1,0 +1,227 @@
+//! The vault's use cases. Each one takes the workspace from the request and passes it to every query; the HTTP layer
+//! authorizes the caller, calls one of these and maps the result. Tokens are sealed here, before the store sees
+//! them, and opened here only for the reading of the access token.
+
+use std::fmt;
+
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+
+use crate::cipher::{Cipher, CipherError, Context, Field};
+use crate::config::Config;
+use crate::contract::{
+    AccessTokenResponse, ConnectedAccount, CredentialMetadata, CredentialRequest, CredentialStatus,
+    ReplaceTokensRequest, RetireCredentialResponse, Secret, StoreCredentialRequest, StoreCredentialResponse, Tokens,
+};
+use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
+use crate::store::{self, CredentialRow, NewCredential, SealedTokens, StoreError};
+
+/// Every text field of a credential stays far below this; a longer one is a mistake of the caller.
+const MAX_FIELD_BYTES: usize = 16 * 1024;
+
+#[derive(Debug)]
+pub enum VaultError {
+    InvalidRequest(String),
+    NotFound,
+    Exists,
+    /// The provider stopped accepting the tokens; the Owner has to reconnect.
+    Invalid,
+    Store(StoreError),
+    Seal(CipherError),
+    /// A stored value that does not open: copied from another row, tampered with, or sealed with another key.
+    Open(CredentialId, CipherError),
+}
+
+impl fmt::Display for VaultError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidRequest(detail) => write!(f, "invalid request: {detail}"),
+            Self::NotFound => write!(f, "credential not found"),
+            Self::Exists => write!(f, "the Connection already has a credential"),
+            Self::Invalid => write!(f, "the credential is invalid"),
+            Self::Store(error) => write!(f, "postgres: {}", store_error_kind(error)),
+            Self::Seal(error) => write!(f, "{error}"),
+            Self::Open(credential, error) => write!(f, "{credential}: {error}"),
+        }
+    }
+}
+
+/// The kind of a database error, never its message: a constraint message can quote the values of the row.
+fn store_error_kind(error: &StoreError) -> String {
+    match error {
+        sqlx::Error::Database(db) => format!("database error {}", db.code().unwrap_or_default()),
+        sqlx::Error::PoolTimedOut => "pool timed out".to_string(),
+        sqlx::Error::RowNotFound => "row not found".to_string(),
+        _ => "request failed".to_string(),
+    }
+}
+
+impl From<StoreError> for VaultError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+pub struct Vault {
+    pool: PgPool,
+    cipher: Cipher,
+}
+
+impl Vault {
+    /// Connects to the vault's database and applies its migrations, each one in a transaction, under sqlx's lock.
+    pub async fn start(config: &Config) -> Result<Self, Box<dyn std::error::Error>> {
+        let pool = PgPoolOptions::new()
+            .max_connections(10)
+            .connect(&config.database_url)
+            .await
+            .map_err(|error| format!("postgres: {}", store_error_kind(&error)))?;
+        sqlx::migrate!("./migrations").run(&pool).await?;
+        Ok(Self {
+            pool,
+            cipher: Cipher::from_environment_key(&config.encryption_key),
+        })
+    }
+
+    pub async fn health(&self) -> Result<(), VaultError> {
+        sqlx::query("SELECT 1").execute(&self.pool).await?;
+        Ok(())
+    }
+
+    pub async fn store(&self, request: StoreCredentialRequest) -> Result<StoreCredentialResponse, VaultError> {
+        check_account(&request.account)?;
+        let tokens = self.seal(request.workspace_id, request.connection_id, &request.tokens)?;
+        let id = store::insert_credential(
+            &self.pool,
+            NewCredential {
+                workspace: request.workspace_id,
+                connection: request.connection_id,
+                provider: request.provider,
+                tokens,
+                account: &request.account,
+            },
+        )
+        .await?
+        .ok_or(VaultError::Exists)?;
+        Ok(StoreCredentialResponse { credential_id: id })
+    }
+
+    pub async fn metadata(&self, request: CredentialRequest) -> Result<CredentialMetadata, VaultError> {
+        let row = store::find_credential(&self.pool, request.workspace_id, request.credential_id)
+            .await?
+            .ok_or(VaultError::NotFound)?;
+        Ok(metadata(row))
+    }
+
+    pub async fn access_token(&self, request: CredentialRequest) -> Result<AccessTokenResponse, VaultError> {
+        let row = store::find_credential(&self.pool, request.workspace_id, request.credential_id)
+            .await?
+            .ok_or(VaultError::NotFound)?;
+        if row.status == CredentialStatus::Invalid {
+            return Err(VaultError::Invalid);
+        }
+        let context = Context {
+            workspace: request.workspace_id,
+            connection: row.connection,
+            field: Field::AccessToken,
+        };
+        let access_token = self
+            .cipher
+            .open(row.key_version, &row.encrypted_access_token, &context)
+            .map_err(|error| VaultError::Open(row.id, error))?;
+        Ok(AccessTokenResponse {
+            access_token: Secret::new(access_token),
+            access_token_expires_at_ms: row.access_token_expires_at_ms,
+        })
+    }
+
+    pub async fn replace_tokens(&self, request: ReplaceTokensRequest) -> Result<CredentialMetadata, VaultError> {
+        check_account(&request.account)?;
+        let connection = store::find_connection(&self.pool, request.workspace_id, request.credential_id)
+            .await?
+            .ok_or(VaultError::NotFound)?;
+        let tokens = self.seal(request.workspace_id, connection, &request.tokens)?;
+        let row = store::replace_tokens(
+            &self.pool,
+            request.workspace_id,
+            request.credential_id,
+            connection,
+            tokens,
+            &request.account,
+        )
+        .await?
+        .ok_or(VaultError::NotFound)?;
+        Ok(metadata(row))
+    }
+
+    pub async fn retire(&self, request: CredentialRequest) -> Result<RetireCredentialResponse, VaultError> {
+        let retired_at_ms = store::retire_credential(&self.pool, request.workspace_id, request.credential_id)
+            .await?
+            .ok_or(VaultError::NotFound)?;
+        Ok(RetireCredentialResponse {
+            credential_id: request.credential_id,
+            retired_at_ms,
+        })
+    }
+
+    fn seal(
+        &self,
+        workspace: WorkspaceId,
+        connection: ConnectionId,
+        tokens: &Tokens,
+    ) -> Result<SealedTokens, VaultError> {
+        let refresh_token = tokens.refresh_token.as_ref();
+        for token in std::iter::once(&tokens.access_token).chain(refresh_token) {
+            if token.expose().len() > MAX_FIELD_BYTES {
+                return Err(VaultError::InvalidRequest(format!(
+                    "a token is longer than {MAX_FIELD_BYTES} bytes"
+                )));
+            }
+        }
+        let context = |field| Context {
+            workspace,
+            connection,
+            field,
+        };
+        let access_token = self
+            .cipher
+            .seal(tokens.access_token.expose(), &context(Field::AccessToken))
+            .map_err(VaultError::Seal)?;
+        let refresh_token = refresh_token
+            .map(|token| self.cipher.seal(token.expose(), &context(Field::RefreshToken)))
+            .transpose()
+            .map_err(VaultError::Seal)?;
+        Ok(SealedTokens {
+            access_token,
+            refresh_token,
+            key_version: self.cipher.version(),
+            access_token_expires_at_ms: tokens.access_token_expires_at_ms,
+        })
+    }
+}
+
+fn check_account(account: &ConnectedAccount) -> Result<(), VaultError> {
+    if account.id.trim().is_empty() {
+        return Err(VaultError::InvalidRequest("account.id is empty".to_string()));
+    }
+    let fields = [Some(&account.id), account.name.as_ref(), account.email.as_ref()];
+    if fields.into_iter().flatten().any(|field| field.len() > MAX_FIELD_BYTES) {
+        return Err(VaultError::InvalidRequest(format!(
+            "an account field is longer than {MAX_FIELD_BYTES} bytes"
+        )));
+    }
+    Ok(())
+}
+
+fn metadata(row: CredentialRow) -> CredentialMetadata {
+    CredentialMetadata {
+        credential_id: row.id,
+        connection_id: row.connection,
+        provider: row.provider,
+        status: row.status,
+        account: row.account,
+        has_refresh_token: row.has_refresh_token,
+        access_token_expires_at_ms: row.access_token_expires_at_ms,
+        created_at_ms: row.created_at_ms,
+        updated_at_ms: row.updated_at_ms,
+    }
+}
