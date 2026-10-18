@@ -245,9 +245,9 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |
 | `DEV_RUN_WORKER` | `bun run dev` | não (`true`) | `false` deixa o run worker de fora do `bun run dev`, para rodá-lo num terminal próprio e reiniciá-lo sozinho, como no passo 5 da demonstração. |
 | `DEMO_MODEL_PORT`, `DEMO_MODEL_DELAY_MS` | `bun run demo:model` | não (4010, 15000) | Porta do provedor de modelos simulado e quanto ele espera, em ms, antes de responder. |
-| `TEMPORAL_ADDRESS` | API e run worker | não (`localhost:7233`) | `host:porta` do Temporal: o servidor de desenvolvimento do `compose.yaml` ou o do Temporal Cloud ([ADR-0021](docs/adr/0021-railway-production-hosting.md)). |
-| `TEMPORAL_NAMESPACE` | API e run worker | não (`default`) | Namespace do Temporal. |
-| `TEMPORAL_API_KEY` | API e run worker | no Temporal Cloud, sim | Chave de API do Temporal Cloud; liga o TLS. Vazia, a conexão é sem TLS (só o servidor de desenvolvimento). |
+| `TEMPORAL_ADDRESS` | API, run worker e Connectors | não (`localhost:7233`) | `host:porta` do Temporal: o servidor de desenvolvimento do `compose.yaml` ou o do Temporal Cloud ([ADR-0021](docs/adr/0021-railway-production-hosting.md)). |
+| `TEMPORAL_NAMESPACE` | API, run worker e Connectors | não (`default`) | Namespace do Temporal. |
+| `TEMPORAL_API_KEY` | API, run worker e Connectors | no Temporal Cloud, sim | Chave de API do Temporal Cloud; liga o TLS. Vazia, a conexão é sem TLS (só o servidor de desenvolvimento). |
 | `OPENAI_API_KEY` | run worker | sim | Chave do provedor de modelos. Os testes simulam o provedor e não usam chave. |
 | `OPENAI_BASE_URL` | run worker | não | Um endereço que fala a API da OpenAI no lugar dela; o teste da imagem aponta para um provedor simulado. |
 | `RUN_HEARTBEAT_INTERVAL_MS`, `RUN_HEARTBEAT_TIMEOUT_MS`, `RUN_MAX_HEARTBEAT_THROTTLE_MS` | run worker | não (2000, 30000, 2000) | Heartbeat da activity do modelo. O cancelamento só chega numa resposta de heartbeat: o tempo de parada é de até o maior dos dois intervalos (#18). |
@@ -271,13 +271,21 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `CORE_PORT` | Core | não (3100) | Porta HTTP do Core. |
 | `CORE_MAX_DOCUMENT_TEXT_BYTES` | Core | não (2000000) | Texto guardado por documento; o que passa é cortado e a resposta diz `truncated`. |
 | `CORE_OPENAI_API_KEY` | Core | em produção, sim | Chave dos embeddings (`text-embedding-3-small`). Vazia, o Core usa o embedder falso dos testes e diz isso no log da partida. |
+| `CONNECTORS_DATABASE_URL` | Connectors | sim | Endereço do banco próprio dos Connectors, `agora_connectors` ([ADR-0044](docs/adr/0044-connectors-com-banco-proprio-e-fila-de-upsert-no-temporal.md)); o serviço não conhece outro. Aplica as próprias migrations ao subir; com `NODE_ENV=development`, cria o banco se faltar. |
+| `CONNECTORS_API_TOKEN` | Connectors | sim | Token que a API apresenta nas rotas internas (`/v1/*`), com ao menos 32 caracteres. Nunca vai para o log. |
+| `CONNECTORS_CORE_URL`, `CONNECTORS_CORE_TOKEN` | Connectors | sim | Endereço do Core e o token dos Connectors no `CORE_CALLER_TOKENS` dele. |
+| `CONNECTORS_CORE_TIMEOUT_MS` | Connectors | não (120000) | Tempo máximo de uma chamada ao Core; vencido, a tentativa é repetida. |
+| `CONNECTORS_S3_ENDPOINT`, `CONNECTORS_S3_REGION`, `CONNECTORS_S3_BUCKET`, `CONNECTORS_S3_ACCESS_KEY_ID`, `CONNECTORS_S3_SECRET_ACCESS_KEY`, `CONNECTORS_S3_FORCE_PATH_STYLE` | Connectors | o bucket e as credenciais, sim; os demais, não (endpoint da AWS, `us-east-1`, `false`) | Armazenamento de objetos dos payloads da fila: o bucket do Railway no staging, o serviço `s3` do `compose.yaml` aqui (com `CONNECTORS_S3_FORCE_PATH_STYLE=true`). |
+| `CONNECTORS_UPSERT_CONCURRENCY`, `CONNECTORS_UPSERT_MAX_ATTEMPTS`, `CONNECTORS_UPSERT_RETRY_INITIAL_MS`, `CONNECTORS_UPSERT_RETRY_MAX_MS` | Connectors | não (4, 10, 2000, 300000) | Vazão e novas tentativas da fila de upsert: quantos documentos vão ao Core ao mesmo tempo, tentativas e a espera, que dobra a cada tentativa até o teto. |
+| `CONNECTORS_PORT` | Connectors | não (3300) | Porta HTTP dos Connectors. |
+| `TEST_S3_URL` | testes dos Connectors | sim | Servidor S3 dos testes, com as credenciais no endereço (`http://<chave>:<segredo>@host:porta`); cada arquivo de teste cria o próprio bucket e o apaga no fim. |
 | `CREDENTIALS_DATABASE_URL` | Connection Credentials | sim | Endereço do banco próprio do cofre, `agora_credentials` ([ADR-0043](docs/adr/0043-cofre-de-credenciais-com-chave-do-ambiente-ate-a-99.md)). O banco precisa existir; o cofre aplica as próprias migrations ao subir. |
 | `CREDENTIALS_ENCRYPTION_KEY` | Connection Credentials | sim | Chave que cifra os tokens das Connections: 32 bytes em 64 caracteres hexadecimais (`openssl rand -hex 32`). Sem ela o cofre não sobe. Uma por ambiente; trocá-la deixa ilegíveis os tokens já guardados até a #99. Nunca vai para o log. |
 | `CREDENTIALS_CALLER_TOKENS` | Connection Credentials | sim | Um token por serviço que chama o cofre, `api=<token>,connectors=<token>`, cada um com ao menos 32 caracteres. Só o dos Connectors lê um token. Nunca vai para o log. |
 | `CREDENTIALS_PORT` | Connection Credentials | não (3200) | Porta HTTP do cofre. |
 | `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Valkey dos testes. |
 | `TEST_QDRANT_URL` | testes do Core (`cargo test`) | sim | Qdrant dos testes do Core, por gRPC; cada teste cria a própria collection do Qdrant e a apaga no fim. Os testes leem do ambiente ou do `.env`. |
-| `POSTGRES_PORT`, `REDIS_PORT`, `TEMPORAL_PORT`, `TEMPORAL_UI_PORT`, `QDRANT_PORT`, `QDRANT_GRPC_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
+| `POSTGRES_PORT`, `REDIS_PORT`, `TEMPORAL_PORT`, `TEMPORAL_UI_PORT`, `QDRANT_PORT`, `QDRANT_GRPC_PORT`, `S3_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
 
 A API valida as variáveis ao subir. Se faltar uma obrigatória, ela não sobe e a mensagem diz o nome: `Invalid environment: API_DATABASE_URL is required`.
 

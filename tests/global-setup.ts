@@ -24,7 +24,7 @@ const HOW_TO = "Copy .env.example to .env and run: docker compose up -d --wait p
  * package on the same Postgres (another worktree) keeps its own; the returned teardown drops this run's databases.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  const { adminUrl, redisUrl, redisIsCloudFallback, inCloudSession } = loadTestEnv();
+  const { adminUrl, redisUrl, redisIsCloudFallback, inCloudSession, s3Url } = loadTestEnv();
   if (!adminUrl) throw new Error(`TEST_DATABASE_ADMIN_URL is missing. ${HOW_TO}`);
   if (!redisUrl) throw new Error(`TEST_REDIS_URL is missing. ${HOW_TO}`);
   // ADR-0017: the stand-in exists only for a cloud session without Valkey. Anywhere else (CI, a local machine)
@@ -45,6 +45,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const scope = project.name;
   if (!/^[a-z]+$/.test(scope)) throw new Error(`Invalid Vitest project name "${scope}": use lowercase letters only.`);
 
+  const { migrationsDir } = project.getProvidedContext();
   const run = randomBytes(4).toString("hex");
   const admin = new pg.Client({ connectionString: adminUrl });
   try {
@@ -71,7 +72,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
     await dropOverRuns(admin, scope);
     await admin.query(`CREATE DATABASE ${templateDb(scope, run)}`);
     // Opens and closes its own connection: with a connection open on the template, the copy fails.
-    await applyMigrations({ databaseUrl: urlForDatabase(adminUrl, templateDb(scope, run)) });
+    await applyMigrations({
+      databaseUrl: urlForDatabase(adminUrl, templateDb(scope, run)),
+      ...(migrationsDir === undefined ? {} : { migrationsDir }),
+    });
     for (const id of workerIds()) {
       await admin.query(`CREATE DATABASE ${workerDb(scope, run, id)} TEMPLATE ${templateDb(scope, run)}`);
     }
@@ -89,6 +93,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   project.provide("adminUrl", adminUrl);
   project.provide("redisUrl", redisUrl);
   project.provide("redisIsCloudFallback", redisIsCloudFallback);
+  if (s3Url !== undefined) project.provide("s3Url", s3Url);
 
   return async () => {
     try {

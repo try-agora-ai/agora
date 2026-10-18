@@ -62,6 +62,27 @@ services:
       timeout: 3s
       retries: 30
 
+  # Object storage of the Connectors (#244): the payloads of the upsert queue. S3 in front of a folder, like the Railway
+  # bucket in staging. Versity's gateway, not MinIO, which stopped publishing images of its community edition in 2025.
+  # The credentials are public: the published port listens on 127.0.0.1 only. The folder `agora-connectors` is the
+  # development bucket; the tests create a bucket of their own.
+  s3:
+    image: versity/versitygw:v1.9.0@sha256:eb7f786fcd91e72194e48fcf1ac16302d686bf8e3a71434bdbc067a6efd3fdc7
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /data/agora-connectors && exec versitygw --port :7070 posix /data"]
+    environment:
+      ROOT_ACCESS_KEY_ID: agora
+      ROOT_SECRET_ACCESS_KEY: agora-local-secret
+    ports:
+      - "127.0.0.1:${S3_PORT:-7070}:7070"
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "7070"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   postgres-data:
   qdrant-data:
+  s3-data:

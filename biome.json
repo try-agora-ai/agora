@@ -11,6 +11,7 @@
       "!**/dist",
       "!bun.lock",
       "!packages/domain/migrations/meta",
+      "!apps/connectors/migrations/meta",
       "!apps/web/public",
       "!apps/web/src/components/ui",
       "!apps/web/src/hooks/use-mobile.ts",
@@ -525,6 +526,138 @@
                   {
                     "group": ["better-auth", "better-auth/*", "@better-auth/*"],
                     "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "plugins": ["./biome/workflow-value-imports.grit"]
+    },
+    {
+      "includes": ["apps/connectors/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@agora/domain",
+                      "@agora/domain/src/**",
+                      "@agora/api",
+                      "@agora/api/*",
+                      "@agora/web",
+                      "@agora/run-worker",
+                      "@agora/run-worker/*"
+                    ],
+                    "message": "apps/connectors is another service, with its own database (ADR-0004): it does not reach the API's data. Of @agora/domain it takes only the platform's helpers (@agora/domain/logger, /migrate, /ids, /testing); talk to the API over HTTP."
+                  },
+                  {
+                    "group": ["@redis/*", "better-auth", "better-auth/*", "@better-auth/*", "@earendil-works/*"],
+                    "message": "apps/connectors has no Valkey, no login and no models: those belong to the API's service."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/connectors/src/**", "!apps/connectors/src/adapters/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@agora/domain",
+                      "@agora/domain/src/**",
+                      "@agora/api",
+                      "@agora/api/*",
+                      "@agora/web",
+                      "@agora/run-worker",
+                      "@agora/run-worker/*"
+                    ],
+                    "message": "apps/connectors is another service, with its own database (ADR-0004): it does not reach the API's data. Of @agora/domain it takes only the platform's helpers (@agora/domain/logger, /migrate, /ids, /testing); talk to the API over HTTP."
+                  },
+                  {
+                    "group": ["@redis/*", "better-auth", "better-auth/*", "@better-auth/*", "@earendil-works/*"],
+                    "message": "apps/connectors has no Valkey, no login and no models: those belong to the API's service."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                  },
+                  {
+                    "group": ["@aws-sdk/*"],
+                    "message": "The S3 SDK is imported only in apps/connectors/src/adapters (#244). Use the BlobStore port."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/connectors/src/workflows/**", "!**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Temporal": "The ECMAScript Temporal global reads the real clock inside the workflow sandbox, not the replayed one (temporalio/sdk-typescript#2269), so the workflow stops being deterministic. Read the time in an activity, like any other source that can change on replay."
+                }
+              }
+            },
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "drizzle-orm",
+                      "drizzle-orm/*",
+                      "pg",
+                      "hono",
+                      "hono/*",
+                      "@hono/*",
+                      "@aws-sdk/*",
+                      "@agora/domain",
+                      "@agora/domain/*",
+                      "@redis/*"
+                    ],
+                    "message": "A workflow of the Connectors only orchestrates: the database, the object storage and the Core are reached by its activities."
                   },
                   {
                     "group": ["@opentelemetry/*"],

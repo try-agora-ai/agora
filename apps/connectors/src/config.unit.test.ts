@@ -1,0 +1,74 @@
+import { expect, it } from "vitest";
+import { loadConfig } from "./config.ts";
+
+const required = {
+  CONNECTORS_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_connectors",
+  CONNECTORS_API_TOKEN: "token-the-api-uses-on-the-connectors-0000",
+  CONNECTORS_CORE_URL: "http://localhost:3100",
+  CONNECTORS_CORE_TOKEN: "token-of-the-connectors-at-the-core-0000",
+  CONNECTORS_S3_BUCKET: "agora-connectors",
+  CONNECTORS_S3_ACCESS_KEY_ID: "agora",
+  CONNECTORS_S3_SECRET_ACCESS_KEY: "agora-local-secret",
+};
+
+// fails if: the Connectors fall back to the API's database, or start without their own (ADR-0004)
+it("the API's database does not stand in for the Connectors' own", () => {
+  const { CONNECTORS_DATABASE_URL: _own, ...rest } = required;
+
+  expect(() => loadConfig({ ...rest, API_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_api" })).toThrow(
+    "Invalid environment: CONNECTORS_DATABASE_URL is required",
+  );
+});
+
+// fails if: a variable of another service's database becomes part of the Connectors' configuration
+it("the configuration holds no address of another service's database", () => {
+  const config = loadConfig({
+    ...required,
+    API_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_api",
+    CORE_DATABASE_URL: "postgres://agora:agora@localhost:5432/agora_core",
+  });
+
+  expect(JSON.stringify(config)).not.toContain("agora_api");
+  expect(JSON.stringify(config)).not.toContain("agora_core");
+  expect(config.databaseUrl).toBe("postgres://agora:agora@localhost:5432/agora_connectors");
+});
+
+// fails if: the Connectors listen by default on 3200, the credentials vault's port, and the two cannot run side by side
+// on a development machine (#243)
+it("the Connectors listen on 3300 by default", () => {
+  expect(loadConfig(required).port).toBe(3300);
+});
+
+// fails if: a token short enough to guess is accepted, or the refusal prints the token instead of the variable's name
+it("a short token is refused by the variable's name, never by its value", () => {
+  expect(() => loadConfig({ ...required, CONNECTORS_API_TOKEN: "short-secret" })).toThrow(
+    "Invalid environment: CONNECTORS_API_TOKEN is invalid (at least 32 characters)",
+  );
+  expect(() => loadConfig({ ...required, CONNECTORS_API_TOKEN: "short-secret" })).not.toThrow("short-secret");
+});
+
+// fails if: the starting values of the queue's throttle and retries change without anyone deciding (#244)
+it("the queue starts with 4 upserts at a time and 10 attempts, the wait doubling from 2 seconds up to 5 minutes", () => {
+  expect(loadConfig(required).upsert).toEqual({
+    concurrency: 4,
+    retry: { maxAttempts: 10, initialMs: 2_000, maxMs: 300_000 },
+  });
+});
+
+// fails if: a first wait longer than the ceiling is accepted, which Temporal refuses only when the first document is
+// queued ("RetryPolicy.maximumInterval cannot be less than its initialInterval")
+it("a first wait longer than the ceiling is refused at start", () => {
+  expect(() =>
+    loadConfig({ ...required, CONNECTORS_UPSERT_RETRY_INITIAL_MS: "2000", CONNECTORS_UPSERT_RETRY_MAX_MS: "1000" }),
+  ).toThrow(
+    "Invalid environment: CONNECTORS_UPSERT_RETRY_INITIAL_MS is invalid (at most CONNECTORS_UPSERT_RETRY_MAX_MS)",
+  );
+});
+
+// fails if: a first wait equal to the ceiling, a fixed wait between attempts, is refused
+it("a first wait equal to the ceiling is accepted", () => {
+  expect(
+    loadConfig({ ...required, CONNECTORS_UPSERT_RETRY_INITIAL_MS: "1000", CONNECTORS_UPSERT_RETRY_MAX_MS: "1000" })
+      .upsert.retry,
+  ).toEqual({ maxAttempts: 10, initialMs: 1_000, maxMs: 1_000 });
+});
