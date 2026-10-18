@@ -29,11 +29,13 @@ const bare = (kind: "dataSource", id: string): string => {
 };
 
 export function createCoreLibraryIndex(options: { url: string; token: string } | undefined): LibraryIndex {
+  // The configuration accepts an address ending in a slash; the Core matches its paths exactly, so `//v1/…` is a 404.
+  const base = options?.url.replace(/\/+$/, "");
   /** The parsed answer; `undefined` when the Core says the workspace has no such data source. */
   async function post<T>(path: string, body: unknown, schema: { parse(value: unknown): T }): Promise<T | undefined> {
     // The API starts without the Core, so the rest of it works where the Core is not up yet (#256).
     if (!options) throw new CoreError("The Core is not configured: set CORE_URL and CORE_API_TOKEN");
-    const response = await fetch(`${options.url}${path}`, {
+    const response = await fetch(`${base}${path}`, {
       method: "POST",
       headers: { authorization: `Bearer ${options.token}`, "content-type": "application/json" },
       body: JSON.stringify(body),

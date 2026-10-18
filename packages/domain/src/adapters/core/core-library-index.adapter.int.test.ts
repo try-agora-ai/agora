@@ -66,6 +66,19 @@ it("lists the data sources of the workspace with the caller's token, in the ids 
   ]);
 });
 
+// fails if: a CORE_URL ending in a slash, which the configuration accepts, makes paths like //v1/… the Core does not know
+it("reaches the same paths when the Core's address ends in a slash", async () => {
+  const core = await fakeCore({ "/v1/data-sources/list": { status: 200, body: { data_sources: [] } } });
+  const index = createCoreLibraryIndex({ url: `${core.url}/`, token: TOKEN });
+
+  const listed = await index.listDataSources(WORKSPACE).catch((error: unknown) => String(error));
+
+  expect({ listed, paths: core.received.map((request) => request.url) }).toEqual({
+    listed: [],
+    paths: ["/v1/data-sources/list"],
+  });
+});
+
 // fails if: the parent or the cursor is not sent, or a page or a found node loses a field
 it("lists the children of a node by page and finds nodes by id", async () => {
   const node = { node_id: "folder-sales", title: "Sales", kind: "folder", has_children: true };
