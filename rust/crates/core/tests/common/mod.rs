@@ -56,17 +56,9 @@ impl TestCore {
     }
 
     pub async fn start_with(options: Options) -> Self {
-        let admin_url = setting("TEST_DATABASE_ADMIN_URL");
         let run = Uuid::new_v4().simple().to_string();
         let database = format!("agora_core_test_{run}");
-        let mut admin = sqlx::PgConnection::connect(&admin_url)
-            .await
-            .expect("connect to the test Postgres");
-        sqlx::query(&format!("CREATE DATABASE {database}"))
-            .execute(&mut admin)
-            .await
-            .expect("create database");
-        admin.close().await.expect("close the admin connection");
+        execute_as_admin(&format!("CREATE DATABASE {database}")).await;
         let embedder = FakeEmbedder::default();
         Self::serve(
             database,
@@ -105,23 +97,7 @@ impl TestCore {
     ) -> Self {
         let admin_url = setting("TEST_DATABASE_ADMIN_URL");
         let qdrant_url = setting("TEST_QDRANT_URL");
-        // postgres://user:password@host:port/postgres → the same server, the test's database.
-        let (server, _) = admin_url
-            .rsplit_once('/')
-            .expect("TEST_DATABASE_ADMIN_URL ends with /<database>");
-        let config = Config {
-            port: 0,
-            database_url: format!("{server}/{database}"),
-            qdrant_url: qdrant_url.clone(),
-            qdrant_api_key: None,
-            collection_prefix: collection_prefix.clone(),
-            callers: vec![Caller {
-                name: "api".to_string(),
-                token: TOKEN.to_string(),
-            }],
-            max_document_text_bytes,
-            openai_api_key: None,
-        };
+        let config = config(&database, &qdrant_url, &collection_prefix, max_document_text_bytes);
         let core = Arc::new(Core::start(&config, model).await.expect("start the core"));
         let collection = core.collection().to_string();
         let app = agora_core::http::router(core, config.callers.clone());
@@ -225,6 +201,56 @@ impl TestCore {
             .expect("connect to the test's database");
         sqlx::raw_sql(sql).execute(&mut db).await.expect("run the SQL");
         db.close().await.expect("close the connection");
+    }
+}
+
+fn config(database: &str, qdrant_url: &str, collection_prefix: &str, max_document_text_bytes: usize) -> Config {
+    let admin_url = setting("TEST_DATABASE_ADMIN_URL");
+    // postgres://user:password@host:port/postgres → the same server, the test's database.
+    let (server, _) = admin_url
+        .rsplit_once('/')
+        .expect("TEST_DATABASE_ADMIN_URL ends with /<database>");
+    Config {
+        port: 0,
+        database_url: format!("{server}/{database}"),
+        qdrant_url: qdrant_url.to_string(),
+        qdrant_api_key: None,
+        collection_prefix: collection_prefix.to_string(),
+        callers: vec![Caller {
+            name: "api".to_string(),
+            token: TOKEN.to_string(),
+        }],
+        max_document_text_bytes,
+        openai_api_key: None,
+    }
+}
+
+/// Runs SQL on the administrator's database of the test Postgres.
+async fn execute_as_admin(sql: &str) {
+    let mut admin = sqlx::PgConnection::connect(&setting("TEST_DATABASE_ADMIN_URL"))
+        .await
+        .expect("connect to the test Postgres");
+    sqlx::query(sql).execute(&mut admin).await.expect("run the SQL");
+    admin.close().await.expect("close the admin connection");
+}
+
+/// Starts a Core, with a database of its own, against the Qdrant at `qdrant_url`, and returns the error the start
+/// ends with.
+pub async fn start_error(qdrant_url: &str) -> String {
+    let run = Uuid::new_v4().simple().to_string();
+    let database = format!("agora_core_test_{run}");
+    execute_as_admin(&format!("CREATE DATABASE {database}")).await;
+    let config = config(
+        &database,
+        qdrant_url,
+        &format!("test_{run}"),
+        DEFAULT_MAX_DOCUMENT_TEXT_BYTES,
+    );
+    let started = Core::start(&config, Arc::new(FakeEmbedder::default())).await;
+    execute_as_admin(&format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)")).await;
+    match started {
+        Ok(_) => panic!("the core started against {qdrant_url}"),
+        Err(error) => error.to_string(),
     }
 }
 
