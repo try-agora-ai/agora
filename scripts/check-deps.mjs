@@ -74,6 +74,27 @@ export const BOUNDARIES = {
     ],
     devDependencies: [...TOOLS, "@temporalio/testing"],
   },
+  // #244: another service with its own database (ADR-0004), so it holds its own Drizzle and pg; of @agora/domain only
+  // the platform's helpers (logger, migrations, ids). The S3 SDK lives in its adapter.
+  "apps/connectors": {
+    dependencies: [
+      "@agora/contracts",
+      "@agora/domain",
+      "@agora/telemetry",
+      "@aws-sdk/client-s3",
+      "@hono/node-server",
+      "@temporalio/activity",
+      "@temporalio/client",
+      "@temporalio/interceptors-opentelemetry-v2",
+      "@temporalio/worker",
+      "@temporalio/workflow",
+      "drizzle-orm",
+      "hono",
+      "pg",
+      "zod",
+    ],
+    devDependencies: [...TOOLS, "@temporalio/testing", "@types/pg", "drizzle-kit"],
+  },
   "apps/web": {
     dependencies: [
       "@agora/contracts",

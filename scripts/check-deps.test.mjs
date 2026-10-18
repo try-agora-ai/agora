@@ -48,6 +48,11 @@ for (const [dir, field, name, allowed] of [
   ["apps/api", "devDependencies", "pg", false],
   ["apps/run-worker", "devDependencies", "@temporalio/testing", true],
   ["apps/run-worker", "devDependencies", "drizzle-orm", false],
+  ["apps/connectors", "dependencies", "@aws-sdk/client-s3", true],
+  ["apps/connectors", "dependencies", "drizzle-orm", true],
+  ["apps/connectors", "dependencies", "@redis/client", false],
+  ["apps/connectors", "dependencies", "better-auth", false],
+  ["apps/connectors", "devDependencies", "@temporalio/testing", true],
   ["apps/web", "devDependencies", "@agora/api", true],
   ["apps/web", "dependencies", "ioredis", false],
   ["packages/domain", "dependencies", "pg", true],
@@ -69,8 +74,8 @@ for (const [dir, field, name, allowed] of [
 
 // fails if: a new package enters the workspace with no list, and so with no boundary at all
 test("a package without a list of allowed dependencies is reported", () => {
-  assert.deepEqual(findBoundaryProblems({ "apps/connectors": { dependencies: { zod: "catalog:" } } }), [
-    "apps/connectors/package.json: the package has no list of allowed dependencies. Add one to BOUNDARIES in " +
+  assert.deepEqual(findBoundaryProblems({ "apps/classifier": { dependencies: { zod: "catalog:" } } }), [
+    "apps/classifier/package.json: the package has no list of allowed dependencies. Add one to BOUNDARIES in " +
       "scripts/check-deps.mjs, with what each field may hold.",
   ]);
 });

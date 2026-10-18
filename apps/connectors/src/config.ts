@@ -1,0 +1,108 @@
+import { z } from "zod";
+
+// The only file of the Connectors that reads environment variables. All configuration arrives through them.
+
+const ms = (fallback: number) => z.coerce.number().int().min(1).max(2_147_483_647).default(fallback);
+const token = z.string().min(32, { error: "at least 32 characters" });
+
+const ConnectorsEnv = z.object({
+  /** ADR-0004: the Connectors' own database, and the only one they know. */
+  CONNECTORS_DATABASE_URL: z.string().min(1),
+  CONNECTORS_PORT: z.coerce.number().int().min(1).max(65_535).default(3200),
+  /** The token the API presents on the internal routes; the API is their only caller. */
+  CONNECTORS_API_TOKEN: token,
+  /** The Core's internal API, and the Connectors' token in its `CORE_CALLER_TOKENS` (ADR-0042). */
+  CONNECTORS_CORE_URL: z.url({ protocol: /^https?$/ }),
+  CONNECTORS_CORE_TOKEN: token,
+  /** How long one call to the Core may take: it embeds the whole document before it answers. */
+  CONNECTORS_CORE_TIMEOUT_MS: ms(120_000),
+  /** The object storage of the upsert queue's payloads: the Railway bucket, or the S3 server of compose.yaml. */
+  CONNECTORS_S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  CONNECTORS_S3_REGION: z.string().min(1).default("us-east-1"),
+  CONNECTORS_S3_BUCKET: z.string().min(1),
+  CONNECTORS_S3_ACCESS_KEY_ID: z.string().min(1),
+  CONNECTORS_S3_SECRET_ACCESS_KEY: z.string().min(1),
+  /** The bucket in the path instead of the host name, as a local server needs. */
+  CONNECTORS_S3_FORCE_PATH_STYLE: z.enum(["true", "false"]).default("false"),
+  /** `host:port` of Temporal: the local development server, or Temporal Cloud's (ADR-0021). */
+  TEMPORAL_ADDRESS: z.string().min(1).default("localhost:7233"),
+  TEMPORAL_NAMESPACE: z.string().min(1).default("default"),
+  /** Temporal Cloud's API key; it turns TLS on. Unset only for the local development server. */
+  TEMPORAL_API_KEY: z.string().min(1).optional(),
+  // #244: the queue's throttle and retries, starting values to calibrate. The throttle is how many upserts one worker
+  // sends to the Core at a time; a failed attempt waits twice as long as the one before, up to the ceiling.
+  CONNECTORS_UPSERT_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(4),
+  CONNECTORS_UPSERT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(10),
+  CONNECTORS_UPSERT_RETRY_INITIAL_MS: ms(2_000),
+  CONNECTORS_UPSERT_RETRY_MAX_MS: ms(300_000),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /** In development the service creates its database when it is missing (`bun run --cwd apps/connectors dev`). */
+  NODE_ENV: z.string().optional(),
+});
+
+export type Env = Record<string, string | undefined>;
+
+export class ConfigError extends Error {
+  override name = "ConfigError";
+}
+
+export function loadConfig(env: Env = process.env) {
+  // A variable set to an empty string counts as missing.
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ""));
+  const result = ConnectorsEnv.safeParse(present);
+  if (!result.success) {
+    const problems = result.error.issues.map((issue) => {
+      const name = String(issue.path[0]);
+      return name in present ? `${name} is invalid (${issue.message})` : `${name} is required`;
+    });
+    throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
+  }
+  const parsed = result.data;
+  return {
+    databaseUrl: parsed.CONNECTORS_DATABASE_URL,
+    createDatabase: parsed.NODE_ENV === "development",
+    port: parsed.CONNECTORS_PORT,
+    apiToken: parsed.CONNECTORS_API_TOKEN,
+    core: {
+      url: parsed.CONNECTORS_CORE_URL,
+      token: parsed.CONNECTORS_CORE_TOKEN,
+      timeoutMs: parsed.CONNECTORS_CORE_TIMEOUT_MS,
+    },
+    s3: {
+      endpoint: parsed.CONNECTORS_S3_ENDPOINT,
+      region: parsed.CONNECTORS_S3_REGION,
+      bucket: parsed.CONNECTORS_S3_BUCKET,
+      accessKeyId: parsed.CONNECTORS_S3_ACCESS_KEY_ID,
+      secretAccessKey: parsed.CONNECTORS_S3_SECRET_ACCESS_KEY,
+      forcePathStyle: parsed.CONNECTORS_S3_FORCE_PATH_STYLE === "true",
+    },
+    temporal: {
+      address: parsed.TEMPORAL_ADDRESS,
+      namespace: parsed.TEMPORAL_NAMESPACE,
+      apiKey: parsed.TEMPORAL_API_KEY,
+    },
+    upsert: {
+      concurrency: parsed.CONNECTORS_UPSERT_CONCURRENCY,
+      retry: {
+        maxAttempts: parsed.CONNECTORS_UPSERT_MAX_ATTEMPTS,
+        initialMs: parsed.CONNECTORS_UPSERT_RETRY_INITIAL_MS,
+        maxMs: parsed.CONNECTORS_UPSERT_RETRY_MAX_MS,
+      },
+    },
+    logLevel: parsed.LOG_LEVEL,
+  };
+}
+
+type Config = ReturnType<typeof loadConfig>;
+
+/** How an upsert is retried: the part of the configuration the workflow follows, carried in its input. */
+export type UpsertRetry = Config["upsert"]["retry"];
+
+/**
+ * Read by the telemetry entry (`instrument.ts`), before the service loads. Without an OTLP endpoint nothing is
+ * exported (development and tests); the exporters read the endpoint and the credential themselves (ADR-0033).
+ */
+export function loadTelemetryConfig(env: Env = process.env) {
+  const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "";
+  return { enabled: endpoint !== "" && env.OTEL_SDK_DISABLED !== "true" };
+}

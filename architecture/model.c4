@@ -485,15 +485,17 @@ model {
     }
 
     connectors = servico 'Connectors Worker' {
-      #typescript #v1 #fork-dust #e2
-      technology 'Node.js, Temporal TypeScript SDK, SDKs Notion/Google'
+      #typescript #v1 #fork-dust #e2 #construindo
+      technology 'Node.js, Hono, Temporal TypeScript SDK, Drizzle, SDKs Notion/Google'
       description '''
         Sincronização de Notion e Drive como workflows Temporal: carga inicial do que
         o Owner selecionou, incremental (Notion ~2 min por última edição; Drive ~5 min
         pela Changes API), limpeza periódica, exclusões (diretas no Core, fora da
         fila), limites de taxa, reconexão e status por documento. Converte páginas em
         seções e calcula a hierarquia (parents) de cada item. Envia upserts pela fila.
-        Não lê permissões da origem.
+        Não lê permissões da origem. Banco próprio agora_connectors e HTTP interno só
+        para a API, com token (ADR-0043); fontes por OAuth de um Owner, uma credencial
+        por workspace, e exclusões por varredura, sem webhook.
       '''
       metadata {
         origem 'ConnectorManager e protocolo de upsert da Dust (TS, MIT); providers Notion e Drive: fork dos providers TS da Dust ou escrita própria, a avaliar num spike'
@@ -504,13 +506,15 @@ model {
     }
 
     upsertQueue = fila 'Upsert Queue' {
-      #typescript #v1 #fork-dust #e2
-      technology 'Workflow Temporal + payload no Object Storage'
+      #typescript #v1 #fork-dust #e2 #construindo
+      technology 'Workflow Temporal por documento (task queue upsert-queue) + payload no Object Storage'
       description '''
         Fila entre connectors e Core (DEC-053): controle de vazão, novas tentativas e
         pausa da ingestão. Todo documento é gravado no Object Storage e o workflow
         carrega só a referência (conteúdo fora do histórico do Temporal Cloud). Como
-        na Dust, não garante ordem entre itens do mesmo documento.
+        na Dust, não garante ordem entre itens do mesmo documento. Registra o fim de
+        cada documento: indexado, cortado pelo teto do Core ou falhou com o motivo
+        (ADR-0043).
       '''
       metadata {
         origem 'Padrão da upsert queue da Dust (bucket + workflow), MIT'
@@ -641,8 +645,8 @@ model {
     }
 
     blob = armazenamento 'Object Storage' {
-      #v1 #adotado #e2
-      technology 'Buckets Railway compatíveis com S3 (ADR-0021)'
+      #v1 #adotado #e2 #construindo
+      technology 'Buckets Railway compatíveis com S3 (ADR-0021); gateway S3 da Versity no compose.yaml e no CI (ADR-0043)'
       description 'Texto bruto e versões dos documentos, payloads da fila de upsert, arquivos enviados e anexos.'
     }
   }
@@ -743,6 +747,7 @@ model {
   agora.connectors -> drive 'lê arquivos e mudanças'
   agora.connectors -> agora.oauth 'tokens da conexão'
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
+  agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0043)'
   agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust)'
   agora.connectors -> agora.api.library 'progresso do sync e pedido de reconexão'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'

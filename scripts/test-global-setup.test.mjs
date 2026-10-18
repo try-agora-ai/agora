@@ -34,10 +34,13 @@ test("the integration setup refuses the Redis stand-in outside a cloud session b
 const SCOPE = `setupprobe${Array.from(randomBytes(8), (byte) => String.fromCharCode(97 + (byte % 26))).join("")}`;
 const DEAD_RUN = randomBytes(4).toString("hex");
 
-/** What Vitest hands the global setup: the package name, and where the values given to the workers go. */
-function project() {
+/**
+ * What Vitest hands the global setup: the package name, what the package's config provides (`migrationsDir`), and
+ * where the values given to the workers go.
+ */
+function project(config = {}) {
   const provided = {};
-  return { name: SCOPE, provide: (key, value) => (provided[key] = value), provided };
+  return { name: SCOPE, getProvidedContext: () => config, provide: (key, value) => (provided[key] = value), provided };
 }
 
 const runDatabases = (run) => [
@@ -97,5 +100,32 @@ test("two runs of one package on the same Postgres keep each other's databases a
     } finally {
       await admin.end();
     }
+  }
+});
+
+// fails if: a service with its own database (ADR-0004) gets its test databases from the API's migrations (#244)
+test("a package that names its own migrations gets its test databases from them, not from the API's", async () => {
+  const migrationsDir = new URL("../apps/connectors/migrations", import.meta.url).pathname;
+  const admin = new pg.Client({ connectionString: loadTestEnv().adminUrl });
+  await admin.connect();
+  const own = project({ migrationsDir });
+  const end = await setup(own);
+  try {
+    const worker = new pg.Client({
+      connectionString: Object.assign(new URL(loadTestEnv().adminUrl), {
+        pathname: `/agora_test_${SCOPE}_${own.provided.run}_w1`,
+      }).toString(),
+    });
+    await worker.connect();
+    const tables = await worker
+      .query("select tablename from pg_tables where schemaname = 'public' order by tablename")
+      .finally(() => worker.end());
+    assert.deepEqual(
+      tables.rows.map((row) => row.tablename),
+      ["agora_migrations", "document_upsert"],
+    );
+  } finally {
+    await end();
+    await admin.end();
   }
 });

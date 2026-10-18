@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the `api`, `web`, `run-worker` and `core` images and checks that they start with environment variables only,
-# against a throwaway Postgres, Valkey, Qdrant and Temporal development server on their own network. Runs in CI and on
-# your machine.
+# Builds the `api`, `web`, `run-worker`, `core` and `connectors` images and checks that they start with environment
+# variables only, against a throwaway Postgres, Valkey, Qdrant, S3 server and Temporal development server on their own
+# network. Runs in CI and on your machine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,10 +9,11 @@ id="agora-smoke-$$"
 env_probe_dir=""
 cleanup() {
   docker rm -f -v "$id-web" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
-    "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" >/dev/null 2>&1 || true
+    "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" "$id-s3" "$id-connectors" \
+    "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" "agora-core:$id" \
-    >/dev/null 2>&1 || true
+    "agora-connectors:$id" >/dev/null 2>&1 || true
   if [ -n "$env_probe_dir" ]; then rm -rf -- "$env_probe_dir"; fi
 }
 trap cleanup EXIT
@@ -33,6 +34,7 @@ fi
 docker build -f apps/api/Dockerfile -t "agora-api:$id" .
 docker build -f apps/web/Dockerfile -t "agora-web:$id" .
 docker build -f apps/run-worker/Dockerfile -t "agora-run-worker:$id" .
+docker build -f apps/connectors/Dockerfile -t "agora-connectors:$id" .
 # The Core is built from rust/ alone (#238).
 docker build -f rust/crates/core/Dockerfile -t "agora-core:$id" rust
 
@@ -42,6 +44,7 @@ postgres_image=$(echo "$infra_images" | grep '^postgres:')
 valkey_image=$(echo "$infra_images" | grep '^valkey/valkey:')
 temporal_image=$(echo "$infra_images" | grep '^temporalio/temporal:')
 qdrant_image=$(echo "$infra_images" | grep '^qdrant/qdrant:')
+s3_image=$(echo "$infra_images" | grep '^versity/versitygw:')
 
 docker network create "$id" >/dev/null
 docker run -d --name "$id-postgres" --network "$id" --network-alias postgres \
@@ -310,10 +313,11 @@ echo "== core: up twice on the same database, answers its caller and exports its
 docker run -d --name "$id-qdrant" --network "$id" --network-alias qdrant "$qdrant_image" >/dev/null
 docker exec "$id-postgres" psql -U agora -d agora_api -qc "create database agora_core"
 core_token=smoke-token-of-the-api-service-0000000000
+connectors_core_token=smoke-token-of-the-connectors-at-core-00
 start_core() { # start_core [extra docker run options...]
-  docker run -d --name "$id-core" --network "$id" -p 127.0.0.1::3100 \
+  docker run -d --name "$id-core" --network "$id" --network-alias core -p 127.0.0.1::3100 \
     -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core -e QDRANT_URL=http://qdrant:6334 \
-    -e CORE_CALLER_TOKENS="api=$core_token" "$@" "agora-core:$id" >/dev/null
+    -e CORE_CALLER_TOKENS="api=$core_token,connectors=$connectors_core_token" "$@" "agora-core:$id" >/dev/null
 }
 start_core
 core="http://$(docker port "$id-core" 3100/tcp | head -n1)"
@@ -351,7 +355,72 @@ curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_token" -H "c
   | grep -q '"chunks":\[\]' || { echo "the Core's search inside the filter did not answer" >&2; exit 1; }
 wait_for "the search's span at the OTLP receiver; check the telemetry of rust/crates/core" \
   sh -c "docker logs '$id-otlp-core' 2>&1 | grep -q 'search span'"
-docker rm -f -v "$id-core" "$id-otlp-core" "$id-qdrant" >/dev/null
+
+# fails if: the Connectors start on the API's database, or without their own (ADR-0004)
+echo "== connectors: refuses to start without its own database, even with the API's"
+if output=$(docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" "agora-connectors:$id" 2>&1); then
+  echo "the Connectors started without CONNECTORS_DATABASE_URL; make it fail at startup when the variable is missing" >&2
+  exit 1
+fi
+echo "$output" | grep -q "CONNECTORS_DATABASE_URL is required" ||
+  { echo "the startup error must name CONNECTORS_DATABASE_URL; got: $output" >&2; exit 1; }
+
+# fails if: the image cannot apply its migrations twice, load Temporal's native binary and the bundled workflows, refuse
+# a caller without the API's token, or take a document from the queue to the real Core, where a search finds it; or,
+# with the telemetry on, does not export the upsert's workflow span (#244)
+echo "== connectors: up twice on its own database; a document on the queue reaches the Core and a search finds it"
+docker run -d --name "$id-s3" --network "$id" --network-alias s3 \
+  -e ROOT_ACCESS_KEY_ID=smoke -e ROOT_SECRET_ACCESS_KEY=smoke-secret-of-the-s3-server --entrypoint /bin/sh \
+  "$s3_image" -c "mkdir -p /data/agora-connectors && exec versitygw --port :7070 posix /data" >/dev/null
+docker exec "$id-postgres" psql -U agora -d agora_api -qc "create database agora_connectors"
+connectors_token=smoke-token-the-api-uses-on-connectors-0
+start_connectors() { # start_connectors [extra docker run options...]
+  docker run -d --name "$id-connectors" --network "$id" -p 127.0.0.1::3200 \
+    -e CONNECTORS_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_connectors \
+    -e CONNECTORS_API_TOKEN="$connectors_token" \
+    -e CONNECTORS_CORE_URL=http://core:3100 -e CONNECTORS_CORE_TOKEN="$connectors_core_token" \
+    -e CONNECTORS_S3_ENDPOINT=http://s3:7070 -e CONNECTORS_S3_BUCKET=agora-connectors \
+    -e CONNECTORS_S3_ACCESS_KEY_ID=smoke -e CONNECTORS_S3_SECRET_ACCESS_KEY=smoke-secret-of-the-s3-server \
+    -e CONNECTORS_S3_FORCE_PATH_STYLE=true -e TEMPORAL_ADDRESS=temporal:7233 "$@" "agora-connectors:$id" >/dev/null
+}
+start_connectors
+wait_for "the Connectors" sh -c "docker logs '$id-connectors' 2>&1 | grep -q 'connectors started'"
+docker rm -f -v "$id-connectors" >/dev/null
+# A receiver that prints a line for each trace export holding the upsert's workflow span.
+docker run -d --name "$id-otlp-connectors" --network "$id" --network-alias otlp-connectors --entrypoint node \
+  "agora-api:$id" -e '
+  require("node:http").createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      if (req.url === "/v1/traces" && Buffer.concat(chunks).includes("RunWorkflow:upsertDocumentWorkflow")) {
+        console.log("workflow span");
+      }
+      res.writeHead(200).end();
+    });
+  }).listen(4318);' >/dev/null
+# The same database again: the migrations are already there, and the service starts all the same.
+start_connectors -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp-connectors:4318 \
+  -e OTEL_SERVICE_NAME=agora-connectors-smoke -e OTEL_BSP_SCHEDULE_DELAY=200
+connectors="http://$(docker port "$id-connectors" 3200/tcp | head -n1)"
+wait_for "GET /health on the Connectors, started a second time" curl -fsS "$connectors/health"
+document="{\"workspace_id\":\"$workspace\",\"data_source_id\":\"$data_source\",\"document_id\":\"smoke-page\",\"kind\":\"page\",\"title\":\"Smoke\",\"parents\":[\"smoke-page\"],\"sections\":[{\"level\":0,\"content\":\"The smoke canary walks at midnight.\"}],\"updated_at_ms\":1760000000000}"
+status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$connectors/v1/upserts" -H "content-type: application/json" \
+  -d "$document")
+[ "$status" = "401" ] || { echo "the Connectors answered a caller without the token with $status, not 401" >&2; exit 1; }
+status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$connectors/v1/upserts" \
+  -H "authorization: Bearer $connectors_token" -H "content-type: application/json" -d "$document")
+[ "$status" = "202" ] || { echo "the Connectors did not queue the document; got $status" >&2; exit 1; }
+latest="$connectors/v1/upserts/latest?workspace_id=$workspace&data_source_id=$data_source&document_id=smoke-page"
+wait_for "the upsert indexed; check the Connectors' logs (the Core, the S3 server, Temporal)" \
+  sh -c "curl -fsS -H 'authorization: Bearer $connectors_token' '$latest' | grep -q '\"status\":\"indexed\"'"
+found=$(curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_token" -H "content-type: application/json" \
+  -d "{\"query\":\"canary midnight\",\"top_k\":3,\"filter\":{\"workspace_id\":\"$workspace\",\"slices\":[{\"data_source_id\":\"$data_source\"}]}}")
+echo "$found" | grep -q '"document_id":"smoke-page"' ||
+  { echo "the Core's search did not find the document the queue took to it; got: $found" >&2; exit 1; }
+wait_for "the upsert's workflow span at the OTLP receiver; check workflowInterceptorModules in apps/connectors" \
+  sh -c "docker logs '$id-otlp-connectors' 2>&1 | grep -q 'workflow span'"
+docker rm -f -v "$id-connectors" "$id-otlp-connectors" "$id-s3" "$id-core" "$id-otlp-core" "$id-qdrant" >/dev/null
 
 echo "== api: 503 with Redis down"
 docker stop "$id-redis" >/dev/null
@@ -360,4 +429,4 @@ echo "$response"
 [ "$(echo "$response" | tail -n1)" = "503" ] && echo "$response" | grep -q '"redis":"down"' ||
   { echo "expected /health to return 503 naming Redis as down; fix the health check" >&2; exit 1; }
 
-echo "api, web, run-worker and core images start with environment variables only"
+echo "api, web, run-worker, core and connectors images start with environment variables only"

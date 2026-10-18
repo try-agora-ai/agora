@@ -41,10 +41,27 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 30
+      # The Connectors' object storage (#244), the image of compose.yaml. A service container takes no command, so the
+      # gateway is set by its variables; the tests create their own buckets.
+      s3:
+        image: versity/versitygw:v1.9.0@sha256:eb7f786fcd91e72194e48fcf1ac16302d686bf8e3a71434bdbc067a6efd3fdc7
+        env:
+          ROOT_ACCESS_KEY_ID: agora
+          ROOT_SECRET_ACCESS_KEY: agora-local-secret
+          VGW_BACKEND: posix
+          VGW_BACKEND_ARG: /tmp
+        ports:
+          - 7070:7070
+        options: >-
+          --health-cmd "nc -z 127.0.0.1 7070"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     env:
       # Credentials of the service containers above, thrown away after each run.
       TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
       TEST_REDIS_URL: redis://localhost:6379
+      TEST_S3_URL: http://agora:agora-local-secret@localhost:7070
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # Bun installs the dependencies and bundles the API; Node runs everything else (ADR-0019).
@@ -225,9 +242,10 @@ jobs:
   images:
     name: Container images
     runs-on: ubuntu-latest
-    # Four images (the Core's compiles Rust) and the run worker's smoke test against Temporal's development server (#18).
+    # Five images (the Core's compiles Rust), the run worker's smoke test against Temporal's development server (#18), and
+    # the Connectors' upsert against the real Core (#244).
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Build api, web, run-worker and core and check that they start with environment variables only
+      - name: Build api, web, run-worker, core and connectors and check that they start with environment variables only
         run: ./scripts/smoke-images.sh

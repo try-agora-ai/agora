@@ -94,6 +94,15 @@ export const ATTR_GEN_AI_TOKEN_TYPE = "gen_ai.token.type";
 export const GEN_AI_TOKEN_TYPE_INPUT = "input";
 export const GEN_AI_TOKEN_TYPE_OUTPUT = "output";
 
+/**
+ * #244: the metrics of the Connectors' upsert queue. The only attribute is how the upsert ended, a code of our own;
+ * never the document's text, title or key.
+ */
+export const METRIC_UPSERT_COUNT = "agora.upsert.count";
+export const METRIC_UPSERT_ATTEMPTS = "agora.upsert.attempts";
+export const METRIC_UPSERT_QUEUE_DURATION = "agora.upsert.queue.duration";
+export const ATTR_AGORA_UPSERT_STATUS = "agora.upsert.status";
+
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";

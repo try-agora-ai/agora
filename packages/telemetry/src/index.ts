@@ -10,3 +10,4 @@ export {
   traceRequest,
   workflowSpans,
 } from "./telemetry.ts";
+export { recordUpsertEnd } from "./upsert-metrics.ts";
