@@ -187,6 +187,50 @@ it("a member neither creates nor changes a Collection: forbidden when they see i
   ]);
 });
 
+// fails if: the Core is asked about the items before the access is checked, so a member tells a node that exists
+// from one that does not by the error
+it("a member changing the items is refused before the Core is asked, whether the node exists or not", async () => {
+  const deps = makeTestDeps();
+  const { owner, drive } = await ownerWithSources(deps);
+  const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
+  const seen = await created(deps, owner.auth, "Sales");
+  const unseen = await created(deps, owner.auth, "Finance");
+  await grantAccess(deps, owner.auth, { collectionId: seen, userId: member.auth.userId });
+  const asked: string[] = [];
+  const index = deps.libraryIndex;
+  const watched = {
+    ...deps,
+    libraryIndex: {
+      listDataSources: (...args: Parameters<typeof index.listDataSources>) => {
+        asked.push("listDataSources");
+        return index.listDataSources(...args);
+      },
+      listNodes: (...args: Parameters<typeof index.listNodes>) => {
+        asked.push("listNodes");
+        return index.listNodes(...args);
+      },
+      findNodes: (...args: Parameters<typeof index.findNodes>) => {
+        asked.push("findNodes");
+        return index.findNodes(...args);
+      },
+    },
+  };
+  const existing = [{ dataSourceId: drive, nodeId: "folder-sales" }];
+  const unknown = [{ dataSourceId: drive, nodeId: "node-nobody-has" }];
+
+  const outcomes = [
+    await setCollectionItems(watched, member.auth, unseen, existing),
+    await setCollectionItems(watched, member.auth, unseen, unknown),
+    await setCollectionItems(watched, member.auth, seen, existing),
+    await setCollectionItems(watched, member.auth, seen, unknown),
+  ];
+
+  expect({ codes: outcomes.map((outcome) => !outcome.ok && outcome.error.code), asked }).toEqual({
+    codes: ["collection_not_found", "collection_not_found", "forbidden", "forbidden"],
+    asked: [],
+  });
+});
+
 // fails if: the session's role decides instead of the one in the database, so a demoted Owner keeps managing
 it("an Owner demoted after signing in no longer creates a Collection with the session of before", async () => {
   const deps = makeTestDeps();

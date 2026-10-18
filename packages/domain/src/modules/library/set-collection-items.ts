@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { ok, type Result } from "../../platform/result.ts";
-import { type ChangeRefusal, holdCollectionForChange } from "./collection-access.ts";
+import { type ChangeRefusal, checkCollectionChange, holdCollectionForChange } from "./collection-access.ts";
 import { type CollectionItemInput, diffItems, type ItemRefusal, resolveItems } from "./collection-items.ts";
 import { insertItems, listItemRecords, markItemRemoved } from "./library.repo.ts";
 import { logCollectionChange } from "./library-log.ts";
@@ -17,8 +17,10 @@ export async function setCollectionItems(
   collectionId: string,
   items: CollectionItemInput[],
 ): Promise<Result<{ items: number }, ChangeRefusal | ItemRefusal>> {
-  // Outside the transaction: the Core may answer slowly. The refusal of a person who cannot change the Collection
-  // comes from the transaction, after the Core: the order only changes which error a member sees first.
+  // Before the Core: a person who cannot change the Collection must not learn from the error whether a node exists.
+  const allowed = await checkCollectionChange(deps.db, auth, collectionId);
+  if (!allowed.ok) return allowed;
+  // Outside the transaction: the Core may answer slowly. The transaction checks the access again, under the locks.
   const wanted = await resolveItems(deps, auth, items);
   if (!wanted.ok) return wanted;
   const now = deps.clock.now();

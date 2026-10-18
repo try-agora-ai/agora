@@ -33,6 +33,23 @@ export async function findVisibleCollection(
 }
 
 /**
+ * The refusal a caller would get changing the Collection, read without a lock: for a check before asking the Core,
+ * so a person who cannot change it learns nothing about the items they sent (#245). The change itself checks again,
+ * under the locks, with `holdCollectionForChange`.
+ */
+export async function checkCollectionChange(
+  db: Db,
+  auth: AuthContext,
+  collectionId: string,
+): Promise<Result<void, ChangeRefusal>> {
+  const role = await findActiveRole(db, auth, auth.userId);
+  const record = role && (await findCollectionRecord(db, auth, collectionId));
+  if (!role || !record || !(await canSee(db, auth, role, collectionId))) return err({ code: "collection_not_found" });
+  if (!canManageLibrary({ role })) return err({ code: "forbidden" });
+  return ok(undefined);
+}
+
+/**
  * The Collection locked for a change by the caller, who must manage the Library. The workspace row is held first, so
  * a change of role in progress finishes before (ADR-0026, order of locks). A member who does not see the Collection
  * gets `collection_not_found`; one who sees it, through a grant, `forbidden`.

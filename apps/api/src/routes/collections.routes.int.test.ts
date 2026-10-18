@@ -119,6 +119,39 @@ it("a member is refused with 403 when creating, changing or granting a Collectio
   }
 });
 
+// fails if: a member tells a node that exists from one that does not by the answer to changing the items
+it("a member changing the items gets the same answer for a node that exists and for one that does not", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, dataSourceId, collection } = await scenario(app, deps);
+  const path = `/collections/${collection.id}/items`;
+  const existing = { items: [{ dataSourceId, nodeId: "folder-sales" }] };
+  const unknown = { items: [{ dataSourceId, nodeId: "node-nobody-has" }] };
+
+  const codes = async () =>
+    Promise.all(
+      [existing, unknown].map(async (body) => {
+        const response = await send(app, member.session, "PUT", path, body);
+        return [response.status, (await expectJson(response, response.status, Problem)).code];
+      }),
+    );
+  const unseen = await codes();
+  expect((await send(app, owner.session, "PUT", `/collections/${collection.id}/grants/${member.userId}`)).status).toBe(
+    204,
+  );
+
+  expect({ unseen, seen: await codes() }).toEqual({
+    unseen: [
+      [404, "not_found"],
+      [404, "not_found"],
+    ],
+    seen: [
+      [403, "forbidden"],
+      [403, "forbidden"],
+    ],
+  });
+});
+
 // fails if: the Owner's changes do not answer with their status, or an error code is not the contract's
 it("an Owner renames, changes the items, lists the grants and removes, each with its status and code", async () => {
   const deps = makeTestDeps();
