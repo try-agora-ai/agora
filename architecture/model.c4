@@ -247,10 +247,12 @@ model {
       }
 
       authz = modulo 'Authz & Grants' {
-        #typescript #v1 #fork-dust #gate #e1
+        #typescript #v1 #fork-dust #gate #e1 #construindo
         description '''
           Pessoas, papéis e grants por Collection, concedidos pessoa por pessoa: não
-          há grupos na v1 (DEC-061). Guarda só collection_id.
+          há grupos na v1 (DEC-061). Guarda só collection_id. No código, os grants
+          ficam no módulo library do domínio, com a Collection (ADR-0043); conceder e
+          retirar gravam access.granted e access.revoked no log de auditoria.
           Responde se uma pessoa acessa todas as Collections que a Room declara
           (inclusive as de origem do histórico). Entradas e saídas não mudam as
           permissões da Room. Revogar ou conceder grava access.revoked ou
@@ -303,12 +305,14 @@ model {
       }
 
       library = modulo 'Library & Connections' {
-        #typescript #v1 #proprio #e2
+        #typescript #v1 #proprio #e2 #construindo
         description '''
           Gestão da Library: conexões de fontes (criar via OAuth, escolher o que
           sincronizar, iniciar e pausar sync, status e reconexão), Folders e uploads.
           Websites como fonte ficam para a v1.5 (DEC-054). Única dona de Collection e View (recorte por parents), com versão e
           auditoria no Postgres. Não concede acesso: grants ficam em Authz & Grants.
+          Navega pela árvore de cada data source e confere os nós escolhidos no
+          Library Index, pela porta LibraryIndex (ADR-0043).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -696,7 +700,7 @@ model {
   agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills'
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
-  agora.api.library -> agora.core.index 'confere que os nós escolhidos existem; remove data source'
+  agora.api.library -> agora.core.index 'lista data sources e filhos de um nó; confere que os nós escolhidos existem; remove data source'
   agora.api.library -> agora.oauth 'inicia conexões de fontes'
   agora.api.library -[dados]-> agora.postgres 'conexões, Collections e Views (versão e auditoria), status de sync'
   agora.api.library -> agora.api.attention 'avisa o Owner'
