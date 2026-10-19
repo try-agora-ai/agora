@@ -134,6 +134,13 @@
       "when": 1792417129254,
       "tag": "0018_library_connection",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792423238789,
+      "tag": "0019_oauth_connection",
+      "breakpoints": true
     }
   ]
 }

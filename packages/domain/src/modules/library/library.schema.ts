@@ -153,8 +153,27 @@ export const connection = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    // A source connected by OAuth (#247): who connected it and when, the account at the provider that authorized,
+    // and the credential in the vault, which alone holds the tokens. Null for the Connection of the files.
+    connectedBy: uuid("connected_by"),
+    connectedAt: timestamp("connected_at", { withTimezone: true }),
+    accountId: text("account_id"),
+    accountName: text("account_name"),
+    accountEmail: text("account_email"),
+    /** The credential's id in the vault, bare (ADR-0013); the vault's own database holds the row. */
+    credentialId: uuid("credential_id"),
   },
   (table) => [
+    foreignKey({
+      name: "connection_connected_by_fk",
+      columns: [table.workspaceId, table.connectedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // Notion and Drive are connected by a person, with an account and a credential; the files are sent, not connected.
+    check(
+      "connection_oauth_check",
+      sql`(${table.kind} = 'files') = (${table.connectedBy} is null and ${table.connectedAt} is null and ${table.accountId} is null and ${table.credentialId} is null)`,
+    ),
     // One active Connection of the files per workspace: two first files sent at the same time create one (#246).
     uniqueIndex("connection_workspace_id_files_active_key")
       .on(table.workspaceId)
@@ -162,5 +181,34 @@ export const connection = pgTable(
     check("connection_kind_check", sql`${table.kind} in ('files', 'notion', 'google_drive')`),
     check("connection_status_check", sql`${table.status} in ('active', 'removed')`),
     check("connection_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
+ * The `state` of an OAuth flow an Owner started (#247), against CSRF: only its SHA-256 is kept, tied to the person, the
+ * workspace and the provider. It is taken once, within its deadline, by a conditional update; the row stays.
+ */
+export const oauthState = pgTable(
+  "oauth_state",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    provider: text("provider").notNull(),
+    stateHash: text("state_hash").notNull().unique(),
+    // Set from deps.clock, not by the database default: tests control it.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "oauth_state_user_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    check("oauth_state_provider_check", sql`${table.provider} in ('notion', 'google_drive')`),
   ],
 );

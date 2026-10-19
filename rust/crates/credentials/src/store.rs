@@ -4,7 +4,7 @@
 //! The only code that reads or writes the vault's table. Every query takes the workspace and filters by it, and no
 //! reading sees a retired credential (ADR-0024). Tokens arrive here already sealed.
 
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
 
 use crate::contract::{ConnectedAccount, CredentialStatus, Provider};
@@ -138,7 +138,7 @@ pub async fn insert_credential(pool: &PgPool, new: NewCredential<'_>) -> Result<
 }
 
 pub async fn find_credential(
-    pool: &PgPool,
+    executor: impl PgExecutor<'_>,
     workspace: WorkspaceId,
     credential: CredentialId,
 ) -> Result<Option<CredentialRow>, StoreError> {
@@ -147,7 +147,7 @@ pub async fn find_credential(
     ))
     .bind(workspace.uuid())
     .bind(credential.uuid())
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
     record.map(CredentialRecord::into_row).transpose()
 }
@@ -231,4 +231,57 @@ pub async fn retire_credential(
     .bind(credential.uuid())
     .fetch_optional(pool)
     .await
+}
+
+/// Holds the credential's lock until the transaction ends (#247): one renewal at a time per credential, also across
+/// replicas. An advisory lock, so the row stays readable; it is released by the commit, or by the rollback of a request
+/// that was dropped halfway.
+pub async fn lock_credential(executor: impl PgExecutor<'_>, credential: CredentialId) -> Result<(), StoreError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('credential:' || $1::text, 0))")
+        .bind(credential.uuid())
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+/// Puts the renewed tokens in an active credential, sealed for `connection`; `None` when it is no longer active.
+pub async fn update_refreshed_tokens(
+    executor: impl PgExecutor<'_>,
+    workspace: WorkspaceId,
+    credential: CredentialId,
+    connection: ConnectionId,
+    tokens: SealedTokens,
+) -> Result<Option<()>, StoreError> {
+    let updated = sqlx::query(
+        "UPDATE credential SET encrypted_access_token = $4, encrypted_refresh_token = $5, key_version = $6,
+           access_token_expires_at = to_timestamp($7::bigint / 1000.0), updated_at = now()
+         WHERE workspace_id = $1 AND id = $2 AND connection_id = $3 AND status = 'active'",
+    )
+    .bind(workspace.uuid())
+    .bind(credential.uuid())
+    .bind(connection.uuid())
+    .bind(&tokens.access_token)
+    .bind(&tokens.refresh_token)
+    .bind(tokens.key_version)
+    .bind(tokens.access_token_expires_at_ms)
+    .execute(executor)
+    .await?;
+    Ok((updated.rows_affected() == 1).then_some(()))
+}
+
+/// The provider no longer takes the credential's tokens: it stays `invalid` until the Owner reconnects (ADR-0043).
+pub async fn mark_invalid(
+    executor: impl PgExecutor<'_>,
+    workspace: WorkspaceId,
+    credential: CredentialId,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE credential SET status = 'invalid', updated_at = now()
+         WHERE workspace_id = $1 AND id = $2 AND status = 'active'",
+    )
+    .bind(workspace.uuid())
+    .bind(credential.uuid())
+    .execute(executor)
+    .await?;
+    Ok(())
 }

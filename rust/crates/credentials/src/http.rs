@@ -70,6 +70,8 @@ pub fn router(vault: Arc<Vault>, callers: Vec<Caller>) -> Router {
         .route("/v1/credentials/access-token", post(access_token))
         .route("/v1/credentials/replace", post(replace_tokens))
         .route("/v1/credentials/retire", post(retire))
+        .route("/v1/oauth/authorization-url", post(authorization_url))
+        .route("/v1/oauth/connect", post(connect))
         // At the edge of the sub-router, so a new route cannot be left public by mistake.
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
@@ -150,6 +152,28 @@ impl From<VaultError> for ApiError {
                 "The credential needs reconnecting",
                 None,
             ),
+            VaultError::ProviderNotConfigured => Self::new(
+                StatusCode::NOT_IMPLEMENTED,
+                ErrorCode::ProviderNotConfigured,
+                "The vault has no client for this provider",
+                None,
+            ),
+            VaultError::CodeRefused => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ErrorCode::CodeRefused,
+                "The provider refused the code",
+                None,
+            ),
+            VaultError::ProviderUnavailable(reason) => {
+                // The reason is one of ours, never the provider's answer, which can quote the code.
+                tracing::warn!(reason, "provider unavailable");
+                Self::new(
+                    StatusCode::BAD_GATEWAY,
+                    ErrorCode::ProviderUnavailable,
+                    "The provider did not answer",
+                    None,
+                )
+            }
             VaultError::Store(_) | VaultError::Seal(_) | VaultError::Open(..) => {
                 // The error's text never carries a token, a key or a SQL value (see `VaultError`'s Display).
                 tracing::error!(error = %error, "request failed");
@@ -253,6 +277,24 @@ async fn replace_tokens(
 async fn retire(State(state): State<AppState>, Extension(service): Extension<Service>, body: Bytes) -> Response {
     operate(&state, service, Operation::Retire, async {
         Ok(ok(StatusCode::OK, state.vault.retire(parse(&body)?).await?))
+    })
+    .await
+}
+
+async fn authorization_url(
+    State(state): State<AppState>,
+    Extension(service): Extension<Service>,
+    body: Bytes,
+) -> Response {
+    operate(&state, service, Operation::AuthorizationUrl, async {
+        Ok(ok(StatusCode::OK, state.vault.authorization_url(parse(&body)?)?))
+    })
+    .await
+}
+
+async fn connect(State(state): State<AppState>, Extension(service): Extension<Service>, body: Bytes) -> Response {
+    operate(&state, service, Operation::Connect, async {
+        Ok(ok(StatusCode::CREATED, state.vault.connect(parse(&body)?).await?))
     })
     .await
 }

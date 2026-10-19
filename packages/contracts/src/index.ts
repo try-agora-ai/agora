@@ -22,8 +22,17 @@ export {
   NodeListResponse,
   RenameCollectionBody,
 } from "./collections.ts";
+export {
+  ConnectionCallbackQuery,
+  ConnectionErrorCode,
+  ConnectionListResponse,
+  ConnectionResponse,
+  StartConnectionBody,
+  StartConnectionResponse,
+} from "./connections.ts";
 export { ConnectorsContract } from "./connectors.ts";
 export { CoreContract } from "./core.generated.ts";
+export { CredentialsContract } from "./credentials.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
 export { HealthResponse } from "./health.ts";
 export {

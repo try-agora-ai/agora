@@ -1,13 +1,16 @@
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 export type { CollectionView } from "./collection-view.ts";
+export { type CompleteConnectionError, completeConnection } from "./complete-connection.ts";
 export { createCollection } from "./create-collection.ts";
 export { getCollection } from "./get-collection.ts";
 export { grantAccess } from "./grant-access.ts";
 export { listCollections } from "./list-collections.ts";
+export { listConnections, type SourceConnectionView } from "./list-connections.ts";
 export { listGrants } from "./list-grants.ts";
 export { listLibraryFiles } from "./list-library-files.ts";
 export { removeCollection } from "./remove-collection.ts";
 export { renameCollection } from "./rename-collection.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { setCollectionItems } from "./set-collection-items.ts";
+export { startConnection } from "./start-connection.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";
