@@ -122,7 +122,7 @@ test("a package that names its own migrations gets its test databases from them,
       .finally(() => worker.end());
     assert.deepEqual(
       tables.rows.map((row) => row.tablename),
-      ["agora_migrations", "connector", "document_upsert", "notion_node", "uploaded_file"],
+      ["agora_migrations", "connector", "document_upsert", "drive_node", "notion_node", "uploaded_file"],
     );
   } finally {
     await end();

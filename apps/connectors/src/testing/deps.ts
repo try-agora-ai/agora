@@ -4,6 +4,7 @@ import { testWorkerConnections } from "@agora/domain/testing";
 import { inject } from "vitest";
 import { createHttpCoreClient } from "../adapters/http-core-client.ts";
 import { createHttpCredentialVault } from "../adapters/http-credential-vault.ts";
+import { createHttpDriveApi } from "../adapters/http-drive-api.ts";
 import { createHttpNotionApi } from "../adapters/http-notion-api.ts";
 import {
   createS3BlobStore,
@@ -68,7 +69,8 @@ const unusedSyncLauncher: SyncLauncher = {
  * The Connectors' deps over the worker's database, the test bucket and the fake Core at `coreUrl`; and, for a sync
  * (#251), the fake vault and the fake Notion. The upserts that reached their end go to `ended` instead of the metrics,
  * Notion's calls by result to `notionCalls`, and the waits its client sleeps to `notionWaits` instead of being slept (the waits are
- * what the test checks, and the clock does not move). Each log line goes to `logs` too.
+ * what the test checks, and the clock does not move); and the same of Google Drive (#253), whose two APIs answer at
+ * `driveUrl`, its calls as `api:result`. Each log line goes to `logs` too.
  */
 export function testDeps(options: {
   db: Db;
@@ -84,6 +86,11 @@ export function testDeps(options: {
   notionCalls?: string[];
   /** The longest 429 wait the Notion client sleeps itself; a longer one goes to the sync's workflow. */
   notionInlineWaitMs?: number;
+  driveUrl?: string;
+  driveWaits?: number[];
+  driveCalls?: string[];
+  /** The longest wait the Drive client sleeps itself; a longer one goes to the sync's workflow. */
+  driveInlineWaitMs?: number;
   logs?: string[];
 }): Deps {
   return {
@@ -107,6 +114,22 @@ export function testDeps(options: {
           return Promise.resolve();
         },
         recordCall: (result) => options.notionCalls?.push(result),
+      }),
+    drive: (token) =>
+      createHttpDriveApi({
+        driveUrl: options.driveUrl ?? NOWHERE,
+        sheetsUrl: options.driveUrl ?? NOWHERE,
+        token,
+        minIntervalMs: { drive: 0, sheets: 0 },
+        maxRateLimitWaits: 5,
+        maxInlineWaitMs: options.driveInlineWaitMs ?? 10_000,
+        timeoutMs: 10_000,
+        now: () => 0,
+        sleep: (ms) => {
+          options.driveWaits?.push(ms);
+          return Promise.resolve();
+        },
+        recordCall: (api, result) => options.driveCalls?.push(`${api}:${result}`),
       }),
     syncLauncher: options.syncLauncher ?? unusedSyncLauncher,
     clock: systemClock,

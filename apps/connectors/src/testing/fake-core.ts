@@ -26,14 +26,20 @@ export class FakeCore {
   readonly #failures: number[] = [];
   readonly #token: string;
   readonly #maxTextBytes: number;
+  readonly #readsFiles: boolean;
   #url = "";
   readonly #server = createServer((request, response) => {
     void this.#answer(request, response);
   });
 
-  constructor(options: { token: string; maxTextBytes?: number }) {
+  /**
+   * With `readsFiles`, an extraction nobody scripted reads the file instead of failing (#253): a CSV is linearized as
+   * the Core does it, "Column: value" under its header, and any other file is read as UTF-8 text.
+   */
+  constructor(options: { token: string; maxTextBytes?: number; readsFiles?: boolean }) {
     this.#token = options.token;
     this.#maxTextBytes = options.maxTextBytes ?? 2_000_000;
+    this.#readsFiles = options.readsFiles ?? false;
   }
 
   get url(): string {
@@ -128,11 +134,55 @@ export class FakeCore {
     }
     const kind = new URL(request.url ?? "", "http://core").searchParams.get("kind") ?? "";
     this.extracted.push({ kind, bytes: body });
-    const answer = this.#extractions.shift();
+    const answer = this.#extractions.shift() ?? (this.#readsFiles ? readFile(kind, body) : undefined);
     if (answer === undefined) return problem(response, 500, "internal", "FakeCore: unscripted extraction");
     if ("code" in answer) return problem(response, answer.status, answer.code, "Refused");
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(answer));
   }
+}
+
+/** The file read as the Core reads it, for a test that needs no exact extraction: see the constructor. */
+function readFile(kind: string, bytes: Buffer): ExtractResponse {
+  const text = bytes.toString("utf8");
+  if (kind !== "csv")
+    return { sections: [{ level: 0, content: text }], text_bytes: bytes.byteLength, truncated: false };
+  const [header = [], ...rows] = csvRows(text);
+  const sections = [
+    { level: 1, prefix: header.join(" | ") },
+    ...rows.map((row) => ({
+      level: 2,
+      content: row.flatMap((value, index) => (value === "" ? [] : [`${header[index]}: ${value}`])).join("\n"),
+    })),
+  ];
+  return { sections, rows: rows.length, text_bytes: bytes.byteLength, truncated: false };
+}
+
+/** The rows of a comma separated text, with quoted fields (`"a, b"`, `"say ""hi"""`). */
+function csvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (quoted) {
+      if (char === '"' && text[index + 1] === '"') {
+        field += '"';
+        index++;
+      } else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ",") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n") {
+      rows.push([...row, field]);
+      row = [];
+      field = "";
+    } else if (char !== "\r") field += char;
+  }
+  if (field !== "" || row.length > 0) rows.push([...row, field]);
+  return rows;
 }
 
 function problem(response: ServerResponse, status: number, code: string, title: string): void {

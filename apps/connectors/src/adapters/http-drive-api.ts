@@ -1,0 +1,248 @@
+import { z } from "zod";
+import {
+  type DriveApi,
+  DriveApiError,
+  type DriveErrorCode,
+  type DriveFile,
+  type DriveList,
+  type SharedDrive,
+} from "../ports/drive-api.ts";
+
+/** Which of Google's APIs a call went to, as the metric counts it. */
+type GoogleApi = "drive" | "sheets";
+
+export type HttpDriveApiOptions = {
+  /** The Drive API's origin (`https://www.googleapis.com`) and the Sheets API's (`https://sheets.googleapis.com`). */
+  driveUrl: string;
+  sheetsUrl: string;
+  /** The Connection's access token, read from the vault: never logged nor put in an error. */
+  token: string;
+  /**
+   * The least time between two calls of this client, per API: the Sheets API allows 60 reads a minute per user, far
+   * fewer than Drive.
+   */
+  minIntervalMs: Record<GoogleApi, number>;
+  /** How many times one call waits out a refusal for going too fast before it gives up as rate limited. */
+  maxRateLimitWaits: number;
+  /**
+   * The longest wait the client sleeps itself. A longer one, or one past `maxRateLimitWaits`, gives up as rate limited
+   * with the wait, for the sync's workflow to sleep instead of holding an activity.
+   */
+  maxInlineWaitMs: number;
+  timeoutMs: number;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  /** Counts each answer of Google by API and result (`agora.drive.calls`). */
+  recordCall: (api: GoogleApi, result: "ok" | DriveErrorCode) => void;
+};
+
+// The fields of a file the connector reads; Google gives only the fields asked for.
+const FILE_FIELDS = "id,name,mimeType,size,webViewLink,modifiedTime,trashed";
+// Google's own most per page: 1,000 files, 100 shared drives.
+const FILES_PER_PAGE = "1000";
+const DRIVES_PER_PAGE = "100";
+// The first wait when Google refuses for going too fast without a `Retry-After`, doubled at each refusal, as Google's
+// guide to exponential backoff says.
+const FIRST_BACKOFF_MS = 1_000;
+// The reasons of a 403 that are a quota, not a permission: Google asks to wait and call again.
+const QUOTA_REASONS = new Set([
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+  "dailyLimitExceeded",
+  "quotaExceeded",
+  "sharingRateLimitExceeded",
+]);
+
+/** A value in a query of `files.list`: between single quotes, with a quote or a backslash escaped. */
+const quoted = (value: string) => `'${value.replace(/[\\']/g, (char) => `\\${char}`)}'`;
+
+/**
+ * Google Drive's API v3 and the Sheets API v4 over HTTP (#253), with one Connection's token. Calls to each API are
+ * spaced by its `minIntervalMs`. A 429, or a 403 of a quota, waits what `Retry-After` says, or else one second
+ * doubled at each refusal, and calls again, up to `maxInlineWaitMs`. Every list is read to its last page by the
+ * caller; files in shared drives are included.
+ */
+export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
+  const bases: Record<GoogleApi, string> = {
+    drive: `${options.driveUrl.replace(/\/+$/, "")}/drive/v3`,
+    sheets: `${options.sheetsUrl.replace(/\/+$/, "")}/v4`,
+  };
+  const nextSlot: Record<GoogleApi, number> = { drive: 0, sheets: 0 };
+
+  async function waitForSlot(api: GoogleApi): Promise<void> {
+    const now = options.now();
+    const start = Math.max(now, nextSlot[api]);
+    nextSlot[api] = start + options.minIntervalMs[api];
+    if (start > now) await options.sleep(start - now);
+  }
+
+  async function call(api: GoogleApi, path: string, params: Record<string, string> = {}): Promise<Response> {
+    const query = new URLSearchParams(params).toString();
+    const url = `${bases[api]}${path}${query === "" ? "" : `?${query}`}`;
+    for (let waits = 0; ; waits++) {
+      await waitForSlot(api);
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          headers: { authorization: `Bearer ${options.token}` },
+          signal: AbortSignal.timeout(options.timeoutMs),
+        });
+      } catch {
+        options.recordCall(api, "unavailable");
+        throw new DriveApiError("unavailable", `Google did not answer GET ${path}`);
+      }
+      if (response.ok) {
+        options.recordCall(api, "ok");
+        return response;
+      }
+      const reasons = await errorReasons(response);
+      if (response.status === 429 || (response.status === 403 && reasons.some((reason) => QUOTA_REASONS.has(reason)))) {
+        options.recordCall(api, "rate_limited");
+        const waitMs = retryAfterMs(response) ?? FIRST_BACKOFF_MS * 2 ** waits;
+        if (waits >= options.maxRateLimitWaits || waitMs > options.maxInlineWaitMs) {
+          throw new DriveApiError("rate_limited", `Google is still rate limiting GET ${path}`, waitMs);
+        }
+        await options.sleep(waitMs);
+        continue;
+      }
+      const failure = failureOf(response.status, reasons);
+      if (failure === undefined) {
+        // Any other refusal is a call of ours Google does not take, such as a malformed query: a bug.
+        throw new Error(`Google refused GET ${path}: ${response.status} ${reasons.join(",")}`);
+      }
+      options.recordCall(api, failure);
+      throw new DriveApiError(failure, `Google gave nothing for GET ${path} (${response.status} ${reasons.join(",")})`);
+    }
+  }
+
+  /** Google's answer in the port's shape; one that is not is an API that changed under the version. */
+  async function read<T>(schema: z.ZodType<T>, response: Response, path: string): Promise<T> {
+    const parsed = schema.safeParse(await response.json().catch(() => undefined));
+    if (!parsed.success) throw new Error(`Google answered ${path} in a shape the connector does not read`);
+    return parsed.data;
+  }
+
+  async function files(params: Record<string, string>, pageToken: string | undefined): Promise<DriveList<DriveFile>> {
+    const response = await call("drive", "/files", {
+      ...params,
+      fields: `nextPageToken,files(${FILE_FIELDS})`,
+      pageSize: FILES_PER_PAGE,
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+      ...(pageToken === undefined ? {} : { pageToken }),
+    });
+    const list = await read(FileListSchema, response, "/files");
+    return { items: list.files, nextPageToken: list.nextPageToken };
+  }
+
+  const FOLDER_ONLY = "mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+
+  return {
+    async sharedDrives(pageToken) {
+      const response = await call("drive", "/drives", {
+        pageSize: DRIVES_PER_PAGE,
+        fields: "nextPageToken,drives(id,name)",
+        ...(pageToken === undefined ? {} : { pageToken }),
+      });
+      const list = await read(DriveListSchema, response, "/drives");
+      return { items: list.drives, nextPageToken: list.nextPageToken };
+    },
+    async sharedDrive(driveId) {
+      const path = `/drives/${encodeURIComponent(driveId)}`;
+      return read(SharedDriveSchema, await call("drive", path, { fields: "id,name" }), path);
+    },
+    myDriveFolders(pageToken) {
+      return files({ corpora: "user", q: `'root' in parents and ${FOLDER_ONLY}` }, pageToken);
+    },
+    sharedFolders(pageToken) {
+      return files({ corpora: "user", q: `sharedWithMe = true and ${FOLDER_ONLY}` }, pageToken);
+    },
+    children(folderId, pageToken) {
+      return files({ corpora: "allDrives", q: `${quoted(folderId)} in parents and trashed = false` }, pageToken);
+    },
+    async file(fileId) {
+      const path = `/files/${encodeURIComponent(fileId)}`;
+      return read(DriveFileSchema, await call("drive", path, { fields: FILE_FIELDS, supportsAllDrives: "true" }), path);
+    },
+    async exportText(fileId, mimeType) {
+      const path = `/files/${encodeURIComponent(fileId)}/export`;
+      const response = await call("drive", path, { mimeType, supportsAllDrives: "true" });
+      return response.text();
+    },
+    async download(fileId) {
+      const path = `/files/${encodeURIComponent(fileId)}`;
+      const response = await call("drive", path, { alt: "media", supportsAllDrives: "true" });
+      return new Uint8Array(await response.arrayBuffer());
+    },
+    async sheetTabs(spreadsheetId) {
+      const path = `/spreadsheets/${encodeURIComponent(spreadsheetId)}`;
+      const answer = await read(
+        SpreadsheetSchema,
+        await call("sheets", path, { fields: "sheets.properties.title" }),
+        path,
+      );
+      return answer.sheets.map((sheet) => ({ title: sheet.properties.title }));
+    },
+    async sheetRows(spreadsheetId, tab, lastRow) {
+      // A1 notation: the tab's name between single quotes, a quote doubled.
+      const range = `'${tab.replaceAll("'", "''")}'!1:${lastRow}`;
+      const path = `/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}`;
+      const answer = await read(ValueRangeSchema, await call("sheets", path, { majorDimension: "ROWS" }), path);
+      return answer.values;
+    },
+  };
+}
+
+/** The reasons Google gives for a refusal (`notFound`, `userRateLimitExceeded`, …), empty when the body has none. */
+async function errorReasons(response: Response): Promise<string[]> {
+  const parsed = ErrorSchema.safeParse(await response.json().catch(() => undefined));
+  return parsed.success ? parsed.data.error.errors.map((error) => error.reason) : [];
+}
+
+/** What a refusal means for the sync, or undefined for one that is a bug of ours. */
+function failureOf(status: number, reasons: string[]): DriveErrorCode | undefined {
+  if (status === 401) return "unauthorized";
+  if (status === 403 && reasons.includes("exportSizeLimitExceeded")) return "too_large";
+  // 403 of a permission (the file not shared, not downloadable, not exportable) and 404: not the account's to read.
+  if (status === 403 || status === 404) return "not_found";
+  if (status >= 500) return "unavailable";
+  return undefined;
+}
+
+/** The `Retry-After` of the answer, in seconds, when Google sent one. */
+function retryAfterMs(response: Response): number | undefined {
+  const seconds = Number(response.headers.get("retry-after") ?? Number.NaN);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
+}
+
+// The part of Google's objects the connector reads (ports/drive-api.ts); the fields it does not know stay out.
+
+const DriveFileSchema: z.ZodType<DriveFile> = z.object({
+  id: z.string(),
+  name: z.string(),
+  mimeType: z.string(),
+  size: z.string().optional(),
+  webViewLink: z.string().optional(),
+  modifiedTime: z.string().optional(),
+  trashed: z.boolean().catch(false),
+});
+
+const FileListSchema = z.object({ files: z.array(DriveFileSchema), nextPageToken: z.string().optional() });
+
+const SharedDriveSchema: z.ZodType<SharedDrive> = z.object({ id: z.string(), name: z.string() });
+
+const DriveListSchema = z.object({
+  drives: z.array(SharedDriveSchema).catch([]),
+  nextPageToken: z.string().optional(),
+});
+
+const SpreadsheetSchema = z.object({ sheets: z.array(z.object({ properties: z.object({ title: z.string() }) })) });
+
+// An empty range has no `values` at all; a cell Google shows as a number or a boolean is read as written.
+const ValueRangeSchema = z.object({
+  values: z.array(z.array(z.union([z.string(), z.number(), z.boolean()]).transform(String))).default([]),
+});
+
+const ErrorSchema = z.object({
+  error: z.object({ errors: z.array(z.object({ reason: z.string() })).catch([]) }),
+});

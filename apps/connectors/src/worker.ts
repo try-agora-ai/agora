@@ -6,6 +6,7 @@ import {
   OpenTelemetryActivityInboundInterceptor,
 } from "@temporalio/interceptors-opentelemetry-v2/lib/worker/index.js";
 import { type NativeConnection, Worker } from "@temporalio/worker";
+import { createDriveSyncActivities } from "./activities/drive-sync.ts";
 import { createUpsertActivities } from "./activities/index.ts";
 import { createSyncActivities } from "./activities/sync.ts";
 import type { Deps } from "./deps.ts";
@@ -47,15 +48,17 @@ export function createUpsertWorker(options: WorkerOptions): Promise<Worker> {
 }
 
 /**
- * The worker of the Connectors' own queue (#251): the syncs of the connectors. One sync's batches run one after the
- * other, within Notion's limit of requests; `concurrency` is how many syncs read their sources at a time.
+ * The worker of the Connectors' own queue (#251): the syncs of the connectors, of Notion and of Google Drive (#253).
+ * One sync's batches run one after the other, within the source's limit of requests; `concurrency` is how many syncs
+ * read their sources at a time.
  */
 export function createSyncWorker(options: WorkerOptions): Promise<Worker> {
   return Worker.create({
     connection: options.connection,
     namespace: options.namespace,
     taskQueue: CONNECTORS_TASK_QUEUE,
-    activities: createSyncActivities(options.deps),
+    // The activities of both sources' syncs: their names do not overlap.
+    activities: Object.assign(createSyncActivities(options.deps), createDriveSyncActivities(options.deps)),
     maxConcurrentActivityTaskExecutions: options.concurrency,
     interceptors: {
       ...("workflowsPath" in options.workflows ? { workflowModules: workflowInterceptorModules } : {}),

@@ -94,3 +94,20 @@ it("Notion is read at version 2026-03-11, about three calls a second, and the va
     "Invalid environment: CONNECTORS_CREDENTIALS_TOKEN is invalid (the vault needs the Connectors' token)",
   );
 });
+
+// fails if: Google's addresses or the pace of calls to Drive and to the Sheets API change without anyone deciding
+// (#253); the Sheets API allows 60 reads a minute per user
+it("Google Drive is read at Google's addresses, the Sheets API at a call a second", () => {
+  expect(loadConfig(required).drive).toEqual({
+    driveUrl: "https://www.googleapis.com",
+    sheetsUrl: "https://sheets.googleapis.com",
+    minIntervalMs: { drive: 100, sheets: 1_000 },
+  });
+  expect(
+    loadConfig({
+      ...required,
+      CONNECTORS_GOOGLE_DRIVE_API_URL: "http://localhost:4100",
+      CONNECTORS_GOOGLE_SHEETS_API_URL: "http://localhost:4100",
+    }).drive,
+  ).toMatchObject({ driveUrl: "http://localhost:4100", sheetsUrl: "http://localhost:4100" });
+});

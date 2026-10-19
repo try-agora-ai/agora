@@ -58,6 +58,7 @@ const toSyncResponse = (sync: SyncView): z.infer<typeof ConnectorsContract.SyncR
   documents: sync.documents,
   truncated: sync.truncated,
   failed: sync.failed,
+  skipped: sync.skipped,
   started_at: sync.startedAt?.toISOString() ?? null,
   finished_at: sync.finishedAt?.toISOString() ?? null,
   error_code: sync.errorCode,
@@ -159,17 +160,24 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       }
       return c.json(toStoredFile(stored.value), 202);
     })
-    // #251: the connector of a Connection an Owner authorized by OAuth; its id is the Connection's.
+    // #251, #253: the connector of a Connection an Owner authorized by OAuth, Notion or Google Drive; its id is the
+    // Connection's.
     .put("/connectors", async (c) => {
       const body = ConnectorsContract.ConnectorRequest.safeParse(await c.req.json().catch(() => undefined));
       const workspaceId = body.success ? fromPublicId("workspace", body.data.workspace_id) : undefined;
       const connectorId = body.success ? fromPublicId("connection", body.data.connection_id) : undefined;
       const dataSourceId = body.success ? fromPublicId("dataSource", body.data.data_source_id) : undefined;
       const credentialId = body.success ? fromPublicId("credential", body.data.credential_id) : undefined;
-      if (!workspaceId || !connectorId || !dataSourceId || !credentialId) {
+      if (!body.success || !workspaceId || !connectorId || !dataSourceId || !credentialId) {
         return problem(c, 400, "invalid_request", "Invalid connector");
       }
-      await ensureConnector(deps, { workspaceId, connectorId, dataSourceId, credentialId });
+      await ensureConnector(deps, {
+        workspaceId,
+        connectorId,
+        provider: body.data.provider,
+        dataSourceId,
+        credentialId,
+      });
       return c.json({ status: "ready" }, 200);
     })
     .get("/connectors/roots", async (c) => {
