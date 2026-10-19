@@ -127,6 +127,13 @@
       "when": 1792341694275,
       "tag": "0017_collections",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792418682947,
+      "tag": "0018_room_collection",
+      "breakpoints": true
     }
   ]
 }

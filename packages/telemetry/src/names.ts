@@ -109,6 +109,14 @@ export const ATTR_AGORA_UPSERT_STATUS = "agora.upsert.status";
  */
 export const METRIC_LIBRARY_GRANT_ACTIVE = "agora.library.grant.active";
 
+/**
+ * #248: the links and unlinks of a Collection to a Room, by change and by result: `ok`, `resent` or the refusal's code,
+ * all of them ours. Never the Room, the Collection nor the workspace (ADR-0014): those are in the log line of each.
+ */
+export const METRIC_LIBRARY_ROOM_COLLECTION_CHANGE = "agora.library.room_collection.change";
+export const ATTR_AGORA_ROOM_COLLECTION_CHANGE = "agora.room_collection.change";
+export const ATTR_AGORA_ROOM_COLLECTION_RESULT = "agora.room_collection.result";
+
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";

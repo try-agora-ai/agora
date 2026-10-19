@@ -43,14 +43,18 @@ export {
   createCollection,
   getCollection,
   grantAccess,
+  linkCollection,
   listCollections,
   listGrants,
   listLibraryDataSources,
   listLibraryNodes,
+  listLinkableCollections,
+  listRoomCollections,
   removeCollection,
   renameCollection,
   revokeAccess,
   setCollectionItems,
+  unlinkCollection,
 } from "./modules/library/index.ts";
 export {
   acceptInviteIntoDefaultRoom,

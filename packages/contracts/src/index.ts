@@ -18,9 +18,14 @@ export {
   CreateCollectionBody,
   DataSourceListResponse,
   DataSourceParam,
+  LinkableCollectionListResponse,
+  LinkCollectionBody,
   NodeListQuery,
   NodeListResponse,
   RenameCollectionBody,
+  RoomCollectionListResponse,
+  RoomCollectionParam,
+  UnlinkCollectionBody,
 } from "./collections.ts";
 export { CoreContract } from "./core.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";

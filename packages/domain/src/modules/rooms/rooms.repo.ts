@@ -5,6 +5,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import {
   type AgentChangeType,
+  type CollectionChangeType,
   isRunCancellation,
   isRunLimit,
   type MemberChangeType,
@@ -427,6 +428,11 @@ const MEMBER_CHANGES: ReadonlySet<string> = new Set<MemberChangeType>([
 const isMemberChange = (type: string): type is MemberChangeType => MEMBER_CHANGES.has(type);
 const AGENT_CHANGES: ReadonlySet<string> = new Set<AgentChangeType>(["agent.added", "agent.removed"]);
 const isAgentChange = (type: string): type is AgentChangeType => AGENT_CHANGES.has(type);
+const COLLECTION_CHANGES: ReadonlySet<string> = new Set<CollectionChangeType>([
+  "collection.added",
+  "collection.removed",
+]);
+const isCollectionChange = (type: string): type is CollectionChangeType => COLLECTION_CHANGES.has(type);
 
 const isMentionType = (value: unknown): value is Mention["type"] => value === "agent" || value === "user";
 
@@ -488,6 +494,14 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const name = field("name");
     if (typeof agentId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no agent`);
     return { ...base, type: row.type, payload: { agentId, name } };
+  }
+  if (isCollectionChange(row.type)) {
+    const collectionId = field("collectionId");
+    const name = field("name");
+    if (typeof collectionId !== "string" || typeof name !== "string") {
+      throw new Error(`A ${row.type} event has no Collection`);
+    }
+    return { ...base, type: row.type, payload: { collectionId, name } };
   }
   if (isMemberChange(row.type)) {
     const userId = field("userId");
