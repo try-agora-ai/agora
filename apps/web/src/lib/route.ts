@@ -1,19 +1,35 @@
 /**
  * Where in Work the address points: the home, one Room by its public id, a Room address whose id cannot be read,
- * which is shown like a Room that does not exist, or Library → Agents.
+ * which is shown like a Room that does not exist, Library → Agents, or Library → Collections: the list, New
+ * collection, one Collection by its public id and its editor (#258).
  */
 export type Route =
   | { kind: "home" }
   | { kind: "room"; roomId: string }
   | { kind: "room-not-found" }
-  | { kind: "agents" };
+  | { kind: "agents" }
+  | { kind: "collections" }
+  | { kind: "new-collection" }
+  | { kind: "collection"; collectionId: string }
+  | { kind: "edit-collection"; collectionId: string };
 
 export const AGENTS_PATH = "/library/agents";
+export const COLLECTIONS_PATH = "/library/collections";
 
 const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
+const COLLECTION_PATH = /^\/library\/collections\/([^/]+)(\/edit)?\/?$/;
 
 export function routeOf(pathname: string): Route {
-  if (pathname.replace(/\/$/, "") === AGENTS_PATH) return { kind: "agents" };
+  const path = pathname.replace(/\/$/, "");
+  if (path === AGENTS_PATH) return { kind: "agents" };
+  if (path === COLLECTIONS_PATH) return { kind: "collections" };
+  if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection" };
+  const collection = COLLECTION_PATH.exec(pathname);
+  if (collection?.[1]) {
+    // An id that is not one reads as a Collection that does not exist, as the API answers it.
+    const collectionId = safeDecode(collection[1]) ?? collection[1];
+    return collection[2] ? { kind: "edit-collection", collectionId } : { kind: "collection", collectionId };
+  }
   const match = ROOM_PATH.exec(pathname);
   if (!match?.[1]) return { kind: "home" };
   try {
@@ -25,6 +41,16 @@ export function routeOf(pathname: string): Route {
 }
 
 export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;
+
+export const collectionPath = (collectionId: string) => `${COLLECTIONS_PATH}/${encodeURIComponent(collectionId)}`;
+
+function safeDecode(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
 
 /** Manage → Members, only for Owners (#127). */
 export const MEMBERS_PATH = "/manage/members";
