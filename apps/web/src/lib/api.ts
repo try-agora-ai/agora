@@ -12,6 +12,7 @@ import {
   DataSourceListResponse,
   InvitePreviewResponse,
   InviteSentResponse,
+  LinkableCollectionListResponse,
   MemberResponse,
   MembersResponse,
   MeResponse,
@@ -20,6 +21,7 @@ import {
   Problem,
   type ProblemCode,
   RoomCandidatesResponse,
+  RoomCollectionListResponse,
   RoomCreatedResponse,
   RoomEvent,
   RoomEventsResponse,
@@ -268,6 +270,43 @@ export const addRoomMember = (client: ApiClient, roomId: string, body: { eventId
 /** "Join Room" (#21): an Owner who reads the Room adds themself as a member. */
 export const joinRoom = (client: ApiClient, roomId: string, body: { eventId: string }) =>
   roomChange(() => client.rooms[":roomId"].join.$post({ param: { roomId }, json: body }));
+
+/** The Collections the Room's agents search (#248), for whoever reads the Room. */
+export const fetchRoomCollections = (client: ApiClient, roomId: string) =>
+  read(() => client.rooms[":roomId"].collections.$get({ param: { roomId } }), 200, RoomCollectionListResponse);
+
+/** "Add collection": what the admin of the Room may link and the Room does not use yet. */
+export async function fetchLinkableCollections(
+  client: ApiClient,
+  roomId: string,
+): Promise<ApiResult<LinkableCollectionListResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"].collections.linkable.$get({ param: { roomId } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 403 || res.status === 404) return refusal(res);
+  return read(async () => res, 200, LinkableCollectionListResponse);
+}
+
+/** An admin links a Collection to the Room (#248). */
+export const linkRoomCollection = (
+  client: ApiClient,
+  roomId: string,
+  body: { eventId: string; collectionId: string },
+) => roomChange(() => client.rooms[":roomId"].collections.$post({ param: { roomId }, json: body }));
+
+/** An admin unlinks the Collection from the Room; the Collection stays in the Library. */
+export const unlinkRoomCollection = (
+  client: ApiClient,
+  roomId: string,
+  collectionId: string,
+  body: { eventId: string },
+) =>
+  roomChange(() =>
+    client.rooms[":roomId"].collections[":collectionId"].$delete({ param: { roomId, collectionId }, json: body }),
+  );
 
 /** Manage → All rooms (#21): every Room of the workspace. `refused` for anyone who is not an Owner. */
 export async function fetchAllRooms(

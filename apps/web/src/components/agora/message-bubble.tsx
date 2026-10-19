@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
+import { type CitedSource, piecesOf } from "@/lib/citations.ts";
 import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
+import { Citation } from "./citation.tsx";
 import { Mention } from "./mention.tsx";
+import { SourceItem } from "./source-item.tsx";
 
 /** Where a mention sits in the text of a message (#17). */
 type MentionSpan = { start: number; end: number; type: "agent" | "user"; id: string };
@@ -32,6 +35,8 @@ type Props = Variant & {
   seq?: number;
   /** Reached from a quote: marked for a moment. */
   highlighted?: boolean;
+  /** The sources an agent's reply cites (#250), by number; a reply without them reads as its text. */
+  citations?: CitedSource[];
 };
 
 /**
@@ -56,6 +61,20 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
   return parts;
 }
 
+/**
+ * The text with each citation mark as the numbers it points at, side by side (#259). A mark whose number the reply
+ * does not cite stays as written: the text is never changed to hide it.
+ */
+function withCitations(text: string, cited: CitedSource[]) {
+  const byNumber = new Map(cited.map((source) => [source.number, source]));
+  return piecesOf(text).map((piece, index) => {
+    if (piece.kind === "text") return piece.text;
+    const sources = piece.numbers.map((number) => byNumber.get(number));
+    if (sources.some((source) => source === undefined)) return piece.mark;
+    return sources.map((source) => source && <Citation key={`${index}-${source.number}`} cited={source} />);
+  });
+}
+
 // Founder's decision (#111): a quick send shows nothing, so it does not blink; Sending… only after this long.
 const SLOW_SEND_MS = 1_000;
 
@@ -65,7 +84,19 @@ const SLOW_SEND_MS = 1_000;
  * the name only for screen readers. Under an own message without a seq: Sending…, or Not sent · Try again with a red border.
  */
 export function MessageBubble(props: Props) {
-  const { side, actor, state, authorName, text, mentionSpans = [], nameOf, quote, seq, highlighted = false } = props;
+  const {
+    side,
+    actor,
+    state,
+    authorName,
+    text,
+    mentionSpans = [],
+    nameOf,
+    quote,
+    seq,
+    highlighted = false,
+    citations = [],
+  } = props;
   const agent = actor === "agent";
   // pen.dev: the agent's bubble overrides the initials of People / Avatar, Kind=Agent, to the foreground (#176).
   const avatar = agent ? (
@@ -112,8 +143,23 @@ export function MessageBubble(props: Props) {
               <p className={cn("text-13 leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
             )}
             <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
-              {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf) : text}
+              {citations.length > 0
+                ? withCitations(text, citations)
+                : mentionSpans.length > 0
+                  ? withMentions(text, mentionSpans, nameOf)
+                  : text}
             </p>
+            {/* pen.dev, design/242-room-collections: "Sources", each source cited once, in the order of the numbers. */}
+            {citations.length > 0 && (
+              <section aria-label="Sources" className="flex flex-col gap-1 border-t border-border pt-3">
+                <h3 className="text-xs leading-normal font-medium text-muted-foreground">Sources</h3>
+                <ol className="flex flex-col">
+                  {citations.map((cited) => (
+                    <SourceItem key={cited.number} cited={cited} />
+                  ))}
+                </ol>
+              </section>
+            )}
           </div>
           {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
           {props.state === "notSent" && (

@@ -3,6 +3,7 @@ import { Hash } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
+import { citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
@@ -14,6 +15,7 @@ import { type RunNotice, WorkingLine } from "./working-line.tsx";
 
 type Props = {
   log: ReturnType<typeof useRoomLog>;
+  roomId: string;
   user: MeResponse["user"];
   roomName: string;
   /** The people's names, also of who left, by user id. */
@@ -44,6 +46,7 @@ export const CONVERSATION_ID = "conversation";
  */
 export function RoomConversation({
   log,
+  roomId,
   user,
   roomName,
   names,
@@ -124,6 +127,7 @@ export function RoomConversation({
           state="default"
           authorName={agentName(event.author.id)}
           text={event.payload.text}
+          citations={citedSources(roomId, event.seq, event.payload.citations ?? [])}
           quote={
             replyToSeq !== undefined &&
             request?.type === "message.posted" && (
