@@ -2,6 +2,9 @@ import {
   ConnectionCallbackQuery,
   type ConnectionErrorCode,
   type ConnectionListResponse,
+  ConnectionParam,
+  type ConnectionRootListResponse,
+  type ConnectionSyncResponse,
   type DataSourceListResponse,
   DataSourceParam,
   fromPublicId,
@@ -9,6 +12,7 @@ import {
   type LibraryFileResponse,
   NodeListQuery,
   type NodeListResponse,
+  SelectConnectionRootsBody,
   StartConnectionBody,
   type StartConnectionResponse,
   toPublicId,
@@ -18,12 +22,16 @@ import {
   type CompleteConnectionError,
   completeConnection,
   type Deps,
+  getConnectionSync,
   type LibraryFile,
+  listConnectionRoots,
   listConnections,
   listLibraryDataSources,
   listLibraryFiles,
   listLibraryNodes,
   type SourceConnectionView,
+  type SourceSync,
+  selectConnectionRoots,
   startConnection,
   uploadLibraryFile,
 } from "@agora/domain";
@@ -42,6 +50,9 @@ const assertNever = (value: never): never => {
 type LibraryError =
   | { code: "forbidden" }
   | { code: "data_source_not_found" }
+  | { code: "connection_not_found" }
+  | { code: "root_not_found" }
+  | { code: "source_unavailable" }
   | { code: "file_too_large" }
   | { code: "file_type_not_supported" };
 
@@ -78,6 +89,20 @@ const toConnectionDto = (connection: SourceConnectionView) => ({
   account: connection.account,
 });
 
+const toSyncDto = (sync: SourceSync): ConnectionSyncResponse => ({
+  status: sync.status,
+  selection: sync.selection,
+  documents: sync.documents,
+  truncated: sync.truncated,
+  failed: sync.failed,
+  startedAt: sync.startedAt?.toISOString() ?? null,
+  finishedAt: sync.finishedAt?.toISOString() ?? null,
+  errorCode: sync.errorCode,
+});
+
+/** The bare id of the Connection of the route; the schema already checked its prefix. */
+const connectionIdOf = (param: { connectionId: string }) => fromPublicId("connection", param.connectionId) ?? "";
+
 /** The web's page of the Connections, where the return from the provider sends the browser. */
 const connectionsPage = (deps: Deps, query: Record<string, string>) =>
   `${deps.webOrigin}/library/connections?${new URLSearchParams(query)}`;
@@ -105,7 +130,22 @@ function libraryProblem(c: Context, deps: Deps, error: LibraryError) {
         detail: "Ask an Owner of the workspace.",
       });
     case "data_source_not_found":
+    case "connection_not_found":
       return problem(c, { status: 404, code: "not_found", title: "Not found" });
+    case "root_not_found":
+      return problem(c, {
+        status: 422,
+        code: "node_not_found",
+        title: "A root is not among what the integration sees",
+        detail: "rootIds: Choose among the roots listed for the Connection.",
+      });
+    case "source_unavailable":
+      return problem(c, {
+        status: 503,
+        code: "source_unavailable",
+        title: "The source did not answer",
+        detail: "Try again in a few minutes.",
+      });
     case "file_too_large":
       return tooLarge(c, deps.libraryUpload.maxBytes);
     case "file_type_not_supported":
@@ -170,6 +210,35 @@ export const libraryRoutes = (deps: Deps) =>
         ? { connected: toPublicId("connection", result.value.connectionId) }
         : { error: connectionErrorCode(result.error) };
       return c.redirect(connectionsPage(deps, query), 302);
+    })
+    // #251: what an Owner syncs from a Connection authorized by OAuth.
+    .get("/connections/:connectionId/roots", validate("param", ConnectionParam), async (c) => {
+      const result = await listConnectionRoots(deps, c.get("auth"), {
+        connectionId: connectionIdOf(c.req.valid("param")),
+      });
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      const body: ConnectionRootListResponse = { roots: result.value };
+      return c.json(body, 200);
+    })
+    .put(
+      "/connections/:connectionId/selection",
+      validate("param", ConnectionParam),
+      validate("json", SelectConnectionRootsBody),
+      async (c) => {
+        const result = await selectConnectionRoots(deps, c.get("auth"), {
+          connectionId: connectionIdOf(c.req.valid("param")),
+          rootIds: c.req.valid("json").rootIds,
+        });
+        if (!result.ok) return libraryProblem(c, deps, result.error);
+        return c.json(toSyncDto(result.value), 202);
+      },
+    )
+    .get("/connections/:connectionId/sync", validate("param", ConnectionParam), async (c) => {
+      const result = await getConnectionSync(deps, c.get("auth"), {
+        connectionId: connectionIdOf(c.req.valid("param")),
+      });
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      return c.json(toSyncDto(result.value), 200);
     })
     .get("/connections", async (c) => {
       const result = await listConnections(deps, c.get("auth"));

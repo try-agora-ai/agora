@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { SourceNodeId } from "./connections.ts";
 import { CoreContract } from "./core.generated.ts";
+import { CredentialsContract } from "./credentials.generated.ts";
 import { ConnectionId, FileId } from "./ids.ts";
 
 // The bodies of the Connectors' internal HTTP (ADR-0044), which only the API calls. They are in the Core's form
@@ -52,6 +54,50 @@ const LatestUpsertResponse = z.strictObject({
   failure_code: z.string().nullable(),
 });
 
+/**
+ * Body of `PUT /v1/connectors` (#251): the connector of a Connection an Owner authorized, with its data source in the
+ * Core and its credential in the vault (never a token). The same body again changes nothing.
+ */
+const ConnectorRequest = z.strictObject({
+  workspace_id: CoreContract.WorkspaceId,
+  connection_id: ConnectionId,
+  provider: z.enum(["notion"]),
+  data_source_id: CoreContract.DataSourceId,
+  credential_id: CredentialsContract.CredentialId,
+});
+
+/** Query of the routes of one connector: `GET /v1/connectors/roots` and `GET /v1/connectors/sync`. */
+const ConnectorQuery = z.object({ workspace_id: CoreContract.WorkspaceId, connection_id: ConnectionId });
+
+/** A page or a database at the top of what the integration sees. Its title is never logged. */
+const SourceRoot = z.strictObject({
+  node_id: SourceNodeId,
+  kind: z.enum(["page", "database"]),
+  title: z.string(),
+  selected: z.boolean(),
+});
+
+const RootListResponse = z.strictObject({ roots: z.array(SourceRoot) });
+
+/** Body of `PUT /v1/connectors/selection`: the roots to sync, which replace the ones before. */
+const SelectionRequest = z.strictObject({
+  workspace_id: CoreContract.WorkspaceId,
+  connection_id: ConnectionId,
+  root_ids: z.array(SourceNodeId).max(256),
+});
+
+/** How the connector's sync stands, with its documents, how many were cut at the ceiling and how many failed. */
+const SyncResponse = z.strictObject({
+  status: z.enum(["not_started", "syncing", "synced", "error"]),
+  selection: z.array(SourceNodeId),
+  documents: z.number().int().min(0),
+  truncated: z.number().int().min(0),
+  failed: z.number().int().min(0),
+  started_at: z.iso.datetime().nullable(),
+  finished_at: z.iso.datetime().nullable(),
+  error_code: z.string().nullable(),
+});
+
 /** The requests and responses of the Connectors' internal HTTP API, by route. */
 export const ConnectorsContract = {
   FileKind,
@@ -61,4 +107,9 @@ export const ConnectorsContract = {
   FileListResponse,
   LatestUpsertQuery,
   LatestUpsertResponse,
+  ConnectorRequest,
+  ConnectorQuery,
+  RootListResponse,
+  SelectionRequest,
+  SyncResponse,
 } as const;

@@ -104,6 +104,13 @@ export const METRIC_UPSERT_QUEUE_DURATION = "agora.upsert.queue.duration";
 export const ATTR_AGORA_UPSERT_STATUS = "agora.upsert.status";
 
 /**
+ * #251: the calls the Connectors make to Notion, by result (`ok`, `rate_limited`, `unauthorized`, `not_found`,
+ * `failed`): never the workspace, the page nor its title (ADR-0014).
+ */
+export const METRIC_NOTION_CALLS = "agora.notion.calls";
+export const ATTR_AGORA_NOTION_RESULT = "agora.notion.result";
+
+/**
  * #245: the access granted to Collections that is active now, across the workspaces: never a workspace's id as an
  * attribute (ADR-0014). A workspace's own count is in the log line of each grant and revocation.
  */

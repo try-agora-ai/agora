@@ -22,6 +22,8 @@ const PREFIXES = {
   upsert: "upsert",
   // ADR-0043, #247: a Connection's credential in the vault, which alone holds its tokens.
   credential: "credential",
+  // #251: one sync of a Connection's connector in the Connectors, the id of its workflow.
+  sync: "sync",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;

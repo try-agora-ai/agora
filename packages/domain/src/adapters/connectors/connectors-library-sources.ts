@@ -1,7 +1,8 @@
 import { ConnectorsContract, fromPublicId, toPublicId } from "@agora/contracts";
-import type { LibraryFile, LibrarySources } from "../../ports/library-sources.ts";
+import { err, ok } from "../../platform/result.ts";
+import type { LibraryFile, LibrarySources, SourceSync } from "../../ports/library-sources.ts";
 
-// #246: the Library's sources through the Connectors' internal HTTP API (ADR-0044), with their contract from
+// #246, #251: the Library's sources through the Connectors' internal HTTP API (ADR-0044), with their contract from
 // @agora/contracts. Only this file knows their paths and their prefixed ids.
 
 // A file of 50 MB on a slow network still goes in this time; a list longer than it is reported as a failure.
@@ -14,6 +15,22 @@ class ConnectorsError extends Error {
 
 type StoredFile = ReturnType<typeof ConnectorsContract.StoredFile.parse>;
 type FileMetadata = ReturnType<typeof ConnectorsContract.FileMetadata.parse>;
+type ConnectorRequest = ReturnType<typeof ConnectorsContract.ConnectorRequest.parse>;
+type SelectionRequest = ReturnType<typeof ConnectorsContract.SelectionRequest.parse>;
+type SyncResponse = ReturnType<typeof ConnectorsContract.SyncResponse.parse>;
+
+const jsonHeaders = { "content-type": "application/json" };
+
+const toSourceSync = (sync: SyncResponse): SourceSync => ({
+  status: sync.status,
+  selection: sync.selection,
+  documents: sync.documents,
+  truncated: sync.truncated,
+  failed: sync.failed,
+  startedAt: sync.started_at === null ? null : new Date(sync.started_at),
+  finishedAt: sync.finished_at === null ? null : new Date(sync.finished_at),
+  errorCode: sync.error_code,
+});
 
 function toLibraryFile(file: StoredFile): LibraryFile {
   const id = fromPublicId("file", file.file_id);
@@ -34,21 +51,34 @@ function toLibraryFile(file: StoredFile): LibraryFile {
 export function createConnectorsLibrarySources(options: { url: string; token: string } | undefined): LibrarySources {
   const base = options?.url.replace(/\/+$/, "");
 
-  async function call<T>(path: string, init: RequestInit, schema: { parse(value: unknown): T }): Promise<T> {
+  /** The Connectors' answer: the parsed body when it succeeded, or the status and the code of their problem. */
+  async function send<T>(path: string, init: RequestInit, schema: { parse(value: unknown): T }) {
     // The API starts without the Connectors, so the rest of it works where they are not up yet (#256).
     if (!options) {
       throw new ConnectorsError("The Connectors are not configured: set CONNECTORS_URL and CONNECTORS_API_TOKEN");
     }
     const response = await fetch(`${base}${path}`, {
       ...init,
-      headers: { authorization: `Bearer ${options.token}` },
+      headers: { ...(typeof init.body === "string" ? jsonHeaders : {}), authorization: `Bearer ${options.token}` },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const json: unknown = await response.json().catch(() => null);
-    if (response.ok) return schema.parse(json);
+    if (response.ok) return { ok: true as const, value: schema.parse(json) };
     const code = typeof json === "object" && json !== null && "code" in json ? String(json.code) : "unknown";
-    throw new ConnectorsError(`The Connectors answered ${response.status} ${code}`);
+    return { ok: false as const, status: response.status, code };
   }
+
+  async function call<T>(path: string, init: RequestInit, schema: { parse(value: unknown): T }): Promise<T> {
+    const answer = await send(path, init, schema);
+    if (answer.ok) return answer.value;
+    throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+  }
+
+  const connectorQuery = (workspaceId: string, connectionId: string) =>
+    new URLSearchParams({
+      workspace_id: toPublicId("workspace", workspaceId),
+      connection_id: toPublicId("connection", connectionId),
+    });
 
   return {
     async storeFile(input) {
@@ -73,6 +103,63 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
       });
       const answer = await call(`/v1/files?${query}`, { method: "GET" }, ConnectorsContract.FileListResponse);
       return answer.files.map(toLibraryFile);
+    },
+
+    async ensureConnector(input) {
+      const body: ConnectorRequest = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        connection_id: toPublicId("connection", input.connectionId),
+        provider: input.provider,
+        data_source_id: toPublicId("dataSource", input.dataSourceId),
+        credential_id: toPublicId("credential", input.credentialId),
+      };
+      await call("/v1/connectors", { method: "PUT", body: JSON.stringify(body) }, { parse: () => undefined });
+    },
+
+    async listRoots(workspaceId, connectionId) {
+      const query = connectorQuery(workspaceId, connectionId);
+      const answer = await send(
+        `/v1/connectors/roots?${query}`,
+        { method: "GET" },
+        ConnectorsContract.RootListResponse,
+      );
+      if (!answer.ok) {
+        if (answer.code === "source_unavailable") return err({ code: "source_unavailable" as const });
+        throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+      }
+      return ok(
+        answer.value.roots.map((root) => ({
+          id: root.node_id,
+          kind: root.kind,
+          title: root.title,
+          selected: root.selected,
+        })),
+      );
+    },
+
+    async selectRoots(workspaceId, connectionId, rootIds) {
+      const body: SelectionRequest = {
+        workspace_id: toPublicId("workspace", workspaceId),
+        connection_id: toPublicId("connection", connectionId),
+        root_ids: rootIds,
+      };
+      const init = { method: "PUT", body: JSON.stringify(body) };
+      const answer = await send("/v1/connectors/selection", init, ConnectorsContract.SyncResponse);
+      if (!answer.ok) {
+        if (answer.code === "source_unavailable") return err({ code: "source_unavailable" as const });
+        if (answer.code === "root_not_found") return err({ code: "root_not_found" as const });
+        throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+      }
+      return ok(toSourceSync(answer.value));
+    },
+
+    async readSync(workspaceId, connectionId) {
+      const query = connectorQuery(workspaceId, connectionId);
+      const answer = await send(`/v1/connectors/sync?${query}`, { method: "GET" }, ConnectorsContract.SyncResponse);
+      if (answer.ok) return toSourceSync(answer.value);
+      // No connector yet: the Connection was authorized, and nothing was selected.
+      if (answer.status === 404) return undefined;
+      throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
     },
   };
 }

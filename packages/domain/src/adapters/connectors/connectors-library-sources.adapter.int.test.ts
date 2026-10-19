@@ -9,7 +9,13 @@ const CONNECTION = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const SOURCE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5";
 const FILE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
 
-type Received = { method: string; url: string; authorization: string | undefined; form: FormData | undefined };
+type Received = {
+  method: string;
+  url: string;
+  authorization: string | undefined;
+  form: FormData | undefined;
+  json?: unknown;
+};
 
 const storedFile = {
   file_id: `file_${FILE}`,
@@ -33,7 +39,16 @@ async function fakeConnectors(routes: Record<string, { status: number; body: unk
       const form = type?.startsWith("multipart/form-data")
         ? await new Response(Buffer.concat(chunks), { headers: { "content-type": type } }).formData()
         : undefined;
-      received.push({ method: req.method ?? "", url: req.url ?? "", authorization: req.headers.authorization, form });
+      const json = type?.startsWith("application/json")
+        ? JSON.parse(Buffer.concat(chunks).toString("utf8"))
+        : undefined;
+      received.push({
+        method: req.method ?? "",
+        url: req.url ?? "",
+        authorization: req.headers.authorization,
+        form,
+        ...(json === undefined ? {} : { json }),
+      });
       const route = routes[`${req.method} ${(req.url ?? "").split("?")[0]}`] ?? {
         status: 404,
         body: { code: "not_found" },
@@ -157,4 +172,99 @@ it("rejects every call when the Connectors are not configured", async () => {
   expect(listed).toBe(
     "ConnectorsError: The Connectors are not configured: set CONNECTORS_URL and CONNECTORS_API_TOKEN",
   );
+});
+
+const ROOT = "notion-0f3c1e2a-1111-4c1a-9a1e-000000000001";
+const CREDENTIAL = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+const syncing = {
+  status: "syncing",
+  selection: [ROOT],
+  documents: 2,
+  truncated: 1,
+  failed: 0,
+  started_at: "2026-10-19T12:00:00.000Z",
+  finished_at: null,
+  error_code: null,
+};
+
+// fails if: the connector is asked for without the token, or with ids out of the Connectors' form (#251)
+it("creates the connector of a Connection with its data source and credential, in the Connectors' form", async () => {
+  const connectors = await fakeConnectors({ "PUT /v1/connectors": { status: 200, body: { status: "ready" } } });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+
+  await sources.ensureConnector({
+    workspaceId: WORKSPACE,
+    connectionId: CONNECTION,
+    provider: "notion",
+    dataSourceId: SOURCE,
+    credentialId: CREDENTIAL,
+  });
+
+  expect(
+    connectors.received.map(({ method, url, authorization, json }) => ({ method, url, authorization, json })),
+  ).toEqual([
+    {
+      method: "PUT",
+      url: "/v1/connectors",
+      authorization: `Bearer ${TOKEN}`,
+      json: {
+        workspace_id: `workspace_${WORKSPACE}`,
+        connection_id: `connection_${CONNECTION}`,
+        provider: "notion",
+        data_source_id: `datasource_${SOURCE}`,
+        credential_id: `credential_${CREDENTIAL}`,
+      },
+    },
+  ]);
+});
+
+// fails if: the roots, the selection or the sync come back in the Connectors' form, or a refusal is not told apart
+it("lists the roots, selects and reads the sync in the domain's form, and tells apart the source down and a root not found", async () => {
+  const root = { node_id: ROOT, kind: "page", title: "Handbook", selected: true };
+  const connectors = await fakeConnectors({
+    "GET /v1/connectors/roots": { status: 200, body: { roots: [root] } },
+    "PUT /v1/connectors/selection": { status: 202, body: syncing },
+    "GET /v1/connectors/sync": { status: 200, body: syncing },
+  });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+
+  const state = {
+    status: "syncing",
+    selection: [ROOT],
+    documents: 2,
+    truncated: 1,
+    failed: 0,
+    startedAt: new Date("2026-10-19T12:00:00.000Z"),
+    finishedAt: null,
+    errorCode: null,
+  };
+  expect(await sources.listRoots(WORKSPACE, CONNECTION)).toEqual({
+    ok: true,
+    value: [{ id: ROOT, kind: "page", title: "Handbook", selected: true }],
+  });
+  expect(await sources.selectRoots(WORKSPACE, CONNECTION, [ROOT])).toEqual({ ok: true, value: state });
+  expect(await sources.readSync(WORKSPACE, CONNECTION)).toEqual(state);
+  const query = `workspace_id=workspace_${WORKSPACE}&connection_id=connection_${CONNECTION}`;
+  expect(connectors.received.map(({ method, url, json }) => ({ method, url, json }))).toEqual([
+    { method: "GET", url: `/v1/connectors/roots?${query}` },
+    {
+      method: "PUT",
+      url: "/v1/connectors/selection",
+      json: { workspace_id: `workspace_${WORKSPACE}`, connection_id: `connection_${CONNECTION}`, root_ids: [ROOT] },
+    },
+    { method: "GET", url: `/v1/connectors/sync?${query}` },
+  ]);
+
+  const refusing = await fakeConnectors({
+    "GET /v1/connectors/roots": { status: 503, body: { code: "source_unavailable" } },
+    "PUT /v1/connectors/selection": { status: 422, body: { code: "root_not_found" } },
+    "GET /v1/connectors/sync": { status: 404, body: { code: "not_found" } },
+  });
+  const refused = createConnectorsLibrarySources({ url: refusing.url, token: TOKEN });
+  expect(await refused.listRoots(WORKSPACE, CONNECTION)).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  expect(await refused.selectRoots(WORKSPACE, CONNECTION, [ROOT])).toEqual({
+    ok: false,
+    error: { code: "root_not_found" },
+  });
+  expect(await refused.readSync(WORKSPACE, CONNECTION)).toBeUndefined();
 });

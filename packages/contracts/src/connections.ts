@@ -39,7 +39,7 @@ export type ConnectionErrorCode = z.infer<typeof ConnectionErrorCode>;
 
 /**
  * A source connected by an Owner: "Connected by <person> on <date>", and the account at the provider (a Notion
- * workspace, a Google account). `authorized` until the sync comes (#251).
+ * workspace, a Google account). Always `authorized` here; how its sync stands is read by the Connection (#251).
  */
 const ConnectionResponse = z.strictObject({
   id: ConnectionId,
@@ -54,3 +54,54 @@ const ConnectionResponse = z.strictObject({
 /** Response of `GET /library/connections`: the oldest first. */
 export const ConnectionListResponse = z.strictObject({ connections: z.array(ConnectionResponse) });
 export type ConnectionListResponse = z.infer<typeof ConnectionListResponse>;
+
+/** The Connection of the routes under `/library/connections/:connectionId`. */
+export const ConnectionParam = z.strictObject({ connectionId: ConnectionId });
+
+/**
+ * A page or a database of Notion as a node of the Core's tree (#251): `notion-<id>` for a page,
+ * `notion-database-<id>` for a database, the id with or without its dashes.
+ */
+export const SourceNodeId = z
+  .string()
+  .regex(/^notion-(?:database-)?[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/);
+
+/** A page or a database at the top of what the integration sees, and whether the Owner selected it. */
+const SourceRootResponse = z.strictObject({
+  id: SourceNodeId,
+  kind: z.enum(["page", "database"]),
+  title: z.string(),
+  selected: z.boolean(),
+});
+
+/** Response of `GET /library/connections/:connectionId/roots`, by title. */
+export const ConnectionRootListResponse = z.strictObject({ roots: z.array(SourceRootResponse) });
+export type ConnectionRootListResponse = z.infer<typeof ConnectionRootListResponse>;
+
+/**
+ * Body of `PUT /library/connections/:connectionId/selection`: the roots to sync, which replace the ones before; what
+ * is under each one follows, always dynamic (#2). Empty selects nothing.
+ */
+export const SelectConnectionRootsBody = z.strictObject({
+  rootIds: z
+    .array(SourceNodeId)
+    .max(256)
+    .refine((ids) => new Set(ids).size === ids.length, { error: "each root once" }),
+});
+
+/**
+ * Response of `GET /library/connections/:connectionId/sync` and of the selection: how the sync of the Connection
+ * stands, its documents, how many were cut at the ceiling of text (D2 of epic #2) and how many failed.
+ */
+export const ConnectionSyncResponse = z.strictObject({
+  status: z.enum(["not_started", "syncing", "synced", "error"]),
+  selection: z.array(SourceNodeId),
+  documents: z.number().int().min(0),
+  truncated: z.number().int().min(0),
+  failed: z.number().int().min(0),
+  startedAt: z.iso.datetime().nullable(),
+  finishedAt: z.iso.datetime().nullable(),
+  /** Why the sync stopped, as a code, never as a message. */
+  errorCode: z.string().nullable(),
+});
+export type ConnectionSyncResponse = z.infer<typeof ConnectionSyncResponse>;

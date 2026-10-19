@@ -1,0 +1,30 @@
+{
+  "unauthorized": {
+    "object": "error",
+    "status": 401,
+    "code": "unauthorized",
+    "message": "API token is invalid."
+  },
+  "object_not_found": {
+    "object": "error",
+    "status": 404,
+    "code": "object_not_found",
+    "message": "Could not find page with ID: 00000000-0000-4000-8000-000000000000. Make sure the relevant pages and databases are shared with your integration \"Agora\"."
+  },
+  "rate_limited": {
+    "object": "error",
+    "status": 429,
+    "code": "rate_limited",
+    "message": "You have been rate limited. Please try again later.",
+    "additional_data": {
+      "rate_limit_reason": "public_api_request_rate_limit",
+      "retry_after": "1"
+    }
+  },
+  "service_unavailable": {
+    "object": "error",
+    "status": 503,
+    "code": "service_unavailable",
+    "message": "Notion is unavailable, please try again later."
+  }
+}

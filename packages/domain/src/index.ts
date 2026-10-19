@@ -46,9 +46,11 @@ export {
   completeConnection,
   createCollection,
   getCollection,
+  getConnectionSync,
   grantAccess,
   linkCollection,
   listCollections,
+  listConnectionRoots,
   listConnections,
   listGrants,
   listLibraryDataSources,
@@ -60,6 +62,7 @@ export {
   renameCollection,
   revokeAccess,
   type SourceConnectionView,
+  selectConnectionRoots,
   setCollectionItems,
   startConnection,
   unlinkCollection,
@@ -127,4 +130,4 @@ export { applyMigrations, ensureDatabase, MigrationRefusedError, MissingDatabase
 export { createJsonLogger, errorFields, type Logger } from "./platform/logger.ts";
 export { createRedis } from "./platform/redis.ts";
 export { type AgentRuntime, AgentRuntimeError } from "./ports/agent-runtime.ts";
-export type { LibraryFile } from "./ports/library-sources.ts";
+export type { LibraryFile, SourceRoot, SourceSync } from "./ports/library-sources.ts";

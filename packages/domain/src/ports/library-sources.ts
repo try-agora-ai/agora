@@ -1,6 +1,9 @@
-// The sources of the Library kept by the Connectors (ADR-0044): for now, the files an Owner sends (#246). The
-// implementation calls the Connectors over HTTP; no type of their contract appears here. Ids are bare (ADR-0013).
-// Every method rejects when the Connectors could not be asked.
+// The sources of the Library kept by the Connectors (ADR-0044): the files an Owner sends (#246) and the connectors of the
+// Connections an Owner authorized by OAuth (#251). The implementation calls the Connectors over HTTP; no type of their
+// contract appears here. Ids are bare (ADR-0013), but a node keeps the Core's id (`notion-…`). Every method rejects
+// when the Connectors could not be asked.
+
+import type { Result } from "../platform/result.ts";
 
 export type LibraryFileKind = "md" | "txt" | "pdf" | "docx" | "pptx" | "csv";
 
@@ -19,6 +22,24 @@ export type LibraryFile = {
   createdAt: Date;
 };
 
+/** A page or a database at the top of what the integration sees, and whether the Owner selected it. */
+export type SourceRoot = { id: string; kind: "page" | "database"; title: string; selected: boolean };
+
+/** How the sync of a Connection stands (#251): its documents, those cut at the ceiling of text, those that failed. */
+export type SourceSync = {
+  status: "not_started" | "syncing" | "synced" | "error";
+  selection: string[];
+  documents: number;
+  truncated: number;
+  failed: number;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+  errorCode: string | null;
+};
+
+/** The source did not answer, or refused the Connection's credential. */
+type SourceUnavailable = { code: "source_unavailable" };
+
 export type LibrarySources = {
   /** Stores the file, records it and puts its text on the queue to the Core's data source of the Connection. */
   storeFile(input: {
@@ -31,4 +52,28 @@ export type LibrarySources = {
   }): Promise<LibraryFile>;
   /** The files of the Connection, in its workspace, the newest first. */
   listFiles(workspaceId: string, connectionId: string): Promise<LibraryFile[]>;
+  /**
+   * The connector of a Connection authorized by OAuth, created the first time; the same input again changes nothing.
+   * The Connectors read the source with the credential's access token, which only the vault and they see.
+   */
+  ensureConnector(input: {
+    workspaceId: string;
+    connectionId: string;
+    provider: "notion";
+    dataSourceId: string;
+    credentialId: string;
+  }): Promise<void>;
+  /** The pages and databases at the top of what the integration sees, by title. */
+  listRoots(workspaceId: string, connectionId: string): Promise<Result<SourceRoot[], SourceUnavailable>>;
+  /**
+   * Replaces the selection with `rootIds` and starts its sync. `root_not_found` when one of them is not a root the
+   * integration sees now.
+   */
+  selectRoots(
+    workspaceId: string,
+    connectionId: string,
+    rootIds: string[],
+  ): Promise<Result<SourceSync, SourceUnavailable | { code: "root_not_found" }>>;
+  /** How the sync stands; `undefined` while the Connection has no connector. */
+  readSync(workspaceId: string, connectionId: string): Promise<SourceSync | undefined>;
 };
