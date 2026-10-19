@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -39,10 +39,11 @@ const noEvents = { status: 200, body: { events: [], lastSeq: 0 } };
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
   const api = fakeApiFetch({ [EVENTS]: noEvents, ...routes });
+  const live = fakeRealtime();
   render(
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
-      realtime={fakeRealtime().realtime}
+      realtime={live.realtime}
       room={ROOM}
       workspaceName="Acme"
       user={user}
@@ -51,7 +52,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
       onRemoved={() => undefined}
     />,
   );
-  return api;
+  return Object.assign(api, { live });
 }
 
 async function openCollections() {
@@ -170,6 +171,47 @@ it("an admin who tries again after a lost answer resends the same eventId", asyn
   expect(api.bodies).toHaveLength(2);
   expect(api.bodies[0]).toEqual({ eventId: expect.any(String), collectionId: ONBOARDING });
   expect(api.bodies[1]).toEqual(api.bodies[0]);
+});
+
+// fails if: a chosen Collection that another admin links meanwhile stays in the selection, so the button counts it and
+// sending tries it again instead of the one still missing
+it("a chosen Collection linked meanwhile by another admin leaves the selection, and sending adds only the rest", async () => {
+  const api = renderRoom({
+    [COLLECTIONS]: [
+      { status: 200, body: { collections: [] } },
+      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding")] } },
+      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding"), linked(SALES, "Sales playbook")] } },
+    ],
+    [LINKABLE]: {
+      status: 200,
+      body: {
+        collections: [
+          { id: ONBOARDING, name: "Onboarding" },
+          { id: SALES, name: "Sales playbook" },
+        ],
+      },
+    },
+    [`POST ${COLLECTIONS}`]: { status: 201, body: change(2, "collection.added", SALES, "Sales playbook") },
+  });
+
+  const panel = await openCollections();
+  await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
+  const source = api.live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Sales playbook/ }));
+  expect(within(dialog).getByRole("button", { name: "Add 2 Collections" })).toBeTruthy();
+
+  act(() =>
+    source.emit("room.event", { roomId: ROOM_ID, event: change(1, "collection.added", ONBOARDING, "Onboarding") }, "1"),
+  );
+
+  expect(await within(dialog).findByText("In this Room")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: SALES }]);
 });
 
 // fails if: removing does not ask first, or the Room does not show who removed which Collection

@@ -57,6 +57,15 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
   const toggle = (id: string) =>
     setChosen((current) => (current.includes(id) ? current.filter((each) => each !== id) : [...current, id]));
 
+  // `linkable` is read once, when the dialog opens; a Collection linked since (one of a batch that failed further on,
+  // or one another admin added) comes back in `linked`, counts only there and leaves the selection, so the button
+  // counts and sends only what is left to add.
+  const inRoom = new Set(linked.map((collection) => collection.id));
+  useEffect(() => {
+    const ids = new Set(linked.map((collection) => collection.id));
+    setChosen((current) => (current.some((id) => ids.has(id)) ? current.filter((id) => !ids.has(id)) : current));
+  }, [linked]);
+
   async function submit() {
     setSubmitting(true);
     setSubmitError(null);
@@ -75,9 +84,6 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
   }
 
   const noAccess = linkable !== null && linkable.length === 0 && linked.length === 0;
-  // `linkable` is read once, when the dialog opens; a Collection linked since (one of a batch that failed further on)
-  // comes back in `linked` and counts only there.
-  const inRoom = new Set(linked.map((collection) => collection.id));
   const options = [
     ...(linkable ?? [])
       .filter((collection) => !inRoom.has(collection.id))
