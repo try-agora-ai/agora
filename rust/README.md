@@ -40,3 +40,4 @@ O Core e o cofre partem do core da Dust (MIT); o cofre, do serviço `oauth` dele
 - `unwrap` e `expect` são negados fora de teste (`[workspace.lints.clippy]` e `clippy.toml`): falha vira erro devolvido, não pânico. Os arquivos de `tests/` começam com `#![cfg(test)]`, que é o que o `clippy` reconhece como teste nos helpers fora de uma função `#[test]`.
 - Formatação por `rustfmt.toml`.
 - Os testes de integração rodam contra Postgres e Qdrant reais (ADR-0007): cada teste cria o próprio banco (e, no Core, a própria collection do Qdrant) e os apaga no fim.
+- O Qdrant cria uma collection por vez e termina a criação mesmo quando o cliente desiste de esperar, o que o cliente gRPC relata como `Cancelled` depois de 5 s. Com muitos Cores subindo juntos numa máquina carregada, a fila passa disso; por isso a partida espera a collection aparecer, por até 60 s (#273). Sem Qdrant, a partida sai com `qdrant at <endereço> did not answer`, só com esquema, host e porta.
