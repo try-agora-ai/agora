@@ -1,4 +1,4 @@
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
 import { connector, documentUpsert, notionNode } from "../db/schema.ts";
 
@@ -73,6 +73,27 @@ export async function finishConnectorSync(
 }
 
 /**
+ * Whether `syncId` is still the connector's sync, holding that until the transaction ends: a newer selection, which
+ * writes the connector's row, waits for the transaction, and a batch of a sync it replaced writes nothing.
+ */
+export async function lockSyncOwner(
+  tx: Tx,
+  workspaceId: string,
+  connectorId: string,
+  syncId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: connector.id })
+    .from(connector)
+    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId), eq(connector.syncId, syncId)))
+    .for("share");
+  return rows.length > 0;
+}
+
+// Rows per insert of the work list: Postgres takes at most 65,535 parameters in one statement, and a row has nine.
+const NODES_PER_INSERT = 1_000;
+
+/**
  * Puts the nodes on the work list of the sync `syncId`. A node another sync reached before is put back, with the
  * parents of this one; a node this sync already has stays as it is, so a page reached twice is read once.
  */
@@ -82,7 +103,20 @@ export async function queueNodes(
   connectorId: string,
   nodes: { syncId: string; now: Date; ids: () => string; items: NodeToSync[] },
 ): Promise<void> {
-  if (nodes.items.length === 0) return;
+  for (let start = 0; start < nodes.items.length; start += NODES_PER_INSERT) {
+    await insertNodes(tx, workspaceId, connectorId, {
+      ...nodes,
+      items: nodes.items.slice(start, start + NODES_PER_INSERT),
+    });
+  }
+}
+
+async function insertNodes(
+  tx: Tx,
+  workspaceId: string,
+  connectorId: string,
+  nodes: { syncId: string; now: Date; ids: () => string; items: NodeToSync[] },
+): Promise<void> {
   await tx
     .insert(notionNode)
     .values(
@@ -134,28 +168,69 @@ export async function pendingNodes(
     .limit(limit);
 }
 
-/** The node was read and its document put on the queue as `upsertId`. */
+/** The node, still pending on the work list of `syncId`, was read and its document launched on the queue as `upsertId`. */
 export async function markNodeDone(
   tx: Tx,
   workspaceId: string,
-  nodeId: string,
+  node: { id: string; syncId: string },
   done: { upsertId: string; textCut: boolean },
 ): Promise<void> {
   await tx
     .update(notionNode)
     .set({ status: "done", upsertId: done.upsertId, textCut: done.textCut, failureCode: null })
-    .where(and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, nodeId)));
+    .where(pendingOn(workspaceId, node));
 }
 
-/** Notion gave no object for the node: it is left out, with the reason. */
-export async function markNodeFailed(db: Db, workspaceId: string, nodeId: string, failureCode: string): Promise<void> {
-  await db
-    .update(notionNode)
-    .set({ status: "failed", failureCode })
-    .where(and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, nodeId)));
+/** Notion gave no object for the node, still pending on the work list of `syncId`: it is left out, with the reason. */
+export async function markNodeFailed(
+  tx: Tx,
+  workspaceId: string,
+  node: { id: string; syncId: string },
+  failureCode: string,
+): Promise<void> {
+  await tx.update(notionNode).set({ status: "failed", failureCode }).where(pendingOn(workspaceId, node));
 }
 
-/** How a connector's documents stand: by the nodes it reached and how their upserts ended. */
+const pendingOn = (workspaceId: string, node: { id: string; syncId: string }) =>
+  and(
+    eq(notionNode.workspaceId, workspaceId),
+    eq(notionNode.id, node.id),
+    eq(notionNode.syncId, node.syncId),
+    eq(notionNode.status, "pending"),
+  );
+
+/** How many documents the sync `syncId` put on the queue are still on their way to the Core. */
+export async function countQueuedUpserts(
+  db: Db,
+  workspaceId: string,
+  connectorId: string,
+  syncId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ queued: sql<number>`count(*)::int` })
+    .from(notionNode)
+    .innerJoin(
+      documentUpsert,
+      and(eq(documentUpsert.workspaceId, notionNode.workspaceId), eq(documentUpsert.id, notionNode.upsertId)),
+    )
+    .where(
+      and(
+        eq(notionNode.workspaceId, workspaceId),
+        eq(notionNode.connectorId, connectorId),
+        eq(notionNode.syncId, syncId),
+        eq(notionNode.status, "done"),
+        eq(documentUpsert.status, "queued"),
+      ),
+    );
+  return row?.queued ?? 0;
+}
+
+const indexed = and(eq(notionNode.status, "done"), inArray(documentUpsert.status, ["indexed", "truncated"]));
+
+/**
+ * How a connector's documents stand, by the nodes it reached and how their upserts ended: a document counts once the
+ * Core indexed it, and one still on the queue does not count yet.
+ */
 export async function countDocuments(
   db: Db,
   workspaceId: string,
@@ -164,8 +239,8 @@ export async function countDocuments(
 ): Promise<{ documents: number; truncated: number; failed: number }> {
   const [row] = await db
     .select({
-      documents: sql<number>`count(*) filter (where ${notionNode.status} = 'done')::int`,
-      truncated: sql<number>`count(*) filter (where ${notionNode.status} = 'done' and (${notionNode.textCut} or ${documentUpsert.status} = 'truncated'))::int`,
+      documents: sql<number>`count(*) filter (where ${indexed})::int`,
+      truncated: sql<number>`count(*) filter (where ${indexed} and (${notionNode.textCut} or ${documentUpsert.status} = 'truncated'))::int`,
       failed: sql<number>`count(*) filter (where ${notionNode.status} = 'failed' or ${documentUpsert.status} = 'failed')::int`,
     })
     .from(notionNode)

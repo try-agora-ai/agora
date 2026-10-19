@@ -1,6 +1,7 @@
 import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { z } from "zod";
 import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.ts";
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
@@ -66,7 +67,7 @@ afterAll(async () => {
 });
 
 /** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
-function connectors() {
+function connectors(options: { notionInlineWaitMs?: number } = {}) {
   vault.keep({
     workspaceId: toPublicId("workspace", workspaceA),
     credentialId: toPublicId("credential", credentialId),
@@ -99,6 +100,7 @@ function connectors() {
     },
     notionWaits,
     notionCalls,
+    ...options,
     logs,
   });
   return { app: createApp(deps, { apiToken: API_TOKEN }), deps, started, notionWaits, notionCalls, logs };
@@ -166,6 +168,37 @@ async function settle(connectors: Connectors) {
       return histories;
     }),
   );
+}
+
+/** Resolves once the workflow has started its first timer, a durable wait; gives up once `ended` says so. */
+async function firstTimer(
+  handle: ReturnType<typeof env.client.workflow.getHandle>,
+  ended: () => boolean,
+): Promise<void> {
+  while (!ended()) {
+    const history = await handle.fetchHistory();
+    if (history.events?.some((event) => event.timerStartedEventAttributes)) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/** The part of a workflow's history with its timers: their seconds come as a Long, read with `Number`. */
+const TimerHistory = z.looseObject({
+  events: z.array(
+    z.looseObject({
+      timerStartedEventAttributes: z
+        .looseObject({ startToFireTimeout: z.looseObject({ seconds: z.unknown() }) })
+        .nullish(),
+    }),
+  ),
+});
+
+/** The seconds of every timer a workflow's history started. */
+function timersOf(history: unknown): number[] {
+  return TimerHistory.parse(history).events.flatMap((event) => {
+    const timeout = event.timerStartedEventAttributes?.startToFireTimeout;
+    return timeout === undefined || timeout === null ? [] : [Number(timeout.seconds)];
+  });
 }
 
 /** The Owner selects `rootIds`, and the sync runs to its end. */
@@ -253,6 +286,51 @@ it("a 429 of Notion delays the sync by what it asks, without losing a page", asy
       .concat(databaseNode(ACME.tasks))
       .sort(),
   );
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 6, failed: 0 });
+});
+
+// fails if: the sync says synced, or counts its documents, while they are still on the queue, or counts an upsert the
+// Core refused as a document
+it("the sync stays syncing while its documents wait on the queue, and ends with the counts of what the Core indexed", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  core.failNext(1, 400);
+
+  await select(service, [node(ACME.handbook)]);
+  const [syncId] = service.started.syncs;
+  const handle = env.client.workflow.getHandle(syncWorkflowId(syncId ?? ""));
+  const syncWorker = await syncWorkerFor(env, service.deps);
+  // Only the sync's worker runs: its six upserts stay queued until the queue's worker runs too.
+  let ended = false;
+  const outcome = await syncWorker.runUntil(
+    Promise.race([
+      handle.result().then(() => {
+        ended = true;
+        return "ended";
+      }),
+      firstTimer(handle, () => ended).then(() => "waiting"),
+    ]),
+  );
+
+  expect(outcome).toBe("waiting");
+  expect(service.started.upserts).toHaveLength(6);
+  expect(await readSync(service)).toMatchObject({ status: "syncing", documents: 0, failed: 0 });
+  await settle(service);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 5, failed: 1 });
+});
+
+// fails if: a 429 longer than the Notion client waits itself is not waited by the workflow before Notion is called again
+it("a 429 longer than the client waits is slept by the workflow, durably, and loses no page", async () => {
+  const service = connectors({ notionInlineWaitMs: 0 });
+  await ensureConnector(service);
+  expect((await select(service, [node(ACME.handbook)])).status).toBe(202);
+  // After the selection, which lists the roots: the sync's first call is the one rate limited.
+  notion.rateLimitNext(1, 1);
+
+  const histories = await settle(service);
+
+  expect(service.notionWaits).toEqual([]);
+  expect(timersOf(histories[0])).toContain(1);
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 6, failed: 0 });
 });
 

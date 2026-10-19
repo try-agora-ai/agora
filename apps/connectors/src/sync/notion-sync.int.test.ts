@@ -1,0 +1,243 @@
+import { toPublicId } from "@agora/contracts";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { closeDb, type Db } from "../db/db.ts";
+import type { Deps } from "../deps.ts";
+import type { NotionApi } from "../ports/notion-api.ts";
+import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import type { UpsertWorkflowInput } from "../ports/upsert-launcher.ts";
+import { removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { ACME, FakeNotion } from "../testing/fake-notion.ts";
+import { FakeVault } from "../testing/fake-vault.ts";
+import { getDocumentUpsert } from "../upserts/upserts.ts";
+import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
+import { syncNotionBatch } from "./notion-sync.ts";
+
+// #251: the sync's batches, called one by one as the workflow calls them, so a test puts a newer selection, a failed
+// launch or a 429 exactly where it wants.
+
+const NOTION_TOKEN = "secret_notion-token-of-the-sync-tests";
+const workspaceId = "0199e5c2-0000-7000-8000-0000000000a1";
+const connectorId = "0199e5c2-0000-7000-8000-0000000000c1";
+const credentialId = "0199e5c2-0000-7000-8000-0000000000e1";
+const dataSourceId = "0199e5c2-0000-7000-8000-0000000000b1";
+const CRM_TABLE = "1a2b3c4d-0d52-4000-8000-000000000d52";
+
+const node = (id: string) => `notion-${id}`;
+const databaseNode = (id: string) => `notion-database-${id}`;
+
+let bucket: Awaited<ReturnType<typeof testBucket>>;
+let db: Db;
+let notion: FakeNotion;
+let vault: FakeVault;
+beforeAll(async () => {
+  bucket = await testBucket();
+});
+beforeEach(async () => {
+  db = testDb();
+  notion = await new FakeNotion({ token: NOTION_TOKEN, pageSize: 2 }).start();
+  vault = await new FakeVault().start();
+  vault.keep({
+    workspaceId: toPublicId("workspace", workspaceId),
+    credentialId: toPublicId("credential", credentialId),
+    accessToken: NOTION_TOKEN,
+    status: "active",
+  });
+  return async () => {
+    await Promise.all([notion.close(), vault.close()]);
+    await closeDb(db);
+  };
+});
+afterAll(() => removeTestBucket(bucket));
+
+/**
+ * The Connectors with the fake Notion and vault. The upserts are only kept (no Core is reached); `launch` decides each
+ * launch, and `wrap` puts a hook in front of Notion's API.
+ */
+async function service(
+  options: { launch?: (input: UpsertWorkflowInput) => Promise<void>; wrap?: (api: NotionApi) => NotionApi } = {},
+) {
+  const syncs: SyncWorkflowInput[] = [];
+  const upserts: UpsertWorkflowInput[] = [];
+  const notionWaits: number[] = [];
+  const base = testDeps({
+    db,
+    bucket,
+    coreUrl: "http://127.0.0.1:9",
+    vaultUrl: vault.url,
+    notionUrl: notion.url,
+    launcher: {
+      launch: async (input) => {
+        await options.launch?.(input);
+        upserts.push(input);
+      },
+      close: () => Promise.resolve(),
+    },
+    syncLauncher: {
+      launch: async (input) => {
+        syncs.push(input);
+      },
+      close: () => Promise.resolve(),
+    },
+    notionWaits,
+  });
+  const wrap = options.wrap;
+  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
+  await ensureConnector(deps, {
+    workspaceId,
+    connectorId,
+    dataSourceId,
+    credentialId,
+  });
+  return { deps, syncs, upserts, notionWaits };
+}
+
+/** The Owner selects `rootIds`; returns the sync it started. */
+async function select(deps: Deps, syncs: SyncWorkflowInput[], rootIds: string[]): Promise<SyncWorkflowInput> {
+  const selected = await selectConnectorRoots(deps, { workspaceId, connectorId, rootIds });
+  expect(selected.ok).toBe(true);
+  const sync = syncs.at(-1);
+  if (sync === undefined) throw new Error("The selection started no sync");
+  return sync;
+}
+
+/** Runs the sync's batches until one is not `more`, as the workflow does; returns that one. */
+async function drain(deps: Deps, sync: SyncWorkflowInput) {
+  for (;;) {
+    const taken = await syncNotionBatch(deps, sync);
+    if (!taken.ok || taken.value !== "more") return taken;
+  }
+}
+
+/** The status of the last upsert of a document on the queue, or undefined when it never went on it. */
+const upsertOf = async (deps: Deps, documentId: string) =>
+  (
+    await getDocumentUpsert(deps, {
+      workspaceId,
+      dataSourceId: toPublicId("dataSource", dataSourceId),
+      documentId,
+    })
+  )?.status;
+
+// fails if: a batch of an older sync, still reading when the Owner selected again, writes over the newer sync's work
+// list, so a page under the root is left on the older sync's list and never reaches the queue
+it("a newer selection made while an older batch reads a subpage still puts every page under the root on the queue", async () => {
+  let newer: SyncWorkflowInput | undefined;
+  const { deps, syncs } = await service({
+    wrap: (api) => ({
+      ...api,
+      page: async (pageId) => {
+        if (pageId === ACME.holidays && newer === undefined) {
+          // The Owner selects Handbook again, and the newer sync takes its first batch, while this read is under way.
+          newer = await select(deps, syncs, [node(ACME.handbook)]);
+          expect(await syncNotionBatch(deps, newer)).toEqual({ ok: true, value: "more" });
+        }
+        return api.page(pageId);
+      },
+    }),
+  });
+  const older = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await syncNotionBatch(deps, older)).toEqual({ ok: true, value: "more" });
+
+  expect(await syncNotionBatch(deps, older)).toEqual({ ok: true, value: "superseded" });
+  if (newer === undefined) throw new Error("The older batch never read Holidays");
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+
+  const documents = [ACME.handbook, ACME.holidays, ACME.regional, ACME.beta, ACME.designer].map(node);
+  expect(await Promise.all([...documents, databaseNode(ACME.tasks)].map((id) => upsertOf(deps, id)))).toEqual([
+    "queued",
+    "queued",
+    "queued",
+    "queued",
+    "queued",
+    "queued",
+  ]);
+});
+
+// fails if: a node counts as done before its upsert was launched, so the batch's next attempt skips the page
+it("a launch of an upsert that fails leaves the page for the batch's next attempt", async () => {
+  let refusals = 1;
+  const { deps, syncs } = await service({
+    launch: async () => {
+      if (refusals-- > 0) throw new Error("Temporal refused the launch");
+    },
+  });
+  const sync = await select(deps, syncs, [node(ACME.handbook)]);
+
+  await expect(syncNotionBatch(deps, sync)).rejects.toThrow("Temporal refused the launch");
+  expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+
+  expect(await upsertOf(deps, node(ACME.handbook))).toBe("queued");
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ failed: 0 });
+});
+
+// fails if: a Retry-After longer than what an activity waits is dropped, so the sync calls Notion again before it
+it("a 429 that asks for 121 seconds hands the wait to the workflow, and the batch after it goes on", async () => {
+  const { deps, syncs, notionWaits } = await service();
+  const sync = await select(deps, syncs, [node(ACME.handbook)]);
+  notion.rateLimitNext(1, 121);
+
+  expect(await syncNotionBatch(deps, sync)).toEqual({ ok: true, value: { waitMs: 121_000 } });
+  expect(notionWaits).toEqual([]);
+  expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+  expect(await upsertOf(deps, node(ACME.handbook))).toBe("queued");
+});
+
+// fails if: a query of a table Notion cut at its limit of results is read as complete, leaving rows out
+it("a table whose query Notion cuts at its limit is read whole, by windows of the rows' creation time", async () => {
+  const { deps, syncs } = await service();
+  const rows = ["1a2b3c4d-0021", "1a2b3c4d-0022", "1a2b3c4d-0023", "1a2b3c4d-0024"].map(
+    (prefix) => `${prefix}-4000-8000-000000000021`,
+  );
+  rows.forEach((id, index) => {
+    notion.addRow({
+      id,
+      dataSourceId: CRM_TABLE,
+      title: `Lead ${index}`,
+      createdTime: `2026-09-0${index + 2}T00:00:00.000Z`,
+    });
+  });
+  notion.capQueriesAt(2);
+  const sync = await select(deps, syncs, [databaseNode(ACME.crm)]);
+
+  expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+
+  expect(await Promise.all([ACME.globex, ...rows].map((id) => upsertOf(deps, node(id))))).toEqual([
+    "queued",
+    "queued",
+    "queued",
+    "queued",
+    "queued",
+  ]);
+});
+
+// fails if: a cut query that no window of creation time can split passes as a complete read
+it("a table Notion cuts where no window of creation time goes further ends the sync with the read incomplete", async () => {
+  const { deps, syncs } = await service();
+  for (const id of ["1a2b3c4d-0031-4000-8000-000000000031", "1a2b3c4d-0032-4000-8000-000000000032"]) {
+    // The same minute as the recorded row: Notion's times have no finer grain.
+    notion.addRow({ id, dataSourceId: CRM_TABLE, title: "Imported", createdTime: "2026-09-01T12:00:00.000Z" });
+  }
+  notion.capQueriesAt(2);
+  const sync = await select(deps, syncs, [databaseNode(ACME.crm)]);
+
+  expect(await drain(deps, sync)).toEqual({
+    ok: false,
+    error: { code: "notion_query_incomplete", retryable: false },
+  });
+});
+
+// fails if: the selection is capped, or one of more roots than a single insert of the work list takes is refused
+it("an Owner selects thousands of roots, all of them on the sync's work list", async () => {
+  const { deps, syncs } = await service();
+  const roots = Array.from({ length: 8_000 }, (_, index) => {
+    const id = `1a2b3c4d-7000-4000-8000-${String(index).padStart(12, "0")}`;
+    notion.addPage({ id, title: `Root ${index}`, paragraphs: [] });
+    return node(id);
+  });
+  notion.setPageSize(100);
+
+  const sync = await select(deps, syncs, roots);
+
+  expect((await readConnectorSync(deps, { workspaceId, connectorId }))?.selection).toHaveLength(8_000);
+  expect(await syncNotionBatch(deps, sync)).toEqual({ ok: true, value: "more" });
+});
