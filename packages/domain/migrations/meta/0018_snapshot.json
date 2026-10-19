@@ -1,5 +1,5 @@
 {
-  "id": "66289c55-7a98-4209-983c-d531f8192199",
+  "id": "f9cc87d0-60f7-4420-b26d-43dd9b879726",
   "prevId": "aad667ec-cf05-4a0a-8091-9f634050431e",
   "version": "7",
   "dialect": "postgresql",
@@ -1489,8 +1489,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.room_collection": {
-      "name": "room_collection",
+    "public.connection": {
+      "name": "connection",
       "schema": "",
       "columns": {
         "id": {
@@ -1505,23 +1505,23 @@
           "primaryKey": false,
           "notNull": true
         },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
+        "kind": {
+          "name": "kind",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "collection_id": {
-          "name": "collection_id",
-          "type": "uuid",
+        "name": {
+          "name": "name",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "linked_by": {
-          "name": "linked_by",
+        "data_source_id": {
+          "name": "data_source_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -1535,12 +1535,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "removed_by": {
-          "name": "removed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "removed_at": {
           "name": "removed_at",
           "type": "timestamp with time zone",
@@ -1549,110 +1543,35 @@
         }
       },
       "indexes": {
-        "room_collection_room_id_collection_id_active_key": {
-          "name": "room_collection_room_id_collection_id_active_key",
-          "columns": [
-            {
-              "expression": "room_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "collection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"room_collection\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "room_collection_workspace_id_collection_id_idx": {
-          "name": "room_collection_workspace_id_collection_id_idx",
+        "connection_workspace_id_files_active_key": {
+          "name": "connection_workspace_id_files_active_key",
           "columns": [
             {
               "expression": "workspace_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "collection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
             }
           ],
-          "isUnique": false,
-          "where": "\"room_collection\".\"status\" = 'active'",
+          "isUnique": true,
+          "where": "\"connection\".\"kind\" = 'files' and \"connection\".\"status\" = 'active'",
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "room_collection_room_fk": {
-          "name": "room_collection_room_fk",
-          "tableFrom": "room_collection",
-          "tableTo": "room",
+        "connection_workspace_id_workspace_id_fk": {
+          "name": "connection_workspace_id_workspace_id_fk",
+          "tableFrom": "connection",
+          "tableTo": "workspace",
           "columnsFrom": [
-            "workspace_id",
-            "room_id"
+            "workspace_id"
           ],
           "columnsTo": [
-            "workspace_id",
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "room_collection_collection_fk": {
-          "name": "room_collection_collection_fk",
-          "tableFrom": "room_collection",
-          "tableTo": "collection",
-          "columnsFrom": [
-            "workspace_id",
-            "collection_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "room_collection_linked_by_fk": {
-          "name": "room_collection_linked_by_fk",
-          "tableFrom": "room_collection",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "linked_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "room_collection_removed_by_fk": {
-          "name": "room_collection_removed_by_fk",
-          "tableFrom": "room_collection",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "removed_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -1660,17 +1579,17 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "room_collection_status_check": {
-          "name": "room_collection_status_check",
-          "value": "\"room_collection\".\"status\" in ('active', 'removed')"
+        "connection_kind_check": {
+          "name": "connection_kind_check",
+          "value": "\"connection\".\"kind\" in ('files', 'notion', 'google_drive')"
         },
-        "room_collection_removed_at_check": {
-          "name": "room_collection_removed_at_check",
-          "value": "(\"room_collection\".\"status\" = 'removed') = (\"room_collection\".\"removed_at\" is not null)"
+        "connection_status_check": {
+          "name": "connection_status_check",
+          "value": "\"connection\".\"status\" in ('active', 'removed')"
         },
-        "room_collection_removed_by_check": {
-          "name": "room_collection_removed_by_check",
-          "value": "(\"room_collection\".\"removed_at\" is null) = (\"room_collection\".\"removed_by\" is null)"
+        "connection_removed_at_check": {
+          "name": "connection_removed_at_check",
+          "value": "(\"connection\".\"status\" = 'removed') = (\"connection\".\"removed_at\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -2252,7 +2171,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",

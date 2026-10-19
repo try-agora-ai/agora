@@ -56,6 +56,18 @@ export function createCoreLibraryIndex(options: { url: string; token: string } |
   };
 
   return {
+    async ensureDataSource(workspaceId, connection) {
+      const body = {
+        workspace_id: toPublicId("workspace", workspaceId),
+        // ADR-0042: the Core gives the same data source for the same external id, so racing callers get one.
+        external_id: connection.connectionId,
+        name: connection.name,
+        kind: connection.kind,
+      };
+      const answer = answered(await post("/v1/data-sources", body, CoreContract.DataSourceResponse));
+      return bare("dataSource", answer.data_source_id);
+    },
+
     async listDataSources(workspaceId) {
       const body = { workspace_id: toPublicId("workspace", workspaceId) };
       const answer = answered(await post("/v1/data-sources/list", body, CoreContract.ListDataSourcesResponse));

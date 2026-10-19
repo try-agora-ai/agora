@@ -8,6 +8,7 @@ import { createRedis } from "../platform/redis.ts";
 import type { IdentityProvider } from "../ports/identity-provider.ts";
 import type { Mailer } from "../ports/mailer.ts";
 import { FakeLibraryIndex } from "./fakes/library-index.ts";
+import { FakeLibrarySources } from "./fakes/library-sources.ts";
 import { FakeMailer } from "./fakes/mailer.ts";
 import { FakeModelProvider } from "./fakes/model-provider.ts";
 import { FakeOAuthProviders } from "./fakes/oauth-providers.ts";
@@ -21,6 +22,7 @@ type TestDeps = Deps & {
   mailer: FakeMailer;
   runLauncher: FakeRunLauncher;
   libraryIndex: FakeLibraryIndex;
+  librarySources: FakeLibrarySources;
 };
 
 const closers: Array<() => Promise<void>> = [];
@@ -79,7 +81,7 @@ export function testIdentity(
  * of `DEV_SIGN_IN=true`.
  */
 export function makeTestDeps(
-  overrides: Partial<Omit<Deps, "mailer" | "runLauncher" | "libraryIndex">> = {},
+  overrides: Partial<Omit<Deps, "mailer" | "runLauncher" | "libraryIndex" | "librarySources">> = {},
   { directSignIn = false } = {},
 ): TestDeps {
   const worker = testWorker();
@@ -99,6 +101,7 @@ export function makeTestDeps(
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
     ownerOpeningWindowMs: 30 * 60_000,
+    libraryUpload: { maxBytes: 50 * 1024 * 1024, kinds: ["md", "txt"] } satisfies Deps["libraryUpload"],
     modelProviders: [
       new FakeModelProvider([
         { id: "test-small", name: "Test small", provider: "test" },
@@ -111,6 +114,7 @@ export function makeTestDeps(
     mailer,
     runLauncher: new FakeRunLauncher(),
     libraryIndex: new FakeLibraryIndex(),
+    librarySources: new FakeLibrarySources(),
   };
   const identity = directSignIn
     ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))

@@ -27,6 +27,7 @@ export {
   RoomCollectionParam,
   UnlinkCollectionBody,
 } from "./collections.ts";
+export { ConnectorsContract } from "./connectors.ts";
 export { CoreContract } from "./core.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
 export { HealthResponse } from "./health.ts";
@@ -42,6 +43,7 @@ export {
   WorkspaceResponse,
 } from "./identity.ts";
 export { fromPublicId, toPublicId } from "./ids.ts";
+export { LibraryFileListResponse, LibraryFileResponse, UploadLibraryFileForm } from "./library-files.ts";
 export {
   AgentPermissionBody,
   ChangeRoleBody,

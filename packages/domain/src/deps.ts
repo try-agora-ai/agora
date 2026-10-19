@@ -4,6 +4,7 @@ import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
 import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { LibraryIndex } from "./ports/library-index.ts";
+import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
 import type { Mailer } from "./ports/mailer.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
@@ -22,6 +23,10 @@ export type Deps = {
   runLauncher: RunLauncher;
   /** The data sources and the tree of nodes the Core indexed (#245): what a Collection is chosen from. */
   libraryIndex: LibraryIndex;
+  /** The sources the Connectors keep (#246): the files an Owner sends, on their way to the Core. */
+  librarySources: LibrarySources;
+  /** What a file sent to the Library may be (#246): its largest size, in bytes, and its types. */
+  libraryUpload: { maxBytes: number; kinds: LibraryFileKind[] };
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**

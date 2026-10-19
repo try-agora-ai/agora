@@ -50,6 +50,8 @@ export const ProblemCode = z.enum([
   // #245: an item of the Collection names a data source the workspace does not have, or a node the Core does not.
   "data_source_not_found",
   "node_not_found",
+  // #246: a file the Library does not take yet: not MD or TXT by its name, or not UTF-8 text.
+  "file_type_not_supported",
   // #248: the Collection is linked to at least one Room and cannot be removed; `roomCount` says to how many.
   "collection_in_use",
 ]);

@@ -134,6 +134,39 @@ export const collectionGrant = pgTable(
 );
 
 /**
+ * A Connection (glossary): the workspace's link to a source (#246). `files` holds the files the Owners send, one per
+ * workspace, created on the first file; `notion` and `google_drive` come with their own issues (#251, #253). Each one
+ * has its data source in the Core, created by an idempotent call outside the transaction that creates the row, so
+ * `data_source_id` is null until that call answered. Removing marks the row (ADR-0024).
+ */
+export const connection = pgTable(
+  "connection",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    name: text("name").notNull(),
+    /** The data source's id in the Core, bare (ADR-0013); the Core's own database holds the row. */
+    dataSourceId: uuid("data_source_id"),
+    // Set from deps.clock, not by the database default: tests control it.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    // One active Connection of the files per workspace: two first files sent at the same time create one (#246).
+    uniqueIndex("connection_workspace_id_files_active_key")
+      .on(table.workspaceId)
+      .where(sql`${table.kind} = 'files' and ${table.status} = 'active'`),
+    check("connection_kind_check", sql`${table.kind} in ('files', 'notion', 'google_drive')`),
+    check("connection_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("connection_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
  * A Collection a Room uses (#248): the admin of the Room declares it, and only the Room's Collections feed the agent's
  * search in it. Linking and unlinking are written with `collection.added` and `collection.removed`, in the transaction
  * of the event. Unlinking marks the row (ADR-0024), and linking again inserts a new one.

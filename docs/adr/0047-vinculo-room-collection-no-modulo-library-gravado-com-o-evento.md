@@ -1,4 +1,4 @@
-# ADR-0046: O vínculo entre Room e Collection é uma tabela do módulo `library`, gravada na transação do evento da Room, e remover uma Collection vinculada é recusado
+# ADR-0047: O vínculo entre Room e Collection é uma tabela do módulo `library`, gravada na transação do evento da Room, e remover uma Collection vinculada é recusado
 
 Status: proposta
 Data: 2026-10-19

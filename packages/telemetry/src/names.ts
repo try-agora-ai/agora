@@ -109,6 +109,9 @@ export const ATTR_AGORA_UPSERT_STATUS = "agora.upsert.status";
  */
 export const METRIC_LIBRARY_GRANT_ACTIVE = "agora.library.grant.active";
 
+/** #246: the files sent to the Library, by outcome only; never the workspace, the name nor the size (ADR-0014). */
+export const METRIC_LIBRARY_UPLOAD_COUNT = "agora.library.upload.count";
+export const ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME = "agora.library.upload.outcome";
 /**
  * #248: the links and unlinks of a Collection to a Room, by change and by result: `ok`, `resent` or the refusal's code,
  * all of them ours. Never the Room, the Collection nor the workspace (ADR-0014): those are in the log line of each.

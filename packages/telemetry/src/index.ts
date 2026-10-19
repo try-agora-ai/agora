@@ -1,4 +1,4 @@
-export { recordGrantChange } from "./library-metrics.ts";
+export { recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
 export { recordRoomCollectionChange } from "./room-collection-metrics.ts";
 export { recordFinishedRun } from "./run-metrics.ts";
 export {
