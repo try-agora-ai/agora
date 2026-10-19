@@ -3,6 +3,7 @@ export { createBetterAuthIdentity } from "./adapters/better-auth/better-auth-ide
 export { createDevIdentity } from "./adapters/better-auth/dev-identity.ts";
 export { createConnectorsLibrarySources } from "./adapters/connectors/connectors-library-sources.ts";
 export { createCoreLibraryIndex } from "./adapters/core/core-library-index.ts";
+export { createVaultConnectionCredentials } from "./adapters/credentials/vault-connection-credentials.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
@@ -41,11 +42,14 @@ export {
 } from "./modules/identity/index.ts";
 export {
   type CollectionView,
+  type CompleteConnectionError,
+  completeConnection,
   createCollection,
   getCollection,
   grantAccess,
   linkCollection,
   listCollections,
+  listConnections,
   listGrants,
   listLibraryDataSources,
   listLibraryFiles,
@@ -55,7 +59,9 @@ export {
   removeCollection,
   renameCollection,
   revokeAccess,
+  type SourceConnectionView,
   setCollectionItems,
+  startConnection,
   unlinkCollection,
   uploadLibraryFile,
 } from "./modules/library/index.ts";

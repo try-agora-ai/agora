@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkCoreSchemas, SCHEMA_FILE, SOURCES, ZOD_FILE } from "./core-schemas.mjs";
+import { checkCoreSchemas, SCHEMA_FILE, SERVICES, SOURCES, ZOD_FILE } from "./core-schemas.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const committed = () => ({
@@ -37,4 +37,32 @@ test("a hand edit of the generated Zod file fails the check", () => {
 
   assert.equal(problems.length, 1);
   assert.match(problems[0], /core\.generated\.ts is not what/);
+});
+
+const vault = SERVICES.find((service) => service.crate === "agora-credentials");
+const committedOf = (service) => ({
+  sources: Object.fromEntries(service.sources.map((path) => [path, read(path)])),
+  schemaText: read(service.schemaFile),
+  zodText: read(service.zodFile),
+});
+
+// fails if: the vault's contract is not generated, or its committed files are reported as stale (#247)
+test("the vault's committed schemas match its Rust types", () => {
+  assert.deepEqual(checkCoreSchemas(committedOf(vault), vault), []);
+});
+
+// fails if: the vault's Rust contract changes and `bun run verify` still passes with the old schemas
+test("a change in the vault's Rust contract without generating again fails the check", () => {
+  const files = committedOf(vault);
+  const [contractPath] = vault.sources;
+  const contract = files.sources[contractPath].replace(
+    "pub code: Secret,",
+    "pub code: Secret,\n    pub scope: String,",
+  );
+  assert.notEqual(contract, files.sources[contractPath]);
+
+  const problems = checkCoreSchemas({ ...files, sources: { ...files.sources, [contractPath]: contract } }, vault);
+
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /was made from other versions of rust\/crates\/credentials\/src\/contract\.rs/);
 });

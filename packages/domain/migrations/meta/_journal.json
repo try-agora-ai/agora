@@ -141,6 +141,13 @@
       "when": 1792423067711,
       "tag": "0019_room_collection",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792430364419,
+      "tag": "0020_oauth_connection",
+      "breakpoints": true
     }
   ]
 }

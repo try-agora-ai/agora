@@ -1,4 +1,7 @@
 import {
+  ConnectionCallbackQuery,
+  type ConnectionErrorCode,
+  type ConnectionListResponse,
   type DataSourceListResponse,
   DataSourceParam,
   fromPublicId,
@@ -6,15 +9,22 @@ import {
   type LibraryFileResponse,
   NodeListQuery,
   type NodeListResponse,
+  StartConnectionBody,
+  type StartConnectionResponse,
   toPublicId,
   UploadLibraryFileForm,
 } from "@agora/contracts";
 import {
+  type CompleteConnectionError,
+  completeConnection,
   type Deps,
   type LibraryFile,
+  listConnections,
   listLibraryDataSources,
   listLibraryFiles,
   listLibraryNodes,
+  type SourceConnectionView,
+  startConnection,
   uploadLibraryFile,
 } from "@agora/domain";
 import { recordLibraryUpload } from "@agora/telemetry";
@@ -57,6 +67,34 @@ const toLibraryFileDto = (file: LibraryFile): LibraryFileResponse => ({
   createdAt: file.createdAt.toISOString(),
 });
 
+const toConnectionDto = (connection: SourceConnectionView) => ({
+  id: toPublicId("connection", connection.id),
+  kind: connection.kind,
+  name: connection.name,
+  // Every Connection is authorized until the sync gives it other states (#251).
+  state: "authorized" as const,
+  connectedBy: { id: toPublicId("user", connection.connectedBy.id), name: connection.connectedBy.name },
+  connectedAt: connection.connectedAt.toISOString(),
+  account: connection.account,
+});
+
+/** The web's page of the Connections, where the return from the provider sends the browser. */
+const connectionsPage = (deps: Deps, query: Record<string, string>) =>
+  `${deps.webOrigin}/library/connections?${new URLSearchParams(query)}`;
+
+function connectionErrorCode(error: CompleteConnectionError): ConnectionErrorCode {
+  switch (error.code) {
+    case "oauth_state_invalid":
+    case "oauth_denied":
+    case "oauth_code_refused":
+    case "provider_unavailable":
+    case "forbidden":
+      return error.code;
+    default:
+      return assertNever(error);
+  }
+}
+
 function libraryProblem(c: Context, deps: Deps, error: LibraryError) {
   switch (error.code) {
     case "forbidden":
@@ -84,7 +122,7 @@ function libraryProblem(c: Context, deps: Deps, error: LibraryError) {
 
 /**
  * The tree an Owner browses to choose the items of a Collection (#245), from the Core's index, and the files an Owner
- * sends to the Library (#246), kept by the Connectors.
+ * sends to the Library (#246), kept by the Connectors, and the sources an Owner connects by OAuth (#247).
  */
 export const libraryRoutes = (deps: Deps) =>
   factory
@@ -116,6 +154,27 @@ export const libraryRoutes = (deps: Deps) =>
       const result = await listLibraryFiles(deps, c.get("auth"));
       if (!result.ok) return libraryProblem(c, deps, result.error);
       const body: LibraryFileListResponse = { files: result.value.map(toLibraryFileDto) };
+      return c.json(body, 200);
+    })
+    .post("/connections/start", validate("json", StartConnectionBody), async (c) => {
+      const result = await startConnection(deps, c.get("auth"), c.req.valid("json"));
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      const body: StartConnectionResponse = { authorizationUrl: result.value.authorizationUrl };
+      return c.json(body, 200);
+    })
+    // The provider sends the browser here: the answer is a page of the web, with the new Connection or the code of why
+    // not, never a body of JSON. The state and the code stay out of the logs (the request's line has no query).
+    .get("/connections/callback", validate("query", ConnectionCallbackQuery), async (c) => {
+      const result = await completeConnection(deps, c.get("auth"), c.req.valid("query"));
+      const query: Record<string, string> = result.ok
+        ? { connected: toPublicId("connection", result.value.connectionId) }
+        : { error: connectionErrorCode(result.error) };
+      return c.redirect(connectionsPage(deps, query), 302);
+    })
+    .get("/connections", async (c) => {
+      const result = await listConnections(deps, c.get("auth"));
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      const body: ConnectionListResponse = { connections: result.value.map(toConnectionDto) };
       return c.json(body, 200);
     })
     .get("/data-sources", async (c) => {

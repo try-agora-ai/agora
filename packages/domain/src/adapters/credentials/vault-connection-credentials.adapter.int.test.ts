@@ -1,0 +1,193 @@
+import { createServer, type IncomingMessage } from "node:http";
+import { afterEach, expect, it } from "vitest";
+import { createVaultConnectionCredentials } from "./vault-connection-credentials.ts";
+
+const TOKEN = "test-token-of-the-api-service-0000000000";
+const WORKSPACE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
+const CONNECTION = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5";
+const CREDENTIAL = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
+const REDIRECT = "http://web.test/api/library/connections/callback";
+
+type Received = { url: string; headers: IncomingMessage["headers"]; body: unknown };
+
+/** The vault faked at the network edge: answers each path with its status and body, and keeps what it received. */
+async function fakeVault(routes: Record<string, { status: number; body: unknown }>) {
+  const received: Received[] = [];
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+    });
+    req.on("end", () => {
+      received.push({ url: req.url ?? "", headers: req.headers, body: JSON.parse(raw) });
+      const route = routes[req.url ?? ""] ?? { status: 404, body: { code: "not_found" } };
+      res.writeHead(route.status, { "content-type": "application/json" });
+      res.end(JSON.stringify(route.body));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  closers.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  );
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("the fake vault is not listening on a port");
+  return { url: `http://127.0.0.1:${address.port}`, received };
+}
+
+const closers: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  await Promise.all(closers.splice(0).map((close) => close()));
+});
+
+const problem = (status: number, code: string) => ({
+  status,
+  body: { type: "about:blank", title: "Problem", status, code },
+});
+
+const connectInput = {
+  workspaceId: WORKSPACE,
+  connectionId: CONNECTION,
+  provider: "google_drive" as const,
+  code: "the-code-of-the-provider",
+  redirectUri: REDIRECT,
+};
+
+// fails if: the request leaves out the token, the state or the return address, or the address is not the vault's
+it("asks the vault for the authorization address with the caller's token and the state", async () => {
+  const vault = await fakeVault({
+    "/v1/oauth/authorization-url": { status: 200, body: { authorization_url: "https://accounts.test/auth?state=s" } },
+  });
+  const credentials = createVaultConnectionCredentials({ url: `${vault.url}/`, token: TOKEN });
+
+  const url = await credentials.authorizationUrl({ provider: "notion", state: "s", redirectUri: REDIRECT });
+
+  expect(url).toBe("https://accounts.test/auth?state=s");
+  expect(vault.received.map((request) => [request.url, request.headers.authorization, request.body])).toEqual([
+    ["/v1/oauth/authorization-url", `Bearer ${TOKEN}`, { provider: "notion", state: "s", redirect_uri: REDIRECT }],
+  ]);
+});
+
+// fails if: the ids leave without their prefix, or the credential and the account come back in the vault's form
+it("exchanges the code through the vault and returns the credential in the ids of the domain, with the account", async () => {
+  const vault = await fakeVault({
+    "/v1/oauth/connect": {
+      status: 201,
+      body: {
+        credential_id: `credential_${CREDENTIAL}`,
+        account: { id: "permission-1", name: null, email: "agora-admin@acme.test" },
+      },
+    },
+  });
+  const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+
+  const connected = await credentials.connect(connectInput);
+
+  expect(connected).toEqual({
+    ok: true,
+    value: { credentialId: CREDENTIAL, account: { id: "permission-1", name: null, email: "agora-admin@acme.test" } },
+  });
+  expect(vault.received.map((request) => request.body)).toEqual([
+    {
+      workspace_id: `workspace_${WORKSPACE}`,
+      connection_id: `connection_${CONNECTION}`,
+      provider: "google_drive",
+      code: "the-code-of-the-provider",
+      redirect_uri: REDIRECT,
+    },
+  ]);
+});
+
+// fails if: a refusal of the code or a provider down is thrown instead of returned, or another failure quotes the code
+it("returns the refusal of the code and the provider down, and throws any other failure without the code", async () => {
+  const answers = [problem(422, "code_refused"), problem(502, "provider_unavailable"), problem(401, "unauthorized")];
+  const results: unknown[] = [];
+  for (const answer of answers) {
+    const vault = await fakeVault({ "/v1/oauth/connect": answer });
+    const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+    results.push(await credentials.connect(connectInput).catch((error: unknown) => String(error)));
+  }
+
+  expect(results).toEqual([
+    { ok: false, error: { code: "code_refused" } },
+    { ok: false, error: { code: "provider_unavailable" } },
+    "VaultError: The vault answered 401 unauthorized",
+  ]);
+});
+
+/** An address where nothing listens: a port taken and let go. */
+async function closedPort() {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no port");
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return `http://127.0.0.1:${address.port}`;
+}
+
+/** A vault that takes the request and never answers: a server without a request handler. */
+async function silentVault() {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  closers.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  );
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no port");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+// fails if: a vault that cannot be reached, or that does not answer in time, throws instead of provider_unavailable
+it("returns provider_unavailable when the vault cannot be reached or does not answer in time", async () => {
+  const closed = createVaultConnectionCredentials({ url: await closedPort(), token: TOKEN });
+  const silent = createVaultConnectionCredentials({ url: await silentVault(), token: TOKEN, timeoutMs: 50 });
+
+  const results = await Promise.all(
+    [closed, silent].map((credentials) => credentials.connect(connectInput).catch((error: unknown) => String(error))),
+  );
+
+  expect(results).toEqual([
+    { ok: false, error: { code: "provider_unavailable" } },
+    { ok: false, error: { code: "provider_unavailable" } },
+  ]);
+});
+
+// fails if: the retirement leaves without the prefixed ids, a credential already gone is an error, or a vault down throws
+it("retires a credential by its prefixed ids, takes one already gone as retired, and returns a vault down", async () => {
+  const retired = { status: 200, body: { credential_id: `credential_${CREDENTIAL}`, retired_at_ms: 1 } };
+  const results: unknown[] = [];
+  const bodies: unknown[] = [];
+  for (const answer of [retired, problem(404, "credential_not_found")]) {
+    const vault = await fakeVault({ "/v1/credentials/retire": answer });
+    const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+    results.push(await credentials.retire({ workspaceId: WORKSPACE, credentialId: CREDENTIAL }));
+    bodies.push(...vault.received.map((request) => request.body));
+  }
+  const down = createVaultConnectionCredentials({ url: await closedPort(), token: TOKEN });
+  results.push(await down.retire({ workspaceId: WORKSPACE, credentialId: CREDENTIAL }));
+
+  expect(results).toEqual([
+    { ok: true, value: undefined },
+    { ok: true, value: undefined },
+    { ok: false, error: { code: "vault_unavailable" } },
+  ]);
+  expect(bodies[0]).toEqual({ workspace_id: `workspace_${WORKSPACE}`, credential_id: `credential_${CREDENTIAL}` });
+});
+
+// fails if: an API without the vault's address calls somewhere, or starts the flow as if it could finish it
+it("fails each call when the vault is not configured", async () => {
+  const credentials = createVaultConnectionCredentials(undefined);
+
+  const failed = await credentials
+    .authorizationUrl({ provider: "notion", state: "s", redirectUri: REDIRECT })
+    .catch((error: unknown) => String(error));
+
+  expect(failed).toBe("VaultError: The vault is not configured: set CREDENTIALS_URL and CREDENTIALS_API_TOKEN");
+});

@@ -3,7 +3,7 @@ mod common;
 
 use agora_credentials::cipher::{Cipher, Context, Field};
 use agora_credentials::ids::{ConnectionId, WorkspaceId};
-use common::{API, KEY, TestVault, connection, store_body, workspace};
+use common::{API, FAR_EXPIRY_MS, KEY, TestVault, connection, store_body, workspace};
 use serde_json::{Value, json};
 use sqlx::Row;
 
@@ -91,7 +91,7 @@ async fn a_credential_is_stored_read_replaced_and_retired_and_then_no_longer_rea
             &json!("notion"),
             &json!("active"),
             &json!(true),
-            &json!(1_760_000_000_000_i64)
+            &json!(FAR_EXPIRY_MS)
         )
     );
     assert_eq!(
@@ -105,7 +105,7 @@ async fn a_credential_is_stored_read_replaced_and_retired_and_then_no_longer_rea
         (status, token),
         (
             200,
-            json!({ "access_token": "first-access", "access_token_expires_at_ms": 1_760_000_000_000_i64 })
+            json!({ "access_token": "first-access", "access_token_expires_at_ms": FAR_EXPIRY_MS })
         )
     );
 
@@ -208,7 +208,7 @@ async fn a_store_that_differs_in_any_field_is_not_taken_for_a_retry() {
         ("tokens", "access_token", json!("other-access")),
         ("tokens", "refresh_token", json!("other-refresh")),
         ("tokens", "refresh_token", Value::Null),
-        ("tokens", "access_token_expires_at_ms", json!(1_760_000_000_001_i64)),
+        ("tokens", "access_token_expires_at_ms", json!(FAR_EXPIRY_MS + 1)),
         ("account", "name", json!("Other")),
         ("provider", "", json!("google_drive")),
     ];

@@ -30,6 +30,8 @@ pub enum Operation {
     ReadAccessToken,
     ReplaceTokens,
     Retire,
+    AuthorizationUrl,
+    Connect,
 }
 
 impl Operation {
@@ -40,17 +42,25 @@ impl Operation {
             Self::ReadAccessToken => "read_access_token",
             Self::ReplaceTokens => "replace_tokens",
             Self::Retire => "retire",
+            Self::AuthorizationUrl => "authorization_url",
+            Self::Connect => "connect",
         }
     }
 }
 
-/// The API manages the credential and never sees a token again; only the Connectors read the access token.
+/// The API runs the OAuth flow and manages the credential, and never sees a token; only the Connectors read the access
+/// token.
 pub fn can(service: Service, operation: Operation) -> bool {
     matches!(
         (service, operation),
         (
             Service::Api,
-            Operation::Store | Operation::ReadMetadata | Operation::ReplaceTokens | Operation::Retire
+            Operation::Store
+                | Operation::ReadMetadata
+                | Operation::ReplaceTokens
+                | Operation::Retire
+                | Operation::AuthorizationUrl
+                | Operation::Connect
         ) | (Service::Connectors, Operation::ReadAccessToken)
     )
 }
@@ -68,6 +78,10 @@ mod tests {
             (Service::Api, Operation::ReplaceTokens, true),
             (Service::Api, Operation::Retire, true),
             (Service::Api, Operation::ReadAccessToken, false),
+            (Service::Api, Operation::AuthorizationUrl, true),
+            (Service::Api, Operation::Connect, true),
+            (Service::Connectors, Operation::AuthorizationUrl, false),
+            (Service::Connectors, Operation::Connect, false),
             (Service::Connectors, Operation::ReadAccessToken, true),
             (Service::Connectors, Operation::Store, false),
             (Service::Connectors, Operation::ReadMetadata, false),

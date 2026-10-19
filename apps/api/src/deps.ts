@@ -9,6 +9,7 @@ import {
   createRedis,
   createResendMailer,
   createTemporalRunLauncher,
+  createVaultConnectionCredentials,
   type Deps,
   errorFields,
   type Logger,
@@ -42,6 +43,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     libraryIndex: createCoreLibraryIndex(config.core),
     librarySources: createConnectorsLibrarySources(config.connectors),
     libraryUpload: config.libraryUpload,
+    connectionCredentials: createVaultConnectionCredentials(config.credentials),
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,

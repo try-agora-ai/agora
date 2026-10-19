@@ -29,6 +29,7 @@ pub struct Config {
     pub database_url: String,
     pub encryption_key: [u8; KEY_LENGTH],
     pub callers: Vec<Caller>,
+    pub providers: Providers,
 }
 
 /// Without the database address, the key and the tokens.
@@ -37,8 +38,107 @@ impl fmt::Debug for Config {
         f.debug_struct("Config")
             .field("port", &self.port)
             .field("callers", &self.callers)
+            .field("providers", &self.providers)
             .finish_non_exhaustive()
     }
+}
+
+/// The OAuth clients of the vault (#247). A provider left out is not offered: its operations answer
+/// `provider_not_configured`, so the vault starts where the apps of #239 do not exist yet.
+#[derive(Clone, Debug, Default)]
+pub struct Providers {
+    pub notion: Option<OAuthClient>,
+    pub google: Option<OAuthClient>,
+}
+
+/// One provider's client, and where its endpoints are: the real ones by default, a fake one in tests.
+#[derive(Clone)]
+pub struct OAuthClient {
+    pub client_id: String,
+    pub client_secret: String,
+    pub authorize_url: String,
+    pub token_url: String,
+    /// Where the connected account is read, when the token's answer does not say it (Google's Drive `about`).
+    pub account_url: Option<String>,
+}
+
+/// Without the client secret.
+impl fmt::Debug for OAuthClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OAuthClient")
+            .field("client_id", &self.client_id)
+            .field("authorize_url", &self.authorize_url)
+            .field("token_url", &self.token_url)
+            .field("account_url", &self.account_url)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The variables of one provider: `<PREFIX>_CLIENT_ID` and `<PREFIX>_CLIENT_SECRET` together, and each endpoint
+/// overridable, for a fake provider.
+struct ProviderVariables {
+    prefix: &'static str,
+    authorize_url: &'static str,
+    token_url: &'static str,
+    account_url: Option<&'static str>,
+}
+
+const NOTION: ProviderVariables = ProviderVariables {
+    prefix: "CREDENTIALS_NOTION",
+    authorize_url: "https://api.notion.com/v1/oauth/authorize",
+    token_url: "https://api.notion.com/v1/oauth/token",
+    account_url: None,
+};
+
+const GOOGLE: ProviderVariables = ProviderVariables {
+    prefix: "CREDENTIALS_GOOGLE",
+    authorize_url: "https://accounts.google.com/o/oauth2/v2/auth",
+    token_url: "https://oauth2.googleapis.com/token",
+    account_url: Some("https://www.googleapis.com/drive/v3/about?fields=user"),
+};
+
+fn read_provider(
+    read: &impl Fn(&str) -> Option<String>,
+    variables: &ProviderVariables,
+    problems: &mut Vec<String>,
+) -> Option<OAuthClient> {
+    let prefix = variables.prefix;
+    let client_id = read(&format!("{prefix}_CLIENT_ID"));
+    let client_secret = read(&format!("{prefix}_CLIENT_SECRET"));
+    let (client_id, client_secret) = match (client_id, client_secret) {
+        (None, None) => return None,
+        (Some(id), Some(secret)) => (id, secret),
+        (Some(_), None) => {
+            problems.push(format!(
+                "{prefix}_CLIENT_SECRET is missing while {prefix}_CLIENT_ID is set"
+            ));
+            return None;
+        }
+        (None, Some(_)) => {
+            problems.push(format!(
+                "{prefix}_CLIENT_ID is missing while {prefix}_CLIENT_SECRET is set"
+            ));
+            return None;
+        }
+    };
+    let mut url = |suffix: &str, default: &str| {
+        let name = format!("{prefix}_{suffix}");
+        let value = read(&name).unwrap_or_else(|| default.to_string());
+        if !(value.starts_with("https://") || value.starts_with("http://")) {
+            problems.push(format!("{name} is not an http or https address"));
+        }
+        value
+    };
+    let authorize_url = url("AUTHORIZE_URL", variables.authorize_url);
+    let token_url = url("TOKEN_URL", variables.token_url);
+    let account_url = variables.account_url.map(|default| url("ACCOUNT_URL", default));
+    Some(OAuthClient {
+        client_id,
+        client_secret,
+        authorize_url,
+        token_url,
+        account_url,
+    })
 }
 
 #[derive(Debug)]
@@ -91,6 +191,11 @@ impl Config {
             Some(value) => parse_callers(&value, &mut problems),
         };
 
+        let providers = Providers {
+            notion: read_provider(&read, &NOTION, &mut problems),
+            google: read_provider(&read, &GOOGLE, &mut problems),
+        };
+
         if !problems.is_empty() {
             return Err(ConfigError(problems));
         }
@@ -99,6 +204,7 @@ impl Config {
             database_url,
             encryption_key,
             callers,
+            providers,
         })
     }
 }
@@ -242,6 +348,59 @@ mod tests {
         let printed = format!("{ok:?}");
         assert!(
             !printed.contains(TOKEN) && !printed.contains("agora_credentials"),
+            "{printed}"
+        );
+    }
+
+    // fails if: half a client is accepted, an endpoint is not an address, or Debug prints the client secret
+    #[test]
+    fn a_provider_is_its_id_and_secret_together_and_debug_hides_the_secret() {
+        let tokens = format!("api={TOKEN}");
+        let base = [
+            ("CREDENTIALS_DATABASE_URL", "postgres://x/agora_credentials"),
+            ("CREDENTIALS_ENCRYPTION_KEY", KEY),
+            ("CREDENTIALS_CALLER_TOKENS", tokens.as_str()),
+        ];
+        let without = config(&base).unwrap();
+        assert!(without.providers.notion.is_none() && without.providers.google.is_none());
+
+        let half = config(&[base[0], base[1], base[2], ("CREDENTIALS_NOTION_CLIENT_ID", "notion-id")]).unwrap_err();
+        assert_eq!(
+            half.0,
+            vec!["CREDENTIALS_NOTION_CLIENT_SECRET is missing while CREDENTIALS_NOTION_CLIENT_ID is set"]
+        );
+
+        let bad_url = config(&[
+            base[0],
+            base[1],
+            base[2],
+            ("CREDENTIALS_GOOGLE_CLIENT_ID", "google-id"),
+            ("CREDENTIALS_GOOGLE_CLIENT_SECRET", "google-secret-zqcanary"),
+            ("CREDENTIALS_GOOGLE_TOKEN_URL", "ftp://token"),
+        ])
+        .unwrap_err();
+        assert_eq!(
+            bad_url.0,
+            vec!["CREDENTIALS_GOOGLE_TOKEN_URL is not an http or https address"]
+        );
+
+        let ok = config(&[
+            base[0],
+            base[1],
+            base[2],
+            ("CREDENTIALS_GOOGLE_CLIENT_ID", "google-id"),
+            ("CREDENTIALS_GOOGLE_CLIENT_SECRET", "google-secret-zqcanary"),
+        ])
+        .unwrap();
+        let google = ok.providers.google.clone().unwrap();
+        assert_eq!(google.token_url, "https://oauth2.googleapis.com/token");
+        assert_eq!(
+            google.account_url.as_deref(),
+            Some("https://www.googleapis.com/drive/v3/about?fields=user")
+        );
+        let printed = format!("{ok:?}");
+        assert!(
+            printed.contains("google-id") && !printed.contains("zqcanary"),
             "{printed}"
         );
     }

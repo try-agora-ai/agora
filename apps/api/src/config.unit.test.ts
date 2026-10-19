@@ -269,6 +269,29 @@ it("reads the Connectors' address with its token, and without both the Library h
   );
 });
 
+// fails if: the vault's address and token are not read together, or a short token starts the API (#247)
+it("reads the vault's address with its token, and without both the Library connects no source", () => {
+  const vault = {
+    CREDENTIALS_URL: "http://credentials.internal:3200",
+    CREDENTIALS_API_TOKEN: "a-token-of-at-least-thirty-two-chars",
+  };
+
+  expect(loadConfig({ ...valid, ...vault }).credentials).toEqual({
+    url: "http://credentials.internal:3200",
+    token: "a-token-of-at-least-thirty-two-chars",
+  });
+  expect(loadConfig(valid).credentials).toBeUndefined();
+  expect(() => loadConfig({ ...valid, CREDENTIALS_URL: vault.CREDENTIALS_URL })).toThrow(
+    "CREDENTIALS_API_TOKEN is required",
+  );
+  expect(() => loadConfig({ ...valid, CREDENTIALS_API_TOKEN: vault.CREDENTIALS_API_TOKEN })).toThrow(
+    "CREDENTIALS_URL is required",
+  );
+  expect(() => loadConfig({ ...valid, ...vault, CREDENTIALS_API_TOKEN: "short" })).toThrow(
+    "CREDENTIALS_API_TOKEN is invalid",
+  );
+});
+
 // fails if: the limits of a file sent to the Library are not 50 MB of every type it takes (#2, D2) by default, or not
 // the configured ones
 it.each([

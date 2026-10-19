@@ -27,8 +27,16 @@ export {
   RoomCollectionParam,
   UnlinkCollectionBody,
 } from "./collections.ts";
+export {
+  ConnectionCallbackQuery,
+  ConnectionErrorCode,
+  ConnectionListResponse,
+  StartConnectionBody,
+  StartConnectionResponse,
+} from "./connections.ts";
 export { ConnectorsContract } from "./connectors.ts";
 export { CoreContract } from "./core.generated.ts";
+export { CredentialsContract } from "./credentials.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
 export { HealthResponse } from "./health.ts";
 export {

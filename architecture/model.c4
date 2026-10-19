@@ -319,7 +319,10 @@ model {
           Connectors pela porta LibrarySources (ADR-0046). Vincula Collections às
           Rooms e as desvincula (room_collection), com collection.added e
           collection.removed gravados pelo escritor único da Room na mesma transação,
-          e recusa remover uma Collection vinculada (#248, ADR-0047).
+          e recusa remover uma Collection vinculada (#248, ADR-0047). O Owner conecta
+          o Notion e o Drive por OAuth com um state de uso único, guardado só pelo hash;
+          o cofre monta o endereço e troca o código, e a Connection guarda quem
+          conectou, quando e a conta (ADR-0044, #247).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -588,8 +591,11 @@ model {
         PKCE. Fork do serviço de OAuth da Dust. Já guarda os tokens de uma Connection
         com ChaCha20-Poly1305, a chave do ambiente e o workspace e a Connection como
         dado associado, em banco próprio; só os Connectors leem o access token
-        (#243, ADR-0043). Fluxo OAuth e renovação na #247. Os tipos trocados com o
-        lado TypeScript são gerados a partir do Rust (DEC-058, ADR-0002).
+        (#243, ADR-0043). Só ele conhece o client secret: monta o endereço de
+        autorização, troca o código, lê a conta conectada e renova o access token
+        perto de vencer, com trava por credencial, sem gravar por cima de uma
+        substituição; invalid_grant marca a credencial inválida (#247). Os tipos trocados com o lado TypeScript são gerados a partir
+        do Rust (DEC-058, ADR-0002).
       '''
       metadata {
         origem 'Fork do serviço oauth da Dust (MIT), ~5 mil linhas'
@@ -715,10 +721,10 @@ model {
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
   agora.api.library -> agora.core.index 'lista data sources e filhos de um nó; confere que os nós escolhidos existem; remove data source'
-  agora.api.library -> agora.oauth 'inicia conexões de fontes'
+  agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.connectors 'envia arquivos e lista o estado de cada um (HTTP interno, com token; ADR-0046)'
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
-  agora.api.library -[dados]-> agora.postgres 'conexões, Collections e Views (versão e auditoria), status de sync'
+  agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria), status de sync'
   agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.library -> agora.api.roomEngine 'vincula e desvincula Collections da Room pelo appendEvent, na mesma transação (collection.added, collection.removed)'
   agora.api.catalog -> agora.oauth 'conexões de servidores MCP'
@@ -762,7 +768,7 @@ model {
   temporal -[async]-> agora.upsertQueue 'executa o workflow de cada item'
   agora.connectors -> notion 'lê páginas e bases'
   agora.connectors -> drive 'lê arquivos e mudanças'
-  agora.connectors -> agora.oauth 'tokens da conexão'
+  agora.connectors -> agora.oauth 'access token da conexão, renovado pelo cofre'
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
   agora.connectors -[dados]-> agora.blob 'arquivos enviados à Library (ADR-0046)'
   agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044)'
@@ -784,8 +790,8 @@ model {
   agora.core.search -[dados]-> agora.postgres 'nós e hierarquia (só leitura)'
 
   agora.oauth -[dados]-> agora.postgres 'credenciais cifradas'
-  agora.oauth -> notion 'OAuth'
-  agora.oauth -> drive 'OAuth'
+  agora.oauth -> notion 'OAuth: troca do código, conta do workspace e renovação'
+  agora.oauth -> drive 'OAuth: troca do código, conta (Drive API about) e renovação'
   agora.oauth -> mcpExterno 'OAuth de servidores MCP'
   agora.classifier -> jev 'checagem de apoio'
 }

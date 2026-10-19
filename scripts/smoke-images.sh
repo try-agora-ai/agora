@@ -10,7 +10,7 @@ env_probe_dir=""
 cleanup() {
   docker rm -f -v "$id-web" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
     "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" "$id-credentials" \
-    "$id-otlp-credentials" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
+    "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" "agora-core:$id" \
     "agora-credentials:$id" "agora-connectors:$id" >/dev/null 2>&1 || true
@@ -523,6 +523,40 @@ sealed=$(docker exec "$id-postgres" psql -U agora -d agora_credentials -tAc \
 wait_for "the store's span at the OTLP receiver; check the telemetry of rust/crates/credentials" \
   sh -c "docker logs '$id-otlp-credentials' 2>&1 | grep -q 'store span'"
 docker rm -f -v "$id-credentials" "$id-otlp-credentials" >/dev/null
+
+# fails if: the vault's image cannot build Google's address with drive.readonly, offline and consent, exchange a code at
+# the provider for a credential with the account that authorized, or hand its access token to the Connectors (#247)
+echo "== credentials: the OAuth flow of Google against a fake provider"
+docker run -d --name "$id-oauth" --network "$id" --network-alias oauth \
+  -v "$PWD/scripts/smoke-fake-oauth.mjs:/smoke/fake-oauth.mjs:ro" --entrypoint node \
+  "$(grep -m1 '^FROM node:24-slim' apps/run-worker/Dockerfile | awk '{print $2}')" /smoke/fake-oauth.mjs >/dev/null
+start_credentials -e CREDENTIALS_GOOGLE_CLIENT_ID=smoke-client -e CREDENTIALS_GOOGLE_CLIENT_SECRET=smoke-client-secret \
+  -e CREDENTIALS_GOOGLE_TOKEN_URL=http://oauth:8090/google/token \
+  -e CREDENTIALS_GOOGLE_ACCOUNT_URL=http://oauth:8090/google/about
+credentials="http://$(docker port "$id-credentials" 3200/tcp | head -n1)"
+wait_for "GET /health on the vault, with Google's client" curl -fsS "$credentials/health"
+redirect=http://web.test/api/library/connections/callback
+address=$(curl -fsS -X POST "$credentials/v1/oauth/authorization-url" -H "authorization: Bearer $credentials_api" \
+  -H "content-type: application/json" -d "{\"provider\":\"google_drive\",\"state\":\"smoke-state\",\"redirect_uri\":\"$redirect\"}")
+for wanted in 'drive.readonly' 'access_type=offline' 'prompt=consent' 'state=smoke-state' 'client_id=smoke-client'; do
+  echo "$address" | grep -q "$wanted" ||
+    { echo "Google's authorization address lacks $wanted; got: $address" >&2; exit 1; }
+done
+connected=$(curl -fsS -X POST "$credentials/v1/oauth/connect" -H "authorization: Bearer $credentials_api" \
+  -H "content-type: application/json" \
+  -d "{\"workspace_id\":\"workspace_0199e5c2-0000-7000-8000-000000000002\",\"connection_id\":\"connection_0199e5c2-0000-7000-8000-000000000009\",\"provider\":\"google_drive\",\"code\":\"smoke-code\",\"redirect_uri\":\"$redirect\"}")
+echo "$connected" | grep -q '"email":"agora-admin@smoke.test"' ||
+  { echo "the vault did not exchange the code for a credential with the account; got: $connected" >&2; exit 1; }
+oauth_credential=$(echo "$connected" | sed -E 's/.*"credential_id":"([^"]+)".*/\1/')
+curl -fsS -X POST "$credentials/v1/credentials/access-token" -H "authorization: Bearer $credentials_connectors" \
+  -H "content-type: application/json" \
+  -d "{\"workspace_id\":\"workspace_0199e5c2-0000-7000-8000-000000000002\",\"credential_id\":\"$oauth_credential\"}" |
+  grep -q '"access_token":"smoke-access-1"' ||
+  { echo "the vault did not give the Connectors the access token of the exchanged code" >&2; exit 1; }
+if docker logs "$id-credentials" 2>&1 | grep -Eq 'smoke-code|smoke-access|smoke-refresh|smoke-client-secret|smoke-state'; then
+  echo "the vault's log carries the code, a token, the client secret or the state" >&2; exit 1
+fi
+docker rm -f -v "$id-credentials" "$id-oauth" >/dev/null
 
 echo "== api: 503 with Redis down"
 docker stop "$id-redis" >/dev/null

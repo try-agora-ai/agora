@@ -1,12 +1,17 @@
-//! The bodies of the internal HTTP API. A token travels only inside `Secret`, whose `Debug` never prints it.
+//! The bodies of the internal HTTP API. A token travels only inside `Secret`, whose `Debug` never prints it. The
+//! TypeScript side does not write these by hand: `bun run core:schemas` prints their JSON Schema
+//! (`credentials-schemas`) and turns it into Zod in packages/contracts (ADR-0002, ADR-0043). `bun run verify` fails
+//! while this file differs from the one the schemas were made from.
 
+use std::borrow::Cow;
 use std::fmt;
 
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
 
-/// A token. It can be read from a request and written to the one response that hands it out, and nothing else
+/// A token, a code or a state. It can be read from a request and written to the one response that hands it out, and nothing else
 /// prints it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
@@ -28,6 +33,17 @@ impl fmt::Debug for Secret {
     }
 }
 
+/// A string that is not empty: the schema says what the deserializer checks.
+impl JsonSchema for Secret {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("Secret")
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "string", "minLength": 1 })
+    }
+}
+
 /// Without quoting the value in the error, as serde would for a string that is not what it expected.
 impl<'de> Deserialize<'de> for Secret {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -39,23 +55,24 @@ impl<'de> Deserialize<'de> for Secret {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Provider {
     Notion,
     GoogleDrive,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CredentialStatus {
     Active,
-    /// The provider stopped accepting the tokens; the Owner reconnects, which replaces them.
+    // The provider stopped accepting the tokens; the Owner reconnects, which replaces them. A plain comment, so the
+    // schema stays a plain enum.
     Invalid,
 }
 
 /// The account at the provider that granted the tokens.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectedAccount {
     pub id: String,
@@ -63,7 +80,7 @@ pub struct ConnectedAccount {
     pub email: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Tokens {
     pub access_token: Secret,
@@ -72,7 +89,7 @@ pub struct Tokens {
     pub access_token_expires_at_ms: Option<i64>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StoreCredentialRequest {
     pub workspace_id: WorkspaceId,
@@ -82,13 +99,13 @@ pub struct StoreCredentialRequest {
     pub account: ConnectedAccount,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct StoreCredentialResponse {
     pub credential_id: CredentialId,
 }
 
 /// One credential, inside the workspace of the request.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CredentialRequest {
     pub workspace_id: WorkspaceId,
@@ -96,7 +113,7 @@ pub struct CredentialRequest {
 }
 
 /// The reconnection: new tokens, and the account that granted them.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReplaceTokensRequest {
     pub workspace_id: WorkspaceId,
@@ -106,7 +123,7 @@ pub struct ReplaceTokensRequest {
 }
 
 /// Everything about a credential but its tokens.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct CredentialMetadata {
     pub credential_id: CredentialId,
     pub connection_id: ConnectionId,
@@ -119,25 +136,56 @@ pub struct CredentialMetadata {
     pub updated_at_ms: i64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct AccessTokenResponse {
     pub access_token: Secret,
     pub access_token_expires_at_ms: Option<i64>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct RetireCredentialResponse {
     pub credential_id: CredentialId,
     pub retired_at_ms: i64,
 }
 
-#[derive(Debug, Serialize)]
+/// The provider's address where an Owner authorizes (#247). The API keeps the state; the vault only puts it in.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AuthorizationUrlRequest {
+    pub provider: Provider,
+    pub state: Secret,
+    pub redirect_uri: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AuthorizationUrlResponse {
+    pub authorization_url: String,
+}
+
+/// The code the provider gave back, to exchange for tokens kept as the credential of the Connection (#247).
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectRequest {
+    pub workspace_id: WorkspaceId,
+    pub connection_id: ConnectionId,
+    pub provider: Provider,
+    pub code: Secret,
+    pub redirect_uri: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ConnectResponse {
+    pub credential_id: CredentialId,
+    pub account: ConnectedAccount,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct HealthResponse {
     pub status: String,
 }
 
 /// The closed list of error codes (ADR-0011).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
     InvalidRequest,
@@ -146,6 +194,12 @@ pub enum ErrorCode {
     CredentialNotFound,
     CredentialExists,
     CredentialInvalid,
+    // The vault has no client for the provider (#239 creates the apps).
+    ProviderNotConfigured,
+    // The provider did not take the code: used, expired or of another client.
+    CodeRefused,
+    // The provider did not answer, or answered with an error of its own.
+    ProviderUnavailable,
     NotFound,
     Internal,
 }
@@ -159,6 +213,9 @@ impl ErrorCode {
             Self::CredentialNotFound => "credential_not_found",
             Self::CredentialExists => "credential_exists",
             Self::CredentialInvalid => "credential_invalid",
+            Self::ProviderNotConfigured => "provider_not_configured",
+            Self::CodeRefused => "code_refused",
+            Self::ProviderUnavailable => "provider_unavailable",
             Self::NotFound => "not_found",
             Self::Internal => "internal",
         }
@@ -166,7 +223,7 @@ impl ErrorCode {
 }
 
 /// RFC 9457.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct Problem {
     #[serde(rename = "type")]
     pub kind: String,
@@ -175,4 +232,28 @@ pub struct Problem {
     pub code: ErrorCode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+}
+
+/// The JSON Schema of every type above, under `$defs` by type name, with the keys in order: the same types always
+/// print the same file.
+pub fn json_schema() -> serde_json::Value {
+    let mut generator = schemars::generate::SchemaSettings::draft2020_12().into_generator();
+    generator.subschema_for::<StoreCredentialRequest>();
+    generator.subschema_for::<StoreCredentialResponse>();
+    generator.subschema_for::<CredentialRequest>();
+    generator.subschema_for::<ReplaceTokensRequest>();
+    generator.subschema_for::<CredentialMetadata>();
+    generator.subschema_for::<AccessTokenResponse>();
+    generator.subschema_for::<RetireCredentialResponse>();
+    generator.subschema_for::<AuthorizationUrlRequest>();
+    generator.subschema_for::<AuthorizationUrlResponse>();
+    generator.subschema_for::<ConnectRequest>();
+    generator.subschema_for::<ConnectResponse>();
+    generator.subschema_for::<HealthResponse>();
+    generator.subschema_for::<Problem>();
+    let definitions = generator.take_definitions(true);
+    serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": definitions,
+    })
 }
