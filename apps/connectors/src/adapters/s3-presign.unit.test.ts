@@ -7,14 +7,11 @@ it("signs the address of AWS's own example as AWS does", () => {
   // https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html, "An example presigned URL".
   const url = presignGetUrl(
     {
-      endpoint: "https://s3.amazonaws.com",
       region: "us-east-1",
-      bucket: "examplebucket",
       accessKeyId: "AKIAIOSFODNN7EXAMPLE",
       secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-      forcePathStyle: false,
     },
-    "test.txt",
+    { protocol: "https:", hostname: "examplebucket.s3.amazonaws.com", path: "/test.txt" },
     { now: new Date("2013-05-24T00:00:00Z"), expiresInSeconds: 86_400 },
   );
 
@@ -27,19 +24,12 @@ it("signs the address of AWS's own example as AWS does", () => {
   );
 });
 
-// fails if: the bucket of a path-style server, or a key with characters to escape, does not reach the address
-it("puts the bucket in the path when asked, and escapes each part of the key", () => {
+// fails if: the port of the endpoint is left out of the address or of the host signed, so a local server refuses it
+it("keeps the port in the address it signs", () => {
   const url = new URL(
     presignGetUrl(
-      {
-        endpoint: "http://localhost:7070",
-        region: "us-east-1",
-        bucket: "agora-connectors",
-        accessKeyId: "agora",
-        secretAccessKey: "agora-local-secret",
-        forcePathStyle: true,
-      },
-      "files/a b/plan (1).md",
+      { region: "us-east-1", accessKeyId: "agora", secretAccessKey: "agora-local-secret" },
+      { protocol: "http:", hostname: "localhost", port: 7070, path: "/agora-connectors/files/a%20b/plan%20%281%29.md" },
       { now: new Date("2026-10-19T12:00:00Z"), expiresInSeconds: 300 },
     ),
   );

@@ -3,8 +3,8 @@ import type { S3BlobStoreOptions } from "./s3-blob-store.ts";
 
 // #250: an address that downloads one object for a few minutes, signed in its query by AWS Signature Version 4
 // (https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html). Written here rather than taken from
-// @aws-sdk/s3-request-presigner, a dependency the issue did not authorize; the unit test holds it to AWS's own example
-// and the integration test to the S3 server of compose.yaml.
+// @aws-sdk/s3-request-presigner, a dependency the issue did not authorize; only the signature is ours, the address is
+// the SDK's. The unit test holds it to AWS's own example and the integration test to the S3 server of compose.yaml.
 
 /** RFC 3986 escaping, as the signature asks: `encodeURIComponent` leaves `!'()*` as they are. */
 const encodeRfc3986 = (value: string) =>
@@ -13,16 +13,20 @@ const encodeRfc3986 = (value: string) =>
 const hmac = (key: Buffer | string, data: string) => createHmac("sha256", key).update(data, "utf8").digest();
 const sha256 = (data: string) => createHash("sha256").update(data, "utf8").digest("hex");
 
-/** A GET of `key` signed at `now` for `expiresInSeconds`; the host is the only header signed. */
+/** Where a request goes, as the SDK built it: the path already escaped and holding the endpoint's own path. */
+export type S3Address = { protocol: string; hostname: string; port?: number | undefined; path: string };
+
+/**
+ * A GET of the object at `address` signed at `now` for `expiresInSeconds`; the host is the only header signed. The
+ * address comes from the SDK (`s3-blob-store.ts`), which alone decides the host, the path style and the escaping.
+ */
 export function presignGetUrl(
-  options: S3BlobStoreOptions,
-  key: string,
+  options: Pick<S3BlobStoreOptions, "region" | "accessKeyId" | "secretAccessKey">,
+  address: S3Address,
   at: { now: Date; expiresInSeconds: number },
 ): string {
-  const endpoint = new URL(options.endpoint ?? `https://s3.${options.region}.amazonaws.com`);
-  const escapedKey = key.split("/").map(encodeRfc3986).join("/");
-  const host = options.forcePathStyle ? endpoint.host : `${options.bucket}.${endpoint.host}`;
-  const path = options.forcePathStyle ? `/${encodeRfc3986(options.bucket)}/${escapedKey}` : `/${escapedKey}`;
+  const host = address.port === undefined ? address.hostname : `${address.hostname}:${address.port}`;
+  const path = address.path;
   const amzDate = at.now
     .toISOString()
     .replace(/[-:]/g, "")
@@ -46,5 +50,5 @@ export function presignGetUrl(
     "aws4_request",
   );
   const signature = hmac(signingKey, stringToSign).toString("hex");
-  return `${endpoint.protocol}//${host}${path}?${query}&X-Amz-Signature=${signature}`;
+  return `${address.protocol}//${host}${path}?${query}&X-Amz-Signature=${signature}`;
 }
