@@ -37,3 +37,32 @@ export const documentUpsert = pgTable(
     ),
   ],
 );
+
+/**
+ * A file an Owner sent to the Library (#246): where it is in the object storage and which upsert took its text to the
+ * Core, whose row says how that ended. The name is kept to list the file; it never goes to a log.
+ */
+export const uploadedFile = pgTable(
+  "uploaded_file",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    /** The API's Connection of kind `files`, bare (ADR-0013); the API's database holds the row. */
+    connectionId: uuid("connection_id").notNull(),
+    /** The Core's data source of that Connection, bare. */
+    dataSourceId: uuid("data_source_id").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: ["md", "txt"] }).notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    /** The object of the file as it was sent. */
+    blobKey: text("blob_key").notNull(),
+    upsertId: uuid("upsert_id")
+      .notNull()
+      .references(() => documentUpsert.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("uploaded_file_kind_check", sql`${table.kind} in ('md', 'txt')`),
+    index("uploaded_file_connection_idx").on(table.workspaceId, table.connectionId, table.createdAt),
+  ],
+);

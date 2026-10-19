@@ -12,6 +12,11 @@ const PREFIXES = {
   // #15: the typing message already accepts an agent author; the agent entity itself comes with its own issue.
   agent: "agent",
   run: "run",
+  // #246: a Connection of the workspace to a source (glossary), and a file sent to its Library.
+  connection: "connection",
+  file: "file",
+  // ADR-0044: one document's trip on the Connectors' upsert queue, the id of its workflow.
+  upsert: "upsert",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -36,3 +41,5 @@ export const RoomId = publicIdSchema("room");
 export const InviteId = publicIdSchema("invite");
 export const AgentId = publicIdSchema("agent");
 export const RunId = publicIdSchema("run");
+export const ConnectionId = publicIdSchema("connection");
+export const FileId = publicIdSchema("file");
