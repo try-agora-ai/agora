@@ -75,8 +75,13 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
   }
 
   const noAccess = linkable !== null && linkable.length === 0 && linked.length === 0;
+  // `linkable` is read once, when the dialog opens; a Collection linked since (one of a batch that failed further on)
+  // comes back in `linked` and counts only there.
+  const inRoom = new Set(linked.map((collection) => collection.id));
   const options = [
-    ...(linkable ?? []).map((collection) => ({ ...collection, linked: false })),
+    ...(linkable ?? [])
+      .filter((collection) => !inRoom.has(collection.id))
+      .map((collection) => ({ ...collection, linked: false })),
     ...linked.map((collection) => ({ id: collection.id, name: collection.name, linked: true })),
   ].sort((a, b) => a.name.localeCompare(b.name));
   return (

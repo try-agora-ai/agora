@@ -100,6 +100,78 @@ it("an admin adds a Collection: the dialog marks the one already in the Room, an
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+// fails if: after the first of two Collections is linked and the second fails, the first shows twice or can be chosen
+// again instead of being listed as in the Room
+it("when the second of two Collections fails, the first is listed once, in the Room, and only the second is left to add", async () => {
+  const MARKETING = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3";
+  const api = renderRoom({
+    [COLLECTIONS]: [
+      { status: 200, body: { collections: [] } },
+      { status: 200, body: { collections: [linked(MARKETING, "Marketing")] } },
+    ],
+    [LINKABLE]: {
+      status: 200,
+      body: {
+        collections: [
+          { id: MARKETING, name: "Marketing" },
+          { id: ONBOARDING, name: "Onboarding" },
+        ],
+      },
+    },
+    [`POST ${COLLECTIONS}`]: [
+      { status: 201, body: change(1, "collection.added", MARKETING, "Marketing") },
+      { status: 500, body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" } },
+    ],
+  });
+
+  const panel = await openCollections();
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Marketing/ }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 2 Collections" }));
+
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeTruthy();
+  await within(panel).findByText("Marketing");
+  const marketing = within(dialog).getAllByRole("checkbox", { name: /Marketing/ });
+  expect(marketing).toHaveLength(1);
+  expect(marketing[0]).toHaveProperty("disabled", true);
+  expect(within(dialog).getByText("In this Room")).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "Add 1 Collection" })).toBeTruthy();
+  expect(api.bodies).toEqual([
+    { eventId: expect.any(String), collectionId: MARKETING },
+    { eventId: expect.any(String), collectionId: ONBOARDING },
+  ]);
+});
+
+// fails if: a link whose answer was lost is tried again with a new eventId, so the API could link it twice (ADR-0030)
+it("an admin who tries again after a lost answer resends the same eventId", async () => {
+  const api = renderRoom({
+    [COLLECTIONS]: [
+      { status: 200, body: { collections: [] } },
+      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding")] } },
+    ],
+    [LINKABLE]: { status: 200, body: { collections: [{ id: ONBOARDING, name: "Onboarding" }] } },
+    [`POST ${COLLECTIONS}`]: [
+      new TypeError("Failed to fetch"),
+      { status: 201, body: change(1, "collection.added", ONBOARDING, "Onboarding") },
+    ],
+  });
+
+  const panel = await openCollections();
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
+
+  expect(await screen.findByRole("note")).toHaveProperty("textContent", "Ada Lovelace added the Collection Onboarding");
+  expect(api.bodies).toHaveLength(2);
+  expect(api.bodies[0]).toEqual({ eventId: expect.any(String), collectionId: ONBOARDING });
+  expect(api.bodies[1]).toEqual(api.bodies[0]);
+});
+
 // fails if: removing does not ask first, or the Room does not show who removed which Collection
 it("an admin removes a Collection after confirming, and the line joins the conversation", async () => {
   const api = renderRoom({
