@@ -5,12 +5,12 @@ Workspace Cargo dos serviços em Rust (ADR-0012): o núcleo de dados e o cofre d
 | Crate | O que é |
 | --- | --- |
 | `crates/core` (`agora-core`) | O Core: data sources, documentos divididos em trechos e com embeddings, e a busca só dentro do filtro (#238, ADR-0042). |
-| `crates/credentials` (`agora-credentials`) | Connection Credentials: o cofre dos tokens OAuth de cada Connection, cifrados com a chave do ambiente até a #99 (#243, ADR-0043). |
+| `crates/credentials` (`agora-credentials`) | Connection Credentials: o cofre dos tokens OAuth de cada Connection, cifrados com a chave do ambiente até a #99 (#243, ADR-0043); monta o endereço de autorização, troca o código e renova o token (#247). |
 
 O que vale para todos:
 
 - Cada serviço é dono do seu banco Postgres e o conhece por uma variável de ambiente própria (`CORE_DATABASE_URL`, `CREDENTIALS_DATABASE_URL`). Ninguém mais lê ou grava nessas tabelas.
-- O lado TypeScript fala com eles por HTTP, com tipos gerados a partir do Rust (`bun run core:schemas`; os do cofre nascem com o primeiro chamador, na #247), por uma porta em `packages/domain/src/ports/`.
+- O lado TypeScript fala com eles por HTTP, com tipos gerados a partir do Rust (`bun run core:schemas`, para o Core e o cofre), por uma porta em `packages/domain/src/ports/`.
 - Cada serviço tem a própria imagem de contêiner, construída com `rust/` como contexto, e recebe toda a configuração por variáveis de ambiente.
 - O `rust/Cargo.lock` é versionado: o CI roda o Cargo com `--locked`.
 
@@ -27,7 +27,7 @@ cargo run -p agora-core                 # o serviço, com as variáveis CORE_* d
 cargo run -p agora-credentials          # o cofre, com as variáveis CREDENTIALS_* do .env exportadas
 ```
 
-Mudou `crates/core/src/contract.rs` ou `ids.rs`? Rode `bun run core:schemas` na raiz e versione os dois arquivos gerados; o `bun run verify` falha até isso. Sem `cargo` instalado, aponte `CARGO` para um programa que faça o papel dele.
+Mudou `contract.rs` ou `ids.rs` de `crates/core` ou de `crates/credentials`? Rode `bun run core:schemas` na raiz e versione os dois arquivos gerados; o `bun run verify` falha até isso. Sem `cargo` instalado, aponte `CARGO` para um programa que faça o papel dele.
 
 ## Código derivado da Dust
 

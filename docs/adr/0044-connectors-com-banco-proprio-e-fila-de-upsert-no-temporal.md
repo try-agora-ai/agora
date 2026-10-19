@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-18
-Origem: #244. Aplica as decisões de engenharia do épico #2 ("Decisões já tomadas"), o ADR-0004 e o DEC-053.
+Origem: #244. Aplica as decisões de engenharia do épico #2 ("Decisões já tomadas"), o ADR-0004 e o DEC-053. Emendado pela #247 (2026-10-19): o fluxo OAuth com que um Owner conecta uma fonte e o `state` contra CSRF.
 
 ## Contexto
 
@@ -19,6 +19,10 @@ O épico 2 traz documentos do Notion, do Drive e de arquivos enviados até o Cor
 - **Resultado por documento:** `indexed`, `truncated` (o Core cortou no teto e devolveu `truncated`) ou `failed` com o código do motivo, com o número de tentativas e os bytes que o Core guardou. Nunca o texto, o título nem a mensagem do Core, que pode citar o documento.
 - **Armazenamento de objetos atrás da porta `BlobStore`**, com o adaptador S3 (`@aws-sdk/client-s3`, só em `src/adapters`). No staging, o bucket do Railway; aqui e no CI, o gateway S3 da Versity (`versity/versitygw`, Apache 2.0) sobre uma pasta, com digest fixo no `compose.yaml`. Só os Connectors falam com o armazenamento.
 - **As fontes (#251, #253):** OAuth de um Owner, com uma credencial por workspace, guardada no cofre; mudanças e exclusões descobertas por varredura periódica, sem webhook; os arquivos enviados (#246) também moram nos Connectors e no mesmo armazenamento.
+- **Conectar uma fonte por OAuth (#247), como na Dust:** a API tem a sessão e decide a permissão; o cofre (ADR-0043) é o único que conhece o client secret, monta o endereço de autorização, troca o código e renova o token. Os Connectors nunca veem o fluxo: recebem do cofre o access token, já renovado.
+  - **Início** (`POST /library/connections/start`, só Owner, `canManageLibrary` com o papel lido no banco sob a linha do workspace): a API sorteia o `state` (32 bytes, base64url), grava só o SHA-256 dele em `oauth_state`, ligado à pessoa, ao workspace e ao provedor, com 10 minutos de validade, e pede ao cofre o endereço, depois de fechar a transação. O Google pede `drive.readonly`, `access_type=offline` e `prompt=consent`; o Notion, a integração pública (`owner=user`).
+  - **Retorno** (`GET /library/connections/callback`, na sessão de quem volta): o `state` é consumido por um `UPDATE … WHERE` com pessoa, workspace, hash, `consumed_at IS NULL` e `expires_at > agora`, que devolve o provedor. Desconhecido, vencido, já usado ou de outra pessoa dá `oauth_state_invalid` e não cria nada; a recusa no provedor (`error=access_denied`) é lida só depois do `state` válido. Então o cofre troca o código, fora de transação, e guarda os tokens como a credencial da Connection nova, cujo id a API sorteia antes; só depois a API grava a Connection (`notion` ou `google_drive`) com `connected_by`, `connected_at`, a conta conectada e o id da credencial. O navegador volta à tela `/library/connections` da web, com `connected=<id>` ou `error=<código>`, nunca com JSON.
+  - **Observabilidade:** uma linha de log no início e uma no retorno, por provedor e resultado, com workspace e Connection; nunca o `state`, o código ou um token. A linha de cada requisição já não leva a query.
 - **Telemetria** por OTLP como `agora-connectors` (ADR-0033): span por requisição HTTP (método, padrão da rota, status), os spans do workflow e da activity pelo interceptor do Temporal, e as métricas `agora.upsert.count`, `agora.upsert.attempts` e `agora.upsert.queue.duration`, todas só pelo estado final.
 - **Imagem** `apps/connectors/Dockerfile`, como a do worker de runs: Debian slim, workflows empacotados no build, e no `node_modules` só o `@temporalio/*` e o `pg`.
 
@@ -31,6 +35,9 @@ O épico 2 traz documentos do Notion, do Drive e de arquivos enviados até o Cor
 - **Migrations como passo à parte, como na API:** mais um serviço para orquestrar no deploy; o aplicador já trava contra duas réplicas (a mesma razão do ADR-0042).
 - **Webhook do Notion para exclusões:** pede um endereço público e assinatura por integração, e a varredura já é necessária para o que some sem aviso.
 - **HTTP e worker em processos separados:** dobra a imagem e o deploy antes de haver carga que peça escalar um sem o outro.
+- **O `state` num cookie assinado, sem tabela (#247):** o uso único exigiria guardar os consumidos de qualquer forma, e o cookie de terceiros do retorno depende do `SameSite`; a linha com o hash dá uso único por um `UPDATE` condicional e liga o `state` à pessoa do lado do servidor.
+- **O cofre recebendo o retorno do provedor direto (#247):** ele teria de conhecer a sessão e a permissão, que são da API, e ficaria exposto à internet.
+- **O cofre devolvendo os tokens para a API gravá-los:** o token passaria por um serviço que não precisa dele (ADR-0043: a API nunca lê token).
 
 ## Consequências
 
@@ -43,6 +50,7 @@ O épico 2 traz documentos do Notion, do Drive e de arquivos enviados até o Cor
 
 - `apps/connectors/src/workflows/upsert-document.wf.test.ts`, no ambiente de teste do Temporal, com o S3 local e um Core falso na borda da rede: o documento chega ao Core e o histórico não tem a palavra-canário do texto nem do título; com o Core falhando duas vezes, o documento é gravado uma vez, na terceira tentativa; o corte do Core fica registrado como `truncated`; recusa e Core fora até a última tentativa terminam `failed` com o motivo; o resultado só é lido no próprio workspace; o mesmo upsert lançado de novo não chama o Core.
 - `src/adapters/s3-blob-store.adapter.int.test.ts` contra o servidor local; `src/http/app.int.test.ts` (rota sem o token, com outro token ou sem o esquema recusada); `src/config.unit.test.ts` (só o próprio banco); `packages/telemetry/src/upsert-metrics.unit.test.ts`.
+- O fluxo OAuth (#247): `packages/domain/src/modules/library/connect-source.int.test.ts` (o `state` de outra pessoa, de outro workspace, desconhecido, já usado e vencido recusado sem criar nada; o prazo de 10 minutos; o member recusado; a recusa no provedor e o código recusado; Notion e Drive com quem conectou, a data e a conta; só o hash no banco; log sem `state` nem código), `oauth-state.unit.test.ts`, `apps/api/src/routes/library-connections.routes.int.test.ts` (o mesmo pela rota, com o redirecionamento à web) e `adapters/credentials/vault-connection-credentials.adapter.int.test.ts`; os testes do cofre estão no ADR-0043.
 - `./scripts/smoke-images.sh`: a imagem recusa partir sem `CONNECTORS_DATABASE_URL` mesmo com o banco da API, sobe duas vezes no mesmo banco, recusa a chamada sem token, leva um documento ao Core de verdade, onde a busca o encontra, e exporta o span do workflow.
 - `bun run check:deps` e o Biome: a lista do pacote, a raiz de `@agora/domain` e o SDK do S3 fora dos adaptadores barrados.
 
@@ -52,4 +60,4 @@ Quando a carga pedir escalar o HTTP e o worker em separado, quando a ordem entre
 
 ## Em linguagem simples
 
-Os Connectors são a parte do Ágora que traz os documentos das ferramentas dos clientes para a busca. Cada documento entra numa fila: o texto vai para um depósito de arquivos, e só um número de referência passa pelo sistema que organiza as tarefas, para o texto não ficar guardado lá. Se o núcleo de busca estiver fora do ar, a fila tenta de novo, esperando cada vez mais, e registra no fim se o documento entrou inteiro, entrou cortado por ser grande demais, ou falhou, e por quê. O custo é mais um serviço e mais um depósito para manter; o risco é o depósito crescer com documentos já indexados até haver uma regra para apagá-los.
+Os Connectors são a parte do Ágora que traz os documentos das ferramentas dos clientes para a busca. Para ligar o Notion ou o Drive, o Owner é levado à tela de autorização do serviço e volta ao Ágora com um bilhete de uso único, que só vale para quem o pediu e por dez minutos; as senhas de acesso que o serviço dá ficam guardadas no cofre, e nem a API as vê. Cada documento entra numa fila: o texto vai para um depósito de arquivos, e só um número de referência passa pelo sistema que organiza as tarefas, para o texto não ficar guardado lá. Se o núcleo de busca estiver fora do ar, a fila tenta de novo, esperando cada vez mais, e registra no fim se o documento entrou inteiro, entrou cortado por ser grande demais, ou falhou, e por quê. O custo é mais um serviço e mais um depósito para manter; o risco é o depósito crescer com documentos já indexados até haver uma regra para apagá-los.
