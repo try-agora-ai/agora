@@ -5,7 +5,9 @@ export type FakeOpenAiAnswer =
   | { kind: "reply"; text: string; usage: { input: number; output: number; cached?: number } }
   | { kind: "status"; status: number }
   /** Streams the text a piece at a time and never finishes: the caller has to abort. */
-  | { kind: "endless"; piece: string };
+  | { kind: "endless"; piece: string }
+  /** #250: asks to call the function `name` with `args`, as the model does to use a tool. */
+  | { kind: "tool_call"; name: string; args: Record<string, unknown>; usage: { input: number; output: number } };
 
 type ReceivedRequest = { path: string; authorization: string | undefined; body: unknown };
 
@@ -67,8 +69,42 @@ export class FakeOpenAiResponses {
       if (!response.writableFinished) this.closedEarly += 1;
     });
     const send = (event: Record<string, unknown>) => response.write(`data: ${JSON.stringify(event)}\n\n`);
-    const item = { id: "msg_fake", type: "message", role: "assistant", status: "in_progress", content: [] };
+    const completed = (usage: { input: number; output: number; cached?: number }) => {
+      const cached = usage.cached ?? 0;
+      send({
+        type: "response.completed",
+        response: {
+          id: "resp_fake",
+          status: "completed",
+          usage: {
+            input_tokens: usage.input + cached,
+            input_tokens_details: { cached_tokens: cached },
+            output_tokens: usage.output,
+            output_tokens_details: { reasoning_tokens: 0 },
+            total_tokens: usage.input + cached + usage.output,
+          },
+        },
+      });
+      response.end();
+    };
     send({ type: "response.created", response: { id: "resp_fake", status: "in_progress" } });
+    if (answer.kind === "tool_call") {
+      const call = { id: "fc_fake", type: "function_call", call_id: `call_${this.requests.length}`, name: answer.name };
+      send({
+        type: "response.output_item.added",
+        output_index: 0,
+        item: { ...call, arguments: "", status: "in_progress" },
+      });
+      const args = JSON.stringify(answer.args);
+      send({
+        type: "response.output_item.done",
+        output_index: 0,
+        item: { ...call, arguments: args, status: "completed" },
+      });
+      completed(answer.usage);
+      return;
+    }
+    const item = { id: "msg_fake", type: "message", role: "assistant", status: "in_progress", content: [] };
     send({ type: "response.output_item.added", output_index: 0, item });
     if (answer.kind === "endless") {
       const timer = setInterval(() => {
@@ -83,21 +119,6 @@ export class FakeOpenAiResponses {
       output_index: 0,
       item: { ...item, status: "completed", content: [{ type: "output_text", text: answer.text, annotations: [] }] },
     });
-    const cached = answer.usage.cached ?? 0;
-    send({
-      type: "response.completed",
-      response: {
-        id: "resp_fake",
-        status: "completed",
-        usage: {
-          input_tokens: answer.usage.input + cached,
-          input_tokens_details: { cached_tokens: cached },
-          output_tokens: answer.usage.output,
-          output_tokens_details: { reasoning_tokens: 0 },
-          total_tokens: answer.usage.input + cached + answer.usage.output,
-        },
-      },
-    });
-    response.end();
+    completed(answer.usage);
   }
 }

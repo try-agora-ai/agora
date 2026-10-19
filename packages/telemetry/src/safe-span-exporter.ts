@@ -13,6 +13,7 @@ import {
   ATTR_DB_QUERY_TEXT,
   ATTR_TEMPORAL_WORKFLOW_ID,
   GEN_AI_OPERATION_CHAT,
+  GEN_AI_OPERATION_EXECUTE_TOOL,
   HTTP_METHOD_OTHER,
   HTTP_METHODS,
   PG_CONNECTION_SPANS,
@@ -21,6 +22,7 @@ import {
   SQL_OPERATION_OTHER,
   SQL_OPERATIONS,
   TEMPORAL_SPAN_OPERATIONS,
+  TOOL_NAME,
   UNKNOWN_SPAN_NAME,
 } from "./names.ts";
 
@@ -86,6 +88,12 @@ function isModelSpanName(name: string): boolean {
   return operation === GEN_AI_OPERATION_CHAT && model !== undefined && rest.length === 0 && MODEL_ID.test(model);
 }
 
+/** #250: `execute_tool <tool>`, the tool a name of the code. */
+function isToolSpanName(name: string): boolean {
+  const [operation, tool, ...rest] = name.split(" ");
+  return operation === GEN_AI_OPERATION_EXECUTE_TOOL && tool !== undefined && rest.length === 0 && TOOL_NAME.test(tool);
+}
+
 // Drizzle quotes every identifier; the table is the first one after the keyword that names it.
 const TABLE = /\b(?:from|into|update)\s+"([a-z_][a-z0-9_]*)"/i;
 
@@ -124,7 +132,8 @@ function sanitizeSpan(span: ReadableSpan): ReadableSpan {
     !PG_CONNECTION_SPANS.has(name) &&
     !isServerSpanName(name) &&
     !isTemporalSpanName(name) &&
-    !isModelSpanName(name)
+    !isModelSpanName(name) &&
+    !isToolSpanName(name)
   ) {
     name = UNKNOWN_SPAN_NAME;
   }

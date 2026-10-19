@@ -5,7 +5,7 @@ import {
   type RoomResponse,
   toPublicId,
 } from "@agora/contracts";
-import type { Mention, RoomDetail, RoomEvent, RoomView } from "@agora/domain";
+import type { Mention, MessageCitation, RoomDetail, RoomEvent, RoomView } from "@agora/domain";
 
 export const toRoomSummaryDto = (room: RoomView): RoomCreatedResponse => ({
   id: toPublicId("room", room.id),
@@ -31,6 +31,27 @@ export const toMentionDto = <M extends Mention>(mention: M): M => ({
   ...mention,
   id: toPublicId(mention.type, mention.id),
 });
+
+type CitationDto = NonNullable<Extract<RoomEventDto, { type: "message.posted" }>["payload"]["citations"]>[number];
+
+/** #250: a citation of an agent's reply, in the ids of the API; a page with its address, a file with its id. */
+function toCitationDto(citation: MessageCitation): CitationDto {
+  const base = {
+    number: citation.number,
+    title: citation.title,
+    snippet: citation.snippet,
+    documentId: citation.documentId,
+    dataSourceId: toPublicId("dataSource", citation.dataSourceId),
+  };
+  if (citation.sourceKind === "file") {
+    return {
+      ...base,
+      sourceKind: "file",
+      fileId: citation.fileId === null ? null : toPublicId("file", citation.fileId),
+    };
+  }
+  return { ...base, sourceKind: citation.sourceKind, sourceUrl: citation.sourceUrl };
+}
 
 /** The database form of a mention; `undefined` when its id is not of its type. */
 export function fromMentionDto<M extends { type: Mention["type"]; id: string }>(mention: M): M | undefined {
@@ -89,8 +110,13 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     if (event.author.type === "system") throw new Error("A message has the system as its author");
     const author = { type: event.author.type, id: toPublicId(event.author.type, event.author.id) };
     const { text, mentions, mentionSpans, replyToSeq } = event.payload;
-    // #19: the reply of an agent's run, with the seq of the request; it mentions no one.
-    if (replyToSeq !== undefined) return { ...header, type: event.type, author, payload: { text, replyToSeq } };
+    // #19: the reply of an agent's run, with the seq of the request; it mentions no one. #250: and its citations.
+    if (replyToSeq !== undefined) {
+      const { citations } = event.payload;
+      if (citations === undefined) return { ...header, type: event.type, author, payload: { text, replyToSeq } };
+      const cited = citations.map(toCitationDto);
+      return { ...header, type: event.type, author, payload: { text, replyToSeq, citations: cited } };
+    }
     // A message without mentions answers only its text, as before #17.
     if (mentions === undefined) return { ...header, type: event.type, author, payload: { text } };
     return {

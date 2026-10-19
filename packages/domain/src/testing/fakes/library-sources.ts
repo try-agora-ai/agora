@@ -53,6 +53,12 @@ export class FakeLibrarySources implements LibrarySources {
       .map((file) => this.toFile(file));
   }
 
+  /** An address that names the workspace and the file, for a test to tell which file it opens. */
+  async fileUrl(workspaceId: string, fileId: string): Promise<string | undefined> {
+    const file = this.files.find((candidate) => candidate.id === fileId && candidate.workspaceId === workspaceId);
+    return file && `https://files.test/${workspaceId}/${fileId}`;
+  }
+
   /** Ends the file's trip to the Core, as the upsert queue would. */
   finish(fileId: string, outcome: { status: Exclude<LibraryFileStatus, "queued">; textBytes?: number }): void {
     const file = this.files.find((candidate) => candidate.id === fileId);

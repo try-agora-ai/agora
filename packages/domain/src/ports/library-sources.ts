@@ -53,6 +53,11 @@ export type LibrarySources = {
   /** The files of the Connection, in its workspace, the newest first. */
   listFiles(workspaceId: string, connectionId: string): Promise<LibraryFile[]>;
   /**
+   * #250: an address that downloads the file as it was sent, for a few minutes; undefined when the workspace has no
+   * such file.
+   */
+  fileUrl(workspaceId: string, fileId: string): Promise<string | undefined>;
+  /**
    * The connector of a Connection authorized by OAuth, created the first time; the same input again changes nothing.
    * The Connectors read the source with the credential's access token, which only the vault and they see.
    */

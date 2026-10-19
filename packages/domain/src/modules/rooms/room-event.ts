@@ -13,6 +13,22 @@ export type Mention = { type: "agent" | "user"; id: string };
 /** Where a mention sits in the text, from `start` up to `end` (exclusive). */
 export type MentionSpan = Mention & { start: number; end: number };
 
+/**
+ * #250: a source an agent's reply cites, numbered in the order of its first mark in the text, which points at it as
+ * `:cite[n]`. It keeps the chunk the run's search returned (`snippet`), as the source said it then. Ids are bare.
+ */
+export type MessageCitation = {
+  number: number;
+  sourceKind: "notion" | "google_drive" | "file";
+  title: string;
+  /** The document at its source; none for a file sent, which opens through the API by `fileId`. */
+  sourceUrl: string | null;
+  fileId: string | null;
+  snippet: string;
+  documentId: string;
+  dataSourceId: string;
+};
+
 /** An agent put in the Room or taken out of it (#17), with its name when it happened. */
 export type AgentChangeType = "agent.added" | "agent.removed";
 type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: string } };
@@ -81,7 +97,14 @@ type RoomEventBody =
   | {
       type: "message.posted";
       // `replyToSeq`: only the reply of an agent's run has it, the seq of the message that asked for it (#19).
-      payload: { text: string; mentions?: Mention[]; mentionSpans?: MentionSpan[]; replyToSeq?: number };
+      // `citations`: only a reply that cites a source has them (#250).
+      payload: {
+        text: string;
+        mentions?: Mention[];
+        mentionSpans?: MentionSpan[];
+        replyToSeq?: number;
+        citations?: MessageCitation[];
+      };
     }
   | MemberChange
   | AgentChange

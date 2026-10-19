@@ -4,17 +4,20 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentRuntime, AgentUsage } from "../../ports/agent-runtime.ts";
 import type { RunLimit } from "../rooms/index.ts";
+import { markedSources, type RetrievedSource } from "./citations.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
+import { runTools } from "./tool-gateway.ts";
 
 /**
  * The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20); or that `signal`
- * stopped it, with the text it had written and no usage (#37).
+ * stopped it, with the text it had written and no usage (#37). #250: a finished reply comes with the chunks its
+ * searches gave it that the text marks, each under its ref, for the post to cite; none marked, no `sources`, as before.
  */
 type GeneratedRunReply =
-  | { kind: "finished"; text: string; usage: AgentUsage; spent: RunSpent }
+  | { kind: "finished"; text: string; usage: AgentUsage; spent: RunSpent; sources?: RetrievedSource[] }
   | { kind: "limit_reached"; limit: RunLimit; spent: RunSpent }
   | { kind: "aborted"; text: string; spent: RunSpent };
 
@@ -33,7 +36,7 @@ type GeneratedRunReply =
  * `signal` aborted it.
  */
 export async function generateRunReply(
-  deps: Pick<Deps, "db" | "logger" | "clock"> & { agentRuntime: AgentRuntime },
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex"> & { agentRuntime: AgentRuntime },
   auth: AuthContext,
   input: GenerateInput,
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
@@ -73,7 +76,7 @@ type GenerateInput = {
 };
 
 async function generate(
-  deps: Pick<Deps, "db" | "logger" | "clock"> & { agentRuntime: AgentRuntime },
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex"> & { agentRuntime: AgentRuntime },
   auth: AuthContext,
   input: GenerateInput & { onUsage: (usage: AgentUsage) => void },
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
@@ -94,15 +97,37 @@ async function generate(
     spent = afterWork({ ...next, activeMs: input.spent.activeMs }, deps.clock.now().getTime() - startedAt);
     input.onSpent(spent);
   };
+  // #250: what the searches of this attempt gave the model, by ref; a retry searches again, with refs of its own.
+  const received: RetrievedSource[] = [];
+  const { tools, instructions } = await runTools(deps, auth, {
+    runId: input.runId,
+    roomId: run.roomId,
+    received,
+    // ADR-0036: a call to a tool is a step, counted before it runs; at a limit it does not run.
+    step: () => {
+      if (reachedLimit(spent, input.limits) !== null) return false;
+      record({ ...spent, steps: spent.steps + 1 });
+      return true;
+    },
+  });
+  const systemPrompt =
+    instructions === null ? context.value.systemPrompt : `${context.value.systemPrompt}\n\n${instructions}`;
   let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
   try {
     reply = await deps.agentRuntime.reply({
       ...context.value,
+      systemPrompt,
       signal: input.signal,
       onProgress: input.onProgress,
+      tools,
       afterModelCall: (usage) => {
         input.onUsage(usage);
         record(afterModelCall(spent, usage));
+        return reachedLimit(spent, input.limits) === null;
+      },
+      // ADR-0036: the time the tools took counts before the next call; the last record is from before they ran.
+      mayCallModelAgain: () => {
+        record(spent);
         return reachedLimit(spent, input.limits) === null;
       },
     });
@@ -127,7 +152,8 @@ async function generate(
     activeMs: spent.activeMs,
     ...reply.usage,
   });
-  return ok({ kind: "finished", text: reply.text, usage: reply.usage, spent });
+  const sources = markedSources(reply.text, received);
+  return ok({ kind: "finished", text: reply.text, usage: reply.usage, spent, ...(sources.length > 0 && { sources }) });
 }
 
 /** The run reached `limit`: logged with what it spent, the source of the counter of runs by limit (#20). */

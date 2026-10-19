@@ -1,11 +1,13 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { once } from "node:events";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { toPublicId } from "@agora/contracts";
 import { applyMigrations, closeDb, createDb, createOpenAiModels, listRoomEvents } from "@agora/domain";
 import {
+  collectionInRoom,
   cookiesOf,
   createScratchDatabase,
   FakeOpenAiResponses,
@@ -169,7 +171,11 @@ async function startStackExportingTo(
     receiver,
     openai,
     api,
-    startWorker: () =>
+    deps,
+    owner,
+    roomId,
+    /** The worker, with `env` added to what it starts with (#250: the Core it searches). */
+    startWorker: (env: Record<string, string> = {}) =>
       startService(
         WORKER_DIR,
         {
@@ -177,6 +183,7 @@ async function startStackExportingTo(
           OPENAI_API_KEY: "test-key",
           OPENAI_BASE_URL: openaiUrl,
           OTEL_SERVICE_NAME: "agora-run-worker-test",
+          ...env,
         },
         "run worker started",
       ),
@@ -492,3 +499,99 @@ function publicMentions(mention: ReturnType<typeof mentionOf>) {
   const toAgent = <T extends { id: string }>(item: T) => ({ ...item, id: toPublicId("agent", item.id) });
   return { mentions: mention.mentions?.map(toAgent) ?? [], mentionSpans: mention.mentionSpans?.map(toAgent) ?? [] };
 }
+
+const CORE_TOKEN = "test-token-of-the-run-worker-0000000000";
+
+/**
+ * The Core faked at the network edge for the agent's search (#250): it answers every search with one chunk of
+ * `dataSourceId`, and keeps the searches it received.
+ */
+async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text: string }) {
+  const searches: Array<{ authorization: string | undefined; body: unknown }> = [];
+  const server = createHttpServer((request, response) => {
+    let raw = "";
+    request.on("data", (part) => {
+      raw += part;
+    });
+    request.on("end", () => {
+      searches.push({ authorization: request.headers.authorization, body: JSON.parse(raw) });
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          chunks: [
+            {
+              text: chunk.text,
+              score: 0.9,
+              document_id: "page-launch-plan",
+              data_source_id: toPublicId("dataSource", dataSourceId),
+              title: chunk.title,
+              source_url: "https://www.notion.so/acme/launch-plan",
+              source_kind: "notion",
+              chunk_offset: 0,
+            },
+          ],
+        }),
+      );
+    });
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  stops.push(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no TCP port");
+  return { url: `http://127.0.0.1:${address.port}`, searches };
+}
+
+// fails if: a call of the agent's search leaves no span with the tool, its count of results and the run's id, its log
+// line lacks them, its calls are not counted, or the query, a chunk or a title reaches the telemetry or the logs
+// (#250, ADR-0014)
+it("a search of the agent leaves a span, a log line and a count, never the query, a chunk nor a title", async () => {
+  const query = "zzcanary-search-query";
+  const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
+    { kind: "tool_call", name: "search_library", args: { query }, usage: { input: 100, output: 10 } },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const { dataSourceId } = await collectionInRoom(deps, owner, roomId, {
+    name: "Launch",
+    source: { name: "Acme Notion", kind: "notion" },
+    documents: [],
+  });
+  const core = await fakeCoreSearch(dataSourceId, { title: "zzcanary-title", text: "zzcanary-chunk-text" });
+  const worker = await startWorker({ CORE_URL: core.url, CORE_RUN_WORKER_TOKEN: CORE_TOKEN });
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [runId] = await runIds();
+  const tool = receiver.spans.find((span) => span.name === "execute_tool search_library");
+  expect(tool).toMatchObject({
+    service: "agora-run-worker-test",
+    attributes: {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "search_library",
+      "agora.tool.result_count": 1,
+      "agora.run.id": runId,
+    },
+  });
+  expect(tool?.durationNanos).toBeGreaterThan(0);
+  expect(worker.stdout.find((line) => line.msg === "run tool called")).toMatchObject({
+    runId,
+    tool: "search_library",
+    resultCount: 1,
+    outcome: "found",
+  });
+  const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
+  expect(metrics.join("\n")).toContain("agora.run.tool.call.count");
+  // The search did reach the Core with the worker's token, and the chunk did reach the model: the canaries are absent
+  // from the telemetry because they were kept out of it.
+  expect(core.searches.map((search) => search.authorization)).toEqual([`Bearer ${CORE_TOKEN}`]);
+  expect(JSON.stringify(core.searches)).toContain(query);
+  expect(JSON.stringify(openai.requests)).toContain("zzcanary-chunk-text");
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});

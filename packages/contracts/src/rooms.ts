@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, RoomId, RunId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, DataSourceId, FileId, RoomId, RunId, UserId } from "./ids.ts";
 
 const RoomName = z
   .string()
@@ -15,6 +15,13 @@ export const RenameRoomBody = z.strictObject({ eventId: z.uuid(), name: RoomName
 export type RenameRoomBody = z.infer<typeof RenameRoomBody>;
 
 export const RoomParam = z.strictObject({ roomId: RoomId });
+
+/** #250: `GET /rooms/:roomId/messages/:seq/citations/:number/file`: the file a citation of the message points at. */
+export const CitationFileParam = z.strictObject({
+  roomId: RoomId,
+  seq: z.coerce.number().int().positive(),
+  number: z.coerce.number().int().positive(),
+});
 
 const RoomSummary = z.strictObject({
   id: RoomId,
@@ -144,6 +151,27 @@ export const RoomEventsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
+/** #250: what every citation of an agent's reply has: its number in the text, `:cite[n]`, and the chunk it cites. */
+const citationOf = <T extends "notion" | "google_drive" | "file">(sourceKind: T) => ({
+  number: z.number().int().positive(),
+  sourceKind: z.literal(sourceKind),
+  title: z.string(),
+  /** The chunk the agent's search found, as the source said it then: what the citation shows on hover. */
+  snippet: z.string(),
+  documentId: z.string(),
+  dataSourceId: DataSourceId,
+});
+
+/**
+ * #250: a source an agent's reply cites (D15 of epic #2). A page of Notion or of Drive opens at its source; a file
+ * sent opens through the API, by its id. The page's address may be missing when its source gave none.
+ */
+const Citation = z.discriminatedUnion("sourceKind", [
+  z.strictObject({ ...citationOf("notion"), sourceUrl: z.url().nullable() }),
+  z.strictObject({ ...citationOf("google_drive"), sourceUrl: z.url().nullable() }),
+  z.strictObject({ ...citationOf("file"), fileId: FileId.nullable() }),
+]);
+
 /**
  * A message of a person, or the reply of an agent's run (#19). Only a message that mentions someone has mentions
  * (#17); one without, and every one before, has only the text. Only an agent's reply has `replyToSeq`: the seq of the
@@ -162,6 +190,8 @@ const MessagePosted = z.strictObject({
     mentions: z.array(Mention).optional(),
     mentionSpans: z.array(MentionSpan).optional(),
     replyToSeq: z.number().int().positive().optional(),
+    // #250: only an agent's reply that cites a source has them.
+    citations: z.array(Citation).optional(),
   }),
   createdAt: z.iso.datetime(),
 });

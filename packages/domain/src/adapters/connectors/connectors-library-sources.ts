@@ -105,6 +105,16 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
       return answer.files.map(toLibraryFile);
     },
 
+    async fileUrl(workspaceId, fileId) {
+      const query = new URLSearchParams({ workspace_id: toPublicId("workspace", workspaceId) });
+      const path = `/v1/files/${toPublicId("file", fileId)}/url?${query}`;
+      const answer = await send(path, { method: "GET" }, ConnectorsContract.FileUrlResponse);
+      if (answer.ok) return answer.value.url;
+      // No such file in the workspace.
+      if (answer.status === 404) return undefined;
+      throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+    },
+
     async ensureConnector(input) {
       const body: ConnectorRequest = {
         workspace_id: toPublicId("workspace", input.workspaceId),

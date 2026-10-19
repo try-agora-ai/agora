@@ -41,6 +41,12 @@ const FileListQuery = z.object({ workspace_id: CoreContract.WorkspaceId, connect
 
 const FileListResponse = z.strictObject({ files: z.array(StoredFile) });
 
+/** #250: who asks for a file's temporary address: its workspace, which must be the file's. */
+const FileUrlQuery = z.object({ workspace_id: CoreContract.WorkspaceId });
+
+/** #250: an address that downloads the file as it was sent, until `expires_at`. */
+const FileUrlResponse = z.strictObject({ url: z.url({ protocol: /^https?$/ }), expires_at: z.iso.datetime() });
+
 const LatestUpsertQuery = z.object({
   workspace_id: CoreContract.WorkspaceId,
   data_source_id: CoreContract.DataSourceId,
@@ -105,6 +111,8 @@ export const ConnectorsContract = {
   StoredFile,
   FileListQuery,
   FileListResponse,
+  FileUrlQuery,
+  FileUrlResponse,
   LatestUpsertQuery,
   LatestUpsertResponse,
   ConnectorRequest,

@@ -268,3 +268,27 @@ it("lists the roots, selects and reads the sync in the domain's form, and tells 
   });
   expect(await refused.readSync(WORKSPACE, CONNECTION)).toBeUndefined();
 });
+
+// fails if: the address of a file is not asked by its prefixed id in its workspace with the token, or a file the
+// Connectors do not have is a failure instead of none, or another refusal passes for none (#250)
+it("asks a file's address by its id in its workspace, and a file the Connectors do not have is none", async () => {
+  const connectors = await fakeConnectors({
+    [`GET /v1/files/file_${FILE}/url`]: {
+      status: 200,
+      body: { url: "https://bucket.example/files/plan?X-Amz-Signature=abc", expires_at: "2026-10-19T12:05:00.000Z" },
+    },
+    "GET /v1/files/file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f9/url": { status: 500, body: { code: "internal" } },
+  });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+
+  expect(await sources.fileUrl(WORKSPACE, FILE)).toBe("https://bucket.example/files/plan?X-Amz-Signature=abc");
+  expect(await sources.fileUrl(WORKSPACE, "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f8")).toBeUndefined();
+  await expect(sources.fileUrl(WORKSPACE, "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f9")).rejects.toThrow(
+    "The Connectors answered 500 internal",
+  );
+  expect(connectors.received[0]).toMatchObject({
+    method: "GET",
+    url: `/v1/files/file_${FILE}/url?workspace_id=workspace_${WORKSPACE}`,
+    authorization: `Bearer ${TOKEN}`,
+  });
+});

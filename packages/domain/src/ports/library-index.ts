@@ -36,4 +36,27 @@ export type LibraryIndex = {
    * out. `undefined` when the workspace has no such data source.
    */
   findNodes(workspaceId: string, dataSourceId: string, nodeIds: string[]): Promise<IndexedNode[] | undefined>;
+  /**
+   * #250: the chunks closest to `query`, the best first, only from `slices` (ADR-0042): at least one, which the type
+   * requires, so no search goes out without a filter.
+   */
+  search(
+    workspaceId: string,
+    input: { query: string; topK: number; slices: [SearchSlice, ...SearchSlice[]] },
+  ): Promise<SearchHit[]>;
+};
+
+/** What a search may see of a data source: all of it, or only what descends from `nodeIds`. */
+export type SearchSlice = { dataSourceId: string; nodeIds?: [string, ...string[]] | undefined };
+
+/** A chunk a search found, with the document it comes from and where that document lives at its source. */
+export type SearchHit = {
+  text: string;
+  /** The document's key in its data source: the page's id at the source, or `file_…` for a file sent (#246). */
+  documentId: string;
+  dataSourceId: string;
+  title: string;
+  /** The document's address at its source; none for a file sent. */
+  sourceUrl: string | null;
+  sourceKind: DataSourceKind;
 };

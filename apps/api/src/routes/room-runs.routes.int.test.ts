@@ -171,6 +171,79 @@ it("the reply of a run reads in the log as a message of the agent with the seq o
   expect(events.at(-1)).toMatchObject({ type: "run.state_changed", payload: { status: "done" } });
 });
 
+// fails if: the citations of a run's reply (#250) do not reach the web, or reach it with the ids as the database keeps
+// them instead of as the API names them
+it("the reply of a run reads in the log with its citations, in the ids of the API", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, roomId, atlasId } = await scenario(app, deps);
+  await post(app, owner.session, `/rooms/${roomId}/messages`, mentioningAtlas(atlasId));
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  const dataSourceId = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
+  const fileId = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2";
+  await postRunReply(deps, auth, {
+    runId: launched.runId,
+    text: "Friday :cite[k3x] :cite[m7q].",
+    sources: [
+      {
+        ref: "k3x",
+        sourceKind: "notion",
+        title: "Launch plan",
+        sourceUrl: "https://www.notion.so/acme/launch-plan",
+        fileId: null,
+        snippet: "We ship on Friday.",
+        documentId: "page-launch-plan",
+        dataSourceId,
+      },
+      {
+        ref: "m7q",
+        sourceKind: "file",
+        title: "memo.md",
+        sourceUrl: null,
+        fileId,
+        snippet: "The review is on Thursday.",
+        documentId: `file_${fileId}`,
+        dataSourceId,
+      },
+    ],
+  });
+
+  const { events } = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: owner.session }),
+    200,
+    RoomEventsResponse,
+  );
+
+  const reply = events.find((event) => event.type === "message.posted" && event.author.type === "agent");
+  expect(reply?.payload).toEqual({
+    text: "Friday :cite[1] :cite[2].",
+    replyToSeq: 2,
+    citations: [
+      {
+        number: 1,
+        sourceKind: "notion",
+        title: "Launch plan",
+        sourceUrl: "https://www.notion.so/acme/launch-plan",
+        snippet: "We ship on Friday.",
+        documentId: "page-launch-plan",
+        dataSourceId: `datasource_${dataSourceId}`,
+      },
+      {
+        number: 2,
+        sourceKind: "file",
+        title: "memo.md",
+        fileId: `file_${fileId}`,
+        snippet: "The review is on Thursday.",
+        documentId: `file_${fileId}`,
+        dataSourceId: `datasource_${dataSourceId}`,
+      },
+    ],
+  });
+});
+
 // fails if: the members' stream does not say that the agent writes while its run works, or names it by an id that is
 // not an agent's, or a partial reply travels on it
 it("while a run works the Room's stream says the agent writes, by its agent id, and then delivers the reply whole", async () => {

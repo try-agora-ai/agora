@@ -42,3 +42,13 @@ export async function findFilesOfConnection(db: Db, workspaceId: string, connect
       .orderBy(desc(uploadedFile.createdAt), desc(uploadedFile.id))
   );
 }
+
+/** #250: where the file `fileId` of the workspace is kept; undefined when the workspace has no such file. */
+export async function findFileBlobKey(db: Db, workspaceId: string, fileId: string): Promise<string | undefined> {
+  const [row] = await db
+    .select({ blobKey: uploadedFile.blobKey })
+    .from(uploadedFile)
+    .where(and(eq(uploadedFile.workspaceId, workspaceId), eq(uploadedFile.id, fileId)))
+    .limit(1);
+  return row?.blobKey;
+}

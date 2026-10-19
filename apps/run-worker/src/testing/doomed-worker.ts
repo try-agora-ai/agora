@@ -2,7 +2,7 @@
 // (#18): its agent runtime makes `modelCalls` calls to the model (#20), then generates until aborted, and it says
 // "generating" on stdout when the reply started.
 // The test passes everything as one JSON argument; it reads no environment.
-import { closeDb, createDb, createJsonLogger, createRedis, systemClock } from "@agora/domain";
+import { closeDb, createCoreLibraryIndex, createDb, createJsonLogger, createRedis, systemClock } from "@agora/domain";
 import { FakeAgentRuntime } from "@agora/domain/testing";
 import { NativeConnection } from "@temporalio/worker";
 import type { RunSettings } from "../config.ts";
@@ -27,7 +27,15 @@ const connection = await NativeConnection.connect({ address: input.address });
 const worker = await createRunWorker({
   connection,
   namespace: input.namespace,
-  deps: { db, redis, clock: systemClock, logger: createJsonLogger({ level: "warn" }), agentRuntime: runtime },
+  deps: {
+    db,
+    redis,
+    clock: systemClock,
+    logger: createJsonLogger({ level: "warn" }),
+    agentRuntime: runtime,
+    // Its Rooms have no Collection, so the run offers no search and the Core is never asked (#250).
+    libraryIndex: createCoreLibraryIndex(undefined),
+  },
   settings: input.settings,
   maxHeartbeatThrottleMs: 1_000,
   shutdownGraceMs: 0,

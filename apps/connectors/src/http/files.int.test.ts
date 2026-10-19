@@ -180,6 +180,36 @@ it("a file cannot be recorded against the upsert of another workspace", async ()
   await expect(crossed).rejects.toMatchObject({ cause: { code: "23503" } });
 });
 
+const urlOf = (fileId: string, workspaceId: string) =>
+  `/v1/files/${fileId}/url?workspace_id=${toPublicId("workspace", workspaceId)}`;
+
+// fails if: the address handed out does not download the file as it was sent, outlives the minutes it is for, or is
+// handed out to another workspace or for a file nobody sent (#250)
+it("a file's temporary address downloads it as it was sent, and only its workspace gets one", async () => {
+  const { app } = appWith();
+  const sent = await app.request("/v1/files", upload({ name: "Plan.md", kind: "md", body: "# Plan\nFriday." }));
+  const stored = ConnectorsContract.StoredFile.parse(await sent.json());
+
+  const answered = await app.request(urlOf(stored.file_id, workspaceA), { headers: auth });
+  expect(answered.status).toBe(200);
+  const { url, expires_at } = ConnectorsContract.FileUrlResponse.parse(await answered.json());
+  const downloaded = await fetch(url);
+  expect({ status: downloaded.status, body: await downloaded.text() }).toEqual({
+    status: 200,
+    body: "# Plan\nFriday.",
+  });
+  expect(new URL(url).searchParams.get("X-Amz-Expires")).toBe("300");
+  expect(Date.parse(expires_at) - Date.now()).toBeLessThanOrEqual(300_000);
+
+  const tampered = new URL(url);
+  tampered.searchParams.set("X-Amz-Expires", "604800");
+  expect((await fetch(tampered)).status).toBe(403);
+  const other = await app.request(urlOf(stored.file_id, workspaceB), { headers: auth });
+  const nobody = await app.request(urlOf("file_0199e5c2-0000-7000-8000-0000000000f9", workspaceA), { headers: auth });
+  expect([other.status, nobody.status]).toEqual([404, 404]);
+  expect((await app.request(urlOf(stored.file_id, workspaceA))).status).toBe(401);
+});
+
 // #249: a PDF, a DOCX, a PPTX or a CSV goes to the Core's extraction before the queue.
 
 /** A file that starts like a PDF, so a mix-up with a text file would show. */

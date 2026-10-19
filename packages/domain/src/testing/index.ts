@@ -8,6 +8,7 @@ export { FakeAgentRuntime } from "./fakes/agent-runtime.ts";
 export { FakeOpenAiResponses } from "./fakes/openai-responses.ts";
 export { joinRoom, leaveRoom } from "./join-room.ts";
 export { joinWorkspace } from "./join-workspace.ts";
+export { collectionInRoom } from "./library.ts";
 export { mentionOf, roomWithAgent } from "./runs.ts";
 export { cookiesOf, signIn } from "./sign-in.ts";
 export {
