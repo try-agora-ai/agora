@@ -18,7 +18,8 @@ const problemsOf = (value: unknown) => {
 it.each([
   { name: "a Markdown file", input: metadata, want: null },
   { name: "a text file", input: { ...metadata, name: "notes.txt", kind: "txt" }, want: null },
-  { name: "a kind outside the list", input: { ...metadata, kind: "pdf" }, want: ["kind"] },
+  { name: "a PDF", input: { ...metadata, name: "deck.pdf", kind: "pdf" }, want: null },
+  { name: "a kind outside the list", input: { ...metadata, kind: "png" }, want: ["kind"] },
   { name: "an empty name", input: { ...metadata, name: "" }, want: ["name"] },
   { name: "a name of 256 characters", input: { ...metadata, name: `${"a".repeat(253)}.md` }, want: ["name"] },
   {

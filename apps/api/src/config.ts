@@ -66,12 +66,12 @@ const ApiEnv = DatabaseEnv.extend({
     .int()
     .min(1)
     .default(50 * 1024 * 1024),
-  /** The types of file the Library takes, separated by commas; #249 adds PDF, DOCX, PPTX and CSV to the list. */
+  /** The types of file the Library takes, separated by commas (#2, D2): all of them unless a type is held back. */
   LIBRARY_UPLOAD_TYPES: z
     .string()
-    .default("md,txt")
+    .default("md,txt,pdf,docx,pptx,csv")
     .transform((value) => value.split(",").map((kind) => kind.trim()))
-    .pipe(z.array(z.enum(["md", "txt"])).min(1)),
+    .pipe(z.array(z.enum(["md", "txt", "pdf", "docx", "pptx", "csv"])).min(1)),
 })
   .refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
     path: ["LOG_ERROR_STACK_FULL"],

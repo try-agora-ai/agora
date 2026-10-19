@@ -256,6 +256,7 @@ async fn a_document_above_the_limit_is_cut_and_what_came_after_is_not_found() {
     // The first section has 47 bytes: the limit keeps it and the first word of the second.
     let core = TestCore::start_with(Options {
         max_document_text_bytes: 54,
+        ..Options::default()
     })
     .await;
     let ws = workspace();

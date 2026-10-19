@@ -1,0 +1,317 @@
+import type {
+  CollectionGrantListResponse,
+  CollectionResponse,
+  DataSourceListResponse,
+  MemberResponse,
+} from "@agora/contracts";
+import { ChevronLeft, CircleHelp, Pencil, Trash2, UserPlus } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  type ApiClient,
+  type ApiFailure,
+  fetchCollection,
+  fetchDataSources,
+  fetchGrants,
+  fetchMembers,
+  grantAccess,
+  removeCollection,
+  revokeAccess,
+} from "@/lib/api.ts";
+import { dayOf, itemPath, originOf } from "@/lib/collections.ts";
+import { AccessRow } from "./access-row.tsx";
+import { CollectionTile } from "./collection-row.tsx";
+import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { GiveAccessDialog } from "./give-access-dialog.tsx";
+import { Notice } from "./notice.tsx";
+import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
+import { itemIcon, SelectedItem } from "./selected-item.tsx";
+import { WorkEmptyState } from "./work-empty-state.tsx";
+
+type Props = {
+  client: ApiClient;
+  collectionId: string;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  /** Back to Library → Collections. */
+  onBack: () => void;
+  onEdit: () => void;
+  onRemoved: () => void;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
+};
+
+type Grant = CollectionGrantListResponse["grants"][number];
+
+type State =
+  | { kind: "loading" }
+  | { kind: "not-found" }
+  | { kind: "failed"; message: string }
+  | { kind: "loaded"; collection: CollectionResponse };
+
+/** Who no longer has a name: they left the workspace after the access was given. */
+const nameOf = (person: Grant["person"]) => person.name ?? "Former member";
+
+/**
+ * The page of a Collection (#258), as `access.pen` draws it (design/241-library-collections). An Owner sees who has
+ * access, in the Access tab, and what it picks, in Content, with Edit, Remove and Give access; a member sees only what
+ * it picks. A Collection the person cannot see reads "Page not found", as one that does not exist.
+ */
+export function CollectionPage({
+  client,
+  collectionId,
+  failureText,
+  onSignedOut,
+  onBack,
+  onEdit,
+  onRemoved,
+  banner,
+}: Props) {
+  const [state, setState] = useState<State>({ kind: "loading" });
+  const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
+  const [members, setMembers] = useState<MemberResponse[] | null>(null);
+  const [grants, setGrants] = useState<Grant[] | null>(null);
+  const [grantsError, setGrantsError] = useState<string | null>(null);
+  const [giving, setGiving] = useState(false);
+  const [revoking, setRevoking] = useState<Grant | null>(null);
+  const [revokeBusy, setRevokeBusy] = useState(false);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+
+  /** The message of a failure to show, or `null` when the session ended and the page goes. */
+  const messageOf = useCallback(
+    (failure: ApiFailure) => {
+      if (failure !== "unauthenticated") return failureText(failure);
+      onSignedOut();
+      return null;
+    },
+    [failureText, onSignedOut],
+  );
+
+  const loadGrants = useCallback(async () => {
+    setGrantsError(null);
+    const result = await fetchGrants(client, collectionId);
+    if (result.ok) setGrants(result.value.grants);
+    else setGrantsError(messageOf(result.failure));
+  }, [client, collectionId, messageOf]);
+
+  useEffect(() => {
+    let current = true;
+    void fetchCollection(client, collectionId).then((result) => {
+      if (!current) return;
+      if (!result.ok) {
+        if (result.failure === "not_found") setState({ kind: "not-found" });
+        else {
+          const message = messageOf(result.failure);
+          if (message !== null) setState({ kind: "failed", message });
+        }
+        return;
+      }
+      setState({ kind: "loaded", collection: result.value });
+      // Only an Owner manages: the Connections, the people and who has access are theirs to read.
+      if (!result.value.canManage) return;
+      void fetchDataSources(client).then((sources) => {
+        if (current && sources.ok) setDataSources(sources.value.dataSources);
+      });
+      void fetchMembers(client).then((people) => {
+        if (current && people.ok) setMembers(people.value.members);
+      });
+      void loadGrants();
+    });
+    return () => {
+      current = false;
+    };
+  }, [client, collectionId, messageOf, loadGrants]);
+
+  async function give(userId: string): Promise<string | null> {
+    const result = await grantAccess(client, collectionId, userId);
+    if (result.ok) {
+      await loadGrants();
+      return null;
+    }
+    return result.failure === "refused" ? result.message : messageOf(result.failure);
+  }
+
+  async function revoke(grant: Grant) {
+    setRevokeBusy(true);
+    setRevokeError(null);
+    const result = await revokeAccess(client, collectionId, grant.person.id);
+    setRevokeBusy(false);
+    if (result.ok) {
+      setGrants((shown) => shown?.filter((other) => other.person.id !== grant.person.id) ?? null);
+      setRevoking(null);
+      return;
+    }
+    setRevokeError(result.failure === "refused" ? result.message : messageOf(result.failure));
+  }
+
+  async function remove() {
+    const outcome = outcomeOf(await removeCollection(client, collectionId), failureText);
+    if (outcome === null) onSignedOut();
+    else if (outcome.kind === "removed") onRemoved();
+    return outcome ?? { kind: "removed" as const };
+  }
+
+  const back = (
+    <Button variant="ghost" size="sm" className="w-fit gap-1 px-1 text-13 text-muted-foreground" onClick={onBack}>
+      <ChevronLeft aria-hidden />
+      Collections
+    </Button>
+  );
+
+  if (state.kind === "not-found") {
+    return (
+      <div className="flex h-svh flex-col items-center justify-center px-7">
+        <WorkEmptyState
+          icon={CircleHelp}
+          title="Page not found"
+          description="Check the address, or go back to Library."
+        >
+          <Button variant="outline" onClick={onBack}>
+            Go to Collections
+          </Button>
+        </WorkEmptyState>
+      </div>
+    );
+  }
+
+  const collection = state.kind === "loaded" ? state.collection : null;
+  const owners = (members ?? []).filter((person) => person.role === "owner");
+  // A member made Owner keeps the grant they had; as an Owner they already have access, so the grant is not shown.
+  const given = (grants ?? []).filter((grant) => !owners.some((owner) => owner.userId === grant.person.id));
+  const emailOf = (userId: string) => members?.find((person) => person.userId === userId)?.email ?? "";
+  const content = collection && (
+    <ul aria-label="Content" className="flex flex-col rounded-xl border border-border p-1">
+      {collection.items.map((item) => (
+        <SelectedItem
+          key={`${item.dataSourceId}:${item.nodeId ?? ""}`}
+          icon={itemIcon(item.nodeKind, dataSources?.find((source) => source.id === item.dataSourceId)?.kind)}
+          name={item.title}
+          path={itemPath(item, dataSources)}
+        />
+      ))}
+    </ul>
+  );
+
+  return (
+    <div className="flex h-svh flex-col gap-5 overflow-y-auto px-7 pt-4 pb-5">
+      {back}
+      {banner}
+      {state.kind === "loading" && <Skeleton className="h-13" />}
+      {state.kind === "failed" && <p role="alert">{state.message}</p>}
+      {collection !== null && (
+        <>
+          <header className="flex items-center gap-4">
+            <CollectionTile />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <h1 className="truncate text-lg leading-normal font-semibold">{collection.name}</h1>
+              <p className="truncate text-13 leading-normal text-muted-foreground">
+                {originOf(collection.items, dataSources)}
+              </p>
+            </div>
+            {collection.canManage && (
+              <>
+                <Button variant="outline" onClick={onEdit}>
+                  <Pencil aria-hidden />
+                  Edit
+                </Button>
+                <Button variant="outline" onClick={() => setRemoving(true)}>
+                  <Trash2 aria-hidden />
+                  Remove
+                </Button>
+              </>
+            )}
+          </header>
+          {collection.canManage ? (
+            <Tabs defaultValue="access" className="gap-5">
+              <TabsList className="w-fit">
+                <TabsTrigger value="access">{`Access · ${owners.length + given.length}`}</TabsTrigger>
+                <TabsTrigger value="content">{`Content · ${collection.items.length}`}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="access" className="flex flex-col gap-4">
+                <div className="flex items-center gap-4">
+                  <p className="flex-1 text-sm leading-normal text-muted-foreground">
+                    {`People with access can use ${collection.name} and link it to the Rooms they admin. Owners always have access.`}
+                  </p>
+                  <Button onClick={() => setGiving(true)} disabled={members === null || grants === null}>
+                    <UserPlus aria-hidden />
+                    Give access
+                  </Button>
+                </div>
+                {grantsError !== null ? (
+                  <div className="flex flex-col items-start gap-2">
+                    <Notice>{grantsError}</Notice>
+                    <Button variant="outline" size="sm" onClick={() => void loadGrants()}>
+                      Try again
+                    </Button>
+                  </div>
+                ) : members === null || grants === null ? (
+                  <Skeleton className="h-16" />
+                ) : (
+                  <>
+                    <ul aria-label="People with access" className="flex flex-col rounded-xl border border-border p-1">
+                      {owners.map((owner) => (
+                        <AccessRow key={owner.userId} kind="owner" name={owner.name} email={owner.email} />
+                      ))}
+                      {given.map((grant) => (
+                        <AccessRow
+                          key={grant.person.id}
+                          kind="person"
+                          name={nameOf(grant.person)}
+                          email={emailOf(grant.person.id)}
+                          detail={`Given by ${grant.grantedBy.name ?? "a former member"} on ${dayOf(grant.grantedAt)}`}
+                          busy={revokeBusy && revoking?.person.id === grant.person.id}
+                          onRemove={() => {
+                            setRevokeError(null);
+                            setRevoking(grant);
+                          }}
+                        />
+                      ))}
+                    </ul>
+                    {given.length === 0 && (
+                      <p className="text-center text-13 leading-normal text-muted-foreground">
+                        {`Only Owners have access to ${collection.name}. Give access to people of the workspace so they can use it in their Rooms.`}
+                      </p>
+                    )}
+                  </>
+                )}
+              </TabsContent>
+              <TabsContent value="content">{content}</TabsContent>
+            </Tabs>
+          ) : (
+            content
+          )}
+          {members !== null && grants !== null && (
+            <GiveAccessDialog
+              open={giving}
+              onClose={() => setGiving(false)}
+              collectionName={collection.name}
+              people={members}
+              withAccess={grants.map((grant) => grant.person.id)}
+              onGive={give}
+            />
+          )}
+          <ConfirmDialog
+            open={revoking !== null}
+            onClose={() => setRevoking(null)}
+            title={`Remove ${revoking ? nameOf(revoking.person) : ""}'s access?`}
+            description={`${revoking ? nameOf(revoking.person) : ""} can't use ${collection.name} or link it to Rooms anymore. You can give access again later.`}
+            confirmLabel="Remove access"
+            submittingLabel="Removing…"
+            submittingText="Removing access…"
+            onConfirm={() => revoking && void revoke(revoking)}
+            submitting={revokeBusy}
+            submitError={revokeError}
+          />
+          <RemoveCollectionDialog
+            name={removing ? collection.name : null}
+            onClose={() => setRemoving(false)}
+            onRemove={remove}
+          />
+        </>
+      )}
+    </div>
+  );
+}

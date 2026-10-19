@@ -5,8 +5,8 @@ import { ConnectionId, FileId } from "./ids.ts";
 // The bodies of the Connectors' internal HTTP (ADR-0044), which only the API calls. They are in the Core's form
 // (snake_case), because an upsert request is forwarded to the Core as it is.
 
-/** #246: the types of file the Library takes for now; #249 adds PDF, DOCX, PPTX and CSV. */
-const FileKind = z.enum(["md", "txt"]);
+/** The types of file the Library takes: text (#246), and the ones the Core extracts the text of (#249). */
+const FileKind = z.enum(["md", "txt", "pdf", "docx", "pptx", "csv"]);
 
 /** How a document's trip to the Core ended: kept whole, cut at the Core's ceiling (ADR-0042), or failed. */
 const UpsertStatus = z.enum(["queued", "indexed", "truncated", "failed"]);

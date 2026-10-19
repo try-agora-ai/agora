@@ -8,27 +8,39 @@ export async function insertFile(tx: Tx, row: typeof uploadedFile.$inferInsert):
   await tx.insert(uploadedFile).values(row);
 }
 
+/** A file the Core gave no text of (#249): recorded failed, without an upsert. */
+export async function insertFailedFile(
+  db: Db,
+  row: Omit<typeof uploadedFile.$inferInsert, "upsertId"> & { extractionFailureCode: string },
+): Promise<void> {
+  await db.insert(uploadedFile).values(row);
+}
+
 /** The files of a Connection, the newest first, each with how its upsert stands. */
 export async function findFilesOfConnection(db: Db, workspaceId: string, connectionId: string) {
-  return db
-    .select({
-      id: uploadedFile.id,
-      name: uploadedFile.name,
-      kind: uploadedFile.kind,
-      sizeBytes: uploadedFile.sizeBytes,
-      createdAt: uploadedFile.createdAt,
-      textCut: uploadedFile.textCut,
-      status: documentUpsert.status,
-      textBytes: documentUpsert.textBytes,
-      failureCode: documentUpsert.failureCode,
-    })
-    .from(uploadedFile)
-    .innerJoin(
-      documentUpsert,
-      and(eq(documentUpsert.id, uploadedFile.upsertId), eq(documentUpsert.workspaceId, uploadedFile.workspaceId)),
-    )
-    .where(and(eq(uploadedFile.workspaceId, workspaceId), eq(uploadedFile.connectionId, connectionId)))
-    .orderBy(desc(uploadedFile.createdAt), desc(uploadedFile.id));
+  return (
+    db
+      .select({
+        id: uploadedFile.id,
+        name: uploadedFile.name,
+        kind: uploadedFile.kind,
+        sizeBytes: uploadedFile.sizeBytes,
+        createdAt: uploadedFile.createdAt,
+        textCut: uploadedFile.textCut,
+        extractionFailureCode: uploadedFile.extractionFailureCode,
+        status: documentUpsert.status,
+        textBytes: documentUpsert.textBytes,
+        failureCode: documentUpsert.failureCode,
+      })
+      .from(uploadedFile)
+      // A file that failed its extraction has no upsert (#249).
+      .leftJoin(
+        documentUpsert,
+        and(eq(documentUpsert.id, uploadedFile.upsertId), eq(documentUpsert.workspaceId, uploadedFile.workspaceId)),
+      )
+      .where(and(eq(uploadedFile.workspaceId, workspaceId), eq(uploadedFile.connectionId, connectionId)))
+      .orderBy(desc(uploadedFile.createdAt), desc(uploadedFile.id))
+  );
 }
 
 /** #250: where the file `fileId` of the workspace is kept; undefined when the workspace has no such file. */

@@ -6,12 +6,17 @@ import {
   AgentResponse,
   AgentRoomsResponse,
   AllRoomsResponse,
+  CollectionGrantListResponse,
+  CollectionListResponse,
+  CollectionResponse,
+  DataSourceListResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   MemberResponse,
   MembersResponse,
   MeResponse,
   ModelListResponse,
+  NodeListResponse,
   Problem,
   type ProblemCode,
   RoomCandidatesResponse,
@@ -374,8 +379,10 @@ export async function createWorkspace(client: ApiClient, name: string): Promise<
 export type Refused = { ok: false; failure: "refused"; code: Problem["code"]; message: string };
 
 /** Like `refusal`, keeping the problem's `code` for a screen that shows something different for each. */
-async function refusedWithCode(res: Response): Promise<Refused | { ok: false; failure: "unexpected" }> {
-  const problem = Problem.safeParse(await res.json().catch(() => undefined));
+const refusedWithCode = async (res: Response) => refusalOf(await res.json().catch(() => undefined));
+
+function refusalOf(body: unknown): Refused | { ok: false; failure: "unexpected" } {
+  const problem = Problem.safeParse(body);
   if (!problem.success) return { ok: false, failure: "unexpected" };
   return { ok: false, failure: "refused", code: problem.data.code, message: problem.data.detail ?? problem.data.title };
 }
@@ -538,3 +545,126 @@ export const restoreAgent = (client: ApiClient, agentId: string, name?: string) 
 /** The Rooms the agent is in that the person sees, and how many others: the confirmation of archiving it (#17). */
 export const fetchAgentRooms = (client: ApiClient, agentId: string) =>
   read(() => client.agents[":agentId"].rooms.$get({ param: { agentId } }), 200, AgentRoomsResponse);
+
+/** Library → Collections (#245): an Owner gets every Collection, a member the ones they were given access to. */
+export const fetchCollections = (client: ApiClient) =>
+  read(() => client.collections.$get(), 200, CollectionListResponse);
+
+/** `not_found`: the Collection does not exist, or the person has no access to it; the API does not say which. */
+export async function fetchCollection(
+  client: ApiClient,
+  collectionId: string,
+): Promise<ApiResult<CollectionResponse> | { ok: false; failure: "not_found" }> {
+  let res: Response;
+  try {
+    res = await client.collections[":collectionId"].$get({ param: { collectionId } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  // A 400 is an address that is not a Collection id: for the person, the same as one that does not exist.
+  if (res.status === 404 || res.status === 400) return { ok: false, failure: "not_found" };
+  return read(async () => res, 200, CollectionResponse);
+}
+
+/** The Connections of the workspace a Collection picks from, only for Owners. */
+export const fetchDataSources = (client: ApiClient) =>
+  read(() => client.library["data-sources"].$get(), 200, DataSourceListResponse);
+
+/** The children of `parentId`, or the roots of the data source without it, a page at a time. */
+export const fetchNodes = (client: ApiClient, dataSourceId: string, parentId?: string, cursor?: string) =>
+  read(
+    () =>
+      client.library["data-sources"][":dataSourceId"].nodes.$get({
+        param: { dataSourceId },
+        query: { ...(parentId === undefined ? {} : { parentId }), ...(cursor === undefined ? {} : { cursor }) },
+      }),
+    200,
+    NodeListResponse,
+  );
+
+type CollectionField = "name" | "items";
+
+/** A change of a Collection the API refused, with the field it is about (`null` for none) and the message to show. */
+export type CollectionRefusal = { ok: false; failure: "refused"; field: CollectionField | null; message: string };
+
+async function collectionChange<T>(
+  request: () => Promise<Response>,
+  then: (res: Response) => Promise<ApiResult<T>>,
+): Promise<ApiResult<T> | CollectionRefusal> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403, 404, 409].includes(res.status)) {
+    const problem = Problem.safeParse(await res.json().catch(() => undefined));
+    if (!problem.success) return { ok: false, failure: "unexpected" };
+    // The field errors start with the field (`name: …`), as the API writes them for the contract and the name.
+    const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
+    const field = prefix === "name" || prefix === "items" ? prefix : null;
+    if (field !== null && message !== undefined) return { ok: false, failure: "refused", field, message };
+    return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
+  }
+  return then(res);
+}
+
+type ItemBody = { dataSourceId: string; nodeId?: string };
+
+export const createCollection = (client: ApiClient, body: { name: string; items: ItemBody[] }) =>
+  collectionChange(() => client.collections.$post({ json: body }), answer([201], CollectionResponse));
+
+export const renameCollection = (client: ApiClient, collectionId: string, name: string) =>
+  collectionChange(
+    () => client.collections[":collectionId"].$patch({ param: { collectionId }, json: { name } }),
+    noContent,
+  );
+
+/** Every item the Collection has after the change, the kept ones included. */
+export const setCollectionItems = (client: ApiClient, collectionId: string, items: ItemBody[]) =>
+  collectionChange(
+    () => client.collections[":collectionId"].items.$put({ param: { collectionId }, json: { items } }),
+    noContent,
+  );
+
+/** `in_use`: the Collection is linked to Rooms and was not removed; `roomCount` is `null` when the API did not say. */
+export async function removeCollection(
+  client: ApiClient,
+  collectionId: string,
+): Promise<ApiResult<null> | Refused | { ok: false; failure: "in_use"; roomCount: number | null }> {
+  let res: Response;
+  try {
+    res = await client.collections[":collectionId"].$delete({ param: { collectionId } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 409) {
+    const body: unknown = await res.json().catch(() => undefined);
+    const problem = Problem.safeParse(body);
+    if (problem.success && problem.data.code === "collection_in_use") {
+      return { ok: false, failure: "in_use", roomCount: problem.data.roomCount ?? null };
+    }
+    return refusalOf(body);
+  }
+  if ([403, 404].includes(res.status)) return refusedWithCode(res);
+  return noContent(res);
+}
+
+/** Who has access to the Collection, the oldest grant first; only for Owners. */
+export const fetchGrants = (client: ApiClient, collectionId: string) =>
+  read(
+    () => client.collections[":collectionId"].grants.$get({ param: { collectionId } }),
+    200,
+    CollectionGrantListResponse,
+  );
+
+/** "Give access": idempotent, giving it again changes nothing. */
+export const grantAccess = (client: ApiClient, collectionId: string, userId: string) =>
+  act(() => client.collections[":collectionId"].grants[":userId"].$put({ param: { collectionId, userId } }), noContent);
+
+/** "Remove access": idempotent, as the access already removed stays removed. */
+export const revokeAccess = (client: ApiClient, collectionId: string, userId: string) =>
+  act(
+    () => client.collections[":collectionId"].grants[":userId"].$delete({ param: { collectionId, userId } }),
+    noContent,
+  );

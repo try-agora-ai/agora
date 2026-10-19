@@ -1,5 +1,7 @@
 import { ConnectorsContract, toPublicId } from "@agora/contracts";
+import { createJsonLogger } from "@agora/domain/logger";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import type { z } from "zod";
 import { closeDb, type Db } from "../db/db.ts";
 import { insertFile } from "../files/files.repo.ts";
 import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
@@ -36,7 +38,7 @@ function appWith(options: { coreUrl?: string } = {}) {
 }
 
 function upload(
-  file: { name: string; kind: "md" | "txt"; body: string | Uint8Array<ArrayBuffer> },
+  file: { name: string; kind: z.infer<typeof ConnectorsContract.FileKind>; body: string | Uint8Array<ArrayBuffer> },
   options: { workspaceId?: string; headers?: Record<string, string> } = {},
 ) {
   const form = new FormData();
@@ -206,4 +208,158 @@ it("a file's temporary address downloads it as it was sent, and only its workspa
   const nobody = await app.request(urlOf("file_0199e5c2-0000-7000-8000-0000000000f9", workspaceA), { headers: auth });
   expect([other.status, nobody.status]).toEqual([404, 404]);
   expect((await app.request(urlOf(stored.file_id, workspaceA))).status).toBe(401);
+});
+
+// #249: a PDF, a DOCX, a PPTX or a CSV goes to the Core's extraction before the queue.
+
+/** A file that starts like a PDF, so a mix-up with a text file would show. */
+const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 0xe2, 0xff, 0x00, 0x01]);
+
+const extracted = (sections: { level: number; prefix?: string; content?: string }[], truncated = false) => ({
+  sections,
+  truncated,
+  text_bytes: sections.reduce(
+    (sum, s) => sum + Buffer.byteLength(s.prefix ?? "") + Buffer.byteLength(s.content ?? ""),
+    0,
+  ),
+  rows: null,
+});
+
+const listed = async (app: ReturnType<typeof appWith>["app"]) =>
+  ConnectorsContract.FileListResponse.parse(await (await app.request(listOf(workspaceA), { headers: auth })).json())
+    .files;
+
+// fails if: a PDF is sent to the Core as text, its bytes change on the way, or the sections the Core extracted are not
+// what goes on the queue
+it("a PDF goes to the Core's extraction as it was sent, and its sections go on the queue", async () => {
+  const core = await new FakeCore({ token: CORE_TOKEN }).start();
+  try {
+    const sections = [{ level: 0, content: "The kiwi harvest moved to the Ostrava warehouse." }];
+    core.willExtract(extracted(sections));
+    const { app, launcher, deps } = appWith({ coreUrl: core.url });
+
+    const sent = await app.request("/v1/files", upload({ name: "Plan.pdf", kind: "pdf", body: PDF_BYTES }));
+    expect(sent.status).toBe(202);
+    const [launched] = launcher.launched;
+    if (launched === undefined) throw new Error("the file was not put on the queue");
+    await sendUpsert(deps, { workspaceId: workspaceA, upsertId: launched.upsertId, attempt: 1 });
+
+    expect(core.extracted.map(({ kind, bytes }) => [kind, [...bytes]])).toEqual([["pdf", [...PDF_BYTES]]]);
+    expect(core.kept.map((document) => [document.title, document.kind, document.sections])).toEqual([
+      ["Plan.pdf", "file", sections],
+    ]);
+    expect((await listed(app)).map((file) => [file.name, file.kind, file.size_bytes, file.status])).toEqual([
+      ["Plan.pdf", "pdf", 13, "indexed"],
+    ]);
+  } finally {
+    await core.close();
+  }
+});
+
+// fails if: a table the Core cut at the limit of rows is listed as indexed whole
+it("a CSV the extraction cut at the limit of rows is listed as truncated once indexed", async () => {
+  const core = await new FakeCore({ token: CORE_TOKEN }).start();
+  try {
+    core.willExtract({
+      ...extracted(
+        [
+          { level: 1, prefix: "n" },
+          { level: 2, content: "n: 1" },
+        ],
+        true,
+      ),
+      rows: 1,
+    });
+    const { app, launcher, deps } = appWith({ coreUrl: core.url });
+
+    const sent = await app.request("/v1/files", upload({ name: "big.csv", kind: "csv", body: "n\n1\n2\n" }));
+    expect(sent.status).toBe(202);
+    const [launched] = launcher.launched;
+    if (launched === undefined) throw new Error("the file was not put on the queue");
+    await sendUpsert(deps, { workspaceId: workspaceA, upsertId: launched.upsertId, attempt: 1 });
+
+    expect(core.extracted.map(({ kind }) => kind)).toEqual(["csv"]);
+    expect((await listed(app)).map((file) => [file.kind, file.status])).toEqual([["csv", "truncated"]]);
+  } finally {
+    await core.close();
+  }
+});
+
+// fails if: a file without text, or a broken one, is put on the queue, is lost from the list, or fails without its
+// reason
+it.each([
+  ["a PDF of scanned pages", "no_extractable_text"],
+  ["a broken file", "file_unreadable"],
+])("%s is listed as failed with its reason, and nothing is queued", async (_case, code) => {
+  const core = await new FakeCore({ token: CORE_TOKEN }).start();
+  try {
+    core.willExtract({ status: 422, code });
+    const { app, launcher } = appWith({ coreUrl: core.url });
+
+    const sent = await app.request("/v1/files", upload({ name: "scan.pdf", kind: "pdf", body: PDF_BYTES }));
+    const stored = ConnectorsContract.StoredFile.parse(await sent.json());
+
+    expect([sent.status, stored.status, stored.failure_code]).toEqual([202, "failed", code]);
+    expect(launcher.launched).toEqual([]);
+    expect((await listed(app)).map((file) => [file.file_id, file.status, file.failure_code])).toEqual([
+      [stored.file_id, "failed", code],
+    ]);
+  } finally {
+    await core.close();
+  }
+});
+
+// fails if: a file is recorded, or queued, while the Core could not read it, so the Owner never learns to send it again
+it("a file the Core could not take is refused as unavailable, and nothing is recorded", async () => {
+  const core = await new FakeCore({ token: CORE_TOKEN }).start();
+  try {
+    core.willExtract({ status: 503, code: "internal" });
+    const { app, launcher } = appWith({ coreUrl: core.url });
+
+    const sent = await app.request("/v1/files", upload({ name: "Plan.docx", kind: "docx", body: PDF_BYTES }));
+
+    expect({ status: sent.status, body: await sent.json() }).toMatchObject({
+      status: 503,
+      body: { code: "unavailable" },
+    });
+    expect(launcher.launched).toEqual([]);
+    expect(await listed(app)).toEqual([]);
+  } finally {
+    await core.close();
+  }
+});
+
+// fails if: the text the Core extracted, or the file's name, reaches a log line of the Connectors
+it("neither the extracted text nor the name of a file reaches the logs", async () => {
+  const core = await new FakeCore({ token: CORE_TOKEN }).start();
+  try {
+    const canary = "zqcanaryxv";
+    core.willExtract(extracted([{ level: 1, prefix: `${canary} title`, content: `${canary} text` }]));
+    core.willExtract({ status: 422, code: "file_unreadable" });
+    const lines: string[] = [];
+    const { app: _app, launcher, deps } = appWith({ coreUrl: core.url });
+    const app = createApp(
+      { ...deps, logger: createJsonLogger({ level: "debug", write: (line) => lines.push(line) }) },
+      { apiToken: API_TOKEN },
+    );
+
+    const sent = await app.request("/v1/files", upload({ name: `${canary}.pptx`, kind: "pptx", body: PDF_BYTES }));
+    const broken = await app.request("/v1/files", upload({ name: `${canary}.pdf`, kind: "pdf", body: PDF_BYTES }));
+    const [launched] = launcher.launched;
+    if (launched === undefined) throw new Error("the file was not put on the queue");
+    await sendUpsert(
+      { ...deps, logger: createJsonLogger({ level: "debug", write: (line) => lines.push(line) }) },
+      {
+        workspaceId: workspaceA,
+        upsertId: launched.upsertId,
+        attempt: 1,
+      },
+    );
+
+    expect([sent.status, broken.status]).toEqual([202, 202]);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.filter((line) => line.includes(canary))).toEqual([]);
+  } finally {
+    await core.close();
+  }
 });

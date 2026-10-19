@@ -2,7 +2,7 @@
 // implementation calls the Connectors over HTTP; no type of their contract appears here. Ids are bare (ADR-0013).
 // Every method rejects when the Connectors could not be asked.
 
-export type LibraryFileKind = "md" | "txt";
+export type LibraryFileKind = "md" | "txt" | "pdf" | "docx" | "pptx" | "csv";
 
 /** Where a file's text stands: on the queue, indexed, indexed but cut at the Core's ceiling, or failed. */
 export type LibraryFileStatus = "queued" | "indexed" | "truncated" | "failed";
