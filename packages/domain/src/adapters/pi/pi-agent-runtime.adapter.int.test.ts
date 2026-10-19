@@ -133,18 +133,26 @@ describe("the pi agent runtime", () => {
     const runtime = await startRuntime();
     fake.willAnswer({ kind: "endless", piece: "and " });
     const controller = new AbortController();
+    // #274: abort only once a piece of text has arrived, waiting for the event rather than for a time. pi reports,
+    // before the first piece, the agent's and the turn's start, the start and end of each of the 3 messages, the
+    // reply's start and its empty text part: 10 events, the first 8 before any request. Should pi add one, the abort
+    // comes before the text and this fails.
+    const firstPiece = Promise.withResolvers<void>();
     let events = 0;
     const heard: Array<{ totalTokens: number; costUsd: number }> = [];
 
     const reply = runtime.reply({
       ...input({ signal: controller.signal }),
-      onProgress: () => events++,
+      onProgress: () => {
+        events += 1;
+        if (events > 10) firstPiece.resolve();
+      },
       afterModelCall: (usage) => {
         heard.push({ totalTokens: usage.totalTokens, costUsd: usage.costUsd });
         return true;
       },
     });
-    await expect.poll(() => events).toBeGreaterThan(3);
+    await firstPiece.promise;
     controller.abort();
 
     const aborted = await reply;
