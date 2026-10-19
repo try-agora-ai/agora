@@ -132,7 +132,7 @@ export class FakeNotion {
     return this;
   }
 
-  /** A row of a table of a database, without blocks, created at `createdTime`. */
+  /** A row of a table of a database, without blocks, created at `createdTime` and edited now. */
   addRow(row: { id: string; dataSourceId: string; title: string; createdTime: string }): this {
     const table = this.#dataSources.find((each) => each.id === row.dataSourceId);
     const recorded = this.#pages.find((each) => each.parent?.data_source_id === row.dataSourceId);
@@ -141,6 +141,7 @@ export class FakeNotion {
       ...recorded,
       id: row.id,
       created_time: row.createdTime,
+      last_edited_time: this.#now(),
       properties: { Name: { id: "title", type: "title", title: [richText(row.title)] } },
       url: `https://app.notion.com/p/${row.id.replace(/-/g, "")}`,
     });

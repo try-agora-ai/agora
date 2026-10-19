@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
 import { connector, documentUpsert, notionNode } from "../db/schema.ts";
 
@@ -115,7 +115,8 @@ const NODES_PER_INSERT = 1_000;
 
 /**
  * Puts the nodes on the work list of the sync `syncId`. A node another sync reached before is put back, with the
- * parents of this one; a node this sync already has stays as it is, so a page reached twice is read once.
+ * parents of this one; a node this sync already has stays as it is, so a page reached twice is read once, unless it
+ * was read or taken out and now sits elsewhere: a page moved inside the selection takes the pages under it along (#252).
  */
 export async function queueNodes(
   tx: Tx,
@@ -161,7 +162,7 @@ async function insertNodes(
         status: "pending",
         failureCode: null,
       },
-      setWhere: ne(notionNode.syncId, nodes.syncId),
+      setWhere: sql`${notionNode.syncId} <> ${nodes.syncId} or (${notionNode.status} <> 'pending' and ${notionNode.parents} <> excluded.parents)`,
     });
 }
 

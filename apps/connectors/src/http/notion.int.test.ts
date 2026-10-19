@@ -31,6 +31,9 @@ const connectionId = "0199e5c2-0000-7000-8000-0000000000c1";
 const credentialId = "0199e5c2-0000-7000-8000-0000000000e1";
 const dataSourceId = "datasource_0199e5c2-0000-7000-8000-0000000000b1";
 
+// The table of the CRM database in `acme-workspace.json`.
+const CRM_TABLE = "1a2b3c4d-0d52-4000-8000-000000000d52";
+
 const node = (id: string) => `notion-${id}`;
 const databaseNode = (id: string) => `notion-database-${id}`;
 
@@ -509,4 +512,107 @@ it("pages deleted, in the trash or unshared with the integration leave the searc
   expect(core.search("Status: In progress")).toEqual([]);
   expect(core.search("December 24")).toHaveLength(1);
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 3, failed: 0 });
+});
+
+// fails if: an edited page keeps its old text in the search, or its new text never reaches the Core, or a cycle's
+// history carries the text it read
+it("an edited page has its new text in the search after the next cycle, and the old one is gone", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+  await selectAndSync(service, [node(ACME.handbook)]);
+  expect(core.search("December 24")).toHaveLength(1);
+
+  notion.editPage(ACME.holidays, ["The office closes on canary-holiday-text Carnival Monday."]);
+  await running(service, () =>
+    expect
+      .poll(() => core.search("Carnival Monday"), { timeout: 30_000, interval: 100 })
+      .toEqual([
+        { document_id: node(ACME.holidays), kind: "page", parents: [node(ACME.holidays), node(ACME.handbook)] },
+      ]),
+  );
+
+  expect(core.search("December 24")).toEqual([]);
+  const history = await env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? "")).fetchHistory();
+  expect(historyText(history)).not.toContain("canary-holiday-text");
+});
+
+// fails if: a row added to a selected database after the initial load never reaches the Core, or not under the database
+it("a row added to a selected database is searchable after the next cycle, under the database", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+  await selectAndSync(service, [databaseNode(ACME.crm)]);
+  const initech = "1a2b3c4d-0014-4000-8000-000000000014";
+
+  notion.addRow({ id: initech, dataSourceId: CRM_TABLE, title: "Initech", createdTime: new Date().toISOString() });
+  await running(service, () =>
+    expect
+      .poll(() => core.search("Initech"), { timeout: 30_000, interval: 100 })
+      .toEqual([{ document_id: node(initech), kind: "page", parents: [node(initech), databaseNode(ACME.crm)] }]),
+  );
+});
+
+// fails if: a page moved to another place inside the selection keeps its old parents, or the pages under it do, so a
+// Collection of its new place does not find them
+it("a page moved inside the selection is found under its new place, and so are the pages under it", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+  await selectAndSync(service, [node(ACME.handbook)]);
+
+  notion.movePage(ACME.holidays, ACME.beta);
+  const moved = [node(ACME.beta), databaseNode(ACME.tasks), node(ACME.handbook)];
+  await running(service, () =>
+    expect
+      .poll(() => [...core.search("December 24"), ...core.search("anniversary")], { timeout: 30_000, interval: 100 })
+      .toEqual([
+        { document_id: node(ACME.holidays), kind: "page", parents: [node(ACME.holidays), ...moved] },
+        {
+          document_id: node(ACME.regional),
+          kind: "page",
+          parents: [node(ACME.regional), node(ACME.holidays), ...moved],
+        },
+      ]),
+  );
+});
+
+// fails if: a page moved out of the selection stays in the search after the sweep, or takes its old place with it
+it("a page moved out of the selection leaves the search after the sweep", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS });
+  await ensureConnector(service);
+  await selectAndSync(service, [node(ACME.handbook)]);
+
+  notion.movePage(ACME.regional, ACME.minutes);
+  await running(service, () =>
+    expect.poll(() => core.removed, { timeout: 30_000, interval: 100 }).toEqual([node(ACME.regional)]),
+  );
+
+  expect(core.search("anniversary")).toEqual([]);
+  expect(core.search("December 24")).toHaveLength(1);
+  expect(core.search("board approved")).toEqual([]);
+});
+
+// fails if: the documents of a root the Owner no longer selects stay in the search (ADR-0049 left them to #252)
+it("a root the Owner no longer selects leaves the search after the sweep, with the pages under it", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS });
+  await ensureConnector(service);
+  await selectAndSync(service, [node(ACME.handbook), node(ACME.minutes)]);
+  expect(core.search("board approved")).toHaveLength(1);
+
+  await selectAndSync(service, [node(ACME.minutes)]);
+  await running(service, () =>
+    expect
+      .poll(() => core.search("December 24").length + core.search("anniversary").length, {
+        timeout: 30_000,
+        interval: 100,
+      })
+      .toBe(0),
+  );
+
+  expect(core.search("board approved")).toHaveLength(1);
+  expect([...core.removed].sort()).toEqual(
+    [ACME.handbook, ACME.holidays, ACME.regional, ACME.beta, ACME.designer]
+      .map(node)
+      .concat(databaseNode(ACME.tasks))
+      .sort(),
+  );
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 1, failed: 0 });
 });
