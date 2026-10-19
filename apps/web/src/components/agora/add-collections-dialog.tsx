@@ -60,11 +60,9 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
   // `linkable` is read once, when the dialog opens; a Collection linked since (one of a batch that failed further on,
   // or one another admin added) comes back in `linked`, counts only there and leaves the selection, so the button
   // counts and sends only what is left to add.
+  // Set while rendering, not in an effect, so no frame shows the old count (react.dev: adjusting state on a prop change).
   const inRoom = new Set(linked.map((collection) => collection.id));
-  useEffect(() => {
-    const ids = new Set(linked.map((collection) => collection.id));
-    setChosen((current) => (current.some((id) => ids.has(id)) ? current.filter((id) => !ids.has(id)) : current));
-  }, [linked]);
+  if (chosen.some((id) => inRoom.has(id))) setChosen(chosen.filter((id) => !inRoom.has(id)));
 
   async function submit() {
     setSubmitting(true);
