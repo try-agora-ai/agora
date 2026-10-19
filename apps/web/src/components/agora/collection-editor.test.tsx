@@ -150,6 +150,42 @@ it("editing starts from the Collection's items and sends the new name and the it
   expect(api.bodies).toEqual([{ name: "Docs" }, { items: [{ dataSourceId: NOTION, nodeId: "roadmap" }] }]);
 });
 
+// fails if: after the name went through and the items failed, the next save compares with the name of before
+it("after a save that renamed but failed on the items, the next save sends the name asked for", async () => {
+  const { api, saved } = renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+      [`PATCH /api/collections/${DOCS.id}`]: [
+        { status: 204, body: null },
+        { status: 204, body: null },
+      ],
+      [`PUT /api/collections/${DOCS.id}/items`]: [
+        { status: 500, body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" } },
+        { status: 204, body: null },
+      ],
+    },
+    DOCS.id,
+  );
+
+  await waitFor(() => expect(selected()).toEqual(["RoadmapNotion · Page", "FilesEverything in this Connection"]));
+  fireEvent.click(screen.getByRole("button", { name: "Remove Files" }));
+  const name = screen.getByRole("textbox", { name: "Name" });
+  fireEvent.change(name, { target: { value: "Changed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(await screen.findByText("Could not reach Agora.")).toBeInTheDocument();
+
+  fireEvent.change(name, { target: { value: "Product docs" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(api.bodies).toEqual([
+    { name: "Changed" },
+    { items: [{ dataSourceId: NOTION, nodeId: "roadmap" }] },
+    { name: "Product docs" },
+    { items: [{ dataSourceId: NOTION, nodeId: "roadmap" }] },
+  ]);
+});
+
 // fails if: a name another Collection has is not said under the field
 it("a name another Collection has is refused under the field", async () => {
   renderEditor({
