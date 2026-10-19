@@ -62,6 +62,24 @@ export async function lockCollectionRecord(
   return row;
 }
 
+/**
+ * The active Collection, its row held in share mode until the transaction ends: a link to a Room (#248) and a removal
+ * take turns, while two links of the same Collection to different Rooms do not wait for each other. It comes after the
+ * Room's row (ADR-0026, order of locks), which a removal never takes.
+ */
+export async function holdCollectionRecord(
+  tx: Tx,
+  auth: AuthContext,
+  collectionId: string,
+): Promise<CollectionRecord | undefined> {
+  const [row] = await tx
+    .select(collectionColumns)
+    .from(collection)
+    .where(and(inWorkspace(collection.workspaceId, auth), isActive, eq(collection.id, collectionId)))
+    .for("share");
+  return row;
+}
+
 /** Whether an active Collection of the caller's workspace, other than `exceptId`, has this name in any case. */
 export async function isCollectionNameTaken(
   db: Db | Tx,

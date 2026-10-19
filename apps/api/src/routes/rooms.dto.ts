@@ -119,6 +119,13 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         type: event.type,
         payload: { agentId: toPublicId("agent", event.payload.agentId), name: event.payload.name },
       };
+    case "collection.added":
+    case "collection.removed":
+      return {
+        ...base,
+        type: event.type,
+        payload: { collectionId: toPublicId("collection", event.payload.collectionId), name: event.payload.name },
+      };
     default:
       return {
         ...base,

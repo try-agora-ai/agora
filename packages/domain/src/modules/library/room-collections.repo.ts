@@ -1,0 +1,101 @@
+import { and, asc, count, eq, sql } from "drizzle-orm";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { collection, roomCollection } from "./library.schema.ts";
+
+/** A Collection linked to the Room: its current name, and who linked it and when. */
+export type RoomCollectionRecord = { collectionId: string; name: string; linkedBy: string; linkedAt: Date };
+
+const isActive = eq(roomCollection.status, "active");
+
+/** The Collections linked to the Room, by name. A Collection is never removed while linked (#248). */
+export async function listRoomCollectionRecords(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+): Promise<RoomCollectionRecord[]> {
+  return db
+    .select({
+      collectionId: roomCollection.collectionId,
+      name: collection.name,
+      linkedBy: roomCollection.linkedBy,
+      linkedAt: roomCollection.createdAt,
+    })
+    .from(roomCollection)
+    .innerJoin(
+      collection,
+      and(eq(collection.workspaceId, roomCollection.workspaceId), eq(collection.id, roomCollection.collectionId)),
+    )
+    .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.roomId, roomId)))
+    .orderBy(asc(sql`lower(${collection.name})`), asc(collection.id));
+}
+
+/** Whether the Collection is linked to the Room now. */
+export async function isCollectionLinked(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  collectionId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: roomCollection.id })
+    .from(roomCollection)
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        eq(roomCollection.collectionId, collectionId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/** How many Rooms the Collection is linked to now. */
+export async function countRoomsUsing(db: Db | Tx, auth: AuthContext, collectionId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(roomCollection)
+    .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.collectionId, collectionId)));
+  return row?.n ?? 0;
+}
+
+export async function insertRoomCollection(
+  tx: Tx,
+  auth: AuthContext,
+  values: { id: string; roomId: string; collectionId: string; now: Date },
+): Promise<void> {
+  await tx.insert(roomCollection).values({
+    id: values.id,
+    workspaceId: auth.workspaceId,
+    roomId: values.roomId,
+    collectionId: values.collectionId,
+    linkedBy: auth.userId,
+    createdAt: values.now,
+    status: "active",
+  });
+}
+
+/** Marks the link unlinked by the caller and keeps the row (ADR-0024); `false` when the Collection was not linked. */
+export async function markRoomCollectionRemoved(
+  tx: Tx,
+  auth: AuthContext,
+  values: { roomId: string; collectionId: string; now: Date },
+): Promise<boolean> {
+  const rows = await tx
+    .update(roomCollection)
+    .set({ status: "removed", removedBy: auth.userId, removedAt: values.now })
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, values.roomId),
+        eq(roomCollection.collectionId, values.collectionId),
+      ),
+    )
+    .returning({ id: roomCollection.id });
+  return rows.length > 0;
+}
