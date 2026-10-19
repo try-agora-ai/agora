@@ -33,7 +33,7 @@ function appWith() {
 }
 
 function upload(
-  file: { name: string; kind: "md" | "txt"; body: BlobPart },
+  file: { name: string; kind: "md" | "txt"; body: string | Uint8Array<ArrayBuffer> },
   options: { workspaceId?: string; headers?: Record<string, string> } = {},
 ) {
   const form = new FormData();
@@ -59,8 +59,12 @@ it("a file sent is stored, put on the queue and listed as queued, in its workspa
   const sent = await app.request("/v1/files", upload({ name: "Plan.md", kind: "md", body: "# Plan\nFriday." }));
   expect(sent.status).toBe(202);
   const stored = ConnectorsContract.StoredFile.parse(await sent.json());
-  const listed = ConnectorsContract.FileListResponse.parse(await (await app.request(listOf(workspaceA), { headers: auth })).json());
-  const other = ConnectorsContract.FileListResponse.parse(await (await app.request(listOf(workspaceB), { headers: auth })).json());
+  const listed = ConnectorsContract.FileListResponse.parse(
+    await (await app.request(listOf(workspaceA), { headers: auth })).json(),
+  );
+  const other = ConnectorsContract.FileListResponse.parse(
+    await (await app.request(listOf(workspaceB), { headers: auth })).json(),
+  );
 
   expect({ name: stored.name, kind: stored.kind, size: stored.size_bytes, status: stored.status }).toEqual({
     name: "Plan.md",
@@ -83,11 +87,13 @@ it.each([
   const { app, launcher } = appWith();
 
   const sent = await app.request("/v1/files", upload(file));
-  expect({ status: sent.status, code: ((await sent.json()) as { code: string }).code }).toEqual({
+  expect({ status: sent.status, body: await sent.json() }).toMatchObject({
     status: 400,
-    code: "invalid_request",
+    body: { code: "invalid_request" },
   });
-  const listed = ConnectorsContract.FileListResponse.parse(await (await app.request(listOf(workspaceA), { headers: auth })).json());
+  const listed = ConnectorsContract.FileListResponse.parse(
+    await (await app.request(listOf(workspaceA), { headers: auth })).json(),
+  );
 
   expect(launcher.launched).toEqual([]);
   expect(listed.files).toEqual([]);

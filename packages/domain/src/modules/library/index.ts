@@ -3,6 +3,7 @@ export type { CollectionView } from "./collection-view.ts";
 export { createCollection } from "./create-collection.ts";
 export { getCollection } from "./get-collection.ts";
 export { grantAccess } from "./grant-access.ts";
+export { listLibraryFiles, uploadLibraryFile } from "./library-files.ts";
 export { listCollections } from "./list-collections.ts";
 export { listGrants } from "./list-grants.ts";
 export { removeCollection } from "./remove-collection.ts";

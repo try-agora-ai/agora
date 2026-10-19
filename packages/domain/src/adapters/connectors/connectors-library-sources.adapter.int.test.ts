@@ -1,0 +1,160 @@
+import { createServer } from "node:http";
+import { ConnectorsContract } from "@agora/contracts";
+import { afterEach, expect, it } from "vitest";
+import { createConnectorsLibrarySources } from "./connectors-library-sources.ts";
+
+const TOKEN = "test-token-the-api-uses-on-connectors-00";
+const WORKSPACE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
+const CONNECTION = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+const SOURCE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5";
+const FILE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
+
+type Received = { method: string; url: string; authorization: string | undefined; form: FormData | undefined };
+
+const storedFile = {
+  file_id: `file_${FILE}`,
+  name: "Plan.md",
+  kind: "md",
+  size_bytes: 14,
+  status: "truncated",
+  text_bytes: 9,
+  failure_code: null,
+  created_at: "2026-10-19T12:00:00.000Z",
+};
+
+/** The Connectors faked at the network edge: answers each path with its status and body, and keeps what it received. */
+async function fakeConnectors(routes: Record<string, { status: number; body: unknown }>) {
+  const received: Received[] = [];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", async () => {
+      const type = req.headers["content-type"];
+      const form = type?.startsWith("multipart/form-data")
+        ? await new Response(Buffer.concat(chunks), { headers: { "content-type": type } }).formData()
+        : undefined;
+      received.push({ method: req.method ?? "", url: req.url ?? "", authorization: req.headers.authorization, form });
+      const route = routes[`${req.method} ${(req.url ?? "").split("?")[0]}`] ?? {
+        status: 404,
+        body: { code: "not_found" },
+      };
+      res.writeHead(route.status, { "content-type": "application/json" });
+      res.end(JSON.stringify(route.body));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  closers.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  );
+  const address = server.address();
+  if (address === null || typeof address === "string")
+    throw new Error("the fake Connectors are not listening on a port");
+  return { url: `http://127.0.0.1:${address.port}`, received };
+}
+
+const closers: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  await Promise.all(closers.splice(0).map((close) => close()));
+});
+
+// fails if: the file leaves without the token, without metadata the Connectors accept, or with other bytes; or the
+// answer keeps the Connectors' prefixes
+it("sends the file and its metadata in the Connectors' form, and returns the stored file in the domain's ids", async () => {
+  const connectors = await fakeConnectors({ "POST /v1/files": { status: 202, body: storedFile } });
+  const sources = createConnectorsLibrarySources({ url: `${connectors.url}/`, token: TOKEN });
+
+  const stored = await sources.storeFile({
+    workspaceId: WORKSPACE,
+    connectionId: CONNECTION,
+    dataSourceId: SOURCE,
+    name: "Plan.md",
+    kind: "md",
+    content: new TextEncoder().encode("# Plan\nFriday."),
+  });
+
+  expect(stored).toEqual({
+    id: FILE,
+    name: "Plan.md",
+    kind: "md",
+    sizeBytes: 14,
+    status: "truncated",
+    textBytes: 9,
+    failureCode: null,
+    createdAt: new Date("2026-10-19T12:00:00.000Z"),
+  });
+  const [request] = connectors.received;
+  const metadata = ConnectorsContract.FileMetadata.parse(JSON.parse(String(request?.form?.get("metadata"))));
+  const file = request?.form?.get("file");
+  expect({
+    url: request?.url,
+    authorization: request?.authorization,
+    metadata,
+    text: file instanceof File ? await file.text() : undefined,
+  }).toEqual({
+    url: "/v1/files",
+    authorization: `Bearer ${TOKEN}`,
+    metadata: {
+      workspace_id: `workspace_${WORKSPACE}`,
+      connection_id: `connection_${CONNECTION}`,
+      data_source_id: `datasource_${SOURCE}`,
+      name: "Plan.md",
+      kind: "md",
+    },
+    text: "# Plan\nFriday.",
+  });
+});
+
+// fails if: the list is asked for another workspace or Connection, or comes back in the Connectors' ids
+it("lists the files of the Connection in its workspace, in the domain's ids", async () => {
+  const connectors = await fakeConnectors({ "GET /v1/files": { status: 200, body: { files: [storedFile] } } });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+
+  const files = await sources.listFiles(WORKSPACE, CONNECTION);
+
+  expect(files.map((file) => [file.id, file.status])).toEqual([[FILE, "truncated"]]);
+  expect(connectors.received.map((request) => [request.method, request.url, request.authorization])).toEqual([
+    ["GET", `/v1/files?workspace_id=workspace_${WORKSPACE}&connection_id=connection_${CONNECTION}`, `Bearer ${TOKEN}`],
+  ]);
+});
+
+// fails if: a refusal of the Connectors passes as a stored file, or its error carries the file's name (ADR-0014)
+it("rejects when the Connectors refuse, with the status and code and without the file's name", async () => {
+  const connectors = await fakeConnectors({
+    "POST /v1/files": {
+      status: 400,
+      body: { type: "about:blank", title: "Invalid file", status: 400, code: "invalid_request" },
+    },
+  });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+
+  const refused = await sources
+    .storeFile({
+      workspaceId: WORKSPACE,
+      connectionId: CONNECTION,
+      dataSourceId: SOURCE,
+      name: "Canary.md",
+      kind: "md",
+      content: new Uint8Array([1]),
+    })
+    .then(
+      () => "stored",
+      (error: unknown) => String(error),
+    );
+
+  expect(refused).toBe("ConnectorsError: The Connectors answered 400 invalid_request");
+});
+
+// fails if: the API without the Connectors' address sends files anywhere instead of failing
+it("rejects every call when the Connectors are not configured", async () => {
+  const sources = createConnectorsLibrarySources(undefined);
+
+  const listed = await sources.listFiles(WORKSPACE, CONNECTION).catch((error: unknown) => String(error));
+
+  expect(listed).toBe(
+    "ConnectorsError: The Connectors are not configured: set CONNECTORS_URL and CONNECTORS_API_TOKEN",
+  );
+});

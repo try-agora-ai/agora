@@ -136,3 +136,41 @@ it("without the Core configured, every call rejects", async () => {
     "The Core is not configured: set CORE_URL and CORE_API_TOKEN",
   );
 });
+
+// fails if: the data source of a Connection is not asked for by the Connection's id, of kind `upload`, or the answer
+// keeps the Core's prefix (#246)
+it("creates the data source of a Connection by its id, and returns the Core's id in the domain's form", async () => {
+  const core = await fakeCore({
+    "/v1/data-sources": {
+      status: 200,
+      body: {
+        data_source_id: `datasource_${SOURCE}`,
+        external_id: "connection_0199e5c2-0000-7000-8000-0000000000c1",
+        name: "Files",
+        kind: "upload",
+        created: false,
+      },
+    },
+  });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  const created = await index.ensureDataSource(WORKSPACE, {
+    connectionId: "connection_0199e5c2-0000-7000-8000-0000000000c1",
+    name: "Files",
+    kind: "upload",
+  });
+
+  expect(created).toBe(SOURCE);
+  expect(core.received.map((request) => [request.url, request.headers.authorization, request.body])).toEqual([
+    [
+      "/v1/data-sources",
+      `Bearer ${TOKEN}`,
+      {
+        workspace_id: `workspace_${WORKSPACE}`,
+        external_id: "connection_0199e5c2-0000-7000-8000-0000000000c1",
+        name: "Files",
+        kind: "upload",
+      },
+    ],
+  ]);
+});

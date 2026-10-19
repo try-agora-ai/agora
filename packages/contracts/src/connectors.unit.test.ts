@@ -21,7 +21,11 @@ it.each([
   { name: "a kind outside the list", input: { ...metadata, kind: "pdf" }, want: ["kind"] },
   { name: "an empty name", input: { ...metadata, name: "" }, want: ["name"] },
   { name: "a name of 256 characters", input: { ...metadata, name: `${"a".repeat(253)}.md` }, want: ["name"] },
-  { name: "a bare connection id", input: { ...metadata, connection_id: "0199e5c2-0000-7000-8000-0000000000c1" }, want: ["connection_id"] },
+  {
+    name: "a bare connection id",
+    input: { ...metadata, connection_id: "0199e5c2-0000-7000-8000-0000000000c1" },
+    want: ["connection_id"],
+  },
   { name: "a field the contract does not know", input: { ...metadata, text: "body" }, want: [""] },
 ])("the metadata of an uploaded file: $name", ({ input, want }) => {
   expect(problemsOf(input)).toEqual(want);

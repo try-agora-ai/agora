@@ -111,7 +111,8 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       const query = ConnectorsContract.FileListQuery.safeParse(c.req.query());
       const workspaceId = query.success ? fromPublicId("workspace", query.data.workspace_id) : undefined;
       const connectionId = query.success ? fromPublicId("connection", query.data.connection_id) : undefined;
-      if (workspaceId === undefined || connectionId === undefined) return problem(c, 400, "invalid_request", "Invalid query");
+      if (workspaceId === undefined || connectionId === undefined)
+        return problem(c, 400, "invalid_request", "Invalid query");
       const files = await listFiles(deps, { workspaceId, connectionId });
       return c.json({ files: files.map(toStoredFile) } satisfies z.infer<typeof ConnectorsContract.FileListResponse>);
     });

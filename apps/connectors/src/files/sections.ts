@@ -24,7 +24,9 @@ export function sectionsOf(kind: "md" | "txt", text: string): Section[] {
     const content = trimLines(current.lines);
     // The root without text before the first heading is not a section; a heading without text still is.
     if (current.prefix === undefined && content === "") return;
-    sections.push(current.prefix === undefined ? { level: 0, content } : { level: current.level, prefix: current.prefix, content });
+    sections.push(
+      current.prefix === undefined ? { level: 0, content } : { level: current.level, prefix: current.prefix, content },
+    );
   };
 
   let fenced = false;

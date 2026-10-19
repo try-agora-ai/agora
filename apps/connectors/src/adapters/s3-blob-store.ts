@@ -27,7 +27,9 @@ export function createS3BlobStore(options: S3BlobStoreOptions): BlobStore {
   const client = clientOf(options);
   return {
     async put(key, body, contentType = "application/json") {
-      await client.send(new PutObjectCommand({ Bucket: options.bucket, Key: key, Body: body, ContentType: contentType }));
+      await client.send(
+        new PutObjectCommand({ Bucket: options.bucket, Key: key, Body: body, ContentType: contentType }),
+      );
     },
     async get(key) {
       try {
