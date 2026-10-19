@@ -122,6 +122,12 @@ export const METRIC_NOTION_CALLS = "agora.notion.calls";
 export const ATTR_AGORA_NOTION_RESULT = "agora.notion.result";
 
 /**
+ * #252: how far behind Notion a connector's incremental cycle starts, the time since the look of the cycle before, in
+ * seconds: the most an edit waits to be read. No workspace nor connector (ADR-0014).
+ */
+export const METRIC_NOTION_CYCLE_LAG = "agora.notion.cycle.lag";
+
+/**
  * #245: the access granted to Collections that is active now, across the workspaces: never a workspace's id as an
  * attribute (ADR-0014). A workspace's own count is in the log line of each grant and revocation.
  */

@@ -2,12 +2,21 @@ import { ApplicationFailure } from "@temporalio/activity";
 import type { Deps } from "../deps.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
-import { finishNotionSync, queuedSyncUpserts, syncNotionBatch } from "../sync/notion-sync.ts";
+import { endNotionCycle, findNotionChanges } from "../sync/notion-cycle.ts";
+import { finishNotionSync, queuedSyncUpserts, type SyncFailure, syncNotionBatch } from "../sync/notion-sync.ts";
 
 // Thin activities of the sync (#251, skill `arquitetura`): each calls a use case and translates its outcome into
 // what Temporal understands. The workflow only knows their type.
 
 export function createSyncActivities(deps: Deps) {
+  /** A failure of the sync, as Temporal retries it or not: logged with its code, never Notion's message. */
+  const failure = (message: string, input: SyncWorkflowInput, error: SyncFailure) => {
+    deps.logger.warn(message, { syncId: syncWorkflowId(input.syncId), code: error.code });
+    return error.retryable
+      ? ApplicationFailure.retryable("The sync could not read Notion now", error.code)
+      : ApplicationFailure.nonRetryable("The sync cannot read Notion", error.code);
+  };
+
   return {
     /**
      * One batch of the sync's work list: `done` when nothing is left, `superseded` when a newer sync took over, and the
@@ -16,15 +25,36 @@ export function createSyncActivities(deps: Deps) {
     async syncNotionBatch(input: SyncWorkflowInput): Promise<"more" | "done" | "superseded" | { waitMs: number }> {
       const taken = await syncNotionBatch(deps, input);
       if (taken.ok) return taken.value;
-      deps.logger.warn("notion sync batch failed", { syncId: syncWorkflowId(input.syncId), code: taken.error.code });
-      throw taken.error.retryable
-        ? ApplicationFailure.retryable("The sync could not read Notion now", taken.error.code)
-        : ApplicationFailure.nonRetryable("The sync cannot read Notion", taken.error.code);
+      throw failure("notion sync batch failed", input, taken.error);
     },
 
     /** How many of the sync's documents are still on their way to the Core. */
     async queuedSyncUpserts(input: SyncWorkflowInput): Promise<number | "superseded"> {
       return queuedSyncUpserts(deps, input);
+    },
+
+    /** #252: how often the cycles and the sweeps run, from the configuration. */
+    async notionCadence(): Promise<{ cycleMs: number; sweepMs: number }> {
+      return deps.notionCadence;
+    },
+
+    /**
+     * #252: the cycle's look at Notion. What changed inside the selection is back on the work list; `superseded` when a
+     * newer sync took over, and the wait Notion asked for when it still rate limits.
+     */
+    async findNotionChanges(
+      input: SyncWorkflowInput,
+    ): Promise<"superseded" | { startedAtMs: number } | { waitMs: number }> {
+      const found = await findNotionChanges(deps, input);
+      if (!found.ok) throw failure("notion cycle failed", input, found.error);
+      if (typeof found.value === "object" && "startedAtMs" in found.value)
+        return { startedAtMs: found.value.startedAtMs };
+      return found.value;
+    },
+
+    /** #252: the cycle's work list is empty again: one log line with its counts. */
+    async endNotionCycle(input: SyncWorkflowInput, startedAtMs: number): Promise<void> {
+      await endNotionCycle(deps, { ...input, startedAtMs });
     },
 
     /** The sync ends, synced or with the code of why it stopped. */

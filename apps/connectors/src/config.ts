@@ -50,6 +50,12 @@ const ConnectorsEnv = z
       .default("2026-03-11"),
     /** The least time between two calls to Notion of one sync: Notion allows about three a second per Connection. */
     CONNECTORS_NOTION_MIN_INTERVAL_MS: ms(350),
+    /**
+     * #252: once its initial load ended, a connector asks Notion what changed this often, and sweeps out of the Core
+     * what is gone from its selection this often (no webhooks in v1, epic #2). A sweep runs after a cycle.
+     */
+    CONNECTORS_NOTION_CYCLE_INTERVAL_MS: ms(120_000),
+    CONNECTORS_NOTION_SWEEP_INTERVAL_MS: ms(600_000),
     /** How many syncs read their sources at a time, on one worker. */
     CONNECTORS_SYNC_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(2),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
@@ -63,6 +69,11 @@ const ConnectorsEnv = z
   .refine((env) => env.CONNECTORS_CREDENTIALS_TOKEN === undefined || env.CONNECTORS_CREDENTIALS_URL !== undefined, {
     path: ["CONNECTORS_CREDENTIALS_URL"],
     error: "a token for the vault needs its address",
+  })
+  .refine((env) => env.CONNECTORS_NOTION_CYCLE_INTERVAL_MS <= env.CONNECTORS_NOTION_SWEEP_INTERVAL_MS, {
+    // The sweep follows a cycle: it cannot run more often than the cycles do.
+    path: ["CONNECTORS_NOTION_SWEEP_INTERVAL_MS"],
+    error: "at least CONNECTORS_NOTION_CYCLE_INTERVAL_MS",
   })
   .refine((env) => env.CONNECTORS_UPSERT_RETRY_INITIAL_MS <= env.CONNECTORS_UPSERT_RETRY_MAX_MS, {
     // Temporal refuses such a policy only when the first workflow starts; the service would take documents it cannot queue.
@@ -132,6 +143,10 @@ export function loadConfig(env: Env = process.env) {
       minIntervalMs: parsed.CONNECTORS_NOTION_MIN_INTERVAL_MS,
     },
     sync: { concurrency: parsed.CONNECTORS_SYNC_CONCURRENCY },
+    notionCadence: {
+      cycleMs: parsed.CONNECTORS_NOTION_CYCLE_INTERVAL_MS,
+      sweepMs: parsed.CONNECTORS_NOTION_SWEEP_INTERVAL_MS,
+    },
     logLevel: parsed.LOG_LEVEL,
   };
 }

@@ -94,3 +94,25 @@ it("Notion is read at version 2026-03-11, about three calls a second, and the va
     "Invalid environment: CONNECTORS_CREDENTIALS_TOKEN is invalid (the vault needs the Connectors' token)",
   );
 });
+
+// fails if: a synced connector's cycle or sweep runs at another pace than #252's defaults, or a sweep faster than the
+// cycle is taken
+it("a synced connector asks Notion what changed every 2 minutes and sweeps out what is gone every 10, both configurable", () => {
+  expect(loadConfig(required).notionCadence).toEqual({ cycleMs: 120_000, sweepMs: 600_000 });
+  expect(
+    loadConfig({
+      ...required,
+      CONNECTORS_NOTION_CYCLE_INTERVAL_MS: "60000",
+      CONNECTORS_NOTION_SWEEP_INTERVAL_MS: "300000",
+    }).notionCadence,
+  ).toEqual({ cycleMs: 60_000, sweepMs: 300_000 });
+  expect(() =>
+    loadConfig({
+      ...required,
+      CONNECTORS_NOTION_CYCLE_INTERVAL_MS: "600000",
+      CONNECTORS_NOTION_SWEEP_INTERVAL_MS: "120000",
+    }),
+  ).toThrow(
+    "Invalid environment: CONNECTORS_NOTION_SWEEP_INTERVAL_MS is invalid (at least CONNECTORS_NOTION_CYCLE_INTERVAL_MS)",
+  );
+});

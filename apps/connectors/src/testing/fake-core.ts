@@ -20,6 +20,9 @@ export class FakeCore {
   readonly kept: CoreUpsertRequest[] = [];
   /** Every call to the upsert route, kept or not. */
   calls = 0;
+  /** Each document removed (#252), in order: a later upsert of it brings it back, as in the Core. */
+  readonly removed: string[] = [];
+  readonly #gone = new Set<string>();
   /** Each file sent to the extraction (#249): its type and its bytes. */
   readonly extracted: { kind: string; bytes: Buffer }[] = [];
   readonly #extractions: ExtractAnswer[] = [];
@@ -57,6 +60,7 @@ export class FakeCore {
     const latest = new Map(this.kept.map((document) => [document.document_id, document]));
     const wanted = words.toLowerCase();
     return [...latest.values()]
+      .filter((document) => !this.#gone.has(document.document_id))
       .filter((document) =>
         [document.title, ...document.sections.flatMap((section) => [section.prefix ?? "", section.content ?? ""])]
           .join("\n")
@@ -90,6 +94,9 @@ export class FakeCore {
     if (request.method === "POST" && request.url?.startsWith("/v1/extract?")) {
       return this.#extract(request, Buffer.concat(chunks), response);
     }
+    if (request.method === "POST" && request.url === "/v1/documents/remove") {
+      return this.#remove(request, Buffer.concat(chunks), response);
+    }
     if (request.method !== "POST" || request.url !== "/v1/documents") {
       return problem(response, 500, "internal", `FakeCore: unscripted call ${request.method} ${request.url}`);
     }
@@ -107,6 +114,7 @@ export class FakeCore {
     const parsed = CoreContract.UpsertDocumentRequest.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
     if (!parsed.success) return problem(response, 400, "invalid_request", "Invalid request");
     this.kept.push(parsed.data);
+    this.#gone.delete(parsed.data.document_id);
     const bytes = parsed.data.sections.reduce(
       (sum, section) => sum + Buffer.byteLength(section.prefix ?? "") + Buffer.byteLength(section.content ?? ""),
       0,
@@ -120,6 +128,22 @@ export class FakeCore {
       truncated: bytes > this.#maxTextBytes,
     };
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+  }
+
+  /** The Core's removal (ADR-0042): the document leaves the search; `removed` is false when it was not there. */
+  async #remove(request: IncomingMessage, body: Buffer, response: ServerResponse): Promise<void> {
+    if (request.headers.authorization !== `Bearer ${this.#token}`) {
+      return problem(response, 401, "unauthorized", "Unauthorized");
+    }
+    const failure = this.#failures.shift();
+    if (failure !== undefined) return problem(response, failure, "internal", "Internal error");
+    const parsed = CoreContract.RemoveDocumentRequest.safeParse(JSON.parse(body.toString("utf8")));
+    if (!parsed.success) return problem(response, 400, "invalid_request", "Invalid request");
+    const id = parsed.data.document_id;
+    const present = this.kept.some((document) => document.document_id === id) && !this.#gone.has(id);
+    this.#gone.add(id);
+    if (present) this.removed.push(id);
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ removed: present }));
   }
 
   async #extract(request: IncomingMessage, body: Buffer, response: ServerResponse): Promise<void> {

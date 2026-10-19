@@ -1,11 +1,11 @@
 import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { z } from "zod";
 import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.ts";
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
-import type { Deps } from "../deps.ts";
+import type { Deps, NotionCadence } from "../deps.ts";
 import type { SyncLauncher } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
@@ -66,8 +66,17 @@ afterAll(async () => {
   await env?.teardown();
 });
 
+/** The syncs every test started: a synced connector's workflow goes on with its cycles (#252), and ends with the test. */
+const startedSyncs: string[] = [];
+afterEach(async () => {
+  for (const syncId of startedSyncs.splice(0)) {
+    const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+    if ((await handle.describe()).status.name === "RUNNING") await handle.terminate("the test ended");
+  }
+});
+
 /** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
-function connectors(options: { notionInlineWaitMs?: number } = {}) {
+function connectors(options: { notionInlineWaitMs?: number; notionCadence?: NotionCadence } = {}) {
   vault.keep({
     workspaceId: toPublicId("workspace", workspaceA),
     credentialId: toPublicId("credential", credentialId),
@@ -94,6 +103,7 @@ function connectors(options: { notionInlineWaitMs?: number } = {}) {
     syncLauncher: {
       launch: async (input) => {
         started.syncs.push(input.syncId);
+        startedSyncs.push(input.syncId);
         await realSyncLauncher.launch(input);
       },
       close: () => Promise.resolve(),
@@ -145,9 +155,17 @@ async function readSync({ app }: Connectors) {
   return ConnectorsContract.SyncResponse.parse(await response.json());
 }
 
+/** Resolves once the connector's sync is no longer `syncing`: its initial load ended, synced or in error. */
+async function loaded(connectors: Connectors): Promise<void> {
+  await expect
+    .poll(async () => (await readSync(connectors)).status, { timeout: 60_000, interval: 50 })
+    .not.toBe("syncing");
+}
+
 /**
- * Runs the workers until the sync's workflows and then every upsert they put on the queue have ended: when this
- * returns, the Core kept all it will keep. Returns the workflows' histories.
+ * Runs the workers until the sync's workflows ended their initial load (a superseded one ends; the connector's own goes
+ * on with its cycles) and then every upsert they put on the queue has ended: when this returns, the Core kept all it
+ * will keep. Returns the workflows' histories.
  */
 async function settle(connectors: Connectors) {
   const upsertWorker = await upsertWorkerFor(env, connectors.deps);
@@ -157,7 +175,7 @@ async function settle(connectors: Connectors) {
       const histories: unknown[] = [];
       for (const syncId of connectors.started.syncs) {
         const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
-        await handle.result();
+        await Promise.race([handle.result(), loaded(connectors)]);
         histories.push(await handle.fetchHistory());
       }
       for (const upsertId of connectors.started.upserts) {
@@ -200,6 +218,16 @@ function timersOf(history: unknown): number[] {
     return timeout === undefined || timeout === null ? [] : [Number(timeout.seconds)];
   });
 }
+
+/** Runs both workers, as the service does, until `until` resolves: a synced connector's cycles go on meanwhile. */
+async function running<T>(connectors: Connectors, until: () => Promise<T>): Promise<T> {
+  const upsertWorker = await upsertWorkerFor(env, connectors.deps);
+  const syncWorker = await syncWorkerFor(env, connectors.deps);
+  return upsertWorker.runUntil(() => syncWorker.runUntil(until));
+}
+
+/** A cycle every second: a test sees one go by without waiting the 2 minutes of the configuration. */
+const FAST_CYCLES: NotionCadence = { cycleMs: 1_000, sweepMs: 600_000 };
 
 /** The Owner selects `rootIds`, and the sync runs to its end. */
 async function selectAndSync(connectors: Connectors, rootIds: string[]) {
@@ -425,4 +453,34 @@ it("the token never shows in the logs, the workflows' history, the tables nor th
   ]) {
     expect(text).not.toContain("canary-notion-token");
   }
+});
+
+// #252: once synced, the connector keeps the Core up to date with Notion, cycle after cycle.
+
+// fails if: a page created under a selected root after the initial load never reaches the Core, or reaches it out of
+// the root's tree, where the Collection that holds the root does not find it
+it("a page created under a selected root is searchable after the next cycle, under that root", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+  await selectAndSync(service, [node(ACME.handbook)]);
+  const leave = "1a2b3c4d-0005-4000-8000-000000000005";
+
+  notion.addPage({
+    id: leave,
+    parentId: ACME.holidays,
+    title: "Parental leave",
+    paragraphs: ["Twenty weeks of parental leave."],
+  });
+  await running(service, async () => {
+    await expect
+      .poll(() => core.search("twenty weeks"), { timeout: 30_000, interval: 100 })
+      .toEqual([
+        { document_id: node(leave), kind: "page", parents: [node(leave), node(ACME.holidays), node(ACME.handbook)] },
+      ]);
+    await expect.poll(async () => (await readSync(service)).documents, { timeout: 10_000, interval: 50 }).toBe(7);
+  });
+
+  const handle = env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? ""));
+  expect(timersOf(await handle.fetchHistory())).toContain(1);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 7, failed: 0 });
 });

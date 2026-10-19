@@ -13,7 +13,7 @@ import {
 } from "../adapters/s3-blob-store.ts";
 import type { UpsertRetry } from "../config.ts";
 import { createDb, type Db } from "../db/db.ts";
-import { type Deps, systemClock } from "../deps.ts";
+import { type Deps, type NotionCadence, systemClock } from "../deps.ts";
 import type { SyncLauncher } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import type { FinishedUpsert } from "../upserts/upserts.ts";
@@ -84,6 +84,10 @@ export function testDeps(options: {
   notionCalls?: string[];
   /** The longest 429 wait the Notion client sleeps itself; a longer one goes to the sync's workflow. */
   notionInlineWaitMs?: number;
+  /** #252: how far behind Notion each cycle started, instead of the metric. */
+  cycleLags?: number[];
+  /** #252: the cycle and the sweep of a synced connector; by default the configuration's (2 and 10 minutes). */
+  notionCadence?: NotionCadence;
   logs?: string[];
 }): Deps {
   return {
@@ -109,9 +113,11 @@ export function testDeps(options: {
         recordCall: (result) => options.notionCalls?.push(result),
       }),
     syncLauncher: options.syncLauncher ?? unusedSyncLauncher,
+    notionCadence: options.notionCadence ?? { cycleMs: 120_000, sweepMs: 600_000 },
     clock: systemClock,
     logger: createJsonLogger({ level: "debug", write: (line) => options.logs?.push(line) }),
     upsertRetry: options.retry ?? FAST_RETRY,
     recordUpsertEnd: (upsert) => options.ended?.push(upsert),
+    recordNotionCycleLag: (lagMs) => options.cycleLags?.push(lagMs),
   };
 }

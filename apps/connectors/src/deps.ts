@@ -11,6 +11,8 @@ import type { FinishedUpsert } from "./upserts/upserts.ts";
 
 export type Clock = { now(): Date };
 
+export type NotionCadence = { cycleMs: number; sweepMs: number };
+
 export const systemClock: Clock = { now: () => new Date() };
 
 /** What the Connectors' use cases receive, explicitly (skill `arquitetura`). */
@@ -25,10 +27,20 @@ export type Deps = {
   notion: (accessToken: string) => NotionApi;
   /** Starts the sync of a connector (#251). */
   syncLauncher: SyncLauncher;
+  /**
+   * #252: how often a synced connector asks Notion what changed, and how often it sweeps out what is gone. Read by the
+   * sync's workflow at each wait, so a change of configuration reaches the syncs already running.
+   */
+  notionCadence: NotionCadence;
   clock: Clock;
   logger: Logger;
   /** How the queue retries a document, handed to each workflow it starts. */
   upsertRetry: UpsertRetry;
   /** Counts an upsert at its end in the metrics (`recordUpsertEnd` of `@agora/telemetry`). */
   recordUpsertEnd: (upsert: FinishedUpsert) => void;
+  /**
+   * #252: records how far behind Notion a cycle starts, the time since the look of the one before
+   * (`recordNotionCycleLag` of `@agora/telemetry`).
+   */
+  recordNotionCycleLag: (lagMs: number) => void;
 };

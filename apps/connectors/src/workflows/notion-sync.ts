@@ -5,8 +5,20 @@ import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 /** How the sync ended, as the workflow returns it: never a title nor a text. */
 type SyncWorkflowResult = { status: "synced" | "superseded" } | { status: "error"; errorCode: string };
 
-// Steps (batches, waits and looks at the queue) before the workflow continues as a new run, so its history stays small
-// on a workspace of many pages.
+/**
+ * Where the sync stands, carried from one run to the next: ids and numbers only. `load` reads the work list of the
+ * initial load and `queue` waits for its documents to reach the Core; then, for as long as the sync is the connector's,
+ * `wait` sleeps until the next cycle, `changes` asks Notion what changed and `drain` reads it (#252).
+ */
+type SyncState =
+  | { stage: "load" }
+  | { stage: "queue"; waitMs: number }
+  | { stage: "wait" }
+  | { stage: "changes" }
+  | { stage: "drain"; cycleStartedAtMs: number };
+
+// Steps (batches, waits and looks at the queue or at Notion) before the workflow continues as a new run, so its history
+// stays small on a workspace of many pages and over the cycles of months.
 const STEPS_PER_RUN = 200;
 // The wait between two looks at the queue, doubling from the first up to the last: an upsert retried by its own policy
 // can take minutes (CONNECTORS_UPSERT_RETRY_MAX_MS).
@@ -14,47 +26,77 @@ const FIRST_QUEUE_WAIT_MS = 1_000;
 const MAX_QUEUE_WAIT_MS = 60_000;
 
 /**
- * One sync of a Notion connector (#251): the initial load of what the Owner selected and of everything under it. The
- * work list lives in the Connectors' database (`notion_node`); each activity takes a batch of it, reads it from Notion,
- * puts each page on the upsert queue and adds what it found under them. Once the list is empty, the workflow waits
- * for the queue to take every document of the sync to the Core, so `synced` and its counts are what the Core indexed.
- * The workflow carries ids only: no title, no text and no token enters Temporal's history (DEC-053). A wait Notion asks
- * for that the activity does not sleep itself is slept here, durably; Notion down is retried with a growing wait; a
- * token it refuses ends the sync in error.
+ * One sync of a Notion connector: the initial load of what the Owner selected and of everything under it (#251), and
+ * then its incremental cycles, for as long as it is the connector's sync (#252). The work list lives in the Connectors'
+ * database (`notion_node`); each activity takes a batch of it, reads it from Notion, puts each page on the upsert queue
+ * and adds what it found under them. Once the list is empty, the workflow waits for the queue to take every document of
+ * the load to the Core, so `synced` and its counts are what the Core indexed. Then, every cycle, it puts back on the
+ * list the pages Notion says were edited inside the selection, and reads them the same way. The workflow carries ids
+ * only: no title, no text and no token enters Temporal's history (DEC-053). A wait Notion asks for that the activity
+ * does not sleep itself is slept here, durably; Notion down is retried with a growing wait; a token it refuses ends the
+ * sync in error, and its cycles with it. A newer selection starts another sync, and this one ends at its next step.
  */
-export async function notionSyncWorkflow(input: SyncWorkflowInput): Promise<SyncWorkflowResult> {
-  const { syncNotionBatch } = proxyActivities<SyncActivities>({
+export async function notionSyncWorkflow(
+  input: SyncWorkflowInput,
+  from: SyncState = { stage: "load" },
+): Promise<SyncWorkflowResult> {
+  const { syncNotionBatch, findNotionChanges } = proxyActivities<SyncActivities>({
     startToCloseTimeout: "15 minutes",
     retry: { initialInterval: "5 seconds", backoffCoefficient: 2, maximumInterval: "10 minutes", maximumAttempts: 12 },
   });
-  // Only writes the end to the Connectors' own database: retried until it does.
-  const { finishNotionSync } = proxyActivities<SyncActivities>({
+  // Only read or write the Connectors' own database: retried until they do.
+  const { finishNotionSync, queuedSyncUpserts, notionCadence, endNotionCycle } = proxyActivities<SyncActivities>({
     startToCloseTimeout: "30 seconds",
     retry: { maximumInterval: "1 minute" },
   });
-  const { queuedSyncUpserts } = proxyActivities<SyncActivities>({
-    startToCloseTimeout: "30 seconds",
-    retry: { maximumInterval: "1 minute" },
-  });
+  let state = from;
   try {
-    let listDone = false;
-    let queueWaitMs = FIRST_QUEUE_WAIT_MS;
     for (let step = 0; step < STEPS_PER_RUN; step++) {
-      if (!listDone) {
-        const taken = await syncNotionBatch(input);
-        if (taken === "superseded") return { status: "superseded" };
-        if (typeof taken === "object") await sleep(taken.waitMs);
-        listDone = taken === "done";
-        continue;
+      switch (state.stage) {
+        case "load": {
+          const taken = await syncNotionBatch(input);
+          if (taken === "superseded") return { status: "superseded" };
+          if (typeof taken === "object") await sleep(taken.waitMs);
+          if (taken === "done") state = { stage: "queue", waitMs: FIRST_QUEUE_WAIT_MS };
+          break;
+        }
+        case "queue": {
+          const queued = await queuedSyncUpserts(input);
+          if (queued === "superseded") return { status: "superseded" };
+          if (queued === 0) {
+            await finishNotionSync(input, null);
+            state = { stage: "wait" };
+            break;
+          }
+          await sleep(state.waitMs);
+          state = { stage: "queue", waitMs: Math.min(state.waitMs * 2, MAX_QUEUE_WAIT_MS) };
+          break;
+        }
+        case "wait": {
+          // Asked at each wait, so a change of the configuration reaches the syncs already running.
+          const cadence = await notionCadence();
+          await sleep(cadence.cycleMs);
+          state = { stage: "changes" };
+          break;
+        }
+        case "changes": {
+          const changes = await findNotionChanges(input);
+          if (changes === "superseded") return { status: "superseded" };
+          if ("waitMs" in changes) await sleep(changes.waitMs);
+          else state = { stage: "drain", cycleStartedAtMs: changes.startedAtMs };
+          break;
+        }
+        case "drain": {
+          const taken = await syncNotionBatch(input);
+          if (taken === "superseded") return { status: "superseded" };
+          if (typeof taken === "object") await sleep(taken.waitMs);
+          if (taken === "done") {
+            await endNotionCycle(input, state.cycleStartedAtMs);
+            state = { stage: "wait" };
+          }
+          break;
+        }
       }
-      const queued = await queuedSyncUpserts(input);
-      if (queued === "superseded") return { status: "superseded" };
-      if (queued === 0) {
-        await finishNotionSync(input, null);
-        return { status: "synced" };
-      }
-      await sleep(queueWaitMs);
-      queueWaitMs = Math.min(queueWaitMs * 2, MAX_QUEUE_WAIT_MS);
     }
   } catch (error) {
     if (!(error instanceof ActivityFailure)) throw error;
@@ -62,5 +104,5 @@ export async function notionSyncWorkflow(input: SyncWorkflowInput): Promise<Sync
     await finishNotionSync(input, errorCode);
     return { status: "error", errorCode };
   }
-  return continueAsNew<typeof notionSyncWorkflow>(input);
+  return continueAsNew<typeof notionSyncWorkflow>(input, state);
 }

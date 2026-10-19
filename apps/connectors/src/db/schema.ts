@@ -118,6 +118,11 @@ export const connector = pgTable(
     syncFinishedAt: timestamp("sync_finished_at", { withTimezone: true }),
     /** Why the last sync stopped, as a code: never the provider's message. */
     syncErrorCode: text("sync_error_code"),
+    /**
+     * #252: the cursor of the incremental cycle, the time its last look at Notion began. The next cycle reads what
+     * Notion says was edited since, less a margin; set when a selection starts its sync.
+     */
+    changesSince: timestamp("changes_since", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -147,17 +152,23 @@ export const notionNode = pgTable(
     parents: text("parents").array().notNull(),
     /** The sync that last put the node on its work list. */
     syncId: uuid("sync_id").notNull(),
-    status: text("status", { enum: ["pending", "done", "failed"] }).notNull(),
+    /** `removed` (#252): the sweep took it out of the Core, gone from Notion or from the selection. */
+    status: text("status", { enum: ["pending", "done", "failed", "removed"] }).notNull(),
     upsertId: uuid("upsert_id"),
     /** The text was cut at the ceiling before it went to the Core (D2 of epic #2). */
     textCut: boolean("text_cut").notNull().default(false),
     /** Why Notion gave no page, as a code (`notion_not_found`). */
     failureCode: text("failure_code"),
+    /**
+     * #252: when the sync last began to read the node from Notion. A cycle reads it again only if Notion says it was
+     * edited since, to the minute of Notion's times.
+     */
+    readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
     check("notion_node_kind_check", sql`${table.kind} in ('page', 'database')`),
-    check("notion_node_status_check", sql`${table.status} in ('pending', 'done', 'failed')`),
+    check("notion_node_status_check", sql`${table.status} in ('pending', 'done', 'failed', 'removed')`),
     check("notion_node_failure_check", sql`(${table.status} = 'failed') = (${table.failureCode} is not null)`),
     unique("notion_node_connector_node_key").on(table.workspaceId, table.connectorId, table.nodeId),
     index("notion_node_pending_idx").on(table.workspaceId, table.connectorId, table.syncId, table.status),

@@ -39,13 +39,31 @@ export async function startConnectorSync(
       syncStartedAt: sync.now,
       syncFinishedAt: null,
       syncErrorCode: null,
+      // #252: the first cycle reads what was edited since the selection; what the load read before an edit is read again.
+      changesSince: sync.now,
     })
     .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId)));
 }
 
 /**
+ * #252: the cycle of the sync `syncId` looked at Notion from `since`: the next one goes on from there. Never back, so a
+ * cycle retried after a later one did does not read the same edits again for nothing.
+ */
+export async function advanceChangesSince(
+  tx: Tx,
+  workspaceId: string,
+  connectorId: string,
+  since: Date,
+): Promise<void> {
+  await tx
+    .update(connector)
+    .set({ changesSince: sql`greatest(${connector.changesSince}, ${since.toISOString()}::timestamptz)` })
+    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId)));
+}
+
+/**
  * The sync `syncId` ends, synced or in error, once: a second call, or one for a sync a newer one replaced, changes
- * nothing and returns undefined.
+ * nothing and returns undefined. A synced sync can still end in error, when one of its cycles cannot read Notion (#252).
  */
 export async function finishConnectorSync(
   db: Db,
@@ -65,7 +83,9 @@ export async function finishConnectorSync(
         eq(connector.workspaceId, workspaceId),
         eq(connector.id, connectorId),
         eq(connector.syncId, end.syncId),
-        eq(connector.syncStatus, "syncing"),
+        end.errorCode === null
+          ? eq(connector.syncStatus, "syncing")
+          : inArray(connector.syncStatus, ["syncing", "synced"]),
       ),
     )
     .returning();
@@ -145,6 +165,67 @@ async function insertNodes(
     });
 }
 
+/**
+ * #252: puts back on the work list of the sync `syncId` nodes a cycle found edited, or under a new place, with their
+ * parents now. A node already pending on this sync stays as it is; any other, read, failed, removed or of an older
+ * sync, is read again.
+ */
+export async function requeueNodes(
+  tx: Tx,
+  workspaceId: string,
+  connectorId: string,
+  nodes: { syncId: string; now: Date; ids: () => string; items: NodeToSync[] },
+): Promise<void> {
+  for (let start = 0; start < nodes.items.length; start += NODES_PER_INSERT) {
+    await tx
+      .insert(notionNode)
+      .values(
+        nodes.items.slice(start, start + NODES_PER_INSERT).map((item) => ({
+          id: nodes.ids(),
+          workspaceId,
+          connectorId,
+          nodeId: item.nodeId,
+          kind: item.kind,
+          parents: item.parents,
+          syncId: nodes.syncId,
+          status: "pending" as const,
+          createdAt: nodes.now,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [notionNode.workspaceId, notionNode.connectorId, notionNode.nodeId],
+        set: {
+          parents: sql`excluded.parents`,
+          kind: sql`excluded.kind`,
+          syncId: sql`excluded.sync_id`,
+          status: "pending",
+          failureCode: null,
+        },
+        setWhere: sql`${notionNode.syncId} <> ${nodes.syncId} or ${notionNode.status} <> 'pending'`,
+      });
+  }
+}
+
+/** #252: the connector's nodes among `nodeIds`, whatever their sync or status. */
+export async function nodesByNodeId(
+  db: Db | Tx,
+  workspaceId: string,
+  connectorId: string,
+  nodeIds: string[],
+): Promise<NotionNodeRow[]> {
+  if (nodeIds.length === 0) return [];
+  return db
+    .select()
+    .from(notionNode)
+    .where(
+      and(
+        eq(notionNode.workspaceId, workspaceId),
+        eq(notionNode.connectorId, connectorId),
+        inArray(notionNode.nodeId, nodeIds),
+      ),
+    );
+}
+
 /** The next nodes the sync `syncId` has still to read, the oldest first. */
 export async function pendingNodes(
   db: Db,
@@ -173,11 +254,11 @@ export async function markNodeDone(
   tx: Tx,
   workspaceId: string,
   node: { id: string; syncId: string },
-  done: { upsertId: string; textCut: boolean },
+  done: { upsertId: string; textCut: boolean; readAt: Date },
 ): Promise<void> {
   await tx
     .update(notionNode)
-    .set({ status: "done", upsertId: done.upsertId, textCut: done.textCut, failureCode: null })
+    .set({ status: "done", upsertId: done.upsertId, textCut: done.textCut, failureCode: null, readAt: done.readAt })
     .where(pendingOn(workspaceId, node));
 }
 
@@ -256,4 +337,30 @@ export async function countDocuments(
       ),
     );
   return row ?? { documents: 0, truncated: 0, failed: 0 };
+}
+
+/**
+ * #252: the documents of the data source put on the queue from `since` on, split by whether one of them had been on it
+ * before: new ones and edited ones, for the cycle's log.
+ */
+export async function countCycleUpserts(
+  db: Db,
+  workspaceId: string,
+  dataSourceId: string,
+  since: Date,
+): Promise<{ created: number; edited: number }> {
+  const earlier = sql`exists (
+    select 1 from ${documentUpsert} as before
+    where before.workspace_id = queued.workspace_id and before.data_source_id = queued.data_source_id
+      and before.document_id = queued.document_id and before.created_at < ${since.toISOString()}::timestamptz
+  )`;
+  const { rows } = await db.execute<{ created: number; edited: number }>(sql`
+    select count(*) filter (where not ${earlier})::int as created, count(*) filter (where ${earlier})::int as edited
+    from (
+      select distinct workspace_id, data_source_id, document_id from ${documentUpsert}
+      where workspace_id = ${workspaceId} and data_source_id = ${dataSourceId}
+        and created_at >= ${since.toISOString()}::timestamptz
+    ) as queued
+  `);
+  return rows[0] ?? { created: 0, edited: 0 };
 }

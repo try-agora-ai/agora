@@ -32,7 +32,24 @@ import {
 // Nodes per activity: the activity's time is about this many pages read within Notion's limit of requests.
 const BATCH_SIZE = 10;
 
-type SyncFailure = { code: string; retryable: boolean };
+export type SyncFailure = { code: string; retryable: boolean };
+
+/**
+ * What a call to Notion that failed means for the sync: still rate limited, the wait Notion asked for, for the workflow
+ * to sleep; a token refused, or a table cut with no way to read the rest, the sync's end; anything else, Notion down,
+ * worth another attempt. A missing object is the caller's to decide.
+ */
+export function notionInterruption(
+  error: NotionApiError,
+): { ok: true; value: { waitMs: number } } | { ok: false; error: SyncFailure } {
+  if (error.code === "rate_limited" && error.retryAfterMs !== undefined) {
+    return { ok: true, value: { waitMs: error.retryAfterMs } };
+  }
+  if (error.code === "unauthorized" || error.code === "query_incomplete") {
+    return { ok: false, error: { code: `notion_${error.code}`, retryable: false } };
+  }
+  return { ok: false, error: { code: `notion_${error.code}`, retryable: true } };
+}
 
 /**
  * Notion's API with the access token of the connector's credential, read from the vault for each batch: the vault
@@ -72,6 +89,8 @@ async function syncNode(
   notion: NotionApi,
   node: NotionNodeRow,
 ): Promise<"done" | "superseded"> {
+  // #252: before the read, so an edit Notion stamps with the same minute as the read is read again by a cycle.
+  const readAt = deps.clock.now();
   const read =
     node.kind === "page"
       ? await readPage(notion, node.nodeId, node.parents)
@@ -94,7 +113,7 @@ async function syncNode(
   });
   const now = deps.clock.now();
   const owned = await asOwner(deps, node, async (tx) => {
-    await markNodeDone(tx, row.workspaceId, node, { upsertId, textCut: cut });
+    await markNodeDone(tx, row.workspaceId, node, { upsertId, textCut: cut, readAt });
     await queueNodes(tx, row.workspaceId, row.id, { syncId: node.syncId, now, ids: () => uuidv7(now), items: found });
   });
   return owned ? "done" : "superseded";
@@ -128,13 +147,7 @@ export async function syncNotionBatch(
         if (!owned) return { ok: true, value: "superseded" };
         continue;
       }
-      if (error.code === "rate_limited" && error.retryAfterMs !== undefined) {
-        return { ok: true, value: { waitMs: error.retryAfterMs } };
-      }
-      if (error.code === "unauthorized" || error.code === "query_incomplete") {
-        return { ok: false, error: { code: `notion_${error.code}`, retryable: false } };
-      }
-      return { ok: false, error: { code: `notion_${error.code}`, retryable: true } };
+      return notionInterruption(error);
     }
   }
   return { ok: true, value: "more" };

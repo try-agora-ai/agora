@@ -36,6 +36,7 @@ const RequestBody = z.looseObject({
     ])
     .optional(),
   sorts: z.array(z.object({ timestamp: z.literal("created_time"), direction: z.literal("ascending") })).optional(),
+  sort: z.object({ timestamp: z.literal("last_edited_time"), direction: z.literal("descending") }).optional(),
 });
 
 /** The ids of the objects of `acme-workspace.json`, by what they are. */
@@ -67,6 +68,8 @@ export class FakeNotion {
   #pageSize: number;
   #rateLimited: { times: number; retryAfter: string } | undefined;
   #queryCap: number | undefined;
+  /** The pages unshared with the integration: they and what is under them answer as missing. */
+  readonly #unshared = new Set<string>();
   #url = "";
   readonly #server = createServer((request, response) => {
     void this.#answer(request, response);
@@ -146,30 +149,128 @@ export class FakeNotion {
   }
 
   /**
-   * A page at the top of the workspace, with one paragraph per text: what a test needs beyond the recorded workspace
-   * (a page past the ceiling of text).
+   * A page with one paragraph per text: at the top of the workspace (a page past the ceiling of text), or created now
+   * under the page `parentId` (#252), which then holds it as a `child_page` block and was edited now, as in Notion.
    */
-  addPage(page: { id: string; title: string; paragraphs: string[] }): this {
+  addPage(page: { id: string; title: string; paragraphs: string[]; parentId?: string }): this {
     const recorded = this.#pages.find((each) => each.id === ACME.minutes);
+    const now = this.#now();
     this.#pages.push({
       ...recorded,
       id: page.id,
+      ...(page.parentId === undefined
+        ? {}
+        : { parent: { type: "page_id", page_id: page.parentId }, created_time: now, last_edited_time: now }),
       properties: { title: { id: "title", type: "title", title: [richText(page.title)] } },
       url: `https://app.notion.com/p/${page.id.replace(/-/g, "")}`,
     });
-    this.#blocks[page.id] = page.paragraphs.map((text) => {
-      blockCount += 1;
-      return {
-        object: "block",
-        id: `b10cadd0-0000-4000-8000-${String(blockCount).padStart(12, "0")}`,
-        parent: { type: "page_id", page_id: page.id },
-        has_children: false,
-        in_trash: false,
-        type: "paragraph",
-        paragraph: { rich_text: [richText(text)], color: "default" },
-      };
-    });
+    this.#blocks[page.id] = page.paragraphs.map((text) => paragraph(page.id, text));
+    if (page.parentId !== undefined) this.#adopt(page.parentId, page.id, page.title);
     return this;
+  }
+
+  /** The page's text becomes `paragraphs`, edited now (#252); its child pages and databases stay where they are. */
+  editPage(id: string, paragraphs: string[]): this {
+    const blocks = this.#blocks[id] ?? [];
+    const nodes = blocks.filter((block) => block.type === "child_page" || block.type === "child_database");
+    this.#blocks[id] = [...paragraphs.map((text) => paragraph(id, text)), ...nodes];
+    this.#edit(id);
+    return this;
+  }
+
+  /** The page goes to the trash, as Notion keeps it there: it still answers, marked `in_trash` (#252). */
+  trashPage(id: string): this {
+    const page = this.#pages.find((each) => each.id === id);
+    if (!page) throw new Error(`FakeNotion: no page ${id}`);
+    page.in_trash = true;
+    this.#edit(id);
+    return this;
+  }
+
+  /** The page is deleted for good, out of the trash: Notion no longer knows it (#252). */
+  deletePage(id: string): this {
+    const index = this.#pages.findIndex((each) => each.id === id);
+    if (index < 0) throw new Error(`FakeNotion: no page ${id}`);
+    this.#pages.splice(index, 1);
+    for (const blocks of Object.values(this.#blocks)) {
+      const at = blocks.findIndex((block) => block.id === id);
+      if (at >= 0) blocks.splice(at, 1);
+    }
+    return this;
+  }
+
+  /**
+   * The page is no longer shared with the integration (#252): it and everything under it answer as missing, as Notion
+   * does for what the integration cannot see.
+   */
+  unshare(id: string): this {
+    this.#unshared.add(id);
+    return this;
+  }
+
+  /** The page moves under the page `parentId`, now (#252): both pages and the page itself are edited, as in Notion. */
+  movePage(id: string, parentId: string): this {
+    const page = this.#pages.find((each) => each.id === id);
+    if (!page) throw new Error(`FakeNotion: no page ${id}`);
+    const from = typeof page.parent?.page_id === "string" ? page.parent.page_id : undefined;
+    let title = "";
+    if (from !== undefined) {
+      const blocks = this.#blocks[from] ?? [];
+      const at = blocks.findIndex((block) => block.id === id);
+      const [block] = at >= 0 ? blocks.splice(at, 1) : [];
+      const childPage = z.object({ title: z.string() }).safeParse(block?.child_page);
+      title = childPage.success ? childPage.data.title : "";
+      this.#edit(from);
+    }
+    page.parent = { type: "page_id", page_id: parentId };
+    this.#adopt(parentId, id, title);
+    this.#edit(id);
+    return this;
+  }
+
+  /** Now, to Notion's grain: its times are to the minute. */
+  #now(): string {
+    const now = new Date();
+    now.setUTCSeconds(0, 0);
+    return now.toISOString();
+  }
+
+  #edit(id: string): void {
+    const page = this.#pages.find((each) => each.id === id);
+    if (page) page.last_edited_time = this.#now();
+  }
+
+  /** The page `parentId` holds the page `id` as a `child_page` block at its end, and was edited now. */
+  #adopt(parentId: string, id: string, title: string): void {
+    const blocks = this.#blocks[parentId];
+    if (blocks === undefined) throw new Error(`FakeNotion: no page ${parentId} to hold a page`);
+    blocks.push({
+      object: "block",
+      id,
+      parent: { type: "page_id", page_id: parentId },
+      has_children: true,
+      in_trash: false,
+      type: "child_page",
+      child_page: { title },
+    });
+    this.#edit(parentId);
+  }
+
+  /** Whether the integration sees the object: neither it nor a page or database above it was unshared. */
+  #visible(id: string | undefined): boolean {
+    for (let current = id, depth = 0; current !== undefined && depth < 64; depth++) {
+      if (this.#unshared.has(current)) return false;
+      const object =
+        this.#pages.find((each) => each.id === current) ?? this.#databases.find((each) => each.id === current);
+      const parent = object?.parent;
+      current =
+        typeof parent?.page_id === "string"
+          ? parent.page_id
+          : typeof parent?.database_id === "string"
+            ? parent.database_id
+            : undefined;
+    }
+    return true;
   }
 
   async #answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -192,8 +293,11 @@ export class FakeNotion {
     const cursor = body.start_cursor ?? url.searchParams.get("start_cursor") ?? undefined;
 
     if (route === "POST /v1/search") {
-      const results =
+      const all =
         body.filter && "value" in body.filter && body.filter.value === "data_source" ? this.#dataSources : this.#pages;
+      let results = all.filter((each) => this.#visible(each.id));
+      // #252: the most recently edited first, as the incremental cycle asks.
+      if (body.sort !== undefined) results = results.toSorted((a, b) => editedTime(b).localeCompare(editedTime(a)));
       return send(response, 200, this.#list(results, cursor, "page_or_data_source"));
     }
     const page = /^GET \/v1\/pages\/([^/]+)$/.exec(route);
@@ -203,7 +307,7 @@ export class FakeNotion {
     const children = /^GET \/v1\/blocks\/([^/]+)\/children$/.exec(route);
     if (children) {
       const blocks = this.#blocks[children[1] ?? ""];
-      if (blocks === undefined) return error(response, "object_not_found");
+      if (blocks === undefined || !this.#visible(children[1])) return error(response, "object_not_found");
       return send(response, 200, this.#list(blocks, cursor, "block"));
     }
     const block = /^GET \/v1\/blocks\/([^/]+)$/.exec(route);
@@ -214,7 +318,10 @@ export class FakeNotion {
       if (!this.#dataSources.some((each) => each.id === id)) return error(response, "object_not_found");
       const from = body.filter && "created_time" in body.filter ? body.filter.created_time.on_or_after : undefined;
       let rows = this.#pages.filter(
-        (each) => each.parent?.data_source_id === id && (from === undefined || createdTime(each) >= from),
+        (each) =>
+          each.parent?.data_source_id === id &&
+          this.#visible(each.id) &&
+          (from === undefined || createdTime(each) >= from),
       );
       if (body.sorts !== undefined) rows = rows.toSorted((a, b) => createdTime(a).localeCompare(createdTime(b)));
       const capped = this.#queryCap !== undefined && rows.length > this.#queryCap;
@@ -230,7 +337,7 @@ export class FakeNotion {
 
   #one(response: ServerResponse, objects: RecordedObject[], id: string | undefined): void {
     const found = objects.find((each) => each.id === id);
-    if (found) send(response, 200, found);
+    if (found && this.#visible(found.id)) send(response, 200, found);
     else error(response, "object_not_found");
   }
 
@@ -251,6 +358,22 @@ export class FakeNotion {
 
 const createdTime = (object: RecordedObject): string =>
   typeof object.created_time === "string" ? object.created_time : "";
+
+const editedTime = (object: RecordedObject): string =>
+  typeof object.last_edited_time === "string" ? object.last_edited_time : "";
+
+function paragraph(pageId: string, text: string): RecordedObject {
+  blockCount += 1;
+  return {
+    object: "block",
+    id: `b10cadd0-0000-4000-8000-${String(blockCount).padStart(12, "0")}`,
+    parent: { type: "page_id", page_id: pageId },
+    has_children: false,
+    in_trash: false,
+    type: "paragraph",
+    paragraph: { rich_text: [richText(text)], color: "default" },
+  };
+}
 
 const richText = (text: string): Json => ({
   type: "text",

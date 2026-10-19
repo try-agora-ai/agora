@@ -2,7 +2,14 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createJsonLogger, errorFields } from "@agora/domain/logger";
 import { applyMigrations, ensureDatabase } from "@agora/domain/migrate";
-import { exportLog, recordNotionCall, recordUpsertEnd, shutdownTelemetry, traceFields } from "@agora/telemetry";
+import {
+  exportLog,
+  recordNotionCall,
+  recordNotionCycleLag,
+  recordUpsertEnd,
+  shutdownTelemetry,
+  traceFields,
+} from "@agora/telemetry";
 import { serve } from "@hono/node-server";
 import { NativeConnection } from "@temporalio/worker";
 import { createHttpCoreClient } from "./adapters/http-core-client.ts";
@@ -76,10 +83,12 @@ const deps: Deps = {
       recordCall: recordNotionCall,
     }),
   syncLauncher: createTemporalSyncLauncher(config.temporal),
+  notionCadence: config.notionCadence,
   clock: systemClock,
   logger,
   upsertRetry: config.upsert.retry,
   recordUpsertEnd,
+  recordNotionCycleLag,
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.
