@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::time::{Duration, Instant};
 
 use qdrant_client::qdrant::{
     Condition, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, DeletePointsBuilder, Distance, FieldType,
@@ -46,6 +47,80 @@ impl From<qdrant_client::QdrantError> for IndexError {
     }
 }
 
+// gRPC status codes, fixed by the gRPC specification; tonic, which defines them, is not a dependency of ours.
+const CANCELLED: i32 = 1;
+const DEADLINE_EXCEEDED: i32 = 4;
+const INTERNAL: i32 = 13;
+const UNAVAILABLE: i32 = 14;
+
+/// Qdrant did not answer: nothing listens at the address, or a request outlived the client's deadline, which tonic
+/// reports as `Cancelled` (#273).
+fn did_not_answer(error: &qdrant_client::QdrantError) -> bool {
+    let qdrant_client::QdrantError::ResponseError { status } = error else {
+        return false;
+    };
+    match i32::from(status.code()) {
+        CANCELLED | DEADLINE_EXCEEDED | UNAVAILABLE => true,
+        // How qdrant-client reports a connection that could not be opened.
+        INTERNAL => status.message().starts_with("Failed to connect"),
+        _ => false,
+    }
+}
+
+fn outlived_deadline(error: &qdrant_client::QdrantError) -> bool {
+    matches!(error, qdrant_client::QdrantError::ResponseError { status } if i32::from(status.code()) == CANCELLED)
+}
+
+/// Why the collection could not be made ready at startup, with the address of Qdrant and never its credentials.
+#[derive(Debug)]
+pub struct StartError {
+    address: String,
+    cause: StartCause,
+}
+
+#[derive(Debug)]
+enum StartCause {
+    DidNotAnswer,
+    NotCreated,
+    Failed(IndexError),
+}
+
+impl fmt::Display for StartError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let address = &self.address;
+        match &self.cause {
+            StartCause::DidNotAnswer => write!(f, "qdrant at {address} did not answer"),
+            StartCause::NotCreated => write!(
+                f,
+                "qdrant at {address} did not create the collection within {}s",
+                CREATION_WAIT.as_secs()
+            ),
+            StartCause::Failed(error) => write!(f, "qdrant at {address}: {}", error.0),
+        }
+    }
+}
+
+impl std::error::Error for StartError {}
+
+/// The scheme, host and port of an address: its user, password and query can carry secrets.
+fn public_address(url: &str) -> String {
+    match reqwest::Url::parse(url) {
+        Ok(url) => format!(
+            "{}://{}:{}/",
+            url.scheme(),
+            url.host_str().unwrap_or_default(),
+            url.port_or_known_default().unwrap_or_default()
+        ),
+        Err(_) => "an address that is not a URL".to_string(),
+    }
+}
+
+/// How long the start waits for a collection whose creation the client stopped waiting for. Qdrant applies
+/// collection creations one at a time and finishes the ones whose caller left (#273): with many Cores starting at
+/// once on a loaded machine, a creation waited more than the client's 5 s deadline, and finished later.
+const CREATION_WAIT: Duration = Duration::from_secs(60);
+const CREATION_POLL: Duration = Duration::from_millis(200);
+
 /// A chunk of a document, with the payload the filter needs.
 pub struct ChunkPoint {
     pub offset: u32,
@@ -74,6 +149,7 @@ pub struct IndexHit {
 
 pub struct ChunkIndex {
     client: Qdrant,
+    address: String,
     collection: String,
     dimensions: u64,
 }
@@ -87,6 +163,7 @@ impl ChunkIndex {
             .map_err(IndexError::from)?;
         Ok(Self {
             client,
+            address: public_address(url),
             collection,
             dimensions,
         })
@@ -97,15 +174,19 @@ impl ChunkIndex {
     }
 
     /// Creates the collection and its payload indexes when they are missing; safe to run at every start.
-    pub async fn ensure_collection(&self) -> Result<(), IndexError> {
-        if !self.client.collection_exists(&self.collection).await? {
+    pub async fn ensure_collection(&self) -> Result<(), StartError> {
+        if !self
+            .client
+            .collection_exists(&self.collection)
+            .await
+            .map_err(|e| self.start_error(e))?
+        {
             let request = CreateCollectionBuilder::new(&self.collection)
                 .vectors_config(VectorParamsBuilder::new(self.dimensions, Distance::Cosine));
             if let Err(error) = self.client.create_collection(request).await {
-                // Another replica may have created it between the check and the creation.
-                if !self.client.collection_exists(&self.collection).await? {
-                    return Err(error.into());
-                }
+                // Another replica may have created it between the check and the creation, or Qdrant may still be
+                // creating it after the client stopped waiting.
+                self.created_meanwhile(error).await?;
             }
         }
         // Qdrant keeps each workspace's points together and searches only the filter's workspace.
@@ -116,15 +197,56 @@ impl ChunkIndex {
                     .field_index_params(by_workspace)
                     .wait(true),
             )
-            .await?;
+            .await
+            .map_err(|e| self.start_error(e))?;
         for key in [DATA_SOURCE_KEY, PARENTS_KEY, DOCUMENT_KEY, REVISION_KEY] {
             self.client
                 .create_field_index(
                     CreateFieldIndexCollectionBuilder::new(&self.collection, key, FieldType::Keyword).wait(true),
                 )
-                .await?;
+                .await
+                .map_err(|e| self.start_error(e))?;
         }
         Ok(())
+    }
+
+    /// After a creation that failed: whether the collection exists, waiting for it when the client stopped waiting
+    /// before Qdrant answered.
+    async fn created_meanwhile(&self, error: qdrant_client::QdrantError) -> Result<(), StartError> {
+        let outlived_deadline = outlived_deadline(&error);
+        let waited = Instant::now();
+        loop {
+            if self
+                .client
+                .collection_exists(&self.collection)
+                .await
+                .map_err(|e| self.start_error(e))?
+            {
+                return Ok(());
+            }
+            if !outlived_deadline {
+                return Err(self.start_error(error));
+            }
+            if waited.elapsed() >= CREATION_WAIT {
+                return Err(StartError {
+                    address: self.address.clone(),
+                    cause: StartCause::NotCreated,
+                });
+            }
+            tokio::time::sleep(CREATION_POLL).await;
+        }
+    }
+
+    fn start_error(&self, error: qdrant_client::QdrantError) -> StartError {
+        let cause = if did_not_answer(&error) {
+            StartCause::DidNotAnswer
+        } else {
+            StartCause::Failed(error.into())
+        };
+        StartError {
+            address: self.address.clone(),
+            cause,
+        }
     }
 
     pub async fn health(&self) -> Result<(), IndexError> {
