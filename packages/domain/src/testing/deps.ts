@@ -7,6 +7,7 @@ import type { Logger } from "../platform/logger.ts";
 import { createRedis } from "../platform/redis.ts";
 import type { IdentityProvider } from "../ports/identity-provider.ts";
 import type { Mailer } from "../ports/mailer.ts";
+import { FakeConnectionCredentials } from "./fakes/connection-credentials.ts";
 import { FakeLibraryIndex } from "./fakes/library-index.ts";
 import { FakeLibrarySources } from "./fakes/library-sources.ts";
 import { FakeMailer } from "./fakes/mailer.ts";
@@ -23,6 +24,7 @@ type TestDeps = Deps & {
   runLauncher: FakeRunLauncher;
   libraryIndex: FakeLibraryIndex;
   librarySources: FakeLibrarySources;
+  connectionCredentials: FakeConnectionCredentials;
 };
 
 const closers: Array<() => Promise<void>> = [];
@@ -81,7 +83,9 @@ export function testIdentity(
  * of `DEV_SIGN_IN=true`.
  */
 export function makeTestDeps(
-  overrides: Partial<Omit<Deps, "mailer" | "runLauncher" | "libraryIndex" | "librarySources">> = {},
+  overrides: Partial<
+    Omit<Deps, "mailer" | "runLauncher" | "libraryIndex" | "librarySources" | "connectionCredentials">
+  > = {},
   { directSignIn = false } = {},
 ): TestDeps {
   const worker = testWorker();
@@ -118,6 +122,7 @@ export function makeTestDeps(
     runLauncher: new FakeRunLauncher(),
     libraryIndex: new FakeLibraryIndex(),
     librarySources: new FakeLibrarySources(),
+    connectionCredentials: new FakeConnectionCredentials(),
   };
   const identity = directSignIn
     ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))

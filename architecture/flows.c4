@@ -76,18 +76,24 @@ views {
   dynamic view fluxoIngestao {
     title 'Fluxo 3a · Conectar uma fonte e sincronizar pela primeira vez'
     description '''
-      O Owner conecta o Notion com uma conta de serviço e escolhe o que sincronizar.
+      O Owner conecta o Notion com uma conta dedicada e escolhe o que sincronizar.
       O Ágora não lê permissões do Notion. Sincronizado não significa disponível:
       o conteúdo só pode ser usado depois de entrar numa Collection (fluxo 3c).
     '''
-    owner -> agora.web 'conecta o Notion (recomendado: conta de serviço)'
+    owner -> agora.web 'conecta o Notion (recomendado: conta dedicada)'
     agora.web -> agora.api.gateway 'iniciar conexão'
     agora.api.gateway -> agora.api.library 'iniciar conexão'
-    agora.api.library -> agora.oauth 'fluxo OAuth'
-    agora.oauth -> notion 'consentimento: o Owner escolhe as páginas na tela do Notion' {
+    agora.api.library -> agora.postgres 'state de uso único, só o hash, por 10 minutos (ADR-0044)'
+    agora.api.library -> agora.oauth 'endereço de autorização com o state'
+    owner -> notion 'consentimento: o Owner escolhe as páginas na tela do Notion' {
       notes 'No Drive a escolha de pastas acontece no Ágora, depois da conexão.'
     }
+    agora.api.gateway -> agora.api.library 'retorno com o código e o state'
+    agora.api.library -> agora.postgres 'consome o state: a mesma pessoa, uma vez, no prazo'
+    agora.api.library -> agora.oauth 'troca do código'
+    agora.oauth -> notion 'troca o código; conta do workspace'
     agora.oauth -> agora.postgres 'credencial cifrada'
+    agora.api.library -> agora.postgres 'Connection: quem conectou, quando, a conta, com o papel relido (ADR-0026)'
     agora.api.library -> temporal 'inicia workflow de sync inicial'
     temporal -> agora.connectors 'executa o sync'
     agora.connectors -> agora.oauth 'token da conexão'

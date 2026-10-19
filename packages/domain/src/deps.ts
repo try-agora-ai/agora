@@ -2,6 +2,7 @@ import type { Clock } from "./platform/clock.ts";
 import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
+import type { ConnectionCredentials } from "./ports/connection-credentials.ts";
 import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { LibraryIndex } from "./ports/library-index.ts";
 import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
@@ -27,6 +28,8 @@ export type Deps = {
   librarySources: LibrarySources;
   /** What a file sent to the Library may be (#246): its largest size, in bytes, and its types. */
   libraryUpload: { maxBytes: number; kinds: LibraryFileKind[] };
+  /** The vault of the Connections' credentials (#247): it alone talks OAuth to Notion and Google and keeps the tokens. */
+  connectionCredentials: ConnectionCredentials;
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**

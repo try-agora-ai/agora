@@ -20,6 +20,8 @@ const PREFIXES = {
   file: "file",
   // ADR-0044, ADR-0046: one document's trip on the Connectors' upsert queue, the id of its workflow.
   upsert: "upsert",
+  // ADR-0043, #247: a Connection's credential in the vault, which alone holds its tokens.
+  credential: "credential",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;

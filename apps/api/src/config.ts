@@ -60,6 +60,13 @@ const ApiEnv = DatabaseEnv.extend({
   CONNECTORS_URL: z.url({ protocol: /^https?$/ }).optional(),
   /** The Connectors' CONNECTORS_API_TOKEN, of at least 32 characters. */
   CONNECTORS_API_TOKEN: z.string().min(32).optional(),
+  /**
+   * The vault's internal address and the API's token for it (#247, ADR-0043): it builds the provider's authorization
+   * address and exchanges the code of a source an Owner connects. Without them the API starts, and connecting fails.
+   */
+  CREDENTIALS_URL: z.url({ protocol: /^https?$/ }).optional(),
+  /** One of the vault's CREDENTIALS_CALLER_TOKENS, the one named `api`; the vault requires at least 32 characters. */
+  CREDENTIALS_API_TOKEN: z.string().min(32).optional(),
   /** The largest file the Library takes, in bytes: 50 MB by default (#2, "Decisões já tomadas"). */
   LIBRARY_UPLOAD_MAX_BYTES: z.coerce
     .number()
@@ -106,6 +113,14 @@ const ApiEnv = DatabaseEnv.extend({
   .refine((env) => env.CONNECTORS_URL !== undefined || env.CONNECTORS_API_TOKEN === undefined, {
     path: ["CONNECTORS_URL"],
     message: "a token for the Connectors needs their address",
+  })
+  .refine((env) => env.CREDENTIALS_API_TOKEN !== undefined || env.CREDENTIALS_URL === undefined, {
+    path: ["CREDENTIALS_API_TOKEN"],
+    message: "the vault needs the token of the API",
+  })
+  .refine((env) => env.CREDENTIALS_URL !== undefined || env.CREDENTIALS_API_TOKEN === undefined, {
+    path: ["CREDENTIALS_URL"],
+    message: "a token for the vault needs its address",
   });
 
 const MigrateEnv = DatabaseEnv.extend({
@@ -163,6 +178,10 @@ export function loadConfig(env: Env = process.env) {
     connectors:
       parsed.CONNECTORS_URL && parsed.CONNECTORS_API_TOKEN
         ? { url: parsed.CONNECTORS_URL, token: parsed.CONNECTORS_API_TOKEN }
+        : undefined,
+    credentials:
+      parsed.CREDENTIALS_URL && parsed.CREDENTIALS_API_TOKEN
+        ? { url: parsed.CREDENTIALS_URL, token: parsed.CREDENTIALS_API_TOKEN }
         : undefined,
     libraryUpload: { maxBytes: parsed.LIBRARY_UPLOAD_MAX_BYTES, kinds: parsed.LIBRARY_UPLOAD_TYPES },
     resend:

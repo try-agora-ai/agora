@@ -5,9 +5,11 @@
 #![cfg(test)]
 #![allow(dead_code)]
 
+pub mod fake_provider;
+
 use std::sync::Arc;
 
-use agora_credentials::config::{Caller, Config};
+use agora_credentials::config::{Caller, Config, Providers};
 use agora_credentials::policy::Service;
 use agora_credentials::service::Vault;
 use serde_json::{Value, json};
@@ -17,6 +19,8 @@ use uuid::Uuid;
 pub const API: &str = "test-token-of-the-api-service-0000000000";
 pub const CONNECTORS: &str = "test-token-of-the-connectors-service-000";
 pub const KEY: [u8; 32] = [42; 32];
+/// 2100-01-01: an access token that is not near its end, so a reading hands it out without renewing it (#247).
+pub const FAR_EXPIRY_MS: i64 = 4_102_444_800_000;
 
 pub fn setting(name: &str) -> String {
     if let Ok(value) = std::env::var(name) {
@@ -41,6 +45,11 @@ pub struct TestVault {
 
 impl TestVault {
     pub async fn start() -> Self {
+        Self::start_with(Providers::default()).await
+    }
+
+    /// A vault with OAuth clients, as a fake provider gives them.
+    pub async fn start_with(providers: Providers) -> Self {
         let admin_url = setting("TEST_DATABASE_ADMIN_URL");
         let database = format!("agora_credentials_test_{}", Uuid::new_v4().simple());
         let mut admin = sqlx::PgConnection::connect(&admin_url)
@@ -65,6 +74,7 @@ impl TestVault {
                     token: CONNECTORS.to_string(),
                 },
             ],
+            providers,
         };
         let vault = Arc::new(Vault::start(&config).await.expect("start the vault"));
         let app = agora_credentials::http::router(vault, config.callers.clone());
@@ -132,7 +142,7 @@ pub fn store_body(workspace: &str, connection: &str, access: &str, refresh: &str
         "tokens": {
             "access_token": access,
             "refresh_token": refresh,
-            "access_token_expires_at_ms": 1_760_000_000_000_i64,
+            "access_token_expires_at_ms": FAR_EXPIRY_MS,
         },
         "account": { "id": "notion-workspace-1", "name": "Acme", "email": "admin@acme.test" },
     })

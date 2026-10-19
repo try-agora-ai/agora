@@ -1,14 +1,21 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { connection } from "./library.schema.ts";
+import type { ConnectedAccount, OAuthProvider } from "../../ports/connection-credentials.ts";
+import { connection, oauthState } from "./library.schema.ts";
 
-// The only functions that touch `connection`. Each one is limited to the caller's workspace.
+// The only functions that touch `connection` and `oauth_state`. Each one is limited to the caller's workspace.
 
 /** A Connection of the workspace; `dataSourceId` is null until the Core created its data source. */
 export type ConnectionRecord = { id: string; name: string; dataSourceId: string | null };
+
+const asProvider = (value: string): OAuthProvider => {
+  // The check constraints on oauth_state.provider and connection.kind allow only these for a source.
+  if (value === "notion" || value === "google_drive") return value;
+  throw new Error(`A source has an unknown provider: ${value}`);
+};
 
 const columns = { id: connection.id, name: connection.name, dataSourceId: connection.dataSourceId };
 const isActiveFiles = and(eq(connection.kind, "files"), eq(connection.status, "active"));
@@ -61,4 +68,118 @@ export async function setConnectionDataSource(
     .where(
       and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), isNull(connection.dataSourceId)),
     );
+}
+
+/** Keeps the hash of a new OAuth state of the caller, for `provider`, until `expiresAt`. */
+export async function insertOAuthState(
+  tx: Tx,
+  auth: AuthContext,
+  row: { id: string; provider: OAuthProvider; stateHash: string; now: Date; expiresAt: Date },
+): Promise<void> {
+  await tx.insert(oauthState).values({
+    id: row.id,
+    workspaceId: auth.workspaceId,
+    userId: auth.userId,
+    provider: row.provider,
+    stateHash: row.stateHash,
+    createdAt: row.now,
+    expiresAt: row.expiresAt,
+  });
+}
+
+/**
+ * Takes the OAuth state of `stateHash` once and returns its provider: only one the caller started in this workspace,
+ * not taken yet and within its deadline. The condition is in the update, so two returns with the same state cannot
+ * both take it.
+ */
+export async function consumeOAuthState(
+  tx: Tx,
+  auth: AuthContext,
+  stateHash: string,
+  now: Date,
+): Promise<OAuthProvider | undefined> {
+  const [row] = await tx
+    .update(oauthState)
+    .set({ consumedAt: now })
+    .where(
+      and(
+        inWorkspace(oauthState.workspaceId, auth),
+        // Against CSRF: a state brought back in another person's session is not theirs to take.
+        eq(oauthState.userId, auth.userId),
+        eq(oauthState.stateHash, stateHash),
+        isNull(oauthState.consumedAt),
+        gt(oauthState.expiresAt, now),
+      ),
+    )
+    .returning({ provider: oauthState.provider });
+  return row && asProvider(row.provider);
+}
+
+/** A Connection to Notion or Google Drive, as connected by an Owner. */
+export type SourceConnectionRecord = {
+  id: string;
+  kind: OAuthProvider;
+  name: string;
+  connectedBy: string;
+  connectedAt: Date;
+  account: ConnectedAccount;
+};
+
+export async function insertSourceConnection(
+  tx: Tx,
+  auth: AuthContext,
+  row: { id: string; kind: OAuthProvider; name: string; now: Date; account: ConnectedAccount; credentialId: string },
+): Promise<void> {
+  await tx.insert(connection).values({
+    id: row.id,
+    workspaceId: auth.workspaceId,
+    kind: row.kind,
+    name: row.name,
+    createdAt: row.now,
+    status: "active",
+    connectedBy: auth.userId,
+    connectedAt: row.now,
+    accountId: row.account.id,
+    accountName: row.account.name,
+    accountEmail: row.account.email,
+    credentialId: row.credentialId,
+  });
+}
+
+/** The active Connections to Notion and Google Drive of the caller's workspace, the oldest first. */
+export async function listSourceConnections(db: Db | Tx, auth: AuthContext): Promise<SourceConnectionRecord[]> {
+  const rows = await db
+    .select({
+      id: connection.id,
+      kind: connection.kind,
+      name: connection.name,
+      connectedBy: connection.connectedBy,
+      connectedAt: connection.connectedAt,
+      accountId: connection.accountId,
+      accountName: connection.accountName,
+      accountEmail: connection.accountEmail,
+    })
+    .from(connection)
+    .where(
+      and(
+        inWorkspace(connection.workspaceId, auth),
+        inArray(connection.kind, ["notion", "google_drive"]),
+        eq(connection.status, "active"),
+      ),
+    )
+    .orderBy(asc(connection.id));
+  return rows.map((row) => {
+    // The check constraint makes these present on every Connection that is not the files'.
+    if (row.connectedBy === null || row.connectedAt === null || row.accountId === null) {
+      throw new Error(`Connection ${row.id} of a source has no connector or account`);
+    }
+    return {
+      id: row.id,
+      kind: asProvider(row.kind),
+      name: row.name,
+      connectedBy: row.connectedBy,
+      connectedAt: row.connectedAt,
+      account: { id: row.accountId, name: row.accountName, email: row.accountEmail },
+    };
+  });
 }

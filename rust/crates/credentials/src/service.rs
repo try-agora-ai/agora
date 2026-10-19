@@ -1,20 +1,27 @@
 //! The vault's use cases. Each one takes the workspace from the request and passes it to every query; the HTTP layer
 //! authorizes the caller, calls one of these and maps the result. Tokens are sealed here, before the store sees
-//! them, and opened here only for the reading of the access token.
+//! them, and opened here only for the reading of the access token. The OAuth flow and the renewal have modules of
+//! their own; here are the vault, its errors and the storage of a credential.
 
 use std::fmt;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use opentelemetry::metrics::Counter;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::cipher::{Cipher, CipherError, Context, Field};
 use crate::config::Config;
 use crate::contract::{
-    AccessTokenResponse, ConnectedAccount, CredentialMetadata, CredentialRequest, CredentialStatus,
-    ReplaceTokensRequest, RetireCredentialResponse, Secret, StoreCredentialRequest, StoreCredentialResponse, Tokens,
+    AccessTokenResponse, ConnectedAccount, CredentialMetadata, CredentialRequest, ReplaceTokensRequest,
+    RetireCredentialResponse, Secret, StoreCredentialRequest, StoreCredentialResponse, Tokens,
 };
 use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
+use crate::oauth::{OAuth, OAuthError};
 use crate::store::{self, CredentialRow, NewCredential, SealedTokens, StoreError};
+
+mod oauth_flow;
+mod renewal;
 
 /// Every text field of a credential stays far below this; a longer one is a mistake of the caller.
 const MAX_FIELD_BYTES: usize = 16 * 1024;
@@ -30,6 +37,12 @@ pub enum VaultError {
     Seal(CipherError),
     /// A stored value that does not open: copied from another row, tampered with, or sealed with another key.
     Open(CredentialId, CipherError),
+    /// The vault has no OAuth client for the provider.
+    ProviderNotConfigured,
+    /// The provider did not take the code.
+    CodeRefused,
+    /// The provider did not answer as OAuth says; the reason, never the answer.
+    ProviderUnavailable(&'static str),
 }
 
 impl fmt::Display for VaultError {
@@ -42,6 +55,9 @@ impl fmt::Display for VaultError {
             Self::Store(error) => write!(f, "postgres: {}", store_error_kind(error)),
             Self::Seal(error) => write!(f, "{error}"),
             Self::Open(credential, error) => write!(f, "{credential}: {error}"),
+            Self::ProviderNotConfigured => write!(f, "the provider is not configured"),
+            Self::CodeRefused => write!(f, "the provider refused the code"),
+            Self::ProviderUnavailable(reason) => write!(f, "provider unavailable: {reason}"),
         }
     }
 }
@@ -62,9 +78,30 @@ impl From<StoreError> for VaultError {
     }
 }
 
+impl From<OAuthError> for VaultError {
+    fn from(error: OAuthError) -> Self {
+        match error {
+            OAuthError::NotConfigured => Self::ProviderNotConfigured,
+            OAuthError::Refused { .. } => Self::CodeRefused,
+            OAuthError::Unavailable(reason) => Self::ProviderUnavailable(reason),
+        }
+    }
+}
+
 pub struct Vault {
     pool: PgPool,
     cipher: Cipher,
+    oauth: OAuth,
+    /// Renewals by provider and outcome: `refreshed`, `invalid` (the provider no longer takes the refresh token),
+    /// `failed` (it did not answer) or `superseded` (a replacement came first and the renewal was dropped). Never with
+    /// an id or a value.
+    refreshes: Counter<u64>,
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
 }
 
 impl Vault {
@@ -76,9 +113,15 @@ impl Vault {
             .await
             .map_err(|error| format!("postgres: {}", store_error_kind(&error)))?;
         sqlx::migrate!("./migrations").run(&pool).await?;
+        let refreshes = opentelemetry::global::meter("agora-credentials")
+            .u64_counter("credentials.refreshes")
+            .with_description("Renewals of an access token, by provider and outcome")
+            .build();
         Ok(Self {
             pool,
             cipher: Cipher::from_environment_key(&config.encryption_key),
+            oauth: OAuth::new(config.providers.clone())?,
+            refreshes,
         })
     }
 
@@ -158,22 +201,29 @@ impl Vault {
         Ok(metadata(row))
     }
 
-    pub async fn access_token(&self, request: CredentialRequest) -> Result<AccessTokenResponse, VaultError> {
-        let row = store::find_credential(&self.pool, request.workspace_id, request.credential_id)
-            .await?
-            .ok_or(VaultError::NotFound)?;
-        if row.status == CredentialStatus::Invalid {
-            return Err(VaultError::Invalid);
-        }
+    fn open(
+        &self,
+        row: &CredentialRow,
+        workspace: WorkspaceId,
+        sealed: &[u8],
+        field: Field,
+    ) -> Result<String, VaultError> {
         let context = Context {
-            workspace: request.workspace_id,
+            workspace,
             connection: row.connection,
-            field: Field::AccessToken,
+            field,
         };
-        let access_token = self
-            .cipher
-            .open(row.key_version, &row.encrypted_access_token, &context)
-            .map_err(|error| VaultError::Open(row.id, error))?;
+        self.cipher
+            .open(row.key_version, sealed, &context)
+            .map_err(|error| VaultError::Open(row.id, error))
+    }
+
+    fn open_access_token(
+        &self,
+        row: &CredentialRow,
+        workspace: WorkspaceId,
+    ) -> Result<AccessTokenResponse, VaultError> {
+        let access_token = self.open(row, workspace, &row.encrypted_access_token, Field::AccessToken)?;
         Ok(AccessTokenResponse {
             access_token: Secret::new(access_token),
             access_token_expires_at_ms: row.access_token_expires_at_ms,
