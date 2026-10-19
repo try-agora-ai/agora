@@ -46,6 +46,13 @@ const ApiEnv = DatabaseEnv.extend({
     .string()
     .regex(/^(?:[^<>]+ <[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)$/, "not an email sender")
     .optional(),
+  /**
+   * The Core's internal address and this service's token for it (#245, ADR-0042): the Library browses its data sources
+   * and checks the items of a Collection there. Without them the API starts, and the Library's routes fail.
+   */
+  CORE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  /** One of the Core's CORE_CALLER_TOKENS, the one named `api`; the Core requires at least 32 characters. */
+  CORE_API_TOKEN: z.string().min(32).optional(),
 })
   .refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
     path: ["LOG_ERROR_STACK_FULL"],
@@ -64,6 +71,14 @@ const ApiEnv = DatabaseEnv.extend({
   .refine((env) => env.RESEND_FROM !== undefined || env.RESEND_API_KEY === undefined, {
     path: ["RESEND_FROM"],
     message: "Resend needs a sender",
+  })
+  .refine((env) => env.CORE_API_TOKEN !== undefined || env.CORE_URL === undefined, {
+    path: ["CORE_API_TOKEN"],
+    message: "the Core needs the token of the API",
+  })
+  .refine((env) => env.CORE_URL !== undefined || env.CORE_API_TOKEN === undefined, {
+    path: ["CORE_URL"],
+    message: "a token for the Core needs its address",
   });
 
 const MigrateEnv = DatabaseEnv.extend({
@@ -116,6 +131,8 @@ export function loadConfig(env: Env = process.env) {
     devSignIn: parsed.DEV_SIGN_IN === "true",
     ownerOpeningWindowMs: parsed.OWNER_OPENING_WINDOW_MS,
     // The refinements make RESEND_FROM present whenever the key is.
+    // The refinements make both present, or both absent.
+    core: parsed.CORE_URL && parsed.CORE_API_TOKEN ? { url: parsed.CORE_URL, token: parsed.CORE_API_TOKEN } : undefined,
     resend:
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }

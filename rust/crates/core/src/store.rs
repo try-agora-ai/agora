@@ -101,6 +101,16 @@ pub async fn find_data_source(
     record.map(DataSourceRecord::into_row).transpose()
 }
 
+/// The data sources of the workspace, by name, then by id.
+pub async fn list_data_sources(pool: &PgPool, workspace: WorkspaceId) -> Result<Vec<DataSourceRow>, StoreError> {
+    let records: Vec<DataSourceRecord> =
+        sqlx::query_as("SELECT id, external_id, name, kind FROM data_source WHERE workspace_id = $1 ORDER BY name, id")
+            .bind(workspace.uuid())
+            .fetch_all(pool)
+            .await?;
+    records.into_iter().map(DataSourceRecord::into_row).collect()
+}
+
 /// Holds, on this connection, the lock of one document until the connection closes: two writes of the same document
 /// run one after the other, so neither deletes the chunks the other just wrote.
 pub async fn lock_document(
@@ -242,6 +252,29 @@ pub async fn list_children(
     .bind(after.map(|(title, _)| title))
     .bind(after.map(|(_, id)| id))
     .bind(i64::from(limit))
+    .fetch_all(pool)
+    .await
+}
+
+/// The active nodes of the data source whose ids are among `ids`, by title, then by id.
+pub async fn find_nodes(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    ids: &[String],
+) -> Result<Vec<NodeRow>, StoreError> {
+    sqlx::query_as(
+        "SELECT d.external_id, d.title, d.kind,
+                EXISTS (SELECT 1 FROM document c
+                        WHERE c.workspace_id = d.workspace_id AND c.data_source_id = d.data_source_id
+                          AND c.parent_id = d.external_id AND c.status = 'active') AS has_children
+         FROM document d
+         WHERE d.workspace_id = $1 AND d.data_source_id = $2 AND d.status = 'active' AND d.external_id = ANY($3)
+         ORDER BY d.title, d.external_id",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(ids)
     .fetch_all(pool)
     .await
 }

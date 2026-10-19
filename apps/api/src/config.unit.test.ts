@@ -230,3 +230,17 @@ it.each([
 ])("telemetry is on only with an OTLP endpoint: $env", ({ env, enabled }) => {
   expect(loadTelemetryConfig(env)).toEqual({ enabled });
 });
+
+// fails if: the Core's address and token are not read together, or a short token starts the API (#245)
+it("reads the Core's address with its token, and without both the Library has no Core", () => {
+  const core = { CORE_URL: "http://core.internal:3100", CORE_API_TOKEN: "a-token-of-at-least-thirty-two-chars" };
+
+  expect(loadConfig({ ...valid, ...core }).core).toEqual({
+    url: "http://core.internal:3100",
+    token: "a-token-of-at-least-thirty-two-chars",
+  });
+  expect(loadConfig(valid).core).toBeUndefined();
+  expect(() => loadConfig({ ...valid, CORE_URL: core.CORE_URL })).toThrow("CORE_API_TOKEN is required");
+  expect(() => loadConfig({ ...valid, CORE_API_TOKEN: core.CORE_API_TOKEN })).toThrow("CORE_URL is required");
+  expect(() => loadConfig({ ...valid, ...core, CORE_API_TOKEN: "short" })).toThrow("CORE_API_TOKEN is invalid");
+});

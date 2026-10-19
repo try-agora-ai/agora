@@ -45,6 +45,11 @@ export const ProblemCode = z.enum([
   // #233: the run did not fail nor stop at a limit, its line was dismissed, or its agent left the Room: there is
   // nothing to try again.
   "run_not_retryable",
+  // #245: another active Collection of the workspace has this name, in any combination of capitals.
+  "collection_name_taken",
+  // #245: an item of the Collection names a data source the workspace does not have, or a node the Core does not.
+  "data_source_not_found",
+  "node_not_found",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

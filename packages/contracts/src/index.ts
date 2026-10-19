@@ -8,6 +8,20 @@ export {
   ModelListResponse,
   RestoreAgentBody,
 } from "./agents.ts";
+export {
+  CollectionGrantListResponse,
+  CollectionGrantParam,
+  CollectionItemsBody,
+  CollectionListResponse,
+  CollectionParam,
+  CollectionResponse,
+  CreateCollectionBody,
+  DataSourceListResponse,
+  DataSourceParam,
+  NodeListQuery,
+  NodeListResponse,
+  RenameCollectionBody,
+} from "./collections.ts";
 export { ConnectorsContract } from "./connectors.ts";
 export { CoreContract } from "./core.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
