@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
 import { connector, documentUpsert, notionNode } from "../db/schema.ts";
 
@@ -363,4 +363,79 @@ export async function countCycleUpserts(
     ) as queued
   `);
   return rows[0] ?? { created: 0, edited: 0 };
+}
+
+/** #252: where a sweep stands: after the node of this depth (the length of its parents) and this id. */
+export type SweepCursor = { depth: number; id: string };
+
+/**
+ * #252: the next nodes of the connector the sweep checks, the shallowest first, so a page is checked after the pages
+ * above it: those the sync read or left out after a read, that went to the Core at least once and were not taken out.
+ */
+export async function sweepCandidates(
+  db: Db,
+  workspaceId: string,
+  connectorId: string,
+  after: SweepCursor | null,
+  limit: number,
+): Promise<NotionNodeRow[]> {
+  const depth = sql`cardinality(${notionNode.parents})`;
+  return db
+    .select()
+    .from(notionNode)
+    .where(
+      and(
+        eq(notionNode.workspaceId, workspaceId),
+        eq(notionNode.connectorId, connectorId),
+        inArray(notionNode.status, ["done", "failed"]),
+        isNotNull(notionNode.upsertId),
+        ...(after === null ? [] : [sql`(${depth}, ${notionNode.id}) > (${after.depth}, ${after.id}::uuid)`]),
+      ),
+    )
+    .orderBy(asc(depth), asc(notionNode.id))
+    .limit(limit);
+}
+
+/**
+ * #252: whether a document of the data source is still on its way to the Core. Its upsert could land after a removal
+ * and bring it back, so the sweep leaves it for the next one.
+ */
+export async function hasQueuedUpsert(
+  tx: Tx,
+  workspaceId: string,
+  dataSourceId: string,
+  documentId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: documentUpsert.id })
+    .from(documentUpsert)
+    .where(
+      and(
+        eq(documentUpsert.workspaceId, workspaceId),
+        eq(documentUpsert.dataSourceId, dataSourceId),
+        eq(documentUpsert.documentId, documentId),
+        eq(documentUpsert.status, "queued"),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * #252: the sweep took the node out of the Core. Only a node read or left out after a read changes: one a cycle put
+ * back on the work list meanwhile stays there. False when it did not change.
+ */
+export async function markNodeRemoved(tx: Tx, workspaceId: string, nodeRowId: string): Promise<boolean> {
+  const rows = await tx
+    .update(notionNode)
+    .set({ status: "removed", failureCode: null })
+    .where(
+      and(
+        eq(notionNode.workspaceId, workspaceId),
+        eq(notionNode.id, nodeRowId),
+        inArray(notionNode.status, ["done", "failed"]),
+      ),
+    )
+    .returning({ id: notionNode.id });
+  return rows.length > 0;
 }

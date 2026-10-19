@@ -35,6 +35,13 @@ type ExtractResult =
 /** The Core's internal HTTP API, as the Connectors use it. Only HTTP crosses to the Core (ADR-0004). */
 export interface CoreClient {
   upsertDocument(request: CoreUpsertRequest): Promise<CoreUpsertResult>;
+  /**
+   * #252: takes a document out of the Core's search, straight, off the queue. `removed` is false when the Core had no
+   * such document, which is no failure.
+   */
+  removeDocument(
+    request: z.infer<typeof CoreContract.RemoveDocumentRequest>,
+  ): Promise<{ ok: true; value: { removed: boolean } } | { ok: false; error: { code: CoreFailureCode } }>;
   /** The text of a file in sections, cut at the Core's ceilings of text and of rows (#249). */
   extractText(kind: CoreFileKind, bytes: Uint8Array): Promise<ExtractResult>;
 }

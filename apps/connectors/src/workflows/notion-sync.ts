@@ -8,14 +8,19 @@ type SyncWorkflowResult = { status: "synced" | "superseded" } | { status: "error
 /**
  * Where the sync stands, carried from one run to the next: ids and numbers only. `load` reads the work list of the
  * initial load and `queue` waits for its documents to reach the Core; then, for as long as the sync is the connector's,
- * `wait` sleeps until the next cycle, `changes` asks Notion what changed and `drain` reads it (#252).
+ * `wait` sleeps until the next cycle, `changes` asks Notion what changed, `sweep`, once its interval went by, takes out
+ * of the Core what is gone, and `drain` reads what the cycle and the sweep put on the work list (#252).
  */
 type SyncState =
   | { stage: "load" }
   | { stage: "queue"; waitMs: number }
-  | { stage: "wait" }
-  | { stage: "changes" }
-  | { stage: "drain"; cycleStartedAtMs: number };
+  | { stage: "wait"; sinceSweepMs: number }
+  | { stage: "changes"; sinceSweepMs: number; sweepDue: boolean }
+  | { stage: "sweep"; cycleStartedAtMs: number; after: string | null; sweep: SweepCounts | null }
+  | { stage: "drain"; cycleStartedAtMs: number; sinceSweepMs: number };
+
+/** A sweep under way: when it began and what it did so far. */
+type SweepCounts = { startedAtMs: number; checked: number; removed: number };
 
 // Steps (batches, waits and looks at the queue or at Notion) before the workflow continues as a new run, so its history
 // stays small on a workspace of many pages and over the cycles of months.
@@ -40,15 +45,16 @@ export async function notionSyncWorkflow(
   input: SyncWorkflowInput,
   from: SyncState = { stage: "load" },
 ): Promise<SyncWorkflowResult> {
-  const { syncNotionBatch, findNotionChanges } = proxyActivities<SyncActivities>({
+  const { syncNotionBatch, findNotionChanges, sweepNotionBatch } = proxyActivities<SyncActivities>({
     startToCloseTimeout: "15 minutes",
     retry: { initialInterval: "5 seconds", backoffCoefficient: 2, maximumInterval: "10 minutes", maximumAttempts: 12 },
   });
   // Only read or write the Connectors' own database: retried until they do.
-  const { finishNotionSync, queuedSyncUpserts, notionCadence, endNotionCycle } = proxyActivities<SyncActivities>({
-    startToCloseTimeout: "30 seconds",
-    retry: { maximumInterval: "1 minute" },
-  });
+  const { finishNotionSync, queuedSyncUpserts, notionCadence, endNotionCycle, endNotionSweep } =
+    proxyActivities<SyncActivities>({
+      startToCloseTimeout: "30 seconds",
+      retry: { maximumInterval: "1 minute" },
+    });
   let state = from;
   try {
     for (let step = 0; step < STEPS_PER_RUN; step++) {
@@ -65,7 +71,7 @@ export async function notionSyncWorkflow(
           if (queued === "superseded") return { status: "superseded" };
           if (queued === 0) {
             await finishNotionSync(input, null);
-            state = { stage: "wait" };
+            state = { stage: "wait", sinceSweepMs: 0 };
             break;
           }
           await sleep(state.waitMs);
@@ -76,14 +82,38 @@ export async function notionSyncWorkflow(
           // Asked at each wait, so a change of the configuration reaches the syncs already running.
           const cadence = await notionCadence();
           await sleep(cadence.cycleMs);
-          state = { stage: "changes" };
+          const sinceSweepMs = state.sinceSweepMs + cadence.cycleMs;
+          const sweepDue = sinceSweepMs >= cadence.sweepMs;
+          state = { stage: "changes", sinceSweepMs: sweepDue ? 0 : sinceSweepMs, sweepDue };
           break;
         }
         case "changes": {
           const changes = await findNotionChanges(input);
           if (changes === "superseded") return { status: "superseded" };
           if ("waitMs" in changes) await sleep(changes.waitMs);
-          else state = { stage: "drain", cycleStartedAtMs: changes.startedAtMs };
+          else if (state.sweepDue)
+            state = { stage: "sweep", cycleStartedAtMs: changes.startedAtMs, after: null, sweep: null };
+          else state = { stage: "drain", cycleStartedAtMs: changes.startedAtMs, sinceSweepMs: state.sinceSweepMs };
+          break;
+        }
+        case "sweep": {
+          const swept = await sweepNotionBatch(input, state.after);
+          if (swept === "superseded") return { status: "superseded" };
+          if ("waitMs" in swept) {
+            await sleep(swept.waitMs);
+            break;
+          }
+          const sweep = {
+            startedAtMs: state.sweep?.startedAtMs ?? swept.startedAtMs,
+            checked: (state.sweep?.checked ?? 0) + swept.checked,
+            removed: (state.sweep?.removed ?? 0) + swept.removed,
+          };
+          if (swept.next !== null) {
+            state = { ...state, after: swept.next, sweep };
+            break;
+          }
+          await endNotionSweep(input, sweep);
+          state = { stage: "drain", cycleStartedAtMs: state.cycleStartedAtMs, sinceSweepMs: 0 };
           break;
         }
         case "drain": {
@@ -92,7 +122,7 @@ export async function notionSyncWorkflow(
           if (typeof taken === "object") await sleep(taken.waitMs);
           if (taken === "done") {
             await endNotionCycle(input, state.cycleStartedAtMs);
-            state = { stage: "wait" };
+            state = { stage: "wait", sinceSweepMs: state.sinceSweepMs };
           }
           break;
         }

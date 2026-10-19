@@ -484,3 +484,29 @@ it("a page created under a selected root is searchable after the next cycle, und
   expect(timersOf(await handle.fetchHistory())).toContain(1);
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 7, failed: 0 });
 });
+
+/** A cycle every second and a sweep after each: a test sees a sweep go by without waiting 10 minutes. */
+const FAST_SWEEPS: NotionCadence = { cycleMs: 1_000, sweepMs: 1_000 };
+
+// fails if: a page deleted in Notion, put in its trash or unshared with the integration stays in the search after the
+// sweep, or the state still counts it
+it("pages deleted, in the trash or unshared with the integration leave the search after the sweep", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS });
+  await ensureConnector(service);
+  await selectAndSync(service, [node(ACME.handbook)]);
+  expect(core.search("anniversary")).toHaveLength(1);
+
+  notion.trashPage(ACME.regional);
+  notion.deletePage(ACME.beta);
+  notion.unshare(ACME.designer);
+  await running(service, () =>
+    expect
+      .poll(() => [...core.removed].sort(), { timeout: 30_000, interval: 100 })
+      .toEqual([node(ACME.regional), node(ACME.beta), node(ACME.designer)].sort()),
+  );
+
+  expect(core.search("anniversary")).toEqual([]);
+  expect(core.search("Status: In progress")).toEqual([]);
+  expect(core.search("December 24")).toHaveLength(1);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 3, failed: 0 });
+});
