@@ -48,8 +48,6 @@ export function createSyncActivities(deps: Deps) {
     ): Promise<"superseded" | { startedAtMs: number } | { waitMs: number }> {
       const found = await findNotionChanges(deps, input);
       if (!found.ok) throw failure("notion cycle failed", input, found.error);
-      if (typeof found.value === "object" && "startedAtMs" in found.value)
-        return { startedAtMs: found.value.startedAtMs };
       return found.value;
     },
 

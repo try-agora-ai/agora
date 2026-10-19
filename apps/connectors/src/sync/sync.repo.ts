@@ -207,24 +207,29 @@ export async function requeueNodes(
   }
 }
 
-/** #252: the connector's nodes among `nodeIds`, whatever their sync or status. */
+/** #252: the connector's nodes among `nodeIds`, whatever their sync or status, read 1,000 ids at a time. */
 export async function nodesByNodeId(
   db: Db | Tx,
   workspaceId: string,
   connectorId: string,
   nodeIds: string[],
 ): Promise<NotionNodeRow[]> {
-  if (nodeIds.length === 0) return [];
-  return db
-    .select()
-    .from(notionNode)
-    .where(
-      and(
-        eq(notionNode.workspaceId, workspaceId),
-        eq(notionNode.connectorId, connectorId),
-        inArray(notionNode.nodeId, nodeIds),
-      ),
+  const rows: NotionNodeRow[] = [];
+  for (let start = 0; start < nodeIds.length; start += NODES_PER_INSERT) {
+    rows.push(
+      ...(await db
+        .select()
+        .from(notionNode)
+        .where(
+          and(
+            eq(notionNode.workspaceId, workspaceId),
+            eq(notionNode.connectorId, connectorId),
+            inArray(notionNode.nodeId, nodeIds.slice(start, start + NODES_PER_INSERT)),
+          ),
+        )),
     );
+  }
+  return rows;
 }
 
 /** The next nodes the sync `syncId` has still to read, the oldest first. */

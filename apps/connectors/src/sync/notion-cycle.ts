@@ -28,7 +28,7 @@ import {
 const LOOKBACK_MS = 10 * 60_000;
 const NOTION_TIME_GRAIN_MS = 60_000;
 
-type CycleOutcome = "superseded" | { startedAtMs: number; changed: number } | { waitMs: number };
+type CycleOutcome = "superseded" | { startedAtMs: number } | { waitMs: number };
 
 /** The pages Notion says were edited from `since` on, the most recent first. */
 async function editedSince(api: NotionApi, since: number): Promise<NotionPage[]> {
@@ -113,7 +113,7 @@ export async function findNotionChanges(
   });
   if (!owned) return { ok: true, value: "superseded" };
   deps.recordNotionCycleLag(startedAt.getTime() - since.getTime());
-  return { ok: true, value: { startedAtMs: startedAt.getTime(), changed: changes.length } };
+  return { ok: true, value: { startedAtMs: startedAt.getTime() } };
 }
 
 /**
