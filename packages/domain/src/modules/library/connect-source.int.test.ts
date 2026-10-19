@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { changeWorkspaceRole } from "../identity/index.ts";
 import { completeConnection } from "./complete-connection.ts";
 import { listConnections } from "./list-connections.ts";
 import { startConnection } from "./start-connection.ts";
@@ -166,6 +167,28 @@ it("a refusal at the provider, a code the provider refuses and a provider down c
   expect(await connectionRows(owner.auth.workspaceId)).toEqual([]);
 });
 
+// fails if: the Connection is created on the role read before the exchange, by an Owner demoted while it ran
+it("an Owner demoted while the provider exchanges the code is refused and keeps no Connection nor credential", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const other = await personIn(deps, owner.auth.workspaceId, grace, "owner");
+  const started = await startConnection(deps, owner.auth, { provider: "notion" });
+  if (!started.ok) throw new Error(started.error.code);
+  const back = deps.connectionCredentials.approve(started.value.authorizationUrl, notionAccount);
+  const held = deps.connectionCredentials.holdNextExchange();
+
+  const completing = completeConnection(deps, owner.auth, back);
+  await held.arrived;
+  const demoted = await changeWorkspaceRole(deps, other.auth, { userId: owner.auth.userId, role: "member" });
+  held.release();
+  const result = await completing;
+
+  expect(demoted.ok).toBe(true);
+  expect(result).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(await connectionRows(owner.auth.workspaceId)).toEqual([]);
+  expect(deps.connectionCredentials.credentials).toEqual([]);
+});
+
 // fails if: a state started in one workspace is taken in another, or one workspace lists the other's Connections
 it("a state started in one workspace is not taken in another, and each lists only its own Connections", async () => {
   const deps = makeTestDeps();
@@ -207,6 +230,49 @@ it("the start and the return are logged by provider and outcome, never with the 
   const everything = JSON.stringify(deps.logger.lines);
   expect(everything).not.toContain(back.state);
   expect("code" in back && everything.includes(back.code)).toBe(false);
+});
+
+// fails if: a refused return with a valid state is logged without the provider it was started for
+it("a refused return is logged with the provider of its state", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const started = await startConnection(deps, owner.auth, { provider: "notion" });
+  if (!started.ok) throw new Error(started.error.code);
+
+  await completeConnection(deps, owner.auth, deps.connectionCredentials.deny(started.value.authorizationUrl));
+  await completeConnection(deps, owner.auth, { state: "never-started", code: "a-code" });
+
+  const returned = deps.logger.lines.filter((line) => line.msg === "connection returned");
+  expect(returned.map(({ provider, outcome }) => ({ provider, outcome }))).toEqual([
+    { provider: "notion", outcome: "oauth_denied" },
+    { provider: undefined, outcome: "oauth_state_invalid" },
+  ]);
+});
+
+// fails if: the database takes a Connection of Notion without every field of the OAuth flow, which the lists cannot read
+it("the database refuses a Connection of Notion with only some of the fields of the OAuth flow", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const insert = (columns: string, values: string) =>
+    testWorker()
+      .db.$client.query(
+        `insert into connection (id, workspace_id, kind, name, created_at, status${columns})
+         values (gen_random_uuid(), $1, 'notion', 'Notion', now(), 'active'${values})`,
+        [owner.auth.workspaceId],
+      )
+      .then(
+        () => "inserted",
+        (error: { code?: string }) => error.code,
+      );
+
+  const refused = [
+    await insert(", account_id", ", 'notion-ws-1'"),
+    await insert(", account_id, credential_id", ", 'notion-ws-1', gen_random_uuid()"),
+    await insert("", ""),
+  ];
+
+  expect(refused).toEqual(["23514", "23514", "23514"]);
+  expect(await listConnections(deps, owner.auth)).toEqual({ ok: true, value: [] });
 });
 
 // fails if: the state itself is stored, so whoever reads the table can finish another person's flow

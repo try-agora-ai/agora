@@ -118,6 +118,69 @@ it("returns the refusal of the code and the provider down, and throws any other 
   ]);
 });
 
+/** An address where nothing listens: a port taken and let go. */
+async function closedPort() {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no port");
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return `http://127.0.0.1:${address.port}`;
+}
+
+/** A vault that takes the request and never answers. */
+async function silentVault() {
+  const server = createServer(() => {});
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  closers.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  );
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no port");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+// fails if: a vault that cannot be reached, or that does not answer in time, throws instead of provider_unavailable
+it("returns provider_unavailable when the vault cannot be reached or does not answer in time", async () => {
+  const closed = createVaultConnectionCredentials({ url: await closedPort(), token: TOKEN });
+  const silent = createVaultConnectionCredentials({ url: await silentVault(), token: TOKEN, timeoutMs: 50 });
+
+  const results = await Promise.all(
+    [closed, silent].map((credentials) => credentials.connect(connectInput).catch((error: unknown) => String(error))),
+  );
+
+  expect(results).toEqual([
+    { ok: false, error: { code: "provider_unavailable" } },
+    { ok: false, error: { code: "provider_unavailable" } },
+  ]);
+});
+
+// fails if: the retirement leaves without the prefixed ids, a credential already gone is an error, or a vault down throws
+it("retires a credential by its prefixed ids, takes one already gone as retired, and returns a vault down", async () => {
+  const retired = { status: 200, body: { credential_id: `credential_${CREDENTIAL}`, retired_at_ms: 1 } };
+  const results: unknown[] = [];
+  const bodies: unknown[] = [];
+  for (const answer of [retired, problem(404, "credential_not_found")]) {
+    const vault = await fakeVault({ "/v1/credentials/retire": answer });
+    const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+    results.push(await credentials.retire({ workspaceId: WORKSPACE, credentialId: CREDENTIAL }));
+    bodies.push(...vault.received.map((request) => request.body));
+  }
+  const down = createVaultConnectionCredentials({ url: await closedPort(), token: TOKEN });
+  results.push(await down.retire({ workspaceId: WORKSPACE, credentialId: CREDENTIAL }));
+
+  expect(results).toEqual([
+    { ok: true, value: undefined },
+    { ok: true, value: undefined },
+    { ok: false, error: { code: "vault_unavailable" } },
+  ]);
+  expect(bodies[0]).toEqual({ workspace_id: `workspace_${WORKSPACE}`, credential_id: `credential_${CREDENTIAL}` });
+});
+
 // fails if: an API without the vault's address calls somewhere, or starts the flow as if it could finish it
 it("fails each call when the vault is not configured", async () => {
   const credentials = createVaultConnectionCredentials(undefined);

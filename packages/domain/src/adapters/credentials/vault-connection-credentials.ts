@@ -14,8 +14,16 @@ class VaultError extends Error {
   override name = "VaultError";
 }
 
+/** The vault could not be asked: the connection failed (fetch's `TypeError`) or the deadline passed. */
+function unreachable(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    (error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError"))
+  );
+}
+
 export function createVaultConnectionCredentials(
-  options: { url: string; token: string } | undefined,
+  options: { url: string; token: string; timeoutMs?: number } | undefined,
 ): ConnectionCredentials {
   const base = options?.url.replace(/\/+$/, "");
 
@@ -25,13 +33,24 @@ export function createVaultConnectionCredentials(
     if (!options) {
       throw new VaultError("The vault is not configured: set CREDENTIALS_URL and CREDENTIALS_API_TOKEN");
     }
-    const response = await fetch(`${base}${path}`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${options.token}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const json: unknown = await response.json().catch(() => null);
+    let response: Response;
+    let json: unknown;
+    try {
+      response = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${options.token}`, "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
+      });
+      // A body that is not JSON is a problem without a code; the deadline passing while it arrives is unreachable.
+      json = await response.json().catch((error: unknown) => {
+        if (error instanceof SyntaxError) return null;
+        throw error;
+      });
+    } catch (error) {
+      if (!unreachable(error)) throw error;
+      return { ok: false as const, status: 0, code: "unreachable" as const };
+    }
     if (response.ok) return { ok: true as const, value: schema.parse(json) };
     const problem = CredentialsContract.Problem.safeParse(json);
     return { ok: false as const, status: response.status, code: problem.success ? problem.data.code : "unknown" };
@@ -56,7 +75,10 @@ export function createVaultConnectionCredentials(
       const answer = await post("/v1/oauth/connect", body, CredentialsContract.ConnectResponse);
       if (!answer.ok) {
         if (answer.code === "code_refused") return err({ code: "code_refused" as const });
-        if (answer.code === "provider_unavailable") return err({ code: "provider_unavailable" as const });
+        // The vault down is the same to the Owner as the provider down: nothing was kept, and trying again may work.
+        if (answer.code === "provider_unavailable" || answer.code === "unreachable") {
+          return err({ code: "provider_unavailable" as const });
+        }
         throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
       }
       const credentialId = fromPublicId("credential", answer.value.credential_id);
@@ -67,6 +89,17 @@ export function createVaultConnectionCredentials(
         credentialId,
         account: { id: account.id, name: account.name ?? null, email: account.email ?? null },
       });
+    },
+
+    async retire(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        credential_id: toPublicId("credential", input.credentialId),
+      };
+      const answer = await post("/v1/credentials/retire", body, CredentialsContract.RetireCredentialResponse);
+      if (answer.ok || answer.code === "credential_not_found") return ok(undefined);
+      if (answer.code === "unreachable") return err({ code: "vault_unavailable" as const });
+      throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
     },
   };
 }

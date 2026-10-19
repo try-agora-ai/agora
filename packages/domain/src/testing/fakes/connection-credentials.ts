@@ -10,12 +10,13 @@ export type ProviderReturn = { state: string; code: string } | { state: string; 
 /**
  * The vault and the providers behind it, faked in memory. The authorization address carries the state as a real one
  * does; the test plays the person at the provider with `approve` or `deny`, and the codes it hands out are taken once,
- * as a provider takes them. The credentials kept are in `credentials`, never with a token.
+ * as a provider takes them. The credentials kept, and not retired, are in `credentials`, never with a token.
  */
 export class FakeConnectionCredentials implements ConnectionCredentials {
   readonly credentials: Array<{ id: string; workspaceId: string; connectionId: string; provider: OAuthProvider }> = [];
   private readonly codes = new Map<string, { provider: OAuthProvider; account: ConnectedAccount }>();
   private unavailable = false;
+  private held: { arrived: () => void; released: Promise<void> } | undefined;
 
   async authorizationUrl(input: { provider: OAuthProvider; state: string; redirectUri: string }): Promise<string> {
     const query = new URLSearchParams({ state: input.state, redirect_uri: input.redirectUri });
@@ -42,7 +43,30 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     this.unavailable = true;
   }
 
+  /**
+   * The next exchange stops at the provider: `arrived` settles when it gets there, and it answers after `release`. The
+   * test changes something meanwhile, as a person would while the provider takes its time.
+   */
+  holdNextExchange(): { arrived: Promise<void>; release: () => void } {
+    let arrived = () => {};
+    let release = () => {};
+    const reached = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.held = { arrived, released };
+    return { arrived: reached, release };
+  }
+
   async connect(input: ConnectInput) {
+    const held = this.held;
+    this.held = undefined;
+    if (held) {
+      held.arrived();
+      await held.released;
+    }
     if (this.unavailable) {
       this.unavailable = false;
       return err({ code: "provider_unavailable" as const });
@@ -58,5 +82,13 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
       provider: input.provider,
     });
     return ok({ credentialId: id, account: granted.account });
+  }
+
+  async retire(input: { workspaceId: string; credentialId: string }) {
+    const index = this.credentials.findIndex(
+      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
+    );
+    if (index >= 0) this.credentials.splice(index, 1);
+    return ok(undefined);
   }
 }

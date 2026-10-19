@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import {
   ConnectionErrorCode,
   ConnectionListResponse,
@@ -8,6 +9,7 @@ import {
   StartConnectionResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
+import { createVaultConnectionCredentials } from "@agora/domain";
 import { makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -195,4 +197,36 @@ it("neither the state nor the code reach the API's logs", async () => {
   const logged = JSON.stringify(deps.logger.lines);
   expect(logged).toContain("connection returned");
   expect([logged.includes(back.state), logged.includes(code)]).toEqual([false, false]);
+});
+
+// fails if: a vault that cannot be reached during the return answers 500 instead of sending the browser back with a code
+it("a return while the vault cannot be reached goes back to the web with provider_unavailable", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const back = deps.connectionCredentials.approve(await start(app, owner.session, "notion"), {
+    id: "notion-ws-1",
+    name: "Acme wiki",
+    email: null,
+  });
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (address === null || typeof address === "string") throw new Error("no port");
+  const unreachable = createVaultConnectionCredentials({ url: `http://127.0.0.1:${address.port}`, token: "token" });
+  const withoutVault = createApp({ ...deps, connectionCredentials: unreachable });
+
+  // Signed in already: the real fetch from here on, so the call goes to the closed port as in production.
+  deps.oauth.restore();
+
+  const returned = landing(await callback(withoutVault, owner.session, back));
+
+  expect(returned).toEqual({ error: "provider_unavailable" });
+  const listed = await expectJson(
+    await app.request("/library/connections", { headers: owner.session }),
+    200,
+    ConnectionListResponse,
+  );
+  expect(listed.connections).toEqual([]);
 });
