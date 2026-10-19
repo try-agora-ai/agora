@@ -146,30 +146,40 @@ export async function insertSourceConnection(
   });
 }
 
-/** A Connection to Notion with what its connector needs (#251): its data source, once created, and its credential. */
-export type NotionConnectionRecord = { id: string; name: string; dataSourceId: string | null; credentialId: string };
+/**
+ * A Connection to Notion (#251) or Google Drive (#253) with what its connector needs: its provider, its data source,
+ * once created, and its credential.
+ */
+export type SyncedConnectionRecord = {
+  id: string;
+  name: string;
+  provider: OAuthProvider;
+  dataSourceId: string | null;
+  credentialId: string;
+};
 
-/** The active Connection to Notion `connectionId` of the caller's workspace, if there is one. */
-export async function findNotionConnection(
+/** The active Connection to Notion or Google Drive `connectionId` of the caller's workspace, if there is one. */
+export async function findSyncedConnection(
   db: Db | Tx,
   auth: AuthContext,
   connectionId: string,
-): Promise<NotionConnectionRecord | undefined> {
+): Promise<SyncedConnectionRecord | undefined> {
   const [row] = await db
-    .select({ ...columns, credentialId: connection.credentialId })
+    .select({ ...columns, kind: connection.kind, credentialId: connection.credentialId })
     .from(connection)
     .where(
       and(
         inWorkspace(connection.workspaceId, auth),
         eq(connection.id, connectionId),
-        eq(connection.kind, "notion"),
+        inArray(connection.kind, ["notion", "google_drive"]),
         eq(connection.status, "active"),
       ),
     );
   if (!row) return undefined;
   // The check constraint makes the credential present on every Connection that is not the files'.
   if (row.credentialId === null) throw new Error(`Connection ${row.id} of a source has no credential`);
-  return { ...row, credentialId: row.credentialId };
+  const { kind, ...record } = row;
+  return { ...record, provider: asProvider(kind), credentialId: row.credentialId };
 }
 
 /** The active Connections to Notion and Google Drive of the caller's workspace, the oldest first. */

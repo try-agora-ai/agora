@@ -98,6 +98,7 @@ it("an Owner lists the roots, selects one and reads the sync it started", async 
     documents: 0,
     truncated: 0,
     failed: 0,
+    skipped: { unsupportedType: 0, tooLarge: 0 },
     startedAt: "2026-01-01T00:00:00.000Z",
     finishedAt: null,
     errorCode: null,
@@ -171,6 +172,95 @@ it("a selection with the same root twice or an id that is not a node of Notion i
     expect((await expectJson(await select(app, owner.session, connection, rootIds), 400, Problem)).code).toBe(
       "validation_failed",
     );
+  }
+  expect(deps.librarySources.connectors).toEqual([]);
+});
+
+// #253: the same routes for a Google Drive Connection: its roots are folders and shared drives.
+const driveFolder = { id: "gdrive-1Handbook0000000000000000folder", kind: "folder" as const, title: "Handbook" };
+const sharedDrive = { id: "gdrive-0AEngineering000000Uk9PVA", kind: "shared_drive" as const, title: "Engineering" };
+
+/** The Owner connects Google Drive by OAuth (#247) and gets the Connection's public id. */
+async function connectDrive(app: App, deps: TestDeps, session: Headers): Promise<string> {
+  const { authorizationUrl } = await expectJson(
+    await sendJson(app, session, "POST", "/library/connections/start", { provider: "google_drive" }),
+    200,
+    StartConnectionResponse,
+  );
+  const back = deps.connectionCredentials.approve(authorizationUrl, {
+    id: "google-sub-1",
+    name: "Agora admin",
+    email: "agora-admin@acme.test",
+  });
+  const returned = await app.request(`/library/connections/callback?${new URLSearchParams(back)}`, {
+    headers: session,
+  });
+  const connected = new URL(returned.headers.get("location") ?? "").searchParams.get("connected") ?? "";
+  deps.librarySources.willListRoots(fromPublicId("connection", connected) ?? "", [driveFolder, sharedDrive]);
+  return connected;
+}
+
+// fails if: an Owner cannot list, select or read the sync of a Google Drive Connection, or its connector is not one
+// of Google Drive, or the sync does not say how many files it skipped
+it("an Owner lists the folders and shared drives of a Google Drive Connection, selects a folder and reads the sync", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const connection = await connectDrive(app, deps, owner.session);
+
+  const listed = await expectJson(await roots(app, owner.session, connection), 200, ConnectionRootListResponse);
+  const selected = await expectJson(
+    await select(app, owner.session, connection, [driveFolder.id]),
+    202,
+    ConnectionSyncResponse,
+  );
+
+  expect(listed).toEqual({
+    roots: [
+      { ...driveFolder, selected: false },
+      { ...sharedDrive, selected: false },
+    ],
+  });
+  expect(selected).toMatchObject({
+    status: "syncing",
+    selection: [driveFolder.id],
+    skipped: { unsupportedType: 0, tooLarge: 0 },
+  });
+  expect(deps.librarySources.connectors.map((connector) => connector.provider)).toEqual(["google_drive"]);
+});
+
+// fails if: a member reaches the roots, the selection or the sync of a Google Drive Connection
+it("a member is refused the roots, the selection and the sync of a Google Drive Connection", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner.session, grace);
+  const connection = await connectDrive(app, deps, owner.session);
+
+  for (const response of [
+    await roots(app, member.session, connection),
+    await select(app, member.session, connection, [driveFolder.id]),
+    await sync(app, member.session, connection),
+  ]) {
+    expect((await expectJson(response, 403, Problem)).code).toBe("forbidden");
+  }
+  expect(deps.librarySources.connectors).toEqual([]);
+});
+
+// fails if: an Owner of another workspace learns the Google Drive Connection exists
+it("an Owner of another workspace gets 404 for the roots, the selection and the sync of a Google Drive Connection", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const outsider = await ownerOf(app, deps, linus, "Globex");
+  const connection = await connectDrive(app, deps, owner.session);
+
+  for (const response of [
+    await roots(app, outsider.session, connection),
+    await select(app, outsider.session, connection, [driveFolder.id]),
+    await sync(app, outsider.session, connection),
+  ]) {
+    expect((await expectJson(response, 404, Problem)).code).toBe("not_found");
   }
   expect(deps.librarySources.connectors).toEqual([]);
 });

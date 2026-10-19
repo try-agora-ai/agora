@@ -95,6 +95,7 @@ const toSyncDto = (sync: SourceSync): ConnectionSyncResponse => ({
   documents: sync.documents,
   truncated: sync.truncated,
   failed: sync.failed,
+  skipped: sync.skipped,
   startedAt: sync.startedAt?.toISOString() ?? null,
   finishedAt: sync.finishedAt?.toISOString() ?? null,
   errorCode: sync.errorCode,
