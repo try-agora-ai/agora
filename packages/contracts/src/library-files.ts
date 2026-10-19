@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { FileId } from "./ids.ts";
 
-// The files an Owner sends to the Library (#246): Library → Connections → Files. MD and TXT for now; #249 adds the rest.
+// The files an Owner sends to the Library (#246): Library → Connections → Files. MD and TXT (#246); PDF, DOCX, PPTX and
+// CSV, whose text the Core extracts (#249).
 
 /** Form of `POST /library/files`: the file, in the part named `file`. Its type and size are checked by the API. */
 export const UploadLibraryFileForm = z.object({ file: z.file() });
@@ -13,7 +14,7 @@ export const UploadLibraryFileForm = z.object({ file: z.file() });
 export const LibraryFileResponse = z.strictObject({
   id: FileId,
   name: z.string(),
-  kind: z.enum(["md", "txt"]),
+  kind: z.enum(["md", "txt", "pdf", "docx", "pptx", "csv"]),
   sizeBytes: z.number().int().min(0),
   status: z.enum(["queued", "indexed", "truncated", "failed"]),
   /** The bytes of text the Core kept, once indexed. */

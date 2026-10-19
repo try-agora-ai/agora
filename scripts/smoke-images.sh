@@ -425,7 +425,7 @@ echo "$found" | grep -q '"document_id":"smoke-page"' ||
 
 # fails if: a file sent to the Connectors does not reach the Core's data source of its Connection, where a search
 # inside that data source finds it, or a text past the Core's ceiling is not listed as indexed and cut (#246)
-echo "== connectors: a file sent is indexed and found in its data source; one past the ceiling is cut"
+echo "== connectors: a file sent is indexed and found in its data source; one past the ceiling is cut; a PDF is extracted"
 connection=connection_0199e5c2-0000-7000-8000-0000000000c1
 send_file() { # send_file <name> <kind>, the file's text on the standard input
   curl -fsS -X POST "$connectors/v1/files" -H "authorization: Bearer $connectors_token" -F "file=@-" \
@@ -443,6 +443,19 @@ found=$(curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_toke
   -d "{\"query\":\"lighthouse herons\",\"top_k\":3,\"filter\":{\"workspace_id\":\"$workspace\",\"slices\":[{\"data_source_id\":\"$data_source\"}]}}")
 echo "$found" | grep -q "\"document_id\":\"$plan\"" ||
   { echo "the Core's search in the data source did not find the file sent; got: $found" >&2; exit 1; }
+# fails if: the Connectors cannot reach the Core's extraction from their image, a PDF's text is not found, or a PDF
+# without text is not listed as failed with its reason (#249)
+fixtures=rust/crates/core/tests/fixtures
+pdf=$(send_file Plan.pdf pdf <"$fixtures/plan.pdf" | file_id_of)
+scan=$(send_file Scan.pdf pdf <"$fixtures/image-only.pdf")
+echo "$scan" | grep -q '"status":"failed","text_bytes":null,"failure_code":"no_extractable_text"' ||
+  { echo "a PDF without text was not listed as failed with no_extractable_text; got: $scan" >&2; exit 1; }
+wait_for "the PDF indexed; check the Connectors' and the Core's logs" \
+  sh -c "curl -fsS -H 'authorization: Bearer $connectors_token' '$files' | grep -Eq '\"file_id\":\"$pdf\"[^}]*\"status\":\"indexed\"'"
+found=$(curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_token" -H "content-type: application/json" \
+  -d "{\"query\":\"kiwi harvest Ostrava warehouse\",\"top_k\":3,\"filter\":{\"workspace_id\":\"$workspace\",\"slices\":[{\"data_source_id\":\"$data_source\"}]}}")
+echo "$found" | grep -q "\"document_id\":\"$pdf\"" ||
+  { echo "the Core's search did not find the PDF sent by a phrase of it; got: $found" >&2; exit 1; }
 wait_for "the upsert's workflow span at the OTLP receiver; check workflowInterceptorModules in apps/connectors" \
   sh -c "docker logs '$id-otlp-connectors' 2>&1 | grep -q 'workflow span'"
 docker rm -f -v "$id-connectors" "$id-otlp-connectors" "$id-s3" "$id-core" "$id-otlp-core" "$id-qdrant" >/dev/null

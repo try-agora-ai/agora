@@ -3,6 +3,9 @@ import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
+import { CollectionEditor } from "@/components/agora/collection-editor.tsx";
+import { CollectionList } from "@/components/agora/collection-list.tsx";
+import { CollectionPage } from "@/components/agora/collection-page.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
@@ -17,7 +20,7 @@ import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { AGENTS_PATH, roomPath, routeOf } from "@/lib/route.ts";
+import { AGENTS_PATH, COLLECTIONS_PATH, collectionPath, roomPath, routeOf } from "@/lib/route.ts";
 
 type Props = {
   client: ApiClient;
@@ -289,7 +292,57 @@ export function Work({
 
   // #121: under the header of every area, in the page flow.
   const banner = connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />;
+
+  // `null` outside Collections, which is how `library` below knows the area is open. The `key`s remount the page and the
+  // editor when the address names another Collection, so nothing read for the one before stays on screen.
+  const collectionsPage = (() => {
+    const common = { client, failureText, onSignedOut, banner };
+    switch (route.kind) {
+      case "collections":
+        return (
+          <CollectionList
+            {...common}
+            onOpen={(id) => go(collectionPath(id))}
+            onNew={() => go(`${COLLECTIONS_PATH}/new`)}
+            onEdit={(id) => go(`${collectionPath(id)}/edit`)}
+          />
+        );
+      case "new-collection":
+        return (
+          <CollectionEditor
+            {...common}
+            collectionId={null}
+            onCancel={() => go(COLLECTIONS_PATH)}
+            onSaved={(id) => go(collectionPath(id))}
+          />
+        );
+      case "edit-collection":
+        return (
+          <CollectionEditor
+            key={route.collectionId}
+            {...common}
+            collectionId={route.collectionId}
+            onCancel={() => go(collectionPath(route.collectionId))}
+            onSaved={(id) => go(collectionPath(id))}
+          />
+        );
+      case "collection":
+        return (
+          <CollectionPage
+            key={route.collectionId}
+            {...common}
+            collectionId={route.collectionId}
+            onBack={() => go(COLLECTIONS_PATH)}
+            onEdit={() => go(`${collectionPath(route.collectionId)}/edit`)}
+            onRemoved={() => go(COLLECTIONS_PATH)}
+          />
+        );
+      default:
+        return null;
+    }
+  })();
   const notFound = route.kind === "room-not-found" || room?.kind === "not-found";
+  const library = route.kind === "agents" || collectionsPage !== null;
   const newRoom = (variant: "default" | "outline") => (
     <Button variant={variant} onClick={() => setCreatingRoom(true)}>
       New room
@@ -301,7 +354,16 @@ export function Work({
       {/* Before the sidebar, so it is the first Tab; only with a Room open is there a conversation to skip to. */}
       {room?.kind === "loaded" && <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>}
       <AppSidebar
-        area={route.kind === "agents" ? "library" : "work"}
+        area={library ? "library" : "work"}
+        library={
+          library
+            ? {
+                page: route.kind === "agents" ? "agents" : "collections",
+                onOpenAgents: () => go(AGENTS_PATH),
+                onOpenCollections: () => go(COLLECTIONS_PATH),
+              }
+            : undefined
+        }
         onOpenManage={onOpenManage}
         user={user}
         workspace={workspace}
@@ -339,7 +401,8 @@ export function Work({
         {route.kind === "agents" && (
           <AgentCatalog client={client} failureText={failureText} onSignedOut={onSignedOut} banner={banner} />
         )}
-        {route.kind !== "agents" && (room === null || notFound || room.kind === "failed") && (
+        {collectionsPage}
+        {!library && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader context="Work" title="Work" />
             {banner}

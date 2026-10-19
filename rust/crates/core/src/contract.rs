@@ -62,7 +62,7 @@ pub struct ListDataSourcesResponse {
 
 /// One section of a document's text. The sections come in reading order; a section belongs to the nearest
 /// section before it with a lower `level`, and inherits its `prefix` (a heading, for instance).
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Section {
     #[schemars(range(max = 32))]
@@ -105,6 +105,36 @@ pub struct UpsertDocumentResponse {
     pub truncated: bool,
     /// Bytes of text kept.
     pub text_bytes: u64,
+}
+
+/// The types of file the Core reads the text of (#249). Images, audio and code are not among them (#2, D2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FileKind {
+    Pdf,
+    Docx,
+    Pptx,
+    Csv,
+}
+
+/// The query of `POST /v1/extract`, whose body is the file's bytes as they were sent.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExtractQuery {
+    pub kind: FileKind,
+}
+
+/// The text of a file, in the sections an upsert takes: a PDF by page, a DOCX by heading, a PPTX one slide per
+/// section with its title as the prefix, a table one section per row under the header.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ExtractResponse {
+    pub sections: Vec<Section>,
+    /// The text passed the limit per document, or a table the limit of rows, and was cut.
+    pub truncated: bool,
+    /// Bytes of text kept.
+    pub text_bytes: u64,
+    /// The rows of a table read, up to the limit; absent for a file that is not a table.
+    pub rows: Option<u32>,
 }
 
 /// Takes a document out of search and of the node list. Removing a document that is not there is not an error.
@@ -224,7 +254,9 @@ pub struct HealthResponse {
 
 /// The closed list of error codes; callers decide on the code, `title` and `detail` are for people.
 /// `filter_missing` is a search without `filter`; `filter_empty`, one whose filter has no slice, or a slice with an
-/// empty `descends_from`. (Kept here rather than on each variant: a comment per variant makes the schema a `oneOf`.)
+/// empty `descends_from`. `no_extractable_text` is a file read without text (a PDF of scanned pages);
+/// `file_unreadable`, one that is not what its type says, or is broken. (Kept here rather than on each variant: a
+/// comment per variant makes the schema a `oneOf`.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
@@ -233,6 +265,8 @@ pub enum ErrorCode {
     FilterMissing,
     FilterEmpty,
     DataSourceNotFound,
+    NoExtractableText,
+    FileUnreadable,
     NotFound,
     Internal,
 }
@@ -258,6 +292,8 @@ pub fn json_schema() -> serde_json::Value {
     generator.subschema_for::<ListDataSourcesResponse>();
     generator.subschema_for::<UpsertDocumentRequest>();
     generator.subschema_for::<UpsertDocumentResponse>();
+    generator.subschema_for::<ExtractQuery>();
+    generator.subschema_for::<ExtractResponse>();
     generator.subschema_for::<RemoveDocumentRequest>();
     generator.subschema_for::<RemoveDocumentResponse>();
     generator.subschema_for::<ListNodesRequest>();

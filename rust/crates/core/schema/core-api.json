@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "6017a50445bb65f86a6b2fd296074eb82666cb7a82f5b5396d778eb546418be0",
+  "x-agora-source-sha256": "3d1350ba2b9a9edcca7483519f2d7cad79bf2a477215b996e1488cc4ed9e5356",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -110,16 +110,63 @@
       "type": "object"
     },
     "ErrorCode": {
-      "description": "The closed list of error codes; callers decide on the code, `title` and `detail` are for people.\n`filter_missing` is a search without `filter`; `filter_empty`, one whose filter has no slice, or a slice with an\nempty `descends_from`. (Kept here rather than on each variant: a comment per variant makes the schema a `oneOf`.)",
+      "description": "The closed list of error codes; callers decide on the code, `title` and `detail` are for people.\n`filter_missing` is a search without `filter`; `filter_empty`, one whose filter has no slice, or a slice with an\nempty `descends_from`. `no_extractable_text` is a file read without text (a PDF of scanned pages);\n`file_unreadable`, one that is not what its type says, or is broken. (Kept here rather than on each variant: a\ncomment per variant makes the schema a `oneOf`.)",
       "enum": [
         "unauthorized",
         "invalid_request",
         "filter_missing",
         "filter_empty",
         "data_source_not_found",
+        "no_extractable_text",
+        "file_unreadable",
         "not_found",
         "internal"
       ],
+      "type": "string"
+    },
+    "ExtractQuery": {
+      "additionalProperties": false,
+      "description": "The query of `POST /v1/extract`, whose body is the file's bytes as they were sent.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileKind"
+        }
+      },
+      "required": ["kind"],
+      "type": "object"
+    },
+    "ExtractResponse": {
+      "description": "The text of a file, in the sections an upsert takes: a PDF by page, a DOCX by heading, a PPTX one slide per\nsection with its title as the prefix, a table one section per row under the header.",
+      "properties": {
+        "rows": {
+          "description": "The rows of a table read, up to the limit; absent for a file that is not a table.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/Section"
+          },
+          "type": "array"
+        },
+        "text_bytes": {
+          "description": "Bytes of text kept.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "The text passed the limit per document, or a table the limit of rows, and was cut.",
+          "type": "boolean"
+        }
+      },
+      "required": ["sections", "truncated", "text_bytes"],
+      "type": "object"
+    },
+    "FileKind": {
+      "description": "The types of file the Core reads the text of (#249). Images, audio and code are not among them (#2, D2).",
+      "enum": ["pdf", "docx", "pptx", "csv"],
       "type": "string"
     },
     "FilterSlice": {

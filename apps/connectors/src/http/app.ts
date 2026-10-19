@@ -16,7 +16,7 @@ import { enqueueUpsert, getDocumentUpsert } from "../upserts/upserts.ts";
 // (snake_case): the API hands a document the Connectors forward to the Core as it is.
 
 /** The closed list of the codes the Connectors answer an error with (ADR-0011). */
-type ProblemCode = "unauthorized" | "invalid_request" | "not_found" | "internal";
+type ProblemCode = "unauthorized" | "invalid_request" | "not_found" | "unavailable" | "internal";
 
 function problem(c: Context, status: ContentfulStatusCode, code: ProblemCode, title: string) {
   return c.json({ type: "about:blank", title, status, code }, status, { "content-type": "application/problem+json" });
@@ -105,7 +105,11 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
         kind: metadata.data.kind,
         bytes: new Uint8Array(await file.arrayBuffer()),
       });
-      if (!stored.ok) return problem(c, 400, "invalid_request", "The file is not UTF-8 text");
+      if (!stored.ok) {
+        // #249: the Core could not read the file now; nothing was recorded, and the API's caller sends it again.
+        if (stored.error.code === "core_unavailable") return problem(c, 503, "unavailable", "The Core is unavailable");
+        return problem(c, 400, "invalid_request", "The file is not UTF-8 text");
+      }
       return c.json(toStoredFile(stored.value), 202);
     })
     .get("/files", async (c) => {

@@ -4,6 +4,7 @@
 pub mod config;
 pub mod contract;
 pub mod embedder;
+mod extract;
 mod filter;
 pub mod http;
 pub mod ids;

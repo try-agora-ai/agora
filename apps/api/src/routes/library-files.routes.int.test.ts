@@ -126,6 +126,66 @@ it.each([
   expect(deps.librarySources.received).toEqual([]);
 });
 
+// #249: PDF, DOCX, PPTX and CSV go to the Connectors, whose Core extracts their text.
+const NOT_UTF8 = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0xe2, 0xff, 0xfe, 0x00]);
+
+// fails if: a PDF, a DOCX, a PPTX or a CSV is refused, reaches the Connectors under another type, or a binary file is
+// refused for not being UTF-8 text
+it("an Owner sends a PDF, a DOCX, a PPTX and a CSV, and each reaches the Connectors with its type", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const statuses = [];
+  for (const name of ["Plan.PDF", "Notes.docx", "Deck.pptx", "Sales.csv"]) {
+    const body = name.endsWith(".csv") ? "Region,Owner\nNorth,Marisol" : NOT_UTF8;
+    statuses.push((await upload(app, owner.session, { name, body })).status);
+  }
+
+  expect(statuses).toEqual([202, 202, 202, 202]);
+  expect(deps.librarySources.received.map((file) => [file.name, file.kind, file.content.byteLength])).toEqual([
+    ["Plan.PDF", "pdf", 9],
+    ["Notes.docx", "docx", 9],
+    ["Deck.pptx", "pptx", 9],
+    ["Sales.csv", "csv", 26],
+  ]);
+});
+
+// fails if: an image, audio or code (epic #2, D2: out of the Library), or a CSV that is not UTF-8 text, reaches the
+// Connectors
+it.each([
+  "Scan.png",
+  "Photo.jpg",
+  "Board.heic",
+  "Call.mp3",
+  "Memo.m4a",
+  "main.ts",
+  "script.py",
+  "Old.doc",
+  "Sheet.xlsx",
+])("%s is refused as a type not supported, before the Connectors", async (name) => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const refused = await expectJson(await upload(app, owner.session, { name, body: "content" }), 415, Problem);
+
+  expect(refused.code).toBe("file_type_not_supported");
+  expect(deps.librarySources.received).toEqual([]);
+});
+
+// fails if: a CSV that is not UTF-8 text reaches the Connectors, whose Core would refuse it after the fact
+it("a CSV that is not UTF-8 text is refused as a type not supported", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const refused = await expectJson(await upload(app, owner.session, { name: "a.csv", body: NOT_UTF8 }), 415, Problem);
+
+  expect(refused.code).toBe("file_type_not_supported");
+  expect(deps.librarySources.received).toEqual([]);
+});
+
 // fails if: the configured types are not the ones the API takes
 it("a type left out of the configuration is refused even when the Library knows it", async () => {
   const deps = makeTestDeps({ libraryUpload: { maxBytes: 1024, kinds: ["md"] } });
