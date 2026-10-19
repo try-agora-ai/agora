@@ -1,0 +1,138 @@
+import { createServer, type IncomingMessage } from "node:http";
+import { afterEach, expect, it } from "vitest";
+import { createCoreLibraryIndex } from "./core-library-index.ts";
+
+const TOKEN = "test-token-of-the-api-service-0000000000";
+const WORKSPACE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
+const SOURCE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5";
+
+type Received = { url: string; headers: IncomingMessage["headers"]; body: unknown };
+
+/** The Core faked at the network edge: answers each path with its status and body, and keeps what it received. */
+async function fakeCore(routes: Record<string, { status: number; body: unknown }>) {
+  const received: Received[] = [];
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+    });
+    req.on("end", () => {
+      received.push({ url: req.url ?? "", headers: req.headers, body: JSON.parse(raw) });
+      const route = routes[req.url ?? ""] ?? { status: 404, body: { code: "not_found" } };
+      res.writeHead(route.status, { "content-type": "application/json" });
+      res.end(JSON.stringify(route.body));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  closers.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  );
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("the fake Core is not listening on a port");
+  return { url: `http://127.0.0.1:${address.port}`, received };
+}
+
+const closers: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  await Promise.all(closers.splice(0).map((close) => close()));
+});
+
+const problem = (status: number, code: string) => ({
+  status,
+  body: { type: "about:blank", title: "Problem", status, code, detail: "a detail that stays out of our errors" },
+});
+
+// fails if: the request leaves out the token or the prefixed workspace, or the answer keeps the Core's prefixes
+it("lists the data sources of the workspace with the caller's token, in the ids of the domain", async () => {
+  const core = await fakeCore({
+    "/v1/data-sources/list": {
+      status: 200,
+      body: {
+        data_sources: [
+          { data_source_id: `datasource_${SOURCE}`, external_id: "conn-1", name: "Drive", kind: "google_drive" },
+        ],
+      },
+    },
+  });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  expect(await index.listDataSources(WORKSPACE)).toEqual([{ id: SOURCE, name: "Drive", kind: "google_drive" }]);
+  expect(core.received.map((request) => [request.url, request.headers.authorization, request.body])).toEqual([
+    ["/v1/data-sources/list", `Bearer ${TOKEN}`, { workspace_id: `workspace_${WORKSPACE}` }],
+  ]);
+});
+
+// fails if: a CORE_URL ending in a slash, which the configuration accepts, makes paths like //v1/… the Core does not know
+it("reaches the same paths when the Core's address ends in a slash", async () => {
+  const core = await fakeCore({ "/v1/data-sources/list": { status: 200, body: { data_sources: [] } } });
+  const index = createCoreLibraryIndex({ url: `${core.url}/`, token: TOKEN });
+
+  const listed = await index.listDataSources(WORKSPACE).catch((error: unknown) => String(error));
+
+  expect({ listed, paths: core.received.map((request) => request.url) }).toEqual({
+    listed: [],
+    paths: ["/v1/data-sources/list"],
+  });
+});
+
+// fails if: the parent or the cursor is not sent, or a page or a found node loses a field
+it("lists the children of a node by page and finds nodes by id", async () => {
+  const node = { node_id: "folder-sales", title: "Sales", kind: "folder", has_children: true };
+  const core = await fakeCore({
+    "/v1/nodes": { status: 200, body: { nodes: [node], next_cursor: "next" } },
+    "/v1/nodes/find": { status: 200, body: { nodes: [node] } },
+  });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  const page = await index.listNodes(WORKSPACE, SOURCE, { parentId: "root", cursor: "c1" });
+  const found = await index.findNodes(WORKSPACE, SOURCE, ["folder-sales", "unknown"]);
+
+  const indexed = { id: "folder-sales", title: "Sales", kind: "folder", hasChildren: true };
+  expect(page).toEqual({ nodes: [indexed], nextCursor: "next" });
+  expect(found).toEqual([indexed]);
+  expect(core.received.map((request) => request.body)).toEqual([
+    { workspace_id: `workspace_${WORKSPACE}`, data_source_id: `datasource_${SOURCE}`, parent_id: "root", cursor: "c1" },
+    {
+      workspace_id: `workspace_${WORKSPACE}`,
+      data_source_id: `datasource_${SOURCE}`,
+      node_ids: ["folder-sales", "unknown"],
+    },
+  ]);
+});
+
+// fails if: a data source the Core does not have in the workspace becomes an error instead of `undefined`
+it("answers undefined for a data source the Core does not have in the workspace", async () => {
+  const core = await fakeCore({
+    "/v1/nodes": problem(404, "data_source_not_found"),
+    "/v1/nodes/find": problem(404, "data_source_not_found"),
+  });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  expect(await index.listNodes(WORKSPACE, SOURCE, {})).toBeUndefined();
+  expect(await index.findNodes(WORKSPACE, SOURCE, ["a"])).toBeUndefined();
+});
+
+// fails if: a failure of the Core resolves, or its detail (which may quote a title) becomes our error's message
+it("rejects with the status and the code when the Core fails, without its detail", async () => {
+  const core = await fakeCore({ "/v1/data-sources/list": problem(500, "internal") });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  const failure = await index.listDataSources(WORKSPACE).catch((error: unknown) => error);
+
+  expect(failure instanceof Error && failure.message).toBe("The Core answered 500 internal");
+});
+
+// fails if: an API without the Core configured fails at start instead of on the first use, or answers as if empty
+it("without the Core configured, every call rejects", async () => {
+  const index = createCoreLibraryIndex(undefined);
+
+  const failure = await index.listDataSources(WORKSPACE).catch((error: unknown) => error);
+
+  expect(failure instanceof Error && failure.message).toBe(
+    "The Core is not configured: set CORE_URL and CORE_API_TOKEN",
+  );
+});

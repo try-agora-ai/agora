@@ -1,6 +1,8 @@
 use super::text::check_length;
 use super::{Core, CoreError};
-use crate::contract::{CreateDataSourceRequest, DataSourceResponse};
+use crate::contract::{
+    CreateDataSourceRequest, DataSourceResponse, DataSourceSummary, ListDataSourcesRequest, ListDataSourcesResponse,
+};
 use crate::store;
 
 impl Core {
@@ -21,6 +23,24 @@ impl Core {
             name: row.name,
             kind: row.kind,
             created,
+        })
+    }
+
+    pub async fn list_data_sources(
+        &self,
+        request: ListDataSourcesRequest,
+    ) -> Result<ListDataSourcesResponse, CoreError> {
+        let rows = store::list_data_sources(&self.pool, request.workspace_id).await?;
+        Ok(ListDataSourcesResponse {
+            data_sources: rows
+                .into_iter()
+                .map(|row| DataSourceSummary {
+                    data_source_id: row.id,
+                    external_id: row.external_id,
+                    name: row.name,
+                    kind: row.kind,
+                })
+                .collect(),
         })
     }
 }

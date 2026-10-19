@@ -1,0 +1,30 @@
+import { toPublicId } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+
+type CollectionAction = "create" | "rename" | "items" | "remove";
+
+const PAST: Record<CollectionAction, string> = {
+  create: "collection created",
+  rename: "collection renamed",
+  items: "collection items changed",
+  remove: "collection removed",
+};
+
+/**
+ * One line per change to a Collection (#245): which one, who changed it and how many items it has after it. Ids and
+ * numbers only: the names of the Collection and of its items stay out (ADR-0014).
+ */
+export function logCollectionChange(
+  deps: Pick<Deps, "logger">,
+  auth: AuthContext,
+  action: CollectionAction,
+  change: { collectionId: string; items?: number },
+): void {
+  deps.logger.info(PAST[action], {
+    collectionId: toPublicId("collection", change.collectionId),
+    workspaceId: toPublicId("workspace", auth.workspaceId),
+    actorId: toPublicId("user", auth.userId),
+    ...(change.items === undefined ? {} : { items: change.items }),
+  });
+}

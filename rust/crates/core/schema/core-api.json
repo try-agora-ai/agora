@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "0d1c74e7e0ad6142d060d71ffd2b5d2388db003c107d14f7fa710f55204803fc",
+  "x-agora-source-sha256": "6017a50445bb65f86a6b2fd296074eb82666cb7a82f5b5396d778eb546418be0",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -91,6 +91,24 @@
       "required": ["data_source_id", "external_id", "name", "kind", "created"],
       "type": "object"
     },
+    "DataSourceSummary": {
+      "properties": {
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "external_id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/DataSourceKind"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["data_source_id", "external_id", "name", "kind"],
+      "type": "object"
+    },
     "ErrorCode": {
       "description": "The closed list of error codes; callers decide on the code, `title` and `detail` are for people.\n`filter_missing` is a search without `filter`; `filter_empty`, one whose filter has no slice, or a slice with an\nempty `descends_from`. (Kept here rather than on each variant: a comment per variant makes the schema a `oneOf`.)",
       "enum": [
@@ -123,6 +141,41 @@
       "required": ["data_source_id"],
       "type": "object"
     },
+    "FindNodesRequest": {
+      "additionalProperties": false,
+      "description": "Looks nodes of a data source up by id: a Collection checks the nodes it chose exist before keeping them.",
+      "properties": {
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": ["workspace_id", "data_source_id", "node_ids"],
+      "type": "object"
+    },
+    "FindNodesResponse": {
+      "properties": {
+        "nodes": {
+          "description": "The active nodes among `node_ids`, ordered by title, then by id; an id the data source does not have is left out.",
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["nodes"],
+      "type": "object"
+    },
     "HealthResponse": {
       "properties": {
         "status": {
@@ -130,6 +183,30 @@
         }
       },
       "required": ["status"],
+      "type": "object"
+    },
+    "ListDataSourcesRequest": {
+      "additionalProperties": false,
+      "description": "Lists the data sources of a workspace: what a Collection is chosen from.",
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": ["workspace_id"],
+      "type": "object"
+    },
+    "ListDataSourcesResponse": {
+      "properties": {
+        "data_sources": {
+          "description": "Ordered by name, then by id.",
+          "items": {
+            "$ref": "#/$defs/DataSourceSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["data_sources"],
       "type": "object"
     },
     "ListNodesRequest": {

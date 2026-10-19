@@ -1,0 +1,93 @@
+import { z } from "zod";
+import { CollectionId, DataSourceId, UserId } from "./ids.ts";
+
+// Collections and the access to them, person by person (#245): Library → Collections, managed by Owners.
+
+/** The name of a Collection: one line, unique among the active Collections of the workspace in any case. */
+const CollectionName = z
+  .string()
+  // Before the trim, which would drop a line break at either end.
+  .refine((name) => !/[\r\n\u2028\u2029]/.test(name), { error: "The name cannot contain line breaks." })
+  .trim()
+  .min(1, { error: "Enter a name for the Collection." })
+  .max(80, { error: "Use at most 80 characters." });
+
+/** What the Owner chose: a whole data source, without `nodeId`, or a node of it and everything below it. */
+const CollectionItemBody = z.strictObject({
+  dataSourceId: DataSourceId,
+  /** The node's id as `GET /library/data-sources/:dataSourceId/nodes` gives it. */
+  nodeId: z.string().min(1).max(512).optional(),
+});
+
+const CollectionItems = z.array(CollectionItemBody).max(100, { error: "Choose at most 100 items." });
+
+/** Body of `POST /collections`. */
+export const CreateCollectionBody = z.strictObject({ name: CollectionName, items: CollectionItems });
+
+/** Body of `PATCH /collections/:collectionId`. */
+export const RenameCollectionBody = z.strictObject({ name: CollectionName });
+
+/** Body of `PUT /collections/:collectionId/items`: every item the Collection has after it, the kept ones included. */
+export const CollectionItemsBody = z.strictObject({ items: CollectionItems });
+
+export const CollectionParam = z.strictObject({ collectionId: CollectionId });
+export const CollectionGrantParam = z.strictObject({ collectionId: CollectionId, userId: UserId });
+
+/** An item, with the title and type the Core gave when it was chosen; `nodeId` and `nodeKind` are `null` for the whole data source. */
+const CollectionItemResponse = z.strictObject({
+  dataSourceId: DataSourceId,
+  nodeId: z.string().nullable(),
+  title: z.string(),
+  nodeKind: z.string().nullable(),
+});
+
+export const CollectionResponse = z.strictObject({
+  id: CollectionId,
+  name: z.string(),
+  items: z.array(CollectionItemResponse),
+  createdAt: z.iso.datetime(),
+  /** Whether the person asking may rename it, change its items, grant access to it and remove it. */
+  canManage: z.boolean(),
+});
+export type CollectionResponse = z.infer<typeof CollectionResponse>;
+
+/** Response of `GET /collections`: an Owner gets every Collection; a member, the ones they have access to. */
+export const CollectionListResponse = z.strictObject({
+  collections: z.array(CollectionResponse),
+  /** Whether the person asking may create Collections: "New Collection" shows only then. */
+  canCreate: z.boolean(),
+});
+export type CollectionListResponse = z.infer<typeof CollectionListResponse>;
+
+/** A person as the list names them; `name` is `null` once they left the workspace. */
+const Person = z.strictObject({ id: UserId, name: z.string().nullable() });
+
+/** Response of `GET /collections/:collectionId/grants`, only for Owners: who has access, the oldest grant first. */
+export const CollectionGrantListResponse = z.strictObject({
+  grants: z.array(z.strictObject({ person: Person, grantedBy: Person, grantedAt: z.iso.datetime() })),
+});
+export type CollectionGrantListResponse = z.infer<typeof CollectionGrantListResponse>;
+
+/** Response of `GET /library/data-sources`, only for Owners: what a Collection is chosen from. */
+export const DataSourceListResponse = z.strictObject({
+  dataSources: z.array(
+    z.strictObject({ id: DataSourceId, name: z.string(), kind: z.enum(["notion", "google_drive", "upload"]) }),
+  ),
+});
+export type DataSourceListResponse = z.infer<typeof DataSourceListResponse>;
+
+export const DataSourceParam = z.strictObject({ dataSourceId: DataSourceId });
+
+/** Query of `GET /library/data-sources/:dataSourceId/nodes`: the roots without `parentId`; the next page by `cursor`. */
+export const NodeListQuery = z.strictObject({
+  parentId: z.string().min(1).max(512).optional(),
+  cursor: z.string().min(1).max(2048).optional(),
+});
+
+/** Response of `GET /library/data-sources/:dataSourceId/nodes`: the children, by title, a page at a time. */
+export const NodeListResponse = z.strictObject({
+  nodes: z.array(z.strictObject({ id: z.string(), title: z.string(), kind: z.string(), hasChildren: z.boolean() })),
+  /** The `cursor` of the next page; `null` on the last one. */
+  nextCursor: z.string().nullable(),
+});
+export type NodeListResponse = z.infer<typeof NodeListResponse>;

@@ -3,6 +3,7 @@ import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
 import type { IdentityProvider } from "./ports/identity-provider.ts";
+import type { LibraryIndex } from "./ports/library-index.ts";
 import type { Mailer } from "./ports/mailer.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
@@ -19,6 +20,8 @@ export type Deps = {
   modelProviders: ModelProvider[];
   /** Starts the durable execution of a run (#18): Temporal, behind our port. */
   runLauncher: RunLauncher;
+  /** The data sources and the tree of nodes the Core indexed (#245): what a Collection is chosen from. */
+  libraryIndex: LibraryIndex;
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**

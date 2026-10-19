@@ -7,6 +7,7 @@ import type { Logger } from "../platform/logger.ts";
 import { createRedis } from "../platform/redis.ts";
 import type { IdentityProvider } from "../ports/identity-provider.ts";
 import type { Mailer } from "../ports/mailer.ts";
+import { FakeLibraryIndex } from "./fakes/library-index.ts";
 import { FakeMailer } from "./fakes/mailer.ts";
 import { FakeModelProvider } from "./fakes/model-provider.ts";
 import { FakeOAuthProviders } from "./fakes/oauth-providers.ts";
@@ -19,6 +20,7 @@ type TestDeps = Deps & {
   oauth: FakeOAuthProviders;
   mailer: FakeMailer;
   runLauncher: FakeRunLauncher;
+  libraryIndex: FakeLibraryIndex;
 };
 
 const closers: Array<() => Promise<void>> = [];
@@ -77,7 +79,7 @@ export function testIdentity(
  * of `DEV_SIGN_IN=true`.
  */
 export function makeTestDeps(
-  overrides: Partial<Omit<Deps, "mailer" | "runLauncher">> = {},
+  overrides: Partial<Omit<Deps, "mailer" | "runLauncher" | "libraryIndex">> = {},
   { directSignIn = false } = {},
 ): TestDeps {
   const worker = testWorker();
@@ -108,6 +110,7 @@ export function makeTestDeps(
     redis,
     mailer,
     runLauncher: new FakeRunLauncher(),
+    libraryIndex: new FakeLibraryIndex(),
   };
   const identity = directSignIn
     ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))

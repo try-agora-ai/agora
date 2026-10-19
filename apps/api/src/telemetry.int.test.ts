@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { RoomListResponse, toPublicId } from "@agora/contracts";
+import { CollectionResponse, fromPublicId, RoomListResponse, toPublicId, WorkspaceResponse } from "@agora/contracts";
 import { applyMigrations, closeDb, createDb } from "@agora/domain";
 import { cookiesOf, createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
 import { startOtlpReceiver } from "@agora/telemetry/testing";
@@ -265,6 +265,49 @@ it(
     expect(canariesIn(api)).toEqual([]);
     const keys = api.receiver.spans.flatMap((span) => Object.keys(span.attributes));
     expect(keys.filter((key) => /^(client|network\.peer|user_agent|url)\./.test(key))).toEqual([]);
+  },
+  PROCESS_TIMEOUT_MS,
+);
+
+// fails if: granting access to a Collection does not export the count of active grants, or the count carries the
+// workspace's id (#245, ADR-0014)
+it(
+  "a grant exports the count of active grants, without the workspace",
+  async () => {
+    const api = await apiWithTelemetry();
+    const deps = makeTestDeps({ db: createDb({ url: api.databaseUrl }) }, { directSignIn: true });
+    const person = await deps.identity.directSignIn?.createPerson({ name: "Ada", email: "ada@acme.test" });
+    await closeDb(deps.db);
+    if (person === undefined) throw new Error("the development identity offers no direct sign-in");
+    const signedIn = await fetch(`${api.url}/auth/sign-in-as/${toPublicId("user", person.userId)}?returnTo=/`, {
+      redirect: "manual",
+    });
+    const session = { cookie: cookiesOf(signedIn), "content-type": "application/json" };
+    const post = (path: string, body: unknown) =>
+      fetch(`${api.url}${path}`, { method: "POST", headers: session, body: JSON.stringify(body) });
+    const workspace = await expectJson(await post("/workspaces", { name: "Acme" }), 201, WorkspaceResponse);
+    const collection = await expectJson(
+      await post("/collections", { name: "Sales", items: [] }),
+      201,
+      CollectionResponse,
+    );
+    // The Owner grants to themselves: any person of the workspace may hold a grant, and no second session is needed.
+    const granted = await fetch(`${api.url}/collections/${collection.id}/grants/${toPublicId("user", person.userId)}`, {
+      method: "PUT",
+      headers: session,
+    });
+    expect(granted.status).toBe(204);
+    expect(await api.stop()).toBe(0);
+
+    const exported = api.receiver.raw
+      .filter((request) => request.path === "/v1/metrics")
+      .map((request) => request.body.toString("latin1"))
+      .join("\n");
+    const workspaceId = fromPublicId("workspace", workspace.id) ?? workspace.id;
+    expect({
+      grants: exported.includes("agora.library.grant.active"),
+      workspace: [workspace.id, workspaceId, "agora.workspace.id"].filter((id) => exported.includes(id)),
+    }).toEqual({ grants: true, workspace: [] });
   },
   PROCESS_TIMEOUT_MS,
 );

@@ -1,0 +1,133 @@
+import { sql } from "drizzle-orm";
+import { check, foreignKey, index, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { workspace, workspaceMember } from "../identity/index.ts";
+
+/**
+ * A Collection (glossary): content chosen from the data sources of the workspace, the unit of permission (#245). Only
+ * the choice lives here; the content stays in the Core, which applies "descends from" at each search (DEC-053), so a
+ * page created later inside a chosen node enters on its own. Removing marks the row and keeps it (ADR-0024).
+ */
+export const collection = pgTable(
+  "collection",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdBy: uuid("created_by").notNull(),
+    // Set from deps.clock, not by the database default: tests control it.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    // The target of the composite foreign keys of the items and the grants. The audit entries have none (ADR-0045).
+    unique("collection_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "collection_created_by_fk",
+      columns: [table.workspaceId, table.createdBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // Unique among the active Collections of the workspace, in any case; a removed one gives its name back.
+    uniqueIndex("collection_workspace_id_name_active_key")
+      .on(table.workspaceId, sql`lower(${table.name})`)
+      .where(sql`${table.status} = 'active'`),
+    check("collection_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("collection_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
+ * One choice of a Collection: a whole data source (`node_id` null) or a node of it, with everything that descends from
+ * it. The title is the one the Core had when it was chosen, kept so the Collection reads without asking the Core.
+ * Changing the items marks the ones taken out and inserts the new ones (ADR-0024).
+ */
+export const collectionItem = pgTable(
+  "collection_item",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    collectionId: uuid("collection_id").notNull(),
+    /** The data source's id in the Core, bare (ADR-0013); the Core's own database holds the row. */
+    dataSourceId: uuid("data_source_id").notNull(),
+    /** The node's id in the Core (the id of the page or file at the source); null for the whole data source. */
+    nodeId: text("node_id"),
+    title: text("title").notNull(),
+    /** The node's type as the Core names it (`notion_page`, `folder`); null for the whole data source. */
+    nodeKind: text("node_kind"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "collection_item_collection_fk",
+      columns: [table.workspaceId, table.collectionId],
+      foreignColumns: [collection.workspaceId, collection.id],
+    }),
+    // A node, or the whole data source, is chosen once in a Collection while active.
+    uniqueIndex("collection_item_collection_id_node_active_key")
+      .on(table.collectionId, table.dataSourceId, sql`coalesce(${table.nodeId}, '')`)
+      .where(sql`${table.status} = 'active'`),
+    index("collection_item_workspace_id_collection_id_idx").on(table.workspaceId, table.collectionId),
+    check("collection_item_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("collection_item_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+    check("collection_item_node_kind_check", sql`(${table.nodeId} is null) = (${table.nodeKind} is null)`),
+  ],
+);
+
+/**
+ * A grant (glossary): a person has access to a Collection, given by an Owner, person by person, without groups
+ * (DEC-061). Named `collection_grant` because `grant` is a reserved word of SQL. Revoking marks the row (ADR-0024), and
+ * granting again inserts a new one, so the table keeps who had access to what, and from when to when.
+ */
+export const collectionGrant = pgTable(
+  "collection_grant",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    collectionId: uuid("collection_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    grantedBy: uuid("granted_by").notNull(),
+    // When it was granted; set from deps.clock.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    revokedBy: uuid("revoked_by"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "collection_grant_collection_fk",
+      columns: [table.workspaceId, table.collectionId],
+      foreignColumns: [collection.workspaceId, collection.id],
+    }),
+    // Only a person of the workspace holds a grant to its Collections; the row stays when they leave (ADR-0024).
+    foreignKey({
+      name: "collection_grant_user_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "collection_grant_granted_by_fk",
+      columns: [table.workspaceId, table.grantedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "collection_grant_revoked_by_fk",
+      columns: [table.workspaceId, table.revokedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // One active grant per person and Collection: granting twice at the same time leaves one.
+    uniqueIndex("collection_grant_collection_id_user_id_active_key")
+      .on(table.collectionId, table.userId)
+      .where(sql`${table.status} = 'active'`),
+    // The Collections a person sees: their active grants.
+    index("collection_grant_workspace_id_user_id_idx")
+      .on(table.workspaceId, table.userId)
+      .where(sql`${table.status} = 'active'`),
+    check("collection_grant_status_check", sql`${table.status} in ('active', 'revoked')`),
+    check("collection_grant_revoked_at_check", sql`(${table.status} = 'revoked') = (${table.revokedAt} is not null)`),
+    check("collection_grant_revoked_by_check", sql`(${table.revokedAt} is null) = (${table.revokedBy} is null)`),
+  ],
+);
