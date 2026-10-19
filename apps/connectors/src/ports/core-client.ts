@@ -20,7 +20,7 @@ type CoreUpsertResult =
   | { ok: false; error: { code: CoreFailureCode } };
 
 /** The types of file whose text the Core extracts (#249). */
-export type CoreFileKind = z.infer<typeof CoreContract.FileKind>;
+type CoreFileKind = z.infer<typeof CoreContract.FileKind>;
 
 /**
  * Why the Core gave no text of a file: the file's own answer (`no_extractable_text`, `file_unreadable`), which is the
