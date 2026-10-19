@@ -43,7 +43,14 @@ export function SelectedItem({ icon: Icon, name, path, onRemove }: Props) {
         <span className="truncate text-xs leading-normal text-muted-foreground">{path}</span>
       </span>
       {onRemove && (
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${name}`} onClick={onRemove}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Remove ${name}`}
+          onClick={onRemove}
+          className="text-foreground hover:text-foreground"
+        >
           <X />
         </Button>
       )}

@@ -15,7 +15,6 @@ import { originOf } from "@/lib/collections.ts";
 import { CollectionRow } from "./collection-row.tsx";
 import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
-import { WorkHeader } from "./work-header.tsx";
 
 type Props = {
   client: ApiClient;
@@ -94,28 +93,24 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
   const owner = list?.canCreate ?? false;
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-      <div className="flex flex-col gap-1">
-        <WorkHeader
-          context="Work"
-          title="Collections"
-          action={
-            owner &&
-            (list?.collections.length ?? 0) > 0 && (
-              <Button onClick={onNew}>
-                <Plus aria-hidden />
-                New collection
-              </Button>
-            )
-          }
-        />
-        {list !== null && (
-          <p className="text-sm leading-normal text-muted-foreground">
-            {owner
-              ? "Pick what agents can search from your Connections, give people access, and link it to Rooms."
-              : "The Collections an Owner gave you access to. Link them to the Rooms you admin, so agents there can search them."}
-          </p>
+      <header className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h1 className="truncate text-lg leading-normal font-semibold">Collections</h1>
+          {list !== null && (
+            <p className="text-sm leading-normal text-muted-foreground">
+              {owner
+                ? "Pick what agents can search from your Connections, give people access, and link it to Rooms."
+                : "The Collections an Owner gave you access to. Link them to the Rooms you admin, so agents there can search them."}
+            </p>
+          )}
+        </div>
+        {owner && (list?.collections.length ?? 0) > 0 && (
+          <Button onClick={onNew} className="mt-1">
+            <Plus aria-hidden />
+            New collection
+          </Button>
         )}
-      </div>
+      </header>
       {banner}
       {loadError !== null && <p role="alert">{loadError}</p>}
       {list === null && loadError === null && <Skeleton className="h-18" />}
@@ -142,7 +137,7 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
         </div>
       )}
       {list !== null && list.collections.length > 0 && (
-        <ul aria-label="Collections" className="flex flex-col rounded-xl border border-border p-2">
+        <ul aria-label="Collections" className="flex flex-col rounded-xl border border-border p-1">
           {list.collections.map((collection) =>
             collection.canManage ? (
               <CollectionRow

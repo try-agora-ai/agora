@@ -48,7 +48,8 @@ type TreeNode = NodeListResponse["nodes"][number];
  * What is picked. `ancestors` are the nodes above it, from the data source down, as the tree showed them; an item the
  * Collection already had comes without them (`null`), as the API keeps only the item.
  */
-type Picked = CollectionResponse["items"][number] & { ancestors: Array<{ id: string; title: string }> | null };
+type Ancestors = Array<{ id: string; title: string }>;
+type Picked = CollectionResponse["items"][number] & { ancestors: Ancestors | null };
 
 /** The children of a node, or the roots of a data source, as far as they were read. */
 type Level = { nodes: TreeNode[]; nextCursor: string | null } | { failed: string } | "loading";
@@ -124,10 +125,22 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
     };
   }, [client, collectionId, messageOf]);
 
-  async function load(dataSourceId: string, parentId: string | null, cursor?: string) {
+  /** Reads a level of the tree; `path` is the nodes above it, which the items picked in it are under. */
+  async function load(dataSourceId: string, parentId: string | null, path: Ancestors, cursor?: string) {
     const key = levelKey(dataSourceId, parentId);
     if (cursor === undefined) setLevels((known) => ({ ...known, [key]: "loading" }));
     const result = await fetchNodes(client, dataSourceId, parentId ?? undefined, cursor);
+    if (result.ok) {
+      // An item the Collection had comes without its place in the tree: now the tree shows it.
+      const ids = new Set(result.value.nodes.map((node) => node.id));
+      setPicked((current) =>
+        current.map((item) =>
+          item.ancestors === null && item.dataSourceId === dataSourceId && item.nodeId !== null && ids.has(item.nodeId)
+            ? { ...item, ancestors: path }
+            : item,
+        ),
+      );
+    }
     setLevels((known) => {
       if (!result.ok) return { ...known, [key]: { failed: messageOf(result.failure) ?? "" } };
       const before = known[key];
@@ -136,14 +149,14 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
     });
   }
 
-  function toggleOpen(dataSourceId: string, parentId: string | null) {
+  function toggleOpen(dataSourceId: string, parentId: string | null, path: Ancestors) {
     const key = levelKey(dataSourceId, parentId);
     if (open.includes(key)) {
       setOpen((keys) => keys.filter((other) => other !== key));
       return;
     }
     setOpen((keys) => [...keys, key]);
-    if (levels[key] === undefined) void load(dataSourceId, parentId);
+    if (levels[key] === undefined) void load(dataSourceId, parentId, path);
   }
 
   function toggle(item: Picked) {
@@ -213,7 +226,7 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
               }
               depth={depth}
               expanded={node.hasChildren ? open.includes(levelKey(source.id, node.id)) : null}
-              onExpand={() => toggleOpen(source.id, node.id)}
+              onExpand={() => toggleOpen(source.id, node.id, ancestors)}
             >
               {node.hasChildren && branch(source, node, ancestors, depth + 1)}
             </SyncOption>
@@ -225,7 +238,7 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => void load(source.id, parent?.id ?? null, level.nextCursor ?? undefined)}
+              onClick={() => void load(source.id, parent?.id ?? null, path, level.nextCursor ?? undefined)}
             >
               Show more
             </Button>
@@ -327,7 +340,7 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
               readOnly={saving}
               autoComplete="off"
               // Figma: the error is the red border alone, without the focus-like ring.
-              className="h-auto px-3 py-2.5 text-sm leading-normal aria-invalid:ring-0 md:text-sm"
+              className="h-10 px-3 py-2 text-sm leading-normal aria-invalid:ring-0 md:text-sm"
             />
             <FieldDescription
               id="collection-name-hint"
@@ -375,7 +388,7 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
                           }
                           depth={0}
                           expanded={open.includes(levelKey(source.id, null))}
-                          onExpand={() => toggleOpen(source.id, null)}
+                          onExpand={() => toggleOpen(source.id, null, [])}
                         >
                           {branch(source, null, [], 1)}
                         </SyncOption>
@@ -389,7 +402,12 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
               <h2 id="selected-label" className="text-sm leading-normal font-medium">
                 {`Selected · ${picked.length}`}
               </h2>
-              <div className="min-h-80 flex-1 overflow-y-auto rounded-xl border border-border p-1">
+              <div
+                className={cn(
+                  "overflow-y-auto rounded-xl border border-border p-1",
+                  picked.length === 0 && "min-h-80 flex-1",
+                )}
+              >
                 {picked.length === 0 ? (
                   <div className="flex h-full items-center justify-center p-6">
                     <WorkEmptyState

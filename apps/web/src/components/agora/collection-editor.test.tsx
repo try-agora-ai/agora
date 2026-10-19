@@ -170,3 +170,21 @@ it("a name another Collection has is refused under the field", async () => {
 
   expect(await screen.findByText("Another Collection in this workspace has this name.")).toBeInTheDocument();
 });
+
+// fails if: an item the Collection had, once the tree shows where it is, leaves its parent unmarked and its path short
+it("editing marks the parents of the items the Collection had once the tree shows them", async () => {
+  renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+      [NODES]: NOTION_ROOTS,
+      [`${NODES}?parentId=wiki`]: WIKI_CHILDREN,
+    },
+    DOCS.id,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Expand Notion" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Expand Product wiki" }));
+
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Product wiki" })).toBePartiallyChecked());
+  expect(selected()).toEqual(["RoadmapNotion · Product wiki · Page", "FilesEverything in this Connection"]);
+});

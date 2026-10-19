@@ -75,3 +75,34 @@ Entraram num módulo novo, `design/spike-pen/lib/collections.mjs`, da área `Col
 - Renomear a Collection é o mesmo campo "Name" de editar; não há tela à parte.
 - A remoção recusada lista duas Rooms; com muitas, o código corta a lista e diz quantas faltam.
 - Os checks de desenho (`check-pen.mjs`, `bun run test:scripts`) conferem tokens, referências e a exportação, não as regras do produto. Quatro estados têm guarda própria em `scripts/design-generators.test.mjs`, que roda os comandos do gerador num pen.dev em memória e confere os nós desenhados, e os do `.pen` versionado: a remoção recusada nomeia as Rooms; a árvore tem uma pasta do Drive escolhida e uma Connection inteira; "Selected" lista o que está marcado na árvore, na criação e na edição; e a edição lista, marcado, o que foi apagado na origem, que não aparece na árvore. Que um member não veja "Connections" nem o número de Rooms só se confere nos PNG.
+
+## Implementado
+
+As capturas do app (#258) ficam em `implemented/`, 1440 × 900, ao lado dos PNG do desenho, como pede o ADR-0028. Vêm do app rodando de verdade (`apps/api` e `apps/web` em desenvolvimento, com `DEV_SIGN_IN=true` e os dados de exemplo), entrando como a Owner Ana Lima, como o member Bruno Costa, como o member Davi Rocha (Globex, sem Collection) e como a Owner Carla Dias (Globex, sem Connection). O Core rodou da imagem de `rust/crates/core/Dockerfile`, com as três Connections e as páginas, pastas e arquivos criados pela API dele; seis pessoas foram acrescentadas ao Acme no banco descartável da captura, e as Collections e os acessos, pela API do app.
+
+| Captura | PNG do desenho | Componente → código |
+| --- | --- | --- |
+| `implemented/library-collections-owner-view.png` | `png/library-collections-owner-view-…` | `Collections / Collection row` (View=Owner) → `collection-row.tsx`; `collection-list.tsx` |
+| `implemented/library-collections-no-collections.png` | `png/library-collections-no-collections-…` | `collection-list.tsx` |
+| `implemented/library-collections-member-view.png` | `png/library-collections-member-view-…` | `Collections / Collection row` (View=Member) → `collection-row.tsx` |
+| `implemented/library-collections-member-view-none-shared.png` | `png/library-collections-member-view-none-shared-…` | `collection-list.tsx` |
+| `implemented/library-collections-remove.png` | `png/library-collections-remove-…` | `remove-collection-dialog.tsx` |
+| sem captura (ver abaixo) | `png/library-collections-remove-refused-…` | `remove-collection-dialog.tsx` |
+| `implemented/library-collections-new-collection.png` | `png/library-collections-new-collection-…` | `Library / Sync option` → `sync-option.tsx`; `collection-editor.tsx` |
+| `implemented/library-collections-new-collection-picking.png` | `png/library-collections-new-collection-picking-…` | `Collections / Selected item` → `selected-item.tsx` |
+| `implemented/library-collections-new-collection-name-missing.png` | `png/library-collections-new-collection-name-missing-…` | `collection-editor.tsx` |
+| `implemented/library-collections-new-collection-no-connections.png` | `png/library-collections-new-collection-no-connections-…` | `collection-editor.tsx` |
+| `implemented/library-collections-edit-collection.png` | `png/library-collections-edit-collection-deleted-at-the-source-…` (sem o item apagado) | `collection-editor.tsx` |
+| `implemented/library-collections-product-docs-access.png` | `png/library-collections-product-docs-access-…` | `Collections / Access row` → `access-row.tsx`; `collection-page.tsx` |
+| `implemented/library-collections-give-access.png` | `png/library-collections-give-access-…` | `Collections / Person option` → `person-option.tsx`; `give-access-dialog.tsx` |
+| `implemented/library-collections-remove-access.png` | `png/library-collections-remove-access-…` | `confirm-dialog.tsx` |
+| `implemented/library-collections-board-materials-only-owners.png` | `png/library-collections-board-materials-only-owners-…` | `collection-page.tsx` |
+| `implemented/library-collections-member-view-product-docs.png` | `png/library-collections-member-view-product-docs-…` | `collection-page.tsx` |
+| `implemented/library-collections-member-view-direct-link.png` | `png/library-collections-member-view-direct-link-…` | `collection-page.tsx` |
+
+O que a tela ainda não mostra, porque a API de `development` não dá o dado, e onde está a diferença:
+
+- **O número de Rooms** ("In 2 Rooms") na lista e no cabeçalho, e **a remoção recusada**: o vínculo com a Room e o erro `collection_in_use` com `roomCount` vêm da #248 (PR #278). A tela já lê o erro, provado pelo teste `removing a Collection in use shows the number of Rooms and does not remove it` com a API simulada; a captura entra quando a #248 estiver em `development`. A lista das Rooms com o admin de cada uma também precisa de dado que a API não devolve: a tela diz o número.
+- **"Deleted in Notion"**: nenhuma resposta diz que um item escolhido sumiu da origem.
+- **Para o member**: de onde vêm os itens ("From Notion…"), o caminho do item e quem deu o acesso, que vêm de rotas só do Owner (`/library/data-sources`, os grants). O member vê o número de itens e o tipo de cada um.
+- A ordem das Connections e das Collections é a da API, não a do desenho.
