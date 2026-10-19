@@ -4,7 +4,7 @@
 // object; the token never appears in an error.
 
 /** A piece of rich text: only its plain text is read. */
-export type NotionRichText = { plain_text: string };
+type NotionRichText = { plain_text: string };
 
 /** Where a page, a database or a block sits. `data_source_id` comes with the database it belongs to. */
 export type NotionParent =

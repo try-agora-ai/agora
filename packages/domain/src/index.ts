@@ -130,4 +130,4 @@ export { applyMigrations, ensureDatabase, MigrationRefusedError, MissingDatabase
 export { createJsonLogger, errorFields, type Logger } from "./platform/logger.ts";
 export { createRedis } from "./platform/redis.ts";
 export { type AgentRuntime, AgentRuntimeError } from "./ports/agent-runtime.ts";
-export type { LibraryFile, SourceRoot, SourceSync } from "./ports/library-sources.ts";
+export type { LibraryFile, SourceSync } from "./ports/library-sources.ts";
