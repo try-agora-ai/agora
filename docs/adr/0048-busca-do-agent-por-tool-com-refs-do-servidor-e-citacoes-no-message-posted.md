@@ -36,7 +36,7 @@ O agent decide o que buscar e só alcança o índice por tools (#2). A porta `Ag
 - Mais fácil: novas tools (`list`, `find`, `cat`, `include`, épico 3) entram no Tool Gateway com o mesmo span, a mesma contagem de passos e as mesmas refs.
 - O workflow do run mudou só no argumento do `postReply` (as fontes, quando há): os comandos do histórico são os mesmos, e os históricos gravados repetem sem `patched()`.
 - O endpoint do bucket dos Connectors precisa ser alcançável pelo navegador; o do staging é o público do Railway.
-- Enquanto a #259 não desenha a citação, a web mostra a marca `:cite[n]` como texto.
+- A web (#259) mostra cada marca `:cite[n]` como o número com o ícone da fonte, lido do `citations` do payload, e a mensagem sem `citations` como antes.
 - Vazamento aceito até o épico 3 (#2): quem lê a Room lê o trecho guardado na citação e abre o arquivo citado, mesmo sem grant à Collection.
 - Proibido: busca sem recorte; consulta, título ou trecho em log, span ou métrica; citação que não venha de uma ref recebida pelo run.
 
