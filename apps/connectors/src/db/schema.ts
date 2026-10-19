@@ -164,6 +164,11 @@ export const notionNode = pgTable(
      * edited since, to the minute of Notion's times.
      */
     readAt: timestamp("read_at", { withTimezone: true }),
+    /**
+     * #252: when the sweep last took the node out of the Core. A page that comes back counts again only once an upsert
+     * after it reached the Core.
+     */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [

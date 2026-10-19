@@ -188,6 +188,15 @@ export class FakeNotion {
     return this;
   }
 
+  /** The page comes back from the trash, now (#252). */
+  restorePage(id: string): this {
+    const page = this.#pages.find((each) => each.id === id);
+    if (!page) throw new Error(`FakeNotion: no page ${id}`);
+    page.in_trash = false;
+    this.#edit(id);
+    return this;
+  }
+
   /** The page is deleted for good, out of the trash: Notion no longer knows it (#252). */
   deletePage(id: string): this {
     const index = this.#pages.findIndex((each) => each.id === id);

@@ -132,7 +132,7 @@ export async function sweepNotionBatch(
           return "owned";
         }
         if (await hasQueuedUpsert(tx, row.workspaceId, row.dataSourceId, node.nodeId)) return "owned";
-        if (!(await markNodeRemoved(tx, row.workspaceId, node.id))) return "owned";
+        if (!(await markNodeRemoved(tx, row.workspaceId, node.id, deps.clock.now()))) return "owned";
         const taken = await deps.core.removeDocument({
           workspace_id: toPublicId("workspace", row.workspaceId),
           data_source_id: toPublicId("dataSource", row.dataSourceId),

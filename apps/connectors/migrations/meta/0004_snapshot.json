@@ -1,5 +1,5 @@
 {
-  "id": "29031c59-0495-49e6-bd38-f05760501e07",
+  "id": "4240ec8d-3342-4f56-995a-85b3f53b0c53",
   "prevId": "6cf5a668-af40-438f-a364-fe4bbe44b8cc",
   "version": "7",
   "dialect": "postgresql",
@@ -323,6 +323,12 @@
         },
         "read_at": {
           "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

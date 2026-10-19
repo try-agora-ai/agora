@@ -307,11 +307,11 @@ export async function countQueuedUpserts(
   return row?.queued ?? 0;
 }
 
-const indexed = and(eq(notionNode.status, "done"), inArray(documentUpsert.status, ["indexed", "truncated"]));
-
 /**
  * How a connector's documents stand, by the nodes it reached and how their upserts ended: a document counts once the
- * Core indexed it, and one still on the queue does not count yet.
+ * Core indexed it, and one on the queue for the first time does not count yet. A node counts by its own upsert once that
+ * ended; while that is on the queue, or a cycle put the node back on the work list (#252), it counts by the version the
+ * Core has, its last upsert that ended since the sweep last took it out. One the sweep took out does not count.
  */
 export async function countDocuments(
   db: Db,
@@ -319,25 +319,27 @@ export async function countDocuments(
   connectorId: string,
   options: { syncId?: string } = {},
 ): Promise<{ documents: number; truncated: number; failed: number }> {
-  const [row] = await db
-    .select({
-      documents: sql<number>`count(*) filter (where ${indexed})::int`,
-      truncated: sql<number>`count(*) filter (where ${indexed} and (${notionNode.textCut} or ${documentUpsert.status} = 'truncated'))::int`,
-      failed: sql<number>`count(*) filter (where ${notionNode.status} = 'failed' or ${documentUpsert.status} = 'failed')::int`,
-    })
-    .from(notionNode)
-    .leftJoin(
-      documentUpsert,
-      and(eq(documentUpsert.workspaceId, notionNode.workspaceId), eq(documentUpsert.id, notionNode.upsertId)),
-    )
-    .where(
-      and(
-        eq(notionNode.workspaceId, workspaceId),
-        eq(notionNode.connectorId, connectorId),
-        ...(options.syncId === undefined ? [] : [eq(notionNode.syncId, options.syncId)]),
-      ),
-    );
-  return row ?? { documents: 0, truncated: 0, failed: 0 };
+  const held = sql`case when n.status = 'done' and own.status <> 'queued' then own.status else last.status end`;
+  const indexed = sql`n.status in ('done', 'pending') and ${held} in ('indexed', 'truncated')`;
+  const { rows } = await db.execute<{ documents: number; truncated: number; failed: number }>(sql`
+    select
+      count(*) filter (where ${indexed})::int as documents,
+      count(*) filter (where ${indexed} and (n.text_cut or ${held} = 'truncated'))::int as truncated,
+      count(*) filter (where n.status = 'failed' or (n.status = 'done' and own.status = 'failed'))::int as failed
+    from ${notionNode} as n
+    join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
+    left join ${documentUpsert} as own on own.workspace_id = n.workspace_id and own.id = n.upsert_id
+    left join lateral (
+      select u.status from ${documentUpsert} as u
+      where u.workspace_id = n.workspace_id and u.data_source_id = c.data_source_id and u.document_id = n.node_id
+        and u.status <> 'queued' and u.created_at > coalesce(n.removed_at, '-infinity')
+      order by u.created_at desc, u.id desc
+      limit 1
+    ) as last on true
+    where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId}
+      ${options.syncId === undefined ? sql`` : sql`and n.sync_id = ${options.syncId}`}
+  `);
+  return rows[0] ?? { documents: 0, truncated: 0, failed: 0 };
 }
 
 /**
@@ -426,10 +428,10 @@ export async function hasQueuedUpsert(
  * #252: the sweep took the node out of the Core. Only a node read or left out after a read changes: one a cycle put
  * back on the work list meanwhile stays there. False when it did not change.
  */
-export async function markNodeRemoved(tx: Tx, workspaceId: string, nodeRowId: string): Promise<boolean> {
+export async function markNodeRemoved(tx: Tx, workspaceId: string, nodeRowId: string, now: Date): Promise<boolean> {
   const rows = await tx
     .update(notionNode)
-    .set({ status: "removed", failureCode: null })
+    .set({ status: "removed", failureCode: null, removedAt: now })
     .where(
       and(
         eq(notionNode.workspaceId, workspaceId),
