@@ -15,6 +15,13 @@
       "when": 1792420029200,
       "tag": "0001_uploaded_file",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792425767676,
+      "tag": "0002_uploaded_file_extraction",
+      "breakpoints": true
     }
   ]
 }

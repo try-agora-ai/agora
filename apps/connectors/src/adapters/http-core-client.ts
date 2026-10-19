@@ -1,5 +1,5 @@
 import { CoreContract } from "@agora/contracts";
-import type { CoreClient, CoreFailureCode } from "../ports/core-client.ts";
+import type { CoreClient, CoreFailureCode, ExtractFailureCode } from "../ports/core-client.ts";
 
 export type HttpCoreClientOptions = { url: string; token: string; timeoutMs: number };
 
@@ -31,7 +31,39 @@ export function createHttpCoreClient(options: HttpCoreClientOptions): CoreClient
       }
       return { ok: false, error: { code: failureOf(response.status, body) } };
     },
+
+    async extractText(kind, bytes) {
+      let response: Response;
+      try {
+        // The file as it was sent, its type in the query: a JSON body would grow it by a third (ADR-0042).
+        response = await fetch(`${base}/v1/extract?${new URLSearchParams({ kind })}`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${options.token}`, "content-type": "application/octet-stream" },
+          body: new Uint8Array(bytes),
+          signal: AbortSignal.timeout(options.timeoutMs),
+        });
+      } catch {
+        return { ok: false, error: { code: "core_unavailable" } };
+      }
+      const body: unknown = await response.json().catch(() => undefined);
+      if (response.ok) {
+        const parsed = CoreContract.ExtractResponse.safeParse(body);
+        if (!parsed.success) return { ok: false, error: { code: "core_unavailable" } };
+        return { ok: true, value: { sections: parsed.data.sections, truncated: parsed.data.truncated } };
+      }
+      return { ok: false, error: { code: extractFailureOf(response.status, body) } };
+    },
   };
+}
+
+/** A file without text or a broken one is the file's answer; anything else is the Core's, as for an upsert. */
+function extractFailureOf(status: number, body: unknown): ExtractFailureCode {
+  const problem = CoreContract.Problem.safeParse(body);
+  if (status === 422 && problem.success) {
+    if (problem.data.code === "no_extractable_text") return "no_extractable_text";
+    if (problem.data.code === "file_unreadable") return "file_unreadable";
+  }
+  return failureOf(status, body);
 }
 
 /** The reason of a refusal, by the Core's code (ADR-0011); a 5xx, or an answer that is not the Core's, is for now. */

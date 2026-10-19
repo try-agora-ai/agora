@@ -19,7 +19,22 @@ type CoreUpsertResult =
   | { ok: true; value: { truncated: boolean; textBytes: number } }
   | { ok: false; error: { code: CoreFailureCode } };
 
+/** The types of file whose text the Core extracts (#249). */
+export type CoreFileKind = z.infer<typeof CoreContract.FileKind>;
+
+/**
+ * Why the Core gave no text of a file: the file's own answer (`no_extractable_text`, `file_unreadable`), which is the
+ * same every time, or one of the Core's failures.
+ */
+export type ExtractFailureCode = "no_extractable_text" | "file_unreadable" | CoreFailureCode;
+
+type ExtractResult =
+  | { ok: true; value: { sections: CoreUpsertRequest["sections"]; truncated: boolean } }
+  | { ok: false; error: { code: ExtractFailureCode } };
+
 /** The Core's internal HTTP API, as the Connectors use it. Only HTTP crosses to the Core (ADR-0004). */
 export interface CoreClient {
   upsertDocument(request: CoreUpsertRequest): Promise<CoreUpsertResult>;
+  /** The text of a file in sections, cut at the Core's ceilings of text and of rows (#249). */
+  extractText(kind: CoreFileKind, bytes: Uint8Array): Promise<ExtractResult>;
 }

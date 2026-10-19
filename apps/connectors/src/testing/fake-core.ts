@@ -1,7 +1,12 @@
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { CoreContract } from "@agora/contracts";
+import type { z } from "zod";
 import type { CoreUpsertRequest } from "../ports/core-client.ts";
+
+type ExtractResponse = z.infer<typeof CoreContract.ExtractResponse>;
+/** What the extraction answers: the file's sections, or the Core's problem with its status and code. */
+type ExtractAnswer = ExtractResponse | { status: number; code: string };
 
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
 
@@ -15,6 +20,9 @@ export class FakeCore {
   readonly kept: CoreUpsertRequest[] = [];
   /** Every call to the upsert route, kept or not. */
   calls = 0;
+  /** Each file sent to the extraction (#249): its type and its bytes. */
+  readonly extracted: { kind: string; bytes: Buffer }[] = [];
+  readonly #extractions: ExtractAnswer[] = [];
   readonly #failures: number[] = [];
   readonly #token: string;
   readonly #maxTextBytes: number;
@@ -41,6 +49,12 @@ export class FakeCore {
     return this;
   }
 
+  /** The next call to the extraction answers `answer`; a call without one fails loudly. */
+  willExtract(answer: ExtractAnswer): this {
+    this.#extractions.push(answer);
+    return this;
+  }
+
   /** The next `times` calls answer `status` with the Core's problem, before any of them is kept. */
   failNext(times: number, status = 503): this {
     for (let index = 0; index < times; index++) this.#failures.push(status);
@@ -56,6 +70,9 @@ export class FakeCore {
   async #answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    if (request.method === "POST" && request.url?.startsWith("/v1/extract?")) {
+      return this.#extract(request, Buffer.concat(chunks), response);
+    }
     if (request.method !== "POST" || request.url !== "/v1/documents") {
       return problem(response, 500, "internal", `FakeCore: unscripted call ${request.method} ${request.url}`);
     }
@@ -86,6 +103,18 @@ export class FakeCore {
       truncated: bytes > this.#maxTextBytes,
     };
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+  }
+
+  async #extract(request: IncomingMessage, body: Buffer, response: ServerResponse): Promise<void> {
+    if (request.headers.authorization !== `Bearer ${this.#token}`) {
+      return problem(response, 401, "unauthorized", "Unauthorized");
+    }
+    const kind = new URL(request.url ?? "", "http://core").searchParams.get("kind") ?? "";
+    this.extracted.push({ kind, bytes: body });
+    const answer = this.#extractions.shift();
+    if (answer === undefined) return problem(response, 500, "internal", "FakeCore: unscripted extraction");
+    if ("code" in answer) return problem(response, answer.status, answer.code, "Refused");
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(answer));
   }
 }
 

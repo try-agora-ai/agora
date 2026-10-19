@@ -66,17 +66,25 @@ export const uploadedFile = pgTable(
     /** The Core's data source of that Connection, bare. */
     dataSourceId: uuid("data_source_id").notNull(),
     name: text("name").notNull(),
-    kind: text("kind", { enum: ["md", "txt"] }).notNull(),
+    kind: text("kind", { enum: ["md", "txt", "pdf", "docx", "pptx", "csv"] }).notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     /** The object of the file as it was sent. */
     blobKey: text("blob_key").notNull(),
-    upsertId: uuid("upsert_id").notNull(),
+    /** Null when the Core gave no text of the file (#249): then nothing went on the queue. */
+    upsertId: uuid("upsert_id"),
+    /** Why the Core gave no text (`no_extractable_text`, `file_unreadable`): the file's state, without an upsert. */
+    extractionFailureCode: text("extraction_failure_code"),
     /** The text was cut at the ceiling before it went to the Core (D2 of epic #2), which then keeps it whole. */
     textCut: boolean("text_cut").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
-    check("uploaded_file_kind_check", sql`${table.kind} in ('md', 'txt')`),
+    check("uploaded_file_kind_check", sql`${table.kind} in ('md', 'txt', 'pdf', 'docx', 'pptx', 'csv')`),
+    // A file either went on the queue or failed its extraction, never both nor neither.
+    check(
+      "uploaded_file_upsert_or_failure_check",
+      sql`(${table.upsertId} is null) = (${table.extractionFailureCode} is not null)`,
+    ),
     foreignKey({
       name: "uploaded_file_upsert_fk",
       columns: [table.workspaceId, table.upsertId],
