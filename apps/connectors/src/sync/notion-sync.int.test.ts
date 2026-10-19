@@ -153,6 +153,69 @@ it("a newer selection made while an older batch reads a subpage still puts every
   ]);
 });
 
+/** How many transactions of this worker's database Postgres shows waiting on a lock. */
+async function lockWaiters(): Promise<number> {
+  // Through the pool: inside a transaction pg_stat_activity is a snapshot that never changes.
+  const { rows } = await db.$client.query<{ n: number }>(
+    `select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+  );
+  return rows[0]?.n ?? 0;
+}
+
+/** Waits until `operation` finished or Postgres shows `waiters` transactions waiting on a lock; says which came first. */
+async function finishedBeforeWaiters(operation: Promise<unknown>, waiters: number): Promise<boolean> {
+  let finished = false;
+  const settle = () => {
+    finished = true;
+  };
+  // Observed, not awaited: a rejection reaches whoever awaits `operation`.
+  operation.then(settle, settle);
+  await expect
+    .poll(async () => finished || (await lockWaiters()) >= waiters, { timeout: 5_000, interval: 10 })
+    .toBe(true);
+  return finished;
+}
+
+// fails if: the batch's check of its sync's ownership holds nothing, so a newer selection commits between that check and
+// the batch's writes, and the older sync writes its work list after a newer one took the connector
+it("a newer selection waits for an older batch that checked it owns the sync to end its writes", async () => {
+  const { deps, syncs } = await service();
+  const older = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await syncNotionBatch(deps, older)).toEqual({ ok: true, value: "more" });
+
+  // The barrier: a connection of the test holds Holidays' node, so the older batch stops at its write, past the check.
+  const holder = await db.$client.connect();
+  let raced: { batch: Promise<unknown>; selection: Promise<SyncWorkflowInput>; selectionFirst: boolean };
+  try {
+    await holder.query("begin");
+    await holder.query(
+      "select id from notion_node where workspace_id = $1 and connector_id = $2 and node_id = $3 for update",
+      [workspaceId, connectorId, node(ACME.holidays)],
+    );
+    const batch = syncNotionBatch(deps, older);
+    expect(await finishedBeforeWaiters(batch, 1)).toBe(false);
+    const selection = select(deps, syncs, [node(ACME.handbook)]);
+    raced = { batch, selection, selectionFirst: await finishedBeforeWaiters(selection, 2) };
+  } finally {
+    await holder.query("commit");
+    holder.release();
+  }
+  await raced.batch;
+  const newer = await raced.selection;
+
+  expect(raced.selectionFirst).toBe(false);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  const documents = [ACME.handbook, ACME.holidays, ACME.regional, ACME.beta, ACME.designer].map(node);
+  expect(await Promise.all([...documents, databaseNode(ACME.tasks)].map((id) => upsertOf(deps, id)))).toEqual([
+    "queued",
+    "queued",
+    "queued",
+    "queued",
+    "queued",
+    "queued",
+  ]);
+});
+
 // fails if: a node counts as done before its upsert was launched, so the batch's next attempt skips the page
 it("a launch of an upsert that fails leaves the page for the batch's next attempt", async () => {
   let refusals = 1;
