@@ -293,7 +293,8 @@ export function Work({
   // #121: under the header of every area, in the page flow.
   const banner = connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />;
 
-  // Library → Collections (#258): the list, New collection, a Collection's page and its editor.
+  // `null` outside Collections, which is how `library` below knows the area is open. The `key`s remount the page and the
+  // editor when the address names another Collection, so nothing read for the one before stays on screen.
   const collectionsPage = (() => {
     const common = { client, failureText, onSignedOut, banner };
     switch (route.kind) {
