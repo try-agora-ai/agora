@@ -127,8 +127,9 @@ export async function postRunReply(
       droppedCitationRefs: cited.dropped,
     });
   }
-  // #250: what the worker counts, once, by the post that wrote the message, of a run whose searches gave it sources.
-  if (!resent && input.sources !== undefined) {
+  // #250: what the worker counts, once, by the post that wrote the message, of a reply that marked a ref: a mark of
+  // only refs the run never received counts too, with or without sources.
+  if (!resent && (cited.citations.length > 0 || cited.dropped > 0)) {
     return ok({ outcome: "posted", resent, citations: { cited: cited.citations.length, dropped: cited.dropped } });
   }
   return ok({ outcome: "posted", resent });

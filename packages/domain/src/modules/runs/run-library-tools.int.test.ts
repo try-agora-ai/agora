@@ -6,7 +6,9 @@ import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { collectionInRoom } from "../../testing/library.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { unlinkCollection } from "../library/index.ts";
+import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
+import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import type { RunLimits } from "./run-budget.ts";
 
@@ -150,6 +152,31 @@ it("a run whose step limit the call asking for a search reaches does not search"
   expect(deps.libraryIndex.searches).toHaveLength(0);
   expect(reply.ok && reply.value.kind).toBe("limit_reached");
   expect(reply.ok && reply.value.spent.steps).toBe(1);
+});
+
+// fails if: a reply that marks only refs the run never received reaches the worker without the count of the refs
+// dropped, so the metric never sees the model citing badly (1st review of #282)
+it("a reply that marks only a ref the run never received is counted as one ref dropped", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, launchPlan);
+  const runtime = new FakeAgentRuntime().willCallTool(
+    "search_library",
+    { query: "ship" },
+    () => "Friday :cite[unknown].",
+  );
+  const working = await changeRunState(deps, owner, { runId, status: "working" });
+  if (!working.ok) throw new Error(working.error.code);
+
+  const reply = await generate(deps, runtime, owner, runId);
+  if (!reply.ok || reply.value.kind !== "finished") throw new Error("the reply did not finish");
+  const { text, sources } = reply.value;
+  const posted = await postRunReply(deps, owner, { runId, text, ...(sources !== undefined && { sources }) });
+
+  expect(posted).toEqual({
+    ok: true,
+    value: { outcome: "posted", resent: false, citations: { cited: 0, dropped: 1 } },
+  });
 });
 
 // fails if: the query, a chunk or a title reaches the logs (ADR-0014)
