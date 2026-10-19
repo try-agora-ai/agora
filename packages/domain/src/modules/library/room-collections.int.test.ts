@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { startAndWait } from "../../testing/locks.ts";
+import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { changeWorkspaceRole } from "../identity/index.ts";
 import { addRoomMember, createRoom, listRoomEvents } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { grantAccess } from "./grant-access.ts";
@@ -12,6 +13,7 @@ import { listCollections } from "./list-collections.ts";
 import { listLinkableCollections } from "./list-linkable-collections.ts";
 import { listRoomCollections } from "./list-room-collections.ts";
 import { removeCollection } from "./remove-collection.ts";
+import { renameCollection } from "./rename-collection.ts";
 import { unlinkCollection } from "./unlink-collection.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -147,6 +149,25 @@ it("an Owner links any Collection to a Room they are an admin of, and none to on
 
   expect(codeOf(await link(deps, ada, roomId, collectionId))).toBe("not_room_admin");
   expect(codeOf(await link(deps, ada, own.value.id, collectionId))).toBe("ok");
+});
+
+// fails if: the link decides with the role the session was opened with, not the one the person has now (ADR-0026)
+it("an Owner demoted after the session opened, without a grant, cannot link a Collection", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, collectionId } = await scenario(deps);
+  const own = await createRoom(deps, ada, { name: "Board" });
+  if (!own.ok) throw new Error(own.error.code);
+  const added = await addRoomMember(deps, ada, { roomId: own.value.id, eventId: nextEventId(), userId: cal.userId });
+  if (!added.ok) throw new Error(added.error.code);
+  const before = await lastEvent(deps, cal, own.value.id);
+  expect(codeOf(await changeWorkspaceRole(deps, ada, { userId: bea.userId, role: "owner" }))).toBe("ok");
+  expect(codeOf(await changeWorkspaceRole(deps, bea, { userId: ada.userId, role: "member" }))).toBe("ok");
+
+  // `ada` still says "owner": the AuthContext of the session opened before the demotion.
+  expect(codeOf(await link(deps, ada, own.value.id, collectionId))).toBe("collection_not_found");
+
+  expect(await collectionsSeenBy(deps, cal, own.value.id)).toEqual([]);
+  expect(await lastEvent(deps, cal, own.value.id)).toEqual(before);
 });
 
 // fails if: resending the same eventId writes a second link or event, or linking again with a new one is not refused
@@ -308,4 +329,49 @@ it("an admin is offered the Collections they see that the Room does not use yet;
   expect(await names(bea)).toEqual(["Pricing"]);
   expect(await names(cal)).toBe("not_room_admin");
   expect(await names(other.auth)).toBe("room_not_found");
+});
+
+// fails if: the link reads the Collection's name before its locks, and the event records a name renamed meanwhile
+it("a link waiting for the Room while the Collection is renamed records the new name in collection.added", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, roomId, collectionId } = await scenario(deps);
+  await grant(deps, ada, collectionId, bea);
+
+  // The link waits for the Room's row, past its reads before the locks, while the rename commits.
+  const { pending } = await holdingRoom(roomId, async () => {
+    const started = await startAndWait(1, () => link(deps, bea, roomId, collectionId));
+    expect(codeOf(await renameCollection(deps, ada, collectionId, "Updated playbook"))).toBe("ok");
+    return started;
+  });
+
+  expect(codeOf(await pending)).toBe("ok");
+  expect(await collectionsSeenBy(deps, cal, roomId)).toEqual(["Updated playbook"]);
+  expect(await lastEvent(deps, cal, roomId)).toEqual({
+    type: "collection.added",
+    payload: { collectionId, name: "Updated playbook" },
+    author: bea.userId,
+  });
+});
+
+// fails if: the unlink reads the Collection's name before its locks, and the event records a name renamed meanwhile
+it("an unlink waiting for the Room while the Collection is renamed records the new name in collection.removed", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, roomId, collectionId } = await scenario(deps);
+  await grant(deps, ada, collectionId, bea);
+  expect(codeOf(await link(deps, bea, roomId, collectionId))).toBe("ok");
+
+  const { pending } = await holdingRoom(roomId, async () => {
+    const started = await startAndWait(1, () =>
+      unlinkCollection(deps, bea, { roomId, eventId: nextEventId(), collectionId }),
+    );
+    expect(codeOf(await renameCollection(deps, ada, collectionId, "Updated playbook"))).toBe("ok");
+    return started;
+  });
+
+  expect(codeOf(await pending)).toBe("ok");
+  expect(await lastEvent(deps, cal, roomId)).toEqual({
+    type: "collection.removed",
+    payload: { collectionId, name: "Updated playbook" },
+    author: bea.userId,
+  });
 });

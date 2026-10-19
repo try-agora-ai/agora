@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok } from "../../platform/result.ts";
 import { canManageRoomCollections } from "../policy/index.ts";
 import { appendEvent, requireRoomAccess } from "../rooms/index.ts";
-import { findCollectionRecord } from "./library.repo.ts";
+import { holdCollectionRecord } from "./library.repo.ts";
 import {
   logRoomCollectionChange,
   type RoomCollectionRefusal,
@@ -18,7 +18,8 @@ type UnlinkCollectionError = Extract<
 
 /**
  * An admin takes a Collection out of the Room (#248): the link is marked removed, not deleted (ADR-0024), and
- * `collection.removed` records who did it, in the same transaction, under the Room's lock.
+ * `collection.removed` records who did it and the Collection's name, in the same transaction, under the Room's lock
+ * and then the Collection's in share mode.
  */
 export async function unlinkCollection(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
@@ -28,8 +29,9 @@ export async function unlinkCollection(
   const change = { roomId: input.roomId, collectionId: input.collectionId, type: "collection.removed" as const };
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
-  // A linked Collection is never removed (#248), so its name is there while the link is.
-  const name = (await findCollectionRecord(deps.db, auth, input.collectionId))?.name ?? "";
+  // Filled under the Collection's lock, as in `linkCollection`: a linked Collection is never removed (#248), so its
+  // row is there while the link is.
+  const payload = { collectionId: input.collectionId, name: "" };
 
   const outcome = await appendEvent<UnlinkCollectionError>(
     deps,
@@ -39,7 +41,7 @@ export async function unlinkCollection(
       eventId: input.eventId,
       type: "collection.removed",
       author: { type: "user", id: auth.userId },
-      payload: { collectionId: input.collectionId, name },
+      payload,
     },
     {
       // ADR-0030: the permission comes first under the lock, so a resend reaches only an admin of the Room.
@@ -49,6 +51,8 @@ export async function unlinkCollection(
         return canManageRoomCollections(room.value) ? ok(undefined) : err({ code: "not_room_admin" });
       },
       change: async (tx) => {
+        // After the Room's row (ADR-0026, order of locks); a rename in progress finishes first.
+        payload.name = (await holdCollectionRecord(tx, auth, input.collectionId))?.name ?? "";
         const now = deps.clock.now();
         const removed = await markRoomCollectionRemoved(tx, auth, { ...input, now });
         return removed ? ok(undefined) : err({ code: "collection_not_in_room" });

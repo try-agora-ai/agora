@@ -6,7 +6,7 @@ import { holdActiveRole } from "../identity/index.ts";
 import { canLinkCollection } from "../policy/index.ts";
 import { appendEvent, requireRoomAccess } from "../rooms/index.ts";
 import { hasActiveGrant } from "./grants.repo.ts";
-import { findCollectionRecord, holdCollectionRecord } from "./library.repo.ts";
+import { holdCollectionRecord } from "./library.repo.ts";
 import {
   logRoomCollectionChange,
   type RoomCollectionRefusal,
@@ -41,8 +41,9 @@ export async function linkCollection(
   // A person outside the Room learns nothing about it, not even that it exists.
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
-  // For the event's name, written only when the link is allowed; whether it is, is read again under the locks.
-  const name = (await findCollectionRecord(deps.db, auth, input.collectionId))?.name ?? "";
+  // Filled under the Collection's lock: the event records the name it has when the link is written, not the one a
+  // rename that finished while this waited replaced.
+  const payload = { collectionId: input.collectionId, name: "" };
   let role: WorkspaceRole | null = null;
 
   const outcome = await appendEvent<LinkCollectionError>(
@@ -53,7 +54,7 @@ export async function linkCollection(
       eventId: input.eventId,
       type: "collection.added",
       author: { type: "user", id: auth.userId },
-      payload: { collectionId: input.collectionId, name },
+      payload,
     },
     {
       before: async (tx) => {
@@ -69,7 +70,9 @@ export async function linkCollection(
         const granted = role === "owner" ? false : await hasActiveGrant(tx, auth, input.collectionId, auth.userId);
         const decision = canLinkCollection({ role, membership: room.value.membership }, { hasActiveGrant: granted });
         if (!decision.allowed) return err({ code: decision.reason });
-        return collection ? ok(undefined) : err({ code: "collection_not_found" });
+        if (!collection) return err({ code: "collection_not_found" });
+        payload.name = collection.name;
+        return ok(undefined);
       },
       change: async (tx) => {
         if (await isCollectionLinked(tx, auth, input.roomId, input.collectionId)) {

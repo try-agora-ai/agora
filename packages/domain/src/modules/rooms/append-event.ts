@@ -44,6 +44,9 @@ type AppendResult<E extends { code: string }> = Result<
  * `event_id_conflict`. A new event is announced on the Room's channel once the transaction has committed, never
  * inside it (ADR-0005).
  *
+ * `input` is written as it is once `authorize` and `change` returned: a writer whose payload records a row it locks
+ * in them, as the name of a Collection (#248), fills it there.
+ *
  * `before`, when given, runs first in the same transaction, before the Room is locked: it takes the locks that
  * come before a Room's (ADR-0026, order of locks).
  */
