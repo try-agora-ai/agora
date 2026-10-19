@@ -45,6 +45,8 @@ COPY --from=deps /repo/apps/connectors/node_modules ./apps/connectors/node_modul
 COPY --from=build /repo/apps/connectors/dist ./apps/connectors/dist
 # The migrations beside dist/, where the service looks for them at startup.
 COPY apps/connectors/migrations ./apps/connectors/migrations
+# The MIT notice of Dust, whose Notion connector the bundled code derives from (src/notion): it goes with every copy.
+COPY apps/connectors/LICENSE-DUST ./apps/connectors/LICENSE-DUST
 WORKDIR /app/apps/connectors
 USER node
 EXPOSE 3300
