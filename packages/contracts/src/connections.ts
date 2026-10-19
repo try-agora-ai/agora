@@ -4,7 +4,7 @@ import { ConnectionId, UserId } from "./ids.ts";
 // The sources an Owner connects by OAuth (#247): Library → Connections. One credential for the whole workspace, kept by
 // the vault; the API and the web never see a token.
 
-export const SourceProvider = z.enum(["notion", "google_drive"]);
+const SourceProvider = z.enum(["notion", "google_drive"]);
 
 /** Body of `POST /library/connections/start`. */
 export const StartConnectionBody = z.strictObject({ provider: SourceProvider });
@@ -41,7 +41,7 @@ export type ConnectionErrorCode = z.infer<typeof ConnectionErrorCode>;
  * A source connected by an Owner: "Connected by <person> on <date>", and the account at the provider (a Notion
  * workspace, a Google account). `authorized` until the sync comes (#251).
  */
-export const ConnectionResponse = z.strictObject({
+const ConnectionResponse = z.strictObject({
   id: ConnectionId,
   kind: SourceProvider,
   name: z.string(),
@@ -50,7 +50,6 @@ export const ConnectionResponse = z.strictObject({
   connectedAt: z.iso.datetime(),
   account: z.strictObject({ id: z.string(), name: z.string().nullable(), email: z.string().nullable() }),
 });
-export type ConnectionResponse = z.infer<typeof ConnectionResponse>;
 
 /** Response of `GET /library/connections`: the oldest first. */
 export const ConnectionListResponse = z.strictObject({ connections: z.array(ConnectionResponse) });

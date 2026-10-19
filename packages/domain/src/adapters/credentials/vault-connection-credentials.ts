@@ -63,7 +63,10 @@ export function createVaultConnectionCredentials(
       // The contract's schema checked the prefix already; a mismatch is a broken vault.
       if (credentialId === undefined) throw new VaultError("The vault answered an id that is not a credential");
       const { account } = answer.value;
-      return ok({ credentialId, account: { id: account.id, name: account.name ?? null, email: account.email ?? null } });
+      return ok({
+        credentialId,
+        account: { id: account.id, name: account.name ?? null, email: account.email ?? null },
+      });
     },
   };
 }

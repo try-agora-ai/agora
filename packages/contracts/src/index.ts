@@ -26,7 +26,6 @@ export {
   ConnectionCallbackQuery,
   ConnectionErrorCode,
   ConnectionListResponse,
-  ConnectionResponse,
   StartConnectionBody,
   StartConnectionResponse,
 } from "./connections.ts";
