@@ -69,7 +69,7 @@ export type NotionList<T> = { results: T[]; next_cursor: string | null; has_more
  * A page of a query of a table. `incomplete` when Notion cut the query at its limit of results: then `has_more` is
  * false though rows are left, and only another query (a later window of creation time) reads them.
  */
-export type NotionQueryPage = NotionList<NotionPage> & { incomplete: boolean };
+type NotionQueryPage = NotionList<NotionPage> & { incomplete: boolean };
 
 /**
  * Why Notion did not give the object: the token refused (`unauthorized`); the object missing, in the trash, not
