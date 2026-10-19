@@ -1,5 +1,5 @@
 {
-  "id": "c31e01c9-ed59-4ace-9090-cb9131c4ca16",
+  "id": "bbe9cd2e-300c-42b5-bd47-4b76f860dc08",
   "prevId": "839c0728-f0e7-4e10-aed6-fea777a31be9",
   "version": "7",
   "dialect": "postgresql",
@@ -1632,7 +1632,7 @@
       "checkConstraints": {
         "connection_oauth_check": {
           "name": "connection_oauth_check",
-          "value": "(\"connection\".\"kind\" = 'files') = (\"connection\".\"connected_by\" is null and \"connection\".\"connected_at\" is null and \"connection\".\"account_id\" is null and \"connection\".\"credential_id\" is null)"
+          "value": "case when \"connection\".\"kind\" = 'files' then \"connection\".\"connected_by\" is null and \"connection\".\"connected_at\" is null and \"connection\".\"account_id\" is null and \"connection\".\"credential_id\" is null else \"connection\".\"connected_by\" is not null and \"connection\".\"connected_at\" is not null and \"connection\".\"account_id\" is not null and \"connection\".\"credential_id\" is not null end"
         },
         "connection_kind_check": {
           "name": "connection_kind_check",

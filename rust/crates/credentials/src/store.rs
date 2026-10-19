@@ -244,22 +244,27 @@ pub async fn lock_credential(executor: impl PgExecutor<'_>, credential: Credenti
     Ok(())
 }
 
-/// Puts the renewed tokens in an active credential, sealed for `connection`; `None` when it is no longer active.
+/// Puts the renewed tokens in an active credential, sealed for `connection`, if it still holds `renewed_with`, the
+/// sealed refresh token the renewal used. A replacement while the provider answered changed it (ADR-0043); `None` then,
+/// and the renewal is discarded. The sealed value has a random nonce, so the same token sealed again does not match.
 pub async fn update_refreshed_tokens(
     executor: impl PgExecutor<'_>,
     workspace: WorkspaceId,
     credential: CredentialId,
     connection: ConnectionId,
+    renewed_with: &[u8],
     tokens: SealedTokens,
 ) -> Result<Option<()>, StoreError> {
     let updated = sqlx::query(
-        "UPDATE credential SET encrypted_access_token = $4, encrypted_refresh_token = $5, key_version = $6,
-           access_token_expires_at = to_timestamp($7::bigint / 1000.0), updated_at = now()
-         WHERE workspace_id = $1 AND id = $2 AND connection_id = $3 AND status = 'active'",
+        "UPDATE credential SET encrypted_access_token = $5, encrypted_refresh_token = $6, key_version = $7,
+           access_token_expires_at = to_timestamp($8::bigint / 1000.0), updated_at = now()
+         WHERE workspace_id = $1 AND id = $2 AND connection_id = $3 AND encrypted_refresh_token = $4
+           AND status = 'active'",
     )
     .bind(workspace.uuid())
     .bind(credential.uuid())
     .bind(connection.uuid())
+    .bind(renewed_with)
     .bind(&tokens.access_token)
     .bind(&tokens.refresh_token)
     .bind(tokens.key_version)
@@ -270,18 +275,21 @@ pub async fn update_refreshed_tokens(
 }
 
 /// The provider no longer takes the credential's tokens: it stays `invalid` until the Owner reconnects (ADR-0043).
+/// Only while it holds `refused`, the sealed refresh token the provider refused; `None` when a replacement changed it.
 pub async fn mark_invalid(
     executor: impl PgExecutor<'_>,
     workspace: WorkspaceId,
     credential: CredentialId,
-) -> Result<(), StoreError> {
-    sqlx::query(
+    refused: &[u8],
+) -> Result<Option<()>, StoreError> {
+    let updated = sqlx::query(
         "UPDATE credential SET status = 'invalid', updated_at = now()
-         WHERE workspace_id = $1 AND id = $2 AND status = 'active'",
+         WHERE workspace_id = $1 AND id = $2 AND encrypted_refresh_token = $3 AND status = 'active'",
     )
     .bind(workspace.uuid())
     .bind(credential.uuid())
+    .bind(refused)
     .execute(executor)
     .await?;
-    Ok(())
+    Ok((updated.rows_affected() == 1).then_some(()))
 }

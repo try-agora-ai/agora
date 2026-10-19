@@ -230,26 +230,90 @@ async fn readers_at_the_same_time_renew_once() {
 
 /// `count` readings of the access token at once.
 async fn futures_join(vault: &TestVault, ws: &str, credential: &str, count: usize) -> Vec<(u16, Value)> {
-    let mut handles = Vec::new();
-    for _ in 0..count {
-        let (url, ws, credential) = (vault.url.clone(), ws.to_string(), credential.to_string());
-        handles.push(tokio::spawn(async move {
-            let response = reqwest::Client::new()
-                .post(format!("{url}/v1/credentials/access-token"))
-                .bearer_auth(CONNECTORS)
-                .json(&json!({ "workspace_id": ws, "credential_id": credential }))
-                .send()
-                .await
-                .expect("read");
-            let status = response.status().as_u16();
-            (status, response.json::<Value>().await.unwrap_or(Value::Null))
-        }));
-    }
+    let handles: Vec<_> = (0..count).map(|_| spawn_read(vault, ws, credential)).collect();
     let mut reads = Vec::new();
     for handle in handles {
         reads.push(handle.await.expect("reader"));
     }
     reads
+}
+
+/// A reading of the access token in its own task, to run while the test does something else.
+fn spawn_read(vault: &TestVault, ws: &str, credential: &str) -> tokio::task::JoinHandle<(u16, Value)> {
+    let (url, ws, credential) = (vault.url.clone(), ws.to_string(), credential.to_string());
+    tokio::spawn(async move {
+        let response = reqwest::Client::new()
+            .post(format!("{url}/v1/credentials/access-token"))
+            .bearer_auth(CONNECTORS)
+            .json(&json!({ "workspace_id": ws, "credential_id": credential }))
+            .send()
+            .await
+            .expect("read");
+        let status = response.status().as_u16();
+        (status, response.json::<Value>().await.unwrap_or(Value::Null))
+    })
+}
+
+/// A replacement by the API: new tokens, without an end, from another account.
+fn new_tokens(ws: &str, credential: &str) -> Value {
+    json!({
+        "workspace_id": ws,
+        "credential_id": credential,
+        "tokens": { "access_token": "new-access", "refresh_token": "new-refresh", "access_token_expires_at_ms": null },
+        "account": { "id": "new-account", "name": null, "email": null },
+    })
+}
+
+// fails if: a renewal that started before a replacement writes its tokens over the new ones
+#[tokio::test]
+async fn a_renewal_that_started_before_a_replacement_does_not_overwrite_it() {
+    let (provider, vault) = setup().await;
+    let (ws, credential) = connected(&provider, &vault).await;
+    expire(&vault, &credential).await;
+    let mut held = provider.hold_next_refresh();
+    let reading = spawn_read(&vault, &ws, &credential);
+    held.arrived().await;
+
+    let (replaced, body) = vault
+        .post_as("/v1/credentials/replace", &new_tokens(&ws, &credential), Some(API))
+        .await;
+    assert_eq!(replaced, 200, "{body}");
+    held.release();
+    let (status, during) = reading.await.expect("reader");
+
+    let (_, after) = vault.read_token(&ws, &credential).await;
+    let one = json!({ "workspace_id": ws, "credential_id": credential });
+    let (_, metadata) = vault.post_as("/v1/credentials/metadata", &one, Some(API)).await;
+    assert_eq!(
+        (status, &during["access_token"], &after["access_token"]),
+        (200, &json!("new-access"), &json!("new-access"))
+    );
+    assert_eq!(
+        (&metadata["account"]["id"], &metadata["status"]),
+        (&json!("new-account"), &json!("active"))
+    );
+}
+
+// fails if: a renewal refused for the old refresh token, after a replacement, marks the new credential invalid
+#[tokio::test]
+async fn a_renewal_refused_after_a_replacement_does_not_mark_the_new_credential_invalid() {
+    let (provider, vault) = setup().await;
+    let (ws, credential) = connected(&provider, &vault).await;
+    expire(&vault, &credential).await;
+    provider.revoke("notion-ws-1");
+    let mut held = provider.hold_next_refresh();
+    let reading = spawn_read(&vault, &ws, &credential);
+    held.arrived().await;
+
+    let (replaced, body) = vault
+        .post_as("/v1/credentials/replace", &new_tokens(&ws, &credential), Some(API))
+        .await;
+    assert_eq!(replaced, 200, "{body}");
+    held.release();
+    let (status, _) = reading.await.expect("reader");
+
+    let (_, after) = vault.read_token(&ws, &credential).await;
+    assert_eq!((status, &after["access_token"]), (200, &json!("new-access")));
 }
 
 // fails if: a refresh token the provider no longer takes leaves the credential active, or it is tried again

@@ -1,11 +1,11 @@
 //! The vault's use cases. Each one takes the workspace from the request and passes it to every query; the HTTP layer
 //! authorizes the caller, calls one of these and maps the result. Tokens are sealed here, before the store sees
-//! them, and opened here only for the reading of the access token.
+//! them, and opened here only for the reading of the access token. The OAuth flow and the renewal have modules of
+//! their own; here are the vault, its errors and the storage of a credential.
 
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use opentelemetry::KeyValue;
 use opentelemetry::metrics::Counter;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -13,17 +13,15 @@ use sqlx::postgres::PgPoolOptions;
 use crate::cipher::{Cipher, CipherError, Context, Field};
 use crate::config::Config;
 use crate::contract::{
-    AccessTokenResponse, AuthorizationUrlRequest, AuthorizationUrlResponse, ConnectRequest, ConnectResponse,
-    ConnectedAccount, CredentialMetadata, CredentialRequest, CredentialStatus, Provider, ReplaceTokensRequest,
+    AccessTokenResponse, ConnectedAccount, CredentialMetadata, CredentialRequest, ReplaceTokensRequest,
     RetireCredentialResponse, Secret, StoreCredentialRequest, StoreCredentialResponse, Tokens,
 };
 use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
 use crate::oauth::{OAuth, OAuthError};
 use crate::store::{self, CredentialRow, NewCredential, SealedTokens, StoreError};
 
-/// An access token this close to its end is renewed before it is handed out, so a Connector never starts a call with a
-/// token about to lapse (#247).
-const REFRESH_MARGIN_MS: i64 = 5 * 60_000;
+mod oauth_flow;
+mod renewal;
 
 /// Every text field of a credential stays far below this; a longer one is a mistake of the caller.
 const MAX_FIELD_BYTES: usize = 16 * 1024;
@@ -94,8 +92,9 @@ pub struct Vault {
     pool: PgPool,
     cipher: Cipher,
     oauth: OAuth,
-    /// Renewals by provider and outcome: `refreshed`, `invalid` (the provider no longer takes the refresh token) or
-    /// `failed` (it did not answer). Never with an id or a value.
+    /// Renewals by provider and outcome: `refreshed`, `invalid` (the provider no longer takes the refresh token),
+    /// `failed` (it did not answer) or `superseded` (a replacement came first and the renewal was dropped). Never with
+    /// an id or a value.
     refreshes: Counter<u64>,
 }
 
@@ -103,22 +102,6 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
-}
-
-/// Whether the access token is to be renewed before it is handed out: it ends within the margin, and there is a refresh
-/// token to renew it with. A token without an end (Notion's, until it gives one) is never renewed.
-fn needs_refresh(row: &CredentialRow, now_ms: i64) -> bool {
-    row.encrypted_refresh_token.is_some()
-        && row
-            .access_token_expires_at_ms
-            .is_some_and(|expires_at| expires_at - now_ms < REFRESH_MARGIN_MS)
-}
-
-fn provider_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Notion => "notion",
-        Provider::GoogleDrive => "google_drive",
-    }
 }
 
 impl Vault {
@@ -139,42 +122,6 @@ impl Vault {
             cipher: Cipher::from_environment_key(&config.encryption_key),
             oauth: OAuth::new(config.providers.clone())?,
             refreshes,
-        })
-    }
-
-    /// The provider's address where an Owner authorizes, with the state the API keeps.
-    pub fn authorization_url(&self, request: AuthorizationUrlRequest) -> Result<AuthorizationUrlResponse, VaultError> {
-        check_redirect(&request.redirect_uri)?;
-        let authorization_url =
-            self.oauth
-                .authorization_url(request.provider, request.state.expose(), &request.redirect_uri)?;
-        Ok(AuthorizationUrlResponse { authorization_url })
-    }
-
-    /// Exchanges the code at the provider, reads the account that authorized, and keeps the tokens as the credential of
-    /// the Connection. The tokens never leave the vault; the API gets the credential's id and the account.
-    pub async fn connect(&self, request: ConnectRequest) -> Result<ConnectResponse, VaultError> {
-        check_redirect(&request.redirect_uri)?;
-        let granted = self
-            .oauth
-            .exchange(request.provider, &request.code, &request.redirect_uri, now_ms())
-            .await?;
-        let stored = self
-            .store(StoreCredentialRequest {
-                workspace_id: request.workspace_id,
-                connection_id: request.connection_id,
-                provider: request.provider,
-                tokens: Tokens {
-                    access_token: granted.access_token,
-                    refresh_token: granted.refresh_token,
-                    access_token_expires_at_ms: granted.access_token_expires_at_ms,
-                },
-                account: granted.account.clone(),
-            })
-            .await?;
-        Ok(ConnectResponse {
-            credential_id: stored.credential_id,
-            account: granted.account,
         })
     }
 
@@ -252,97 +199,6 @@ impl Vault {
             .await?
             .ok_or(VaultError::NotFound)?;
         Ok(metadata(row))
-    }
-
-    /// The access token for a Connector, renewed first when it is about to end. An `invalid` credential is not read.
-    pub async fn access_token(&self, request: CredentialRequest) -> Result<AccessTokenResponse, VaultError> {
-        let row = store::find_credential(&self.pool, request.workspace_id, request.credential_id)
-            .await?
-            .ok_or(VaultError::NotFound)?;
-        if row.status == CredentialStatus::Invalid {
-            return Err(VaultError::Invalid);
-        }
-        if !needs_refresh(&row, now_ms()) {
-            return self.open_access_token(&row, request.workspace_id);
-        }
-        self.refresh(request.workspace_id, request.credential_id).await
-    }
-
-    /// Renews the access token under the credential's lock. Whoever waited for the lock reads the row again and finds it
-    /// renewed already, so readers at the same time renew once. The lock is held through the call to the provider, at
-    /// most its timeout: it is the credential's alone, and nothing else waits on it.
-    async fn refresh(
-        &self,
-        workspace: WorkspaceId,
-        credential: CredentialId,
-    ) -> Result<AccessTokenResponse, VaultError> {
-        let mut tx = self.pool.begin().await?;
-        store::lock_credential(&mut *tx, credential).await?;
-        let row = store::find_credential(&mut *tx, workspace, credential)
-            .await?
-            .ok_or(VaultError::NotFound)?;
-        if row.status == CredentialStatus::Invalid {
-            return Err(VaultError::Invalid);
-        }
-        let now = now_ms();
-        if !needs_refresh(&row, now) {
-            return self.open_access_token(&row, workspace);
-        }
-        let refresh_token = match &row.encrypted_refresh_token {
-            Some(sealed) => Secret::new(self.open(&row, workspace, sealed, Field::RefreshToken)?),
-            None => return self.open_access_token(&row, workspace),
-        };
-        let provider = provider_name(row.provider);
-        match self.oauth.refresh(row.provider, &refresh_token, now).await {
-            Ok(refreshed) => {
-                let tokens = Tokens {
-                    access_token: refreshed.access_token,
-                    // A provider that keeps the refresh token answers without one; it is sealed again with the key of
-                    // now, as the two tokens of a row share one key version.
-                    refresh_token: Some(refreshed.refresh_token.unwrap_or(refresh_token)),
-                    access_token_expires_at_ms: refreshed.access_token_expires_at_ms,
-                };
-                let sealed = self.seal(workspace, row.connection, &tokens)?;
-                store::update_refreshed_tokens(&mut *tx, workspace, credential, row.connection, sealed)
-                    .await?
-                    .ok_or(VaultError::NotFound)?;
-                tx.commit().await?;
-                self.record_refresh(credential, provider, "refreshed");
-                Ok(AccessTokenResponse {
-                    access_token: tokens.access_token,
-                    access_token_expires_at_ms: tokens.access_token_expires_at_ms,
-                })
-            }
-            Err(OAuthError::Refused { invalid_grant: true }) => {
-                store::mark_invalid(&mut *tx, workspace, credential).await?;
-                tx.commit().await?;
-                self.record_refresh(credential, provider, "invalid");
-                Err(VaultError::Invalid)
-            }
-            Err(error) => {
-                self.record_refresh(credential, provider, "failed");
-                // The token in hand still works until its end: a provider down for a moment does not stop a sync.
-                if row
-                    .access_token_expires_at_ms
-                    .is_some_and(|expires_at| expires_at > now)
-                {
-                    return self.open_access_token(&row, workspace);
-                }
-                Err(match error {
-                    OAuthError::Unavailable(reason) => VaultError::ProviderUnavailable(reason),
-                    OAuthError::NotConfigured => VaultError::ProviderNotConfigured,
-                    OAuthError::Refused { .. } => VaultError::ProviderUnavailable("the provider refused the renewal"),
-                })
-            }
-        }
-    }
-
-    fn record_refresh(&self, credential: CredentialId, provider: &'static str, outcome: &'static str) {
-        self.refreshes.add(
-            1,
-            &[KeyValue::new("provider", provider), KeyValue::new("outcome", outcome)],
-        );
-        tracing::info!(credential = %credential, provider, outcome, "access token renewal");
     }
 
     fn open(
@@ -437,18 +293,6 @@ impl Vault {
             access_token_expires_at_ms: tokens.access_token_expires_at_ms,
         })
     }
-}
-
-/// The return address is the API's; the provider checks it against the one registered with the client.
-fn check_redirect(redirect_uri: &str) -> Result<(), VaultError> {
-    let valid = (redirect_uri.starts_with("https://") || redirect_uri.starts_with("http://"))
-        && redirect_uri.len() <= MAX_FIELD_BYTES;
-    if !valid {
-        return Err(VaultError::InvalidRequest(
-            "redirect_uri is not an http or https address".to_string(),
-        ));
-    }
-    Ok(())
 }
 
 fn check_account(account: &ConnectedAccount) -> Result<(), VaultError> {

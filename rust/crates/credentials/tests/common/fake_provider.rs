@@ -15,6 +15,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 use uuid::Uuid;
 
 pub const CLIENT_ID: &str = "fake-client-id";
@@ -43,6 +44,24 @@ struct Inner {
     token_prefix: String,
     /// Status of the next answer of the token endpoint, instead of answering it.
     fail_next_with: Option<u16>,
+    /// The next renewal says it arrived on the first and waits on the second before it answers.
+    held_refresh: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
+}
+
+/// A renewal held at the provider: the test knows when it arrived and decides when it answers.
+pub struct HeldRefresh {
+    arrived: oneshot::Receiver<()>,
+    release: oneshot::Sender<()>,
+}
+
+impl HeldRefresh {
+    pub async fn arrived(&mut self) {
+        (&mut self.arrived).await.expect("the held renewal arrives");
+    }
+
+    pub fn release(self) {
+        let _ = self.release.send(());
+    }
 }
 
 #[derive(Clone)]
@@ -123,6 +142,14 @@ impl FakeProvider {
         self.lock().refresh_delay = delay;
     }
 
+    /// The next renewal waits, after it arrives and before it answers, until the test releases it.
+    pub fn hold_next_refresh(&self) -> HeldRefresh {
+        let (arrived_tx, arrived) = oneshot::channel();
+        let (release, release_rx) = oneshot::channel();
+        self.lock().held_refresh = Some((arrived_tx, release_rx));
+        HeldRefresh { arrived, release }
+    }
+
     pub fn set_token_prefix(&self, prefix: &str) {
         self.lock().token_prefix = prefix.to_string();
     }
@@ -199,8 +226,15 @@ async fn grant(inner: &Shared, params: &HashMap<String, String>) -> Result<(Acco
     }
     let refreshing = params.get("grant_type").map(String::as_str) == Some("refresh_token");
     let account = if refreshing {
-        let delay = inner.lock().expect("state").refresh_delay;
+        let (delay, held) = {
+            let mut state = inner.lock().expect("state");
+            (state.refresh_delay, state.held_refresh.take())
+        };
         tokio::time::sleep(delay).await;
+        if let Some((arrived, release)) = held {
+            let _ = arrived.send(());
+            let _ = release.await;
+        }
         let mut state = inner.lock().expect("state");
         state.refreshes += 1;
         let token = params.get("refresh_token").cloned().unwrap_or_default();
