@@ -41,6 +41,17 @@ export const ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS = "gen_ai.usage.cache_wr
 export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
 
 /**
+ * #250: a call of a tool of a run, by the same convention: the tool's name, a name of our code, and how many results
+ * it gave the model. Never `gen_ai.tool.call.arguments` nor `gen_ai.tool.call.result`, which hold the query and what
+ * the tool read.
+ */
+export const GEN_AI_OPERATION_EXECUTE_TOOL = "execute_tool";
+export const ATTR_GEN_AI_TOOL_NAME = "gen_ai.tool.name";
+export const ATTR_AGORA_TOOL_RESULT_COUNT = "agora.tool.result_count";
+/** A tool's name: an identifier of our code (`search_library`). */
+export const TOOL_NAME = /^[a-z][a-z0-9_]*$/;
+
+/**
  * #22: the run a span belongs to, as the API names it (`run_…`). Never `run_id` nor `runId`: the Temporal interceptor
  * writes its own execution's id under those.
  */
@@ -120,6 +131,16 @@ export const METRIC_LIBRARY_ROOM_COLLECTION_CHANGE = "agora.library.room_collect
 export const ATTR_AGORA_ROOM_COLLECTION_CHANGE = "agora.room_collection.change";
 export const ATTR_AGORA_ROOM_COLLECTION_RESULT = "agora.room_collection.result";
 
+/**
+ * #250: the calls of the tools of the runs, by tool and by result (`found`, `empty`, `failed`), and the citations of
+ * the replies and the marks of refs the run never received, dropped from them, by count only. Never the run, the Room,
+ * the workspace, the query nor a chunk (ADR-0014).
+ */
+export const METRIC_RUN_TOOL_CALL_COUNT = "agora.run.tool.call.count";
+export const ATTR_AGORA_TOOL_RESULT = "agora.tool.result";
+export const METRIC_RUN_CITATION_COUNT = "agora.run.citation.count";
+export const METRIC_RUN_CITATION_DROPPED = "agora.run.citation.dropped";
+
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";
@@ -147,6 +168,9 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_AGORA_GEN_AI_COST_USD,
+  // A tool's call: which tool and how many results; never the query nor what it read (#250).
+  ATTR_GEN_AI_TOOL_NAME,
+  ATTR_AGORA_TOOL_RESULT_COUNT,
 ]);
 
 /** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */

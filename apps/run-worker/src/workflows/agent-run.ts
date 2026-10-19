@@ -86,8 +86,12 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
     if (generated.kind === "ended") return await settled(() => endRun(request, generated.outcome));
     // #20: a run at one of its limits posts nothing; the Room sees it stopped.
     if (generated.kind === "limit_reached") return await settled(() => endRun(request, generated.limit));
-    // A turn that finished as the cancellation arrived posts its whole reply: the run did finish.
-    return await settled(() => postReply(request, generated.text));
+    // A turn that finished as the cancellation arrived posts its whole reply: the run did finish. #250: with what it
+    // cites; a reply without citations, as every one before, posts with its text alone.
+    const { sources } = generated;
+    return await settled(() =>
+      sources === undefined ? postReply(request, generated.text) : postReply(request, generated.text, sources),
+    );
   } catch (error) {
     if (!isCancellation(error) || !workflowCancelled()) throw error;
     // #37, item 2: the workflow is cancelled, so its steps from here run where the cancellation does not reach. The

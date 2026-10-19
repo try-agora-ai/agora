@@ -11,13 +11,37 @@ export type AgentRuntimeInput = {
   /** Aborting it stops the call to the model. */
   signal: AbortSignal;
   /**
-   * #20: told the usage of each call to the model as it ends, failed ones included. Answering false stops the reply
-   * before the next call: the run reached one of its limits.
+   * #20: told the usage of each call to the model as it ends, failed ones included, and before any tool it asked for
+   * runs (ADR-0036). Answering false stops the reply there: the run reached one of its limits, and those tools do not
+   * run.
    */
   afterModelCall: (usage: AgentUsage) => boolean;
+  /**
+   * #250: asked after the tools a call asked for ran, before the next call: each one was a step, and a false stops
+   * the reply without that call.
+   */
+  mayCallModelAgain: () => boolean;
   /** #37: told of each event of the model's stream, a sign of life: a stream silent for too long has hung. */
   onProgress: () => void;
+  /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
+  tools?: AgentTool[] | undefined;
 };
+
+/**
+ * #250: a tool the agent decides to call, as many times as it wants within the run's limits. Its arguments are
+ * strings the model fills, all of them required. A tool that throws gives the model an error result, and the reply
+ * goes on.
+ */
+export type AgentTool = {
+  name: string;
+  description: string;
+  /** Each argument by name, with what the model is told it is. */
+  parameters: Record<string, { description: string }>;
+  execute(args: Record<string, string>, signal: AbortSignal): Promise<AgentToolOutput>;
+};
+
+/** What the model reads back (`content`), and how many results it holds, the only part that may be measured. */
+export type AgentToolOutput = { content: string; resultCount: number };
 
 /** The usage of one call to the model, or of every call in one reply, summed. */
 export type AgentUsage = {

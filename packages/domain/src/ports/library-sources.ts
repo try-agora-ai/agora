@@ -31,4 +31,9 @@ export type LibrarySources = {
   }): Promise<LibraryFile>;
   /** The files of the Connection, in its workspace, the newest first. */
   listFiles(workspaceId: string, connectionId: string): Promise<LibraryFile[]>;
+  /**
+   * #250: an address that downloads the file as it was sent, for a few minutes; undefined when the workspace has no
+   * such file.
+   */
+  fileUrl(workspaceId: string, fileId: string): Promise<string | undefined>;
 };

@@ -8,6 +8,7 @@ import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import type { Deps } from "../deps.ts";
+import { fileUrl } from "../files/file-url.ts";
 import { type FileView, listFiles } from "../files/list-files.ts";
 import { storeFile } from "../files/store-file.ts";
 import { enqueueUpsert, getDocumentUpsert } from "../upserts/upserts.ts";
@@ -120,6 +121,20 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
         return problem(c, 400, "invalid_request", "Invalid query");
       const files = await listFiles(deps, { workspaceId, connectionId });
       return c.json({ files: files.map(toStoredFile) } satisfies z.infer<typeof ConnectorsContract.FileListResponse>);
+    })
+    // #250: an address that downloads a file sent, for a few minutes: the API redirects to it whoever may open the
+    // file of a citation. The workspace is checked here too, so one workspace never gets another's file.
+    .get("/files/:fileId/url", async (c) => {
+      const query = ConnectorsContract.FileUrlQuery.safeParse(c.req.query());
+      const workspaceId = query.success ? fromPublicId("workspace", query.data.workspace_id) : undefined;
+      if (workspaceId === undefined) return problem(c, 400, "invalid_request", "Invalid query");
+      const fileId = fromPublicId("file", c.req.param("fileId"));
+      const url = fileId === undefined ? undefined : await fileUrl(deps, { workspaceId, fileId });
+      if (!url) return problem(c, 404, "not_found", "Not found");
+      return c.json({
+        url: url.url,
+        expires_at: url.expiresAt.toISOString(),
+      } satisfies z.infer<typeof ConnectorsContract.FileUrlResponse>);
     });
 
   return (

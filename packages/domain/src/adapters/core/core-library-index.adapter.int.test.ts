@@ -174,3 +174,73 @@ it("creates the data source of a Connection by its id, and returns the Core's id
     ],
   ]);
 });
+
+// fails if: the search does not send the filter of the slices, in the Core's prefixed ids, or the chunks come back
+// with the Core's prefixes (#250)
+it("searches with the filter of the slices and returns the chunks in the ids of the domain", async () => {
+  const core = await fakeCore({
+    "/v1/search": {
+      status: 200,
+      body: {
+        chunks: [
+          {
+            text: "We ship on Friday.",
+            score: 0.9,
+            document_id: "page-launch-plan",
+            data_source_id: `datasource_${SOURCE}`,
+            title: "Launch plan",
+            source_url: "https://www.notion.so/acme/launch-plan",
+            source_kind: "notion",
+            chunk_offset: 0,
+          },
+        ],
+      },
+    },
+  });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  const hits = await index.search(WORKSPACE, {
+    query: "when do we ship",
+    topK: 8,
+    slices: [{ dataSourceId: SOURCE }, { dataSourceId: SOURCE, nodeIds: ["page-launch"] }],
+  });
+
+  expect(hits).toEqual([
+    {
+      text: "We ship on Friday.",
+      documentId: "page-launch-plan",
+      dataSourceId: SOURCE,
+      title: "Launch plan",
+      sourceUrl: "https://www.notion.so/acme/launch-plan",
+      sourceKind: "notion",
+    },
+  ]);
+  expect(core.received.map((request) => [request.url, request.body])).toEqual([
+    [
+      "/v1/search",
+      {
+        query: "when do we ship",
+        top_k: 8,
+        filter: {
+          workspace_id: `workspace_${WORKSPACE}`,
+          slices: [
+            { data_source_id: `datasource_${SOURCE}` },
+            { data_source_id: `datasource_${SOURCE}`, descends_from: ["page-launch"] },
+          ],
+        },
+      },
+    ],
+  ]);
+});
+
+// fails if: a refusal of the search comes back as no chunks, or with the Core's detail, which may quote the query
+it("a refused search fails with the status and the code, never the Core's detail", async () => {
+  const core = await fakeCore({ "/v1/search": problem(400, "filter_empty") });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  const failure = await index
+    .search(WORKSPACE, { query: "when do we ship", topK: 8, slices: [{ dataSourceId: SOURCE }] })
+    .catch((error: unknown) => String(error));
+
+  expect(failure).toBe("CoreError: The Core answered 400 filter_empty");
+});

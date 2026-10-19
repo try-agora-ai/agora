@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   closeDb,
+  createCoreLibraryIndex,
   createDb,
   createJsonLogger,
   createPiAgentRuntime,
@@ -48,6 +49,8 @@ const deps = {
   clock: systemClock,
   logger,
   agentRuntime: createPiAgentRuntime({ apiKey: config.openai.apiKey, baseUrl: config.openai.baseUrl }),
+  // #250: the agent's search in the Room's Collections.
+  libraryIndex: createCoreLibraryIndex(config.core),
   // For the sweep that launches again a run whose launch by the API was lost (ADR-0034).
   runLauncher: createTemporalRunLauncher(config.temporal),
 };

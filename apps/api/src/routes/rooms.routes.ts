@@ -30,6 +30,7 @@ import { requireSession, requireWorkspace } from "../http/middlewares/session.ts
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { roomAgentRoutes } from "./room-agents.routes.ts";
+import { roomCitationRoutes } from "./room-citations.routes.ts";
 import { roomCollectionRoutes } from "./room-collections.routes.ts";
 import { roomMemberRoutes } from "./room-members.routes.ts";
 import { roomRunRoutes } from "./room-runs.routes.ts";
@@ -213,6 +214,7 @@ export const roomRoutes = (deps: Deps) =>
     })
     // The sub-apps sit behind the session and workspace check above.
     .route("/", roomAgentRoutes(deps))
+    .route("/", roomCitationRoutes(deps))
     .route("/", roomCollectionRoutes(deps))
     .route("/", roomMemberRoutes(deps))
     .route("/", roomRunRoutes(deps));

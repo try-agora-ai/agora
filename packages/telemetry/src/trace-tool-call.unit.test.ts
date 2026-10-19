@@ -1,0 +1,58 @@
+import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
+import { afterEach, expect, it } from "vitest";
+import { safeSpanExporter } from "./safe-span-exporter.ts";
+import { traceToolCall } from "./telemetry.ts";
+
+// #250: each call of a tool of a run is a span, as the generative AI convention names it, through the safe exporter.
+
+const memory = new InMemorySpanExporter();
+trace.setGlobalTracerProvider(
+  new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(safeSpanExporter(memory))] }),
+);
+afterEach(() => memory.reset());
+
+const canary = "zzcanary-private-content";
+
+// fails if: a call of a tool leaves no span, or one without the tool or the count of results, or with what it read
+it("a call of a tool becomes a span with the tool and its count of results, and nothing it read", async () => {
+  const output = await traceToolCall("search_library", async () => ({ content: canary, resultCount: 3 }));
+
+  expect(output.content).toBe(canary);
+  const [span] = memory.getFinishedSpans();
+  expect(span?.name).toBe("execute_tool search_library");
+  expect(span?.kind).toBe(SpanKind.INTERNAL);
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": "search_library",
+    "agora.tool.result_count": 3,
+  });
+  expect(span?.status).toEqual({ code: SpanStatusCode.UNSET });
+  expect(JSON.stringify(span)).not.toContain(canary);
+});
+
+// fails if: a tool that throws leaves a span that looks like success, or carries the error's message
+it("a tool that throws leaves its span failed, with the error's type only", async () => {
+  const failure = await traceToolCall("search_library", async () => {
+    throw new TypeError(canary);
+  }).catch((error: unknown) => error);
+
+  expect(failure).toBeInstanceOf(TypeError);
+  const [span] = memory.getFinishedSpans();
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": "search_library",
+    "error.type": "TypeError",
+  });
+  expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+  expect(JSON.stringify(span)).not.toContain(canary);
+});
+
+// fails if: a span named like a tool's but with something a person wrote in the name leaves with that name
+it("a span named like a tool's leaves under that name only when the tool is a name of the code", () => {
+  const tracer = trace.getTracer("test");
+  tracer.startSpan("execute_tool search_library").end();
+  tracer.startSpan(`execute_tool ${canary} said`).end();
+
+  expect(memory.getFinishedSpans().map((span) => span.name)).toEqual(["execute_tool search_library", "span"]);
+});

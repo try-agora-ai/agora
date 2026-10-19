@@ -1,4 +1,5 @@
 export { changeRunState } from "./change-run-state.ts";
+export type { RetrievedSource } from "./citations.ts";
 export { dismissRun } from "./dismiss-run.ts";
 export { endCancelledRun } from "./end-cancelled-run.ts";
 export { endRunWithoutReply } from "./end-run-without-reply.ts";

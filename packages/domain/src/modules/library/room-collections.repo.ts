@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { collection, roomCollection } from "./library.schema.ts";
+import { collection, collectionItem, roomCollection } from "./library.schema.ts";
 
 /** A Collection linked to the Room: its current name, and who linked it and when. */
 export type RoomCollectionRecord = { collectionId: string; name: string; linkedBy: string; linkedAt: Date };
@@ -30,6 +30,51 @@ export async function listRoomCollectionRecords(
     )
     .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.roomId, roomId)))
     .orderBy(asc(sql`lower(${collection.name})`), asc(collection.id));
+}
+
+/**
+ * #250: the active items of the active Collections linked to the Room now, what its search may see. Read at each
+ * search, so a Collection unlinked during a run is gone from its next one.
+ */
+export async function listRoomSearchItems(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+): Promise<Array<{ dataSourceId: string; nodeId: string | null }>> {
+  return db
+    .selectDistinct({ dataSourceId: collectionItem.dataSourceId, nodeId: collectionItem.nodeId })
+    .from(roomCollection)
+    .innerJoin(
+      collection,
+      and(eq(collection.workspaceId, roomCollection.workspaceId), eq(collection.id, roomCollection.collectionId)),
+    )
+    .innerJoin(
+      collectionItem,
+      and(
+        eq(collectionItem.workspaceId, roomCollection.workspaceId),
+        eq(collectionItem.collectionId, roomCollection.collectionId),
+      ),
+    )
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        eq(collection.status, "active"),
+        eq(collectionItem.status, "active"),
+      ),
+    )
+    .orderBy(asc(collectionItem.dataSourceId), asc(collectionItem.nodeId));
+}
+
+/** #250: whether any Collection is linked to the Room now: the run offers its search only then. */
+export async function hasRoomCollections(db: Db | Tx, auth: AuthContext, roomId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: roomCollection.id })
+    .from(roomCollection)
+    .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.roomId, roomId)))
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Whether the Collection is linked to the Room now. */

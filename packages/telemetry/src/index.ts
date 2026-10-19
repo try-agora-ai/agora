@@ -10,6 +10,8 @@ export {
   traceFields,
   traceModelCall,
   traceRequest,
+  traceToolCall,
   workflowSpans,
 } from "./telemetry.ts";
+export { recordReplyCitations } from "./tool-metrics.ts";
 export { recordUpsertEnd } from "./upsert-metrics.ts";
