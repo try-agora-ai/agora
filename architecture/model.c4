@@ -212,6 +212,8 @@ model {
           Agents entram na Room por room_agent (agent.added, agent.removed); as menções
           vêm por id, nunca lidas do texto, e são conferidas dentro do escritor único
           (agent na Room e não arquivado, pessoa ativa), recusando a mensagem inteira (#17).
+          As Collections vinculadas entram pelo mesmo escritor (collection.added,
+          collection.removed), chamado pela Library (#248).
           Publica no Redis só após o commit.
           O Owner lê toda Room do workspace sem ser membro; cada abertura grava
           owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
@@ -314,10 +316,13 @@ model {
           Navega pela árvore de cada data source e confere os nós escolhidos no
           Library Index, pela porta LibraryIndex (ADR-0045). Guarda as Connections; a
           de arquivos (`files`) nasce com o primeiro envio, e os arquivos vão aos
-          Connectors pela porta LibrarySources (ADR-0046). O Owner conecta o Notion e
-          o Drive por OAuth com um state de uso único, guardado só pelo hash; o cofre
-          monta o endereço e troca o código, e a Connection guarda quem conectou, quando
-          e a conta (ADR-0044, #247).
+          Connectors pela porta LibrarySources (ADR-0046). Vincula Collections às
+          Rooms e as desvincula (room_collection), com collection.added e
+          collection.removed gravados pelo escritor único da Room na mesma transação,
+          e recusa remover uma Collection vinculada (#248, ADR-0047). O Owner conecta
+          o Notion e o Drive por OAuth com um state de uso único, guardado só pelo hash;
+          o cofre monta o endereço e troca o código, e a Connection guarda quem
+          conectou, quando e a conta (ADR-0044, #247).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -721,6 +726,7 @@ model {
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria), status de sync'
   agora.api.library -> agora.api.attention 'avisa o Owner'
+  agora.api.library -> agora.api.roomEngine 'vincula e desvincula Collections da Room pelo appendEvent, na mesma transação (collection.added, collection.removed)'
   agora.api.catalog -> agora.oauth 'conexões de servidores MCP'
 
   temporal -[async]-> agora.runWorker.runExecutor 'entrega tarefas do workflow'

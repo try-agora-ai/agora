@@ -53,7 +53,8 @@ type CollectionError =
   | { code: "forbidden" }
   | { code: "collection_name_taken" }
   | { code: "data_source_not_found" }
-  | { code: "node_not_found" };
+  | { code: "node_not_found" }
+  | { code: "collection_in_use"; roomCount: number };
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
 function collectionProblem(c: Context, error: CollectionError) {
@@ -90,6 +91,15 @@ function collectionProblem(c: Context, error: CollectionError) {
         code: "node_not_found",
         title: "An item is not available",
         detail: "items: One of the pages or folders chosen is no longer in its data source.",
+      });
+    // #248: the web names how many Rooms to unlink it from first.
+    case "collection_in_use":
+      return problem(c, {
+        status: 409,
+        code: "collection_in_use",
+        title: "The Collection is in use",
+        detail: `It is linked to ${error.roomCount === 1 ? "a Room" : `${error.roomCount} Rooms`}. Unlink it first.`,
+        roomCount: error.roomCount,
       });
     default:
       return assertNever(error);

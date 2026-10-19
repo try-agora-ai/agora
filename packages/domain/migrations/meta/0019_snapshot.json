@@ -1,5 +1,5 @@
 {
-  "id": "d852c990-1506-42db-b676-eeb89d0d318f",
+  "id": "839c0728-f0e7-4e10-aed6-fea777a31be9",
   "prevId": "f9cc87d0-60f7-4420-b26d-43dd9b879726",
   "version": "7",
   "dialect": "postgresql",
@@ -1540,42 +1540,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "connected_by": {
-          "name": "connected_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "connected_at": {
-          "name": "connected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_name": {
-          "name": "account_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_email": {
-          "name": "account_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credential_id": {
-          "name": "credential_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -1609,31 +1573,12 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "connection_connected_by_fk": {
-          "name": "connection_connected_by_fk",
-          "tableFrom": "connection",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "connected_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "connection_oauth_check": {
-          "name": "connection_oauth_check",
-          "value": "(\"connection\".\"kind\" = 'files') = (\"connection\".\"connected_by\" is null and \"connection\".\"connected_at\" is null and \"connection\".\"account_id\" is null and \"connection\".\"credential_id\" is null)"
-        },
         "connection_kind_check": {
           "name": "connection_kind_check",
           "value": "\"connection\".\"kind\" in ('files', 'notion', 'google_drive')"
@@ -1649,8 +1594,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.oauth_state": {
-      "name": "oauth_state",
+    "public.room_collection": {
+      "name": "room_collection",
       "schema": "",
       "columns": {
         "id": {
@@ -1665,21 +1610,21 @@
           "primaryKey": false,
           "notNull": true
         },
-        "user_id": {
-          "name": "user_id",
+        "room_id": {
+          "name": "room_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "provider": {
-          "name": "provider",
-          "type": "text",
+        "collection_id": {
+          "name": "collection_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "state_hash": {
-          "name": "state_hash",
-          "type": "text",
+        "linked_by": {
+          "name": "linked_by",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
@@ -1689,41 +1634,124 @@
           "primaryKey": false,
           "notNull": true
         },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
+        "status": {
+          "name": "status",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "consumed_at": {
-          "name": "consumed_at",
+        "removed_by": {
+          "name": "removed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "room_collection_room_id_collection_id_active_key": {
+          "name": "room_collection_room_id_collection_id_active_key",
+          "columns": [
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "collection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"room_collection\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "room_collection_workspace_id_collection_id_idx": {
+          "name": "room_collection_workspace_id_collection_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "collection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"room_collection\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
-        "oauth_state_workspace_id_workspace_id_fk": {
-          "name": "oauth_state_workspace_id_workspace_id_fk",
-          "tableFrom": "oauth_state",
-          "tableTo": "workspace",
+        "room_collection_room_fk": {
+          "name": "room_collection_room_fk",
+          "tableFrom": "room_collection",
+          "tableTo": "room",
           "columnsFrom": [
-            "workspace_id"
+            "workspace_id",
+            "room_id"
           ],
           "columnsTo": [
+            "workspace_id",
             "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "oauth_state_user_fk": {
-          "name": "oauth_state_user_fk",
-          "tableFrom": "oauth_state",
+        "room_collection_collection_fk": {
+          "name": "room_collection_collection_fk",
+          "tableFrom": "room_collection",
+          "tableTo": "collection",
+          "columnsFrom": [
+            "workspace_id",
+            "collection_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "room_collection_linked_by_fk": {
+          "name": "room_collection_linked_by_fk",
+          "tableFrom": "room_collection",
           "tableTo": "workspace_member",
           "columnsFrom": [
             "workspace_id",
+            "linked_by"
+          ],
+          "columnsTo": [
+            "workspace_id",
             "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "room_collection_removed_by_fk": {
+          "name": "room_collection_removed_by_fk",
+          "tableFrom": "room_collection",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "removed_by"
           ],
           "columnsTo": [
             "workspace_id",
@@ -1734,20 +1762,20 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "oauth_state_state_hash_unique": {
-          "name": "oauth_state_state_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "state_hash"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "oauth_state_provider_check": {
-          "name": "oauth_state_provider_check",
-          "value": "\"oauth_state\".\"provider\" in ('notion', 'google_drive')"
+        "room_collection_status_check": {
+          "name": "room_collection_status_check",
+          "value": "\"room_collection\".\"status\" in ('active', 'removed')"
+        },
+        "room_collection_removed_at_check": {
+          "name": "room_collection_removed_at_check",
+          "value": "(\"room_collection\".\"status\" = 'removed') = (\"room_collection\".\"removed_at\" is not null)"
+        },
+        "room_collection_removed_by_check": {
+          "name": "room_collection_removed_by_check",
+          "value": "(\"room_collection\".\"removed_at\" is null) = (\"room_collection\".\"removed_by\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -2329,7 +2357,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",

@@ -4,13 +4,17 @@ export { type CompleteConnectionError, completeConnection } from "./complete-con
 export { createCollection } from "./create-collection.ts";
 export { getCollection } from "./get-collection.ts";
 export { grantAccess } from "./grant-access.ts";
+export { linkCollection } from "./link-collection.ts";
 export { listCollections } from "./list-collections.ts";
 export { listConnections, type SourceConnectionView } from "./list-connections.ts";
 export { listGrants } from "./list-grants.ts";
 export { listLibraryFiles } from "./list-library-files.ts";
+export { listLinkableCollections } from "./list-linkable-collections.ts";
+export { listRoomCollections } from "./list-room-collections.ts";
 export { removeCollection } from "./remove-collection.ts";
 export { renameCollection } from "./rename-collection.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { setCollectionItems } from "./set-collection-items.ts";
 export { startConnection } from "./start-connection.ts";
+export { unlinkCollection } from "./unlink-collection.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

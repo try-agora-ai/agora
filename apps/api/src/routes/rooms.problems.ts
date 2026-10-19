@@ -4,10 +4,13 @@ import type {
   changeMemberRole,
   dismissRun,
   joinRoom,
+  linkCollection,
+  listLinkableCollections,
   removeRoomAgent,
   removeRoomMember,
   renameRoom,
   retryRun,
+  unlinkCollection,
 } from "@agora/domain";
 import type { ProblemInput } from "../http/problem.ts";
 
@@ -107,6 +110,38 @@ export function roomAgentProblem(error: RoomAgentError): ProblemInput<404 | 403 
         code: "already_a_member",
         title: "Already in the Room",
         detail: "This agent is already in the Room.",
+      };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}
+
+type RoomCollectionError = Exclude<
+  Awaited<
+    ReturnType<typeof linkCollection> | ReturnType<typeof unlinkCollection> | ReturnType<typeof listLinkableCollections>
+  >,
+  { ok: true }
+>["error"];
+
+export function roomCollectionProblem(error: RoomCollectionError): ProblemInput<404 | 403 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    // #248: a Collection the admin does not see reads as one that does not exist (ADR-0045).
+    case "collection_not_found":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This Collection is not available to you." };
+    case "collection_not_in_room":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This Collection is not in the Room." };
+    case "not_room_admin":
+      return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can do this." };
+    case "collection_already_in_room":
+      return {
+        status: 409,
+        code: "already_a_member",
+        title: "Already in the Room",
+        detail: "The Room already uses this Collection.",
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
