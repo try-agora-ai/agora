@@ -14,7 +14,7 @@ export function SourceIcon({ source, className }: { source: Source; className?: 
       data-source={source}
       className={cn(
         "inline-flex size-4 shrink-0 items-center justify-center rounded-sm",
-        source === "notion" && "bg-foreground text-[10px] leading-none font-bold text-background",
+        source === "notion" && "bg-foreground text-11 leading-none font-bold text-background",
         source === "google_drive" && "bg-accent text-accent-foreground",
         source === "file" && "border border-border bg-background text-muted-foreground",
         className,

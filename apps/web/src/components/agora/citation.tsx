@@ -12,7 +12,7 @@ const CLOSE_DELAY_MS = 150;
 // pen.dev: Conversation / Citation, State=Default; Hover and Focus fill with the accent. The ring of Focus is the
 // outline every link and button of the app has (index.css).
 const NUMBER_CLASS =
-  "mx-0.5 inline-flex h-5 items-center gap-1 rounded-sm border border-border bg-background px-1 align-middle text-[11px] leading-none font-medium text-foreground no-underline hover:border-accent hover:bg-accent hover:text-accent-foreground focus-visible:border-accent focus-visible:bg-accent focus-visible:text-accent-foreground";
+  "mx-0.5 inline-flex h-5 items-center gap-1 rounded-sm border border-border bg-background px-1 align-middle text-11 leading-none font-medium text-foreground no-underline hover:border-accent hover:bg-accent hover:text-accent-foreground focus-visible:border-accent focus-visible:bg-accent focus-visible:text-accent-foreground";
 
 /** How a source opens: in another tab, without handing the Room's page to it. */
 export const openInNewTab = { target: "_blank", rel: "noopener noreferrer" } as const;
