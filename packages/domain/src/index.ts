@@ -56,8 +56,8 @@ export {
   renameCollection,
   revokeAccess,
   setCollectionItems,
-  uploadLibraryFile,
   unlinkCollection,
+  uploadLibraryFile,
 } from "./modules/library/index.ts";
 export {
   acceptInviteIntoDefaultRoom,

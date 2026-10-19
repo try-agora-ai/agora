@@ -13,5 +13,5 @@ export { removeCollection } from "./remove-collection.ts";
 export { renameCollection } from "./rename-collection.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { setCollectionItems } from "./set-collection-items.ts";
-export { uploadLibraryFile } from "./upload-library-file.ts";
 export { unlinkCollection } from "./unlink-collection.ts";
+export { uploadLibraryFile } from "./upload-library-file.ts";
