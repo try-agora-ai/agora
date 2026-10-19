@@ -125,7 +125,11 @@ async function generate(
         record(afterModelCall(spent, usage));
         return reachedLimit(spent, input.limits) === null;
       },
-      mayCallModelAgain: () => reachedLimit(spent, input.limits) === null,
+      // ADR-0036: the time the tools took counts before the next call; the last record is from before they ran.
+      mayCallModelAgain: () => {
+        record(spent);
+        return reachedLimit(spent, input.limits) === null;
+      },
     });
   } finally {
     record(spent);
