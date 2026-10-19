@@ -26,6 +26,8 @@ type Props = {
   size?: "small" | "medium";
   /** The main action waits for something to be chosen. */
   submitDisabled?: boolean;
+  /** Nothing to submit (pen.dev: Add · No access, design/242-room-collections): only Close is left. */
+  closeOnly?: boolean;
   children: ReactNode;
 };
 
@@ -49,6 +51,7 @@ export function FormDialog({
   submitError,
   size = "small",
   submitDisabled = false,
+  closeOnly = false,
   children,
 }: Props) {
   function submit(event: FormEvent) {
@@ -83,12 +86,14 @@ export function FormDialog({
             )}
             <DialogFooter className="m-0 flex-row items-center rounded-none border-0 bg-transparent p-0 sm:justify-end">
               <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
-                Cancel
+                {closeOnly ? "Close" : "Cancel"}
               </Button>
-              <Button type="submit" disabled={submitting || submitDisabled}>
-                {submitting && <Spinner aria-hidden="true" />}
-                {submitting ? (submittingLabel ?? submitLabel) : submitLabel}
-              </Button>
+              {!closeOnly && (
+                <Button type="submit" disabled={submitting || submitDisabled}>
+                  {submitting && <Spinner aria-hidden="true" />}
+                  {submitting ? (submittingLabel ?? submitLabel) : submitLabel}
+                </Button>
+              )}
             </DialogFooter>
           </div>
         </form>
