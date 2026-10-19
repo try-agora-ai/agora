@@ -170,10 +170,11 @@ export const connection = pgTable(
       columns: [table.workspaceId, table.connectedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    // Notion and Drive are connected by a person, with an account and a credential; the files are sent, not connected.
+    // Notion and Drive are connected by a person, with an account and a credential, all four or none of them, as the
+    // lists read them; the files are sent, not connected, and have none.
     check(
       "connection_oauth_check",
-      sql`(${table.kind} = 'files') = (${table.connectedBy} is null and ${table.connectedAt} is null and ${table.accountId} is null and ${table.credentialId} is null)`,
+      sql`case when ${table.kind} = 'files' then ${table.connectedBy} is null and ${table.connectedAt} is null and ${table.accountId} is null and ${table.credentialId} is null else ${table.connectedBy} is not null and ${table.connectedAt} is not null and ${table.accountId} is not null and ${table.credentialId} is not null end`,
     ),
     // One active Connection of the files per workspace: two first files sent at the same time create one (#246).
     uniqueIndex("connection_workspace_id_files_active_key")
