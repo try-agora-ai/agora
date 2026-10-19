@@ -616,3 +616,48 @@ it("a root the Owner no longer selects leaves the search after the sweep, with t
   );
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 1, failed: 0 });
 });
+
+// fails if: a token Notion refuses during the cycles leaves the connector as synced, though nothing it shows is kept up
+// to date any more
+it("a token Notion refuses during the cycles ends the sync in error", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+  await selectAndSync(service, [node(ACME.handbook)]);
+
+  notion.refuseToken();
+  const handle = env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? ""));
+  const result = await running(service, () => handle.result());
+
+  expect(result).toEqual({ status: "error", errorCode: "notion_unauthorized" });
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "notion_unauthorized", documents: 6 });
+});
+
+// fails if: a cycle or a sweep logs without its counts or its duration, or with a title (ADR-0014)
+it("each cycle and each sweep log their counts and how long they took, without a title", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS });
+  await ensureConnector(service);
+  await selectAndSync(service, [node(ACME.handbook)]);
+  const leave = "1a2b3c4d-0005-4000-8000-000000000005";
+
+  notion.addPage({ id: leave, parentId: ACME.holidays, title: "Parental leave", paragraphs: ["Twenty weeks."] });
+  notion.trashPage(ACME.regional);
+  const lines = () => service.logs.map((line) => z.record(z.string(), z.unknown()).parse(JSON.parse(line)));
+  await running(service, () =>
+    expect
+      .poll(
+        () =>
+          lines().some((line) => line.msg === "notion sweep finished" && line.removed === 1) &&
+          lines().some((line) => line.msg === "notion cycle finished" && line.created === 1),
+        { timeout: 30_000, interval: 100 },
+      )
+      .toBe(true),
+  );
+
+  const cycle = lines().find((line) => line.msg === "notion cycle finished" && line.created === 1);
+  const sweep = lines().find((line) => line.msg === "notion sweep finished" && line.removed === 1);
+  expect(cycle).toMatchObject({ workspaceId: toPublicId("workspace", workspaceA), created: 1, edited: 1 });
+  // Holidays, edited, is on the work list again: the sweep checks the five other documents the sync read.
+  expect(sweep).toMatchObject({ connectionId: toPublicId("connection", connectionId), checked: 5, removed: 1 });
+  expect([typeof cycle?.durationMs, typeof sweep?.durationMs]).toEqual(["number", "number"]);
+  expect(service.logs.join("\n")).not.toMatch(/Parental leave|Regional holidays|Handbook/);
+});
