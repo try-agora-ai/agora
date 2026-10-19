@@ -12,6 +12,14 @@ export type IndexedNode = { id: string; title: string; kind: string; hasChildren
 export type NodePage = { nodes: IndexedNode[]; nextCursor: string | null };
 
 export type LibraryIndex = {
+  /**
+   * The data source of a Connection (#246), created the first time: the same `connectionId` gives the same data
+   * source, so callers racing for it get one. Returns its id.
+   */
+  ensureDataSource(
+    workspaceId: string,
+    connection: { connectionId: string; name: string; kind: DataSourceKind },
+  ): Promise<string>;
   /** Every data source of the workspace, by name. */
   listDataSources(workspaceId: string): Promise<IndexedDataSource[]>;
   /**

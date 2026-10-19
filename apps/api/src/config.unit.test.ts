@@ -83,6 +83,7 @@ it("uses the defaults when only the required variables are set", () => {
     fullErrorStack: false,
     devSignIn: false,
     ownerOpeningWindowMs: 1_800_000,
+    libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt"] },
     resend: { apiKey: "re_config_test_key", from: "Ágora <no-reply@tryagora.ai>" },
   });
 });
@@ -243,4 +244,48 @@ it("reads the Core's address with its token, and without both the Library has no
   expect(() => loadConfig({ ...valid, CORE_URL: core.CORE_URL })).toThrow("CORE_API_TOKEN is required");
   expect(() => loadConfig({ ...valid, CORE_API_TOKEN: core.CORE_API_TOKEN })).toThrow("CORE_URL is required");
   expect(() => loadConfig({ ...valid, ...core, CORE_API_TOKEN: "short" })).toThrow("CORE_API_TOKEN is invalid");
+});
+
+// fails if: the Connectors' address and token are not read together, or a short token starts the API (#246)
+it("reads the Connectors' address with its token, and without both the Library has no Connectors", () => {
+  const connectors = {
+    CONNECTORS_URL: "http://connectors.internal:3300",
+    CONNECTORS_API_TOKEN: "a-token-of-at-least-thirty-two-chars",
+  };
+
+  expect(loadConfig({ ...valid, ...connectors }).connectors).toEqual({
+    url: "http://connectors.internal:3300",
+    token: "a-token-of-at-least-thirty-two-chars",
+  });
+  expect(loadConfig(valid).connectors).toBeUndefined();
+  expect(() => loadConfig({ ...valid, CONNECTORS_URL: connectors.CONNECTORS_URL })).toThrow(
+    "CONNECTORS_API_TOKEN is required",
+  );
+  expect(() => loadConfig({ ...valid, CONNECTORS_API_TOKEN: connectors.CONNECTORS_API_TOKEN })).toThrow(
+    "CONNECTORS_URL is required",
+  );
+  expect(() => loadConfig({ ...valid, ...connectors, CONNECTORS_API_TOKEN: "short" })).toThrow(
+    "CONNECTORS_API_TOKEN is invalid",
+  );
+});
+
+// fails if: the limits of a file sent to the Library are not 50 MB of MD or TXT by default, or not the configured ones
+it.each([
+  { env: {}, want: { maxBytes: 52_428_800, kinds: ["md", "txt"] } },
+  {
+    env: { LIBRARY_UPLOAD_MAX_BYTES: "1048576", LIBRARY_UPLOAD_TYPES: "md" },
+    want: { maxBytes: 1_048_576, kinds: ["md"] },
+  },
+  { env: { LIBRARY_UPLOAD_TYPES: " txt , md " }, want: { maxBytes: 52_428_800, kinds: ["txt", "md"] } },
+])("a file sent to the Library may be $want", ({ env, want }) => {
+  expect(loadConfig({ ...valid, ...env }).libraryUpload).toEqual(want);
+});
+
+// fails if: the API starts with a type the Library cannot take yet, or with no limit at all
+it.each([
+  { env: { LIBRARY_UPLOAD_TYPES: "md,pdf" }, error: "LIBRARY_UPLOAD_TYPES is invalid" },
+  { env: { LIBRARY_UPLOAD_TYPES: "," }, error: "LIBRARY_UPLOAD_TYPES is invalid" },
+  { env: { LIBRARY_UPLOAD_MAX_BYTES: "0" }, error: "LIBRARY_UPLOAD_MAX_BYTES is invalid" },
+])("refuses to start with $env", ({ env, error }) => {
+  expect(() => loadConfig({ ...valid, ...env })).toThrow(error);
 });

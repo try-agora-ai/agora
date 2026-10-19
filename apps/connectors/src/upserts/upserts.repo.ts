@@ -1,12 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
-import type { Db } from "../db/db.ts";
+import type { Db, Tx } from "../db/db.ts";
 import { documentUpsert } from "../db/schema.ts";
 
 // The only functions that touch `document_upsert`. Each one is limited to the workspace it is given.
 
 export type UpsertRow = typeof documentUpsert.$inferSelect;
 
-export async function insertUpsert(db: Db, row: typeof documentUpsert.$inferInsert): Promise<void> {
+export async function insertUpsert(db: Db | Tx, row: typeof documentUpsert.$inferInsert): Promise<void> {
   await db.insert(documentUpsert).values(row);
 }
 

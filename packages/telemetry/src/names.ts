@@ -109,6 +109,10 @@ export const ATTR_AGORA_UPSERT_STATUS = "agora.upsert.status";
  */
 export const METRIC_LIBRARY_GRANT_ACTIVE = "agora.library.grant.active";
 
+/** #246: the files sent to the Library, by outcome only; never the workspace, the name nor the size (ADR-0014). */
+export const METRIC_LIBRARY_UPLOAD_COUNT = "agora.library.upload.count";
+export const ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME = "agora.library.upload.outcome";
+
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";

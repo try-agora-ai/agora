@@ -1,9 +1,14 @@
-import { metrics, type UpDownCounter } from "@opentelemetry/api";
-import { METRIC_LIBRARY_GRANT_ACTIVE } from "./names.ts";
+import { type Counter, metrics, type UpDownCounter } from "@opentelemetry/api";
+import {
+  ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME,
+  METRIC_LIBRARY_GRANT_ACTIVE,
+  METRIC_LIBRARY_UPLOAD_COUNT,
+} from "./names.ts";
 
 // #245: the metrics of the Library. The provider that exports them is registered by `startTelemetry`.
 
 let activeGrants: UpDownCounter | undefined;
+let uploads: Counter | undefined;
 
 /**
  * A grant given or revoked (#245) moves the count of active grants by one, without any attribute. Each process counts
@@ -17,4 +22,16 @@ export function recordGrantChange(change: "grant" | "revoke"): void {
     description: "Access to Collections granted and not revoked",
   });
   activeGrants.add(change === "grant" ? 1 : -1);
+}
+
+/** What became of a file sent to the Library (#246): handed to the Connectors, or refused and why. */
+export type LibraryUploadOutcome = "accepted" | "forbidden" | "file_too_large" | "file_type_not_supported";
+
+/** A file sent to the Library (#246), counted by its outcome only: no workspace, name nor size (ADR-0014). */
+export function recordLibraryUpload(outcome: LibraryUploadOutcome): void {
+  uploads ??= metrics.getMeter("@agora/telemetry").createCounter(METRIC_LIBRARY_UPLOAD_COUNT, {
+    unit: "{file}",
+    description: "Files sent to the Library, by outcome",
+  });
+  uploads.add(1, { [ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME]: outcome });
 }

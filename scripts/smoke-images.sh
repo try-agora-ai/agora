@@ -335,7 +335,9 @@ docker run -d --name "$id-otlp-core" --network "$id" --network-alias otlp-core -
       res.writeHead(200).end();
     });
   }).listen(4318);' >/dev/null
-start_core -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp-core:4318 -e OTEL_SERVICE_NAME=agora-core-smoke
+# A low ceiling of text, so a small file sent to the Connectors below is cut by it (#246).
+start_core -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp-core:4318 -e OTEL_SERVICE_NAME=agora-core-smoke \
+  -e CORE_MAX_DOCUMENT_TEXT_BYTES=4096
 core="http://$(docker port "$id-core" 3100/tcp | head -n1)"
 wait_for "GET /health on the core, started a second time" curl -fsS "$core/health"
 workspace=workspace_0199e5c2-0000-7000-8000-000000000002
@@ -420,6 +422,27 @@ found=$(curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_toke
   -d "{\"query\":\"canary midnight\",\"top_k\":3,\"filter\":{\"workspace_id\":\"$workspace\",\"slices\":[{\"data_source_id\":\"$data_source\"}]}}")
 echo "$found" | grep -q '"document_id":"smoke-page"' ||
   { echo "the Core's search did not find the document the queue took to it; got: $found" >&2; exit 1; }
+
+# fails if: a file sent to the Connectors does not reach the Core's data source of its Connection, where a search
+# inside that data source finds it, or a text past the Core's ceiling is not listed as indexed and cut (#246)
+echo "== connectors: a file sent is indexed and found in its data source; one past the ceiling is cut"
+connection=connection_0199e5c2-0000-7000-8000-0000000000c1
+send_file() { # send_file <name> <kind>, the file's text on the standard input
+  curl -fsS -X POST "$connectors/v1/files" -H "authorization: Bearer $connectors_token" -F "file=@-" \
+    -F "metadata={\"workspace_id\":\"$workspace\",\"connection_id\":\"$connection\",\"data_source_id\":\"$data_source\",\"name\":\"$1\",\"kind\":\"$2\"}"
+}
+file_id_of() { sed -E 's/.*"file_id":"([^"]+)".*/\1/'; }
+plan=$(printf '# Plan\nThe lighthouse keeper counts herons at dawn.\n' | send_file Plan.md md | file_id_of)
+long=$(head -c 5000 /dev/zero | tr '\0' 'a' | send_file Long.txt txt | file_id_of)
+files="$connectors/v1/files?workspace_id=$workspace&connection_id=$connection"
+wait_for "the Markdown file indexed; check the Connectors' logs" \
+  sh -c "curl -fsS -H 'authorization: Bearer $connectors_token' '$files' | grep -Eq '\"file_id\":\"$plan\"[^}]*\"status\":\"indexed\"'"
+wait_for "the text past the Core's ceiling indexed and cut, with the 4096 bytes the Core kept" \
+  sh -c "curl -fsS -H 'authorization: Bearer $connectors_token' '$files' | grep -Eq '\"file_id\":\"$long\"[^}]*\"status\":\"truncated\",\"text_bytes\":4096'"
+found=$(curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_token" -H "content-type: application/json" \
+  -d "{\"query\":\"lighthouse herons\",\"top_k\":3,\"filter\":{\"workspace_id\":\"$workspace\",\"slices\":[{\"data_source_id\":\"$data_source\"}]}}")
+echo "$found" | grep -q "\"document_id\":\"$plan\"" ||
+  { echo "the Core's search in the data source did not find the file sent; got: $found" >&2; exit 1; }
 wait_for "the upsert's workflow span at the OTLP receiver; check workflowInterceptorModules in apps/connectors" \
   sh -c "docker logs '$id-otlp-connectors' 2>&1 | grep -q 'workflow span'"
 docker rm -f -v "$id-connectors" "$id-otlp-connectors" "$id-s3" "$id-core" "$id-otlp-core" "$id-qdrant" >/dev/null

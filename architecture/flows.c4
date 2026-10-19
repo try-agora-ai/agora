@@ -157,6 +157,26 @@ views {
     agora.web <- agora.api.gateway 'Collection disponível; páginas novas dentro dos itens entram sozinhas'
   }
 
+  dynamic view fluxoArquivo {
+    title 'Fluxo 3d · Enviar um arquivo à Library'
+    description '''
+      Só o Owner envia (#246). A API confere o papel, o tamanho e o tipo antes de
+      repassar; a Connection de arquivos do workspace nasce no primeiro envio, com
+      o seu data source no Core. Os Connectors guardam o arquivo e põem o texto na
+      fila de upsert; a lista mostra o estado: na fila, indexado, cortado ou falhou.
+    '''
+    owner -> agora.web 'envia "Plano.md"'
+    agora.web -> agora.api.gateway 'arquivo (multipart)'
+    agora.api.gateway -> agora.api.library 'envia o arquivo'
+    agora.api.library -> agora.postgres 'cria a Connection de arquivos, se faltar'
+    agora.api.library -> agora.core.index 'data source da Connection (idempotente)'
+    agora.api.library -> agora.connectors 'arquivo e o data source'
+    agora.connectors -> agora.blob 'guarda o arquivo'
+    agora.connectors -> agora.upsertQueue 'enfileira o texto, cortado no teto de 2 MB'
+    agora.upsertQueue -> agora.core.ingest 'upsert; o Core também corta no teto dele'
+    agora.web <- agora.api.gateway 'arquivo na lista, na fila; depois indexado'
+  }
+
   dynamic view fluxoBackground {
     title 'Fluxo 4 · Agent trabalhando depois que as pessoas saem'
     description '''
