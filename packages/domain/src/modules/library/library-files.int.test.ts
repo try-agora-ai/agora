@@ -3,7 +3,8 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { listLibraryFiles, uploadLibraryFile } from "./library-files.ts";
+import { listLibraryFiles } from "./list-library-files.ts";
+import { uploadLibraryFile } from "./upload-library-file.ts";
 
 // #246: the files an Owner sends to the Library, and the Connection of the files that holds them.
 
