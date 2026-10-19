@@ -18,7 +18,7 @@ const PREFIXES = {
   // #246: a Connection of the workspace to a source (glossary), and a file sent to its Library.
   connection: "connection",
   file: "file",
-  // ADR-0044: one document's trip on the Connectors' upsert queue, the id of its workflow.
+  // ADR-0044, ADR-0046: one document's trip on the Connectors' upsert queue, the id of its workflow.
   upsert: "upsert",
 } as const;
 
