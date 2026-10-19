@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-18
-Origem: #244. Aplica as decisões de engenharia do épico #2 ("Decisões já tomadas"), o ADR-0004 e o DEC-053. Emendado pela #247 (2026-10-19): o fluxo OAuth com que um Owner conecta uma fonte e o `state` contra CSRF.
+Origem: #244. Aplica as decisões de engenharia do épico #2 ("Decisões já tomadas"), o ADR-0004 e o DEC-053. Emendado pela #247 (2026-10-19): o fluxo OAuth com que um Owner conecta uma fonte e o `state` contra CSRF. A task queue `connectors`, que ficou pendente aqui, nasceu com o sync do Notion (#251, ADR-0049).
 
 ## Contexto
 
@@ -44,7 +44,7 @@ O épico 2 traz documentos do Notion, do Drive e de arquivos enviados até o Cor
 - Mais fácil: a API e as fontes só enfileiram; o Core fora do ar só atrasa a indexação, sem perder documento.
 - Mais difícil: o payload fica no bucket depois do upsert, até haver regra de ciclo de vida (pendente); trocar a forma do pedido do Core exige que os payloads antigos ainda na fila continuem válidos.
 - Proibido: texto, título ou mensagem do Core em log, span, métrica ou na tabela; o documento no input do workflow; o banco de outro serviço na configuração dos Connectors.
-- Pendente: a task queue `connectors` nasce com o primeiro workflow de sincronização (#251); o prefixo `upsert` entra em `packages/contracts` quando o id de um upsert cruzar para outro serviço; subir o serviço no staging (#256).
+- Pendente: o prefixo `upsert` entra em `packages/contracts` quando o id de um upsert cruzar para outro serviço; subir o serviço no staging (#256).
 
 ## Como é conferido
 
