@@ -172,8 +172,8 @@ views {
     agora.api.library -> agora.core.index 'data source da Connection (idempotente)'
     agora.api.library -> agora.connectors 'arquivo e o data source'
     agora.connectors -> agora.blob 'guarda o arquivo'
-    agora.connectors -> agora.upsertQueue 'enfileira o texto'
-    agora.upsertQueue -> agora.core.ingest 'upsert; o Core corta no teto'
+    agora.connectors -> agora.upsertQueue 'enfileira o texto, cortado no teto de 2 MB'
+    agora.upsertQueue -> agora.core.ingest 'upsert; o Core também corta no teto dele'
     agora.web <- agora.api.gateway 'arquivo na lista, na fila; depois indexado'
   }
 
