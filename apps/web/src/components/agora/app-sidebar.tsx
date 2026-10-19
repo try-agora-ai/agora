@@ -1,5 +1,5 @@
 import type { MeResponse, RoomListResponse } from "@agora/contracts";
-import { Activity, Library, MessagesSquare, PanelsTopLeft, Settings2, Users } from "lucide-react";
+import { Activity, Bot, Layers, Library, MessagesSquare, PanelsTopLeft, Settings2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -11,7 +11,7 @@ import {
   SidebarMenu,
 } from "@/components/ui/sidebar";
 import { initialsOf } from "@/lib/initials.ts";
-import { ALL_ROOMS_PATH, MEMBERS_PATH, RUNS_PATH } from "@/lib/route.ts";
+import { AGENTS_PATH, ALL_ROOMS_PATH, COLLECTIONS_PATH, MEMBERS_PATH, RUNS_PATH } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
@@ -41,6 +41,15 @@ type RoomsArea = {
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
+  /**
+   * In Library, its pages above the Rooms (design/241-library-collections, decision 1): Agents and Collections.
+   * Connections, only for Owners, comes with its screen (#257).
+   */
+  library?: {
+    page: "agents" | "collections";
+    onOpenAgents: () => void;
+    onOpenCollections: () => void;
+  };
 };
 
 type ManageArea = {
@@ -89,7 +98,6 @@ export function AppSidebar(props: Props) {
             <PanelsTopLeft className="size-5" />
             {current === "work" && "Work"}
           </Button>
-          {/* Library holds Agents for now (#16). */}
           <Button
             variant={current === "library" ? "secondary" : "ghost"}
             size={current === "library" ? "default" : "icon"}
@@ -125,7 +133,33 @@ export function AppSidebar(props: Props) {
           <span className="truncate text-13 font-medium">{workspace.name}</span>
         </div>
       </SidebarHeader>
-      <SidebarContent className="gap-1">
+      <SidebarContent className="gap-4">
+        {props.area !== "manage" && props.library && (
+          <SidebarGroup className="gap-1 p-0">
+            <SidebarGroupLabel
+              id="library-label"
+              className="h-auto px-0 text-xs leading-normal font-normal text-sidebar-foreground"
+            >
+              Library
+            </SidebarGroupLabel>
+            <SidebarMenu aria-labelledby="library-label" className="gap-1">
+              <Item
+                state={props.library.page === "agents" ? "active" : "default"}
+                icon={Bot}
+                label="Agents"
+                href={AGENTS_PATH}
+                onOpen={props.library.onOpenAgents}
+              />
+              <Item
+                state={props.library.page === "collections" ? "active" : "default"}
+                icon={Layers}
+                label="Collections"
+                href={COLLECTIONS_PATH}
+                onOpen={props.library.onOpenCollections}
+              />
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
         {props.area !== "manage" ? (
           <RoomList
             rooms={props.rooms}

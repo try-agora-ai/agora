@@ -1,0 +1,193 @@
+import type { CollectionResponse } from "@agora/contracts";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { CollectionPage } from "./collection-page.tsx";
+
+const NOTION = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a1";
+const FILES = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a3";
+const DATA_SOURCES = {
+  status: 200,
+  body: {
+    dataSources: [
+      { id: NOTION, name: "Notion", kind: "notion" },
+      { id: FILES, name: "Files", kind: "upload" },
+    ],
+  },
+};
+
+const person = (id: string, name: string, role: "owner" | "member") => ({
+  userId: `user_0199e5c2-7f3a-7b4c-8d5e-6f708192a4${id}`,
+  name,
+  email: `${name.split(" ")[0]?.toLowerCase()}@acme.com`,
+  role,
+  canCreateAgents: role === "owner",
+});
+const ANA = person("b2", "Ana Lima", "owner");
+const BRUNO = person("b1", "Bruno Costa", "member");
+const GABRIELA = person("b3", "Gabriela Melo", "member");
+const MEMBERS = { status: 200, body: { members: [ANA, BRUNO, GABRIELA], invites: [] } };
+
+const DOCS: CollectionResponse = {
+  id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c1",
+  name: "Product docs",
+  items: [
+    { dataSourceId: NOTION, nodeId: "roadmap", title: "Roadmap", nodeKind: "notion_page" },
+    { dataSourceId: FILES, nodeId: null, title: "Files", nodeKind: null },
+  ],
+  createdAt: "2026-10-05T10:00:00.000Z",
+  canManage: true,
+};
+const grantOf = (who: typeof BRUNO) => ({
+  person: { id: who.userId, name: who.name },
+  grantedBy: { id: ANA.userId, name: ANA.name },
+  grantedAt: "2026-10-05T10:00:00.000Z",
+});
+const GRANTS_URL = `/api/collections/${DOCS.id}/grants`;
+
+function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = DOCS) {
+  const api = fakeApiFetch({
+    [`/api/collections/${collection.id}`]: { status: 200, body: collection },
+    "/api/library/data-sources": DATA_SOURCES,
+    "/api/members": MEMBERS,
+    ...routes,
+  });
+  const went: string[] = [];
+  render(
+    <CollectionPage
+      client={createApiClient({ fetch: api.fetch })}
+      collectionId={collection.id}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onBack={() => went.push("back")}
+      onEdit={() => went.push("edit")}
+      onRemoved={() => went.push("removed")}
+    />,
+  );
+  return { api, went };
+}
+
+const accessNames = () =>
+  within(screen.getByRole("list", { name: "People with access" }))
+    .getAllByRole("listitem")
+    .map((item) => item.getAttribute("aria-label"));
+
+// fails if: an Owner is missing from the access list, or a grant does not say who gave it and when
+it("the Access tab lists the Owners first and then each person given access, by whom and when", async () => {
+  renderPage({ [GRANTS_URL]: { status: 200, body: { grants: [grantOf(BRUNO)] } } });
+
+  await waitFor(() => expect(accessNames()).toEqual(["Ana Lima", "Bruno Costa"]));
+  const ana = screen.getByRole("listitem", { name: "Ana Lima" });
+  expect(ana).toHaveTextContent("Owners always have access");
+  expect(within(ana).queryByRole("button", { name: "Remove" })).toBeNull();
+  expect(screen.getByRole("listitem", { name: "Bruno Costa" })).toHaveTextContent(
+    `Given by Ana Lima on ${new Date(grantOf(BRUNO).grantedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`,
+  );
+  expect(screen.getByRole("tab", { name: "Access · 2" })).toBeInTheDocument();
+});
+
+// fails if: a member made Owner after being given access shows twice, with Remove, or counts twice
+it("an Owner who was given access before shows once, as an Owner, and counts once", async () => {
+  const promoted = { ...BRUNO, role: "owner" as const };
+  renderPage({
+    "/api/members": { status: 200, body: { members: [ANA, promoted, GABRIELA], invites: [] } },
+    [GRANTS_URL]: { status: 200, body: { grants: [grantOf(BRUNO), grantOf(GABRIELA)] } },
+  });
+
+  await waitFor(() => expect(accessNames()).toEqual(["Ana Lima", "Bruno Costa", "Gabriela Melo"]));
+  const bruno = screen.getByRole("listitem", { name: "Bruno Costa" });
+  expect(bruno).toHaveTextContent("Owners always have access");
+  expect(within(bruno).queryByRole("button", { name: "Remove" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Access · 3" })).toBeInTheDocument();
+});
+
+// fails if: a failure to read who has access leaves the Skeleton for good, without the error nor a way to ask again
+it("a failure to read who has access shows the error and Try again reads it again", async () => {
+  renderPage({
+    [GRANTS_URL]: [
+      { status: 500, body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" } },
+      { status: 200, body: { grants: [grantOf(BRUNO)] } },
+    ],
+  });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(accessNames()).toEqual(["Ana Lima", "Bruno Costa"]));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Give access" })).toBeEnabled();
+});
+
+// fails if: Give access lists Owners, offers again who already has access, or the new grant does not reach the list
+it("Give access lists the members, marks who already has access, and grants the person chosen", async () => {
+  const { api } = renderPage({
+    [GRANTS_URL]: [
+      { status: 200, body: { grants: [grantOf(BRUNO)] } },
+      { status: 200, body: { grants: [grantOf(BRUNO), grantOf(GABRIELA)] } },
+    ],
+    [`PUT ${GRANTS_URL}/${GABRIELA.userId}`]: { status: 204, body: null },
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Give access" }));
+  const dialog = await screen.findByRole("dialog", { name: "Give access to Product docs" });
+  expect(within(dialog).queryByRole("checkbox", { name: /Ana Lima/ })).toBeNull();
+  const bruno = within(dialog).getByRole("checkbox", { name: /Bruno Costa/ });
+  expect(bruno).toBeChecked();
+  expect(bruno).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Gabriela Melo/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Give access" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(accessNames()).toEqual(["Ana Lima", "Bruno Costa", "Gabriela Melo"]));
+  expect(api.requests).toContain(`PUT ${GRANTS_URL}/${GABRIELA.userId}`);
+});
+
+// fails if: removing the access skips the confirmation, or the person stays on the list after it
+it("removing a person's access, after the confirmation, takes them off the list", async () => {
+  const { api } = renderPage({
+    [GRANTS_URL]: { status: 200, body: { grants: [grantOf(BRUNO)] } },
+    [`DELETE ${GRANTS_URL}/${BRUNO.userId}`]: { status: 204, body: null },
+  });
+
+  await waitFor(() => expect(accessNames()).toEqual(["Ana Lima", "Bruno Costa"]));
+  fireEvent.click(
+    within(screen.getByRole("listitem", { name: "Bruno Costa" })).getByRole("button", { name: "Remove" }),
+  );
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove Bruno Costa's access?" });
+  expect(api.requests).not.toContain(`DELETE ${GRANTS_URL}/${BRUNO.userId}`);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove access" }));
+
+  await waitFor(() => expect(accessNames()).toEqual(["Ana Lima"]));
+  expect(api.requests).toContain(`DELETE ${GRANTS_URL}/${BRUNO.userId}`);
+});
+
+// fails if: a member sees the access list, Edit or Remove, or the page asks for what only Owners read
+it("a member sees what the Collection picks, without the access list nor actions", async () => {
+  const { api } = renderPage({}, { ...DOCS, canManage: false });
+
+  const content = await screen.findByRole("list", { name: "Content" });
+  expect(
+    within(content)
+      .getAllByRole("listitem")
+      .map((item) => item.getAttribute("aria-label")),
+  ).toEqual(["Roadmap", "Files"]);
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Edit|Remove|Give access/ })).toBeNull();
+  expect(api.requests).toEqual([`GET /api/collections/${DOCS.id}`]);
+});
+
+// fails if: the address of a Collection the person cannot see reveals that it exists
+it("a Collection the person has no access to reads Page not found", async () => {
+  const { went } = renderPage({
+    [`/api/collections/${DOCS.id}`]: {
+      status: 404,
+      body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
+    },
+  });
+
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  expect(screen.queryByText("Product docs")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Go to Collections" }));
+  expect(went).toEqual(["back"]);
+});
