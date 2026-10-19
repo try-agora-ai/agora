@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, RoomId, RunId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, RoomId, RunId, UserId } from "./ids.ts";
 
 const RoomName = z
   .string()
@@ -65,6 +65,9 @@ export const RoomEventType = z.enum([
   "run.state_changed",
   // #20: added after #12's list, as the log's format only grows.
   "run.dismissed",
+  // #248: a Collection linked to the Room or unlinked from it.
+  "collection.added",
+  "collection.removed",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -190,6 +193,20 @@ const agentChange = <T extends "agent.added" | "agent.removed">(type: T) =>
     payload: z.strictObject({ agentId: AgentId, name: z.string() }),
     createdAt: z.iso.datetime(),
   });
+/**
+ * A Collection linked to the Room or unlinked from it by an admin (#248), with the Collection's name when it happened;
+ * the author is the admin.
+ */
+const collectionChange = <T extends "collection.added" | "collection.removed">(type: T) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: z.uuid(),
+    type: z.literal(type),
+    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    payload: z.strictObject({ collectionId: CollectionId, name: z.string() }),
+    createdAt: z.iso.datetime(),
+  });
+
 /** An admin renamed the Room (#115): `name` is the Room's name from this event on. */
 const RoomRenamed = z.strictObject({
   seq: z.number().int().positive(),
@@ -273,6 +290,8 @@ export const RoomEvent = z.discriminatedUnion("type", [
   memberChange("member.demoted"),
   agentChange("agent.added"),
   agentChange("agent.removed"),
+  collectionChange("collection.added"),
+  collectionChange("collection.removed"),
   RoomRenamed,
   RunStateChanged,
   RunDismissed,

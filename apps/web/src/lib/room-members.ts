@@ -20,6 +20,7 @@ export function membersAfter(opened: Member[], events: RoomEvent[]): Member[] {
     )
       continue;
     if (event.type === "agent.added" || event.type === "agent.removed") continue;
+    if (event.type === "collection.added" || event.type === "collection.removed") continue;
     const { userId, name } = event.payload;
     if (event.type === "member.removed") {
       members = members.filter((member) => member.userId !== userId);

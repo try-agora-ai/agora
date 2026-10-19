@@ -2,6 +2,8 @@ import type { RoomEvent } from "@agora/contracts";
 import {
   Bot,
   BotOff,
+  LayersMinus,
+  LayersPlus,
   LogOut,
   type LucideIcon,
   Pencil,
@@ -14,12 +16,20 @@ import {
 type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "run.state_changed" | "run.dismissed" }>;
 
 /**
- * What a change of members (#14), of agents (#17) or of the Room's name (#115) reads as in the conversation, and the
- * icon of its kind (pen.dev Event=…; the rename has no design of its own and follows the others).
+ * What a change of members (#14), of agents (#17), of Collections (#248) or of the Room's name (#115) reads as in the
+ * conversation, and the icon of its kind (pen.dev Event=…; the rename has no design of its own and follows the others).
+ * The Collections' lines are design/242-room-collections: `layers-minus` where the pen.dev's Lucide only had
+ * `circle-minus`.
  */
 function lineOf(event: SystemEvent, authorName: string): { icon: LucideIcon; text: string } {
   if (event.type === "room.renamed") {
     return { icon: Pencil, text: `${authorName} renamed the Room to ${event.payload.name}` };
+  }
+  if (event.type === "collection.added") {
+    return { icon: LayersPlus, text: `${authorName} added the Collection ${event.payload.name}` };
+  }
+  if (event.type === "collection.removed") {
+    return { icon: LayersMinus, text: `${authorName} removed the Collection ${event.payload.name}` };
   }
   const person = event.payload.name;
   switch (event.type) {

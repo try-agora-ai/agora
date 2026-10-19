@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { workspace, workspaceMember } from "../identity/index.ts";
+import { room } from "../rooms/index.ts";
 
 /**
  * A Collection (glossary): content chosen from the data sources of the workspace, the unit of permission (#245). Only
@@ -162,5 +163,60 @@ export const connection = pgTable(
     check("connection_kind_check", sql`${table.kind} in ('files', 'notion', 'google_drive')`),
     check("connection_status_check", sql`${table.status} in ('active', 'removed')`),
     check("connection_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
+ * A Collection a Room uses (#248): the admin of the Room declares it, and only the Room's Collections feed the agent's
+ * search in it. Linking and unlinking are written with `collection.added` and `collection.removed`, in the transaction
+ * of the event. Unlinking marks the row (ADR-0024), and linking again inserts a new one.
+ */
+export const roomCollection = pgTable(
+  "room_collection",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    collectionId: uuid("collection_id").notNull(),
+    linkedBy: uuid("linked_by").notNull(),
+    // When it was linked; set from deps.clock.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    removedBy: uuid("removed_by"),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "room_collection_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }).onDelete("cascade"),
+    // Only a Collection of the Room's own workspace is linked to it.
+    foreignKey({
+      name: "room_collection_collection_fk",
+      columns: [table.workspaceId, table.collectionId],
+      foreignColumns: [collection.workspaceId, collection.id],
+    }),
+    foreignKey({
+      name: "room_collection_linked_by_fk",
+      columns: [table.workspaceId, table.linkedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "room_collection_removed_by_fk",
+      columns: [table.workspaceId, table.removedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // A Collection is linked to a Room once at a time; linking twice at the same time leaves one.
+    uniqueIndex("room_collection_room_id_collection_id_active_key")
+      .on(table.roomId, table.collectionId)
+      .where(sql`${table.status} = 'active'`),
+    // The Rooms that use a Collection, counted when it is removed.
+    index("room_collection_workspace_id_collection_id_idx")
+      .on(table.workspaceId, table.collectionId)
+      .where(sql`${table.status} = 'active'`),
+    check("room_collection_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("room_collection_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+    check("room_collection_removed_by_check", sql`(${table.removedAt} is null) = (${table.removedBy} is null)`),
   ],
 );
