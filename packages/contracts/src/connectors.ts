@@ -89,7 +89,8 @@ const RootListResponse = z.strictObject({ roots: z.array(SourceRoot) });
 const SelectionRequest = z.strictObject({
   workspace_id: CoreContract.WorkspaceId,
   connection_id: ConnectionId,
-  root_ids: z.array(SourceNodeId).max(256),
+  // No cap, as the API's body (connections.ts).
+  root_ids: z.array(SourceNodeId),
 });
 
 /** How the connector's sync stands, with its documents, how many were cut at the ceiling and how many failed. */

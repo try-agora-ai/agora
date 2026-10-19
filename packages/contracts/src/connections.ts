@@ -83,10 +83,9 @@ export type ConnectionRootListResponse = z.infer<typeof ConnectionRootListRespon
  * is under each one follows, always dynamic (#2). Empty selects nothing.
  */
 export const SelectConnectionRootsBody = z.strictObject({
-  rootIds: z
-    .array(SourceNodeId)
-    .max(256)
-    .refine((ids) => new Set(ids).size === ids.length, { error: "each root once" }),
+  // No cap on the roots (D2 of epic #2 sets no limit of documents): they are among those listed, and that list is
+  // bounded by how far the Connectors follow Notion's search.
+  rootIds: z.array(SourceNodeId).refine((ids) => new Set(ids).size === ids.length, { error: "each root once" }),
 });
 
 /**
