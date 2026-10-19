@@ -74,7 +74,9 @@ type Candidate = {
 export function rootsAmong(objects: Candidate[]): Omit<Candidate, "parent">[] {
   const seen = new Set(objects.map((each) => each.nodeId));
   return objects
-    .filter((each) => each.parent.kind === "workspace" || each.parent.kind === "unknown" || !seen.has(each.parent.nodeId))
+    .filter(
+      (each) => each.parent.kind === "workspace" || each.parent.kind === "unknown" || !seen.has(each.parent.nodeId),
+    )
     .map(({ nodeId, kind, title }) => ({ nodeId, kind, title }))
     .sort((a, b) => a.title.localeCompare(b.title) || a.nodeId.localeCompare(b.nodeId));
 }

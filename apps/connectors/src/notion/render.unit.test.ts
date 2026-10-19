@@ -21,7 +21,8 @@ function block(type: string, content: Record<string, unknown>, children: BlockTr
   return { block: value, children };
 }
 
-const paragraph = (plain: string, children: BlockTree[] = []) => block("paragraph", { rich_text: text(plain) }, children);
+const paragraph = (plain: string, children: BlockTree[] = []) =>
+  block("paragraph", { rich_text: text(plain) }, children);
 const heading = (level: 1 | 2 | 3, plain: string) => block(`heading_${level}`, { rich_text: text(plain) });
 
 function pageWith(properties: Record<string, NotionProperty>): NotionPage {
@@ -71,13 +72,9 @@ it("the blocks of a page become sections: the text before the first heading, the
     {
       level: 1,
       prefix: "# Onboarding",
-      content: [
-        "* Laptop",
-        "- Ask IT on day one.",
-        "Accounts",
-        "[x] Sign the contract",
-        "[ ] Meet the mentor",
-      ].join("\n"),
+      content: ["* Laptop", "- Ask IT on day one.", "Accounts", "[x] Sign the contract", "[ ] Meet the mentor"].join(
+        "\n",
+      ),
     },
     {
       level: 2,
@@ -124,15 +121,18 @@ it("a row of a database starts with its properties as Property: value, in the co
 
 // fails if: a page without a title gets an empty one, or the pieces of a rich text are not joined as written
 it("a page's title joins its pieces of text as written, and a page without one is Untitled", () => {
-  expect(pageTitle(pageWith({ Name: { type: "title", title: [{ plain_text: "Road" }, { plain_text: "map Q4" }] } }))).toBe(
-    "Roadmap Q4",
-  );
+  expect(
+    pageTitle(pageWith({ Name: { type: "title", title: [{ plain_text: "Road" }, { plain_text: "map Q4" }] } })),
+  ).toBe("Roadmap Q4");
   expect(pageTitle(pageWith({ Name: { type: "title", title: [] } }))).toBe("Untitled");
 });
 
 // fails if: a type of property is written in another form than Dust's, or a value that is empty is written at all
 it.each<{ property: NotionProperty; want: string | null }>([
-  { property: { type: "rich_text", rich_text: [{ plain_text: "Due " }, { plain_text: "Friday" }] }, want: "Due Friday" },
+  {
+    property: { type: "rich_text", rich_text: [{ plain_text: "Due " }, { plain_text: "Friday" }] },
+    want: "Due Friday",
+  },
   { property: { type: "number", number: 42 }, want: "42" },
   { property: { type: "number", number: 0 }, want: "0" },
   { property: { type: "number", number: null }, want: null },

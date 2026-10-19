@@ -56,7 +56,12 @@ it("a root is an object at the workspace's top, or under something the integrati
       parent: { kind: "page", nodeId: "notion-handbook" },
     },
     { nodeId: "notion-row", kind: "page", title: "Row", parent: { kind: "database", nodeId: "notion-database-tasks" } },
-    { nodeId: "notion-shared", kind: "page", title: "Shared alone", parent: { kind: "page", nodeId: "notion-private" } },
+    {
+      nodeId: "notion-shared",
+      kind: "page",
+      title: "Shared alone",
+      parent: { kind: "page", nodeId: "notion-private" },
+    },
     { nodeId: "notion-orphan", kind: "page", title: "Orphan", parent: { kind: "unknown" } },
     { nodeId: "notion-database-crm", kind: "database", title: "CRM", parent: { kind: "workspace" } },
   ]);

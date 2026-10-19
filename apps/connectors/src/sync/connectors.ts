@@ -104,7 +104,9 @@ export async function listConnectorRoots(
 export async function selectConnectorRoots(
   deps: Deps,
   input: ConnectorKey & { rootIds: string[] },
-): Promise<{ ok: true; value: SyncView } | { ok: false; error: NotFound | SourceUnavailable | { code: "root_not_found" } }> {
+): Promise<
+  { ok: true; value: SyncView } | { ok: false; error: NotFound | SourceUnavailable | { code: "root_not_found" } }
+> {
   const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
   if (!row) return { ok: false, error: { code: "not_found" } };
   const roots = await rootsOf(deps, row);
@@ -128,7 +130,12 @@ export async function selectConnectorRoots(
     await deps.syncLauncher.launch({ workspaceId: input.workspaceId, connectorId: input.connectorId, syncId });
   } catch (error) {
     // Without its workflow the sync would show as syncing for good; the Owner selects again.
-    await finishNotionSync(deps, { workspaceId: input.workspaceId, connectorId: input.connectorId, syncId, errorCode: "launch_failed" });
+    await finishNotionSync(deps, {
+      workspaceId: input.workspaceId,
+      connectorId: input.connectorId,
+      syncId,
+      errorCode: "launch_failed",
+    });
     throw error;
   }
   // ADR-0014: ids and a count; the roots' titles stay out.

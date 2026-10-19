@@ -11,8 +11,8 @@ import { enqueueUpsert } from "../upserts/upserts.ts";
 import {
   type ConnectorRow,
   countDocuments,
-  finishConnectorSync,
   findConnector,
+  finishConnectorSync,
   markNodeDone,
   markNodeFailed,
   type NotionNodeRow,
@@ -40,7 +40,8 @@ export async function notionFor(
 ): Promise<{ ok: true; value: NotionApi } | { ok: false; error: SyncFailure }> {
   const token = await deps.vault.accessToken(row.workspaceId, row.credentialId);
   if (token.ok) return { ok: true, value: deps.notion(token.value) };
-  if (token.error.code === "vault_unavailable") return { ok: false, error: { code: "vault_unavailable", retryable: true } };
+  if (token.error.code === "vault_unavailable")
+    return { ok: false, error: { code: "vault_unavailable", retryable: true } };
   return { ok: false, error: { code: "credential_invalid", retryable: false } };
 }
 
