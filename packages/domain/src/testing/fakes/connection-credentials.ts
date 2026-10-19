@@ -48,16 +48,10 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
    * test changes something meanwhile, as a person would while the provider takes its time.
    */
   holdNextExchange(): { arrived: Promise<void>; release: () => void } {
-    let arrived = () => {};
-    let release = () => {};
-    const reached = new Promise<void>((resolve) => {
-      arrived = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.held = { arrived, released };
-    return { arrived: reached, release };
+    const arrived = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    this.held = { arrived: arrived.resolve, released: released.promise };
+    return { arrived: arrived.promise, release: released.resolve };
   }
 
   async connect(input: ConnectInput) {

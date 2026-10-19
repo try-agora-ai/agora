@@ -128,9 +128,9 @@ async function closedPort() {
   return `http://127.0.0.1:${address.port}`;
 }
 
-/** A vault that takes the request and never answers. */
+/** A vault that takes the request and never answers: a server without a request handler. */
 async function silentVault() {
-  const server = createServer(() => {});
+  const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   closers.push(
     () =>
