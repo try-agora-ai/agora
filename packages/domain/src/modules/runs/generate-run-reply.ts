@@ -125,6 +125,7 @@ async function generate(
         record(afterModelCall(spent, usage));
         return reachedLimit(spent, input.limits) === null;
       },
+      mayCallModelAgain: () => reachedLimit(spent, input.limits) === null,
     });
   } finally {
     record(spent);

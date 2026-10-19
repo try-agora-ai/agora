@@ -23,6 +23,7 @@ const input = (overrides: { model?: string; signal?: AbortSignal } = {}) => ({
   model: overrides.model ?? "gpt-4.1",
   signal: overrides.signal ?? new AbortController().signal,
   afterModelCall: () => true,
+  mayCallModelAgain: () => true,
   onProgress: () => undefined,
 });
 
@@ -278,6 +279,84 @@ describe("the pi agent runtime", () => {
     });
 
     expect(reply.kind).toBe("stopped");
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  // fails if: the tool a call asks for runs before that call is counted, so a run at its limit still searches
+  // (ADR-0036; 1st review of #282)
+  it("hears the call that asks for a tool before the tool runs, and a no keeps the tool from running", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({
+      kind: "tool_call",
+      name: "search_library",
+      args: { query: "ship date" },
+      usage: { input: 100, output: 10 },
+    });
+    const order: string[] = [];
+
+    const reply = await runtime.reply({
+      ...input(),
+      afterModelCall: (usage) => {
+        order.push(`model ${usage.totalTokens}`);
+        return false;
+      },
+      tools: [
+        {
+          name: "search_library",
+          description: "Searches the Room's documents.",
+          parameters: { query: { description: "What to look for." } },
+          async execute() {
+            order.push("tool");
+            return { content: "Nothing was found.", resultCount: 0 };
+          },
+        },
+      ],
+    });
+
+    expect(reply.kind).toBe("stopped");
+    expect(order).toEqual(["model 110"]);
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  // fails if: a run the tool's own step took to its limit makes the next call to the model anyway (ADR-0036)
+  it("a no from mayCallModelAgain after the tools ran stops the reply before the next call", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      {
+        kind: "tool_call",
+        name: "search_library",
+        args: { query: "ship date" },
+        usage: { input: 100, output: 10 },
+      },
+      { kind: "reply", text: "Friday.", usage: { input: 200, output: 5 } },
+    );
+    const order: string[] = [];
+
+    const reply = await runtime.reply({
+      ...input(),
+      afterModelCall: () => {
+        order.push("model");
+        return true;
+      },
+      mayCallModelAgain: () => {
+        order.push("again?");
+        return false;
+      },
+      tools: [
+        {
+          name: "search_library",
+          description: "Searches the Room's documents.",
+          parameters: { query: { description: "What to look for." } },
+          async execute() {
+            order.push("tool");
+            return { content: "Nothing was found.", resultCount: 0 };
+          },
+        },
+      ],
+    });
+
+    expect(reply.kind).toBe("stopped");
+    expect(order).toEqual(["model", "tool", "again?"]);
     expect(fake.requests).toHaveLength(1);
   });
 });

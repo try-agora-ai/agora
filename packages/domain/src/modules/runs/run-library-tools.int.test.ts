@@ -137,6 +137,21 @@ it("each call to a tool counts as a step of the run's limits", async () => {
   expect(reply.ok && reply.value.spent.steps).toBe(2);
 });
 
+// fails if: the tool checks the limit before the call to the model that asked for it is counted, so a run of one step
+// searches anyway and spends two (ADR-0036; 1st review of #282)
+it("a run whose step limit the call asking for a search reaches does not search", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, launchPlan);
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "ship" }, () => "Friday.");
+
+  const reply = await generate(deps, runtime, owner, runId, { ...LIMITS, maxSteps: 1 });
+
+  expect(deps.libraryIndex.searches).toHaveLength(0);
+  expect(reply.ok && reply.value.kind).toBe("limit_reached");
+  expect(reply.ok && reply.value.spent.steps).toBe(1);
+});
+
 // fails if: the query, a chunk or a title reaches the logs (ADR-0014)
 it("the search is logged with the tool, its duration and its results, never the query nor the chunks", async () => {
   const deps = makeTestDeps();

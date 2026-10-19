@@ -93,6 +93,16 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       const model = options.baseUrl === undefined ? listed : { ...listed, baseUrl: options.baseUrl };
 
       let stopped = false;
+      // ADR-0036: pi runs a call's tools before its finishTurn, so a call that asks for tools is counted as its first
+      // tool is prepared, and the run's answer decides whether any of them runs; finishTurn does not count it again.
+      const heard = new Map<AssistantMessage, boolean>();
+      const hear = (message: AssistantMessage): boolean => {
+        const known = heard.get(message);
+        if (known !== undefined) return known;
+        const mayGoOn = input.afterModelCall(usageOf(message));
+        heard.set(message, mayGoOn);
+        return mayGoOn;
+      };
       const agent = new Agent({
         initialState: {
           systemPrompt: input.systemPrompt,
@@ -101,10 +111,13 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         },
         streamFn: models.streamSimple.bind(models),
         getApiKey: () => options.apiKey,
+        beforeToolCall: async ({ assistantMessage }) =>
+          hear(assistantMessage) ? undefined : { block: true, reason: "The run reached its limit.", terminate: true },
         // #20: each call to the model ends here, a failed one too, before pi makes the next. A no from the run, while
         // the agent still has tool results to answer, ends the loop without that call.
         finishTurn: (turn) => {
-          const mayGoOn = input.afterModelCall(usageOf(turn.message));
+          const counted = heard.has(turn.message);
+          const mayGoOn = hear(turn.message) && (!counted || input.mayCallModelAgain());
           if (mayGoOn || turn.toolResults.length === 0) return undefined;
           stopped = true;
           return { action: "end" };

@@ -56,7 +56,9 @@ const times = (usage: AgentUsage, count: number): AgentUsage => ({
 /** The model's loop faked: replies as scripted, keeps what it received, and fails loudly on an unscripted call. */
 export class FakeAgentRuntime implements AgentRuntime {
   /** What each reply received, without its signal, its callbacks and its tools. */
-  readonly calls: Array<Omit<AgentRuntimeInput, "signal" | "afterModelCall" | "onProgress" | "tools">> = [];
+  readonly calls: Array<
+    Omit<AgentRuntimeInput, "signal" | "afterModelCall" | "mayCallModelAgain" | "onProgress" | "tools">
+  > = [];
   /** #250: the names of the tools each reply was offered. */
   readonly toolsOffered: string[][] = [];
   /** How many calls to the model every reply made in all, as `afterModelCall` was told (#20). */
@@ -148,7 +150,7 @@ export class FakeAgentRuntime implements AgentRuntime {
   }
 
   async reply(input: AgentRuntimeInput): Promise<AgentReply> {
-    const { signal, afterModelCall, onProgress, tools = [], ...received } = input;
+    const { signal, afterModelCall, mayCallModelAgain, onProgress, tools = [], ...received } = input;
     this.calls.push(received);
     this.toolsOffered.push(tools.map((tool) => tool.name));
     for (const notify of this.started) notify();
@@ -170,16 +172,18 @@ export class FakeAgentRuntime implements AgentRuntime {
       return made < step.calls ? { kind: "stopped", usage } : { kind: "finished", text: step.text, usage };
     }
     if (step.kind === "tools") {
-      // As pi: the call asking for a tool ends after the tool ran, and a no then stops before the next call.
+      // As the pi adapter: the call asking for a tool is heard before the tool runs, and a no keeps it from running;
+      // after it ran, a no to calling again stops before the next call.
       const outputs: string[] = [];
-      for (const call of step.calls) {
+      for (const [index, call] of step.calls.entries()) {
         const tool = tools.find((offered) => offered.name === call.tool);
         if (!tool) throw new Error(`FakeAgentRuntime: the tool ${call.tool} was not offered`);
         await call.before?.();
-        outputs.push((await tool.execute(call.args, signal)).content);
         this.modelCalls++;
         for (const notify of this.modelCalled) notify();
-        if (!afterModelCall(step.usage)) return { kind: "stopped", usage: times(step.usage, outputs.length) };
+        if (!afterModelCall(step.usage)) return { kind: "stopped", usage: times(step.usage, index + 1) };
+        outputs.push((await tool.execute(call.args, signal)).content);
+        if (!mayCallModelAgain()) return { kind: "stopped", usage: times(step.usage, index + 1) };
       }
       callModel(1, step.usage);
       return { kind: "finished", text: step.write(outputs), usage: times(step.usage, step.calls.length + 1) };
