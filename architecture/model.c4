@@ -593,8 +593,8 @@ model {
         dado associado, em banco próprio; só os Connectors leem o access token
         (#243, ADR-0043). Só ele conhece o client secret: monta o endereço de
         autorização, troca o código, lê a conta conectada e renova o access token
-        perto de vencer, com trava por credencial; invalid_grant marca a credencial
-        inválida (#247). Os tipos trocados com o lado TypeScript são gerados a partir
+        perto de vencer, com trava por credencial, sem gravar por cima de uma
+        substituição; invalid_grant marca a credencial inválida (#247). Os tipos trocados com o lado TypeScript são gerados a partir
         do Rust (DEC-058, ADR-0002).
       '''
       metadata {
@@ -721,7 +721,7 @@ model {
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
   agora.api.library -> agora.core.index 'lista data sources e filhos de um nó; confere que os nós escolhidos existem; remove data source'
-  agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte; nunca lê token (HTTP interno, com token; ADR-0044)'
+  agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.connectors 'envia arquivos e lista o estado de cada um (HTTP interno, com token; ADR-0046)'
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria), status de sync'

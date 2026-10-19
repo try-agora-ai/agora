@@ -93,7 +93,7 @@ views {
     agora.api.library -> agora.oauth 'troca do código'
     agora.oauth -> notion 'troca o código; conta do workspace'
     agora.oauth -> agora.postgres 'credencial cifrada'
-    agora.api.library -> agora.postgres 'Connection: quem conectou, quando, a conta'
+    agora.api.library -> agora.postgres 'Connection: quem conectou, quando, a conta, com o papel relido (ADR-0026)'
     agora.api.library -> temporal 'inicia workflow de sync inicial'
     temporal -> agora.connectors 'executa o sync'
     agora.connectors -> agora.oauth 'token da conexão'
