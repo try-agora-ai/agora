@@ -20,10 +20,12 @@ import { createSyncWorker, createUpsertWorker, workflowsPath } from "./worker.ts
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
 const TELEMETRY_SHUTDOWN_MS = 3_000;
 // #251: the vault renews a token with the provider before it answers, within its own 10 s; Notion answers a page of
-// blocks in well under its 60 s; a call waits out at most five 429s before the sync's next attempt takes over.
+// blocks in well under its 60 s; a call waits out at most five 429s of up to 10 s each, and a longer wait, or a sixth,
+// is slept by the sync's workflow, durably, so no activity stays open for minutes.
 const VAULT_TIMEOUT_MS = 20_000;
 const NOTION_TIMEOUT_MS = 60_000;
 const NOTION_RATE_LIMIT_WAITS = 5;
+const NOTION_INLINE_WAIT_MS = 10_000;
 /** The migrations next to the code: `migrations/` beside `src/` in the repository, and beside `dist/` in the image. */
 const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations", import.meta.url));
 
@@ -67,6 +69,7 @@ const deps: Deps = {
       ...config.notion,
       token,
       maxRateLimitWaits: NOTION_RATE_LIMIT_WAITS,
+      maxInlineWaitMs: NOTION_INLINE_WAIT_MS,
       timeoutMs: NOTION_TIMEOUT_MS,
       now: () => Date.now(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

@@ -25,6 +25,8 @@ export type NotionPage = {
   /** In the order Notion gives them, which is the order of the database's columns. */
   properties: Record<string, NotionProperty>;
   url: string | null;
+  /** To the minute, as all of Notion's times. */
+  created_time: string;
   last_edited_time: string;
   in_trash: boolean;
 };
@@ -64,20 +66,30 @@ export type NotionBlock = {
 export type NotionList<T> = { results: T[]; next_cursor: string | null; has_more: boolean };
 
 /**
+ * A page of a query of a table. `incomplete` when Notion cut the query at its limit of results: then `has_more` is
+ * false though rows are left, and only another query (a later window of creation time) reads them.
+ */
+export type NotionQueryPage = NotionList<NotionPage> & { incomplete: boolean };
+
+/**
  * Why Notion did not give the object: the token refused (`unauthorized`); the object missing, in the trash, not
  * shared with the integration or not readable by the API, such as a linked database (`not_found`); still rate limited
- * after the waits Notion asked for (`rate_limited`); or Notion down (`unavailable`). The last two are worth another
- * attempt later.
+ * after the waits Notion asked for (`rate_limited`, with the wait it asks for now); Notion down (`unavailable`); or a
+ * table's rows Notion cut at its limit of results with no way to go on (`query_incomplete`). `rate_limited` and
+ * `unavailable` are worth another attempt later.
  */
-export type NotionErrorCode = "unauthorized" | "not_found" | "rate_limited" | "unavailable";
+export type NotionErrorCode = "unauthorized" | "not_found" | "rate_limited" | "unavailable" | "query_incomplete";
 
 export class NotionApiError extends Error {
   override name = "NotionApiError";
   readonly code: NotionErrorCode;
+  /** For `rate_limited`: the wait Notion asked for, in milliseconds. */
+  readonly retryAfterMs: number | undefined;
 
-  constructor(code: NotionErrorCode, message: string) {
+  constructor(code: NotionErrorCode, message: string, retryAfterMs?: number) {
     super(message);
     this.code = code;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -89,6 +101,9 @@ export interface NotionApi {
   database(databaseId: string): Promise<NotionDatabase>;
   block(blockId: string): Promise<NotionBlock>;
   blockChildren(blockId: string, cursor?: string): Promise<NotionList<NotionBlock>>;
-  /** The rows of a table of a database. */
-  queryDataSource(dataSourceId: string, cursor?: string): Promise<NotionList<NotionPage>>;
+  /** The rows of a table of a database, by creation time, from `createdOnOrAfter` when given. */
+  queryDataSource(
+    dataSourceId: string,
+    options: { cursor?: string | undefined; createdOnOrAfter?: string | undefined },
+  ): Promise<NotionQueryPage>;
 }

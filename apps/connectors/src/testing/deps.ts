@@ -67,7 +67,7 @@ const unusedSyncLauncher: SyncLauncher = {
 /**
  * The Connectors' deps over the worker's database, the test bucket and the fake Core at `coreUrl`; and, for a sync
  * (#251), the fake vault and the fake Notion. The upserts that reached their end go to `ended` instead of the metrics,
- * Notion's calls by result to `notionCalls`, and its waits to `notionWaits` instead of being slept (the waits are
+ * Notion's calls by result to `notionCalls`, and the waits its client sleeps to `notionWaits` instead of being slept (the waits are
  * what the test checks, and the clock does not move). Each log line goes to `logs` too.
  */
 export function testDeps(options: {
@@ -82,6 +82,8 @@ export function testDeps(options: {
   syncLauncher?: SyncLauncher;
   notionWaits?: number[];
   notionCalls?: string[];
+  /** The longest 429 wait the Notion client sleeps itself; a longer one goes to the sync's workflow. */
+  notionInlineWaitMs?: number;
   logs?: string[];
 }): Deps {
   return {
@@ -97,6 +99,7 @@ export function testDeps(options: {
         token,
         minIntervalMs: 0,
         maxRateLimitWaits: 5,
+        maxInlineWaitMs: options.notionInlineWaitMs ?? 10_000,
         timeoutMs: 10_000,
         now: () => 0,
         sleep: (ms) => {

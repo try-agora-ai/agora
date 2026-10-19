@@ -29,7 +29,13 @@ const fixture = (name: string): unknown =>
 const ERRORS = RecordedErrors.parse(fixture("errors.json"));
 const RequestBody = z.looseObject({
   start_cursor: z.string().optional(),
-  filter: z.object({ property: z.string(), value: z.string() }).optional(),
+  filter: z
+    .union([
+      z.object({ property: z.string(), value: z.string() }),
+      z.object({ timestamp: z.literal("created_time"), created_time: z.object({ on_or_after: z.string() }) }),
+    ])
+    .optional(),
+  sorts: z.array(z.object({ timestamp: z.literal("created_time"), direction: z.literal("ascending") })).optional(),
 });
 
 /** The ids of the objects of `acme-workspace.json`, by what they are. */
@@ -58,8 +64,9 @@ export class FakeNotion {
   readonly #dataSources: RecordedObject[];
   readonly #blocks: Record<string, RecordedObject[]>;
   #token: string;
-  readonly #pageSize: number;
+  #pageSize: number;
   #rateLimited: { times: number; retryAfter: string } | undefined;
+  #queryCap: number | undefined;
   #url = "";
   readonly #server = createServer((request, response) => {
     void this.#answer(request, response);
@@ -95,6 +102,12 @@ export class FakeNotion {
     await once(this.#server, "close");
   }
 
+  /** From now on, a list gives at most `pageSize` at a time: a test of many objects needs no thousands of calls. */
+  setPageSize(pageSize: number): this {
+    this.#pageSize = pageSize;
+    return this;
+  }
+
   /** From now on, Notion refuses the Connection's token, as it does once the Owner removes the integration. */
   refuseToken(): this {
     this.#token = "a token the Connection does not have";
@@ -104,6 +117,31 @@ export class FakeNotion {
   /** The next `times` calls answer 429, with `Retry-After` in seconds, as Notion's limit of requests does. */
   rateLimitNext(times: number, retryAfterSeconds = 1): this {
     this.#rateLimited = { times, retryAfter: String(retryAfterSeconds) };
+    return this;
+  }
+
+  /**
+   * From now on, a query of a table gives at most `results` of the rows it matches, as Notion's limit of 10,000 results
+   * per query does: past it, `has_more` is false and every page of the answer says `request_status: incomplete`.
+   */
+  capQueriesAt(results: number): this {
+    this.#queryCap = results;
+    return this;
+  }
+
+  /** A row of a table of a database, without blocks, created at `createdTime`. */
+  addRow(row: { id: string; dataSourceId: string; title: string; createdTime: string }): this {
+    const table = this.#dataSources.find((each) => each.id === row.dataSourceId);
+    const recorded = this.#pages.find((each) => each.parent?.data_source_id === row.dataSourceId);
+    if (!table || !recorded) throw new Error(`FakeNotion: no recorded table ${row.dataSourceId} with a row`);
+    this.#pages.push({
+      ...recorded,
+      id: row.id,
+      created_time: row.createdTime,
+      properties: { Name: { id: "title", type: "title", title: [richText(row.title)] } },
+      url: `https://app.notion.com/p/${row.id.replace(/-/g, "")}`,
+    });
+    this.#blocks[row.id] = [];
     return this;
   }
 
@@ -146,13 +184,16 @@ export class FakeNotion {
     }
     if (this.#rateLimited && this.#rateLimited.times > 0) {
       this.#rateLimited.times -= 1;
-      return error(response, "rate_limited", { "retry-after": this.#rateLimited.retryAfter });
+      // Notion repeats the header's wait in the body's `additional_data.retry_after`.
+      const { retryAfter } = this.#rateLimited;
+      return error(response, "rate_limited", { "retry-after": retryAfter }, { retry_after: retryAfter });
     }
     const body = RequestBody.parse(chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {});
     const cursor = body.start_cursor ?? url.searchParams.get("start_cursor") ?? undefined;
 
     if (route === "POST /v1/search") {
-      const results = body.filter?.value === "data_source" ? this.#dataSources : this.#pages;
+      const results =
+        body.filter && "value" in body.filter && body.filter.value === "data_source" ? this.#dataSources : this.#pages;
       return send(response, 200, this.#list(results, cursor, "page_or_data_source"));
     }
     const page = /^GET \/v1\/pages\/([^/]+)$/.exec(route);
@@ -171,8 +212,18 @@ export class FakeNotion {
     if (query) {
       const id = query[1];
       if (!this.#dataSources.some((each) => each.id === id)) return error(response, "object_not_found");
-      const rows = this.#pages.filter((each) => each.parent?.data_source_id === id);
-      return send(response, 200, this.#list(rows, cursor, "page_or_data_source"));
+      const from = body.filter && "created_time" in body.filter ? body.filter.created_time.on_or_after : undefined;
+      let rows = this.#pages.filter(
+        (each) => each.parent?.data_source_id === id && (from === undefined || createdTime(each) >= from),
+      );
+      if (body.sorts !== undefined) rows = rows.toSorted((a, b) => createdTime(a).localeCompare(createdTime(b)));
+      const capped = this.#queryCap !== undefined && rows.length > this.#queryCap;
+      if (capped) rows = rows.slice(0, this.#queryCap);
+      const list = this.#list(rows, cursor, "page_or_data_source");
+      const requestStatus = capped
+        ? { type: "incomplete", incomplete_reason: "query_result_limit_reached" }
+        : { type: "complete" };
+      return send(response, 200, { ...list, request_status: requestStatus });
     }
     return send(response, 500, { object: "error", status: 500, code: "internal", message: `FakeNotion: ${route}` });
   }
@@ -198,6 +249,9 @@ export class FakeNotion {
   }
 }
 
+const createdTime = (object: RecordedObject): string =>
+  typeof object.created_time === "string" ? object.created_time : "";
+
 const richText = (text: string): Json => ({
   type: "text",
   text: { content: text, link: null },
@@ -210,8 +264,16 @@ function send(response: ServerResponse, status: number, body: Json, headers: Rec
   response.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
 }
 
-function error(response: ServerResponse, name: string, headers: Record<string, string> = {}): void {
+function error(
+  response: ServerResponse,
+  name: string,
+  headers: Record<string, string> = {},
+  additionalData: Json = {},
+): void {
   const body = ERRORS[name];
   if (!body) throw new Error(`FakeNotion: no recorded error ${name}`);
-  send(response, body.status, body, headers);
+  const recorded =
+    typeof body.additional_data === "object" && body.additional_data !== null ? body.additional_data : {};
+  const extra = Object.keys(additionalData).length === 0 ? {} : { additional_data: { ...recorded, ...additionalData } };
+  send(response, body.status, { ...body, ...extra }, headers);
 }

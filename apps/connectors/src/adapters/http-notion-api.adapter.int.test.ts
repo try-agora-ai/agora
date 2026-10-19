@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { z } from "zod";
 import { NotionApiError } from "../ports/notion-api.ts";
 import { ACME, FakeNotion, NOTION_VERSION } from "../testing/fake-notion.ts";
 import { createHttpNotionApi } from "./http-notion-api.ts";
@@ -26,6 +27,7 @@ function client(options: { token?: string; minIntervalMs?: number; maxRateLimitW
     token: options.token ?? TOKEN,
     minIntervalMs: options.minIntervalMs ?? 0,
     maxRateLimitWaits: options.maxRateLimitWaits ?? 5,
+    maxInlineWaitMs: 10_000,
     timeoutMs: 5_000,
     now: () => 0,
     sleep: async (ms) => {
@@ -45,7 +47,7 @@ it("reads pages, blocks and the rows of a database at the configured version, fo
   const tables = await api.search("data_source");
   const handbook = await api.blockChildren(ACME.handbook);
   const tasks = await api.database(ACME.tasks);
-  const rows = await api.queryDataSource(tasks.data_sources[0]?.id ?? "");
+  const rows = await api.queryDataSource(tasks.data_sources[0]?.id ?? "", {});
 
   expect([first.results.length, first.has_more, second.results.length]).toEqual([2, true, 2]);
   expect(tables.results.map((table) => table.object)).toEqual(["data_source", "data_source"]);
@@ -105,6 +107,7 @@ it("tells apart the token refused, the object not found and Notion down, without
     token: TOKEN,
     minIntervalMs: 0,
     maxRateLimitWaits: 1,
+    maxInlineWaitMs: 10_000,
     timeoutMs: 5_000,
     now: () => 0,
     sleep: () => Promise.resolve(),
@@ -116,4 +119,22 @@ it("tells apart the token refused, the object not found and Notion down, without
 
   expect([refused, missing, down].map(codeOf)).toEqual(["unauthorized", "not_found", "unavailable"]);
   expect(String(refused instanceof Error ? refused.message : refused)).not.toContain("secret_wrong_token");
+});
+
+// fails if: the fake's 429 tells two different waits, in its header and in its body, which Notion never does
+it("the fake Notion's 429 repeats in its body the wait of its Retry-After", async () => {
+  notion.rateLimitNext(1, 2);
+
+  const response = await fetch(`${notion.url}/v1/pages/${ACME.handbook}`, {
+    headers: { authorization: `Bearer ${TOKEN}`, "notion-version": NOTION_VERSION },
+  });
+  const body = z
+    .looseObject({ additional_data: z.looseObject({ retry_after: z.string() }) })
+    .parse(await response.json());
+
+  expect([response.status, response.headers.get("retry-after"), body.additional_data.retry_after]).toEqual([
+    429,
+    "2",
+    "2",
+  ]);
 });

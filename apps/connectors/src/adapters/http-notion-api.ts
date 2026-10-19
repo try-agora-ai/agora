@@ -19,6 +19,11 @@ export type HttpNotionApiOptions = {
   minIntervalMs: number;
   /** How many times one call waits out a 429 before it gives up as rate limited. */
   maxRateLimitWaits: number;
+  /**
+   * The longest wait of a 429 the client sleeps itself. A longer one, or one past `maxRateLimitWaits`, gives up as rate
+   * limited with the wait Notion asked, for the sync's workflow to sleep instead of holding an activity.
+   */
+  maxInlineWaitMs: number;
   timeoutMs: number;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
@@ -26,15 +31,11 @@ export type HttpNotionApiOptions = {
   recordCall: (result: "ok" | "rate_limited" | "unauthorized" | "not_found" | "unavailable") => void;
 };
 
-// What Notion asks to wait after a 429 is honored up to this; a longer wait (the workspace's own limit) is left to the
-// sync's next attempt instead of holding the activity.
-const MAX_RETRY_AFTER_MS = 120_000;
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 /**
  * Notion's public API over HTTP (#251), with one Connection's token, at the configured version. Calls from one client
- * are spaced by `minIntervalMs`; a 429 waits what `Retry-After` says and calls again. Notion's answer is read as the
+ * are spaced by `minIntervalMs`; a 429 waits what `Retry-After` says and calls again, up to `maxInlineWaitMs`. Notion's answer is read as the
  * port's types after a check of its envelope; a field the connector does not know is left alone.
  */
 export function createHttpNotionApi(options: HttpNotionApiOptions): NotionApi {
@@ -77,8 +78,8 @@ export function createHttpNotionApi(options: HttpNotionApiOptions): NotionApi {
       if (response.status === 429) {
         options.recordCall("rate_limited");
         const waitMs = retryAfterMs(response, json);
-        if (waits >= options.maxRateLimitWaits || waitMs > MAX_RETRY_AFTER_MS) {
-          throw new NotionApiError("rate_limited", `Notion is still rate limiting ${method} ${path}`);
+        if (waits >= options.maxRateLimitWaits || waitMs > options.maxInlineWaitMs) {
+          throw new NotionApiError("rate_limited", `Notion is still rate limiting ${method} ${path}`, waitMs);
         }
         await options.sleep(waitMs);
         continue;
@@ -110,8 +111,12 @@ export function createHttpNotionApi(options: HttpNotionApiOptions): NotionApi {
   }
   const listOf = <T>(item: z.ZodType<T>) =>
     z.object({ results: z.array(item), next_cursor: z.string().nullable().catch(null), has_more: z.boolean() });
+  // Notion marks every page of a query it cut at its limit of results (10,000 per query) as `incomplete`.
+  const QueryAnswerSchema = listOf(NotionPageSchema).extend({
+    request_status: z.object({ type: z.string() }).catch({ type: "complete" }),
+  });
   const page = (cursor: string | undefined) => (cursor === undefined ? {} : { start_cursor: cursor });
-  const query = (cursor: string | undefined) =>
+  const children = (cursor: string | undefined) =>
     new URLSearchParams({ page_size: "100", ...(cursor === undefined ? {} : { start_cursor: cursor }) });
 
   return {
@@ -134,12 +139,21 @@ export function createHttpNotionApi(options: HttpNotionApiOptions): NotionApi {
     },
     async blockChildren(blockId, cursor) {
       const path = `/v1/blocks/${encodeURIComponent(blockId)}/children`;
-      return read(listOf(NotionBlockSchema), await call("GET", `${path}?${query(cursor)}`), path);
+      return read(listOf(NotionBlockSchema), await call("GET", `${path}?${children(cursor)}`), path);
     },
-    async queryDataSource(dataSourceId, cursor) {
+    async queryDataSource(dataSourceId, options) {
       const path = `/v1/data_sources/${encodeURIComponent(dataSourceId)}/query`;
-      const body = { page_size: 100, result_type: "page", ...page(cursor) };
-      return read(listOf(NotionPageSchema), await call("POST", path, body), path);
+      const from = options.createdOnOrAfter;
+      const body = {
+        page_size: 100,
+        result_type: "page",
+        // By creation time, so a query cut at Notion's limit goes on from the last row it gave (read.ts).
+        sorts: [{ timestamp: "created_time", direction: "ascending" }],
+        ...(from === undefined ? {} : { filter: { timestamp: "created_time", created_time: { on_or_after: from } } }),
+        ...page(options.cursor),
+      };
+      const answer = read(QueryAnswerSchema, await call("POST", path, body), path);
+      return { ...answer, incomplete: answer.request_status.type === "incomplete" };
     },
   };
 }
@@ -183,6 +197,7 @@ const NotionPageSchema: z.ZodType<NotionPage> = z.looseObject({
   parent: ParentSchema,
   properties: z.record(z.string(), z.looseObject({ type: z.string() })),
   url: z.string().nullable().catch(null),
+  created_time: z.string(),
   last_edited_time: z.string(),
   in_trash: z.boolean().catch(false),
 });

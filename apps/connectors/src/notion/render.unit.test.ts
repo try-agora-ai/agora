@@ -32,6 +32,7 @@ function pageWith(properties: Record<string, NotionProperty>): NotionPage {
     parent: { type: "data_source_id", data_source_id: "ds-1", database_id: "db-1" },
     properties,
     url: null,
+    created_time: "2026-09-01T00:00:00.000Z",
     last_edited_time: "2026-10-01T00:00:00.000Z",
     in_trash: false,
   };

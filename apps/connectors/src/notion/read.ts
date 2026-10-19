@@ -1,5 +1,5 @@
 import type { CoreUpsertRequest } from "../ports/core-client.ts";
-import { type NotionApi, NotionApiError, type NotionList } from "../ports/notion-api.ts";
+import { type NotionApi, NotionApiError, type NotionList, type NotionPage } from "../ports/notion-api.ts";
 import { databaseNodeId, notionIdOf, type ParentRef, pageNodeId, parentOf, rootsAmong } from "./parents.ts";
 import { type BlockTree, pageSections, pageTitle, plainText } from "./render.ts";
 
@@ -88,6 +88,31 @@ export async function readPage(
 }
 
 /**
+ * Every row of a table. Notion gives at most 10,000 results per query and marks a query it cut as incomplete; the rows
+ * come by creation time, so the next query starts at the time of the last row read, and the rows of that minute read
+ * twice count once. A cut window whose rows all share one minute (Notion's grain) cannot go further: `query_incomplete`.
+ */
+async function tableRows(api: NotionApi, tableId: string): Promise<NotionPage[]> {
+  const rows = new Map<string, NotionPage>();
+  let from: string | undefined;
+  for (;;) {
+    let incomplete = false;
+    const window = await all(async (cursor) => {
+      const page = await api.queryDataSource(tableId, { cursor, createdOnOrAfter: from });
+      incomplete ||= page.incomplete;
+      return page;
+    });
+    for (const row of window) rows.set(row.id, row);
+    if (!incomplete) return [...rows.values()];
+    const last = window.at(-1)?.created_time;
+    if (last === undefined || last === from) {
+      throw new NotionApiError("query_incomplete", "Notion cut the query of a table where no later window goes on");
+    }
+    from = last;
+  }
+}
+
+/**
  * A database: its document, a node of the tree without text, and its rows, read from each of its tables (Notion's data
  * sources). A database in the trash is not found.
  */
@@ -99,9 +124,7 @@ export async function readDatabase(
   const database = await api.database(notionIdOf(nodeId));
   if (database.in_trash) throw new NotionApiError("not_found", "The database is in the trash");
   const rows = [];
-  for (const table of database.data_sources) {
-    rows.push(...(await all((cursor) => api.queryDataSource(table.id, cursor))));
-  }
+  for (const table of database.data_sources) rows.push(...(await tableRows(api, table.id)));
   return {
     document: {
       document_id: nodeId,
