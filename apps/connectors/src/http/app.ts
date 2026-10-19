@@ -8,7 +8,8 @@ import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import type { Deps } from "../deps.ts";
-import { type FileView, listFiles, storeFile } from "../files/files.ts";
+import { type FileView, listFiles } from "../files/list-files.ts";
+import { storeFile } from "../files/store-file.ts";
 import { enqueueUpsert, getDocumentUpsert } from "../upserts/upserts.ts";
 
 // The Connectors' internal HTTP (#244): only the API calls it, with its token. The bodies are in the Core's form

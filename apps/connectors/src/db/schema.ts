@@ -1,5 +1,17 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 // The tables of the Connectors' own database, `agora_connectors` (ADR-0004). No other service reads them.
 
@@ -31,6 +43,8 @@ export const documentUpsert = pgTable(
   (table) => [
     check("document_upsert_status_check", sql`${table.status} in ('queued', 'indexed', 'truncated', 'failed')`),
     index("document_upsert_document_idx").on(table.workspaceId, table.dataSourceId, table.documentId, table.createdAt),
+    // The target of the composite foreign key of `uploaded_file`: a file points only at an upsert of its workspace.
+    unique("document_upsert_workspace_id_id_key").on(table.workspaceId, table.id),
     check(
       "document_upsert_finished_check",
       sql`(${table.status} = 'queued') = (${table.finishedAt} is null) and (${table.status} = 'failed') = (${table.failureCode} is not null)`,
@@ -56,13 +70,18 @@ export const uploadedFile = pgTable(
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     /** The object of the file as it was sent. */
     blobKey: text("blob_key").notNull(),
-    upsertId: uuid("upsert_id")
-      .notNull()
-      .references(() => documentUpsert.id),
+    upsertId: uuid("upsert_id").notNull(),
+    /** The text was cut at the ceiling before it went to the Core (D2 of epic #2), which then keeps it whole. */
+    textCut: boolean("text_cut").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
     check("uploaded_file_kind_check", sql`${table.kind} in ('md', 'txt')`),
+    foreignKey({
+      name: "uploaded_file_upsert_fk",
+      columns: [table.workspaceId, table.upsertId],
+      foreignColumns: [documentUpsert.workspaceId, documentUpsert.id],
+    }),
     index("uploaded_file_connection_idx").on(table.workspaceId, table.connectionId, table.createdAt),
   ],
 );

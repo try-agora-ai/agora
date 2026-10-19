@@ -3,6 +3,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { CoreContract } from "@agora/contracts";
 import type { CoreUpsertRequest } from "../ports/core-client.ts";
 
+const MAX_BODY_BYTES = 64 * 1024 * 1024;
+
 /**
  * The Core at the edge of the network (skill `testes`, "Adaptador"): a real HTTP server that answers its upsert route
  * as the Core's contract says, so the Connectors' own HTTP client is what the tests run. It keeps what it accepted and
@@ -63,6 +65,11 @@ export class FakeCore {
     }
     const failure = this.#failures.shift();
     if (failure !== undefined) return problem(response, failure, "internal", "Internal error");
+    // The Core's ceiling for a body (`MAX_BODY_BYTES` of rust/crates/core/src/http.rs), which axum answers in plain text.
+    if (chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0) > MAX_BODY_BYTES) {
+      response.writeHead(413, { "content-type": "text/plain" }).end("length limit exceeded");
+      return;
+    }
     const parsed = CoreContract.UpsertDocumentRequest.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
     if (!parsed.success) return problem(response, 400, "invalid_request", "Invalid request");
     this.kept.push(parsed.data);

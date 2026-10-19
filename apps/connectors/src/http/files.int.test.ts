@@ -1,8 +1,11 @@
 import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { closeDb, type Db } from "../db/db.ts";
-import { removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { insertFile } from "../files/files.repo.ts";
+import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { FakeCore } from "../testing/fake-core.ts";
 import { FakeUpsertLauncher } from "../testing/fake-launcher.ts";
+import { sendUpsert } from "../upserts/upserts.ts";
 import { createApp } from "./app.ts";
 
 // #246: the API hands a file sent to the Library to the Connectors, which store it, record it and queue its upsert.
@@ -25,10 +28,10 @@ beforeEach(() => {
 });
 afterAll(() => removeTestBucket(bucket));
 
-function appWith() {
+function appWith(options: { coreUrl?: string } = {}) {
   const launcher = new FakeUpsertLauncher();
-  // The Core is never reached here: the routes stop at the queue's door.
-  const deps = testDeps({ db, bucket, coreUrl: "http://127.0.0.1:9", launcher });
+  // Unless a test gives a fake Core, it is never reached: the routes stop at the queue's door.
+  const deps = testDeps({ db, bucket, coreUrl: options.coreUrl ?? "http://127.0.0.1:9", launcher });
   return { app: createApp(deps, { apiToken: API_TOKEN }), launcher, deps };
 }
 
@@ -108,4 +111,69 @@ it("the file routes refuse a caller without the token, and nothing is queued", a
 
   expect([sent.status, listed.status]).toEqual([401, 401]);
   expect(launcher.launched).toEqual([]);
+});
+
+// fails if: the text sent to the Core is not cut at the ceiling of ~2 MB (epic #2, D2), so a text under the API's 50 MB
+// that JSON escapes grows past the Core's 64 MiB body, and the file ends failed instead of cut; or the cut splits a
+// character
+it.each([
+  ["quotes", '"', 35_651_584, 2_000_000],
+  ["backslashes", "\\", 35_651_584, 2_000_000],
+  ["control characters", "\u0001", 35_651_584, 2_000_000],
+  ["euro signs, of three bytes each", "€", 35_651_583, 1_999_998],
+])(
+  "a TXT of 34 MiB of %s reaches the Core cut at 2 MB, and is listed as truncated",
+  async (_case, character, size, kept) => {
+    const core = await new FakeCore({ token: CORE_TOKEN }).start();
+    try {
+      const { app, launcher, deps } = appWith({ coreUrl: core.url });
+
+      const body = character.repeat(Math.floor((34 * 1024 * 1024) / Buffer.byteLength(character)));
+      const sent = await app.request("/v1/files", upload({ name: "escaped.txt", kind: "txt", body }));
+      expect(sent.status).toBe(202);
+      const [launched] = launcher.launched;
+      if (launched === undefined) throw new Error("the file was not put on the queue");
+      const result = await sendUpsert(deps, { workspaceId: workspaceA, upsertId: launched.upsertId, attempt: 1 });
+      const listed = ConnectorsContract.FileListResponse.parse(
+        await (await app.request(listOf(workspaceA), { headers: auth })).json(),
+      );
+
+      expect(result).toMatchObject({ ok: true, value: { status: "indexed", textBytes: kept } });
+      expect(core.kept.map((document) => document.sections.map((section) => section.content))).toEqual([
+        [character.repeat(kept / Buffer.byteLength(character))],
+      ]);
+      expect(listed.files.map((file) => [file.size_bytes, file.status, file.text_bytes])).toEqual([
+        [size, "truncated", kept],
+      ]);
+    } finally {
+      await core.close();
+    }
+  },
+);
+
+// fails if: a file of one workspace can point at the upsert of another (the foreign key leaves out the workspace)
+it("a file cannot be recorded against the upsert of another workspace", async () => {
+  const { app, launcher } = appWith();
+  const sent = await app.request("/v1/files", upload({ name: "Plan.md", kind: "md", body: "# Plan" }));
+  expect(sent.status).toBe(202);
+  const [launched] = launcher.launched;
+  if (launched === undefined) throw new Error("the file was not put on the queue");
+
+  const crossed = db.transaction((tx) =>
+    insertFile(tx, {
+      id: "0199e5c2-0000-7000-8000-0000000000f2",
+      workspaceId: workspaceB,
+      connectionId: connectionId.slice("connection_".length),
+      dataSourceId: dataSourceId.slice("datasource_".length),
+      name: "Plan.md",
+      kind: "md",
+      sizeBytes: 6,
+      blobKey: `files/${workspaceB}/0199e5c2-0000-7000-8000-0000000000f2`,
+      upsertId: launched.upsertId,
+      textCut: false,
+      createdAt: new Date(),
+    }),
+  );
+
+  await expect(crossed).rejects.toMatchObject({ cause: { code: "23503" } });
 });

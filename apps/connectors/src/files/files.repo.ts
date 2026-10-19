@@ -17,6 +17,7 @@ export async function findFilesOfConnection(db: Db, workspaceId: string, connect
       kind: uploadedFile.kind,
       sizeBytes: uploadedFile.sizeBytes,
       createdAt: uploadedFile.createdAt,
+      textCut: uploadedFile.textCut,
       status: documentUpsert.status,
       textBytes: documentUpsert.textBytes,
       failureCode: documentUpsert.failureCode,

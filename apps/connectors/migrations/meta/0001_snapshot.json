@@ -1,5 +1,5 @@
 {
-  "id": "d3335ece-e778-440b-b32e-127af38f4921",
+  "id": "9f9e5956-bb08-439b-b654-cdd92b1538ec",
   "prevId": "0594fbba-adb9-4e0a-8a13-f1257d659863",
   "version": "7",
   "dialect": "postgresql",
@@ -113,7 +113,16 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "document_upsert_workspace_id_id_key": {
+          "name": "document_upsert_workspace_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "document_upsert_status_check": {
@@ -185,6 +194,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "text_cut": {
+          "name": "text_cut",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -222,14 +237,16 @@
         }
       },
       "foreignKeys": {
-        "uploaded_file_upsert_id_document_upsert_id_fk": {
-          "name": "uploaded_file_upsert_id_document_upsert_id_fk",
+        "uploaded_file_upsert_fk": {
+          "name": "uploaded_file_upsert_fk",
           "tableFrom": "uploaded_file",
           "tableTo": "document_upsert",
           "columnsFrom": [
+            "workspace_id",
             "upsert_id"
           ],
           "columnsTo": [
+            "workspace_id",
             "id"
           ],
           "onDelete": "no action",
