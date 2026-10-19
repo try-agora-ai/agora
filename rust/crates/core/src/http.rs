@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, MatchedPath, Request, State};
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{DefaultBodyLimit, MatchedPath, Query, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -17,14 +18,15 @@ use tracing::{Instrument, field};
 
 use crate::config::Caller;
 use crate::contract::{
-    CreateDataSourceRequest, ErrorCode, FindNodesRequest, HealthResponse, ListDataSourcesRequest, ListNodesRequest,
-    Problem, RemoveDocumentRequest, SearchRequest, SearchResponse, UpsertDocumentRequest,
+    CreateDataSourceRequest, ErrorCode, ExtractQuery, FindNodesRequest, HealthResponse, ListDataSourcesRequest,
+    ListNodesRequest, Problem, RemoveDocumentRequest, SearchRequest, SearchResponse, UpsertDocumentRequest,
 };
+use crate::extract::ExtractError;
 use crate::filter::{FilterError, SearchFilter};
 use crate::service::{Core, CoreError};
 
 /// Connectors send the whole extracted text and the Core cuts it at the limit per document, so a body may be far
-/// larger than what is kept.
+/// larger than what is kept. A file sent to the extraction is at most the API's 50 MB.
 const MAX_BODY_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone)]
@@ -43,6 +45,7 @@ pub fn router(core: Arc<Core>, callers: Vec<Caller>) -> Router {
         .route("/v1/data-sources/list", post(list_data_sources))
         .route("/v1/documents", post(upsert_document))
         .route("/v1/documents/remove", post(remove_document))
+        .route("/v1/extract", post(extract))
         .route("/v1/nodes", post(list_nodes))
         .route("/v1/nodes/find", post(find_nodes))
         .route("/v1/search", post(search))
@@ -113,6 +116,19 @@ impl From<CoreError> for ApiError {
                 "Data source not found",
                 None,
             ),
+            // A file without text, or broken, is the file's answer, not the Core's failure (#249).
+            CoreError::Extract(ExtractError::NoText) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ErrorCode::NoExtractableText,
+                "No extractable text",
+                None,
+            ),
+            CoreError::Extract(ExtractError::Unreadable) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ErrorCode::FileUnreadable,
+                "File unreadable",
+                None,
+            ),
             CoreError::Store(_) | CoreError::Index(_) | CoreError::Embed(_) => {
                 // The error's text never carries document text, queries or SQL values (see `CoreError`'s Display).
                 tracing::error!(error = %error, "request failed");
@@ -180,6 +196,17 @@ async fn remove_document(State(state): State<AppState>, body: Bytes) -> Result<R
         .core
         .remove_document(parse::<RemoveDocumentRequest>(&body)?)
         .await?;
+    Ok(ok(StatusCode::OK, response))
+}
+
+/// The body is the file as it was sent, and the query its type: a JSON body would grow the file by a third.
+async fn extract(
+    State(state): State<AppState>,
+    query: Result<Query<ExtractQuery>, QueryRejection>,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    let Query(query) = query.map_err(|error| ApiError::invalid(error.body_text()))?;
+    let response = state.core.extract(query.kind, body).await?;
     Ok(ok(StatusCode::OK, response))
 }
 

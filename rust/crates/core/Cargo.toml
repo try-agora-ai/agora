@@ -22,11 +22,17 @@ path = "src/bin/core_schemas.rs"
 [dependencies]
 axum = "0.8"
 blake3 = "1"
+# #249: the rows of a CSV, quoting and all.
+csv = "1"
 opentelemetry = "0.33"
+# #249: the text of a PDF, page by page.
+pdf-extract = "0.12"
 opentelemetry-appender-tracing = "0.33"
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace", "logs", "metrics"] }
 opentelemetry_sdk = "0.33"
 qdrant-client = { version = "1.19", default-features = false }
+# #249: the XML parts of a DOCX or a PPTX.
+quick-xml = "0.42"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "http2"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
@@ -38,6 +44,8 @@ tracing = "0.1"
 tracing-opentelemetry = "0.34"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt", "registry"] }
 uuid = { version = "1", features = ["v4", "v7"] }
+# #249: a DOCX or a PPTX is a ZIP of XML parts; reading needs only deflate.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
 opentelemetry_sdk = { version = "0.33", features = ["testing"] }

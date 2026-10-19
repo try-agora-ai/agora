@@ -10,7 +10,7 @@ pub mod slow_create;
 
 use std::sync::Arc;
 
-use agora_core::config::{Caller, Config, DEFAULT_MAX_DOCUMENT_TEXT_BYTES};
+use agora_core::config::{Caller, Config, DEFAULT_MAX_DOCUMENT_TEXT_BYTES, DEFAULT_MAX_TABLE_ROWS};
 use agora_core::embedder::{BoxFuture, EmbedError, Embedder, Embeddings, FakeEmbedder};
 use agora_core::service::Core;
 use serde_json::{Value, json};
@@ -38,23 +38,31 @@ pub struct TestCore {
     pub database: String,
     pub collection: String,
     collection_prefix: String,
-    max_document_text_bytes: usize,
+    options: Options,
     client: reqwest::Client,
     admin_url: String,
     qdrant_url: String,
     server: tokio::task::JoinHandle<()>,
 }
 
+#[derive(Clone, Copy)]
 pub struct Options {
     pub max_document_text_bytes: usize,
+    pub max_table_rows: usize,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            max_document_text_bytes: DEFAULT_MAX_DOCUMENT_TEXT_BYTES,
+            max_table_rows: DEFAULT_MAX_TABLE_ROWS,
+        }
+    }
 }
 
 impl TestCore {
     pub async fn start() -> Self {
-        Self::start_with(Options {
-            max_document_text_bytes: DEFAULT_MAX_DOCUMENT_TEXT_BYTES,
-        })
-        .await
+        Self::start_with(Options::default()).await
     }
 
     pub async fn start_with(options: Options) -> Self {
@@ -65,7 +73,7 @@ impl TestCore {
         Self::serve(
             database,
             format!("test_{run}"),
-            options.max_document_text_bytes,
+            options,
             embedder.clone(),
             Arc::new(embedder),
         )
@@ -83,7 +91,7 @@ impl TestCore {
         Self::serve(
             self.database.clone(),
             self.collection_prefix.clone(),
-            self.max_document_text_bytes,
+            self.options,
             embedder,
             Arc::new(renamed),
         )
@@ -93,13 +101,13 @@ impl TestCore {
     async fn serve(
         database: String,
         collection_prefix: String,
-        max_document_text_bytes: usize,
+        options: Options,
         embedder: FakeEmbedder,
         model: Arc<dyn Embedder>,
     ) -> Self {
         let admin_url = setting("TEST_DATABASE_ADMIN_URL");
         let qdrant_url = setting("TEST_QDRANT_URL");
-        let config = config(&database, &qdrant_url, &collection_prefix, max_document_text_bytes);
+        let config = config(&database, &qdrant_url, &collection_prefix, options);
         let core = Arc::new(Core::start(&config, model).await.expect("start the core"));
         let collection = core.collection().to_string();
         let app = agora_core::http::router(core, config.callers.clone());
@@ -114,7 +122,7 @@ impl TestCore {
             database,
             collection,
             collection_prefix,
-            max_document_text_bytes,
+            options,
             client: reqwest::Client::new(),
             admin_url,
             qdrant_url,
@@ -173,6 +181,21 @@ impl TestCore {
         body
     }
 
+    /// POSTs a file's bytes to the extraction of `kind` and returns the status and the JSON body.
+    pub async fn extract(&self, kind: &str, bytes: &[u8]) -> (u16, Value) {
+        let response = self
+            .client
+            .post(format!("{}/v1/extract?kind={kind}", self.url))
+            .bearer_auth(TOKEN)
+            .header("content-type", "application/octet-stream")
+            .body(bytes.to_vec())
+            .send()
+            .await
+            .expect("request");
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+
     /// The texts of the chunks a search returns.
     pub async fn search(&self, query: &str, workspace: &str, slices: Value) -> Vec<String> {
         self.search_top(query, 20, workspace, slices).await
@@ -206,7 +229,7 @@ impl TestCore {
     }
 }
 
-fn config(database: &str, qdrant_url: &str, collection_prefix: &str, max_document_text_bytes: usize) -> Config {
+fn config(database: &str, qdrant_url: &str, collection_prefix: &str, options: Options) -> Config {
     let admin_url = setting("TEST_DATABASE_ADMIN_URL");
     // postgres://user:password@host:port/postgres → the same server, the test's database.
     let (server, _) = admin_url
@@ -222,7 +245,8 @@ fn config(database: &str, qdrant_url: &str, collection_prefix: &str, max_documen
             name: "api".to_string(),
             token: TOKEN.to_string(),
         }],
-        max_document_text_bytes,
+        max_document_text_bytes: options.max_document_text_bytes,
+        max_table_rows: options.max_table_rows,
         openai_api_key: None,
     }
 }
@@ -246,12 +270,7 @@ pub async fn start(qdrant_url: &str) -> Result<String, String> {
     let run = Uuid::new_v4().simple().to_string();
     let database = format!("agora_core_test_{run}");
     execute_as_admin(&format!("CREATE DATABASE {database}")).await;
-    let config = config(
-        &database,
-        qdrant_url,
-        &format!("test_{run}"),
-        DEFAULT_MAX_DOCUMENT_TEXT_BYTES,
-    );
+    let config = config(&database, qdrant_url, &format!("test_{run}"), Options::default());
     let started = Core::start(&config, Arc::new(FakeEmbedder::default()))
         .await
         .map(|core| core.collection().to_string())

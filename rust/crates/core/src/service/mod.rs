@@ -4,6 +4,7 @@
 mod cursor;
 mod data_sources;
 mod documents;
+mod extract;
 mod nodes;
 mod search;
 mod text;
@@ -11,12 +12,14 @@ mod text;
 use std::fmt;
 use std::sync::Arc;
 
-use opentelemetry::metrics::Histogram;
+use opentelemetry::metrics::{Counter, Histogram};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use tokio::sync::Semaphore;
 
 use crate::config::Config;
 use crate::embedder::{EmbedError, Embedder};
+use crate::extract::ExtractError;
 use crate::index::{ChunkIndex, IndexError};
 use crate::split::{SplitError, Tokenizer};
 use crate::store::StoreError;
@@ -25,6 +28,7 @@ use crate::store::StoreError;
 pub enum CoreError {
     InvalidRequest(String),
     DataSourceNotFound,
+    Extract(ExtractError),
     Store(StoreError),
     Index(IndexError),
     Embed(EmbedError),
@@ -35,6 +39,7 @@ impl fmt::Display for CoreError {
         match self {
             Self::InvalidRequest(detail) => write!(f, "invalid request: {detail}"),
             Self::DataSourceNotFound => write!(f, "data source not found"),
+            Self::Extract(error) => write!(f, "{}", error.reason()),
             Self::Store(error) => write!(f, "postgres: {}", store_error_kind(error)),
             Self::Index(error) => write!(f, "{error}"),
             Self::Embed(error) => write!(f, "{error}"),
@@ -79,13 +84,20 @@ impl From<SplitError> for CoreError {
     }
 }
 
+/// Two files read at once: a 50 MB PDF can take a few hundred megabytes while its reader works.
+const EXTRACTIONS_AT_ONCE: usize = 2;
+
 pub struct Core {
     pool: PgPool,
     index: ChunkIndex,
     embedder: Arc<dyn Embedder>,
     tokenizer: Tokenizer,
     max_text_bytes: usize,
+    max_table_rows: usize,
     search_duration: Histogram<f64>,
+    extraction_failures: Counter<u64>,
+    /// Extractions running at once: each holds a file of up to 50 MB and what its reader makes of it.
+    extractions: Arc<Semaphore>,
 }
 
 impl Core {
@@ -110,13 +122,20 @@ impl Core {
             .with_unit("ms")
             .with_description("Duration of a search, from the request to the chunks")
             .build();
+        let extraction_failures = opentelemetry::global::meter("agora-core")
+            .u64_counter("core.extract.failures")
+            .with_description("Files whose text could not be extracted, by reason")
+            .build();
         Ok(Self {
             pool,
             index,
             embedder,
             tokenizer: Tokenizer::cl100k(),
             max_text_bytes: config.max_document_text_bytes,
+            max_table_rows: config.max_table_rows,
             search_duration,
+            extraction_failures,
+            extractions: Arc::new(Semaphore::new(EXTRACTIONS_AT_ONCE)),
         })
     }
 

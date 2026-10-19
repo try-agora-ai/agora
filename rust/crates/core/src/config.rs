@@ -5,6 +5,9 @@ use std::fmt;
 
 /// The text kept per document when `CORE_MAX_DOCUMENT_TEXT_BYTES` is absent: about 2 MB (#2, "Decisões já tomadas").
 pub const DEFAULT_MAX_DOCUMENT_TEXT_BYTES: usize = 2_000_000;
+/// The rows of a table (a CSV, a sheet) kept when `CORE_MAX_TABLE_ROWS` is absent: 50 thousand (#2, D2), with the
+/// ceiling of text applying as well.
+pub const DEFAULT_MAX_TABLE_ROWS: usize = 50_000;
 /// A caller's token is a secret shared between two services; a short one could be guessed.
 const MIN_TOKEN_LENGTH: usize = 32;
 
@@ -32,6 +35,7 @@ pub struct Config {
     pub collection_prefix: String,
     pub callers: Vec<Caller>,
     pub max_document_text_bytes: usize,
+    pub max_table_rows: usize,
     pub openai_api_key: Option<String>,
 }
 
@@ -43,6 +47,7 @@ impl fmt::Debug for Config {
             .field("collection_prefix", &self.collection_prefix)
             .field("callers", &self.callers)
             .field("max_document_text_bytes", &self.max_document_text_bytes)
+            .field("max_table_rows", &self.max_table_rows)
             .field("openai", &self.openai_api_key.is_some())
             .finish_non_exhaustive()
     }
@@ -90,6 +95,16 @@ impl Config {
                 }
             },
         };
+        let max_table_rows = match read("CORE_MAX_TABLE_ROWS") {
+            None => DEFAULT_MAX_TABLE_ROWS,
+            Some(value) => match value.parse::<usize>() {
+                Ok(rows) if rows > 0 => rows,
+                _ => {
+                    problems.push("CORE_MAX_TABLE_ROWS is not a positive number of rows".to_string());
+                    0
+                }
+            },
+        };
         let callers = match read("CORE_CALLER_TOKENS") {
             None => {
                 problems.push("CORE_CALLER_TOKENS is missing".to_string());
@@ -109,6 +124,7 @@ impl Config {
             collection_prefix: "agora".to_string(),
             callers,
             max_document_text_bytes,
+            max_table_rows,
             openai_api_key: read("CORE_OPENAI_API_KEY"),
         })
     }
@@ -177,6 +193,23 @@ mod tests {
         );
     }
 
+    // fails if: a limit of rows that is not a positive number is taken
+    #[test]
+    fn the_limit_of_rows_is_a_positive_number() {
+        let tokens = format!("api={TOKEN}");
+        let base = [
+            ("CORE_DATABASE_URL", "postgres://x/agora_core"),
+            ("QDRANT_URL", "http://localhost:6334"),
+            ("CORE_CALLER_TOKENS", tokens.as_str()),
+        ];
+        for value in ["0", "-1", "many"] {
+            let error = config(&[base[0], base[1], base[2], ("CORE_MAX_TABLE_ROWS", value)]).unwrap_err();
+            assert_eq!(error.0, vec!["CORE_MAX_TABLE_ROWS is not a positive number of rows"]);
+        }
+        let set = config(&[base[0], base[1], base[2], ("CORE_MAX_TABLE_ROWS", "10")]).unwrap();
+        assert_eq!(set.max_table_rows, 10);
+    }
+
     // fails if: a short token, or one shared by two services, is accepted
     #[test]
     fn caller_tokens_are_long_and_one_per_service() {
@@ -198,6 +231,7 @@ mod tests {
         let ok = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", &tokens)]).unwrap();
         assert_eq!(ok.callers.len(), 1);
         assert_eq!(ok.max_document_text_bytes, 2_000_000);
+        assert_eq!(ok.max_table_rows, 50_000);
         assert!(!format!("{ok:?}").contains(TOKEN));
     }
 }

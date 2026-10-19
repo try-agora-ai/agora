@@ -1,6 +1,8 @@
 //! Traces, logs and metrics over OTLP/HTTP (ADR-0033), as the service `agora-core`, and JSON logs on stdout. Spans
 //! and log lines carry counts, durations and ids, never the text of a document, a title or a query (ADR-0014): no
-//! span or event of ours records them, and the libraries that could (sqlx, hyper, tonic) only log warnings.
+//! span or event of ours records them, and the libraries that could (sqlx, hyper, tonic) only log warnings. The PDF
+//! readers (pdf-extract, lopdf) write through the `log` crate, the glyphs they read included; the process installs no
+//! `log` bridge (`tracing-log`, `SubscriberInitExt::init`), so those records go nowhere, and must keep going nowhere.
 
 use std::time::Duration;
 
