@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import { uuidv7 } from "@agora/domain/ids";
 import type { Deps } from "../deps.ts";
 import type { CoreUpsertRequest } from "../ports/core-client.ts";
+import { MAX_TEXT_BYTES, utf8Boundary } from "../text/ceiling.ts";
 import { enqueueUpsert } from "../upserts/upserts.ts";
 import { insertFailedFile, insertFile } from "./files.repo.ts";
 import type { FileView } from "./list-files.ts";
@@ -28,13 +29,6 @@ type FileText =
   | { ok: true; sections: Section[]; cut: boolean }
   | { ok: false; code: "not_text" | "core_unavailable" }
   | { ok: false; code: "no_extractable_text" | "file_unreadable" };
-
-/**
- * The ceiling of a file's text, in UTF-8 bytes: about 2 MB of extracted text per document (D2 of epic #2), the Core's
- * own default (ADR-0042). It is also what keeps the upsert under the Core's 64 MiB body: JSON escapes a byte of text
- * into at most six (`\u0001`), so 12 MB at worst, where the 50 MB the API takes could grow past it.
- */
-const MAX_TEXT_BYTES = 2_000_000;
 
 type StoreFileInput = {
   /** Bare ids (ADR-0013), but the data source keeps the Core's prefix: the upsert request carries it as it is. */
@@ -127,14 +121,6 @@ async function textOf(deps: Deps, input: StoreFileInput): Promise<FileText> {
   const text = cut ? decodeText(input.bytes.subarray(0, utf8Boundary(input.bytes, MAX_TEXT_BYTES))) : whole;
   if (text === undefined) throw new Error("A cut at a character's boundary is not UTF-8");
   return { ok: true, sections: sectionsOf(input.kind, text), cut };
-}
-
-/** The end of the longest prefix of at most `max` bytes that does not split a character. */
-function utf8Boundary(bytes: Uint8Array, max: number): number {
-  let end = max;
-  // A continuation byte (10xxxxxx) belongs to the character that started before it.
-  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
-  return end;
 }
 
 function decodeText(bytes: Uint8Array): string | undefined {

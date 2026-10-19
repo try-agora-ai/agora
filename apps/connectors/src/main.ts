@@ -2,20 +2,30 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createJsonLogger, errorFields } from "@agora/domain/logger";
 import { applyMigrations, ensureDatabase } from "@agora/domain/migrate";
-import { exportLog, recordUpsertEnd, shutdownTelemetry, traceFields } from "@agora/telemetry";
+import { exportLog, recordNotionCall, recordUpsertEnd, shutdownTelemetry, traceFields } from "@agora/telemetry";
 import { serve } from "@hono/node-server";
 import { NativeConnection } from "@temporalio/worker";
 import { createHttpCoreClient } from "./adapters/http-core-client.ts";
+import { createHttpCredentialVault } from "./adapters/http-credential-vault.ts";
+import { createHttpNotionApi } from "./adapters/http-notion-api.ts";
 import { createS3BlobStore } from "./adapters/s3-blob-store.ts";
+import { createTemporalSyncLauncher } from "./adapters/temporal-sync-launcher.ts";
 import { createTemporalUpsertLauncher } from "./adapters/temporal-upsert-launcher.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { closeDb, createDb } from "./db/db.ts";
 import { type Deps, systemClock } from "./deps.ts";
 import { createApp } from "./http/app.ts";
-import { createUpsertWorker, workflowsPath } from "./worker.ts";
+import { createSyncWorker, createUpsertWorker, workflowsPath } from "./worker.ts";
 
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
 const TELEMETRY_SHUTDOWN_MS = 3_000;
+// #251: the vault renews a token with the provider before it answers, within its own 10 s; Notion answers a page of
+// blocks in well under its 60 s; a call waits out at most five 429s of up to 10 s each, and a longer wait, or a sixth,
+// is slept by the sync's workflow, durably, so no activity stays open for minutes.
+const VAULT_TIMEOUT_MS = 20_000;
+const NOTION_TIMEOUT_MS = 60_000;
+const NOTION_RATE_LIMIT_WAITS = 5;
+const NOTION_INLINE_WAIT_MS = 10_000;
 /** The migrations next to the code: `migrations/` beside `src/` in the repository, and beside `dist/` in the image. */
 const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations", import.meta.url));
 
@@ -53,6 +63,19 @@ const deps: Deps = {
   blobs: createS3BlobStore(config.s3),
   core: createHttpCoreClient(config.core),
   launcher: createTemporalUpsertLauncher(config.temporal),
+  vault: createHttpCredentialVault(config.credentials && { ...config.credentials, timeoutMs: VAULT_TIMEOUT_MS }),
+  notion: (token) =>
+    createHttpNotionApi({
+      ...config.notion,
+      token,
+      maxRateLimitWaits: NOTION_RATE_LIMIT_WAITS,
+      maxInlineWaitMs: NOTION_INLINE_WAIT_MS,
+      timeoutMs: NOTION_TIMEOUT_MS,
+      now: () => Date.now(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      recordCall: recordNotionCall,
+    }),
+  syncLauncher: createTemporalSyncLauncher(config.temporal),
   clock: systemClock,
   logger,
   upsertRetry: config.upsert.retry,
@@ -65,24 +88,33 @@ const connection = await NativeConnection.connect({
   address: config.temporal.address,
   ...(config.temporal.apiKey === undefined ? {} : { tls: true, apiKey: config.temporal.apiKey }),
 });
+const workflows = existsSync(bundle) ? { workflowBundle: { codePath: bundle } } : { workflowsPath };
 const worker = await createUpsertWorker({
   connection,
   namespace: config.temporal.namespace,
   deps,
   concurrency: config.upsert.concurrency,
-  workflows: existsSync(bundle) ? { workflowBundle: { codePath: bundle } } : { workflowsPath },
+  workflows,
+});
+// #251: the syncs of the connectors, on the Connectors' own queue, beside the upsert queue.
+const syncWorker = await createSyncWorker({
+  connection,
+  namespace: config.temporal.namespace,
+  deps,
+  concurrency: config.sync.concurrency,
+  workflows,
 });
 const server = serve({ fetch: createApp(deps, { apiToken: config.apiToken }).fetch, port: config.port });
 
 logger.info("connectors started", { port: config.port, namespace: config.temporal.namespace });
 try {
   // The SDK stops the worker on SIGTERM and SIGINT: run() resolves once activities in flight were handed back.
-  await worker.run();
+  await Promise.all([worker.run(), syncWorker.run()]);
   logger.info("connectors stopped");
 } finally {
   server.close();
   await connection.close();
-  await Promise.allSettled([deps.launcher.close(), closeDb(db)]);
+  await Promise.allSettled([deps.launcher.close(), deps.syncLauncher.close(), closeDb(db)]);
   await shutdownTelemetry(TELEMETRY_SHUTDOWN_MS);
 }
 process.exit(0);

@@ -3,6 +3,8 @@ import { createJsonLogger } from "@agora/domain/logger";
 import { testWorkerConnections } from "@agora/domain/testing";
 import { inject } from "vitest";
 import { createHttpCoreClient } from "../adapters/http-core-client.ts";
+import { createHttpCredentialVault } from "../adapters/http-credential-vault.ts";
+import { createHttpNotionApi } from "../adapters/http-notion-api.ts";
 import {
   createS3BlobStore,
   createS3Bucket,
@@ -12,8 +14,11 @@ import {
 import type { UpsertRetry } from "../config.ts";
 import { createDb, type Db } from "../db/db.ts";
 import { type Deps, systemClock } from "../deps.ts";
+import type { SyncLauncher } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import type { FinishedUpsert } from "../upserts/upserts.ts";
+import { NOTION_VERSION } from "./fake-notion.ts";
+import { VAULT_TOKEN } from "./fake-vault.ts";
 
 /** The token the fake Core expects, as the Connectors' in its `CORE_CALLER_TOKENS`. */
 export const CORE_TOKEN = "token-of-the-connectors-at-the-core-0000";
@@ -50,9 +55,20 @@ export function testDb(): Db {
   return createDb({ url: testWorkerConnections().databaseUrl, max: 4 });
 }
 
+/** Where nothing listens: a dependency a test does not reach. */
+const NOWHERE = "http://127.0.0.1:9";
+
+/** The sync launcher of a test that starts no sync: one started fails loudly. */
+const unusedSyncLauncher: SyncLauncher = {
+  launch: () => Promise.reject(new Error("This test starts no sync")),
+  close: () => Promise.resolve(),
+};
+
 /**
- * The Connectors' deps over the worker's database, the test bucket and the fake Core at `coreUrl`. The upserts that
- * reached their end go to `ended` instead of the metrics.
+ * The Connectors' deps over the worker's database, the test bucket and the fake Core at `coreUrl`; and, for a sync
+ * (#251), the fake vault and the fake Notion. The upserts that reached their end go to `ended` instead of the metrics,
+ * Notion's calls by result to `notionCalls`, and the waits its client sleeps to `notionWaits` instead of being slept (the waits are
+ * what the test checks, and the clock does not move). Each log line goes to `logs` too.
  */
 export function testDeps(options: {
   db: Db;
@@ -61,14 +77,40 @@ export function testDeps(options: {
   launcher: UpsertLauncher;
   retry?: UpsertRetry;
   ended?: FinishedUpsert[];
+  vaultUrl?: string;
+  notionUrl?: string;
+  syncLauncher?: SyncLauncher;
+  notionWaits?: number[];
+  notionCalls?: string[];
+  /** The longest 429 wait the Notion client sleeps itself; a longer one goes to the sync's workflow. */
+  notionInlineWaitMs?: number;
+  logs?: string[];
 }): Deps {
   return {
     db: options.db,
     blobs: createS3BlobStore(options.bucket),
     core: createHttpCoreClient({ url: options.coreUrl, token: CORE_TOKEN, timeoutMs: 10_000 }),
     launcher: options.launcher,
+    vault: createHttpCredentialVault({ url: options.vaultUrl ?? NOWHERE, token: VAULT_TOKEN, timeoutMs: 10_000 }),
+    notion: (token) =>
+      createHttpNotionApi({
+        url: options.notionUrl ?? NOWHERE,
+        version: NOTION_VERSION,
+        token,
+        minIntervalMs: 0,
+        maxRateLimitWaits: 5,
+        maxInlineWaitMs: options.notionInlineWaitMs ?? 10_000,
+        timeoutMs: 10_000,
+        now: () => 0,
+        sleep: (ms) => {
+          options.notionWaits?.push(ms);
+          return Promise.resolve();
+        },
+        recordCall: (result) => options.notionCalls?.push(result),
+      }),
+    syncLauncher: options.syncLauncher ?? unusedSyncLauncher,
     clock: systemClock,
-    logger: createJsonLogger({ level: "error" }),
+    logger: createJsonLogger({ level: "debug", write: (line) => options.logs?.push(line) }),
     upsertRetry: options.retry ?? FAST_RETRY,
     recordUpsertEnd: (upsert) => options.ended?.push(upsert),
   };

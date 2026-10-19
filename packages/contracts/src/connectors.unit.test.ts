@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { SelectConnectionRootsBody } from "./connections.ts";
 import { ConnectorsContract } from "./connectors.ts";
 
 const metadata = {
@@ -47,4 +48,21 @@ it.each(["queued", "indexed", "truncated", "failed"])("a stored file can be %s",
 
   expect(ConnectorsContract.StoredFile.parse(file).status).toBe(status);
   expect(ConnectorsContract.StoredFile.safeParse({ ...file, status: "removed" }).success).toBe(false);
+});
+
+// fails if: a selection of the API or of the Connectors is capped at a number of roots the issue does not set (#251)
+it("a selection of thousands of roots passes both the API's body and the Connectors' request", () => {
+  const rootIds = Array.from(
+    { length: 7_000 },
+    (_, index) => `notion-1a2b3c4d-7000-4000-8000-${String(index).padStart(12, "0")}`,
+  );
+
+  const api = SelectConnectionRootsBody.safeParse({ rootIds });
+  const connectors = ConnectorsContract.SelectionRequest.safeParse({
+    workspace_id: metadata.workspace_id,
+    connection_id: metadata.connection_id,
+    root_ids: rootIds,
+  });
+
+  expect([api.success, connectors.success]).toEqual([true, true]);
 });

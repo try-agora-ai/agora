@@ -93,3 +93,83 @@ export const uploadedFile = pgTable(
     index("uploaded_file_connection_idx").on(table.workspaceId, table.connectionId, table.createdAt),
   ],
 );
+
+/**
+ * The connector of a Connection an Owner authorized by OAuth (#251): where its documents go in the Core, which
+ * credential of the vault reads the source, what the Owner selected and how its last sync stands. The id is the API's
+ * Connection, bare (ADR-0013); the API's database holds that row.
+ */
+export const connector = pgTable(
+  "connector",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    provider: text("provider", { enum: ["notion"] }).notNull(),
+    /** The Core's data source of the Connection, bare. */
+    dataSourceId: uuid("data_source_id").notNull(),
+    /** The vault's credential of the Connection, bare: never the token itself. */
+    credentialId: uuid("credential_id").notNull(),
+    /** The node ids of the roots the Owner selected (`notion-…`); what is under them follows, always dynamic (#2). */
+    selection: text("selection").array().notNull().default(sql`'{}'::text[]`),
+    /** The sync under way or the last one: a new selection starts a new one, and the one before stops. */
+    syncId: uuid("sync_id"),
+    syncStatus: text("sync_status", { enum: ["not_started", "syncing", "synced", "error"] }).notNull(),
+    syncStartedAt: timestamp("sync_started_at", { withTimezone: true }),
+    syncFinishedAt: timestamp("sync_finished_at", { withTimezone: true }),
+    /** Why the last sync stopped, as a code: never the provider's message. */
+    syncErrorCode: text("sync_error_code"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("connector_provider_check", sql`${table.provider} in ('notion')`),
+    check("connector_sync_status_check", sql`${table.syncStatus} in ('not_started', 'syncing', 'synced', 'error')`),
+    check("connector_sync_error_check", sql`(${table.syncStatus} = 'error') = (${table.syncErrorCode} is not null)`),
+    // The target of the composite foreign key of `notion_node`: a node belongs to a connector of its workspace.
+    unique("connector_workspace_id_id_key").on(table.workspaceId, table.id),
+  ],
+);
+
+/**
+ * A page or a database of Notion reached by a sync (#251), from a root the Owner selected: its parents up to that root,
+ * and which upsert took it to the Core. It is also the sync's work list: a node is `pending` until its sync read it.
+ * Never its title nor its text.
+ */
+export const notionNode = pgTable(
+  "notion_node",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    connectorId: uuid("connector_id").notNull(),
+    /** The node id in the Core: `notion-<page>` or `notion-database-<database>`. */
+    nodeId: text("node_id").notNull(),
+    kind: text("kind", { enum: ["page", "database"] }).notNull(),
+    /** The node ids from this node up to its root, this one first: the Core's `parents`. */
+    parents: text("parents").array().notNull(),
+    /** The sync that last put the node on its work list. */
+    syncId: uuid("sync_id").notNull(),
+    status: text("status", { enum: ["pending", "done", "failed"] }).notNull(),
+    upsertId: uuid("upsert_id"),
+    /** The text was cut at the ceiling before it went to the Core (D2 of epic #2). */
+    textCut: boolean("text_cut").notNull().default(false),
+    /** Why Notion gave no page, as a code (`notion_not_found`). */
+    failureCode: text("failure_code"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("notion_node_kind_check", sql`${table.kind} in ('page', 'database')`),
+    check("notion_node_status_check", sql`${table.status} in ('pending', 'done', 'failed')`),
+    check("notion_node_failure_check", sql`(${table.status} = 'failed') = (${table.failureCode} is not null)`),
+    unique("notion_node_connector_node_key").on(table.workspaceId, table.connectorId, table.nodeId),
+    index("notion_node_pending_idx").on(table.workspaceId, table.connectorId, table.syncId, table.status),
+    foreignKey({
+      name: "notion_node_connector_fk",
+      columns: [table.workspaceId, table.connectorId],
+      foreignColumns: [connector.workspaceId, connector.id],
+    }),
+    foreignKey({
+      name: "notion_node_upsert_fk",
+      columns: [table.workspaceId, table.upsertId],
+      foreignColumns: [documentUpsert.workspaceId, documentUpsert.id],
+    }),
+  ],
+);

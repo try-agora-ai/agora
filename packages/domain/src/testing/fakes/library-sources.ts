@@ -1,8 +1,17 @@
 import { uuidv7 } from "../../platform/ids.ts";
-import type { LibraryFile, LibraryFileStatus, LibrarySources } from "../../ports/library-sources.ts";
+import { err, ok } from "../../platform/result.ts";
+import type {
+  LibraryFile,
+  LibraryFileStatus,
+  LibrarySources,
+  SourceRoot,
+  SourceSync,
+} from "../../ports/library-sources.ts";
 
 type StoreFileInput = Parameters<LibrarySources["storeFile"]>[0];
 type StoredFile = LibraryFile & { workspaceId: string; connectionId: string; dataSourceId: string };
+type ConnectorInput = Parameters<LibrarySources["ensureConnector"]>[0];
+type Root = Omit<SourceRoot, "selected">;
 
 /**
  * The Connectors faked in memory: what reached them is in `received`, and a file's trip to the Core ends when the
@@ -10,7 +19,12 @@ type StoredFile = LibraryFile & { workspaceId: string; connectionId: string; dat
  */
 export class FakeLibrarySources implements LibrarySources {
   readonly received: StoreFileInput[] = [];
+  /** The connectors created, once each (#251). */
+  readonly connectors: ConnectorInput[] = [];
   private readonly files: StoredFile[] = [];
+  private readonly roots = new Map<string, Root[]>();
+  private readonly syncs = new Map<string, SourceSync>();
+  private unavailable = false;
 
   async storeFile(input: StoreFileInput): Promise<LibraryFile> {
     this.received.push(input);
@@ -56,5 +70,76 @@ export class FakeLibrarySources implements LibrarySources {
 
   private toFile({ workspaceId: _w, connectionId: _c, dataSourceId: _d, ...file }: StoredFile): LibraryFile {
     return { ...file };
+  }
+
+  /** The roots the integration of the Connection sees, from now on. */
+  willListRoots(connectionId: string, roots: Root[]): void {
+    this.roots.set(connectionId, roots);
+  }
+
+  /** The source stops answering, as Notion down or refusing the credential. */
+  sourceDown(): void {
+    this.unavailable = true;
+  }
+
+  async ensureConnector(input: ConnectorInput): Promise<void> {
+    const known = this.connectors.some(
+      (each) => each.workspaceId === input.workspaceId && each.connectionId === input.connectionId,
+    );
+    if (!known) this.connectors.push(input);
+  }
+
+  async listRoots(workspaceId: string, connectionId: string) {
+    const connector = this.connectorOf(workspaceId, connectionId);
+    if (this.unavailable) return err({ code: "source_unavailable" as const });
+    const selection = this.syncs.get(connector.connectionId)?.selection ?? [];
+    return ok((this.roots.get(connectionId) ?? []).map((root) => ({ ...root, selected: selection.includes(root.id) })));
+  }
+
+  async selectRoots(workspaceId: string, connectionId: string, rootIds: string[]) {
+    this.connectorOf(workspaceId, connectionId);
+    if (this.unavailable) return err({ code: "source_unavailable" as const });
+    const known = new Set((this.roots.get(connectionId) ?? []).map((root) => root.id));
+    if (rootIds.some((id) => !known.has(id))) return err({ code: "root_not_found" as const });
+    const sync: SourceSync = {
+      status: "syncing",
+      selection: rootIds,
+      documents: 0,
+      truncated: 0,
+      failed: 0,
+      startedAt: new Date("2026-01-01T00:00:00.000Z"),
+      finishedAt: null,
+      errorCode: null,
+    };
+    this.syncs.set(connectionId, sync);
+    return ok(sync);
+  }
+
+  async readSync(workspaceId: string, connectionId: string): Promise<SourceSync | undefined> {
+    const connector = this.connectors.find(
+      (each) => each.workspaceId === workspaceId && each.connectionId === connectionId,
+    );
+    if (!connector) return undefined;
+    return (
+      this.syncs.get(connectionId) ?? {
+        status: "not_started",
+        selection: [],
+        documents: 0,
+        truncated: 0,
+        failed: 0,
+        startedAt: null,
+        finishedAt: null,
+        errorCode: null,
+      }
+    );
+  }
+
+  /** A connector of the workspace: the Connectors answer 404 for one of another workspace, and so does this. */
+  private connectorOf(workspaceId: string, connectionId: string): ConnectorInput {
+    const connector = this.connectors.find(
+      (each) => each.workspaceId === workspaceId && each.connectionId === connectionId,
+    );
+    if (!connector) throw new Error(`FakeLibrarySources: no connector ${connectionId} in the workspace`);
+    return connector;
   }
 }

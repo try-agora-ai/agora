@@ -360,6 +360,11 @@ curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_token" -H "c
 wait_for "the search's span at the OTLP receiver; check the telemetry of rust/crates/core" \
   sh -c "docker logs '$id-otlp-core' 2>&1 | grep -q 'search span'"
 
+# fails if: the image of the Connectors lacks Dust's MIT notice, which the code derived from Dust's connector cites (#251)
+echo "== connectors: the image carries the MIT notice of the code derived from Dust"
+docker run --rm --entrypoint sh "agora-connectors:$id" -c 'grep -q "Permission is hereby granted" LICENSE-DUST' ||
+  { echo "LICENSE-DUST is missing next to dist/ in the Connectors' image; copy it in apps/connectors/Dockerfile" >&2; exit 1; }
+
 # fails if: the Connectors start on the API's database, or without their own (ADR-0004)
 echo "== connectors: refuses to start without its own database, even with the API's"
 if output=$(docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" "agora-connectors:$id" 2>&1); then

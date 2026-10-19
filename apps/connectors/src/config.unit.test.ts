@@ -72,3 +72,25 @@ it("a first wait equal to the ceiling is accepted", () => {
       .upsert.retry,
   ).toEqual({ maxAttempts: 10, initialMs: 1_000, maxMs: 1_000 });
 });
+
+// fails if: the Notion version, its address or its limit of requests change without anyone deciding, or the vault is
+// asked without its token (#251)
+it("Notion is read at version 2026-03-11, about three calls a second, and the vault comes with its token or not at all", () => {
+  expect(loadConfig(required).notion).toEqual({
+    url: "https://api.notion.com",
+    version: "2026-03-11",
+    minIntervalMs: 350,
+  });
+  expect(loadConfig(required).sync).toEqual({ concurrency: 2 });
+  expect(loadConfig(required).credentials).toBeUndefined();
+  expect(
+    loadConfig({
+      ...required,
+      CONNECTORS_CREDENTIALS_URL: "http://localhost:3200",
+      CONNECTORS_CREDENTIALS_TOKEN: "token-of-the-connectors-at-the-vault-000",
+    }).credentials,
+  ).toEqual({ url: "http://localhost:3200", token: "token-of-the-connectors-at-the-vault-000" });
+  expect(() => loadConfig({ ...required, CONNECTORS_CREDENTIALS_URL: "http://localhost:3200" })).toThrow(
+    "Invalid environment: CONNECTORS_CREDENTIALS_TOKEN is invalid (the vault needs the Connectors' token)",
+  );
+});

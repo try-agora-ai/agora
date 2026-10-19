@@ -322,7 +322,9 @@ model {
           e recusa remover uma Collection vinculada (#248, ADR-0047). O Owner conecta
           o Notion e o Drive por OAuth com um state de uso único, guardado só pelo hash;
           o cofre monta o endereço e troca o código, e a Connection guarda quem
-          conectou, quando e a conta (ADR-0044, #247).
+          conectou, quando e a conta (ADR-0044, #247). Lista as raízes de uma
+          Connection do Notion, grava a seleção e lê o estado do sync, que ficam nos
+          Connectors; cria antes, uma vez, o data source e o connector (ADR-0049).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -500,7 +502,7 @@ model {
 
     connectors = servico 'Connectors Worker' {
       #typescript #v1 #fork-dust #e2 #construindo
-      technology 'Node.js, Hono, Temporal TypeScript SDK, Drizzle, SDKs Notion/Google'
+      technology 'Node.js, Hono, Temporal TypeScript SDK, Drizzle; API pública do Notion por HTTP direto (ADR-0049)'
       description '''
         Sincronização de Notion e Drive como workflows Temporal: carga inicial do que
         o Owner selecionou, incremental (Notion ~2 min por última edição; Drive ~5 min
@@ -509,10 +511,13 @@ model {
         seções e calcula a hierarquia (parents) de cada item. Envia upserts pela fila.
         Não lê permissões da origem. Banco próprio agora_connectors e HTTP interno só
         para a API, com token (ADR-0044); fontes por OAuth de um Owner, uma credencial
-        por workspace, e exclusões por varredura, sem webhook.
+        por workspace, e exclusões por varredura, sem webhook. Notion (#251): um
+        workflow por sync na task queue connectors, com a lista de trabalho no banco
+        próprio, blocos em seções e propriedades das linhas como "Propriedade: valor"
+        derivados da Dust, e o texto cortado no teto antes da fila (ADR-0049).
       '''
       metadata {
-        origem 'ConnectorManager e protocolo de upsert da Dust (TS, MIT); providers Notion e Drive: fork dos providers TS da Dust ou escrita própria, a avaliar num spike'
+        origem 'ConnectorManager e protocolo de upsert da Dust (TS, MIT); conversão de blocos e propriedades e cálculo de parents do Notion derivados do connector da Dust (MIT, ADR-0049); Drive a decidir na #253'
       }
       style {
         icon tech:typescript
@@ -724,9 +729,10 @@ model {
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.connectors 'envia arquivos e lista o estado de cada um (HTTP interno, com token; ADR-0046)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'
+  agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes, grava a seleção e lê o estado do sync (HTTP interno, com token; ADR-0049)'
   agora.web -> agora.blob 'abre o arquivo citado pelo endereço assinado por 5 minutos (ADR-0048)'
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
-  agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria), status de sync'
+  agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.library -> agora.api.roomEngine 'vincula e desvincula Collections da Room pelo appendEvent, na mesma transação (collection.added, collection.removed)'
   agora.api.catalog -> agora.oauth 'conexões de servidores MCP'
@@ -768,19 +774,18 @@ model {
 
   temporal -[async]-> agora.connectors 'agenda sincronizações'
   temporal -[async]-> agora.upsertQueue 'executa o workflow de cada item'
-  agora.connectors -> notion 'lê páginas e bases'
+  agora.connectors -> notion 'lê páginas, blocos, bases e linhas pela API pública, na versão fixada, a no máximo ~3 chamadas por segundo e com nova tentativa no 429 (ADR-0049)'
   agora.connectors -> drive 'lê arquivos e mudanças'
-  agora.connectors -> agora.oauth 'access token da conexão, renovado pelo cofre'
+  agora.connectors -> agora.oauth 'access token da conexão, renovado pelo cofre, lido a cada lote do sync e nunca guardado (ADR-0049)'
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
   agora.connectors -[dados]-> agora.blob 'arquivos enviados à Library (ADR-0046)'
-  agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044)'
+  agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044); connector, seleção e lista de trabalho do sync (ADR-0049)'
   agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust)'
   agora.connectors -> agora.core.ingest 'extrai o texto de PDF, DOCX, PPTX e CSV (síncrona, antes da fila; #249)'
-  agora.connectors -> agora.api.library 'progresso do sync e pedido de reconexão'
+  agora.connectors -> agora.api.library 'pedido de reconexão (#255)'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'
   agora.upsertQueue -[dados]-> agora.blob 'payload dos documentos'
-  notion -[async]-> agora.connectors 'webhook de exclusão'
-  agora.api.library -[async]-> temporal 'inicia e pausa workflows de sync'
+  agora.connectors -[async]-> temporal 'inicia o workflow de sync de cada seleção, na task queue connectors (ADR-0049)'
 
   agora.core.ingest -> llm 'embeddings'
   agora.core.ingest -> agora.core.index 'trechos e nós'

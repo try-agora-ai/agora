@@ -1,6 +1,7 @@
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 export type { CollectionView } from "./collection-view.ts";
 export { type CompleteConnectionError, completeConnection } from "./complete-connection.ts";
+export { getConnectionSync, listConnectionRoots, selectConnectionRoots } from "./connection-sync.ts";
 export { createCollection } from "./create-collection.ts";
 export { getCollection } from "./get-collection.ts";
 export { grantAccess } from "./grant-access.ts";

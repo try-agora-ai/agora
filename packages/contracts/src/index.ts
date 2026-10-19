@@ -31,6 +31,10 @@ export {
   ConnectionCallbackQuery,
   ConnectionErrorCode,
   ConnectionListResponse,
+  ConnectionParam,
+  ConnectionRootListResponse,
+  ConnectionSyncResponse,
+  SelectConnectionRootsBody,
   StartConnectionBody,
   StartConnectionResponse,
 } from "./connections.ts";

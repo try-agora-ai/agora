@@ -4,6 +4,7 @@ O serviço de Connectors (#244, ADR-0044): a sincronização das fontes externas
 
 - **Banco próprio** `agora_connectors` (ADR-0004), conhecido só por `CONNECTORS_DATABASE_URL`. As migrations ficam em `migrations/` e são aplicadas na partida. Para gerar uma nova depois de mudar `src/db/schema.ts`: `bun run --cwd apps/connectors db:generate --name <nome>`.
 - **Fila de upsert:** `POST /v1/upserts` recebe o pedido de upsert do Core (`CoreContract.UpsertDocumentRequest`), grava o payload no armazenamento de objetos e inicia um workflow por documento, na task queue `upsert-queue`, que carrega só ids. `GET /v1/upserts/latest` diz como terminou o último upsert de um documento: `indexed`, `truncated` ou `failed` com o motivo.
+- **Notion (#251, ADR-0049):** a API cria o connector de uma Connection do Notion (`PUT /v1/connectors`, com o data source no Core e a credencial no cofre), lista as raízes que a integração vê (`GET /v1/connectors/roots`), grava a seleção (`PUT /v1/connectors/selection`) e lê o estado do sync (`GET /v1/connectors/sync`). A seleção inicia um workflow `notionSyncWorkflow` na task queue `connectors`, que percorre a lista de trabalho em `notion_node`, lote a lote, lê páginas, blocos e linhas pela API pública do Notion (versão em `CONNECTORS_NOTION_VERSION`) com o access token que o cofre entrega (`CONNECTORS_CREDENTIALS_URL`), e põe cada documento na fila de upsert. O sync só termina `synced` depois que a fila levou cada documento ao Core, e a contagem é a do que o Core indexou. A conversão de blocos e propriedades e o cálculo dos parents são derivados do connector da Dust (MIT; a licença está em `LICENSE-DUST`).
 - **Armazenamento de objetos:** o bucket do Railway no staging; aqui, o serviço `s3` do `compose.yaml`, que já cria o bucket `agora-connectors`.
 
 ## Subir localmente
@@ -18,4 +19,4 @@ Em desenvolvimento (`NODE_ENV=development`) o serviço cria o próprio banco, se
 
 ## Testes
 
-`bun run --filter @agora/connectors test`. Os bancos de teste saem das migrations deste serviço; o S3 é o do compose (`TEST_S3_URL`), com um bucket por arquivo de teste; o Core é um servidor falso na borda da rede (`src/testing/fake-core.ts`). O Core de verdade entra no `./scripts/smoke-images.sh`.
+`bun run --filter @agora/connectors test`. Os bancos de teste saem das migrations deste serviço; o S3 é o do compose (`TEST_S3_URL`), com um bucket por arquivo de teste; o Core, o cofre e o Notion são servidores falsos na borda da rede (`src/testing/fake-core.ts`, `fake-vault.ts` e `fake-notion.ts`, este com as respostas no formato da API pública em `src/testing/notion/`). O Core de verdade entra no `./scripts/smoke-images.sh`.

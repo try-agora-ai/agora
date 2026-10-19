@@ -1,0 +1,114 @@
+import { toPublicId } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import type { SourceRoot, SourceSync } from "../../ports/library-sources.ts";
+import { findActiveRole } from "../identity/index.ts";
+import { canManageLibrary } from "../policy/index.ts";
+import { findNotionConnection, setConnectionDataSource } from "./connections.repo.ts";
+
+// #251: what an Owner syncs from a Connection authorized by OAuth. The roots, the selection and the sync's state live
+// in the Connectors (ADR-0046: the state is theirs, not copied here); the API decides who may ask, and makes sure the
+// Connection has its data source in the Core and its connector in the Connectors before it asks.
+
+type SyncDeps = Pick<Deps, "db" | "logger" | "libraryIndex" | "librarySources">;
+type ConnectionError = { code: "forbidden" } | { code: "connection_not_found" };
+
+const NOT_STARTED: SourceSync = {
+  status: "not_started",
+  selection: [],
+  documents: 0,
+  truncated: 0,
+  failed: 0,
+  startedAt: null,
+  finishedAt: null,
+  errorCode: null,
+};
+
+/**
+ * The Connection, for whoever manages the Library: `forbidden` before anything is looked for, so a member learns
+ * nothing of it, and `connection_not_found` for one of another workspace, removed, or not of Notion (Google Drive's
+ * connector is #253's).
+ */
+async function sourceConnection(deps: SyncDeps, auth: AuthContext, connectionId: string) {
+  const role = await findActiveRole(deps.db, auth, auth.userId);
+  if (!role || !canManageLibrary({ role })) return err({ code: "forbidden" as const });
+  const connection = await findNotionConnection(deps.db, auth, connectionId);
+  if (!connection) return err({ code: "connection_not_found" as const });
+  return ok(connection);
+}
+
+/**
+ * The data source of the Connection in the Core and its connector in the Connectors, created the first time. Each
+ * step is idempotent (the Core gives the same data source to the same Connection, the Connectors keep one connector
+ * per Connection), and none is called inside a transaction (ADR-0046).
+ */
+async function ensureConnector(
+  deps: SyncDeps,
+  auth: AuthContext,
+  connection: { id: string; name: string; dataSourceId: string | null; credentialId: string },
+): Promise<void> {
+  let dataSourceId = connection.dataSourceId;
+  if (dataSourceId === null) {
+    dataSourceId = await deps.libraryIndex.ensureDataSource(auth.workspaceId, {
+      connectionId: toPublicId("connection", connection.id),
+      name: connection.name,
+      kind: "notion",
+    });
+    await setConnectionDataSource(deps.db, auth, connection.id, dataSourceId);
+  }
+  await deps.librarySources.ensureConnector({
+    workspaceId: auth.workspaceId,
+    connectionId: connection.id,
+    provider: "notion",
+    dataSourceId,
+    credentialId: connection.credentialId,
+  });
+}
+
+/** The pages and databases at the top of what the Connection's integration sees, each marked when selected. */
+export async function listConnectionRoots(
+  deps: SyncDeps,
+  auth: AuthContext,
+  input: { connectionId: string },
+): Promise<Result<SourceRoot[], ConnectionError | { code: "source_unavailable" }>> {
+  const connection = await sourceConnection(deps, auth, input.connectionId);
+  if (!connection.ok) return connection;
+  await ensureConnector(deps, auth, connection.value);
+  return deps.librarySources.listRoots(auth.workspaceId, connection.value.id);
+}
+
+/**
+ * The Owner selects the roots to sync, replacing the ones before, and the initial load of them and of what is under
+ * them starts. The selection is always dynamic (#2): a page created under a root later belongs to it.
+ */
+export async function selectConnectionRoots(
+  deps: SyncDeps,
+  auth: AuthContext,
+  input: { connectionId: string; rootIds: string[] },
+): Promise<Result<SourceSync, ConnectionError | { code: "source_unavailable" } | { code: "root_not_found" }>> {
+  const connection = await sourceConnection(deps, auth, input.connectionId);
+  if (!connection.ok) return connection;
+  await ensureConnector(deps, auth, connection.value);
+  const selected = await deps.librarySources.selectRoots(auth.workspaceId, connection.value.id, input.rootIds);
+  // ADR-0014: ids and a count; the titles of the roots stay out.
+  deps.logger.info("connection selection changed", {
+    workspaceId: toPublicId("workspace", auth.workspaceId),
+    connectionId: toPublicId("connection", connection.value.id),
+    actorId: toPublicId("user", auth.userId),
+    roots: input.rootIds.length,
+    outcome: selected.ok ? "syncing" : selected.error.code,
+  });
+  return selected;
+}
+
+/** How the sync of the Connection stands: not started until the Owner selects. */
+export async function getConnectionSync(
+  deps: SyncDeps,
+  auth: AuthContext,
+  input: { connectionId: string },
+): Promise<Result<SourceSync, ConnectionError>> {
+  const connection = await sourceConnection(deps, auth, input.connectionId);
+  if (!connection.ok) return connection;
+  return ok((await deps.librarySources.readSync(auth.workspaceId, connection.value.id)) ?? NOT_STARTED);
+}

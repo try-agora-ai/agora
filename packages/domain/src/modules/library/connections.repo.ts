@@ -146,6 +146,32 @@ export async function insertSourceConnection(
   });
 }
 
+/** A Connection to Notion with what its connector needs (#251): its data source, once created, and its credential. */
+export type NotionConnectionRecord = { id: string; name: string; dataSourceId: string | null; credentialId: string };
+
+/** The active Connection to Notion `connectionId` of the caller's workspace, if there is one. */
+export async function findNotionConnection(
+  db: Db | Tx,
+  auth: AuthContext,
+  connectionId: string,
+): Promise<NotionConnectionRecord | undefined> {
+  const [row] = await db
+    .select({ ...columns, credentialId: connection.credentialId })
+    .from(connection)
+    .where(
+      and(
+        inWorkspace(connection.workspaceId, auth),
+        eq(connection.id, connectionId),
+        eq(connection.kind, "notion"),
+        eq(connection.status, "active"),
+      ),
+    );
+  if (!row) return undefined;
+  // The check constraint makes the credential present on every Connection that is not the files'.
+  if (row.credentialId === null) throw new Error(`Connection ${row.id} of a source has no credential`);
+  return { ...row, credentialId: row.credentialId };
+}
+
 /** The active Connections to Notion and Google Drive of the caller's workspace, the oldest first. */
 export async function listSourceConnections(db: Db | Tx, auth: AuthContext): Promise<SourceConnectionRecord[]> {
   const rows = await db
