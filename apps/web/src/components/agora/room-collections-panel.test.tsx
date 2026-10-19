@@ -214,6 +214,74 @@ it("a chosen Collection linked meanwhile by another admin leaves the selection, 
   expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: SALES }]);
 });
 
+// fails if: the eventId of a link confirmed by the live stream outlives it, so adding the Collection again after removing
+// it resends the old eventId and the API answers with the old event without linking it (ADR-0030)
+it("a Collection linked through the live stream after a lost answer, removed and added again, is sent with a new eventId", async () => {
+  const api = renderRoom({
+    [COLLECTIONS]: [
+      { status: 200, body: { collections: [] } },
+      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding")] } },
+      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding"), linked(SALES, "Sales playbook")] } },
+      { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
+      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding"), linked(SALES, "Sales playbook")] } },
+    ],
+    [LINKABLE]: {
+      status: 200,
+      body: {
+        collections: [
+          { id: ONBOARDING, name: "Onboarding" },
+          { id: SALES, name: "Sales playbook" },
+        ],
+      },
+    },
+    [`POST ${COLLECTIONS}`]: [
+      new TypeError("Failed to fetch"),
+      { status: 201, body: change(2, "collection.added", SALES, "Sales playbook") },
+      { status: 201, body: change(4, "collection.added", ONBOARDING, "Onboarding") },
+    ],
+    [`DELETE ${COLLECTIONS}/${ONBOARDING}`]: {
+      status: 201,
+      body: change(3, "collection.removed", ONBOARDING, "Onboarding"),
+    },
+  });
+
+  const panel = await openCollections();
+  await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
+  const source = api.live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  let dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Sales playbook/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 2 Collections" }));
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeTruthy();
+  act(() =>
+    source.emit("room.event", { roomId: ROOM_ID, event: change(1, "collection.added", ONBOARDING, "Onboarding") }, "1"),
+  );
+  expect(await within(dialog).findByText("In this Room")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Onboarding" }));
+  const confirm = await screen.findByRole("alertdialog", { name: "Remove Onboarding?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(within(panel).queryByText("Onboarding")).toBeNull());
+  fireEvent.click(within(panel).getByRole("button", { name: "Add collection" }));
+  dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  expect(await within(panel).findByText("Onboarding")).toBeTruthy();
+  expect(api.bodies).toEqual([
+    { eventId: expect.any(String), collectionId: ONBOARDING },
+    { eventId: expect.any(String), collectionId: SALES },
+    { eventId: expect.any(String) },
+    { eventId: expect.any(String), collectionId: ONBOARDING },
+  ]);
+  expect(api.bodies[3]).not.toEqual(api.bodies[0]);
+});
+
 // fails if: removing does not ask first, or the Room does not show who removed which Collection
 it("an admin removes a Collection after confirming, and the line joins the conversation", async () => {
   const api = renderRoom({
@@ -235,6 +303,34 @@ it("an admin removes a Collection after confirming, and the line joins the conve
     "Ada Lovelace removed the Collection Sales playbook",
   );
   expect(await within(panel).findByText("No Collections yet")).toBeTruthy();
+});
+
+// fails if: a removal whose answer was lost is tried again with a new eventId, so the API could remove it twice (ADR-0030)
+it("an admin who confirms a removal again after a lost answer resends the same eventId", async () => {
+  const api = renderRoom({
+    [COLLECTIONS]: [
+      { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
+      { status: 200, body: { collections: [] } },
+    ],
+    [`DELETE ${COLLECTIONS}/${SALES}`]: [
+      new TypeError("Failed to fetch"),
+      { status: 201, body: change(1, "collection.removed", SALES, "Sales playbook") },
+    ],
+  });
+
+  const panel = await openCollections();
+  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Sales playbook" }));
+  const confirm = await screen.findByRole("alertdialog", { name: "Remove Sales playbook?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
+  expect(await within(confirm).findByText("Could not reach Agora.")).toBeTruthy();
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
+
+  expect(await screen.findByRole("note")).toHaveProperty(
+    "textContent",
+    "Ada Lovelace removed the Collection Sales playbook",
+  );
+  expect(api.bodies).toEqual([{ eventId: expect.any(String) }, { eventId: expect.any(String) }]);
+  expect(api.bodies[1]).toEqual(api.bodies[0]);
 });
 
 // fails if: an empty Room does not say so, differently for who may add and who may not

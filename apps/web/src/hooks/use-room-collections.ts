@@ -25,16 +25,16 @@ type Options = {
 
 /**
  * The Collections of a Room (#248, #259): the list the panel shows, read again whenever the log has a change of them
- * (made here or by another admin), and an admin's links and unlinks, each answered with its event. A change left
- * without an answer is tried again with the same `eventId`, so it is not made twice.
+ * (made here or by another admin), and an admin's links and unlinks, each answered with its event. ADR-0030: each
+ * attempt keeps one `eventId` while it is tried again, so a change left without an answer is not made twice, and ends
+ * with it: a link's goes with the selection of the dialog, an unlink's with the confirmation.
  */
 export function useRoomCollections({ client, roomId, open, log, failureText, onSignedOut }: Options) {
   const [collections, setCollections] = useState<LinkedCollection[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<LinkedCollection | null>(null);
+  const [removing, setRemoving] = useState<{ collection: LinkedCollection; eventId: string } | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
-  const uncertain = useRef(new Map<string, string>());
   // Read through refs, so a new callback from the parent does not read the list again.
   const signedOutRef = useRef(onSignedOut);
   signedOutRef.current = onSignedOut;
@@ -62,19 +62,6 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
     };
   }, [client, roomId, open, changes]);
 
-  async function attempt<T extends { ok: true } | { ok: false; failure: string }>(
-    key: string,
-    send: (eventId: string) => Promise<T>,
-  ): Promise<T> {
-    const eventId = uncertain.current.get(key) ?? crypto.randomUUID();
-    uncertain.current.set(key, eventId);
-    const result = await send(eventId);
-    if (result.ok || (result.failure !== "unreachable" && result.failure !== "unexpected")) {
-      uncertain.current.delete(key);
-    }
-    return result;
-  }
-
   const failureOf = (failure: Exclude<ApiFailure, "unauthenticated"> | "not_found") =>
     failure === "not_found" ? "Room not found." : failureText(failure);
 
@@ -90,11 +77,9 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
     return failureRef.current(result.failure);
   }, [client, roomId]);
 
-  /** Links one Collection; resolves with what to show when it was not linked, or `null`. */
-  async function link(collectionId: string): Promise<string | null> {
-    const result = await attempt(`link:${collectionId}`, (eventId) =>
-      linkRoomCollection(client, roomId, { eventId, collectionId }),
-    );
+  /** Links one Collection with the `eventId` of its attempt; resolves with what to show when it was not linked, or `null`. */
+  async function link(collectionId: string, eventId: string): Promise<string | null> {
+    const result = await linkRoomCollection(client, roomId, { eventId, collectionId });
     if (result.ok) {
       log.record(result.value);
       return null;
@@ -110,11 +95,9 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
   /** The removal confirmed; a failure stays in the confirmation, which can be tried again. */
   async function confirmRemove() {
     if (!removing) return;
-    const collection = removing;
+    const { collection, eventId } = removing;
     setRemoveBusy(true);
-    const result = await attempt(`unlink:${collection.id}`, (eventId) =>
-      unlinkRoomCollection(client, roomId, collection.id, { eventId }),
-    );
+    const result = await unlinkRoomCollection(client, roomId, collection.id, { eventId });
     setRemoveBusy(false);
     if (result.ok) {
       log.record(result.value);
@@ -133,13 +116,13 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
     loadError,
     loadLinkable,
     link,
-    removing,
+    removing: removing?.collection ?? null,
     removeBusy,
     removeError,
-    /** "Remove" on a Collection: it waits for the confirmation. */
+    /** "Remove" on a Collection: it waits for the confirmation, which tries again with the same `eventId`. */
     remove: (collection: LinkedCollection) => {
       setRemoveError(null);
-      setRemoving(collection);
+      setRemoving({ collection, eventId: crypto.randomUUID() });
     },
     confirmRemove,
     cancelRemove: () => setRemoving(null),

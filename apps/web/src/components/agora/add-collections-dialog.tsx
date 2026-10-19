@@ -13,8 +13,8 @@ type Props = {
   linked: LinkedCollection[];
   /** What the admin may link, or the message to show when it could not be read. */
   loadLinkable: () => Promise<LinkableCollection[] | string>;
-  /** Links one Collection; resolves with the message to show when it was not linked, or `null`. */
-  onAdd: (collectionId: string) => Promise<string | null>;
+  /** Links one Collection with the `eventId` of its attempt; resolves with the message to show when it was not linked, or `null`. */
+  onAdd: (collectionId: string, eventId: string) => Promise<string | null>;
 };
 
 const labelOf = (count: number) => {
@@ -30,7 +30,10 @@ const labelOf = (count: number) => {
  */
 export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLinkable, onAdd }: Props) {
   const [linkable, setLinkable] = useState<LinkableCollection[] | null>(null);
-  const [chosen, setChosen] = useState<string[]>([]);
+  // ADR-0030: each chosen Collection carries the `eventId` of its attempt to link it, sent again while it is tried again.
+  // Both leave together, when it is linked (by the answer or through the live stream) or unchecked, so choosing it
+  // again, even after removing it from the Room, is a new attempt with a new `eventId`.
+  const [chosen, setChosen] = useState<{ id: string; eventId: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -55,27 +58,31 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
   }
 
   const toggle = (id: string) =>
-    setChosen((current) => (current.includes(id) ? current.filter((each) => each !== id) : [...current, id]));
+    setChosen((current) =>
+      current.some((each) => each.id === id)
+        ? current.filter((each) => each.id !== id)
+        : [...current, { id, eventId: crypto.randomUUID() }],
+    );
 
   // `linkable` is read once, when the dialog opens; a Collection linked since (one of a batch that failed further on,
   // or one another admin added) comes back in `linked`, counts only there and leaves the selection, so the button
   // counts and sends only what is left to add.
   // Set while rendering, not in an effect, so no frame shows the old count (react.dev: adjusting state on a prop change).
   const inRoom = new Set(linked.map((collection) => collection.id));
-  if (chosen.some((id) => inRoom.has(id))) setChosen(chosen.filter((id) => !inRoom.has(id)));
+  if (chosen.some(({ id }) => inRoom.has(id))) setChosen(chosen.filter(({ id }) => !inRoom.has(id)));
 
   async function submit() {
     setSubmitting(true);
     setSubmitError(null);
     // One at a time, in the order chosen: whichever was linked leaves the selection, so trying again sends the rest.
-    for (const id of chosen) {
-      const failure = await onAdd(id);
+    for (const { id, eventId } of chosen) {
+      const failure = await onAdd(id, eventId);
       if (failure !== null) {
         setSubmitting(false);
         setSubmitError(failure);
         return;
       }
-      setChosen((current) => current.filter((each) => each !== id));
+      setChosen((current) => current.filter((each) => each.id !== id));
     }
     setSubmitting(false);
     close();
@@ -123,7 +130,7 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
               <CollectionOption
                 key={option.id}
                 name={option.name}
-                state={option.linked ? "linked" : chosen.includes(option.id) ? "checked" : "unchecked"}
+                state={option.linked ? "linked" : chosen.some(({ id }) => id === option.id) ? "checked" : "unchecked"}
                 onToggle={() => toggle(option.id)}
                 disabled={submitting}
               />
