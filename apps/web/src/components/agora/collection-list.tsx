@@ -30,7 +30,7 @@ type Props = {
 type List = { collections: CollectionResponse[]; canCreate: boolean };
 
 /** "4 people have access", or that only Owners do, who always have it (#241). */
-export function accessText(grants: CollectionGrantListResponse["grants"]): string {
+function accessText(grants: CollectionGrantListResponse["grants"]): string {
   if (grants.length === 0) return "Only Owners have access";
   return grants.length === 1 ? "1 person has access" : `${grants.length} people have access`;
 }

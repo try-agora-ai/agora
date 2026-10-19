@@ -22,11 +22,11 @@ export function kindLabel(kind: string): string {
 }
 
 /** "A, B and C". */
-export const listOf = (items: string[]) =>
+const listOf = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
 /** "5 items", or "2 pages" and "1 folder" when every item is of one kind (pen.dev: Collections / Collection row). */
-export function countOf(items: Item[]): string {
+function countOf(items: Item[]): string {
   const kinds = new Set(items.map((item) => item.nodeKind));
   const [only] = kinds;
   const known = kinds.size === 1 && typeof only === "string" ? KINDS[only] : undefined;
