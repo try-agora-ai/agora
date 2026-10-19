@@ -104,6 +104,27 @@ it("removing a Collection in use shows the number of Rooms and does not remove i
   expect(api.requests).toContain(`DELETE /api/collections/${PRODUCT_DOCS.id}`);
 });
 
+// fails if: a refusal without `roomCount` (optional in the contract's `Problem`) is not read as the Collection in use
+it("removing a Collection in use without the number of Rooms says it is in Rooms", async () => {
+  renderList({
+    "/api/collections": { status: 200, body: { collections: [PRODUCT_DOCS, BOARD], canCreate: true } },
+    [`DELETE /api/collections/${PRODUCT_DOCS.id}`]: {
+      status: 409,
+      body: { type: "about:blank", title: "The Collection is in use", status: 409, code: "collection_in_use" },
+    },
+  });
+
+  const dialog = await chooseRemove("Product docs");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove collection" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Product docs is in Rooms, so it wasn't removed. Take it out of these Rooms first, then try again.",
+  );
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(names()).toEqual(["Product docs", "Board materials"]);
+});
+
 // fails if: a member gets "New collection" or a row menu, or the screen asks for what only Owners read (#258)
 it("a member sees only the Collections the API gives them, without actions", async () => {
   const shared = { ...PRODUCT_DOCS, canManage: false };

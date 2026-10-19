@@ -32,7 +32,6 @@ import {
   WorkspaceRunsResponse,
 } from "@agora/contracts";
 import { hc } from "hono/client";
-import { z } from "zod";
 
 /** Where the API answers: on the same origin as the web, under /api. */
 const API_BASE = "/api";
@@ -628,13 +627,6 @@ export const setCollectionItems = (client: ApiClient, collectionId: string, item
     noContent,
   );
 
-// #248: the refusal of a Collection still linked to Rooms, with how many. Read by its own shape until the `Problem` of
-// the contract carries the code and `roomCount`.
-const CollectionInUse = z.object({
-  code: z.literal("collection_in_use"),
-  roomCount: z.number().int().positive().optional(),
-});
-
 /** `in_use`: the Collection is linked to Rooms and was not removed; `roomCount` is `null` when the API did not say. */
 export async function removeCollection(
   client: ApiClient,
@@ -648,8 +640,10 @@ export async function removeCollection(
   }
   if (res.status === 409) {
     const body: unknown = await res.json().catch(() => undefined);
-    const inUse = CollectionInUse.safeParse(body);
-    if (inUse.success) return { ok: false, failure: "in_use", roomCount: inUse.data.roomCount ?? null };
+    const problem = Problem.safeParse(body);
+    if (problem.success && problem.data.code === "collection_in_use") {
+      return { ok: false, failure: "in_use", roomCount: problem.data.roomCount ?? null };
+    }
     return refusalOf(body);
   }
   if ([403, 404].includes(res.status)) return refusedWithCode(res);
