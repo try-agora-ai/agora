@@ -87,6 +87,38 @@ it("the Access tab lists the Owners first and then each person given access, by 
   expect(screen.getByRole("tab", { name: "Access · 2" })).toBeInTheDocument();
 });
 
+// fails if: a member made Owner after being given access shows twice, with Remove, or counts twice
+it("an Owner who was given access before shows once, as an Owner, and counts once", async () => {
+  const promoted = { ...BRUNO, role: "owner" as const };
+  renderPage({
+    "/api/members": { status: 200, body: { members: [ANA, promoted, GABRIELA], invites: [] } },
+    [GRANTS_URL]: { status: 200, body: { grants: [grantOf(BRUNO), grantOf(GABRIELA)] } },
+  });
+
+  await waitFor(() => expect(accessNames()).toEqual(["Ana Lima", "Bruno Costa", "Gabriela Melo"]));
+  const bruno = screen.getByRole("listitem", { name: "Bruno Costa" });
+  expect(bruno).toHaveTextContent("Owners always have access");
+  expect(within(bruno).queryByRole("button", { name: "Remove" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Access · 3" })).toBeInTheDocument();
+});
+
+// fails if: a failure to read who has access leaves the Skeleton for good, without the error nor a way to ask again
+it("a failure to read who has access shows the error and Try again reads it again", async () => {
+  renderPage({
+    [GRANTS_URL]: [
+      { status: 500, body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" } },
+      { status: 200, body: { grants: [grantOf(BRUNO)] } },
+    ],
+  });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(accessNames()).toEqual(["Ana Lima", "Bruno Costa"]));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Give access" })).toBeEnabled();
+});
+
 // fails if: Give access lists Owners, offers again who already has access, or the new grant does not reach the list
 it("Give access lists the members, marks who already has access, and grants the person chosen", async () => {
   const { api } = renderPage({

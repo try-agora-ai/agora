@@ -25,6 +25,7 @@ import { AccessRow } from "./access-row.tsx";
 import { CollectionTile } from "./collection-row.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { GiveAccessDialog } from "./give-access-dialog.tsx";
+import { Notice } from "./notice.tsx";
 import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
@@ -72,6 +73,7 @@ export function CollectionPage({
   const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
   const [members, setMembers] = useState<MemberResponse[] | null>(null);
   const [grants, setGrants] = useState<Grant[] | null>(null);
+  const [grantsError, setGrantsError] = useState<string | null>(null);
   const [giving, setGiving] = useState(false);
   const [revoking, setRevoking] = useState<Grant | null>(null);
   const [revokeBusy, setRevokeBusy] = useState(false);
@@ -89,9 +91,10 @@ export function CollectionPage({
   );
 
   const loadGrants = useCallback(async () => {
+    setGrantsError(null);
     const result = await fetchGrants(client, collectionId);
     if (result.ok) setGrants(result.value.grants);
-    else messageOf(result.failure);
+    else setGrantsError(messageOf(result.failure));
   }, [client, collectionId, messageOf]);
 
   useEffect(() => {
@@ -176,6 +179,8 @@ export function CollectionPage({
 
   const collection = state.kind === "loaded" ? state.collection : null;
   const owners = (members ?? []).filter((person) => person.role === "owner");
+  // A member made Owner keeps the grant they had; as an Owner they already have access, so the grant is not shown.
+  const given = (grants ?? []).filter((grant) => !owners.some((owner) => owner.userId === grant.person.id));
   const emailOf = (userId: string) => members?.find((person) => person.userId === userId)?.email ?? "";
   const content = collection && (
     <ul aria-label="Content" className="flex flex-col rounded-xl border border-border p-1">
@@ -222,7 +227,7 @@ export function CollectionPage({
           {collection.canManage ? (
             <Tabs defaultValue="access" className="gap-5">
               <TabsList className="w-fit">
-                <TabsTrigger value="access">{`Access · ${owners.length + (grants?.length ?? 0)}`}</TabsTrigger>
+                <TabsTrigger value="access">{`Access · ${owners.length + given.length}`}</TabsTrigger>
                 <TabsTrigger value="content">{`Content · ${collection.items.length}`}</TabsTrigger>
               </TabsList>
               <TabsContent value="access" className="flex flex-col gap-4">
@@ -235,7 +240,14 @@ export function CollectionPage({
                     Give access
                   </Button>
                 </div>
-                {members === null || grants === null ? (
+                {grantsError !== null ? (
+                  <div className="flex flex-col items-start gap-2">
+                    <Notice>{grantsError}</Notice>
+                    <Button variant="outline" size="sm" onClick={() => void loadGrants()}>
+                      Try again
+                    </Button>
+                  </div>
+                ) : members === null || grants === null ? (
                   <Skeleton className="h-16" />
                 ) : (
                   <>
@@ -243,7 +255,7 @@ export function CollectionPage({
                       {owners.map((owner) => (
                         <AccessRow key={owner.userId} kind="owner" name={owner.name} email={owner.email} />
                       ))}
-                      {grants.map((grant) => (
+                      {given.map((grant) => (
                         <AccessRow
                           key={grant.person.id}
                           kind="person"
@@ -258,7 +270,7 @@ export function CollectionPage({
                         />
                       ))}
                     </ul>
-                    {grants.length === 0 && (
+                    {given.length === 0 && (
                       <p className="text-center text-13 leading-normal text-muted-foreground">
                         {`Only Owners have access to ${collection.name}. Give access to people of the workspace so they can use it in their Rooms.`}
                       </p>
