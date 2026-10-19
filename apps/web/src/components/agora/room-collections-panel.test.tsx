@@ -1,0 +1,156 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { RoomView } from "./room-view.tsx";
+
+// #259: the Collections panel of a Room (design/242-room-collections): everyone sees the Collections the Room's agents
+// search; only its admins add and remove them (#248).
+
+const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", email: "bea@example.com" };
+const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+const SALES = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+const ONBOARDING = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
+const ROOM = {
+  id: ROOM_ID,
+  name: "Launch plan",
+  createdAt: "2026-10-02T10:00:00.000Z",
+  members: [
+    { userId: ADA.id, name: ADA.name, role: "admin" as const },
+    { userId: BEA.id, name: BEA.name, role: "member" as const },
+  ],
+};
+const EVENTS = `/api/rooms/${ROOM_ID}/events`;
+const COLLECTIONS = `/api/rooms/${ROOM_ID}/collections`;
+const LINKABLE = `/api/rooms/${ROOM_ID}/collections/linkable`;
+
+const linked = (id: string, name: string) => ({ id, name, linkedBy: ADA.id, linkedAt: "2026-10-02T10:00:00.000Z" });
+const change = (seq: number, type: "collection.added" | "collection.removed", collectionId: string, name: string) => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+  type,
+  author: { type: "user", id: ADA.id },
+  payload: { collectionId, name },
+  createdAt: "2026-10-02T10:00:00.000Z",
+});
+const noEvents = { status: 200, body: { events: [], lastSeq: 0 } };
+
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
+  const api = fakeApiFetch({ [EVENTS]: noEvents, ...routes });
+  render(
+    <RoomView
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={fakeRealtime().realtime}
+      room={ROOM}
+      workspaceName="Acme"
+      user={user}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onRemoved={() => undefined}
+    />,
+  );
+  return api;
+}
+
+async function openCollections() {
+  fireEvent.click(await screen.findByRole("button", { name: "Collections" }));
+  return screen.findByRole("complementary", { name: "Collections" });
+}
+
+// fails if: a member is offered to add or remove a Collection, or does not see the ones the Room uses
+it("a member sees the Room's Collections and who added each, without Add collection or Remove", async () => {
+  renderRoom({ [COLLECTIONS]: { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } } }, BEA);
+
+  const panel = await openCollections();
+
+  expect(await within(panel).findByText("Sales playbook")).toBeTruthy();
+  expect(within(panel).getByText("Added by Ada Lovelace")).toBeTruthy();
+  expect(within(panel).getByText("Only Room admins add and remove Collections.")).toBeTruthy();
+  expect(within(panel).queryByRole("button", { name: "Add collection" })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: "Remove Sales playbook" })).toBeNull();
+});
+
+// fails if: the admin cannot add a Collection, is offered one the Room already uses, or the line does not show
+it("an admin adds a Collection: the dialog marks the one already in the Room, and the line joins the conversation", async () => {
+  const api = renderRoom({
+    [COLLECTIONS]: [
+      { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
+      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding"), linked(SALES, "Sales playbook")] } },
+    ],
+    [LINKABLE]: { status: 200, body: { collections: [{ id: ONBOARDING, name: "Onboarding" }] } },
+    [`POST ${COLLECTIONS}`]: { status: 201, body: change(1, "collection.added", ONBOARDING, "Onboarding") },
+  });
+
+  const panel = await openCollections();
+  fireEvent.click(within(panel).getByRole("button", { name: "Add collection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  const inRoom = await within(dialog).findByRole("checkbox", { name: /Sales playbook/ });
+  expect(inRoom).toHaveProperty("checked", true);
+  expect(inRoom).toHaveProperty("disabled", true);
+  expect(within(dialog).getByText("In this Room")).toBeTruthy();
+
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
+
+  expect(await screen.findByRole("note")).toHaveProperty("textContent", "Ada Lovelace added the Collection Onboarding");
+  expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: ONBOARDING }]);
+  expect(await within(panel).findByText("Onboarding")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+// fails if: removing does not ask first, or the Room does not show who removed which Collection
+it("an admin removes a Collection after confirming, and the line joins the conversation", async () => {
+  const api = renderRoom({
+    [COLLECTIONS]: [
+      { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
+      { status: 200, body: { collections: [] } },
+    ],
+    [`DELETE ${COLLECTIONS}/${SALES}`]: { status: 201, body: change(1, "collection.removed", SALES, "Sales playbook") },
+  });
+
+  const panel = await openCollections();
+  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Sales playbook" }));
+  const confirm = await screen.findByRole("alertdialog", { name: "Remove Sales playbook?" });
+  expect(api.requests.some((request) => request.startsWith("DELETE"))).toBe(false);
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
+
+  expect(await screen.findByRole("note")).toHaveProperty(
+    "textContent",
+    "Ada Lovelace removed the Collection Sales playbook",
+  );
+  expect(await within(panel).findByText("No Collections yet")).toBeTruthy();
+});
+
+// fails if: an empty Room does not say so, differently for who may add and who may not
+it.each([
+  ["an admin", ADA, "No Collections yet", true],
+  ["a member", BEA, "No Collections in this Room", false],
+])("%s sees a Room without Collections as such", async (_who, user, title, canAdd) => {
+  renderRoom({ [COLLECTIONS]: { status: 200, body: { collections: [] } } }, user);
+
+  const panel = await openCollections();
+
+  expect(await within(panel).findByRole("heading", { name: title })).toBeTruthy();
+  expect(within(panel).queryByRole("button", { name: "Add collection" }) !== null).toBe(canAdd);
+});
+
+// fails if: an admin without access to any Collection gets an empty list to submit instead of being told why
+it("an admin with access to no Collection is told to ask an Owner, with only Close", async () => {
+  renderRoom({
+    [COLLECTIONS]: { status: 200, body: { collections: [] } },
+    [LINKABLE]: { status: 200, body: { collections: [] } },
+  });
+
+  const panel = await openCollections();
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+
+  expect(await within(dialog).findByText("You don't have access to any Collection")).toBeTruthy();
+  expect(
+    within(dialog)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Close", "Close"]);
+});

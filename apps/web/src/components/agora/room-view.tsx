@@ -1,6 +1,7 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
 import { useRunsNeedingAttention } from "@/hooks/use-runs-needing-attention.ts";
@@ -11,12 +12,14 @@ import { nameAfter } from "@/lib/room-members.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentDialog } from "./add-agent-dialog.tsx";
+import { AddCollectionsDialog } from "./add-collections-dialog.tsx";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { PeopleGroup } from "./people-group.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { RenameRoomDialog } from "./rename-room-dialog.tsx";
+import { RoomCollectionsPanel } from "./room-collections-panel.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomMembersPanel } from "./room-members-panel.tsx";
 import { WorkHeader } from "./work-header.tsx";
@@ -64,13 +67,16 @@ export function RoomView({
   banner,
   onSeen,
 }: Props) {
-  const [showMembers, setShowMembers] = useState(false);
+  // The panel beside the conversation (docs/DESIGN.md): Members (#14) or Collections (#259), one at a time.
+  const [panel, setPanel] = useState<"members" | "collections" | null>(null);
+  const showMembers = () => setPanel("members");
   const [renaming, setRenaming] = useState(false);
   // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
   // stored event back; another name is another rename, with an eventId of its own.
   const pendingRename = useRef<{ eventId: string; name: string } | null>(null);
   const [addingPeople, setAddingPeople] = useState(false);
   const [addingAgents, setAddingAgents] = useState(false);
+  const [addingCollections, setAddingCollections] = useState(false);
   const composer = useRef<ComposerHandle>(null);
   const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
   // Leaving the Room with text in the composer ends the typing at once instead of after it expires.
@@ -116,6 +122,14 @@ export function RoomView({
   });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;
+  const collections = useRoomCollections({
+    client,
+    roomId: room.id,
+    open: panel === "collections" || addingCollections,
+    log,
+    failureText,
+    onSignedOut,
+  });
   const roomName = nameAfter(room.name, log.events);
   useEffect(() => {
     if (roomName !== room.name) renamedRef.current?.(roomName);
@@ -270,12 +284,15 @@ export function RoomView({
           title={roomName}
           online={people.members.filter((member) => member.userId !== user.id && present.has(member.userId))}
           rename={people.isAdmin ? () => setRenaming(true) : undefined}
-          membersOpen={showMembers}
-          toggleMembers={() => setShowMembers((shown) => !shown)}
+          collectionsOpen={panel === "collections"}
+          toggleCollections={() => setPanel((shown) => (shown === "collections" ? null : "collections"))}
+          membersOpen={panel === "members"}
+          toggleMembers={() => setPanel((shown) => (shown === "members" ? null : "members"))}
         />
         {banner}
         <RoomConversation
           log={log}
+          roomId={room.id}
           user={user}
           roomName={roomName}
           names={names}
@@ -288,7 +305,7 @@ export function RoomView({
               who="room"
               people={people.members}
               agents={people.agents.filter((agent) => !agent.archived)}
-              onOpen={() => setShowMembers(true)}
+              onOpen={showMembers}
             />
           }
           emptyActions={
@@ -315,7 +332,7 @@ export function RoomView({
               author.type === "user" ? [names.get(author.id) ?? "Someone"] : [],
             )}
             candidates={mentionCandidates}
-            onViewMembers={() => setShowMembers(true)}
+            onViewMembers={showMembers}
             onSend={(text, mentions) => {
               stickToBottom.current = true;
               // Never waits for the network: the message joins the conversation as sending and is retried by itself (#13).
@@ -324,7 +341,19 @@ export function RoomView({
           />
         )}
       </div>
-      {showMembers && (
+      {panel === "collections" && (
+        <RoomCollectionsPanel
+          collections={collections.collections}
+          error={collections.loadError}
+          isAdmin={people.isAdmin}
+          nameOf={(userId) => names.get(userId) ?? "Someone"}
+          onAdd={() => setAddingCollections(true)}
+          onRemove={collections.remove}
+          onShowMembers={showMembers}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === "members" && (
         <RoomMembersPanel
           roomName={roomName}
           members={people.members}
@@ -335,7 +364,7 @@ export function RoomView({
           error={people.memberError}
           onAddPeople={() => setAddingPeople(true)}
           onAction={(action, member) => void people.act(action, member)}
-          onClose={() => setShowMembers(false)}
+          onClose={() => setPanel(null)}
           agents={people.agents}
           busyAgent={people.busyAgent}
           onAddAgent={() => setAddingAgents(true)}
@@ -356,6 +385,26 @@ export function RoomView({
         workspaceName={workspaceName}
         loadCandidates={people.loadCandidates}
         onAdd={people.addPerson}
+      />
+      <AddCollectionsDialog
+        open={addingCollections}
+        onClose={() => setAddingCollections(false)}
+        roomName={roomName}
+        linked={collections.collections ?? []}
+        loadLinkable={collections.loadLinkable}
+        onAdd={collections.link}
+      />
+      <ConfirmDialog
+        open={collections.removing !== null}
+        onClose={collections.cancelRemove}
+        title={`Remove ${collections.removing?.name ?? ""}?`}
+        description={`Agents in ${roomName} stop searching it. Answers already in the conversation keep their citations, and the Collection stays in the Library.`}
+        confirmLabel="Remove"
+        submittingLabel="Removing…"
+        submittingText={`Removing ${collections.removing?.name ?? ""}…`}
+        onConfirm={() => void collections.confirmRemove()}
+        submitting={collections.removeBusy}
+        submitError={collections.removeError}
       />
       <RenameRoomDialog open={renaming} onClose={() => setRenaming(false)} roomName={roomName} onRename={rename} />
       <ConfirmDialog
