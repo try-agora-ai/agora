@@ -35,9 +35,11 @@ import {
   ATTR_AGORA_RUN_OUTCOME,
   ATTR_AGORA_RUN_RETRY_OF,
   ATTR_AGORA_RUN_STATUS,
+  ATTR_AGORA_TOOL_RESULT_COUNT,
   ATTR_ERROR_TYPE,
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
+  ATTR_GEN_AI_TOOL_NAME,
   ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_INPUT_TOKENS,
@@ -47,12 +49,14 @@ import {
   ATTR_HTTP_ROUTE,
   ERROR_TYPE_OTHER,
   GEN_AI_OPERATION_CHAT,
+  GEN_AI_OPERATION_EXECUTE_TOOL,
   HTTP_METHOD_OTHER,
   HTTP_METHODS,
   LOG_SPAN_ID,
   LOG_TRACE_ID,
 } from "./names.ts";
 import { safeSpanExporters } from "./safe-span-exporter.ts";
+import { recordToolCall } from "./tool-metrics.ts";
 
 type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
 type Started = WorkflowSpans & { shutdown(): Promise<unknown> };
@@ -302,6 +306,40 @@ export async function traceRequest(
           span.setAttribute(ATTR_ERROR_TYPE, String(status));
           span.setStatus({ code: SpanStatusCode.ERROR });
         }
+        span.end();
+      }
+    },
+  );
+}
+
+/**
+ * #250: runs `call`, a call of the tool `tool` by a run's agent, in its span, named and described by the generative AI
+ * convention: the tool, how many results it gave the model and the call's duration; never the arguments nor what it
+ * read (ADR-0014). It is counted by its result too.
+ */
+export async function traceToolCall<T extends { resultCount: number }>(
+  tool: string,
+  call: () => Promise<T>,
+): Promise<T> {
+  const tracer = trace.getTracer("@agora/telemetry");
+  return tracer.startActiveSpan(
+    `${GEN_AI_OPERATION_EXECUTE_TOOL} ${tool}`,
+    {
+      kind: SpanKind.INTERNAL,
+      attributes: { [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_EXECUTE_TOOL, [ATTR_GEN_AI_TOOL_NAME]: tool },
+    },
+    async (span) => {
+      try {
+        const output = await call();
+        span.setAttribute(ATTR_AGORA_TOOL_RESULT_COUNT, output.resultCount);
+        recordToolCall(tool, output.resultCount > 0 ? "found" : "empty");
+        return output;
+      } catch (error) {
+        span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        recordToolCall(tool, "failed");
+        throw error;
+      } finally {
         span.end();
       }
     },

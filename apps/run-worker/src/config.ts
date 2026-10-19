@@ -18,6 +18,13 @@ const WorkerEnv = z.object({
   /** An endpoint that speaks OpenAI's API in its place; unset, OpenAI's own. */
   OPENAI_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /**
+   * #250: the Core's internal address and this worker's token for it (ADR-0042), named `run-worker` in its
+   * CORE_CALLER_TOKENS: the agent's search goes there. Without them the worker starts, and a search fails, which the
+   * model hears as a failed tool.
+   */
+  CORE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  CORE_RUN_WORKER_TOKEN: z.string().min(32).optional(),
   // #18, items 9 and 11: starting values, to calibrate. Temporal hands a cancellation to an activity only in the
   // answer to a heartbeat, so the time to stop is up to the longer of the two heartbeat intervals.
   RUN_HEARTBEAT_INTERVAL_MS: ms(2_000),
@@ -89,6 +96,10 @@ export function loadConfig(env: Env = process.env) {
     throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
   }
   const parsed = result.data;
+  if ((parsed.CORE_URL === undefined) !== (parsed.CORE_RUN_WORKER_TOKEN === undefined)) {
+    const missing = parsed.CORE_URL === undefined ? "CORE_URL" : "CORE_RUN_WORKER_TOKEN";
+    throw new ConfigError(`Invalid environment: ${missing} is required (the Core needs its address and the token)`);
+  }
   if (parsed.RUN_MAX_DURATION_MS <= parsed.RUN_MAX_ACTIVE_MS) {
     throw new ConfigError(
       "Invalid environment: RUN_MAX_DURATION_MS is invalid (it must be longer than RUN_MAX_ACTIVE_MS)",
@@ -103,6 +114,10 @@ export function loadConfig(env: Env = process.env) {
       apiKey: parsed.TEMPORAL_API_KEY,
     },
     openai: { apiKey: parsed.OPENAI_API_KEY, baseUrl: parsed.OPENAI_BASE_URL },
+    core:
+      parsed.CORE_URL && parsed.CORE_RUN_WORKER_TOKEN
+        ? { url: parsed.CORE_URL, token: parsed.CORE_RUN_WORKER_TOKEN }
+        : undefined,
     logLevel: parsed.LOG_LEVEL,
     maxHeartbeatThrottleMs: parsed.RUN_MAX_HEARTBEAT_THROTTLE_MS,
     shutdownGraceMs: parsed.SHUTDOWN_GRACE_MS,

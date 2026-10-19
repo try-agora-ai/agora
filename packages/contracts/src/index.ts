@@ -76,6 +76,7 @@ export {
   AddRoomMemberBody,
   AllRoomsResponse,
   ChangeRoomMemberRoleBody,
+  CitationFileParam,
   CreateRoomBody,
   DismissRunBody,
   JoinRoomBody,

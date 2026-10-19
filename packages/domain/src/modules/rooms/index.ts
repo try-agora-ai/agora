@@ -17,6 +17,7 @@ export { listRoomCandidates } from "./list-room-candidates.ts";
 export { listRoomEvents } from "./list-room-events.ts";
 export { listRooms } from "./list-rooms.ts";
 export { markRoomRead } from "./mark-room-read.ts";
+export { openRoomForReading } from "./owner-opening.ts";
 export { postMessage } from "./post-message.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
 export { removeRoomAgent } from "./remove-room-agent.ts";
@@ -28,6 +29,7 @@ export {
   isRunFailure,
   isRunLimit,
   type Mention,
+  type MessageCitation,
   type RoomEvent,
   type RunCancellation,
   type RunFailure,
@@ -35,5 +37,11 @@ export {
   type RunStatus,
 } from "./room-event.ts";
 export { renewAgentWriting, renewPresence, signalTyping, startAgentWriting, stopAgentWriting } from "./room-live.ts";
-export { listMessagesUpTo, listRoomAgentIds, type RoomMessage, type RoomView } from "./rooms.repo.ts";
+export {
+  findEventBySeq,
+  listMessagesUpTo,
+  listRoomAgentIds,
+  type RoomMessage,
+  type RoomView,
+} from "./rooms.repo.ts";
 export { room } from "./rooms.schema.ts";

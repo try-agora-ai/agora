@@ -109,3 +109,22 @@ it.each([
 ])("telemetry is on only with an OTLP endpoint: $env", ({ env, enabled }) => {
   expect(loadTelemetryConfig(env)).toEqual({ enabled });
 });
+
+// fails if: the worker cannot reach the Core with its own token for the agent's search (#250), or starts with half of
+// what it needs to reach it
+it("the Core's address and the run worker's token go together, and without them there is no Core", () => {
+  const core = { CORE_URL: "http://core.internal:3100", CORE_RUN_WORKER_TOKEN: "a-token-of-at-least-thirty-two-chars" };
+
+  expect(loadConfig({ ...required, ...core }).core).toEqual({
+    url: "http://core.internal:3100",
+    token: "a-token-of-at-least-thirty-two-chars",
+  });
+  expect(loadConfig(required).core).toBeUndefined();
+  expect(() => loadConfig({ ...required, CORE_URL: core.CORE_URL })).toThrow("CORE_RUN_WORKER_TOKEN is required");
+  expect(() => loadConfig({ ...required, CORE_RUN_WORKER_TOKEN: core.CORE_RUN_WORKER_TOKEN })).toThrow(
+    "CORE_URL is required",
+  );
+  expect(() => loadConfig({ ...required, ...core, CORE_RUN_WORKER_TOKEN: "short" })).toThrow(
+    "CORE_RUN_WORKER_TOKEN is invalid",
+  );
+});

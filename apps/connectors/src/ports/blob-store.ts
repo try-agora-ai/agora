@@ -7,4 +7,9 @@ export interface BlobStore {
   put(key: string, body: string, contentType?: string): Promise<void>;
   /** The object, or undefined when there is none under the key. */
   get(key: string): Promise<string | undefined>;
+  /**
+   * #250: an address anyone holding it downloads the object from, signed now for `expiresInSeconds`; the storage
+   * refuses it after that, or once anything in it changes.
+   */
+  temporaryUrl(key: string, options: { now: Date; expiresInSeconds: number }): Promise<string>;
 }

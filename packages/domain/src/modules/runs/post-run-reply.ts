@@ -5,6 +5,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
 import { appendEvent, stopAgentWriting } from "../rooms/index.ts";
 import { checkBeforePost } from "./check-before-post.ts";
+import { citeSources, type RetrievedSource } from "./citations.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
@@ -35,20 +36,25 @@ const stoppedNotice = (agentName: string) => `${agentName} was stopped before fi
  *
  * #37: `cancelled` posts the text a cancelled run had written, followed by the fixed notice, by the same path, and
  * the run ends cancelled with `partial_posted`.
+ *
+ * #250: `sources` are the chunks the run's searches gave the model, under their refs. Each mark of one of them in the
+ * text becomes a citation of the message, and the mark points at its number; a mark of a ref the run did not
+ * receive leaves the text. They are part of the same `message.posted`, so a repeated post writes them once too.
  */
 export async function postRunReply(
   deps: PostDeps,
   auth: AuthContext,
-  input: { runId: string; text: string; cancelled?: boolean },
-): Promise<Result<Ended, PostRunReplyError>> {
+  input: { runId: string; text: string; cancelled?: boolean; sources?: RetrievedSource[] },
+): Promise<Result<Ended & { citations?: { cited: number; dropped: number } }, PostRunReplyError>> {
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
   if (run.status === "queued") return err({ code: "run_not_in_state" });
   const ending = ENDINGS[input.cancelled === true ? "cancelled" : "finished"];
   let resent = true;
+  const cited = citeSources(input.text, input.sources ?? []);
   if (run.status === "working") {
     const text =
-      input.cancelled === true ? `${input.text}\n\n${stoppedNotice(await agentNameOf(deps, auth, run))}` : input.text;
+      input.cancelled === true ? `${cited.text}\n\n${stoppedNotice(await agentNameOf(deps, auth, run))}` : cited.text;
     if (checkBeforePost(run, { text }) === "hold") return endRun(deps, auth, run, "held");
     const posted = await appendEvent<PostRunReplyError | { code: "requester_lost_access" | "agent_not_in_room" }>(
       deps,
@@ -59,7 +65,12 @@ export async function postRunReply(
         type: "message.posted",
         author: { type: "agent", id: run.agentId },
         // No mentions: an agent's message calls no agent (epic #1).
-        payload: { text, replyToSeq: run.triggerSeq },
+        payload: {
+          text,
+          replyToSeq: run.triggerSeq,
+          // The payload only grows (#250): a reply that cites nothing is written as before.
+          ...(cited.citations.length > 0 && { citations: cited.citations }),
+        },
       },
       {
         // Under the Room's lock: a person removed or an agent taken out at the same time is either still there for
@@ -111,7 +122,14 @@ export async function postRunReply(
       roomId: toPublicId("room", run.roomId),
       agentId: toPublicId("agent", run.agentId),
       mentionToPostMs: Math.max(deps.clock.now().getTime() - run.createdAt.getTime(), 0),
+      // #250: the sources of the counters of citations and of the marks of refs the run never received.
+      citations: cited.citations.length,
+      droppedCitationRefs: cited.dropped,
     });
+  }
+  // #250: what the worker counts, once, by the post that wrote the message, of a run whose searches gave it sources.
+  if (!resent && input.sources !== undefined) {
+    return ok({ outcome: "posted", resent, citations: { cited: cited.citations.length, dropped: cited.dropped } });
   }
   return ok({ outcome: "posted", resent });
 }

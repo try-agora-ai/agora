@@ -173,4 +173,111 @@ describe("the pi agent runtime", () => {
     expect(failure).toMatchObject({ retryable: false });
     expect(fake.requests).toHaveLength(0);
   });
+
+  // fails if: a tool the model asks for does not run with the model's arguments, its output does not go back to the
+  // model, or the reply does not go on to the model's text (#250)
+  it("runs a tool the model asks for, gives its output back to the model, and replies with the text after it", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "search_library", args: { query: "ship date" }, usage: { input: 100, output: 10 } },
+      { kind: "reply", text: "Friday.", usage: { input: 200, output: 5 } },
+    );
+    const received: Array<Record<string, string>> = [];
+    const calls: number[] = [];
+
+    const reply = await runtime.reply({
+      ...input(),
+      afterModelCall: (usage) => {
+        calls.push(usage.totalTokens);
+        return true;
+      },
+      tools: [
+        {
+          name: "search_library",
+          description: "Searches the Room's documents.",
+          parameters: { query: { description: "What to look for." } },
+          async execute(args) {
+            received.push(args);
+            return { content: '<chunk ref="k3x">We ship on Friday.</chunk>', resultCount: 1 };
+          },
+        },
+      ],
+    });
+
+    expect(reply.kind === "finished" && reply.text).toBe("Friday.");
+    expect(received).toEqual([{ query: "ship date" }]);
+    expect(calls).toEqual([110, 205]);
+    const [first, second] = fake.requests;
+    expect(first?.body).toMatchObject({
+      tools: [
+        {
+          type: "function",
+          name: "search_library",
+          description: "Searches the Room's documents.",
+          parameters: {
+            type: "object",
+            properties: { query: { type: "string", description: "What to look for." } },
+            required: ["query"],
+          },
+        },
+      ],
+    });
+    expect(JSON.stringify(second?.body)).toContain("We ship on Friday.");
+  });
+
+  // fails if: a tool that throws ends the reply, or its error message (which may quote what it read) reaches the model
+  it("a tool that throws gives the model an error result without its message, and the reply goes on", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "search_library", args: { query: "ship date" }, usage: { input: 100, output: 10 } },
+      { kind: "reply", text: "I could not search.", usage: { input: 200, output: 5 } },
+    );
+    let ran = 0;
+
+    const reply = await runtime.reply({
+      ...input(),
+      tools: [
+        {
+          name: "search_library",
+          description: "Searches the Room's documents.",
+          parameters: { query: { description: "What to look for." } },
+          async execute() {
+            ran += 1;
+            throw new Error("The Core answered 503 internal with a secret");
+          },
+        },
+      ],
+    });
+
+    expect(ran).toBe(1);
+    expect(reply.kind === "finished" && reply.text).toBe("I could not search.");
+    expect(JSON.stringify(fake.requests[1]?.body)).not.toContain("secret");
+  });
+
+  // fails if: a run at its limit after a call that asked for a tool makes the next call anyway (ADR-0036)
+  it("a no from afterModelCall after a call that used a tool stops the reply before the next call", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({
+      kind: "tool_call",
+      name: "search_library",
+      args: { query: "ship date" },
+      usage: { input: 100, output: 10 },
+    });
+
+    const reply = await runtime.reply({
+      ...input(),
+      afterModelCall: () => false,
+      tools: [
+        {
+          name: "search_library",
+          description: "Searches the Room's documents.",
+          parameters: { query: { description: "What to look for." } },
+          execute: async () => ({ content: "Nothing was found.", resultCount: 0 }),
+        },
+      ],
+    });
+
+    expect(reply.kind).toBe("stopped");
+    expect(fake.requests).toHaveLength(1);
+  });
 });

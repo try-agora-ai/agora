@@ -1,0 +1,184 @@
+import { randomUUID } from "node:crypto";
+import { expect, it } from "vitest";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
+import { collectionInRoom } from "../../testing/library.ts";
+import { roomWithAgent } from "../../testing/runs.ts";
+import { unlinkCollection } from "../library/index.ts";
+import { generateRunReply } from "./generate-run-reply.ts";
+import { queueRuns } from "./queue-runs.ts";
+import type { RunLimits } from "./run-budget.ts";
+
+// #250: the run's tools, as the Tool Gateway builds them: `search_library` only in a Room with a Collection, each
+// chunk under a ref of the run, and each call to a tool a step of the run's limits (ADR-0036).
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+
+const LIMITS: RunLimits = { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 };
+
+const generate = (deps: TestDeps, agentRuntime: FakeAgentRuntime, auth: AuthContext, runId: string, limits = LIMITS) =>
+  generateRunReply({ ...deps, agentRuntime }, auth, {
+    runId,
+    contextTokens: 1000,
+    signal: new AbortController().signal,
+    limits,
+    spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
+    onSpent: () => undefined,
+    unknownUsageCalls: 0,
+    onProgress: () => undefined,
+  });
+
+/** Ada's Room with Atlas and a run queued for her request. */
+async function queuedRun(deps: TestDeps) {
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas when do we ship?");
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("no run was queued");
+  return { owner, roomId, runId: run.runId };
+}
+
+const launchPlan = {
+  name: "Launch",
+  source: { name: "Acme Notion", kind: "notion" as const },
+  documents: [
+    {
+      documentId: "page-launch-plan",
+      title: "Launch plan",
+      text: "We ship on Friday.",
+      sourceUrl: "https://www.notion.so/acme/launch-plan",
+    },
+  ],
+};
+
+const refsIn = (output: string) => [...output.matchAll(/ref="([^"]+)"/g)].map((match) => match[1]);
+
+// fails if: a Room without a Collection offers the agent a search, or tells it how to cite
+it("a run in a Room without a Collection offers no tool and says nothing of citations", async () => {
+  const deps = makeTestDeps();
+  const { owner, runId } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willReply("Friday.");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(runtime.toolsOffered).toEqual([[]]);
+  expect(runtime.calls.map((call) => call.systemPrompt)).toEqual(["Answer in one sentence."]);
+});
+
+// fails if: a Room with a Collection does not offer search_library, the instructions do not say how to cite, or the
+// chunk the reply marks does not come back with the reply, under its ref
+it("a run in a Room with a Collection offers search_library, and the chunk the reply marks comes back with it", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  const { dataSourceId } = await collectionInRoom(deps, owner, roomId, launchPlan);
+  let ref = "";
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "when do we ship" }, (output) => {
+    ref = refsIn(output)[0] ?? "";
+    return `Friday :cite[${ref}].`;
+  });
+
+  const reply = await generate(deps, runtime, owner, runId);
+
+  expect(runtime.toolsOffered).toEqual([["search_library"]]);
+  expect(runtime.calls[0]?.systemPrompt).toContain(":cite[ref]");
+  expect(ref).toMatch(/^[a-z0-9]{3}$/);
+  expect(reply.ok && reply.value.kind === "finished" && reply.value.sources).toEqual([
+    {
+      ref,
+      sourceKind: "notion",
+      title: "Launch plan",
+      sourceUrl: "https://www.notion.so/acme/launch-plan",
+      fileId: null,
+      snippet: "We ship on Friday.",
+      documentId: "page-launch-plan",
+      dataSourceId,
+    },
+  ]);
+});
+
+// fails if: a Collection unlinked while the run works still feeds the run's next search
+it("a Collection unlinked during the run is gone from the next call of the tool", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  const { collectionId } = await collectionInRoom(deps, owner, roomId, launchPlan);
+  const runtime = new FakeAgentRuntime().willCallTools(
+    [
+      { tool: "search_library", args: { query: "when do we ship" } },
+      {
+        tool: "search_library",
+        args: { query: "when do we ship" },
+        before: async () => {
+          const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
+          if (!unlinked.ok) throw new Error(unlinked.error.code);
+        },
+      },
+    ],
+    (outputs) => outputs.map((output) => refsIn(output).length).join(","),
+  );
+
+  const reply = await generate(deps, runtime, owner, runId);
+
+  expect(reply.ok && reply.value.kind === "finished" && reply.value.text).toBe("1,0");
+  expect(deps.libraryIndex.searches).toHaveLength(1);
+});
+
+// fails if: a call to a tool is not a step of the run, so a run of tools never meets its step limit
+it("each call to a tool counts as a step of the run's limits", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, launchPlan);
+  // The call asking for the search is one step and the search another: the reply's own call would be a third.
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "ship" }, () => "Friday.");
+
+  const reply = await generate(deps, runtime, owner, runId, { ...LIMITS, maxSteps: 2 });
+
+  expect(reply.ok && reply.value.kind).toBe("limit_reached");
+  expect(reply.ok && reply.value.spent.steps).toBe(2);
+});
+
+// fails if: the query, a chunk or a title reaches the logs (ADR-0014)
+it("the search is logged with the tool, its duration and its results, never the query nor the chunks", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, {
+    name: "Launch",
+    source: { name: "Acme Notion", kind: "notion" },
+    documents: [{ documentId: "page-canary", title: "Canary title", text: "We ship the zebracanary on Friday." }],
+  });
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "zebracanary" }, () => "Friday.");
+
+  await generate(deps, runtime, owner, runId);
+
+  const logged = JSON.stringify(deps.logger.lines);
+  expect(logged).not.toContain("zebracanary");
+  expect(logged).not.toContain("Canary title");
+  expect(deps.logger.lines.find((line) => line.msg === "run tool called")).toMatchObject({
+    runId: `run_${runId}`,
+    tool: "search_library",
+    resultCount: 1,
+    outcome: "found",
+  });
+});
+
+// fails if: an address that is not a web one, which the web would open on a click, reaches the citation
+it("a chunk whose source gives an address that is not http or https is cited without it", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, {
+    name: "Launch",
+    source: { name: "Acme Notion", kind: "notion" },
+    documents: [
+      { documentId: "page-a", title: "Launch plan", text: "We ship on Friday.", sourceUrl: "javascript:alert(1)" },
+    ],
+  });
+  const runtime = new FakeAgentRuntime().willCallTool(
+    "search_library",
+    { query: "ship" },
+    (output) => `Friday :cite[${refsIn(output)[0]}].`,
+  );
+
+  const reply = await generate(deps, runtime, owner, runId);
+
+  expect(reply.ok && reply.value.kind === "finished" && reply.value.sources?.map((s) => s.sourceUrl)).toEqual([null]);
+});

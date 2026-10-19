@@ -104,4 +104,48 @@ describe("RoomEvent message.posted", () => {
   ])("a message by %j with %j is refused", (author, payload) => {
     expect(RoomEvent.safeParse({ ...message, author, payload }).success).toBe(false);
   });
+
+  const dataSourceId = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
+  const page = {
+    number: 1,
+    sourceKind: "notion",
+    title: "Launch plan",
+    sourceUrl: "https://www.notion.so/acme/launch-plan",
+    snippet: "We ship on Friday.",
+    documentId: "page-launch-plan",
+    dataSourceId,
+  };
+  const file = {
+    number: 2,
+    sourceKind: "file",
+    title: "memo.md",
+    fileId: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2",
+    snippet: "The review is on Thursday.",
+    documentId: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2",
+    dataSourceId,
+  };
+
+  // fails if: the citations of an agent's reply (#250) cannot travel to the web, or lose the source, the origin or the
+  // chunk
+  it("an agent's reply reads with its citations: a page with its address, a file with its id", () => {
+    const reply = {
+      ...message,
+      author: { type: "agent", id: atlas },
+      payload: { text: "Friday :cite[1] :cite[2].", replyToSeq: 2, citations: [page, file] },
+    };
+
+    expect(RoomEvent.parse(reply)).toEqual(reply);
+  });
+
+  // fails if: a citation without its number, of a source the Library does not have, or a file cited by an address
+  // passes as one (#250)
+  it.each([
+    ["a citation numbered 0", { ...page, number: 0 }],
+    ["a source the Library does not have", { ...page, sourceKind: "dropbox" }],
+    ["a file with an address instead of its id", { ...file, fileId: undefined, sourceUrl: "https://files.example" }],
+    ["a page with a file id", { ...page, fileId: file.fileId }],
+  ])("%s is refused", (_case, citation) => {
+    const payload = { text: "Friday :cite[1].", replyToSeq: 2, citations: [citation] };
+    expect(RoomEvent.safeParse({ ...message, author: { type: "agent", id: atlas }, payload }).success).toBe(false);
+  });
 });

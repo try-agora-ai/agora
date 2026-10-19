@@ -1,7 +1,13 @@
-import { Agent } from "@earendil-works/pi-agent-core";
-import { type AssistantMessage, createModels, type UserMessage } from "@earendil-works/pi-ai";
+import { Agent, type AgentTool as PiTool } from "@earendil-works/pi-agent-core";
+import { type AssistantMessage, createModels, Type, type UserMessage } from "@earendil-works/pi-ai";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import { type AgentReply, type AgentRuntime, AgentRuntimeError, type AgentUsage } from "../../ports/agent-runtime.ts";
+import {
+  type AgentReply,
+  type AgentRuntime,
+  AgentRuntimeError,
+  type AgentTool,
+  type AgentUsage,
+} from "../../ports/agent-runtime.ts";
 
 // #18: the only place that imports pi (@earendil-works/*), pinned at 1.1.0. The catalog comes from createModels()
 // with the provider registered on it; the loose getModel and streamSimple of pi-ai/compat are not used.
@@ -45,7 +51,37 @@ const userMessage = (text: string): UserMessage => ({
   timestamp: 0,
 });
 
-/** The agent runtime on pi, with OpenAI as the provider. No tool is registered (#18). */
+/**
+ * #250: our tool as pi's, its arguments an object of required strings. A tool that throws gives the model an error
+ * result with a fixed text: the error's message may quote what the tool read, and the reply goes on without it.
+ */
+function piToolOf(tool: AgentTool, fallback: AbortSignal): PiTool {
+  const properties = Object.fromEntries(
+    Object.entries(tool.parameters).map(([name, parameter]) => [
+      name,
+      Type.String({ description: parameter.description }),
+    ]),
+  );
+  return {
+    name: tool.name,
+    label: tool.name,
+    description: tool.description,
+    parameters: Type.Object(properties),
+    async execute(_toolCallId, params, signal) {
+      // pi validated the arguments against the schema: an object of strings.
+      const given = typeof params === "object" && params !== null ? Object.entries(params) : [];
+      const args = Object.fromEntries(given.map(([name, value]) => [name, String(value)]));
+      try {
+        const output = await tool.execute(args, signal ?? fallback);
+        return { content: [{ type: "text", text: output.content }], details: undefined };
+      } catch {
+        return { content: [{ type: "text", text: "The tool failed." }], details: undefined, isError: true };
+      }
+    },
+  };
+}
+
+/** The agent runtime on pi, with OpenAI as the provider, and the run's tools registered (#250). */
 export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRuntime {
   const models = createModels();
   models.setProvider(openaiProvider());
@@ -58,7 +94,11 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
 
       let stopped = false;
       const agent = new Agent({
-        initialState: { systemPrompt: input.systemPrompt, model, tools: [] },
+        initialState: {
+          systemPrompt: input.systemPrompt,
+          model,
+          tools: (input.tools ?? []).map((tool) => piToolOf(tool, input.signal)),
+        },
         streamFn: models.streamSimple.bind(models),
         getApiKey: () => options.apiKey,
         // #20: each call to the model ends here, a failed one too, before pi makes the next. A no from the run, while

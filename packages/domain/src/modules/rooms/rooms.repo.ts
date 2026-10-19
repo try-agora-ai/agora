@@ -11,6 +11,7 @@ import {
   type MemberChangeType,
   type Mention,
   type MentionSpan,
+  type MessageCitation,
   type RoomEvent,
   type RoomEventAuthor,
   type RunStatus,
@@ -460,6 +461,31 @@ function mentionSpansOf(value: unknown): MentionSpan[] {
   });
 }
 
+const SOURCE_KINDS: ReadonlySet<unknown> = new Set<MessageCitation["sourceKind"]>(["notion", "google_drive", "file"]);
+const isSourceKind = (value: unknown): value is MessageCitation["sourceKind"] => SOURCE_KINDS.has(value);
+const stringOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
+
+/** The citations of a stored reply (#250), field by field: the log is read as written, whatever wrote it. */
+function citationsOf(value: unknown): MessageCitation[] {
+  if (!Array.isArray(value)) throw new Error("A message.posted event has citations that are not a list");
+  return value.map((item: Record<string, unknown>) => {
+    const { number, sourceKind, title, sourceUrl, fileId, snippet, documentId, dataSourceId } = item;
+    if (
+      typeof number !== "number" ||
+      !isSourceKind(sourceKind) ||
+      typeof title !== "string" ||
+      !stringOrNull(sourceUrl) ||
+      !stringOrNull(fileId) ||
+      typeof snippet !== "string" ||
+      typeof documentId !== "string" ||
+      typeof dataSourceId !== "string"
+    ) {
+      throw new Error("A citation is incomplete");
+    }
+    return { number, sourceKind, title, sourceUrl, fileId, snippet, documentId, dataSourceId };
+  });
+}
+
 const isRunStatus = (status: unknown): status is RunStatus =>
   status === "queued" ||
   status === "working" ||
@@ -479,7 +505,10 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const replyToSeq = field("replyToSeq");
     if (replyToSeq !== undefined) {
       if (typeof replyToSeq !== "number") throw new Error("A message.posted event has a replyToSeq that is no seq");
-      return { ...base, type: "message.posted", payload: { text, replyToSeq } };
+      // #250: only a reply that cites a source has them.
+      const citations = field("citations");
+      if (citations === undefined) return { ...base, type: "message.posted", payload: { text, replyToSeq } };
+      return { ...base, type: "message.posted", payload: { text, replyToSeq, citations: citationsOf(citations) } };
     }
     const mentions = field("mentions");
     if (mentions === undefined) return { ...base, type: "message.posted", payload: { text } };
@@ -572,6 +601,20 @@ export async function findEventByEventId(
     .select(eventColumns)
     .from(roomEvent)
     .where(and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId), eq(roomEvent.eventId, eventId)));
+  return row ? toRoomEvent(row) : undefined;
+}
+
+/** #250: the event at `seq` of the Room, read without deciding who may see it; the caller decides first. */
+export async function findEventBySeq(
+  db: Db,
+  auth: AuthContext,
+  roomId: string,
+  seq: number,
+): Promise<RoomEvent | undefined> {
+  const [row] = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId), eq(roomEvent.seq, seq)));
   return row ? toRoomEvent(row) : undefined;
 }
 

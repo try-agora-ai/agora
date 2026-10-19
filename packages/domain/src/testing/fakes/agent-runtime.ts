@@ -19,7 +19,20 @@ type Step =
   /** Replies once `gate` resolves; an abort before that ends it as an endless one, with no text. */
   | { kind: "gated"; gate: Promise<void>; usage: AgentUsage; text: string }
   /** Streams for `forMs`, a sign of life every `everyMs`, then replies; an abort before that ends it with no text. */
-  | { kind: "streaming"; forMs: number; everyMs: number; usage: AgentUsage; text: string };
+  | { kind: "streaming"; forMs: number; everyMs: number; usage: AgentUsage; text: string }
+  /**
+   * #250: as a model that uses a tool: one call asks `tool` with `args`, the tool runs, and the next call writes the
+   * text `write` makes of what each tool gave back. Each element of `calls` is one call asking for a tool.
+   */
+  | {
+      kind: "tools";
+      calls: ToolCall[];
+      usage: AgentUsage;
+      write: (outputs: string[]) => string;
+    };
+
+/** A call to a tool; `before` runs first, as whatever happens in the world while the model thinks. */
+type ToolCall = { tool: string; args: Record<string, string>; before?: () => Promise<void> };
 
 const usageOf = (usage: Partial<AgentUsage>): AgentUsage => ({
   inputTokens: 0,
@@ -42,8 +55,10 @@ const times = (usage: AgentUsage, count: number): AgentUsage => ({
 
 /** The model's loop faked: replies as scripted, keeps what it received, and fails loudly on an unscripted call. */
 export class FakeAgentRuntime implements AgentRuntime {
-  /** What each reply received, without its signal and its callback. */
-  readonly calls: Array<Omit<AgentRuntimeInput, "signal" | "afterModelCall" | "onProgress">> = [];
+  /** What each reply received, without its signal, its callbacks and its tools. */
+  readonly calls: Array<Omit<AgentRuntimeInput, "signal" | "afterModelCall" | "onProgress" | "tools">> = [];
+  /** #250: the names of the tools each reply was offered. */
+  readonly toolsOffered: string[][] = [];
   /** How many calls to the model every reply made in all, as `afterModelCall` was told (#20). */
   modelCalls = 0;
   /** When each endless generation saw its signal aborted, in `performance.now()` milliseconds. */
@@ -62,6 +77,20 @@ export class FakeAgentRuntime implements AgentRuntime {
   /** A reply that takes `calls` calls to the model, each with `usage`: the agent's steps (#20). */
   willWork(calls: number, text: string, usage: Partial<AgentUsage> = {}): this {
     this.steps.push({ kind: "reply", calls, usage: usageOf(usage), text });
+    return this;
+  }
+
+  /**
+   * #250: a reply that calls `tool` once with `args`, then writes what `write` makes of the tool's output: one call to
+   * the model asks for the tool, and one more writes the reply.
+   */
+  willCallTool(tool: string, args: Record<string, string>, write: (output: string) => string): this {
+    return this.willCallTools([{ tool, args }], ([output]) => write(output ?? ""));
+  }
+
+  /** #250: a reply that calls each tool in `calls` in turn, one call to the model each, then writes. */
+  willCallTools(calls: ToolCall[], write: (outputs: string[]) => string, usage: Partial<AgentUsage> = {}): this {
+    this.steps.push({ kind: "tools", calls, usage: usageOf(usage), write });
     return this;
   }
 
@@ -119,8 +148,9 @@ export class FakeAgentRuntime implements AgentRuntime {
   }
 
   async reply(input: AgentRuntimeInput): Promise<AgentReply> {
-    const { signal, afterModelCall, onProgress, ...received } = input;
+    const { signal, afterModelCall, onProgress, tools = [], ...received } = input;
     this.calls.push(received);
+    this.toolsOffered.push(tools.map((tool) => tool.name));
     for (const notify of this.started) notify();
     const step = this.steps.shift();
     if (!step) throw new Error("FakeAgentRuntime: unscripted call");
@@ -138,6 +168,21 @@ export class FakeAgentRuntime implements AgentRuntime {
       const made = callModel(step.calls, step.usage);
       const usage = times(step.usage, made);
       return made < step.calls ? { kind: "stopped", usage } : { kind: "finished", text: step.text, usage };
+    }
+    if (step.kind === "tools") {
+      // As pi: the call asking for a tool ends after the tool ran, and a no then stops before the next call.
+      const outputs: string[] = [];
+      for (const call of step.calls) {
+        const tool = tools.find((offered) => offered.name === call.tool);
+        if (!tool) throw new Error(`FakeAgentRuntime: the tool ${call.tool} was not offered`);
+        await call.before?.();
+        outputs.push((await tool.execute(call.args, signal)).content);
+        this.modelCalls++;
+        for (const notify of this.modelCalled) notify();
+        if (!afterModelCall(step.usage)) return { kind: "stopped", usage: times(step.usage, outputs.length) };
+      }
+      callModel(1, step.usage);
+      return { kind: "finished", text: step.write(outputs), usage: times(step.usage, step.calls.length + 1) };
     }
     if (step.kind === "endless") callModel(step.calls, step.usage);
     const aborted = new Promise<"aborted">((resolve) => {

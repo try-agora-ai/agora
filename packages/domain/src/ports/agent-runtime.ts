@@ -17,7 +17,25 @@ export type AgentRuntimeInput = {
   afterModelCall: (usage: AgentUsage) => boolean;
   /** #37: told of each event of the model's stream, a sign of life: a stream silent for too long has hung. */
   onProgress: () => void;
+  /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
+  tools?: AgentTool[] | undefined;
 };
+
+/**
+ * #250: a tool the agent decides to call, as many times as it wants within the run's limits. Its arguments are
+ * strings the model fills, all of them required. A tool that throws gives the model an error result, and the reply
+ * goes on.
+ */
+export type AgentTool = {
+  name: string;
+  description: string;
+  /** Each argument by name, with what the model is told it is. */
+  parameters: Record<string, { description: string }>;
+  execute(args: Record<string, string>, signal: AbortSignal): Promise<AgentToolOutput>;
+};
+
+/** What the model reads back (`content`), and how many results it holds, the only part that may be measured. */
+export type AgentToolOutput = { content: string; resultCount: number };
 
 /** The usage of one call to the model, or of every call in one reply, summed. */
 export type AgentUsage = {

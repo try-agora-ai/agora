@@ -10,6 +10,7 @@ import {
   endRunWithoutReply,
   generateRunReply,
   postRunReply,
+  type RetrievedSource,
   type RunFailure,
   type RunLimit,
   type RunOutcome,
@@ -17,7 +18,7 @@ import {
   renewAgentWriting,
   reportFinishedRun,
 } from "@agora/domain";
-import { markRunEnd, recordFinishedRun } from "@agora/telemetry";
+import { markRunEnd, recordFinishedRun, recordReplyCitations } from "@agora/telemetry";
 import { ApplicationFailure, CancelledFailure, Context } from "@temporalio/activity";
 import type { RunSettings } from "../config.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "../workflows/model-failure.ts";
@@ -49,10 +50,11 @@ type RunCost = { microUsd: number; complete: boolean };
  * What the model's turn delivers to the step that posts it (#18, item 7): the reply's text and the usage, plain
  * values; that the run reached one of its limits, with nothing to post (#20); that the run ends without a reply; or,
  * when the workflow asked for it, that the run was cancelled, with the text written by then and its usage unknown,
- * never zero (#37).
+ * never zero (#37). #250: a reply that cites carries the chunks it marks, under their refs: the workflow holds them
+ * with the text until the post.
  */
 type GeneratedReply =
-  | { kind: "reply"; text: string; usage: KnownUsage; cost: RunCost }
+  | { kind: "reply"; text: string; usage: KnownUsage; cost: RunCost; sources?: RetrievedSource[] }
   | { kind: "limit_reached"; limit: RunLimit }
   | { kind: "ended"; outcome: EndedBeforeReply }
   | { kind: "cancelled"; text: string; usage: { known: false }; cost: RunCost };
@@ -69,7 +71,9 @@ type Heartbeat = RunSpent & { unknownUsageCalls: number; callOpen: boolean };
  */
 export type RunEnd = { outcome: RunOutcome };
 
-export type ActivityDeps = Pick<Deps, "db" | "redis" | "clock" | "logger"> & { agentRuntime: AgentRuntime };
+export type ActivityDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "libraryIndex"> & {
+  agentRuntime: AgentRuntime;
+};
 
 /** The run acts for the person who asked for it, in their workspace (ADR-0009). */
 const authOf = (request: RunRequest): AuthContext => ({
@@ -110,11 +114,16 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
 
     /**
      * #19, items 3 to 5: the reply enters the Room once, through `checkBeforePost`, and only then is the run done. A
-     * retry finds the message it already wrote.
+     * retry finds the message it already wrote. #250: with the citations of the `sources` its text marks.
      */
-    async postReply(request: RunRequest, text: string): Promise<RunEnd> {
-      const posted = await postRunReply(deps, authOf(request), { runId: request.runId, text });
+    async postReply(request: RunRequest, text: string, sources?: RetrievedSource[]): Promise<RunEnd> {
+      const posted = await postRunReply(deps, authOf(request), {
+        runId: request.runId,
+        text,
+        ...(sources !== undefined && { sources }),
+      });
       if (!posted.ok) throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
+      if (posted.value.citations) recordReplyCitations(posted.value.citations);
       await reportEnd(request);
       return { outcome: posted.value.outcome };
     },
@@ -270,6 +279,7 @@ function replyOf(generated: Awaited<ReturnType<typeof generateRunReply>>, cost: 
   return {
     kind: "reply",
     text: reply.text,
+    ...(reply.sources !== undefined && { sources: reply.sources }),
     usage: {
       known: true,
       inputTokens: usage.inputTokens,

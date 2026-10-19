@@ -98,5 +98,29 @@ export function createCoreLibraryIndex(options: { url: string; token: string } |
       const answer = await post("/v1/nodes/find", body, CoreContract.FindNodesResponse);
       return answer?.nodes.map(toIndexedNode);
     },
+
+    async search(workspaceId, input) {
+      const body = {
+        query: input.query,
+        top_k: input.topK,
+        // ADR-0042: the filter always goes, never empty; the port's type already holds at least one slice.
+        filter: {
+          workspace_id: toPublicId("workspace", workspaceId),
+          slices: input.slices.map((slice) => ({
+            data_source_id: toPublicId("dataSource", slice.dataSourceId),
+            ...(slice.nodeIds === undefined ? {} : { descends_from: slice.nodeIds }),
+          })),
+        },
+      };
+      const answer = answered(await post("/v1/search", body, CoreContract.SearchResponse));
+      return answer.chunks.map((chunk) => ({
+        text: chunk.text,
+        documentId: chunk.document_id,
+        dataSourceId: bare("dataSource", chunk.data_source_id),
+        title: chunk.title,
+        sourceUrl: chunk.source_url ?? null,
+        sourceKind: chunk.source_kind,
+      }));
+    },
   };
 }

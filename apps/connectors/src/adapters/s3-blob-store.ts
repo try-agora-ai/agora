@@ -10,6 +10,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import type { BlobStore } from "../ports/blob-store.ts";
+import { presignGetUrl } from "./s3-presign.ts";
 
 export type S3BlobStoreOptions = {
   /** Unset, AWS's own; the Railway bucket and the local server give theirs. */
@@ -39,6 +40,9 @@ export function createS3BlobStore(options: S3BlobStoreOptions): BlobStore {
         if (error instanceof NoSuchKey) return undefined;
         throw error;
       }
+    },
+    async temporaryUrl(key, at) {
+      return presignGetUrl(options, key, at);
     },
   };
 }

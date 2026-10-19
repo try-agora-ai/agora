@@ -34,7 +34,20 @@ function toLibraryFile(file: StoredFile): LibraryFile {
 export function createConnectorsLibrarySources(options: { url: string; token: string } | undefined): LibrarySources {
   const base = options?.url.replace(/\/+$/, "");
 
-  async function call<T>(path: string, init: RequestInit, schema: { parse(value: unknown): T }): Promise<T> {
+  async function call<T>(path: string, init: RequestInit, schema: { parse(value: unknown): T }): Promise<T>;
+  async function call<T>(
+    path: string,
+    init: RequestInit,
+    schema: { parse(value: unknown): T },
+    absent: { notFound: true },
+  ): Promise<T | undefined>;
+  /** The parsed answer; with `notFound`, `undefined` for the Connectors' 404 instead of a failure. */
+  async function call<T>(
+    path: string,
+    init: RequestInit,
+    schema: { parse(value: unknown): T },
+    absent: { notFound?: boolean } = {},
+  ): Promise<T | undefined> {
     // The API starts without the Connectors, so the rest of it works where they are not up yet (#256).
     if (!options) {
       throw new ConnectorsError("The Connectors are not configured: set CONNECTORS_URL and CONNECTORS_API_TOKEN");
@@ -46,6 +59,7 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
     });
     const json: unknown = await response.json().catch(() => null);
     if (response.ok) return schema.parse(json);
+    if (absent.notFound === true && response.status === 404) return undefined;
     const code = typeof json === "object" && json !== null && "code" in json ? String(json.code) : "unknown";
     throw new ConnectorsError(`The Connectors answered ${response.status} ${code}`);
   }
@@ -73,6 +87,13 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
       });
       const answer = await call(`/v1/files?${query}`, { method: "GET" }, ConnectorsContract.FileListResponse);
       return answer.files.map(toLibraryFile);
+    },
+
+    async fileUrl(workspaceId, fileId) {
+      const query = new URLSearchParams({ workspace_id: toPublicId("workspace", workspaceId) });
+      const path = `/v1/files/${toPublicId("file", fileId)}/url?${query}`;
+      const answer = await call(path, { method: "GET" }, ConnectorsContract.FileUrlResponse, { notFound: true });
+      return answer?.url;
     },
   };
 }
