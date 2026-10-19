@@ -8,8 +8,20 @@ import { ensureFilesConnection } from "./files-connection.ts";
 
 type UploadError = { code: "forbidden" } | { code: "file_too_large" } | { code: "file_type_not_supported" };
 
-// The type of a file is told by its name: the browser's content type varies by system for the same file.
-const EXTENSIONS: Record<string, LibraryFileKind> = { md: "md", markdown: "md", txt: "txt" };
+// The type of a file is told by its name: the browser's content type varies by system for the same file. Images, audio
+// and code are not among them (epic #2, D2).
+const EXTENSIONS: Record<string, LibraryFileKind> = {
+  md: "md",
+  markdown: "md",
+  txt: "txt",
+  pdf: "pdf",
+  docx: "docx",
+  pptx: "pptx",
+  csv: "csv",
+};
+
+/** The types read as text, which must be UTF-8; the Core reads the others from their bytes (#249). */
+const TEXT_KINDS: ReadonlySet<LibraryFileKind> = new Set(["md", "txt", "csv"]);
 
 function kindOf(name: string, accepted: LibraryFileKind[]): LibraryFileKind | undefined {
   const extension = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase();
@@ -39,7 +51,9 @@ export async function uploadLibraryFile(
   if (!canManageLibrary(auth)) return err({ code: "forbidden" });
   if (input.content.byteLength > deps.libraryUpload.maxBytes) return err({ code: "file_too_large" });
   const kind = kindOf(input.name, deps.libraryUpload.kinds);
-  if (kind === undefined || !isUtf8Text(input.content)) return err({ code: "file_type_not_supported" });
+  if (kind === undefined || (TEXT_KINDS.has(kind) && !isUtf8Text(input.content))) {
+    return err({ code: "file_type_not_supported" });
+  }
 
   const connection = await ensureFilesConnection(deps, auth);
   if (!connection.ok) return connection;

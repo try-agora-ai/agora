@@ -61,7 +61,17 @@ async fn no_log_line_nor_exported_span_carries_document_text_title_or_query() {
     bad["sections"] = json!(CANARY);
     let (refused, _) = core.post("/v1/documents", &bad).await;
 
+    // #249: a file's text goes through the extraction, a broken file is refused, and neither leaves a trace.
+    let (extracted, text) = core.extract("pdf", include_bytes!("fixtures/canary.pdf")).await;
+    let (table, _) = core.extract("csv", format!("name\n{CANARY}\n").as_bytes()).await;
+    let (broken, _) = core.extract("docx", format!("PK{CANARY}").as_bytes()).await;
+
     assert_eq!((upserted, found.len(), refused), (200, 1, 400));
+    assert_eq!((extracted, table, broken), (200, 200, 422));
+    assert!(
+        text.to_string().contains(CANARY),
+        "the canary is not in the extracted text"
+    );
     let spans = spans.get_finished_spans().unwrap();
     let names: Vec<String> = spans.iter().map(|span| span.name.to_string()).collect();
     assert!(names.contains(&"core.upsert".to_string()), "{names:?}");
@@ -78,6 +88,25 @@ async fn no_log_line_nor_exported_span_carries_document_text_title_or_query() {
     ] {
         assert!(keys.contains(&key.to_string()), "{keys:?}");
     }
+
+    let extract = spans.iter().find(|span| span.name == "core.extract").unwrap();
+    let keys: Vec<String> = extract.attributes.iter().map(|kv| kv.key.to_string()).collect();
+    for key in [
+        "file.kind",
+        "file.size_bytes",
+        "text_bytes",
+        "truncated",
+        "duration_ms",
+        "outcome",
+    ] {
+        assert!(keys.contains(&key.to_string()), "{keys:?}");
+    }
+    assert!(
+        spans
+            .iter()
+            .any(|span| span.name == "core.extract" && format!("{:?}", span.attributes).contains("file_unreadable")),
+        "no span says the broken file was unreadable"
+    );
 
     let exported = format!("{spans:?}");
     let records = format!("{:?}", logs.get_emitted_logs().unwrap());

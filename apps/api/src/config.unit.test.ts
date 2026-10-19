@@ -83,7 +83,7 @@ it("uses the defaults when only the required variables are set", () => {
     fullErrorStack: false,
     devSignIn: false,
     ownerOpeningWindowMs: 1_800_000,
-    libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt"] },
+    libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] },
     resend: { apiKey: "re_config_test_key", from: "Ágora <no-reply@tryagora.ai>" },
   });
 });
@@ -269,9 +269,10 @@ it("reads the Connectors' address with its token, and without both the Library h
   );
 });
 
-// fails if: the limits of a file sent to the Library are not 50 MB of MD or TXT by default, or not the configured ones
+// fails if: the limits of a file sent to the Library are not 50 MB of every type it takes (#2, D2) by default, or not
+// the configured ones
 it.each([
-  { env: {}, want: { maxBytes: 52_428_800, kinds: ["md", "txt"] } },
+  { env: {}, want: { maxBytes: 52_428_800, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] } },
   {
     env: { LIBRARY_UPLOAD_MAX_BYTES: "1048576", LIBRARY_UPLOAD_TYPES: "md" },
     want: { maxBytes: 1_048_576, kinds: ["md"] },
@@ -281,9 +282,9 @@ it.each([
   expect(loadConfig({ ...valid, ...env }).libraryUpload).toEqual(want);
 });
 
-// fails if: the API starts with a type the Library cannot take yet, or with no limit at all
+// fails if: the API starts with a type the Library does not take (an image), or with no limit at all
 it.each([
-  { env: { LIBRARY_UPLOAD_TYPES: "md,pdf" }, error: "LIBRARY_UPLOAD_TYPES is invalid" },
+  { env: { LIBRARY_UPLOAD_TYPES: "md,png" }, error: "LIBRARY_UPLOAD_TYPES is invalid" },
   { env: { LIBRARY_UPLOAD_TYPES: "," }, error: "LIBRARY_UPLOAD_TYPES is invalid" },
   { env: { LIBRARY_UPLOAD_MAX_BYTES: "0" }, error: "LIBRARY_UPLOAD_MAX_BYTES is invalid" },
 ])("refuses to start with $env", ({ env, error }) => {
