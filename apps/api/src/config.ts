@@ -53,6 +53,25 @@ const ApiEnv = DatabaseEnv.extend({
   CORE_URL: z.url({ protocol: /^https?$/ }).optional(),
   /** One of the Core's CORE_CALLER_TOKENS, the one named `api`; the Core requires at least 32 characters. */
   CORE_API_TOKEN: z.string().min(32).optional(),
+  /**
+   * The Connectors' internal address and the token they take from the API (#246, ADR-0044): the files sent to the
+   * Library go there. Without them the API starts, and sending or listing files fails.
+   */
+  CONNECTORS_URL: z.url({ protocol: /^https?$/ }).optional(),
+  /** The Connectors' CONNECTORS_API_TOKEN, of at least 32 characters. */
+  CONNECTORS_API_TOKEN: z.string().min(32).optional(),
+  /** The largest file the Library takes, in bytes: 50 MB by default (#2, "Decisões já tomadas"). */
+  LIBRARY_UPLOAD_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(50 * 1024 * 1024),
+  /** The types of file the Library takes, separated by commas; #249 adds PDF, DOCX, PPTX and CSV to the list. */
+  LIBRARY_UPLOAD_TYPES: z
+    .string()
+    .default("md,txt")
+    .transform((value) => value.split(",").map((kind) => kind.trim()))
+    .pipe(z.array(z.enum(["md", "txt"])).min(1)),
 })
   .refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
     path: ["LOG_ERROR_STACK_FULL"],
@@ -79,6 +98,14 @@ const ApiEnv = DatabaseEnv.extend({
   .refine((env) => env.CORE_URL !== undefined || env.CORE_API_TOKEN === undefined, {
     path: ["CORE_URL"],
     message: "a token for the Core needs its address",
+  })
+  .refine((env) => env.CONNECTORS_API_TOKEN !== undefined || env.CONNECTORS_URL === undefined, {
+    path: ["CONNECTORS_API_TOKEN"],
+    message: "the Connectors need the token of the API",
+  })
+  .refine((env) => env.CONNECTORS_URL !== undefined || env.CONNECTORS_API_TOKEN === undefined, {
+    path: ["CONNECTORS_URL"],
+    message: "a token for the Connectors needs their address",
   });
 
 const MigrateEnv = DatabaseEnv.extend({
@@ -133,6 +160,11 @@ export function loadConfig(env: Env = process.env) {
     // The refinements make RESEND_FROM present whenever the key is.
     // The refinements make both present, or both absent.
     core: parsed.CORE_URL && parsed.CORE_API_TOKEN ? { url: parsed.CORE_URL, token: parsed.CORE_API_TOKEN } : undefined,
+    connectors:
+      parsed.CONNECTORS_URL && parsed.CONNECTORS_API_TOKEN
+        ? { url: parsed.CONNECTORS_URL, token: parsed.CONNECTORS_API_TOKEN }
+        : undefined,
+    libraryUpload: { maxBytes: parsed.LIBRARY_UPLOAD_MAX_BYTES, kinds: parsed.LIBRARY_UPLOAD_TYPES },
     resend:
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }

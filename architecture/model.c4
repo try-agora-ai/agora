@@ -212,6 +212,8 @@ model {
           Agents entram na Room por room_agent (agent.added, agent.removed); as menções
           vêm por id, nunca lidas do texto, e são conferidas dentro do escritor único
           (agent na Room e não arquivado, pessoa ativa), recusando a mensagem inteira (#17).
+          As Collections vinculadas entram pelo mesmo escritor (collection.added,
+          collection.removed), chamado pela Library (#248).
           Publica no Redis só após o commit.
           O Owner lê toda Room do workspace sem ser membro; cada abertura grava
           owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
@@ -312,7 +314,12 @@ model {
           Websites como fonte ficam para a v1.5 (DEC-054). Única dona de Collection e View (recorte por parents), com versão e
           auditoria no Postgres. Não concede acesso: grants ficam em Authz & Grants.
           Navega pela árvore de cada data source e confere os nós escolhidos no
-          Library Index, pela porta LibraryIndex (ADR-0045).
+          Library Index, pela porta LibraryIndex (ADR-0045). Guarda as Connections; a
+          de arquivos (`files`) nasce com o primeiro envio, e os arquivos vão aos
+          Connectors pela porta LibrarySources (ADR-0046). Vincula Collections às
+          Rooms e as desvincula (room_collection), com collection.added e
+          collection.removed gravados pelo escritor único da Room na mesma transação,
+          e recusa remover uma Collection vinculada (#248, ADR-0047).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -709,8 +716,11 @@ model {
   agora.api.attention -> agora.api.gateway 'entrega notificações'
   agora.api.library -> agora.core.index 'lista data sources e filhos de um nó; confere que os nós escolhidos existem; remove data source'
   agora.api.library -> agora.oauth 'inicia conexões de fontes'
+  agora.api.library -> agora.connectors 'envia arquivos e lista o estado de cada um (HTTP interno, com token; ADR-0046)'
+  agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões, Collections e Views (versão e auditoria), status de sync'
   agora.api.library -> agora.api.attention 'avisa o Owner'
+  agora.api.library -> agora.api.roomEngine 'vincula e desvincula Collections da Room pelo appendEvent, na mesma transação (collection.added, collection.removed)'
   agora.api.catalog -> agora.oauth 'conexões de servidores MCP'
 
   temporal -[async]-> agora.runWorker.runExecutor 'entrega tarefas do workflow'
@@ -754,6 +764,7 @@ model {
   agora.connectors -> drive 'lê arquivos e mudanças'
   agora.connectors -> agora.oauth 'tokens da conexão'
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
+  agora.connectors -[dados]-> agora.blob 'arquivos enviados à Library (ADR-0046)'
   agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044)'
   agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust)'
   agora.connectors -> agora.api.library 'progresso do sync e pedido de reconexão'

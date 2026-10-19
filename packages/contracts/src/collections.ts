@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CollectionId, DataSourceId, UserId } from "./ids.ts";
+import { CollectionId, DataSourceId, RoomId, UserId } from "./ids.ts";
 
 // Collections and the access to them, person by person (#245): Library → Collections, managed by Owners.
 
@@ -91,3 +91,27 @@ export const NodeListResponse = z.strictObject({
   nextCursor: z.string().nullable(),
 });
 export type NodeListResponse = z.infer<typeof NodeListResponse>;
+
+// The Collections a Room uses (#248): its admins link and unlink them; whoever reads the Room lists them.
+
+/** Body of `POST /rooms/:roomId/collections`: an admin of the Room links a Collection they see. `eventId` as in a message. */
+export const LinkCollectionBody = z.strictObject({ eventId: z.uuid(), collectionId: CollectionId });
+
+export const RoomCollectionParam = z.strictObject({ roomId: RoomId, collectionId: CollectionId });
+
+/** Body of `DELETE /rooms/:roomId/collections/:collectionId`: an admin of the Room unlinks the Collection. */
+export const UnlinkCollectionBody = z.strictObject({ eventId: z.uuid() });
+
+/** Response of `GET /rooms/:roomId/collections`, for whoever reads the Room: its Collections by name, and who linked each. */
+export const RoomCollectionListResponse = z.strictObject({
+  collections: z.array(
+    z.strictObject({ id: CollectionId, name: z.string(), linkedBy: UserId, linkedAt: z.iso.datetime() }),
+  ),
+});
+export type RoomCollectionListResponse = z.infer<typeof RoomCollectionListResponse>;
+
+/** Response of `GET /rooms/:roomId/collections/linkable`, for an admin of the Room: what "Add a Collection" offers. */
+export const LinkableCollectionListResponse = z.strictObject({
+  collections: z.array(z.strictObject({ id: CollectionId, name: z.string() })),
+});
+export type LinkableCollectionListResponse = z.infer<typeof LinkableCollectionListResponse>;

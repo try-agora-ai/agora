@@ -213,6 +213,10 @@ it("a member changing the items is refused before the Core is asked, whether the
         asked.push("findNodes");
         return index.findNodes(...args);
       },
+      ensureDataSource: (...args: Parameters<typeof index.ensureDataSource>) => {
+        asked.push("ensureDataSource");
+        return index.ensureDataSource(...args);
+      },
     },
   };
   const existing = [{ dataSourceId: drive, nodeId: "folder-sales" }];

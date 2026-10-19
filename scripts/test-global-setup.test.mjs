@@ -122,7 +122,7 @@ test("a package that names its own migrations gets its test databases from them,
       .finally(() => worker.end());
     assert.deepEqual(
       tables.rows.map((row) => row.tablename),
-      ["agora_migrations", "document_upsert"],
+      ["agora_migrations", "document_upsert", "uploaded_file"],
     );
   } finally {
     await end();

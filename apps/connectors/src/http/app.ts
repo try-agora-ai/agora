@@ -1,13 +1,15 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { CoreContract, fromPublicId } from "@agora/contracts";
+import { ConnectorsContract, CoreContract, fromPublicId, toPublicId } from "@agora/contracts";
 import { errorFields } from "@agora/domain/logger";
 import { traceRequest } from "@agora/telemetry";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { z } from "zod";
+import type { z } from "zod";
 import type { Deps } from "../deps.ts";
+import { type FileView, listFiles } from "../files/list-files.ts";
+import { storeFile } from "../files/store-file.ts";
 import { enqueueUpsert, getDocumentUpsert } from "../upserts/upserts.ts";
 
 // The Connectors' internal HTTP (#244): only the API calls it, with its token. The bodies are in the Core's form
@@ -20,11 +22,29 @@ function problem(c: Context, status: ContentfulStatusCode, code: ProblemCode, ti
   return c.json({ type: "about:blank", title, status, code }, status, { "content-type": "application/problem+json" });
 }
 
-const LatestUpsertQuery = z.object({
-  workspace_id: CoreContract.WorkspaceId,
-  data_source_id: CoreContract.DataSourceId,
-  document_id: z.string().min(1).max(512),
+// The Core's own ceiling for a body (ADR-0042): the text arrives whole and the Core cuts it. A file sent (#246) is at
+// most the API's limit, 50 MB, under it.
+const MAX_BODY_BYTES = 64 * 1024 * 1024;
+
+const toStoredFile = (file: FileView): z.infer<typeof ConnectorsContract.StoredFile> => ({
+  file_id: toPublicId("file", file.id),
+  name: file.name,
+  kind: file.kind,
+  size_bytes: file.sizeBytes,
+  status: file.status,
+  text_bytes: file.textBytes,
+  failure_code: file.failureCode,
+  created_at: file.createdAt.toISOString(),
 });
+
+function parseJson(text: unknown): unknown {
+  if (typeof text !== "string") return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 /** Compares the digests, so the time to answer says nothing of how much of the token matched. */
 function sameToken(given: string, expected: string): boolean {
@@ -41,8 +61,7 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       if (given === "" || !sameToken(given, options.apiToken)) return problem(c, 401, "unauthorized", "Unauthorized");
       await next();
     })
-    // The Core's own ceiling for a body (ADR-0042): the text arrives whole and the Core cuts it.
-    .post("/upserts", bodyLimit({ maxSize: 64 * 1024 * 1024 }), async (c) => {
+    .post("/upserts", bodyLimit({ maxSize: MAX_BODY_BYTES }), async (c) => {
       const body = CoreContract.UpsertDocumentRequest.safeParse(await c.req.json().catch(() => undefined));
       // ADR-0014: the body is not echoed nor logged; it may be a customer's document.
       if (!body.success) return problem(c, 400, "invalid_request", "Invalid document");
@@ -50,7 +69,7 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       return c.json({ status: "queued" }, 202);
     })
     .get("/upserts/latest", async (c) => {
-      const query = LatestUpsertQuery.safeParse(c.req.query());
+      const query = ConnectorsContract.LatestUpsertQuery.safeParse(c.req.query());
       const workspaceId = query.success ? fromPublicId("workspace", query.data.workspace_id) : undefined;
       if (!query.success || workspaceId === undefined) return problem(c, 400, "invalid_request", "Invalid query");
       const upsert = await getDocumentUpsert(deps, {
@@ -59,12 +78,44 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
         documentId: query.data.document_id,
       });
       if (!upsert) return problem(c, 404, "not_found", "Not found");
-      return c.json({
+      const body: z.infer<typeof ConnectorsContract.LatestUpsertResponse> = {
         status: upsert.status,
         text_bytes: upsert.textBytes,
         attempts: upsert.attempts,
         failure_code: upsert.failureCode,
+      };
+      return c.json(body);
+    })
+    // #246: a file an Owner sent to the Library, in two parts: `metadata` (JSON) and `file`.
+    .post("/files", bodyLimit({ maxSize: MAX_BODY_BYTES }), async (c) => {
+      const form = await c.req.parseBody().catch(() => undefined);
+      const metadata = ConnectorsContract.FileMetadata.safeParse(parseJson(form?.metadata));
+      const file = form?.file;
+      const workspaceId = metadata.success ? fromPublicId("workspace", metadata.data.workspace_id) : undefined;
+      const connectionId = metadata.success ? fromPublicId("connection", metadata.data.connection_id) : undefined;
+      // ADR-0014: neither the name nor the text is echoed or logged.
+      if (!metadata.success || workspaceId === undefined || connectionId === undefined || !(file instanceof File)) {
+        return problem(c, 400, "invalid_request", "Invalid file");
+      }
+      const stored = await storeFile(deps, {
+        workspaceId,
+        connectionId,
+        dataSourceId: metadata.data.data_source_id,
+        name: metadata.data.name,
+        kind: metadata.data.kind,
+        bytes: new Uint8Array(await file.arrayBuffer()),
       });
+      if (!stored.ok) return problem(c, 400, "invalid_request", "The file is not UTF-8 text");
+      return c.json(toStoredFile(stored.value), 202);
+    })
+    .get("/files", async (c) => {
+      const query = ConnectorsContract.FileListQuery.safeParse(c.req.query());
+      const workspaceId = query.success ? fromPublicId("workspace", query.data.workspace_id) : undefined;
+      const connectionId = query.success ? fromPublicId("connection", query.data.connection_id) : undefined;
+      if (workspaceId === undefined || connectionId === undefined)
+        return problem(c, 400, "invalid_request", "Invalid query");
+      const files = await listFiles(deps, { workspaceId, connectionId });
+      return c.json({ files: files.map(toStoredFile) } satisfies z.infer<typeof ConnectorsContract.FileListResponse>);
     });
 
   return (

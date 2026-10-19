@@ -3,8 +3,8 @@
  * reach it, and only through this port; the S3 SDK lives in the adapter.
  */
 export interface BlobStore {
-  /** Writes the object, replacing one under the same key. */
-  put(key: string, body: string): Promise<void>;
+  /** Writes the object, replacing one under the same key; `contentType` defaults to JSON, the queue's payloads. */
+  put(key: string, body: string, contentType?: string): Promise<void>;
   /** The object, or undefined when there is none under the key. */
   get(key: string): Promise<string | undefined>;
 }

@@ -50,6 +50,10 @@ export const ProblemCode = z.enum([
   // #245: an item of the Collection names a data source the workspace does not have, or a node the Core does not.
   "data_source_not_found",
   "node_not_found",
+  // #246: a file the Library does not take yet: not MD or TXT by its name, or not UTF-8 text.
+  "file_type_not_supported",
+  // #248: the Collection is linked to at least one Room and cannot be removed; `roomCount` says to how many.
+  "collection_in_use",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
@@ -63,5 +67,7 @@ export const Problem = z.strictObject({
   requestId: z.string().optional(),
   // An extension member (RFC 9457) of `mention_not_available`: the mention refused, so the web names it.
   mention: z.strictObject({ type: z.enum(["agent", "user"]), id: z.string() }).optional(),
+  // An extension member of `collection_in_use` (#248): how many Rooms the Collection is linked to.
+  roomCount: z.number().int().positive().optional(),
 });
 export type Problem = z.infer<typeof Problem>;

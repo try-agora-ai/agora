@@ -8,7 +8,7 @@ import type {
 } from "../../ports/library-index.ts";
 
 type StoredNode = { id: string; title: string; kind: string; parentId: string | null };
-type StoredDataSource = IndexedDataSource & { workspaceId: string; nodes: StoredNode[] };
+type StoredDataSource = IndexedDataSource & { workspaceId: string; connectionId?: string; nodes: StoredNode[] };
 
 /**
  * The Core's index faked in memory: a test adds the data sources and the nodes it needs, and reads them back through
@@ -34,6 +34,20 @@ export class FakeLibraryIndex implements LibraryIndex {
     const source = this.dataSources.find((candidate) => candidate.id === dataSourceId);
     if (!source) throw new Error(`FakeLibraryIndex: no data source ${dataSourceId}`);
     source.nodes.push({ id: node.id, title: node.title, kind: node.kind, parentId: node.parentId ?? null });
+  }
+
+  async ensureDataSource(
+    workspaceId: string,
+    connection: { connectionId: string; name: string; kind: DataSourceKind },
+  ): Promise<string> {
+    const existing = this.dataSources.find(
+      (source) => source.workspaceId === workspaceId && source.connectionId === connection.connectionId,
+    );
+    if (existing) return existing.id;
+    const id = uuidv7(new Date());
+    const { connectionId, name, kind } = connection;
+    this.dataSources.push({ id, workspaceId, connectionId, name, kind, nodes: [] });
+    return id;
   }
 
   async listDataSources(workspaceId: string): Promise<IndexedDataSource[]> {

@@ -1,5 +1,6 @@
 import { CoreContract, fromPublicId } from "@agora/contracts";
 import { uuidv7 } from "@agora/domain/ids";
+import type { Tx } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
 import type { CoreFailureCode, CoreUpsertRequest } from "../ports/core-client.ts";
 import { findLatestUpsertOfDocument, findUpsert, finishUpsert, insertUpsert, recordAttempt } from "./upserts.repo.ts";
@@ -32,22 +33,30 @@ function workspaceOf(request: CoreUpsertRequest): string {
 
 /**
  * Puts a document on the queue: its payload in the object storage, its row, and its workflow. The payload is written
- * first, so a workflow never looks for one that is not there yet.
+ * first, so a workflow never looks for one that is not there yet. `alongside` writes, in the same transaction as the
+ * upsert's row, the row of what the document came from (an uploaded file, #246), before the workflow starts.
  */
-export async function enqueueUpsert(deps: Deps, request: CoreUpsertRequest): Promise<{ upsertId: string }> {
+export async function enqueueUpsert(
+  deps: Deps,
+  request: CoreUpsertRequest,
+  alongside?: (tx: Tx, upsertId: string) => Promise<void>,
+): Promise<{ upsertId: string }> {
   const workspaceId = workspaceOf(request);
   const now = deps.clock.now();
   const upsertId = uuidv7(now);
   const payloadKey = `upserts/${workspaceId}/${upsertId}.json`;
   await deps.blobs.put(payloadKey, JSON.stringify(request));
-  await insertUpsert(deps.db, {
-    id: upsertId,
-    workspaceId,
-    dataSourceId: bareDataSourceId(request.data_source_id),
-    documentId: request.document_id,
-    payloadKey,
-    status: "queued",
-    createdAt: now,
+  await deps.db.transaction(async (tx) => {
+    await insertUpsert(tx, {
+      id: upsertId,
+      workspaceId,
+      dataSourceId: bareDataSourceId(request.data_source_id),
+      documentId: request.document_id,
+      payloadKey,
+      status: "queued",
+      createdAt: now,
+    });
+    await alongside?.(tx, upsertId);
   });
   try {
     await deps.launcher.launch({ upsertId, workspaceId, retry: deps.upsertRetry });

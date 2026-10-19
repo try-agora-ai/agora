@@ -1,0 +1,29 @@
+import { z } from "zod";
+import { FileId } from "./ids.ts";
+
+// The files an Owner sends to the Library (#246): Library → Connections → Files. MD and TXT for now; #249 adds the rest.
+
+/** Form of `POST /library/files`: the file, in the part named `file`. Its type and size are checked by the API. */
+export const UploadLibraryFileForm = z.object({ file: z.file() });
+
+/**
+ * A file of the Library and where its text stands: on the queue, indexed, indexed but cut at the Core's ceiling of
+ * text (`truncated`), or failed.
+ */
+export const LibraryFileResponse = z.strictObject({
+  id: FileId,
+  name: z.string(),
+  kind: z.enum(["md", "txt"]),
+  sizeBytes: z.number().int().min(0),
+  status: z.enum(["queued", "indexed", "truncated", "failed"]),
+  /** The bytes of text the Core kept, once indexed. */
+  textBytes: z.number().int().min(0).nullable(),
+  /** Why it failed, as a code, never as a message. */
+  failureCode: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+});
+export type LibraryFileResponse = z.infer<typeof LibraryFileResponse>;
+
+/** Response of `GET /library/files`: the newest first. */
+export const LibraryFileListResponse = z.strictObject({ files: z.array(LibraryFileResponse) });
+export type LibraryFileListResponse = z.infer<typeof LibraryFileListResponse>;

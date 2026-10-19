@@ -17,6 +17,10 @@ export type MentionSpan = Mention & { start: number; end: number };
 export type AgentChangeType = "agent.added" | "agent.removed";
 type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: string } };
 
+/** A Collection an admin linked to the Room or unlinked from it (#248), with its name when it happened. */
+export type CollectionChangeType = "collection.added" | "collection.removed";
+type CollectionChange = { type: CollectionChangeType; payload: { collectionId: string; name: string } };
+
 /** An admin renamed the Room (#115): its name from this event on. */
 type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
 
@@ -81,6 +85,7 @@ type RoomEventBody =
     }
   | MemberChange
   | AgentChange
+  | CollectionChange
   | RoomRenamed
   | RunStateChanged
   | RunDismissed;
