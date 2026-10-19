@@ -65,12 +65,13 @@ impl Core {
         // The semaphore is never closed, so a failed acquire is a bug; it is answered as a file not read.
         let _permit = self.extractions.acquire().await.map_err(|_| ExtractError::Unreadable)?;
         let max_rows = self.max_table_rows;
+        let max_text_bytes = self.max_text_bytes;
         let (sender, receiver) = oneshot::channel();
         std::thread::Builder::new()
             .name("core-extract".to_string())
             .stack_size(READER_STACK_BYTES)
             .spawn(move || {
-                let _ = sender.send(extract::extract(kind, &bytes, max_rows));
+                let _ = sender.send(extract::extract(kind, &bytes, max_rows, max_text_bytes));
             })
             .map_err(|_| ExtractError::Unreadable)?;
         receiver.await.unwrap_or(Err(ExtractError::Unreadable))

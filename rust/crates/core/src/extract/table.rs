@@ -10,12 +10,15 @@ use crate::contract::Section;
 const MAX_PREFIX_BYTES: usize = 96;
 
 /// The header and the rows of a table, linearized: at most `max_rows` rows, the rest left out and counted as cut.
-/// A row without any value is skipped, but counts toward the limit.
+/// A row without any value is skipped, but counts toward the limit. The text stops growing once it passes
+/// `max_text_bytes`, counted as the cut that follows counts it, so a long header repeated on every row cannot fill
+/// the memory: what was read past the limit is at most the one line that crossed it, and the cut reports it.
 fn linearize(
     sheet: Option<&str>,
     header: &[String],
     rows: impl Iterator<Item = Result<Vec<String>, ExtractError>>,
     max_rows: usize,
+    max_text_bytes: usize,
 ) -> Result<Extracted, ExtractError> {
     let columns: Vec<String> = header
         .iter()
@@ -25,37 +28,50 @@ fn linearize(
             name => name.to_string(),
         })
         .collect();
+    let prefix = prefix(sheet, &columns);
+    let mut text_bytes = prefix.len();
     let mut sections = vec![Section {
         level: 1,
-        prefix: Some(prefix(sheet, &columns)),
+        prefix: Some(prefix),
         content: None,
     }];
     let mut read = 0usize;
     let mut rows_cut = false;
     for row in rows {
+        if text_bytes > max_text_bytes {
+            break;
+        }
         let row = row?;
         if read == max_rows {
             rows_cut = true;
             break;
         }
         read += 1;
-        let lines: Vec<String> = row
-            .iter()
-            .enumerate()
-            .filter(|(_, value)| !value.trim().is_empty())
-            .map(|(index, value)| {
-                let column = columns
-                    .get(index)
-                    .cloned()
-                    .unwrap_or_else(|| format!("Column {}", index + 1));
-                format!("{column}: {}", value.trim())
-            })
-            .collect();
-        if !lines.is_empty() {
+        let mut content = String::new();
+        for (index, value) in row.iter().enumerate() {
+            let value = value.trim();
+            if value.is_empty() {
+                continue;
+            }
+            if text_bytes + content.len() > max_text_bytes {
+                break;
+            }
+            if !content.is_empty() {
+                content.push('\n');
+            }
+            match columns.get(index) {
+                Some(column) => content.push_str(column),
+                None => content.push_str(&format!("Column {}", index + 1)),
+            }
+            content.push_str(": ");
+            content.push_str(value);
+        }
+        if !content.is_empty() {
+            text_bytes += content.len();
             sections.push(Section {
                 level: 2,
                 prefix: None,
-                content: Some(lines.join("\n")),
+                content: Some(content),
             });
         }
     }
@@ -85,7 +101,7 @@ fn prefix(sheet: Option<&str>, columns: &[String]) -> String {
 
 /// A CSV: UTF-8 (with or without a byte order mark), its first record the header, separated by commas, semicolons
 /// (as a spreadsheet in Portuguese saves it) or tabs, whichever the header has most of.
-pub(super) fn csv_sections(bytes: &[u8], max_rows: usize) -> Result<Extracted, ExtractError> {
+pub(super) fn csv_sections(bytes: &[u8], max_rows: usize, max_text_bytes: usize) -> Result<Extracted, ExtractError> {
     let text = std::str::from_utf8(bytes).map_err(|_| ExtractError::Unreadable)?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut reader = csv::ReaderBuilder::new()
@@ -107,15 +123,28 @@ pub(super) fn csv_sections(bytes: &[u8], max_rows: usize) -> Result<Extracted, E
             .map(|record| record.iter().map(str::to_string).collect())
             .map_err(|_| ExtractError::Unreadable)
     });
-    linearize(None, &header, rows, max_rows)
+    linearize(None, &header, rows, max_rows, max_text_bytes)
 }
 
+/// The separator the header has most of, counted outside quotes: a quoted name may hold any of them.
 fn delimiter(text: &str) -> u8 {
-    let header = text.lines().next().unwrap_or("");
-    let count = |c: char| header.chars().filter(|x| *x == c).count();
-    [(b';', count(';')), (b'\t', count('\t'))]
+    let (mut commas, mut semicolons, mut tabs) = (0usize, 0usize, 0usize);
+    let mut quoted = false;
+    for c in text.chars() {
+        match c {
+            // A doubled quote inside quotes toggles twice, so it leaves the field quoted.
+            '"' => quoted = !quoted,
+            _ if quoted => {}
+            '\n' | '\r' => break,
+            ',' => commas += 1,
+            ';' => semicolons += 1,
+            '\t' => tabs += 1,
+            _ => {}
+        }
+    }
+    [(b';', semicolons), (b'\t', tabs)]
         .into_iter()
-        .filter(|(_, n)| *n > count(','))
+        .filter(|(_, n)| *n > commas)
         .max_by_key(|(_, n)| *n)
         .map_or(b',', |(d, _)| d)
 }
@@ -132,7 +161,7 @@ mod tests {
     #[test]
     fn each_row_becomes_column_value_lines_under_the_header() {
         let csv = "Region,Owner,Revenue\nNorth,Marisol Quintero,1200\nSouth,,980\n";
-        let extracted = csv_sections(csv.as_bytes(), 10).unwrap();
+        let extracted = csv_sections(csv.as_bytes(), 10, 2_000_000).unwrap();
         assert_eq!(
             extracted.sections[0].prefix.as_deref(),
             Some("Region | Owner | Revenue")
@@ -152,11 +181,11 @@ mod tests {
     #[test]
     fn rows_past_the_limit_are_left_out_and_reported_cut() {
         let csv = "n\n1\n2\n3\n";
-        let extracted = csv_sections(csv.as_bytes(), 2).unwrap();
+        let extracted = csv_sections(csv.as_bytes(), 2, 2_000_000).unwrap();
         assert_eq!(contents(&extracted), vec!["n: 1", "n: 2"]);
         assert_eq!((extracted.rows, extracted.rows_cut), (Some(2), true));
 
-        let exact = csv_sections("n\n1\n2\n".as_bytes(), 2).unwrap();
+        let exact = csv_sections("n\n1\n2\n".as_bytes(), 2, 2_000_000).unwrap();
         assert_eq!((exact.rows, exact.rows_cut), (Some(2), false));
     }
 
@@ -165,12 +194,12 @@ mod tests {
     fn separators_quotes_and_a_byte_order_mark_are_read() {
         let semicolons = "\u{feff}Nome;Cidade\n\"Silva; Ana\";Recife\n";
         assert_eq!(
-            contents(&csv_sections(semicolons.as_bytes(), 10).unwrap()),
+            contents(&csv_sections(semicolons.as_bytes(), 10, 2_000_000).unwrap()),
             vec!["Nome: Silva; Ana\nCidade: Recife"]
         );
         let tabs = "a\tb\n1\t\"line\nbreak\"\n";
         assert_eq!(
-            contents(&csv_sections(tabs.as_bytes(), 10).unwrap()),
+            contents(&csv_sections(tabs.as_bytes(), 10, 2_000_000).unwrap()),
             vec!["a: 1\nb: line\nbreak"]
         );
     }
@@ -178,7 +207,7 @@ mod tests {
     // fails if: a header cell without a name, or a value past the header, is dropped or unnamed
     #[test]
     fn unnamed_columns_get_their_position() {
-        let extracted = csv_sections("id,\n7,x,extra\n".as_bytes(), 10).unwrap();
+        let extracted = csv_sections("id,\n7,x,extra\n".as_bytes(), 10, 2_000_000).unwrap();
         assert_eq!(contents(&extracted), vec!["id: 7\nColumn 2: x\nColumn 3: extra"]);
     }
 
@@ -186,17 +215,71 @@ mod tests {
     #[test]
     fn a_long_header_is_cut_short_in_the_prefix() {
         let header: Vec<String> = (0..40).map(|i| format!("Coluna número {i}")).collect();
-        let extracted = linearize(Some("Vendas"), &header, std::iter::empty(), 10).unwrap();
+        let extracted = linearize(Some("Vendas"), &header, std::iter::empty(), 10, 2_000_000).unwrap();
         let prefix = extracted.sections[0].prefix.clone().unwrap();
         assert!(prefix.len() <= 96, "{prefix}");
         assert!(prefix.starts_with("Vendas: Coluna número 0 | "), "{prefix}");
         assert!(prefix.ends_with('…'), "{prefix}");
     }
 
+    fn assembled_bytes(extracted: &Extracted) -> usize {
+        extracted
+            .sections
+            .iter()
+            .map(|s| s.prefix.as_ref().map_or(0, String::len) + s.content.as_ref().map_or(0, String::len))
+            .sum()
+    }
+
+    // fails if: the rows are linearized whole before the cut, so a long header repeated on every row grows without
+    // bound (review of #280: 165,537 bytes of CSV took the Core past 512 MiB)
+    #[test]
+    fn a_long_header_repeated_on_many_rows_stops_at_the_text_limit() {
+        let mut csv = "H".repeat(65_536);
+        csv.push('\n');
+        csv.push_str(&"x\n".repeat(50_000));
+        assert_eq!(csv.len(), 165_537);
+
+        let extracted = csv_sections(csv.as_bytes(), 50_000, 2_000_000).unwrap();
+        let assembled = assembled_bytes(&extracted);
+        // The limit and, at most, the one line that crossed it: past the limit, so the cut that follows reports it.
+        assert!((2_000_001..=2_000_000 + 65_539).contains(&assembled), "{assembled}");
+        assert_eq!(extracted.rows, Some(31));
+    }
+
+    // fails if: a single row with many columns is linearized whole before the cut
+    #[test]
+    fn a_wide_row_stops_at_the_text_limit() {
+        let header: Vec<String> = (0..1_000).map(|i| format!("{i:0>50}")).collect();
+        let csv = format!("{}\n{}\n", header.join(","), vec!["x"; 1_000].join(","));
+
+        let extracted = csv_sections(csv.as_bytes(), 10, 1_000).unwrap();
+        assert!(
+            (1_001..=1_000 + 54).contains(&assembled_bytes(&extracted)),
+            "{}",
+            assembled_bytes(&extracted)
+        );
+    }
+
+    // fails if: a separator inside quotes counts toward the guess, so a comma separated file whose header quotes
+    // semicolons is split on them (review of #280)
+    #[test]
+    fn a_separator_inside_quotes_does_not_decide_the_separator() {
+        let csv = "id,\"last; first; middle\"\n7,\"Doe; Jane; Q\"\n";
+        let extracted = csv_sections(csv.as_bytes(), 10, 2_000_000).unwrap();
+        assert_eq!(
+            extracted.sections[0].prefix.as_deref(),
+            Some("id | last; first; middle")
+        );
+        assert_eq!(contents(&extracted), vec!["id: 7\nlast; first; middle: Doe; Jane; Q"]);
+    }
+
     // fails if: an empty file, or bytes that are not UTF-8, are taken as a table
     #[test]
     fn an_empty_or_undecodable_file_is_refused() {
-        assert_eq!(csv_sections(b"", 10), Err(ExtractError::NoText));
-        assert_eq!(csv_sections(&[0xff, 0xfe, 0x41], 10), Err(ExtractError::Unreadable));
+        assert_eq!(csv_sections(b"", 10, 2_000_000), Err(ExtractError::NoText));
+        assert_eq!(
+            csv_sections(&[0xff, 0xfe, 0x41], 10, 2_000_000),
+            Err(ExtractError::Unreadable)
+        );
     }
 }

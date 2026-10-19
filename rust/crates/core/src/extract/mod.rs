@@ -4,8 +4,10 @@
 //! A file is a customer's: nothing here logs it, and a library that panics on a malformed file is contained, its
 //! message kept out of the logs, and answered as an unreadable file.
 
-mod office;
+mod docx;
+mod ooxml;
 mod pdf;
+mod pptx;
 mod table;
 
 use std::cell::Cell;
@@ -42,17 +44,27 @@ pub struct Extracted {
 }
 
 /// Reads the text of `bytes` as a file of `kind`. Blocking and CPU-bound: the caller runs it off the async threads.
-pub fn extract(kind: FileKind, bytes: &[u8], max_rows: usize) -> Result<Extracted, ExtractError> {
+pub fn extract(
+    kind: FileKind,
+    bytes: &[u8],
+    max_rows: usize,
+    max_text_bytes: usize,
+) -> Result<Extracted, ExtractError> {
     let extracted = contained(|| match kind {
         FileKind::Pdf => pdf::sections(bytes).map(text_only),
-        FileKind::Docx => office::docx_sections(bytes).map(text_only),
-        FileKind::Pptx => office::pptx_sections(bytes).map(text_only),
-        FileKind::Csv => table::csv_sections(bytes, max_rows),
+        FileKind::Docx => docx::docx_sections(bytes).map(text_only),
+        FileKind::Pptx => pptx::pptx_sections(bytes).map(text_only),
+        FileKind::Csv => table::csv_sections(bytes, max_rows, max_text_bytes),
     })?;
-    let has_text = extracted
-        .sections
-        .iter()
-        .any(|section| section.content.as_deref().is_some_and(|text| !text.trim().is_empty()));
+    // A heading or a slide's title is text; a table's prefix is its header, so a table without rows has none.
+    let table = extracted.rows.is_some();
+    let has_text = extracted.sections.iter().any(|section| {
+        let prefix = section.prefix.as_deref().filter(|_| !table);
+        [prefix, section.content.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|text| !text.trim().is_empty())
+    });
     if has_text {
         Ok(extracted)
     } else {
@@ -129,6 +141,39 @@ mod tests {
         assert_eq!(result, Err(ExtractError::Unreadable));
         // The thread reads the next file as usual.
         assert!(contained(|| Ok(text_only(vec![]))).is_ok());
+    }
+
+    // fails if: a document whose text is all in headings, or a deck whose slides have only titles, is refused as one
+    // without text (review of #280: both were answered 422)
+    #[test]
+    fn text_only_in_headings_or_titles_is_text() {
+        let styles = r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+            <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>"#;
+        let document = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+            <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly plan</w:t></w:r></w:p>
+            </w:body></w:document>"#;
+        let docx = ooxml::package(&[
+            ("word/styles.xml", styles.as_bytes()),
+            ("word/document.xml", document.as_bytes()),
+        ]);
+        let extracted = extract(FileKind::Docx, &docx, 10, 2_000_000).unwrap();
+        assert_eq!(extracted.sections[0].prefix.as_deref(), Some("Quarterly plan"));
+
+        let slide = r#"<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+            xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>
+            <p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr>
+            <p:txBody><a:p><a:r><a:t>Roadmap</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#;
+        let extracted = extract(FileKind::Pptx, &pptx::deck(&[slide]), 10, 2_000_000).unwrap();
+        assert_eq!(extracted.sections[0].prefix.as_deref(), Some("Roadmap"));
+    }
+
+    // fails if: a table with a header and no rows is taken as text, its header alone
+    #[test]
+    fn a_table_with_only_its_header_has_no_text() {
+        assert_eq!(
+            extract(FileKind::Csv, b"Region,Owner\n", 10, 2_000_000),
+            Err(ExtractError::NoText)
+        );
     }
 
     // fails if: control characters, trailing spaces or runs of blank lines reach the index
