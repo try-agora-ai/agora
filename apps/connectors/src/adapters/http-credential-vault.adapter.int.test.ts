@@ -51,3 +51,11 @@ it("reads the access token of a credential, and tells apart one of another works
     error: { code: "vault_unavailable" },
   });
 });
+
+// fails if: the Connectors started without the vault's address throw, instead of answering the vault as unavailable
+it("without the vault's address, every token is unavailable", async () => {
+  expect(await createHttpCredentialVault(undefined).accessToken(workspaceId, credentialId)).toEqual({
+    ok: false,
+    error: { code: "vault_unavailable" },
+  });
+});

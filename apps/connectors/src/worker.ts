@@ -7,8 +7,9 @@ import {
 } from "@temporalio/interceptors-opentelemetry-v2/lib/worker/index.js";
 import { type NativeConnection, Worker } from "@temporalio/worker";
 import { createUpsertActivities } from "./activities/index.ts";
+import { createSyncActivities } from "./activities/sync.ts";
 import type { Deps } from "./deps.ts";
-import { UPSERT_TASK_QUEUE } from "./queues.ts";
+import { CONNECTORS_TASK_QUEUE, UPSERT_TASK_QUEUE } from "./queues.ts";
 
 /** The workflows from source, bundled when the worker starts: in development and in tests. */
 export const workflowsPath = fileURLToPath(new URL("./workflows/index.ts", import.meta.url));
@@ -18,23 +19,43 @@ export const workflowInterceptorModules = [
   createRequire(import.meta.url).resolve("@temporalio/interceptors-opentelemetry-v2/lib/workflow-interceptors"),
 ];
 
-export type UpsertWorkerOptions = {
+export type WorkerOptions = {
   connection: NativeConnection;
   namespace: string;
   deps: Deps;
-  /** The queue's throttle (#244): how many upserts this worker sends to the Core at a time. */
+  /** How many activities the worker runs at a time: upserts sent to the Core (#244), or syncs reading a source (#251). */
   concurrency: number;
   /** The workflows bundled ahead by the build (the image), or their source. */
   workflows: { workflowBundle: { codePath: string } } | { workflowsPath: string };
 };
 
 /** The worker of the upsert queue: one workflow per document, and the activity that calls the Core. */
-export function createUpsertWorker(options: UpsertWorkerOptions): Promise<Worker> {
+export function createUpsertWorker(options: WorkerOptions): Promise<Worker> {
   return Worker.create({
     connection: options.connection,
     namespace: options.namespace,
     taskQueue: UPSERT_TASK_QUEUE,
     activities: createUpsertActivities(options.deps),
+    maxConcurrentActivityTaskExecutions: options.concurrency,
+    interceptors: {
+      ...("workflowsPath" in options.workflows ? { workflowModules: workflowInterceptorModules } : {}),
+      activity: [(context) => ({ inbound: new OpenTelemetryActivityInboundInterceptor(context) })],
+    },
+    sinks: { exporter: makeWorkflowExporter(workflowSpans().processor, workflowSpans().resource) },
+    ...options.workflows,
+  });
+}
+
+/**
+ * The worker of the Connectors' own queue (#251): the syncs of the connectors. One sync's batches run one after the
+ * other, within Notion's limit of requests; `concurrency` is how many syncs read their sources at a time.
+ */
+export function createSyncWorker(options: WorkerOptions): Promise<Worker> {
+  return Worker.create({
+    connection: options.connection,
+    namespace: options.namespace,
+    taskQueue: CONNECTORS_TASK_QUEUE,
+    activities: createSyncActivities(options.deps),
     maxConcurrentActivityTaskExecutions: options.concurrency,
     interceptors: {
       ...("workflowsPath" in options.workflows ? { workflowModules: workflowInterceptorModules } : {}),

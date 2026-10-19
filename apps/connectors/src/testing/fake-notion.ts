@@ -57,7 +57,7 @@ export class FakeNotion {
   readonly #databases: RecordedObject[];
   readonly #dataSources: RecordedObject[];
   readonly #blocks: Record<string, RecordedObject[]>;
-  readonly #token: string;
+  #token: string;
   readonly #pageSize: number;
   #rateLimited: { times: number; retryAfter: string } | undefined;
   #url = "";
@@ -93,6 +93,12 @@ export class FakeNotion {
     this.#server.closeAllConnections();
     this.#server.close();
     await once(this.#server, "close");
+  }
+
+  /** From now on, Notion refuses the Connection's token, as it does once the Owner removes the integration. */
+  refuseToken(): this {
+    this.#token = "a token the Connection does not have";
+    return this;
   }
 
   /** The next `times` calls answer 429, with `Retry-After` in seconds, as Notion's limit of requests does. */

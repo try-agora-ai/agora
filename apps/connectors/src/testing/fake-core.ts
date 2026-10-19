@@ -49,6 +49,23 @@ export class FakeCore {
     return this;
   }
 
+  /**
+   * The documents the Core keeps whose title or text has `words`, in any capitals: the last version of each, as a
+   * search would find them (#251). Its parents tell where it sits in the tree.
+   */
+  search(words: string): { document_id: string; kind: string; parents: string[] }[] {
+    const latest = new Map(this.kept.map((document) => [document.document_id, document]));
+    const wanted = words.toLowerCase();
+    return [...latest.values()]
+      .filter((document) =>
+        [document.title, ...document.sections.flatMap((section) => [section.prefix ?? "", section.content ?? ""])]
+          .join("\n")
+          .toLowerCase()
+          .includes(wanted),
+      )
+      .map(({ document_id, kind, parents }) => ({ document_id, kind, parents }));
+  }
+
   /** The next call to the extraction answers `answer`; a call without one fails loudly. */
   willExtract(answer: ExtractAnswer): this {
     this.#extractions.push(answer);

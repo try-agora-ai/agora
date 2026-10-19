@@ -5,12 +5,15 @@ export type HttpCredentialVaultOptions = { url: string; token: string; timeoutMs
 
 /**
  * The vault's internal API over HTTP (ADR-0043), with the Connectors' token: the only operation the vault lets them do
- * is read an access token. The token travels in the answer's body only; no error carries it.
+ * is read an access token. The token travels in the answer's body only; no error carries it. Without `options`, the
+ * vault is not configured and answers every token as unavailable.
  */
-export function createHttpCredentialVault(options: HttpCredentialVaultOptions): CredentialVault {
-  const base = options.url.replace(/\/+$/, "");
+export function createHttpCredentialVault(options: HttpCredentialVaultOptions | undefined): CredentialVault {
+  const base = options?.url.replace(/\/+$/, "");
   return {
     async accessToken(workspaceId, credentialId) {
+      // The service starts without the vault (#256): the sources are unavailable until it is configured.
+      if (options === undefined) return { ok: false, error: { code: "vault_unavailable" } };
       let response: Response;
       let json: unknown;
       try {

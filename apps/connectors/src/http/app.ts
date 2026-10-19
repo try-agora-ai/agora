@@ -10,13 +10,27 @@ import type { z } from "zod";
 import type { Deps } from "../deps.ts";
 import { type FileView, listFiles } from "../files/list-files.ts";
 import { storeFile } from "../files/store-file.ts";
+import {
+  ensureConnector,
+  listConnectorRoots,
+  readConnectorSync,
+  type SyncView,
+  selectConnectorRoots,
+} from "../sync/connectors.ts";
 import { enqueueUpsert, getDocumentUpsert } from "../upserts/upserts.ts";
 
 // The Connectors' internal HTTP (#244): only the API calls it, with its token. The bodies are in the Core's form
 // (snake_case): the API hands a document the Connectors forward to the Core as it is.
 
 /** The closed list of the codes the Connectors answer an error with (ADR-0011). */
-type ProblemCode = "unauthorized" | "invalid_request" | "not_found" | "unavailable" | "internal";
+type ProblemCode =
+  | "unauthorized"
+  | "invalid_request"
+  | "not_found"
+  | "unavailable"
+  | "source_unavailable"
+  | "root_not_found"
+  | "internal";
 
 function problem(c: Context, status: ContentfulStatusCode, code: ProblemCode, title: string) {
   return c.json({ type: "about:blank", title, status, code }, status, { "content-type": "application/problem+json" });
@@ -37,12 +51,44 @@ const toStoredFile = (file: FileView): z.infer<typeof ConnectorsContract.StoredF
   created_at: file.createdAt.toISOString(),
 });
 
+const toSyncResponse = (sync: SyncView): z.infer<typeof ConnectorsContract.SyncResponse> => ({
+  status: sync.status,
+  selection: sync.selection,
+  documents: sync.documents,
+  truncated: sync.truncated,
+  failed: sync.failed,
+  started_at: sync.startedAt?.toISOString() ?? null,
+  finished_at: sync.finishedAt?.toISOString() ?? null,
+  error_code: sync.errorCode,
+});
+
+/** The bare ids of a connector's query, or undefined when they are not a workspace's and a Connection's. */
+function connectorKey(query: unknown) {
+  const parsed = ConnectorsContract.ConnectorQuery.safeParse(query);
+  if (!parsed.success) return undefined;
+  const workspaceId = fromPublicId("workspace", parsed.data.workspace_id);
+  const connectorId = fromPublicId("connection", parsed.data.connection_id);
+  return workspaceId === undefined || connectorId === undefined ? undefined : { workspaceId, connectorId };
+}
+
 function parseJson(text: unknown): unknown {
   if (typeof text !== "string") return undefined;
   try {
     return JSON.parse(text);
   } catch {
     return undefined;
+  }
+}
+
+/** A connector's refusal: unknown in the workspace, a root not seen, or its source unreadable now. */
+function connectorProblem(c: Context, code: "not_found" | "root_not_found" | "source_unavailable") {
+  switch (code) {
+    case "not_found":
+      return problem(c, 404, "not_found", "Not found");
+    case "root_not_found":
+      return problem(c, 422, "root_not_found", "A root is not among what the integration sees");
+    case "source_unavailable":
+      return problem(c, 503, "source_unavailable", "The source did not answer");
   }
 }
 
@@ -111,6 +157,49 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
         return problem(c, 400, "invalid_request", "The file is not UTF-8 text");
       }
       return c.json(toStoredFile(stored.value), 202);
+    })
+    // #251: the connector of a Connection an Owner authorized by OAuth; its id is the Connection's.
+    .put("/connectors", async (c) => {
+      const body = ConnectorsContract.ConnectorRequest.safeParse(await c.req.json().catch(() => undefined));
+      const workspaceId = body.success ? fromPublicId("workspace", body.data.workspace_id) : undefined;
+      const connectorId = body.success ? fromPublicId("connection", body.data.connection_id) : undefined;
+      const dataSourceId = body.success ? fromPublicId("dataSource", body.data.data_source_id) : undefined;
+      const credentialId = body.success ? fromPublicId("credential", body.data.credential_id) : undefined;
+      if (!workspaceId || !connectorId || !dataSourceId || !credentialId) {
+        return problem(c, 400, "invalid_request", "Invalid connector");
+      }
+      await ensureConnector(deps, { workspaceId, connectorId, dataSourceId, credentialId });
+      return c.json({ status: "ready" }, 200);
+    })
+    .get("/connectors/roots", async (c) => {
+      const key = connectorKey(c.req.query());
+      if (!key) return problem(c, 400, "invalid_request", "Invalid query");
+      const roots = await listConnectorRoots(deps, key);
+      if (!roots.ok) return connectorProblem(c, roots.error.code);
+      const body: z.infer<typeof ConnectorsContract.RootListResponse> = {
+        roots: roots.value.map((root) => ({
+          node_id: root.nodeId,
+          kind: root.kind,
+          title: root.title,
+          selected: root.selected,
+        })),
+      };
+      return c.json(body);
+    })
+    .put("/connectors/selection", async (c) => {
+      const body = ConnectorsContract.SelectionRequest.safeParse(await c.req.json().catch(() => undefined));
+      const key = body.success ? connectorKey(body.data) : undefined;
+      if (!body.success || !key) return problem(c, 400, "invalid_request", "Invalid selection");
+      const selected = await selectConnectorRoots(deps, { ...key, rootIds: body.data.root_ids });
+      if (!selected.ok) return connectorProblem(c, selected.error.code);
+      return c.json(toSyncResponse(selected.value), 202);
+    })
+    .get("/connectors/sync", async (c) => {
+      const key = connectorKey(c.req.query());
+      if (!key) return problem(c, 400, "invalid_request", "Invalid query");
+      const sync = await readConnectorSync(deps, key);
+      if (!sync) return problem(c, 404, "not_found", "Not found");
+      return c.json(toSyncResponse(sync));
     })
     .get("/files", async (c) => {
       const query = ConnectorsContract.FileListQuery.safeParse(c.req.query());

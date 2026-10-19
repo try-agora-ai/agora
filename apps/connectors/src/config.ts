@@ -36,9 +36,33 @@ const ConnectorsEnv = z
     CONNECTORS_UPSERT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(10),
     CONNECTORS_UPSERT_RETRY_INITIAL_MS: ms(2_000),
     CONNECTORS_UPSERT_RETRY_MAX_MS: ms(300_000),
+    /**
+     * #251: the vault of the Connections' credentials (ADR-0043) and the Connectors' token in its
+     * `CREDENTIALS_CALLER_TOKENS`. Without them the service starts, and the sources answer as unavailable.
+     */
+    CONNECTORS_CREDENTIALS_URL: z.url({ protocol: /^https?$/ }).optional(),
+    CONNECTORS_CREDENTIALS_TOKEN: token.optional(),
+    /** Notion's API, and the version every call asks for: fixed here, changed on purpose (#251). */
+    CONNECTORS_NOTION_API_URL: z.url({ protocol: /^https?$/ }).default("https://api.notion.com"),
+    CONNECTORS_NOTION_VERSION: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .default("2026-03-11"),
+    /** The least time between two calls to Notion of one sync: Notion allows about three a second per Connection. */
+    CONNECTORS_NOTION_MIN_INTERVAL_MS: ms(350),
+    /** How many syncs read their sources at a time, on one worker. */
+    CONNECTORS_SYNC_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(2),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
     /** In development the service creates its database when it is missing (`bun run --cwd apps/connectors dev`). */
     NODE_ENV: z.string().optional(),
+  })
+  .refine((env) => env.CONNECTORS_CREDENTIALS_URL === undefined || env.CONNECTORS_CREDENTIALS_TOKEN !== undefined, {
+    path: ["CONNECTORS_CREDENTIALS_TOKEN"],
+    error: "the vault needs the Connectors' token",
+  })
+  .refine((env) => env.CONNECTORS_CREDENTIALS_TOKEN === undefined || env.CONNECTORS_CREDENTIALS_URL !== undefined, {
+    path: ["CONNECTORS_CREDENTIALS_URL"],
+    error: "a token for the vault needs its address",
   })
   .refine((env) => env.CONNECTORS_UPSERT_RETRY_INITIAL_MS <= env.CONNECTORS_UPSERT_RETRY_MAX_MS, {
     // Temporal refuses such a policy only when the first workflow starts; the service would take documents it cannot queue.
@@ -98,6 +122,16 @@ export function loadConfig(env: Env = process.env) {
         maxMs: parsed.CONNECTORS_UPSERT_RETRY_MAX_MS,
       },
     },
+    credentials:
+      parsed.CONNECTORS_CREDENTIALS_URL === undefined || parsed.CONNECTORS_CREDENTIALS_TOKEN === undefined
+        ? undefined
+        : { url: parsed.CONNECTORS_CREDENTIALS_URL, token: parsed.CONNECTORS_CREDENTIALS_TOKEN },
+    notion: {
+      url: parsed.CONNECTORS_NOTION_API_URL,
+      version: parsed.CONNECTORS_NOTION_VERSION,
+      minIntervalMs: parsed.CONNECTORS_NOTION_MIN_INTERVAL_MS,
+    },
+    sync: { concurrency: parsed.CONNECTORS_SYNC_CONCURRENCY },
     logLevel: parsed.LOG_LEVEL,
   };
 }

@@ -1,0 +1,350 @@
+import { ConnectorsContract, toPublicId } from "@agora/contracts";
+import type { TestWorkflowEnvironment } from "@temporalio/testing";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.ts";
+import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
+import { closeDb, type Db } from "../db/db.ts";
+import type { Deps } from "../deps.ts";
+import type { SyncLauncher } from "../ports/sync-launcher.ts";
+import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
+import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
+import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { FakeCore } from "../testing/fake-core.ts";
+import { ACME, FakeNotion } from "../testing/fake-notion.ts";
+import { FakeVault } from "../testing/fake-vault.ts";
+import { historyText, startTemporal, syncWorkerFor, upsertWorkerFor } from "../testing/temporal.ts";
+import { createApp } from "./app.ts";
+
+// #251: the API asks the Connectors for a Notion Connection's roots and selection; the sync reads what was selected
+// from Notion and puts each page and database on the upsert queue to the Core, with its parents up to its root.
+
+const API_TOKEN = "token-the-api-uses-on-the-connectors-0000";
+// The Connection's access token: a canary that must not show anywhere but in the calls to Notion.
+const NOTION_TOKEN = "secret_canary-notion-token-5f1e9d";
+const auth = { authorization: `Bearer ${API_TOKEN}` };
+const json = { ...auth, "content-type": "application/json" };
+
+const workspaceA = "0199e5c2-0000-7000-8000-0000000000a1";
+const workspaceB = "0199e5c2-0000-7000-8000-0000000000a2";
+const connectionId = "0199e5c2-0000-7000-8000-0000000000c1";
+const credentialId = "0199e5c2-0000-7000-8000-0000000000e1";
+const dataSourceId = "datasource_0199e5c2-0000-7000-8000-0000000000b1";
+
+const node = (id: string) => `notion-${id}`;
+const databaseNode = (id: string) => `notion-database-${id}`;
+
+let env: TestWorkflowEnvironment;
+let upsertLauncher: UpsertLauncher;
+let realSyncLauncher: SyncLauncher;
+let bucket: Awaited<ReturnType<typeof testBucket>>;
+let db: Db;
+let core: FakeCore;
+let notion: FakeNotion;
+let vault: FakeVault;
+beforeAll(async () => {
+  env = await startTemporal();
+  const address = { address: env.address, namespace: env.namespace ?? "default" };
+  upsertLauncher = createTemporalUpsertLauncher(address);
+  realSyncLauncher = createTemporalSyncLauncher(address);
+  bucket = await testBucket();
+});
+beforeEach(async () => {
+  db = testDb();
+  core = await new FakeCore({ token: CORE_TOKEN }).start();
+  notion = await new FakeNotion({ token: NOTION_TOKEN, pageSize: 2 }).start();
+  vault = await new FakeVault().start();
+  return async () => {
+    await Promise.all([core.close(), notion.close(), vault.close()]);
+    await closeDb(db);
+  };
+});
+afterAll(async () => {
+  await removeTestBucket(bucket);
+  await upsertLauncher?.close();
+  await realSyncLauncher?.close();
+  await env?.teardown();
+});
+
+/** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
+function connectors() {
+  vault.keep({
+    workspaceId: toPublicId("workspace", workspaceA),
+    credentialId: toPublicId("credential", credentialId),
+    accessToken: NOTION_TOKEN,
+    status: "active",
+  });
+  const started: { syncs: string[]; upserts: string[] } = { syncs: [], upserts: [] };
+  const notionWaits: number[] = [];
+  const notionCalls: string[] = [];
+  const logs: string[] = [];
+  const deps: Deps = testDeps({
+    db,
+    bucket,
+    coreUrl: core.url,
+    vaultUrl: vault.url,
+    notionUrl: notion.url,
+    launcher: {
+      launch: async (input) => {
+        started.upserts.push(input.upsertId);
+        await upsertLauncher.launch(input);
+      },
+      close: () => Promise.resolve(),
+    },
+    syncLauncher: {
+      launch: async (input) => {
+        started.syncs.push(input.syncId);
+        await realSyncLauncher.launch(input);
+      },
+      close: () => Promise.resolve(),
+    },
+    notionWaits,
+    notionCalls,
+    logs,
+  });
+  return { app: createApp(deps, { apiToken: API_TOKEN }), deps, started, notionWaits, notionCalls, logs };
+}
+
+type Connectors = ReturnType<typeof connectors>;
+
+const connectorBody = (workspaceId = workspaceA) => ({
+  workspace_id: toPublicId("workspace", workspaceId),
+  connection_id: toPublicId("connection", connectionId),
+  provider: "notion",
+  data_source_id: dataSourceId,
+  credential_id: toPublicId("credential", credentialId),
+});
+
+const query = (workspaceId = workspaceA) =>
+  `workspace_id=${toPublicId("workspace", workspaceId)}&connection_id=${toPublicId("connection", connectionId)}`;
+
+async function ensureConnector({ app }: Connectors) {
+  const response = await app.request("/v1/connectors", {
+    method: "PUT",
+    headers: json,
+    body: JSON.stringify(connectorBody()),
+  });
+  expect(response.status).toBe(200);
+}
+
+const select = ({ app }: Connectors, rootIds: string[], workspaceId = workspaceA) =>
+  app.request("/v1/connectors/selection", {
+    method: "PUT",
+    headers: json,
+    body: JSON.stringify({
+      workspace_id: toPublicId("workspace", workspaceId),
+      connection_id: toPublicId("connection", connectionId),
+      root_ids: rootIds,
+    }),
+  });
+
+async function readSync({ app }: Connectors) {
+  const response = await app.request(`/v1/connectors/sync?${query()}`, { headers: auth });
+  expect(response.status).toBe(200);
+  return ConnectorsContract.SyncResponse.parse(await response.json());
+}
+
+/**
+ * Runs the workers until the sync's workflows and then every upsert they put on the queue have ended: when this
+ * returns, the Core kept all it will keep. Returns the workflows' histories.
+ */
+async function settle(connectors: Connectors) {
+  const upsertWorker = await upsertWorkerFor(env, connectors.deps);
+  const syncWorker = await syncWorkerFor(env, connectors.deps);
+  return upsertWorker.runUntil(() =>
+    syncWorker.runUntil(async () => {
+      const histories: unknown[] = [];
+      for (const syncId of connectors.started.syncs) {
+        const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+        await handle.result();
+        histories.push(await handle.fetchHistory());
+      }
+      for (const upsertId of connectors.started.upserts) {
+        const handle = env.client.workflow.getHandle(upsertWorkflowId(upsertId));
+        await handle.result();
+        histories.push(await handle.fetchHistory());
+      }
+      return histories;
+    }),
+  );
+}
+
+/** The Owner selects `rootIds`, and the sync runs to its end. */
+async function selectAndSync(connectors: Connectors, rootIds: string[]) {
+  const response = await select(connectors, rootIds);
+  return { response, histories: await settle(connectors) };
+}
+
+// fails if: the selected page or a page under it does not reach the Core, or its parents do not go up to the root
+it("selecting a root page indexes it and its subpages, each with its parents up to the root", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  const { response } = await selectAndSync(service, [node(ACME.handbook)]);
+
+  expect(response.status).toBe(202);
+  expect(core.search("30 days of vacation")).toEqual([
+    { document_id: node(ACME.handbook), kind: "page", parents: [node(ACME.handbook)] },
+  ]);
+  expect(core.search("December 24")).toEqual([
+    { document_id: node(ACME.holidays), kind: "page", parents: [node(ACME.holidays), node(ACME.handbook)] },
+  ]);
+  expect(core.search("anniversary")).toEqual([
+    {
+      document_id: node(ACME.regional),
+      kind: "page",
+      parents: [node(ACME.regional), node(ACME.holidays), node(ACME.handbook)],
+    },
+  ]);
+  expect(core.kept.every((document) => document.data_source_id === dataSourceId)).toBe(true);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 6, truncated: 0, failed: 0 });
+});
+
+// fails if: a page that is not under a selected root reaches the Core
+it("a page outside the selection is not indexed", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  await selectAndSync(service, [node(ACME.handbook)]);
+
+  expect(core.search("board approved")).toEqual([]);
+  expect(core.kept.map((document) => document.document_id)).not.toContain(node(ACME.minutes));
+});
+
+// fails if: the rows of a selected database do not reach the Core, cannot be found by a property's value, or lack
+// the database in their parents
+it("selecting a database indexes its rows, found by the value of a property, with the database in their parents", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  await selectAndSync(service, [databaseNode(ACME.crm)]);
+
+  expect(core.search("Stage: Qualified lead")).toEqual([
+    { document_id: node(ACME.globex), kind: "page", parents: [node(ACME.globex), databaseNode(ACME.crm)] },
+  ]);
+  expect(core.kept.map(({ document_id, kind, title }) => ({ document_id, kind, title }))).toContainEqual({
+    document_id: databaseNode(ACME.crm),
+    kind: "database",
+    title: "CRM",
+  });
+  const tasks = await selectAndSync(connectors(), [node(ACME.handbook)]);
+  expect(tasks.response.status).toBe(202);
+  expect(core.search("Status: In progress")).toEqual([
+    {
+      document_id: node(ACME.beta),
+      kind: "page",
+      parents: [node(ACME.beta), databaseNode(ACME.tasks), node(ACME.handbook)],
+    },
+  ]);
+});
+
+// fails if: a 429 of Notion loses a page, or the sync does not wait what Notion asked
+it("a 429 of Notion delays the sync by what it asks, without losing a page", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  notion.rateLimitNext(3, 2);
+
+  await selectAndSync(service, [node(ACME.handbook)]);
+
+  expect(service.notionWaits).toEqual([2_000, 2_000, 2_000]);
+  expect(service.notionCalls.filter((result) => result === "rate_limited")).toHaveLength(3);
+  expect(core.kept.map((document) => document.document_id).sort()).toEqual(
+    [ACME.handbook, ACME.holidays, ACME.regional, ACME.beta, ACME.designer]
+      .map(node)
+      .concat(databaseNode(ACME.tasks))
+      .sort(),
+  );
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 6, failed: 0 });
+});
+
+// fails if: a page past the ceiling of text is not cut, or is not counted as cut in the state
+it("a page past the ceiling of text is indexed cut, and counted among the cut in the state", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  const archive = "1a2b3c4d-00ff-4000-8000-0000000000ff";
+  // 21 paragraphs of 100,000 bytes: 2.1 MB of text, past the 2,000,000 bytes of the ceiling. ASCII, so the cut falls
+  // on the ceiling itself (the cut at a character's boundary is the unit test's).
+  notion.addPage({ id: archive, title: "Archive", paragraphs: Array.from({ length: 21 }, () => "a".repeat(100_000)) });
+
+  await selectAndSync(service, [node(archive)]);
+
+  const [document] = core.kept;
+  const bytes = (document?.sections ?? []).reduce((sum, section) => sum + Buffer.byteLength(section.content ?? ""), 0);
+  expect(bytes).toBe(2_000_000);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 1, truncated: 1 });
+});
+
+// fails if: the roots are not those at the top of what the integration sees, or a root it does not see is selected
+it("lists the roots the integration sees and refuses to select one it does not", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  const listed = await service.app.request(`/v1/connectors/roots?${query()}`, { headers: auth });
+  const refused = await select(service, [node(ACME.holidays)]);
+
+  expect(ConnectorsContract.RootListResponse.parse(await listed.json())).toEqual({
+    roots: [
+      { node_id: node(ACME.minutes), kind: "page", title: "Board minutes", selected: false },
+      { node_id: databaseNode(ACME.crm), kind: "database", title: "CRM", selected: false },
+      { node_id: node(ACME.handbook), kind: "page", title: "Handbook", selected: false },
+    ],
+  });
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ code: "root_not_found" });
+  expect(service.started.syncs).toEqual([]);
+});
+
+// fails if: another workspace reads the roots or the sync of this workspace's connector, or selects for it
+it("another workspace does not read the roots nor the sync of the connector, nor selects for it", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  const roots = await service.app.request(`/v1/connectors/roots?${query(workspaceB)}`, { headers: auth });
+  const sync = await service.app.request(`/v1/connectors/sync?${query(workspaceB)}`, { headers: auth });
+  const selected = await select(service, [node(ACME.handbook)], workspaceB);
+
+  expect([roots.status, sync.status, selected.status]).toEqual([404, 404, 404]);
+  expect(notion.calls).toEqual([]);
+});
+
+// fails if: a token Notion refuses leaves the sync running or synced, or is told as anything but the source unavailable
+it("a token Notion refuses ends the sync in error, and the roots answer the source as unavailable", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  expect((await select(service, [node(ACME.handbook)])).status).toBe(202);
+
+  notion.refuseToken();
+  await settle(service);
+  const roots = await service.app.request(`/v1/connectors/roots?${query()}`, { headers: auth });
+
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "notion_unauthorized", documents: 0 });
+  expect(roots.status).toBe(503);
+  expect(await roots.json()).toMatchObject({ code: "source_unavailable" });
+  expect(core.kept).toEqual([]);
+});
+
+// fails if: the Connection's token shows in a log line, in Temporal's history, in the Connectors' tables or answers
+it("the token never shows in the logs, the workflows' history, the tables nor the answers", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  const { response, histories } = await selectAndSync(service, [node(ACME.handbook)]);
+  const answers = [
+    await response.text(),
+    await (await service.app.request(`/v1/connectors/roots?${query()}`, { headers: auth })).text(),
+    await (await service.app.request(`/v1/connectors/sync?${query()}`, { headers: auth })).text(),
+  ];
+  const tables = await db.$client.query(
+    "select row_to_json(c)::text as row from connector c union all select row_to_json(n)::text from notion_node n",
+  );
+
+  expect(service.logs.length).toBeGreaterThan(0);
+  expect(core.kept.length).toBe(6);
+  for (const text of [
+    ...service.logs,
+    ...histories.map(historyText),
+    ...answers,
+    ...tables.rows.map((row) => row.row),
+  ]) {
+    expect(text).not.toContain("canary-notion-token");
+  }
+});

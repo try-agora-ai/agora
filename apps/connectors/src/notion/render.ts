@@ -22,9 +22,11 @@ const HEADING_LEVELS: Record<string, number> = { heading_1: 1, heading_2: 2, hea
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 /** The plain text of a rich text, its pieces joined as written. */
-function richText(value: unknown): string {
+export function plainText(value: unknown): string {
   if (!Array.isArray(value)) return "";
-  return value.map((piece) => (isRecord(piece) && typeof piece.plain_text === "string" ? piece.plain_text : "")).join("");
+  return value
+    .map((piece) => (isRecord(piece) && typeof piece.plain_text === "string" ? piece.plain_text : ""))
+    .join("");
 }
 
 const stringOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
@@ -42,8 +44,9 @@ function fileUrl(file: Record<string, unknown>): string {
 
 /** The line of text of a block, without its children; `null` for a block that says nothing by itself. */
 function blockText(block: NotionBlock): string | null {
-  const content = isRecord(block[block.type]) ? (block[block.type] as Record<string, unknown>) : {};
-  const rich = () => richText(content.rich_text);
+  const held = block[block.type];
+  const content = isRecord(held) ? held : {};
+  const rich = () => plainText(content.rich_text);
   switch (block.type) {
     case "paragraph":
     case "numbered_list_item":
@@ -66,19 +69,19 @@ function blockText(block: NotionBlock): string | null {
     case "equation":
       return stringOf(content.expression);
     case "table_row":
-      return `||${(Array.isArray(content.cells) ? content.cells : []).map(richText).join(" | ")}||`;
+      return `||${(Array.isArray(content.cells) ? content.cells : []).map(plainText).join(" | ")}||`;
     case "bookmark":
     case "embed":
     case "link_preview": {
       const url = stringOf(content.url);
-      return url === null ? null : renderUrl(url, richText(content.caption));
+      return url === null ? null : renderUrl(url, plainText(content.caption));
     }
     case "image":
     case "file":
     case "pdf":
     case "video":
     case "audio": {
-      const caption = richText(content.caption);
+      const caption = plainText(content.caption);
       const url = fileUrl(content);
       return caption === "" ? url : `[${caption}](${url})`;
     }
@@ -106,7 +109,7 @@ export function propertyValue(property: NotionProperty): string | null {
   switch (property.type) {
     case "title":
     case "rich_text":
-      return stringOf(richText(value));
+      return stringOf(plainText(value));
     case "number":
       return typeof value === "number" ? String(value) : null;
     case "url":
@@ -128,7 +131,9 @@ export function propertyValue(property: NotionProperty): string | null {
       return value === true ? "Yes" : "No";
     case "people":
       return Array.isArray(value) && value.length > 0
-        ? value.map((person) => (isRecord(person) ? (stringOf(person.name) ?? stringOf(person.id) ?? "") : "")).join(", ")
+        ? value
+            .map((person) => (isRecord(person) ? (stringOf(person.name) ?? stringOf(person.id) ?? "") : ""))
+            .join(", ")
         : null;
     case "created_by":
     case "last_edited_by":
