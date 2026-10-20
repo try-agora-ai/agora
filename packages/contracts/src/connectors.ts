@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SourceNodeId } from "./connections.ts";
+import { SourceNodeId, SourceRootKind } from "./connections.ts";
 import { CoreContract } from "./core.generated.ts";
 import { CredentialsContract } from "./credentials.generated.ts";
 import { ConnectionId, FileId } from "./ids.ts";
@@ -67,7 +67,7 @@ const LatestUpsertResponse = z.strictObject({
 const ConnectorRequest = z.strictObject({
   workspace_id: CoreContract.WorkspaceId,
   connection_id: ConnectionId,
-  provider: z.enum(["notion"]),
+  provider: z.enum(["notion", "google_drive"]),
   data_source_id: CoreContract.DataSourceId,
   credential_id: CredentialsContract.CredentialId,
 });
@@ -75,10 +75,10 @@ const ConnectorRequest = z.strictObject({
 /** Query of the routes of one connector: `GET /v1/connectors/roots` and `GET /v1/connectors/sync`. */
 const ConnectorQuery = z.object({ workspace_id: CoreContract.WorkspaceId, connection_id: ConnectionId });
 
-/** A page or a database at the top of what the integration sees. Its title is never logged. */
+/** A root at the top of what the Connection's account sees. Its title is never logged. */
 const SourceRoot = z.strictObject({
   node_id: SourceNodeId,
-  kind: z.enum(["page", "database"]),
+  kind: SourceRootKind,
   title: z.string(),
   selected: z.boolean(),
 });
@@ -93,13 +93,17 @@ const SelectionRequest = z.strictObject({
   root_ids: z.array(SourceNodeId),
 });
 
-/** How the connector's sync stands, with its documents, how many were cut at the ceiling and how many failed. */
+/**
+ * How the connector's sync stands, with its documents, how many were cut at the ceiling, how many failed, and how many
+ * files it skipped, by reason (#253): a type the Library does not take, or past 50 MB. Notion's skips none.
+ */
 const SyncResponse = z.strictObject({
   status: z.enum(["not_started", "syncing", "synced", "error"]),
   selection: z.array(SourceNodeId),
   documents: z.number().int().min(0),
   truncated: z.number().int().min(0),
   failed: z.number().int().min(0),
+  skipped: z.strictObject({ unsupported_type: z.number().int().min(0), too_large: z.number().int().min(0) }),
   started_at: z.iso.datetime().nullable(),
   finished_at: z.iso.datetime().nullable(),
   error_code: z.string().nullable(),

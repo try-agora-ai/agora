@@ -56,6 +56,14 @@ const ConnectorsEnv = z
      */
     CONNECTORS_NOTION_CYCLE_INTERVAL_MS: ms(120_000),
     CONNECTORS_NOTION_SWEEP_INTERVAL_MS: ms(600_000),
+    /**
+     * #253: Google Drive's API v3 and the Sheets API v4, and the least time between two calls of one sync to each:
+     * Drive takes thousands of calls a minute per user, the Sheets API 60 reads.
+     */
+    CONNECTORS_GOOGLE_DRIVE_API_URL: z.url({ protocol: /^https?$/ }).default("https://www.googleapis.com"),
+    CONNECTORS_GOOGLE_SHEETS_API_URL: z.url({ protocol: /^https?$/ }).default("https://sheets.googleapis.com"),
+    CONNECTORS_GOOGLE_DRIVE_MIN_INTERVAL_MS: ms(100),
+    CONNECTORS_GOOGLE_SHEETS_MIN_INTERVAL_MS: ms(1_000),
     /** How many syncs read their sources at a time, on one worker. */
     CONNECTORS_SYNC_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(2),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
@@ -141,6 +149,14 @@ export function loadConfig(env: Env = process.env) {
       url: parsed.CONNECTORS_NOTION_API_URL,
       version: parsed.CONNECTORS_NOTION_VERSION,
       minIntervalMs: parsed.CONNECTORS_NOTION_MIN_INTERVAL_MS,
+    },
+    drive: {
+      driveUrl: parsed.CONNECTORS_GOOGLE_DRIVE_API_URL,
+      sheetsUrl: parsed.CONNECTORS_GOOGLE_SHEETS_API_URL,
+      minIntervalMs: {
+        drive: parsed.CONNECTORS_GOOGLE_DRIVE_MIN_INTERVAL_MS,
+        sheets: parsed.CONNECTORS_GOOGLE_SHEETS_MIN_INTERVAL_MS,
+      },
     },
     sync: { concurrency: parsed.CONNECTORS_SYNC_CONCURRENCY },
     notionCadence: {

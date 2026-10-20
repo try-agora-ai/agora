@@ -22,16 +22,28 @@ export type LibraryFile = {
   createdAt: Date;
 };
 
-/** A page or a database at the top of what the integration sees, and whether the Owner selected it. */
-export type SourceRoot = { id: string; kind: "page" | "database"; title: string; selected: boolean };
+/**
+ * A root at the top of what the Connection's account sees, and whether the Owner selected it: a page or a database of
+ * Notion, a folder or a shared drive of Google Drive (#253).
+ */
+export type SourceRoot = {
+  id: string;
+  kind: "page" | "database" | "folder" | "shared_drive";
+  title: string;
+  selected: boolean;
+};
 
-/** How the sync of a Connection stands (#251): its documents, those cut at the ceiling of text, those that failed. */
+/**
+ * How the sync of a Connection stands (#251): its documents, those cut at the ceiling of text, those that failed, and
+ * the files it skipped, by reason (#253): a type the Library does not take, or past 50 MB.
+ */
 export type SourceSync = {
   status: "not_started" | "syncing" | "synced" | "error";
   selection: string[];
   documents: number;
   truncated: number;
   failed: number;
+  skipped: { unsupportedType: number; tooLarge: number };
   startedAt: Date | null;
   finishedAt: Date | null;
   errorCode: string | null;
@@ -64,11 +76,11 @@ export type LibrarySources = {
   ensureConnector(input: {
     workspaceId: string;
     connectionId: string;
-    provider: "notion";
+    provider: "notion" | "google_drive";
     dataSourceId: string;
     credentialId: string;
   }): Promise<void>;
-  /** The pages and databases at the top of what the integration sees, by title. */
+  /** The roots at the top of what the Connection's account sees, by title. */
   listRoots(workspaceId: string, connectionId: string): Promise<Result<SourceRoot[], SourceUnavailable>>;
   /**
    * Replaces the selection with `rootIds` and starts its sync. `root_not_found` when one of them is not a root the

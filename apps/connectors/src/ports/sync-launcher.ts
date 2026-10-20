@@ -4,8 +4,11 @@
  */
 export type SyncWorkflowInput = { workspaceId: string; connectorId: string; syncId: string };
 
-/** Starts the workflow of one sync of a connector. Temporal's client lives in the adapter. */
+/** The source a connector reads, which says which workflow syncs it (#253). */
+export type SyncProvider = "notion" | "google_drive";
+
+/** Starts the workflow of one sync of a connector, by its provider. Temporal's client lives in the adapter. */
 export interface SyncLauncher {
-  launch(input: SyncWorkflowInput): Promise<void>;
+  launch(input: SyncWorkflowInput & { provider: SyncProvider }): Promise<void>;
   close(): Promise<void>;
 }

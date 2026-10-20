@@ -74,7 +74,7 @@ model {
 
   drive = externo 'Google Drive' {
     technology 'Drive API'
-    description 'Fonte de conteúdo, ligada por uma Connection. O que sincronizar é escolhido no Ágora, dentro do que a conta conectada (de preferência uma conta de serviço) vê. Não espelha permissões do Drive: o acesso é definido no Ágora, por Collection.'
+    description 'Fonte de conteúdo, ligada por uma Connection. O que sincronizar é escolhido no Ágora, dentro do que a conta conectada (de preferência uma conta dedicada) vê: pastas do Meu Drive, pastas compartilhadas e drives compartilhados (ADR-0050). Não espelha permissões do Drive: o acesso é definido no Ágora, por Collection.'
     style {
       icon tech:google-drive
     }
@@ -502,7 +502,7 @@ model {
 
     connectors = servico 'Connectors Worker' {
       #typescript #v1 #fork-dust #e2 #construindo
-      technology 'Node.js, Hono, Temporal TypeScript SDK, Drizzle; API pública do Notion por HTTP direto (ADR-0049)'
+      technology 'Node.js, Hono, Temporal TypeScript SDK, Drizzle; API pública do Notion por HTTP direto (ADR-0049); Drive API v3 e Sheets API v4 por HTTP direto (ADR-0050)'
       description '''
         Sincronização de Notion e Drive como workflows Temporal: carga inicial do que
         o Owner selecionou, incremental (Notion ~2 min por última edição; Drive ~5 min
@@ -518,9 +518,13 @@ model {
         da carga, o mesmo workflow segue em ciclos (#252): a cada ~2 min devolve à
         lista de trabalho as páginas editadas dentro da seleção, e a cada ~10 min
         varre o que foi indexado e tira do Core o que sumiu ou saiu da seleção.
+        Drive (#253): a mesma forma, com a lista em drive_node; pastas e drives
+        compartilhados como raízes, Docs em Markdown, Slides em texto, Sheets aba por
+        aba linearizadas pelo Core, PDF, DOCX, PPTX e CSV extraídos pelo Core, e os
+        arquivos fora da lista ou acima de 50 MB contados como ignorados (ADR-0050).
       '''
       metadata {
-        origem 'ConnectorManager e protocolo de upsert da Dust (TS, MIT); conversão de blocos e propriedades e cálculo de parents do Notion derivados do connector da Dust (MIT, ADR-0049); Drive a decidir na #253'
+        origem 'ConnectorManager e protocolo de upsert da Dust (TS, MIT); conversão de blocos e propriedades e cálculo de parents do Notion derivados do connector da Dust (MIT, ADR-0049); tipos de arquivo, export de Docs e Slides e leitura das abas das Sheets do Drive derivados do connector da Dust (MIT, ADR-0050)'
       }
       style {
         icon tech:typescript
@@ -778,7 +782,7 @@ model {
   temporal -[async]-> agora.connectors 'agenda sincronizações'
   temporal -[async]-> agora.upsertQueue 'executa o workflow de cada item'
   agora.connectors -> notion 'lê páginas, blocos, bases e linhas pela API pública, na versão fixada, a no máximo ~3 chamadas por segundo e com nova tentativa no 429 (ADR-0049)'
-  agora.connectors -> drive 'lê arquivos e mudanças'
+  agora.connectors -> drive 'lê pastas, arquivos, exports e abas de Sheets (Drive API v3 e Sheets API v4, respeitando limites de taxa)'
   agora.connectors -> agora.oauth 'access token da conexão, renovado pelo cofre, lido a cada lote do sync e nunca guardado (ADR-0049)'
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
   agora.connectors -[dados]-> agora.blob 'arquivos enviados à Library (ADR-0046)'

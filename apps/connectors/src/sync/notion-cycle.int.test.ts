@@ -84,7 +84,7 @@ async function service(options: { wrap?: (api: NotionApi) => NotionApi } = {}) {
   });
   const wrap = options.wrap;
   const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
-  await ensureConnector(deps, { workspaceId, connectorId, dataSourceId, credentialId });
+  await ensureConnector(deps, { workspaceId, connectorId, provider: "notion", dataSourceId, credentialId });
   /** Takes every upsert launched so far to the Core, as the queue's workflow does. */
   const deliver = async () => {
     for (const upsert of upserts.splice(0)) {

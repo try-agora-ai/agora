@@ -116,3 +116,20 @@ it("a synced connector asks Notion what changed every 2 minutes and sweeps out w
     "Invalid environment: CONNECTORS_NOTION_SWEEP_INTERVAL_MS is invalid (at least CONNECTORS_NOTION_CYCLE_INTERVAL_MS)",
   );
 });
+
+// fails if: Google's addresses or the pace of calls to Drive and to the Sheets API change without anyone deciding
+// (#253); the Sheets API allows 60 reads a minute per user
+it("Google Drive is read at Google's addresses, the Sheets API at a call a second", () => {
+  expect(loadConfig(required).drive).toEqual({
+    driveUrl: "https://www.googleapis.com",
+    sheetsUrl: "https://sheets.googleapis.com",
+    minIntervalMs: { drive: 100, sheets: 1_000 },
+  });
+  expect(
+    loadConfig({
+      ...required,
+      CONNECTORS_GOOGLE_DRIVE_API_URL: "http://localhost:4100",
+      CONNECTORS_GOOGLE_SHEETS_API_URL: "http://localhost:4100",
+    }).drive,
+  ).toMatchObject({ driveUrl: "http://localhost:4100", sheetsUrl: "http://localhost:4100" });
+});

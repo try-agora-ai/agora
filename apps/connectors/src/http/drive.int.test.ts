@@ -1,0 +1,569 @@
+import { ConnectorsContract, toPublicId } from "@agora/contracts";
+import type { TestWorkflowEnvironment } from "@temporalio/testing";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.ts";
+import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
+import { closeDb, type Db } from "../db/db.ts";
+import type { Deps } from "../deps.ts";
+import type { SyncLauncher } from "../ports/sync-launcher.ts";
+import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
+import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
+import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { FakeCore } from "../testing/fake-core.ts";
+import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
+import { FakeVault } from "../testing/fake-vault.ts";
+import { firstTimer, historyText, startTemporal, syncWorkerFor, upsertWorkerFor } from "../testing/temporal.ts";
+import { createApp } from "./app.ts";
+
+// #253: the API asks the Connectors for a Google Drive Connection's roots and selection; the sync reads the selected
+// folders and everything under them from Drive, and puts each supported file on the upsert queue to the Core, with
+// its parents up the chain of folders.
+
+const API_TOKEN = "token-the-api-uses-on-the-connectors-0000";
+// The Connection's access token: a canary that must not show anywhere but in the calls to Google.
+const DRIVE_TOKEN = "ya29.canary-drive-token-7c4b2a";
+const auth = { authorization: `Bearer ${API_TOKEN}` };
+const json = { ...auth, "content-type": "application/json" };
+
+const workspaceA = "0199e5c2-0000-7000-8000-0000000000a1";
+const workspaceB = "0199e5c2-0000-7000-8000-0000000000a2";
+const connectionId = "0199e5c2-0000-7000-8000-0000000000c2";
+const credentialId = "0199e5c2-0000-7000-8000-0000000000e2";
+const dataSourceId = "datasource_0199e5c2-0000-7000-8000-0000000000b2";
+
+const node = (id: string) => `gdrive-${id}`;
+
+let env: TestWorkflowEnvironment;
+let upsertLauncher: UpsertLauncher;
+let realSyncLauncher: SyncLauncher;
+let bucket: Awaited<ReturnType<typeof testBucket>>;
+let db: Db;
+let core: FakeCore;
+let drive: FakeDrive;
+let vault: FakeVault;
+beforeAll(async () => {
+  env = await startTemporal();
+  const address = { address: env.address, namespace: env.namespace ?? "default" };
+  upsertLauncher = createTemporalUpsertLauncher(address);
+  realSyncLauncher = createTemporalSyncLauncher(address);
+  bucket = await testBucket();
+});
+beforeEach(async () => {
+  db = testDb();
+  core = await new FakeCore({ token: CORE_TOKEN, readsFiles: true }).start();
+  drive = await new FakeDrive({ token: DRIVE_TOKEN, pageSize: 3 }).start();
+  vault = await new FakeVault().start();
+  return async () => {
+    await Promise.all([core.close(), drive.close(), vault.close()]);
+    await closeDb(db);
+  };
+});
+afterAll(async () => {
+  await removeTestBucket(bucket);
+  await upsertLauncher?.close();
+  await realSyncLauncher?.close();
+  await env?.teardown();
+});
+
+/** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
+function connectors() {
+  vault.keep({
+    workspaceId: toPublicId("workspace", workspaceA),
+    credentialId: toPublicId("credential", credentialId),
+    accessToken: DRIVE_TOKEN,
+    status: "active",
+  });
+  const started: { syncs: string[]; upserts: string[] } = { syncs: [], upserts: [] };
+  const driveWaits: number[] = [];
+  const driveCalls: string[] = [];
+  const logs: string[] = [];
+  const deps: Deps = testDeps({
+    db,
+    bucket,
+    coreUrl: core.url,
+    vaultUrl: vault.url,
+    driveUrl: drive.url,
+    launcher: {
+      launch: async (input) => {
+        started.upserts.push(input.upsertId);
+        await upsertLauncher.launch(input);
+      },
+      close: () => Promise.resolve(),
+    },
+    syncLauncher: {
+      launch: async (input) => {
+        started.syncs.push(input.syncId);
+        await realSyncLauncher.launch(input);
+      },
+      close: () => Promise.resolve(),
+    },
+    driveWaits,
+    driveCalls,
+    logs,
+  });
+  return { app: createApp(deps, { apiToken: API_TOKEN }), deps, started, driveWaits, driveCalls, logs };
+}
+
+type Connectors = ReturnType<typeof connectors>;
+
+async function ensureConnector({ app }: Connectors) {
+  const response = await app.request("/v1/connectors", {
+    method: "PUT",
+    headers: json,
+    body: JSON.stringify({
+      workspace_id: toPublicId("workspace", workspaceA),
+      connection_id: toPublicId("connection", connectionId),
+      provider: "google_drive",
+      data_source_id: dataSourceId,
+      credential_id: toPublicId("credential", credentialId),
+    }),
+  });
+  expect(response.status).toBe(200);
+}
+
+const query = (workspaceId = workspaceA) =>
+  `workspace_id=${toPublicId("workspace", workspaceId)}&connection_id=${toPublicId("connection", connectionId)}`;
+
+const select = ({ app }: Connectors, rootIds: string[], workspaceId = workspaceA) =>
+  app.request("/v1/connectors/selection", {
+    method: "PUT",
+    headers: json,
+    body: JSON.stringify({
+      workspace_id: toPublicId("workspace", workspaceId),
+      connection_id: toPublicId("connection", connectionId),
+      root_ids: rootIds,
+    }),
+  });
+
+async function readSync({ app }: Connectors) {
+  const response = await app.request(`/v1/connectors/sync?${query()}`, { headers: auth });
+  expect(response.status).toBe(200);
+  return ConnectorsContract.SyncResponse.parse(await response.json());
+}
+
+/**
+ * Runs the workers until the sync's workflows and then every upsert they put on the queue have ended: when this
+ * returns, the Core kept all it will keep. Returns the workflows' histories.
+ */
+async function settle(connectors: Connectors) {
+  const upsertWorker = await upsertWorkerFor(env, connectors.deps);
+  const syncWorker = await syncWorkerFor(env, connectors.deps);
+  return upsertWorker.runUntil(() =>
+    syncWorker.runUntil(async () => {
+      const histories: unknown[] = [];
+      for (const syncId of connectors.started.syncs) {
+        const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+        await handle.result();
+        histories.push(await handle.fetchHistory());
+      }
+      for (const upsertId of connectors.started.upserts) {
+        const handle = env.client.workflow.getHandle(upsertWorkflowId(upsertId));
+        await handle.result();
+        histories.push(await handle.fetchHistory());
+      }
+      return histories;
+    }),
+  );
+}
+
+/** The Owner selects `rootIds`, and the sync runs to its end. */
+async function selectAndSync(connectors: Connectors, rootIds: string[]) {
+  const response = await select(connectors, rootIds);
+  return { response, histories: await settle(connectors) };
+}
+
+const handbook = node(ACME_DRIVE.handbook);
+const holidays = node(ACME_DRIVE.holidays);
+
+// fails if: a supported file of the selected folder or of a folder under it does not reach the Core, or its parents
+// do not go up the chain of folders to the selected one
+it("selecting a folder indexes the supported files in it and in its subfolders, with parents up the chain of folders", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  const { response } = await selectAndSync(service, [handbook]);
+
+  expect(response.status).toBe(202);
+  expect(core.search("30 days of vacation")).toEqual([
+    { document_id: node(ACME_DRIVE.vacation), kind: "file", parents: [node(ACME_DRIVE.vacation), handbook] },
+  ]);
+  expect(core.search("parking badge")).toEqual([
+    { document_id: node(ACME_DRIVE.parking), kind: "file", parents: [node(ACME_DRIVE.parking), handbook] },
+  ]);
+  const underHolidays = [node(ACME_DRIVE.offsite), holidays, handbook];
+  expect(core.search("offsite is in Gramado")).toEqual([
+    { document_id: node(ACME_DRIVE.offsite), kind: "file", parents: underHolidays },
+  ]);
+  for (const [words, id] of [
+    ["dental plan covers orthodontics", ACME_DRIVE.benefits],
+    ["source code in escrow", ACME_DRIVE.contract],
+    ["shadow a support shift", ACME_DRIVE.onboarding],
+    ["Person: Carla Mendes", ACME_DRIVE.desks],
+  ] as const) {
+    expect(core.search(words)).toEqual([
+      { document_id: node(id), kind: "file", parents: [node(id), holidays, handbook] },
+    ]);
+  }
+  expect(core.kept.map(({ document_id, kind, title }) => ({ document_id, kind, title }))).toContainEqual({
+    document_id: holidays,
+    kind: "folder",
+    title: "Holidays",
+  });
+  expect(core.search("board approved")).toEqual([]);
+  expect(core.search("vacation policy")).not.toContainEqual(
+    expect.objectContaining({ document_id: node(ACME_DRIVE.oldPolicy) }),
+  );
+  expect(core.kept.every((document) => document.data_source_id === dataSourceId)).toBe(true);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 11, truncated: 0, failed: 0 });
+});
+
+// fails if: a Google Doc, a Slides or a tab of a Sheet is not searchable by what only it says, or the second tab of a
+// Sheet is left out or loses the name of its tab
+it("a Google Doc, a Slides and both tabs of a Sheet are searchable by what only they say", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  await selectAndSync(service, [handbook]);
+
+  const under = (id: string, ...folders: string[]) => [
+    { document_id: node(id), kind: "file", parents: [node(id), ...folders] },
+  ];
+  expect(core.search("carry over to the next year")).toEqual(under(ACME_DRIVE.vacation, handbook));
+  expect(core.search("closes on December 24")).toEqual(under(ACME_DRIVE.calendar, holidays, handbook));
+  expect(core.search("Manager: Bruno Lima")).toEqual(under(ACME_DRIVE.offices, holidays, handbook));
+  expect(core.search("Amount: 1200")).toEqual(under(ACME_DRIVE.offices, holidays, handbook));
+  const sheet = core.kept.find((document) => document.document_id === node(ACME_DRIVE.offices));
+  expect(sheet?.sections.map((section) => section.prefix).filter(Boolean)).toEqual([
+    "Offices: City | Manager",
+    "Budget: Item | Amount",
+  ]);
+  expect(core.search("Vacation policy")[0]).toMatchObject({ document_id: node(ACME_DRIVE.vacation) });
+});
+
+// fails if: an image, an audio, code or a file past 50 MB is indexed, or is missing from the count of the skipped by
+// its reason
+it("images, audio, code and files past 50 MB are not indexed and are counted as skipped, by reason", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  await selectAndSync(service, [handbook]);
+
+  const kept = core.kept.map((document) => document.document_id);
+  for (const id of [ACME_DRIVE.photo, ACME_DRIVE.allHands, ACME_DRIVE.deploy, ACME_DRIVE.scan]) {
+    expect(kept).not.toContain(node(id));
+  }
+  expect(drive.calls).not.toContain(`GET /drive/v3/files/${ACME_DRIVE.scan}`);
+  expect(await readSync(service)).toMatchObject({
+    status: "synced",
+    documents: 11,
+    failed: 0,
+    skipped: { unsupported_type: 3, too_large: 1 },
+  });
+});
+
+// fails if: the roots are not the folders at the top of My Drive, those shared with the account and its shared
+// drives, or a folder that is not a root is selected
+it("lists the folders of My Drive, those shared with the account and the shared drives, and refuses another root", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  const listed = await service.app.request(`/v1/connectors/roots?${query()}`, { headers: auth });
+  const refused = await select(service, [holidays]);
+
+  expect(ConnectorsContract.RootListResponse.parse(await listed.json())).toEqual({
+    roots: [
+      { node_id: node(ACME_DRIVE.board), kind: "folder", title: "Board", selected: false },
+      { node_id: node(ACME_DRIVE.engineering), kind: "shared_drive", title: "Engineering", selected: false },
+      { node_id: handbook, kind: "folder", title: "Handbook", selected: false },
+      { node_id: node(ACME_DRIVE.partners), kind: "folder", title: "Partners", selected: false },
+    ],
+  });
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ code: "root_not_found" });
+  expect(service.started.syncs).toEqual([]);
+});
+
+// fails if: a shared drive or a folder shared with the account is not read, or its files lack it in their parents
+it("selecting a shared drive and a folder shared with the account indexes what is in them", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  const engineering = node(ACME_DRIVE.engineering);
+  const partners = node(ACME_DRIVE.partners);
+
+  await selectAndSync(service, [engineering, partners]);
+
+  expect(core.search("two failed deploys")).toEqual([
+    {
+      document_id: node(ACME_DRIVE.onCall),
+      kind: "file",
+      parents: [node(ACME_DRIVE.onCall), node(ACME_DRIVE.runbooks), engineering],
+    },
+  ]);
+  expect(core.search("10% discount")).toEqual([
+    { document_id: node(ACME_DRIVE.partnerTerms), kind: "file", parents: [node(ACME_DRIVE.partnerTerms), partners] },
+  ]);
+  expect(core.kept.map(({ document_id, kind, title }) => ({ document_id, kind, title }))).toContainEqual({
+    document_id: engineering,
+    kind: "shared_drive",
+    title: "Engineering",
+  });
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 5, failed: 0 });
+});
+
+// fails if: another workspace reads the roots or the sync of this workspace's connector, or selects for it
+it("another workspace does not read the roots nor the sync of the connector, nor selects for it", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  const roots = await service.app.request(`/v1/connectors/roots?${query(workspaceB)}`, { headers: auth });
+  const sync = await service.app.request(`/v1/connectors/sync?${query(workspaceB)}`, { headers: auth });
+  const selected = await select(service, [handbook], workspaceB);
+
+  expect([roots.status, sync.status, selected.status]).toEqual([404, 404, 404]);
+  expect(drive.calls).toEqual([]);
+});
+
+// fails if: the sync says synced, or counts its documents, while they are still on the queue, or counts an upsert the
+// Core refused as a document
+it("the sync stays syncing while its documents wait on the queue, and ends with the counts of what the Core indexed", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  core.failNext(1, 400);
+
+  await select(service, [handbook]);
+  const [syncId] = service.started.syncs;
+  const handle = env.client.workflow.getHandle(syncWorkflowId(syncId ?? ""));
+  const syncWorker = await syncWorkerFor(env, service.deps);
+  // Only the sync's worker runs: its upserts stay queued until the queue's worker runs too.
+  let ended = false;
+  const outcome = await syncWorker.runUntil(
+    Promise.race([
+      handle.result().then(() => {
+        ended = true;
+        return "ended";
+      }),
+      firstTimer(handle, () => ended).then(() => "waiting"),
+    ]),
+  );
+
+  expect(outcome).toBe("waiting");
+  expect(service.started.upserts).toHaveLength(11);
+  expect(await readSync(service)).toMatchObject({ status: "syncing", documents: 0, failed: 0 });
+  await settle(service);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 10, failed: 1 });
+});
+
+// fails if: a refusal of Google for going too fast loses a file, or the sync does not wait what Google asks: the
+// `Retry-After` when given, or else one second doubled at each refusal
+it("a 429 or a 403 of quota delays the sync by what Google asks, or by a doubling wait, without losing a file", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  expect((await select(service, [handbook])).status).toBe(202);
+  drive.rateLimitNext(2, { retryAfterSeconds: 3 });
+
+  await settle(service);
+  drive.rateLimitNext(3, { status: 403 });
+  const again = connectors();
+  await selectAndSync(again, [handbook]);
+
+  expect(service.driveWaits).toEqual([3_000, 3_000]);
+  expect(again.driveWaits).toEqual([1_000, 2_000, 4_000]);
+  expect(again.driveCalls.filter((call) => call === "drive:rate_limited")).toHaveLength(3);
+  expect(await readSync(again)).toMatchObject({ status: "synced", documents: 11, failed: 0 });
+});
+
+// fails if: a wait longer than the client sleeps itself is not slept by the workflow before Google is called again
+it("a wait longer than the client sleeps is slept by the workflow, durably, and loses no file", async () => {
+  const service = connectors();
+  service.deps.drive = testDeps({
+    db,
+    bucket,
+    coreUrl: core.url,
+    launcher: service.deps.launcher,
+    driveUrl: drive.url,
+    driveWaits: service.driveWaits,
+    driveInlineWaitMs: 0,
+  }).drive;
+  await ensureConnector(service);
+  expect((await select(service, [handbook])).status).toBe(202);
+  drive.rateLimitNext(1, { retryAfterSeconds: 2 });
+
+  const histories = await settle(service);
+
+  expect(service.driveWaits).toEqual([]);
+  expect(JSON.stringify(histories[0])).toContain("timerStartedEventAttributes");
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 11, failed: 0 });
+});
+
+// fails if: a Doc past what Google exports stops the sync or is not counted as skipped for its size, whether Google
+// says so by the reason or only by the message
+it.each(["reason", "message"] as const)(
+  "a Doc past what Google exports, told by its %s, is skipped as too large, and the rest is indexed",
+  async (body) => {
+    const service = connectors();
+    await ensureConnector(service);
+    drive.tooLargeToExport(ACME_DRIVE.vacation, { body });
+
+    await selectAndSync(service, [handbook]);
+
+    expect(core.search("30 days of vacation")).toEqual([]);
+    expect(await readSync(service)).toMatchObject({
+      status: "synced",
+      documents: 10,
+      skipped: { unsupported_type: 3, too_large: 2 },
+    });
+  },
+);
+
+// fails if: a token Google refuses leaves the sync running or synced, or is told as anything but the source unavailable
+it("a token Google refuses ends the sync in error, and the roots answer the source as unavailable", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  expect((await select(service, [handbook])).status).toBe(202);
+
+  drive.refuseToken();
+  await settle(service);
+  const roots = await service.app.request(`/v1/connectors/roots?${query()}`, { headers: auth });
+
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_unauthorized", documents: 0 });
+  expect(roots.status).toBe(503);
+  expect(await roots.json()).toMatchObject({ code: "source_unavailable" });
+  expect(core.kept).toEqual([]);
+});
+
+// fails if: a folder is listed across all drives, where Google may answer an incomplete search, so its files are lost
+// while the sync says synced
+it("a folder is listed in its own drive, so a search across all drives that Google leaves incomplete loses no file", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  drive.incompleteSearchIn("allDrives");
+
+  await selectAndSync(service, [handbook, node(ACME_DRIVE.engineering), node(ACME_DRIVE.partners)]);
+
+  expect(core.search("30 days of vacation")).toEqual([
+    { document_id: node(ACME_DRIVE.vacation), kind: "file", parents: [node(ACME_DRIVE.vacation), handbook] },
+  ]);
+  expect(core.search("two failed deploys")).toEqual([
+    {
+      document_id: node(ACME_DRIVE.onCall),
+      kind: "file",
+      parents: [node(ACME_DRIVE.onCall), node(ACME_DRIVE.runbooks), node(ACME_DRIVE.engineering)],
+    },
+  ]);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 16, failed: 0 });
+});
+
+// fails if: a list Google says is incomplete is taken as all there is, and the sync ends synced without what it left out
+it("a list of a folder that Google says is incomplete ends the sync in error, not synced", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  expect((await select(service, [handbook])).status).toBe(202);
+  drive.incompleteSearchIn("user", "drive", "allDrives");
+
+  await settle(service);
+
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_incomplete_search" });
+});
+
+// A shared drive the account of `acme-drive.json` is not a member of.
+const partnersDrive = "0APartnersDrive0000000Uk9PVA";
+
+// fails if: a folder shared with the account from a shared drive it is not a member of is listed in that drive, which
+// Google refuses with `teamDriveMembershipRequired`, and the sync ends synced without its files; or the corpus is not
+// chosen by the drives the account is a member of, and every such folder costs a refused call
+it("a folder shared from a shared drive the account is not a member of is listed across all drives, and its files are searchable", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  drive.moveToDriveNotJoined(partnersDrive, ACME_DRIVE.partners, ACME_DRIVE.partnerTerms);
+  const partners = node(ACME_DRIVE.partners);
+
+  await selectAndSync(service, [partners]);
+
+  expect(core.search("10% discount")).toEqual([
+    { document_id: node(ACME_DRIVE.partnerTerms), kind: "file", parents: [node(ACME_DRIVE.partnerTerms), partners] },
+  ]);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 2, failed: 0 });
+  expect(service.driveCalls).not.toContain("drive:membership_required");
+});
+
+// fails if: the list across all drives of a folder of a shared drive the account is not a member of is taken as all
+// there is when Google says it is incomplete
+it("a folder of a shared drive the account is not a member of, listed incomplete across all drives, ends the sync in error", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  drive.moveToDriveNotJoined(partnersDrive, ACME_DRIVE.partners, ACME_DRIVE.partnerTerms);
+  drive.incompleteSearchIn("allDrives");
+
+  await selectAndSync(service, [node(ACME_DRIVE.partners)]);
+
+  expect(core.search("10% discount")).toEqual([]);
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_incomplete_search" });
+});
+
+// fails if: a shared drive Google lists the account in but whose list it refuses with `teamDriveMembershipRequired`
+// is taken as a folder not found, and the sync ends synced without its files
+it("a list of a shared drive refused for membership is listed again across all drives, and loses no file", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  drive.refuseMembershipOf(ACME_DRIVE.engineering);
+  const engineering = node(ACME_DRIVE.engineering);
+
+  await selectAndSync(service, [engineering]);
+
+  expect(core.search("two failed deploys")).toEqual([
+    {
+      document_id: node(ACME_DRIVE.onCall),
+      kind: "file",
+      parents: [node(ACME_DRIVE.onCall), node(ACME_DRIVE.runbooks), engineering],
+    },
+  ]);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 3, failed: 0 });
+});
+
+// fails if: a refusal for membership past the first page of a shared drive's list, which another corpus cannot go on
+// from, is taken as a folder not found and the sync ends synced without the rest of the list
+it("a list of a shared drive refused for membership after its first page ends the sync in error, not synced", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  for (const n of [1, 2, 3]) {
+    drive.addDoc({
+      id: `1Postmortem${n}00000000000doc`,
+      name: `Postmortem ${n}`,
+      parentId: ACME_DRIVE.engineering,
+      driveId: ACME_DRIVE.engineering,
+      markdown: `# Postmortem ${n}\n\nThe cache expired at noon.\n`,
+    });
+  }
+  drive.refuseMembershipOf(ACME_DRIVE.engineering, { from: "next_pages" });
+
+  await selectAndSync(service, [node(ACME_DRIVE.engineering)]);
+
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_membership_required" });
+});
+
+// fails if: the Connection's token shows in a log line, in Temporal's history, in the Connectors' tables or answers
+it("the token never shows in the logs, the workflows' history, the tables nor the answers", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+
+  const { response, histories } = await selectAndSync(service, [handbook]);
+  const answers = [
+    await response.text(),
+    await (await service.app.request(`/v1/connectors/roots?${query()}`, { headers: auth })).text(),
+    await (await service.app.request(`/v1/connectors/sync?${query()}`, { headers: auth })).text(),
+  ];
+  const tables = await db.$client.query(
+    "select row_to_json(c)::text as row from connector c union all select row_to_json(n)::text from drive_node n",
+  );
+
+  expect(service.logs.length).toBeGreaterThan(0);
+  expect(core.kept.length).toBe(11);
+  for (const text of [
+    ...service.logs,
+    ...histories.map(historyText),
+    ...answers,
+    ...tables.rows.map((row) => row.row),
+  ]) {
+    expect(text).not.toContain("canary-drive-token");
+  }
+});

@@ -4,6 +4,7 @@ import { createJsonLogger, errorFields } from "@agora/domain/logger";
 import { applyMigrations, ensureDatabase } from "@agora/domain/migrate";
 import {
   exportLog,
+  recordDriveCall,
   recordNotionCall,
   recordNotionCycleLag,
   recordUpsertEnd,
@@ -14,6 +15,7 @@ import { serve } from "@hono/node-server";
 import { NativeConnection } from "@temporalio/worker";
 import { createHttpCoreClient } from "./adapters/http-core-client.ts";
 import { createHttpCredentialVault } from "./adapters/http-credential-vault.ts";
+import { createHttpDriveApi } from "./adapters/http-drive-api.ts";
 import { createHttpNotionApi } from "./adapters/http-notion-api.ts";
 import { createS3BlobStore } from "./adapters/s3-blob-store.ts";
 import { createTemporalSyncLauncher } from "./adapters/temporal-sync-launcher.ts";
@@ -33,6 +35,12 @@ const VAULT_TIMEOUT_MS = 20_000;
 const NOTION_TIMEOUT_MS = 60_000;
 const NOTION_RATE_LIMIT_WAITS = 5;
 const NOTION_INLINE_WAIT_MS = 10_000;
+// #253: the same for Google, whose export of a Doc or download of a 50 MB file can take longer than a page of Notion.
+// Google sends no `Retry-After` most of the time: the client waits 1, 2, 4 and 8 s, and hands the 16 s to the
+// workflow.
+const DRIVE_TIMEOUT_MS = 120_000;
+const DRIVE_RATE_LIMIT_WAITS = 5;
+const DRIVE_INLINE_WAIT_MS = 10_000;
 /** The migrations next to the code: `migrations/` beside `src/` in the repository, and beside `dist/` in the image. */
 const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations", import.meta.url));
 
@@ -81,6 +89,17 @@ const deps: Deps = {
       now: () => Date.now(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       recordCall: recordNotionCall,
+    }),
+  drive: (token) =>
+    createHttpDriveApi({
+      ...config.drive,
+      token,
+      maxRateLimitWaits: DRIVE_RATE_LIMIT_WAITS,
+      maxInlineWaitMs: DRIVE_INLINE_WAIT_MS,
+      timeoutMs: DRIVE_TIMEOUT_MS,
+      now: () => Date.now(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      recordCall: recordDriveCall,
     }),
   syncLauncher: createTemporalSyncLauncher(config.temporal),
   notionCadence: config.notionCadence,

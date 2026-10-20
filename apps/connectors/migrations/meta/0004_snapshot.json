@@ -1,5 +1,5 @@
 {
-  "id": "4240ec8d-3342-4f56-995a-85b3f53b0c53",
+  "id": "b75f965f-57d2-438c-b775-e9498591e6ee",
   "prevId": "6cf5a668-af40-438f-a364-fe4bbe44b8cc",
   "version": "7",
   "dialect": "postgresql",
@@ -75,12 +75,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "changes_since": {
-          "name": "changes_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -105,7 +99,7 @@
       "checkConstraints": {
         "connector_provider_check": {
           "name": "connector_provider_check",
-          "value": "\"connector\".\"provider\" in ('notion')"
+          "value": "\"connector\".\"provider\" in ('notion', 'google_drive')"
         },
         "connector_sync_status_check": {
           "name": "connector_sync_status_check",
@@ -250,8 +244,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.notion_node": {
-      "name": "notion_node",
+    "public.drive_node": {
+      "name": "drive_node",
       "schema": "",
       "columns": {
         "id": {
@@ -321,15 +315,187 @@
           "primaryKey": false,
           "notNull": false
         },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
+        "skip_reason": {
+          "name": "skip_reason",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "removed_at": {
-          "name": "removed_at",
+        "created_at": {
+          "name": "created_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "drive_node_pending_idx": {
+          "name": "drive_node_pending_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "connector_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sync_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "drive_node_connector_fk": {
+          "name": "drive_node_connector_fk",
+          "tableFrom": "drive_node",
+          "tableTo": "connector",
+          "columnsFrom": [
+            "workspace_id",
+            "connector_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "drive_node_upsert_fk": {
+          "name": "drive_node_upsert_fk",
+          "tableFrom": "drive_node",
+          "tableTo": "document_upsert",
+          "columnsFrom": [
+            "workspace_id",
+            "upsert_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "drive_node_connector_node_key": {
+          "name": "drive_node_connector_node_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "connector_id",
+            "node_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "drive_node_kind_check": {
+          "name": "drive_node_kind_check",
+          "value": "\"drive_node\".\"kind\" in ('shared_drive', 'folder', 'file')"
+        },
+        "drive_node_status_check": {
+          "name": "drive_node_status_check",
+          "value": "\"drive_node\".\"status\" in ('pending', 'done', 'failed', 'skipped')"
+        },
+        "drive_node_failure_check": {
+          "name": "drive_node_failure_check",
+          "value": "(\"drive_node\".\"status\" = 'failed') = (\"drive_node\".\"failure_code\" is not null)"
+        },
+        "drive_node_skip_check": {
+          "name": "drive_node_skip_check",
+          "value": "(\"drive_node\".\"status\" = 'skipped') = (\"drive_node\".\"skip_reason\" is not null) and \"drive_node\".\"skip_reason\" in ('unsupported_type', 'too_large')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.notion_node": {
+      "name": "notion_node",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connector_id": {
+          "name": "connector_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "node_id": {
+          "name": "node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "parents": {
+          "name": "parents",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sync_id": {
+          "name": "sync_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "upsert_id": {
+          "name": "upsert_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "text_cut": {
+          "name": "text_cut",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "failure_code": {
+          "name": "failure_code",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -427,7 +593,7 @@
         },
         "notion_node_status_check": {
           "name": "notion_node_status_check",
-          "value": "\"notion_node\".\"status\" in ('pending', 'done', 'failed', 'removed')"
+          "value": "\"notion_node\".\"status\" in ('pending', 'done', 'failed')"
         },
         "notion_node_failure_check": {
           "name": "notion_node_failure_check",

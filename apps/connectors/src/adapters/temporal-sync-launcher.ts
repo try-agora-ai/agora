@@ -1,10 +1,13 @@
 import { Client, Connection, WorkflowExecutionAlreadyStartedError } from "@temporalio/client";
-import type { SyncLauncher } from "../ports/sync-launcher.ts";
+import type { SyncLauncher, SyncProvider } from "../ports/sync-launcher.ts";
 import { CONNECTORS_TASK_QUEUE, syncWorkflowId } from "../queues.ts";
 
 export type TemporalSyncLauncherOptions = { address: string; namespace: string; apiKey?: string | undefined };
 
-/** Starts each sync's workflow on the Connectors' task queue (#251). */
+/** The workflow of each provider's sync (workflows/index.ts). */
+const WORKFLOWS: Record<SyncProvider, string> = { notion: "notionSyncWorkflow", google_drive: "driveSyncWorkflow" };
+
+/** Starts each sync's workflow on the Connectors' task queue (#251, #253). */
 export function createTemporalSyncLauncher(options: TemporalSyncLauncherOptions): SyncLauncher {
   // Connects on the first launch, as the upsert launcher: the service answers its health check before Temporal does.
   let client: Promise<{ connection: Connection; client: Client }> | undefined;
@@ -22,10 +25,10 @@ export function createTemporalSyncLauncher(options: TemporalSyncLauncherOptions)
     return client;
   };
   return {
-    async launch(input) {
+    async launch({ provider, ...input }) {
       const { client: temporal } = await connect();
       try {
-        await temporal.workflow.start("notionSyncWorkflow", {
+        await temporal.workflow.start(WORKFLOWS[provider], {
           taskQueue: CONNECTORS_TASK_QUEUE,
           workflowId: syncWorkflowId(input.syncId),
           // A launch repeated with the same id is the same sync; it never runs twice (skill `arquitetura`).
