@@ -1,3 +1,4 @@
+import type { WorkflowHandle } from "@temporalio/client";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import type { Worker } from "@temporalio/worker";
 import type { Deps } from "../deps.ts";
@@ -31,6 +32,15 @@ export function syncWorkerFor(env: TestWorkflowEnvironment, deps: Deps): Promise
     concurrency: 2,
     workflows: { workflowsPath },
   });
+}
+
+/** Resolves once the workflow has started its first timer, a durable wait; gives up once `ended` says so. */
+export async function firstTimer(handle: Pick<WorkflowHandle, "fetchHistory">, ended: () => boolean): Promise<void> {
+  while (!ended()) {
+    const history = await handle.fetchHistory();
+    if (history.events?.some((event) => event.timerStartedEventAttributes)) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 /**

@@ -4,6 +4,7 @@ import type { Db } from "./db/db.ts";
 import type { BlobStore } from "./ports/blob-store.ts";
 import type { CoreClient } from "./ports/core-client.ts";
 import type { CredentialVault } from "./ports/credential-vault.ts";
+import type { DriveApi } from "./ports/drive-api.ts";
 import type { NotionApi } from "./ports/notion-api.ts";
 import type { SyncLauncher } from "./ports/sync-launcher.ts";
 import type { UpsertLauncher } from "./ports/upsert-launcher.ts";
@@ -23,6 +24,8 @@ export type Deps = {
   vault: CredentialVault;
   /** Notion's API with a Connection's access token, at the configured version and within its limit of requests. */
   notion: (accessToken: string) => NotionApi;
+  /** Google Drive's and Sheets' APIs with a Connection's access token, within their limits of requests (#253). */
+  drive: (accessToken: string) => DriveApi;
   /** Starts the sync of a connector (#251). */
   syncLauncher: SyncLauncher;
   clock: Clock;

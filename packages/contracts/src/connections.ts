@@ -59,17 +59,23 @@ export type ConnectionListResponse = z.infer<typeof ConnectionListResponse>;
 export const ConnectionParam = z.strictObject({ connectionId: ConnectionId });
 
 /**
- * A page or a database of Notion as a node of the Core's tree (#251): `notion-<id>` for a page,
- * `notion-database-<id>` for a database, the id with or without its dashes.
+ * A node of a source in the Core's tree: a page or a database of Notion (#251), `notion-<id>` for a page and
+ * `notion-database-<id>` for a database, the id with or without its dashes; or a file, a folder or a shared drive of
+ * Google Drive (#253), `gdrive-<id>`, as in Dust. Drive's ids are letters, digits, `-` and `_`.
  */
 export const SourceNodeId = z
   .string()
-  .regex(/^notion-(?:database-)?[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/);
+  .regex(
+    /^(?:notion-(?:database-)?[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}|gdrive-[A-Za-z0-9_-]{1,128})$/,
+  );
 
-/** A page or a database at the top of what the integration sees, and whether the Owner selected it. */
+/** What a root is: a page or a database of Notion, a folder or a shared drive of Google Drive (#253). */
+export const SourceRootKind = z.enum(["page", "database", "folder", "shared_drive"]);
+
+/** A root at the top of what the Connection's account sees, and whether the Owner selected it. */
 const SourceRootResponse = z.strictObject({
   id: SourceNodeId,
-  kind: z.enum(["page", "database"]),
+  kind: SourceRootKind,
   title: z.string(),
   selected: z.boolean(),
 });
@@ -90,7 +96,8 @@ export const SelectConnectionRootsBody = z.strictObject({
 
 /**
  * Response of `GET /library/connections/:connectionId/sync` and of the selection: how the sync of the Connection
- * stands, its documents, how many were cut at the ceiling of text (D2 of epic #2) and how many failed.
+ * stands, its documents, how many were cut at the ceiling of text (D2 of epic #2), how many failed, and how many files
+ * it skipped, by reason (#253): a type the Library does not take, or past 50 MB.
  */
 export const ConnectionSyncResponse = z.strictObject({
   status: z.enum(["not_started", "syncing", "synced", "error"]),
@@ -98,6 +105,7 @@ export const ConnectionSyncResponse = z.strictObject({
   documents: z.number().int().min(0),
   truncated: z.number().int().min(0),
   failed: z.number().int().min(0),
+  skipped: z.strictObject({ unsupportedType: z.number().int().min(0), tooLarge: z.number().int().min(0) }),
   startedAt: z.iso.datetime().nullable(),
   finishedAt: z.iso.datetime().nullable(),
   /** Why the sync stopped, as a code, never as a message. */

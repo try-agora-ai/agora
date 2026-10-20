@@ -1,0 +1,310 @@
+{
+  "about": { "rootFolderId": "0AAcmeMyDrive000000Uk9PVA" },
+  "drives": [
+    {
+      "kind": "drive#drive",
+      "id": "0AEngineering000000Uk9PVA",
+      "name": "Engineering",
+      "createdTime": "2026-03-02T12:00:00.000Z",
+      "hidden": false
+    }
+  ],
+  "files": [
+    {
+      "kind": "drive#file",
+      "id": "1Handbook0000000000000000folder",
+      "name": "Handbook",
+      "mimeType": "application/vnd.google-apps.folder",
+      "parents": ["0AAcmeMyDrive000000Uk9PVA"],
+      "webViewLink": "https://drive.google.com/drive/folders/1Handbook0000000000000000folder",
+      "modifiedTime": "2026-09-01T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1VacationPolicy0000000000000doc",
+      "name": "Vacation policy",
+      "mimeType": "application/vnd.google-apps.document",
+      "parents": ["1Handbook0000000000000000folder"],
+      "webViewLink": "https://docs.google.com/document/d/1VacationPolicy0000000000000doc/edit?usp=drivesdk",
+      "modifiedTime": "2026-09-02T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1Holidays0000000000000000folder",
+      "name": "Holidays",
+      "mimeType": "application/vnd.google-apps.folder",
+      "parents": ["1Handbook0000000000000000folder"],
+      "webViewLink": "https://drive.google.com/drive/folders/1Holidays0000000000000000folder",
+      "modifiedTime": "2026-09-03T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1HolidayCalendar00000000slides",
+      "name": "Holiday calendar",
+      "mimeType": "application/vnd.google-apps.presentation",
+      "parents": ["1Holidays0000000000000000folder"],
+      "webViewLink": "https://docs.google.com/presentation/d/1HolidayCalendar00000000slides/edit?usp=drivesdk",
+      "modifiedTime": "2026-09-04T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1RegionalOffices000000000sheet",
+      "name": "Regional offices",
+      "mimeType": "application/vnd.google-apps.spreadsheet",
+      "parents": ["1Holidays0000000000000000folder"],
+      "webViewLink": "https://docs.google.com/spreadsheets/d/1RegionalOffices000000000sheet/edit?usp=drivesdk",
+      "modifiedTime": "2026-09-05T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1Benefits00000000000000000pdf",
+      "name": "Benefits.pdf",
+      "mimeType": "application/pdf",
+      "parents": ["1Holidays0000000000000000folder"],
+      "size": "48213",
+      "webViewLink": "https://drive.google.com/file/d/1Benefits00000000000000000pdf/view?usp=drivesdk",
+      "modifiedTime": "2026-09-06T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1Contract0000000000000000docx",
+      "name": "Contract template.docx",
+      "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "parents": ["1Holidays0000000000000000folder"],
+      "size": "21877",
+      "webViewLink": "https://docs.google.com/document/d/1Contract0000000000000000docx/edit?usp=drivesdk&rtpof=true&sd=true",
+      "modifiedTime": "2026-09-06T11:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1Onboarding00000000000000pptx",
+      "name": "Onboarding.pptx",
+      "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "parents": ["1Holidays0000000000000000folder"],
+      "size": "90112",
+      "webViewLink": "https://docs.google.com/presentation/d/1Onboarding00000000000000pptx/edit?usp=drivesdk&rtpof=true&sd=true",
+      "modifiedTime": "2026-09-06T12:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1Desks000000000000000000000csv",
+      "name": "desks.csv",
+      "mimeType": "text/csv",
+      "parents": ["1Holidays0000000000000000folder"],
+      "size": "64",
+      "webViewLink": "https://drive.google.com/file/d/1Desks000000000000000000000csv/view?usp=drivesdk",
+      "modifiedTime": "2026-09-06T13:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1OffsiteNotes0000000000000md",
+      "name": "offsite.md",
+      "mimeType": "text/markdown",
+      "parents": ["1Holidays0000000000000000folder"],
+      "size": "60",
+      "webViewLink": "https://drive.google.com/file/d/1OffsiteNotes0000000000000md/view?usp=drivesdk",
+      "modifiedTime": "2026-09-07T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1Parking00000000000000000txt",
+      "name": "parking.txt",
+      "mimeType": "text/plain",
+      "parents": ["1Handbook0000000000000000folder"],
+      "size": "38",
+      "webViewLink": "https://drive.google.com/file/d/1Parking00000000000000000txt/view?usp=drivesdk",
+      "modifiedTime": "2026-09-07T11:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1TeamPhoto000000000000000png",
+      "name": "team.png",
+      "mimeType": "image/png",
+      "parents": ["1Handbook0000000000000000folder"],
+      "size": "2097152",
+      "webViewLink": "https://drive.google.com/file/d/1TeamPhoto000000000000000png/view?usp=drivesdk",
+      "modifiedTime": "2026-09-08T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1AllHands0000000000000000m4a",
+      "name": "all-hands.m4a",
+      "mimeType": "audio/mp4",
+      "parents": ["1Holidays0000000000000000folder"],
+      "size": "8388608",
+      "webViewLink": "https://drive.google.com/file/d/1AllHands0000000000000000m4a/view?usp=drivesdk",
+      "modifiedTime": "2026-09-08T11:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1DeployScript00000000000000py",
+      "name": "deploy.py",
+      "mimeType": "text/x-python",
+      "parents": ["1Holidays0000000000000000folder"],
+      "size": "1200",
+      "webViewLink": "https://drive.google.com/file/d/1DeployScript00000000000000py/view?usp=drivesdk",
+      "modifiedTime": "2026-09-08T12:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1ScannedArchive00000000000pdf",
+      "name": "Scanned archive.pdf",
+      "mimeType": "application/pdf",
+      "parents": ["1Holidays0000000000000000folder"],
+      "size": "62914560",
+      "webViewLink": "https://drive.google.com/file/d/1ScannedArchive00000000000pdf/view?usp=drivesdk",
+      "modifiedTime": "2026-09-08T13:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1OldPolicy00000000000000doc",
+      "name": "Old vacation policy",
+      "mimeType": "application/vnd.google-apps.document",
+      "parents": ["1Handbook0000000000000000folder"],
+      "webViewLink": "https://docs.google.com/document/d/1OldPolicy00000000000000doc/edit?usp=drivesdk",
+      "modifiedTime": "2025-01-02T10:00:00.000Z",
+      "trashed": true
+    },
+    {
+      "kind": "drive#file",
+      "id": "1Board000000000000000000folder",
+      "name": "Board",
+      "mimeType": "application/vnd.google-apps.folder",
+      "parents": ["0AAcmeMyDrive000000Uk9PVA"],
+      "webViewLink": "https://drive.google.com/drive/folders/1Board000000000000000000folder",
+      "modifiedTime": "2026-08-01T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1BoardMinutes00000000000000doc",
+      "name": "Board minutes",
+      "mimeType": "application/vnd.google-apps.document",
+      "parents": ["1Board000000000000000000folder"],
+      "webViewLink": "https://docs.google.com/document/d/1BoardMinutes00000000000000doc/edit?usp=drivesdk",
+      "modifiedTime": "2026-08-02T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1LooseNote0000000000000000doc",
+      "name": "Loose note",
+      "mimeType": "application/vnd.google-apps.document",
+      "parents": ["0AAcmeMyDrive000000Uk9PVA"],
+      "webViewLink": "https://docs.google.com/document/d/1LooseNote0000000000000000doc/edit?usp=drivesdk",
+      "modifiedTime": "2026-08-03T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1Partners00000000000000folder",
+      "name": "Partners",
+      "mimeType": "application/vnd.google-apps.folder",
+      "sharedWithMeTime": "2026-07-01T09:00:00.000Z",
+      "webViewLink": "https://drive.google.com/drive/folders/1Partners00000000000000folder",
+      "modifiedTime": "2026-07-01T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1PartnerTerms000000000000doc",
+      "name": "Partner terms",
+      "mimeType": "application/vnd.google-apps.document",
+      "parents": ["1Partners00000000000000folder"],
+      "webViewLink": "https://docs.google.com/document/d/1PartnerTerms000000000000doc/edit?usp=drivesdk",
+      "modifiedTime": "2026-07-02T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1Runbooks0000000000000folder",
+      "name": "Runbooks",
+      "mimeType": "application/vnd.google-apps.folder",
+      "parents": ["0AEngineering000000Uk9PVA"],
+      "driveId": "0AEngineering000000Uk9PVA",
+      "webViewLink": "https://drive.google.com/drive/folders/1Runbooks0000000000000folder",
+      "modifiedTime": "2026-06-01T10:00:00.000Z",
+      "trashed": false
+    },
+    {
+      "kind": "drive#file",
+      "id": "1OnCall0000000000000000000doc",
+      "name": "On-call",
+      "mimeType": "application/vnd.google-apps.document",
+      "parents": ["1Runbooks0000000000000folder"],
+      "driveId": "0AEngineering000000Uk9PVA",
+      "webViewLink": "https://docs.google.com/document/d/1OnCall0000000000000000000doc/edit?usp=drivesdk",
+      "modifiedTime": "2026-06-02T10:00:00.000Z",
+      "trashed": false
+    }
+  ],
+  "exports": {
+    "1VacationPolicy0000000000000doc": {
+      "text/markdown": "# Vacation policy\n\nEveryone gets 30 days of vacation a year.\n\n## Carry-over\n\nUp to 5 days carry over to the next year.\n"
+    },
+    "1HolidayCalendar00000000slides": {
+      "text/plain": "Holiday calendar\n\nThe office closes on December 24 and reopens on January 2.\n"
+    },
+    "1BoardMinutes00000000000000doc": {
+      "text/markdown": "# Board minutes\n\nThe board approved the budget.\n"
+    },
+    "1LooseNote0000000000000000doc": { "text/markdown": "A note at the top of My Drive.\n" },
+    "1PartnerTerms000000000000doc": { "text/markdown": "# Partner terms\n\nPartners get a 10% discount.\n" },
+    "1OnCall0000000000000000000doc": {
+      "text/markdown": "# On-call\n\nPage the on-call engineer after two failed deploys.\n"
+    }
+  },
+  "media": {
+    "1Benefits00000000000000000pdf": "The dental plan covers orthodontics.",
+    "1Contract0000000000000000docx": "The contractor keeps the source code in escrow.",
+    "1Onboarding00000000000000pptx": "Week one: shadow a support shift.",
+    "1Desks000000000000000000000csv": "Desk,Person\nD-12,Carla Mendes\n",
+    "1OffsiteNotes0000000000000md": "# Offsite\n\nThe quarterly offsite is in Gramado.\n",
+    "1Parking00000000000000000txt": "Ask the front desk for a parking badge."
+  },
+  "spreadsheets": {
+    "1RegionalOffices000000000sheet": {
+      "spreadsheetId": "1RegionalOffices000000000sheet",
+      "properties": { "title": "Regional offices", "locale": "en_US" },
+      "sheets": [
+        {
+          "properties": {
+            "sheetId": 0,
+            "title": "Offices",
+            "index": 0,
+            "sheetType": "GRID",
+            "gridProperties": { "rowCount": 1000, "columnCount": 26 }
+          }
+        },
+        {
+          "properties": {
+            "sheetId": 1873364102,
+            "title": "Budget",
+            "index": 1,
+            "sheetType": "GRID",
+            "gridProperties": { "rowCount": 1000, "columnCount": 26 }
+          }
+        }
+      ],
+      "values": {
+        "Offices": [["City", "Manager"], ["Lisbon", "Ana Souza"], ["Recife", "Bruno Lima"]],
+        "Budget": [["Item", "Amount"], ["Anniversary party", "1200"]]
+      }
+    }
+  }
+}

@@ -27,6 +27,7 @@ const toSourceSync = (sync: SyncResponse): SourceSync => ({
   documents: sync.documents,
   truncated: sync.truncated,
   failed: sync.failed,
+  skipped: { unsupportedType: sync.skipped.unsupported_type, tooLarge: sync.skipped.too_large },
   startedAt: sync.started_at === null ? null : new Date(sync.started_at),
   finishedAt: sync.finished_at === null ? null : new Date(sync.finished_at),
   errorCode: sync.error_code,

@@ -29,6 +29,13 @@
       "when": 1792434462106,
       "tag": "0003_notion_connector",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792442957793,
+      "tag": "0004_drive_connector",
+      "breakpoints": true
     }
   ]
 }

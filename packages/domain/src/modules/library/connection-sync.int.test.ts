@@ -75,6 +75,7 @@ it("an Owner selects a root and reads the sync the selection started", async () 
     documents: 0,
     truncated: 0,
     failed: 0,
+    skipped: { unsupportedType: 0, tooLarge: 0 },
     startedAt: new Date("2026-01-01T00:00:00.000Z"),
     finishedAt: null,
     errorCode: null,
@@ -104,6 +105,7 @@ it("before any selection, the sync of a Connection is not started", async () => 
       documents: 0,
       truncated: 0,
       failed: 0,
+      skipped: { unsupportedType: 0, tooLarge: 0 },
       startedAt: null,
       finishedAt: null,
       errorCode: null,
@@ -156,4 +158,31 @@ it("a root the integration does not see is refused, and a Connection that does n
   expect(await listConnectionRoots(deps, owner.auth, { connectionId: "0199e5c2-0000-7000-8000-00000000f11e" })).toEqual(
     { ok: false, error: { code: "connection_not_found" } },
   );
+});
+
+// fails if: a Google Drive Connection is not found, or its data source or connector is created as Notion's (#253)
+it("an Owner lists the roots of a Google Drive Connection: its data source and connector are Google Drive's", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const started = await startConnection(deps, owner.auth, { provider: "google_drive" });
+  if (!started.ok) throw new Error(started.error.code);
+  const back = deps.connectionCredentials.approve(started.value.authorizationUrl, {
+    id: "google-sub-1",
+    name: "Agora admin",
+    email: "agora-admin@acme.test",
+  });
+  const connected = await completeConnection(deps, owner.auth, back);
+  if (!connected.ok) throw new Error(connected.error.code);
+  const { connectionId } = connected.value;
+  const folder = { id: "gdrive-1Handbook0000000000000000folder", kind: "folder" as const, title: "Handbook" };
+  deps.librarySources.willListRoots(connectionId, [folder]);
+
+  const listed = await listConnectionRoots(deps, owner.auth, { connectionId });
+
+  expect(listed).toEqual({ ok: true, value: [{ ...folder, selected: false }] });
+  const dataSources = await deps.libraryIndex.listDataSources(owner.auth.workspaceId);
+  expect(dataSources.map(({ name, kind }) => ({ name, kind }))).toEqual([
+    { name: "Google Drive", kind: "google_drive" },
+  ]);
+  expect(deps.librarySources.connectors.map((connector) => connector.provider)).toEqual(["google_drive"]);
 });

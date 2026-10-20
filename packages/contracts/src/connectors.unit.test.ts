@@ -66,3 +66,36 @@ it("a selection of thousands of roots passes both the API's body and the Connect
 
   expect([api.success, connectors.success]).toEqual([true, true]);
 });
+
+// fails if: a folder or a shared drive of Google Drive cannot be selected, or an id that is no node of a source can (#253)
+it.each([
+  { name: "a folder of Google Drive", id: "gdrive-1Handbook0000000000000000folder", want: true },
+  { name: "a shared drive", id: "gdrive-0AEngineering000000Uk9PVA", want: true },
+  { name: "a Drive id with a dash and an underscore", id: "gdrive-1a_B-c", want: true },
+  { name: "a Drive id with a quote", id: "gdrive-1abc' or '1'='1", want: false },
+  { name: "an empty Drive id", id: "gdrive-", want: false },
+  { name: "a page of Notion", id: "notion-1a2b3c4d-0001-4000-8000-000000000001", want: true },
+  { name: "another source", id: "dropbox-1abc", want: false },
+])("a root of a selection: $name", ({ id, want }) => {
+  const api = SelectConnectionRootsBody.safeParse({ rootIds: [id] });
+  const connectors = ConnectorsContract.SelectionRequest.safeParse({
+    workspace_id: metadata.workspace_id,
+    connection_id: metadata.connection_id,
+    root_ids: [id],
+  });
+
+  expect([api.success, connectors.success]).toEqual([want, want]);
+});
+
+// fails if: the Connectors cannot hold the connector of a Google Drive Connection (#253)
+it("a connector of Google Drive is a connector the Connectors take", () => {
+  const request = ConnectorsContract.ConnectorRequest.safeParse({
+    workspace_id: metadata.workspace_id,
+    connection_id: metadata.connection_id,
+    provider: "google_drive",
+    data_source_id: metadata.data_source_id,
+    credential_id: "credential_0199e5c2-0000-7000-8000-0000000000e1",
+  });
+
+  expect(request.success).toBe(true);
+});

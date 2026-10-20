@@ -85,6 +85,7 @@ async function service(
   await ensureConnector(deps, {
     workspaceId,
     connectorId,
+    provider: "notion",
     dataSourceId,
     credentialId,
   });

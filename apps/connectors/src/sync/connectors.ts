@@ -1,9 +1,14 @@
 import { toPublicId } from "@agora/contracts";
 import { uuidv7 } from "@agora/domain/ids";
 import type { Deps } from "../deps.ts";
+import type { SkipReason } from "../drive/file-types.ts";
+import { listDriveRoots } from "../drive/read.ts";
 import { listRoots as listNotionRoots } from "../notion/read.ts";
+import { DriveApiError } from "../ports/drive-api.ts";
 import { NotionApiError } from "../ports/notion-api.ts";
 import { syncWorkflowId } from "../queues.ts";
+import { countDriveDocuments, queueDriveNodes } from "./drive.repo.ts";
+import { driveFor, finishDriveSync } from "./drive-sync.ts";
 import { finishNotionSync, notionFor } from "./notion-sync.ts";
 import {
   type ConnectorRow,
@@ -14,21 +19,26 @@ import {
   startConnectorSync,
 } from "./sync.repo.ts";
 
-// #251: the connector of a Connection an Owner authorized by OAuth, as the API asks for it: created once, its roots,
-// the Owner's selection and how its sync stands. The API decided who may ask (ADR-0044); here, every read and write is
-// limited to the workspace the API names, and a connector of another workspace is one that does not exist.
+// #251, #253: the connector of a Connection an Owner authorized by OAuth, Notion or Google Drive, as the API asks for
+// it: created once, its roots, the Owner's selection and how its sync stands. The API decided who may ask
+// (ADR-0044); here, every read and write is limited to the workspace the API names, and a connector of another
+// workspace is one that does not exist.
 
-/** A connector's sync, as the API reads it. */
+/** A connector's sync, as the API reads it: the skipped are the files of Drive the sync does not read, by reason. */
 export type SyncView = {
   status: ConnectorRow["syncStatus"];
   selection: string[];
   documents: number;
   truncated: number;
   failed: number;
+  skipped: Record<SkipReason, number>;
   startedAt: Date | null;
   finishedAt: Date | null;
   errorCode: string | null;
 };
+
+/** A root of a source: a page or a database of Notion, a folder or a shared drive of Google Drive. */
+type Root = { nodeId: string; kind: "page" | "database" | "folder" | "shared_drive"; title: string };
 
 type ConnectorKey = { workspaceId: string; connectorId: string };
 type NotFound = { code: "not_found" };
@@ -37,12 +47,12 @@ type SourceUnavailable = { code: "source_unavailable" };
 /** Creates the connector of the Connection the first time; the same Connection again changes nothing. */
 export async function ensureConnector(
   deps: Pick<Deps, "db" | "clock">,
-  input: ConnectorKey & { dataSourceId: string; credentialId: string },
+  input: ConnectorKey & { provider: ConnectorRow["provider"]; dataSourceId: string; credentialId: string },
 ): Promise<void> {
   await insertConnectorIfMissing(deps.db, {
     id: input.connectorId,
     workspaceId: input.workspaceId,
-    provider: "notion",
+    provider: input.provider,
     dataSourceId: input.dataSourceId,
     credentialId: input.credentialId,
     syncStatus: "not_started",
@@ -63,8 +73,36 @@ async function notionOf(deps: Deps, row: ConnectorRow) {
   return notion;
 }
 
-/** The roots of Notion through the connector's token, or the source unavailable (token refused, Notion down). */
-async function rootsOf(deps: Deps, row: ConnectorRow) {
+/** The roots of Drive through the connector's token, or the source unavailable (token refused, Google down). */
+async function driveRootsOf(
+  deps: Deps,
+  row: ConnectorRow,
+): Promise<{ ok: true; value: Root[] } | { ok: false; error: SourceUnavailable }> {
+  const fields = {
+    workspaceId: toPublicId("workspace", row.workspaceId),
+    connectionId: toPublicId("connection", row.id),
+  };
+  const drive = await driveFor(deps, row);
+  if (!drive.ok) {
+    deps.logger.warn("drive source unavailable", { ...fields, code: drive.error.code });
+    return { ok: false, error: { code: "source_unavailable" } };
+  }
+  try {
+    return { ok: true, value: await listDriveRoots(drive.value) };
+  } catch (error) {
+    if (!(error instanceof DriveApiError)) throw error;
+    // ADR-0014: the code only; the message names the path, and the token never is in it.
+    deps.logger.warn("drive roots unavailable", { ...fields, code: error.code });
+    return { ok: false, error: { code: "source_unavailable" } };
+  }
+}
+
+/** The roots of the connector's source through its token, or the source unavailable (token refused, source down). */
+async function rootsOf(
+  deps: Deps,
+  row: ConnectorRow,
+): Promise<{ ok: true; value: Root[] } | { ok: false; error: SourceUnavailable }> {
+  if (row.provider === "google_drive") return driveRootsOf(deps, row);
   const notion = await notionOf(deps, row);
   if (!notion.ok) return { ok: false as const, error: { code: "source_unavailable" as const } };
   try {
@@ -81,14 +119,11 @@ async function rootsOf(deps: Deps, row: ConnectorRow) {
   }
 }
 
-/** The pages and databases at the top of what the integration sees, each marked when the Owner selected it. */
+/** The roots at the top of what the Connection's account sees, each marked when the Owner selected it. */
 export async function listConnectorRoots(
   deps: Deps,
   input: ConnectorKey,
-): Promise<
-  | { ok: true; value: { nodeId: string; kind: "page" | "database"; title: string; selected: boolean }[] }
-  | { ok: false; error: NotFound | SourceUnavailable }
-> {
+): Promise<{ ok: true; value: (Root & { selected: boolean })[] } | { ok: false; error: NotFound | SourceUnavailable }> {
   const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
   if (!row) return { ok: false, error: { code: "not_found" } };
   const roots = await rootsOf(deps, row);
@@ -117,29 +152,32 @@ export async function selectConnectorRoots(
 
   const now = deps.clock.now();
   const syncId = uuidv7(now);
+  const queue = { syncId, now, ids: () => uuidv7(now) };
   await deps.db.transaction(async (tx) => {
     await startConnectorSync(tx, input.workspaceId, input.connectorId, { syncId, selection: input.rootIds, now });
-    await queueNodes(tx, input.workspaceId, input.connectorId, {
-      syncId,
-      now,
-      ids: () => uuidv7(now),
-      items: items.flatMap((item) => (item.kind === undefined ? [] : [{ ...item, kind: item.kind }])),
-    });
+    if (row.provider === "google_drive") {
+      const roots = items.flatMap(({ kind, ...item }) =>
+        kind === "folder" || kind === "shared_drive" ? [{ ...item, kind }] : [],
+      );
+      await queueDriveNodes(tx, input.workspaceId, input.connectorId, { ...queue, items: roots });
+    } else {
+      const roots = items.flatMap(({ kind, ...item }) =>
+        kind === "page" || kind === "database" ? [{ ...item, kind }] : [],
+      );
+      await queueNodes(tx, input.workspaceId, input.connectorId, { ...queue, items: roots });
+    }
   });
+  const sync = { workspaceId: input.workspaceId, connectorId: input.connectorId, syncId };
   try {
-    await deps.syncLauncher.launch({ workspaceId: input.workspaceId, connectorId: input.connectorId, syncId });
+    await deps.syncLauncher.launch({ ...sync, provider: row.provider });
   } catch (error) {
     // Without its workflow the sync would show as syncing for good; the Owner selects again.
-    await finishNotionSync(deps, {
-      workspaceId: input.workspaceId,
-      connectorId: input.connectorId,
-      syncId,
-      errorCode: "launch_failed",
-    });
+    const failed = { ...sync, errorCode: "launch_failed" };
+    await (row.provider === "google_drive" ? finishDriveSync(deps, failed) : finishNotionSync(deps, failed));
     throw error;
   }
   // ADR-0014: ids and a count; the roots' titles stay out.
-  deps.logger.info("notion sync started", {
+  deps.logger.info(row.provider === "google_drive" ? "drive sync started" : "notion sync started", {
     workspaceId: toPublicId("workspace", input.workspaceId),
     connectionId: toPublicId("connection", input.connectorId),
     syncId: syncWorkflowId(syncId),
@@ -150,14 +188,21 @@ export async function selectConnectorRoots(
   return { ok: true, value: view };
 }
 
+/** Notion's sync reads every page and database it reaches: it skips none. */
+const NOTHING_SKIPPED: Record<SkipReason, number> = { unsupported_type: 0, too_large: 0 };
+
 /** How the connector's sync stands, with all the documents it reached; undefined for a connector the workspace lacks. */
 export async function readConnectorSync(deps: Pick<Deps, "db">, input: ConnectorKey): Promise<SyncView | undefined> {
   const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
   if (!row) return undefined;
+  const counts =
+    row.provider === "google_drive"
+      ? await countDriveDocuments(deps.db, input.workspaceId, input.connectorId)
+      : { ...(await countDocuments(deps.db, input.workspaceId, input.connectorId)), skipped: NOTHING_SKIPPED };
   return {
     status: row.syncStatus,
     selection: row.selection,
-    ...(await countDocuments(deps.db, input.workspaceId, input.connectorId)),
+    ...counts,
     startedAt: row.syncStartedAt,
     finishedAt: row.syncFinishedAt,
     errorCode: row.syncErrorCode,
