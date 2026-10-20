@@ -257,6 +257,41 @@ it("a revoked credential pauses the Notion sync, keeps what was indexed, and the
   expect(history).not.toContain("canary");
 });
 
+/** A cycle every second: a test sees one go by without waiting the 2 minutes of the configuration. */
+const FAST_CYCLES: NotionCadence = { cycleMs: 1_000, sweepMs: 600_000 };
+
+// fails if: a token Notion refuses in a cycle of a synced connector ends its sync in error, or its workflow, instead of
+// pausing them, or the reconnection does not bring the cycles back to read what was edited meanwhile
+it("a token Notion refuses in a cycle pauses the synced Notion sync, and reconnected its cycles read on", async () => {
+  const service = connectors("notion", undefined, FAST_CYCLES);
+  const upsertWorker = await upsertWorkerFor(env, service.deps);
+  const syncWorker = await syncWorkerFor(env, service.deps);
+
+  await upsertWorker.runUntil(() =>
+    syncWorker.runUntil(async () => {
+      const handle = await selectRoots(service, [`notion-${ACME.handbook}`]);
+      expect(await loadEnded(service, handle)).toEqual({ status: "synced" });
+      await upsertsEnded(service);
+      notion.refuseToken();
+      notion.editPage(ACME.holidays, ["The office closes on Carnival Monday."]);
+
+      await expect
+        .poll(async () => (await readSync(service)).connection_state, { timeout: 30_000, interval: 50 })
+        .toBe("needs_reconnecting");
+      expect(await readSync(service)).toMatchObject({ reconnect_reason: "provider_unauthorized", status: "synced" });
+      expect((await handle.describe()).status.name).toBe("RUNNING");
+      expect(core.search("Carnival Monday")).toEqual([]);
+
+      vault.replace(credential, NEW_TOKEN);
+      notion.acceptToken(NEW_TOKEN);
+      expect((await reconnected(service)).status).toBe(204);
+      await expect.poll(() => core.search("Carnival Monday").length, { timeout: 30_000, interval: 50 }).toBe(1);
+    }),
+  );
+
+  expect(await readSync(service)).toMatchObject({ connection_state: "authorized", status: "synced", failed: 0 });
+});
+
 // fails if: a token Google refuses ends the Drive sync instead of pausing it, or, reconnected with another account, the
 // sync indexes a file that account does not see
 it("a token Google refuses pauses the Drive sync, and reconnected with another account it reads only what that account sees", async () => {
