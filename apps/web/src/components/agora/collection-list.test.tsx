@@ -1,4 +1,4 @@
-import type { CollectionResponse } from "@agora/contracts";
+import type { CollectionListResponse } from "@agora/contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
@@ -17,7 +17,9 @@ const DATA_SOURCES = {
   },
 };
 
-const collection = (id: string, name: string, overrides: Partial<CollectionResponse> = {}): CollectionResponse => ({
+type Listed = CollectionListResponse["collections"][number];
+
+const collection = (id: string, name: string, overrides: Partial<Listed> = {}): Listed => ({
   id: `collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4${id}`,
   name,
   items: [
@@ -26,24 +28,21 @@ const collection = (id: string, name: string, overrides: Partial<CollectionRespo
   ],
   createdAt: "2026-10-05T10:00:00.000Z",
   canManage: true,
+  peopleWithAccess: 1,
+  roomCount: 2,
   ...overrides,
 });
 
 const PRODUCT_DOCS = collection("c1", "Product docs");
 const BOARD = collection("c2", "Board materials", {
   items: [{ dataSourceId: DRIVE, nodeId: "board", title: "Board", nodeKind: "folder" }],
+  peopleWithAccess: 0,
+  roomCount: 0,
 });
-const GRANT = {
-  person: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a4b1", name: "Bruno Costa" },
-  grantedBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a4b2", name: "Ana Lima" },
-  grantedAt: "2026-10-05T10:00:00.000Z",
-};
 
 function renderList(routes: Parameters<typeof fakeApiFetch>[0]) {
   const api = fakeApiFetch({
     "/api/library/data-sources": DATA_SOURCES,
-    [`/api/collections/${PRODUCT_DOCS.id}/grants`]: { status: 200, body: { grants: [GRANT] } },
-    [`/api/collections/${BOARD.id}/grants`]: { status: 200, body: { grants: [] } },
     ...routes,
   });
   const opened: string[] = [];
@@ -146,16 +145,40 @@ it("a member without Collections reads that none was shared, and an Owner is off
   expect(screen.queryByRole("button", { name: "New collection" })).toBeNull();
 });
 
-// fails if: the Owner's row leaves out where the items come from or who has access
-it("an Owner's row says where the items come from and who has access", async () => {
-  renderList({ "/api/collections": { status: 200, body: { collections: [PRODUCT_DOCS, BOARD], canCreate: true } } });
+// fails if: the Owner's row leaves out where the items come from, who has access or the Rooms it is in, or the list
+// asks the API once per Collection for them (#285)
+it("an Owner's row says where the items come from, who has access and the Rooms, from the list alone", async () => {
+  const { api } = renderList({
+    "/api/collections": { status: 200, body: { collections: [PRODUCT_DOCS, BOARD], canCreate: true } },
+  });
 
   const docs = await screen.findByRole("listitem", { name: "Product docs" });
   await waitFor(() => expect(docs).toHaveTextContent("From Notion and Google Drive · 2 items"));
   expect(docs).toHaveTextContent("1 person has access");
+  expect(docs).toHaveTextContent("In 2 Rooms");
   const board = screen.getByRole("listitem", { name: "Board materials" });
   await waitFor(() => expect(board).toHaveTextContent("From Google Drive · 1 folder"));
   expect(board).toHaveTextContent("Only Owners have access");
+  expect(board).toHaveTextContent("Not in any Room");
+  expect(api.requests).toEqual(["GET /api/collections", "GET /api/library/data-sources"]);
+});
+
+// fails if: a member is shown a number of Rooms, which would count Rooms they are not in (#241)
+it("a member's row says where the items come from, without who has access nor the Rooms", async () => {
+  renderList({
+    "/api/collections": {
+      status: 200,
+      body: {
+        collections: [{ ...PRODUCT_DOCS, canManage: false, peopleWithAccess: null, roomCount: null }],
+        canCreate: false,
+      },
+    },
+  });
+
+  const docs = await screen.findByRole("listitem", { name: "Product docs" });
+  expect(docs).toHaveTextContent("2 items");
+  expect(docs).not.toHaveTextContent(/Room/);
+  expect(docs).not.toHaveTextContent(/access/);
 });
 
 // fails if: a removal the API took leaves the Collection on the list

@@ -51,9 +51,19 @@ export const CollectionResponse = z.strictObject({
 });
 export type CollectionResponse = z.infer<typeof CollectionResponse>;
 
-/** Response of `GET /collections`: an Owner gets every Collection; a member, the ones they have access to. */
+/**
+ * Response of `GET /collections`: an Owner gets every Collection; a member, the ones they have access to. #285: for
+ * an Owner, how many people were given access (Owners always have it) and how many Rooms each is in; `null` for a
+ * member, whose count of Rooms would take ones they are not in. The default reads an answer of an API from before
+ * #285, while the web and the API are deployed apart.
+ */
 export const CollectionListResponse = z.strictObject({
-  collections: z.array(CollectionResponse),
+  collections: z.array(
+    CollectionResponse.extend({
+      peopleWithAccess: z.number().int().min(0).nullable().default(null),
+      roomCount: z.number().int().min(0).nullable().default(null),
+    }),
+  ),
   /** Whether the person asking may create Collections: "New Collection" shows only then. */
   canCreate: z.boolean(),
 });
