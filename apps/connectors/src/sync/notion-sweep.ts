@@ -6,7 +6,7 @@ import { resolve } from "../notion/read.ts";
 import { type NotionApi, NotionApiError } from "../ports/notion-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
-import { notionFor, notionInterruption, type SyncFailure } from "./notion-sync.ts";
+import { notionFor, notionInterruption, pausedFor, type SyncFailure } from "./notion-sync.ts";
 import {
   type ConnectorRow,
   findConnector,
@@ -40,10 +40,12 @@ type SweepProgress = { checked: number; removed: number; startedAtMs: number };
 /**
  * What a batch of the sweep says to the workflow: where the next one starts (null: the sweep is over), or, still rate
  * limited, the wait Notion asked for and where to go on after it; with its counts and when it began, the first batch's
- * being the sweep's start.
+ * being the sweep's start. `paused` while the connector needs reconnecting (#255): the batch is read again from its
+ * start once an Owner reconnects.
  */
 export type SweepOutcome =
   | "superseded"
+  | "paused"
   | (SweepProgress & { next: string | null })
   | (SweepProgress & { waitMs: number; after: string | null });
 
@@ -155,19 +157,24 @@ async function removeNode(
  * One batch of the sweep, after the node `after`. A node gone is taken out of the Core; a node moved inside the
  * selection goes back on the work list with its new parents, and so does one still in place whose last removal never
  * told how it ended. `superseded` once a newer sync took the connector; still rate limited, the wait Notion asked for,
- * with what the batch did before it.
+ * with what the batch did before it. While the connector needs reconnecting, the batch asks Notion for nothing and takes
+ * nothing out: the credential that stopped working says nothing of what is gone (#255).
  */
 export async function sweepNotionBatch(
-  deps: Pick<Deps, "db" | "vault" | "notion" | "core" | "clock">,
+  deps: Pick<Deps, "db" | "vault" | "notion" | "core" | "clock" | "logger">,
   input: SyncWorkflowInput & { after: string | null },
 ): Promise<{ ok: true; value: SweepOutcome } | { ok: false; error: SyncFailure }> {
   const startedAtMs = deps.clock.now().getTime();
   const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
   if (!row || row.syncId !== input.syncId) return { ok: true, value: "superseded" };
+  if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
   const nodes = await sweepCandidates(deps.db, row.workspaceId, row.id, parseCursor(input.after), BATCH_SIZE);
   if (nodes.length === 0) return { ok: true, value: { next: null, checked: 0, removed: 0, startedAtMs } };
   const notion = await notionFor(deps, row);
-  if (!notion.ok) return notion;
+  if (!notion.ok) {
+    if (notion.error.code !== "credential_invalid") return notion;
+    return { ok: true, value: await pausedFor(deps, row, "credential_invalid") };
+  }
   let after = input.after;
   let checked = 0;
   let removed = 0;
@@ -177,6 +184,8 @@ export async function sweepNotionBatch(
       fate = await fateOf(deps, notion.value, row, node);
     } catch (error) {
       if (!(error instanceof NotionApiError)) throw error;
+      if (error.code === "unauthorized")
+        return { ok: true, value: await pausedFor(deps, row, "provider_unauthorized") };
       const interruption = notionInterruption(error);
       if (!interruption.ok) return interruption;
       // What the batch took out so far still counts: after the wait, the sweep goes on from the node it stopped at.
