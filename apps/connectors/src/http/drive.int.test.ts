@@ -870,3 +870,19 @@ it("each cycle logs its counts and how long it took, without a name, and records
   expect(lags.length).toBeGreaterThan(0);
   expect(service.logs.join("\n")).not.toMatch(/Parental leave|Parking|Handbook/);
 });
+
+// fails if: a change in a shared drive the account is a member of is not read, because the cycle reads only the
+// account's own changes, which hold the shared drives' files only once the account opened them
+it("a file edited in a selected shared drive has its new text after the next cycle", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  const { response } = await selectAndSync(service, [node(ACME_DRIVE.engineering)]);
+  expect(response.status).toBe(202);
+
+  drive.editDoc(ACME_DRIVE.onCall, "# On-call\n\nPage the on-call engineer after three failed deploys.\n");
+  await running(service, () =>
+    expect.poll(() => core.search("three failed deploys"), { timeout: 30_000, interval: 100 }).toHaveLength(1),
+  );
+
+  expect(core.search("two failed deploys")).toEqual([]);
+});

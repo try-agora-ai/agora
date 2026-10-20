@@ -453,8 +453,8 @@ export class FakeDrive {
     let next = token;
     for (; next < this.#changes.length && page.length < size; next++) {
       const change = this.#changes[next];
-      if (change === undefined || (driveId !== null && change.driveId !== driveId)) continue;
-      const file = this.#files.find((each) => each.id === change.fileId);
+      const file = this.#files.find((each) => each.id === change?.fileId);
+      if (change === undefined || !this.#inChanges(change, file, driveId)) continue;
       page.push({
         kind: "drive#change",
         changeType: "file",
@@ -478,6 +478,17 @@ export class FakeDrive {
             ? { nextPageToken: this.#changesToken(next) }
             : {}),
     });
+  }
+
+  /**
+   * Whether a change is in the list of the shared drive `driveId`, or, without it, in the account's own. Google's
+   * account list has the shared drives' files "the user has accessed" ([shared drives](https://developers.google.com/workspace/drive/api/guides/enable-shareddrives)):
+   * the fake keeps there only those shared with it directly, so a file of a shared drive is seen only in that drive's
+   * list.
+   */
+  #inChanges(change: RecordedChange, file: RecordedFile | undefined, driveId: string | null): boolean {
+    if (driveId !== null) return change.driveId === driveId;
+    return change.driveId === undefined || file?.sharedWithMeTime !== undefined;
   }
 
   /** The file with only what `fields` asks for of what the cycle reads: `parents` only when asked. */
