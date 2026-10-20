@@ -658,7 +658,12 @@ it("a file created in a selected subfolder is searchable after the next cycle, u
   await selectAndSync(service, [handbook]);
   const leave = "1ParentalLeave000000000000doc";
 
-  drive.addDoc({ id: leave, name: "Parental leave", parentId: ACME_DRIVE.holidays, markdown: "Twenty weeks of leave." });
+  drive.addDoc({
+    id: leave,
+    name: "Parental leave",
+    parentId: ACME_DRIVE.holidays,
+    markdown: "Twenty weeks of leave.",
+  });
   await running(service, () =>
     expect
       .poll(() => core.search("twenty weeks"), { timeout: 30_000, interval: 100 })
@@ -680,7 +685,9 @@ it("an edited file has its new text in the search after the next cycle, and the 
   await running(service, () =>
     expect
       .poll(() => core.search("35 days off"), { timeout: 30_000, interval: 100 })
-      .toEqual([{ document_id: node(ACME_DRIVE.vacation), kind: "file", parents: [node(ACME_DRIVE.vacation), handbook] }]),
+      .toEqual([
+        { document_id: node(ACME_DRIVE.vacation), kind: "file", parents: [node(ACME_DRIVE.vacation), handbook] },
+      ]),
   );
 
   expect(core.search("30 days of vacation")).toEqual([]);
@@ -758,7 +765,11 @@ it.each(["moved back", "restored from the trash"] as const)(
       await expect
         .poll(() => core.search("offsite is in Gramado"), { timeout: 30_000, interval: 100 })
         .toEqual([
-          { document_id: node(ACME_DRIVE.offsite), kind: "file", parents: [node(ACME_DRIVE.offsite), holidays, handbook] },
+          {
+            document_id: node(ACME_DRIVE.offsite),
+            kind: "file",
+            parents: [node(ACME_DRIVE.offsite), holidays, handbook],
+          },
         ]);
       await expect.poll(async () => (await readSync(service)).documents, { timeout: 10_000, interval: 50 }).toBe(11);
     });
@@ -775,7 +786,12 @@ it("a cursor Drive no longer takes reads the selection again in full, without a 
 
   drive.expireChangeTokens();
   drive.delete(ACME_DRIVE.parking);
-  drive.addDoc({ id: leave, name: "Parental leave", parentId: ACME_DRIVE.holidays, markdown: "Twenty weeks of leave." });
+  drive.addDoc({
+    id: leave,
+    name: "Parental leave",
+    parentId: ACME_DRIVE.holidays,
+    markdown: "Twenty weeks of leave.",
+  });
   await running(service, () =>
     expect
       .poll(async () => [service.started.syncs.length, removedOf(), (await readSync(service)).status], {
@@ -853,7 +869,12 @@ it("each cycle logs its counts and how long it took, without a name, and records
   await selectAndSync(service, [handbook]);
   const leave = "1ParentalLeave000000000000doc";
 
-  drive.addDoc({ id: leave, name: "Parental leave", parentId: ACME_DRIVE.holidays, markdown: "Twenty weeks of leave." });
+  drive.addDoc({
+    id: leave,
+    name: "Parental leave",
+    parentId: ACME_DRIVE.holidays,
+    markdown: "Twenty weeks of leave.",
+  });
   drive.trash(ACME_DRIVE.parking);
   const lines = () => service.logs.map((line) => z.record(z.string(), z.unknown()).parse(JSON.parse(line)));
   const cycle = () => lines().find((line) => line.msg === "drive cycle finished" && line.removed === 1);

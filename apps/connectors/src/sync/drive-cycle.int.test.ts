@@ -205,7 +205,7 @@ async function nodeOf(deps: Deps, nodeId: string, connector: Connector = ours) {
 
 /** A promise the test resolves itself: a barrier in front of a call to Drive. */
 function gate() {
-  let open = () => {};
+  let open: () => void = () => undefined;
   const opened = new Promise<void>((resolve) => {
     open = resolve;
   });
@@ -375,10 +375,14 @@ it("a cycle reads every page of the changes before it takes the cursor as read",
 
   const pages = await changes(ownService.deps, sync);
 
-  expect(
-    pages.map((page) => (typeof page === "object" && page !== null && "ended" in page ? page.ended : page)),
-  ).toEqual([false, false, true, "done"]);
-  expect(pages.reduce((sum: number, page) => sum + ((page as { queued?: number }).queued ?? 0), 0)).toBe(5);
+  const counted = (page: unknown) => typeof page === "object" && page !== null && "ended" in page && "queued" in page;
+  expect(pages.map((page) => (counted(page) ? Reflect.get(Object(page), "ended") : page))).toEqual([
+    false,
+    false,
+    true,
+    "done",
+  ]);
+  expect(pages.map((page) => (counted(page) ? Reflect.get(Object(page), "queued") : 0))).toEqual([2, 2, 1, 0]);
 });
 
 // fails if: a page of changes Google gives without the token of the next page is taken as the list's end, so the

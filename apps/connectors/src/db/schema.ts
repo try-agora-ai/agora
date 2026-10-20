@@ -274,7 +274,9 @@ export const driveCursor = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
-    unique("drive_cursor_connector_drive_key").on(table.workspaceId, table.connectorId, table.driveId).nullsNotDistinct(),
+    unique("drive_cursor_connector_drive_key")
+      .on(table.workspaceId, table.connectorId, table.driveId)
+      .nullsNotDistinct(),
     foreignKey({
       name: "drive_cursor_connector_fk",
       columns: [table.workspaceId, table.connectorId],

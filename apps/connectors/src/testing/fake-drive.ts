@@ -425,9 +425,14 @@ export class FakeDrive {
    */
   #startPageToken(response: ServerResponse, query: URLSearchParams): void {
     const driveId = query.get("driveId");
-    if (query.get("supportsAllDrives") !== "true")
-      return fail(response, "FakeDrive: changes without supportsAllDrives");
-    if (driveId !== null && !this.#drives.some((each) => each.id === driveId)) return error(response, "not_found");
+    if (query.get("supportsAllDrives") !== "true") {
+      fail(response, "FakeDrive: changes without supportsAllDrives");
+      return;
+    }
+    if (driveId !== null && !this.#drives.some((each) => each.id === driveId)) {
+      error(response, "not_found");
+      return;
+    }
     send(response, 200, { kind: "drive#startPageToken", startPageToken: this.#changesToken(this.#changes.length) });
   }
 
@@ -439,14 +444,21 @@ export class FakeDrive {
    */
   #listChanges(response: ServerResponse, query: URLSearchParams): void {
     const allDrives = query.get("includeItemsFromAllDrives") === "true" && query.get("supportsAllDrives") === "true";
-    if (!allDrives) return fail(response, "FakeDrive: changes without the items of all drives");
+    if (!allDrives) {
+      fail(response, "FakeDrive: changes without the items of all drives");
+      return;
+    }
     const [epoch, index] = (query.get("pageToken") ?? "").split(":").map(Number);
     const token = index ?? Number.NaN;
     if (epoch !== this.#changesEpoch || !Number.isInteger(token) || token < 0 || token > this.#changes.length) {
-      return error(response, "invalid_page_token");
+      error(response, "invalid_page_token");
+      return;
     }
     const driveId = query.get("driveId");
-    if (driveId !== null && !this.#drives.some((each) => each.id === driveId)) return error(response, "not_found");
+    if (driveId !== null && !this.#drives.some((each) => each.id === driveId)) {
+      error(response, "not_found");
+      return;
+    }
     const size = Math.min(Number(query.get("pageSize") ?? "100"), this.#pageSize);
     const fields = query.get("fields") ?? "";
     const page: Json[] = [];

@@ -380,7 +380,9 @@ export async function restartDriveSync(
     if (row?.syncId === input.newSyncId) return "already" as const;
     if (row?.syncId !== input.syncId) return "superseded" as const;
     const roots = (await driveNodesByNodeId(tx, row.workspaceId, row.id, row.selection)).flatMap((node) =>
-      node.parents.length === 1 && node.kind !== "file" ? [{ nodeId: node.nodeId, kind: node.kind, parents: [node.nodeId] }] : [],
+      node.parents.length === 1 && node.kind !== "file"
+        ? [{ nodeId: node.nodeId, kind: node.kind, parents: [node.nodeId] }]
+        : [],
     );
     await startConnectorSync(tx, row.workspaceId, row.id, { syncId: input.newSyncId, selection: row.selection, now });
     await queueDriveNodes(tx, row.workspaceId, row.id, {

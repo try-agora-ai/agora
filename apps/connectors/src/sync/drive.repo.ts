@@ -539,11 +539,7 @@ export async function advanceDriveCursor(
     .update(driveCursor)
     .set({ pageToken: move.to, ...(move.readAt === undefined ? {} : { readAt: move.readAt }) })
     .where(
-      and(
-        eq(driveCursor.workspaceId, workspaceId),
-        eq(driveCursor.id, cursorId),
-        eq(driveCursor.pageToken, move.from),
-      ),
+      and(eq(driveCursor.workspaceId, workspaceId), eq(driveCursor.id, cursorId), eq(driveCursor.pageToken, move.from)),
     )
     .returning({ id: driveCursor.id });
   return rows.length > 0;
