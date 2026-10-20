@@ -465,6 +465,80 @@ it("a list of a folder that Google says is incomplete ends the sync in error, no
   expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_incomplete_search" });
 });
 
+// A shared drive the account of `acme-drive.json` is not a member of.
+const partnersDrive = "0APartnersDrive0000000Uk9PVA";
+
+// fails if: a folder shared with the account from a shared drive it is not a member of is listed in that drive, which
+// Google refuses with `teamDriveMembershipRequired`, and the sync ends synced without its files
+it("a folder shared from a shared drive the account is not a member of is listed across all drives, and its files are searchable", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  drive.moveToDriveNotJoined(partnersDrive, ACME_DRIVE.partners, ACME_DRIVE.partnerTerms);
+  const partners = node(ACME_DRIVE.partners);
+
+  await selectAndSync(service, [partners]);
+
+  expect(core.search("10% discount")).toEqual([
+    { document_id: node(ACME_DRIVE.partnerTerms), kind: "file", parents: [node(ACME_DRIVE.partnerTerms), partners] },
+  ]);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 2, failed: 0 });
+});
+
+// fails if: the list across all drives of a folder of a shared drive the account is not a member of is taken as all
+// there is when Google says it is incomplete
+it("a folder of a shared drive the account is not a member of, listed incomplete across all drives, ends the sync in error", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  drive.moveToDriveNotJoined(partnersDrive, ACME_DRIVE.partners, ACME_DRIVE.partnerTerms);
+  drive.incompleteSearchIn("allDrives");
+
+  await selectAndSync(service, [node(ACME_DRIVE.partners)]);
+
+  expect(core.search("10% discount")).toEqual([]);
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_incomplete_search" });
+});
+
+// fails if: a shared drive Google lists the account in but whose list it refuses with `teamDriveMembershipRequired`
+// is taken as a folder not found, and the sync ends synced without its files
+it("a list of a shared drive refused for membership is listed again across all drives, and loses no file", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  drive.refuseMembershipOf(ACME_DRIVE.engineering);
+  const engineering = node(ACME_DRIVE.engineering);
+
+  await selectAndSync(service, [engineering]);
+
+  expect(core.search("two failed deploys")).toEqual([
+    {
+      document_id: node(ACME_DRIVE.onCall),
+      kind: "file",
+      parents: [node(ACME_DRIVE.onCall), node(ACME_DRIVE.runbooks), engineering],
+    },
+  ]);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 3, failed: 0 });
+});
+
+// fails if: a refusal for membership past the first page of a shared drive's list, which another corpus cannot go on
+// from, is taken as a folder not found and the sync ends synced without the rest of the list
+it("a list of a shared drive refused for membership after its first page ends the sync in error, not synced", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  for (const n of [1, 2, 3]) {
+    drive.addDoc({
+      id: `1Postmortem${n}00000000000doc`,
+      name: `Postmortem ${n}`,
+      parentId: ACME_DRIVE.engineering,
+      driveId: ACME_DRIVE.engineering,
+      markdown: `# Postmortem ${n}\n\nThe cache expired at noon.\n`,
+    });
+  }
+  drive.refuseMembershipOf(ACME_DRIVE.engineering, { from: "next_pages" });
+
+  await selectAndSync(service, [node(ACME_DRIVE.engineering)]);
+
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_membership_required" });
+});
+
 // fails if: the Connection's token shows in a log line, in Temporal's history, in the Connectors' tables or answers
 it("the token never shows in the logs, the workflows' history, the tables nor the answers", async () => {
   const service = connectors();

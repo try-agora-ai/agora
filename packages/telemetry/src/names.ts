@@ -123,7 +123,8 @@ export const ATTR_AGORA_NOTION_RESULT = "agora.notion.result";
 
 /**
  * #253: the calls the Connectors make to Google, by API (`drive`, `sheets`) and result (`ok`, `rate_limited`,
- * `unauthorized`, `not_found`, `too_large`, `unavailable`): never the workspace, the file nor its name (ADR-0014).
+ * `unauthorized`, `not_found`, `too_large`, `membership_required`, `unavailable`): never the workspace, the file nor
+ * its name (ADR-0014).
  */
 export const METRIC_DRIVE_CALLS = "agora.drive.calls";
 export const ATTR_AGORA_DRIVE_API = "agora.drive.api";

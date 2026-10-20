@@ -132,8 +132,8 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
       ...(pageToken === undefined ? {} : { pageToken }),
     });
     const list = await read(FileListSchema, response, "/files");
-    // `files.list`: an incomplete search "might" leave results out. The connector lists each folder in its own drive,
-    // as Google suggests, where it should not happen; if it still does, the list is not taken as all there is.
+    // `files.list`: an incomplete search "might" leave results out. The connector lists each folder in its own drive
+    // when it can, as Google suggests; whenever it still happens, the list is not taken as all there is.
     if (list.incompleteSearch)
       throw new DriveApiError("incomplete_search", "Google did not search GET /files to its end");
     return { items: list.files, nextPageToken: list.nextPageToken };
@@ -141,16 +141,32 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
 
   const FOLDER_ONLY = "mimeType = 'application/vnd.google-apps.folder' and trashed = false";
 
+  async function sharedDrives(pageToken: string | undefined): Promise<DriveList<SharedDrive>> {
+    const response = await call("drive", "/drives", {
+      pageSize: DRIVES_PER_PAGE,
+      fields: "nextPageToken,drives(id,name)",
+      ...(pageToken === undefined ? {} : { pageToken }),
+    });
+    const list = await read(DriveListSchema, response, "/drives");
+    return { items: list.drives, nextPageToken: list.nextPageToken };
+  }
+
+  // The shared drives the account is a member of, read once per client: `drives.list` gives only those. A drive
+  // Google refused a list in for want of membership is taken out.
+  let memberDrives: Promise<Set<string>> | undefined;
+  async function readMemberDrives(): Promise<Set<string>> {
+    const ids = new Set<string>();
+    let pageToken: string | undefined;
+    do {
+      const page = await sharedDrives(pageToken);
+      for (const drive of page.items) ids.add(drive.id);
+      pageToken = page.nextPageToken;
+    } while (pageToken !== undefined);
+    return ids;
+  }
+
   return {
-    async sharedDrives(pageToken) {
-      const response = await call("drive", "/drives", {
-        pageSize: DRIVES_PER_PAGE,
-        fields: "nextPageToken,drives(id,name)",
-        ...(pageToken === undefined ? {} : { pageToken }),
-      });
-      const list = await read(DriveListSchema, response, "/drives");
-      return { items: list.drives, nextPageToken: list.nextPageToken };
-    },
+    sharedDrives,
     async sharedDrive(driveId) {
       const path = `/drives/${encodeURIComponent(driveId)}`;
       return read(SharedDriveSchema, await call("drive", path, { fields: "id,name" }), path);
@@ -161,11 +177,28 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
     sharedFolders(pageToken) {
       return files({ corpora: "user", q: `sharedWithMe = true and ${FOLDER_ONLY}` }, pageToken);
     },
-    children(folderId, driveId, pageToken) {
-      // Not `allDrives`, which Google may search only in part (`incompleteSearch`) and asks to narrow to `user` or
-      // `drive`: a folder of a shared drive is listed in that drive, any other in the account's own files.
-      const corpus = driveId === undefined ? { corpora: "user" } : { corpora: "drive", driveId };
-      return files({ ...corpus, q: `${quoted(folderId)} in parents and trashed = false` }, pageToken);
+    async children(folderId, driveId, pageToken) {
+      const q = `${quoted(folderId)} in parents and trashed = false`;
+      // `allDrives` only when nothing narrower can list the folder: Google may search it only in part
+      // (`incompleteSearch`) and asks to narrow to `user` or `drive`. A folder outside of shared drives is listed in
+      // the account's own files.
+      if (driveId === undefined) return files({ corpora: "user", q }, pageToken);
+      memberDrives ??= readMemberDrives();
+      const members = await memberDrives;
+      if (members.has(driveId)) {
+        try {
+          return await files({ corpora: "drive", driveId, q }, pageToken);
+        } catch (error) {
+          if (!(error instanceof DriveApiError && error.code === "membership_required")) throw error;
+          // A page token of the drive's list goes on in no other corpus: the list is not taken as all there is.
+          if (pageToken !== undefined) throw error;
+          members.delete(driveId);
+        }
+      }
+      // `corpora=drive` requires membership (`teamDriveMembershipRequired`): a folder shared with the account directly
+      // from a shared drive it is not in is listed across every drive, by its parent; still never taken as complete
+      // when Google says the search was not.
+      return files({ corpora: "allDrives", q }, pageToken);
     },
     async file(fileId) {
       const path = `/files/${encodeURIComponent(fileId)}`;
@@ -223,6 +256,7 @@ const exportTooLarge = (reasons: string[], message: string) =>
 function failureOf(status: number, reasons: string[], message: string): DriveErrorCode | undefined {
   if (status === 401) return "unauthorized";
   if (status === 403 && exportTooLarge(reasons, message)) return "too_large";
+  if (status === 403 && reasons.includes("teamDriveMembershipRequired")) return "membership_required";
   // 403 of a permission (the file not shared, not downloadable, not exportable) and 404: not the account's to read.
   if (status === 403 || status === 404) return "not_found";
   if (status >= 500) return "unavailable";

@@ -89,6 +89,8 @@ export class FakeDrive {
   readonly #spreadsheets: Record<string, RecordedSpreadsheet>;
   readonly #tooLargeToExport = new Map<string, "export_too_large" | "export_too_large_by_message">();
   readonly #incompleteIn = new Set<string>();
+  /** Shared drives the account is listed as a member of but whose lists Google refuses, from the first page or after. */
+  readonly #membershipRefused = new Map<string, "first_page" | "next_pages">();
   #token: string;
   #pageSize: number;
   #rateLimited: RateLimit | undefined;
@@ -168,14 +170,40 @@ export class FakeDrive {
     return this;
   }
 
-  /** A Google Doc in `parentId`, exported as `markdown`. */
-  addDoc(doc: { id: string; name: string; parentId: string; markdown: string }): this {
+  /**
+   * The files are moved to the shared drive `driveId`, which the account is not a member of: a folder shared with the
+   * account directly stays shared with it, but a list in that drive (`corpora=drive`) is refused with Google's 403
+   * `teamDriveMembershipRequired`.
+   */
+  moveToDriveNotJoined(driveId: string, ...fileIds: string[]): this {
+    if (this.#drives.some((each) => each.id === driveId)) throw new Error(`FakeDrive: the account is in ${driveId}`);
+    for (const id of fileIds) {
+      const found = this.#files.find((each) => each.id === id);
+      if (!found) throw new Error(`FakeDrive: no file ${id}`);
+      found.driveId = driveId;
+    }
+    return this;
+  }
+
+  /**
+   * Google still lists the account as a member of the shared drive `driveId`, but refuses a list in it with the 403
+   * `teamDriveMembershipRequired`, as when the account was removed in between: from the first page, or only from the
+   * second on.
+   */
+  refuseMembershipOf(driveId: string, options: { from?: "first_page" | "next_pages" } = {}): this {
+    this.#membershipRefused.set(driveId, options.from ?? "first_page");
+    return this;
+  }
+
+  /** A Google Doc in `parentId`, exported as `markdown`; in the shared drive `driveId`, when given. */
+  addDoc(doc: { id: string; name: string; parentId: string; markdown: string; driveId?: string }): this {
     this.#files.push({
       kind: "drive#file",
       id: doc.id,
       name: doc.name,
       mimeType: "application/vnd.google-apps.document",
       parents: [doc.parentId],
+      ...(doc.driveId === undefined ? {} : { driveId: doc.driveId }),
       webViewLink: `https://docs.google.com/document/d/${doc.id}/edit?usp=drivesdk`,
       modifiedTime: "2026-10-01T10:00:00.000Z",
       trashed: false,
@@ -306,15 +334,27 @@ export class FakeDrive {
       }
     }
     const allDrives = query.get("includeItemsFromAllDrives") === "true" && query.get("supportsAllDrives") === "true";
-    // The corpus the list searches: by default `user`, the files of the account outside of shared drives; `drive`, one
-    // shared drive, named by `driveId`; `allDrives`, everything.
+    // The corpus the list searches: by default `user`, the files "owned by or shared to the user", those shared with
+    // it directly from a shared drive only with the items of all drives included; `drive`, one shared drive the
+    // account is a member of, named by `driveId`; `allDrives`, everything.
     const corpora = query.get("corpora") ?? "user";
     const driveId = query.get("driveId");
     let inCorpus: (file: RecordedFile) => boolean;
-    if (corpora === "user") inCorpus = (file) => file.driveId === undefined;
-    else if (corpora === "allDrives") inCorpus = (file) => allDrives || file.driveId === undefined;
-    else if (corpora === "drive" && driveId !== null && allDrives) inCorpus = (file) => file.driveId === driveId;
-    else {
+    if (corpora === "user") {
+      inCorpus = (file) => file.driveId === undefined || (allDrives && file.sharedWithMeTime !== undefined);
+    } else if (corpora === "allDrives") inCorpus = (file) => allDrives || file.driveId === undefined;
+    else if (corpora === "drive" && driveId !== null && allDrives) {
+      const refused = this.#membershipRefused.get(driveId);
+      if (
+        !this.#drives.some((each) => each.id === driveId) ||
+        refused === "first_page" ||
+        (refused === "next_pages" && query.has("pageToken"))
+      ) {
+        error(response, "team_drive_membership_required");
+        return;
+      }
+      inCorpus = (file) => file.driveId === driveId;
+    } else {
       fail(response, `FakeDrive: unscripted corpora ${corpora} (driveId ${driveId})`);
       return;
     }

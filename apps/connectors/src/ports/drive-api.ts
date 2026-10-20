@@ -30,8 +30,9 @@ type SheetTab = { title: string };
  * Why Google did not give it: the token refused (`unauthorized`); the file missing, trashed or not visible to the
  * account (`not_found`); still rate limited after the waits the client sleeps itself (`rate_limited`, with the wait
  * to sleep now); a Doc or Slides past what Google exports (`too_large`); a list Google says it could not search to
- * its end (`incomplete_search`); Google down (`unavailable`). `rate_limited` and `unavailable` are worth another
- * attempt later.
+ * its end (`incomplete_search`); a call Google refuses for want of membership in a shared drive, when the client has
+ * no other way to go on (`membership_required`); Google down (`unavailable`). `rate_limited` and `unavailable` are
+ * worth another attempt later.
  */
 export type DriveErrorCode =
   | "unauthorized"
@@ -39,6 +40,7 @@ export type DriveErrorCode =
   | "rate_limited"
   | "too_large"
   | "incomplete_search"
+  | "membership_required"
   | "unavailable";
 
 export class DriveApiError extends Error {
@@ -64,7 +66,8 @@ export interface DriveApi {
   /** The folders shared with the account, wherever their owner keeps them. */
   sharedFolders(pageToken?: string): Promise<DriveList<DriveFile>>;
   /**
-   * What a folder holds, out of the trash, searched in the folder's own drive: the shared drive `driveId`, or the
+   * What a folder holds, out of the trash, searched in the folder's own drive: the shared drive `driveId` when the
+   * account is a member of it, every drive when it is not (a folder shared with the account directly), or the
    * account's files outside of shared drives when it is undefined.
    */
   children(folderId: string, driveId: string | undefined, pageToken?: string): Promise<DriveList<DriveFile>>;

@@ -60,6 +60,19 @@
       "errors": [{ "message": "This file is too large to be exported.", "domain": "global", "reason": "forbidden" }]
     }
   },
+  "team_drive_membership_required": {
+    "error": {
+      "errors": [
+        {
+          "domain": "global",
+          "reason": "teamDriveMembershipRequired",
+          "message": "The attempted action requires shared drive membership."
+        }
+      ],
+      "code": 403,
+      "message": "The attempted action requires shared drive membership."
+    }
+  },
   "backend_error": {
     "error": {
       "code": 503,
