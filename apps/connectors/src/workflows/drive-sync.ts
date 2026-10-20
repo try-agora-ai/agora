@@ -22,7 +22,7 @@ type SyncState =
   | { stage: "prune" }
   | { stage: "remove"; after: string | null; cycle: Cycle | null }
   | { stage: "wait" }
-  | { stage: "changes"; cycle: Cycle }
+  | { stage: "changes"; cycle: Cycle; after: string | null }
   | { stage: "drain"; cycle: Cycle }
   | { stage: "restart" };
 
@@ -131,11 +131,12 @@ export async function driveSyncWorkflow(
           await sleep(await driveCycleMs());
           const begun = await beginDriveCycle(input);
           if (begun === "superseded") return { status: "superseded" };
-          state = { stage: "changes", cycle: { startedAtMs: begun.startedAtMs, changes: 0, queued: 0, removed: 0 } };
+          const cycle = { startedAtMs: begun.startedAtMs, changes: 0, queued: 0, removed: 0 };
+          state = { stage: "changes", cycle, after: null };
           break;
         }
         case "changes": {
-          const found = await findDriveChanges(input, state.cycle.startedAtMs);
+          const found = await findDriveChanges(input, state.after);
           if (found === "superseded") return { status: "superseded" };
           if (found === "lost") state = { stage: "restart" };
           else if (found === "done") state = { stage: "remove", after: null, cycle: state.cycle };
@@ -145,6 +146,8 @@ export async function driveSyncWorkflow(
             state = {
               stage: "changes",
               cycle: { ...cycle, changes: cycle.changes + found.changes, queued: cycle.queued + found.queued },
+              // A cursor read to its end is not read again in this cycle; one with pages left goes on.
+              after: found.ended ? found.cursorId : state.after,
             };
           }
           break;

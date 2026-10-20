@@ -77,14 +77,18 @@ export function createDriveSyncActivities(deps: Deps) {
       return beginDriveCycle(deps, input);
     },
 
-    /** #254: one page of the cycle's changes. */
+    /** #254: one page of the cycle's changes, of the first cursor after `after`. */
     async findDriveChanges(
       input: SyncWorkflowInput,
-      cycleStartedAtMs: number,
+      after: string | null,
     ): Promise<
-      "done" | "lost" | "superseded" | { waitMs: number } | { changes: number; queued: number; removing: number }
+      | "done"
+      | "lost"
+      | "superseded"
+      | { waitMs: number }
+      | { cursorId: string; ended: boolean; changes: number; queued: number; removing: number }
     > {
-      const found = await findDriveChanges(deps, { ...input, cycleStartedAtMs });
+      const found = await findDriveChanges(deps, { ...input, after });
       if (!found.ok) throw failure("drive cycle failed", input, found.error);
       return found.value;
     },

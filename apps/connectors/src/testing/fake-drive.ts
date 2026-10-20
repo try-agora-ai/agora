@@ -97,10 +97,10 @@ export class FakeDrive {
   readonly #incompleteIn = new Set<string>();
   /** Shared drives the account is listed as a member of but whose lists Google refuses, from the first page or after. */
   readonly #membershipRefused = new Map<string, "first_page" | "next_pages">();
-  /** The account's changes, oldest first: a page token is the index of the next one to give, as a string. */
+  /** The account's changes, oldest first: a page token holds the index of the next one to give. */
   readonly #changes: RecordedChange[] = [];
-  /** The first page token of the changes Google still takes; an older one is refused. */
-  #changesValidFrom = 0;
+  /** The generation of the page tokens Google still takes: a token of an older one is refused. */
+  #changesEpoch = 0;
   /** The minutes past 2026-10-10 10:00 of the last edit, so each edit has a later `modifiedTime`. */
   #editMinutes = 0;
   #token: string;
@@ -281,8 +281,13 @@ export class FakeDrive {
    * documentation says a start page token does not expire, and shows no refusal of one (#254).
    */
   expireChangeTokens(): this {
-    this.#changesValidFrom = this.#changes.length;
+    this.#changesEpoch += 1;
     return this;
+  }
+
+  /** A page token of the changes: its generation and the index of the next change to give. */
+  #changesToken(index: number): string {
+    return `${this.#changesEpoch}:${index}`;
   }
 
   #file(id: string): RecordedFile {
@@ -411,7 +416,7 @@ export class FakeDrive {
     const driveId = query.get("driveId");
     if (query.get("supportsAllDrives") !== "true") return fail(response, "FakeDrive: changes without supportsAllDrives");
     if (driveId !== null && !this.#drives.some((each) => each.id === driveId)) return error(response, "not_found");
-    send(response, 200, { kind: "drive#startPageToken", startPageToken: String(this.#changes.length) });
+    send(response, 200, { kind: "drive#startPageToken", startPageToken: this.#changesToken(this.#changes.length) });
   }
 
   /**
@@ -423,8 +428,9 @@ export class FakeDrive {
   #listChanges(response: ServerResponse, query: URLSearchParams): void {
     const allDrives = query.get("includeItemsFromAllDrives") === "true" && query.get("supportsAllDrives") === "true";
     if (!allDrives) return fail(response, "FakeDrive: changes without the items of all drives");
-    const token = Number(query.get("pageToken") ?? Number.NaN);
-    if (!Number.isInteger(token) || token < this.#changesValidFrom || token > this.#changes.length) {
+    const [epoch, index] = (query.get("pageToken") ?? "").split(":").map(Number);
+    const token = index ?? Number.NaN;
+    if (epoch !== this.#changesEpoch || !Number.isInteger(token) || token < 0 || token > this.#changes.length) {
       return error(response, "invalid_page_token");
     }
     const driveId = query.get("driveId");
@@ -452,10 +458,10 @@ export class FakeDrive {
       changes: page,
       ...(last
         ? fields.includes("newStartPageToken")
-          ? { newStartPageToken: String(this.#changes.length) }
+          ? { newStartPageToken: this.#changesToken(this.#changes.length) }
           : {}
         : fields.includes("nextPageToken")
-          ? { nextPageToken: String(next) }
+          ? { nextPageToken: this.#changesToken(next) }
           : {}),
     });
   }

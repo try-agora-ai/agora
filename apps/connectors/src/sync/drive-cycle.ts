@@ -125,8 +125,8 @@ export async function startDriveCursors(
 
 /**
  * A cycle begins: the nodes in place whose removal never answered go back on the work list, for that removal may still
- * reach the Core after their read (ADR-0049 of #252). The cycle's lag, the time since the last one read its cursors,
- * is recorded. `superseded` once a newer selection took the connector.
+ * reach the Core after their read (ADR-0049 of #252). The cycle's lag, the time since the last one read its cursors (or,
+ * for the first, since the sync took them), is recorded. `superseded` once a newer selection took the connector.
  */
 export async function beginDriveCycle(
   deps: Pick<Deps, "db" | "clock" | "recordDriveCycleLag">,
@@ -140,7 +140,8 @@ export async function beginDriveCycle(
   });
   if (!owned) return "superseded";
   const cursors = await driveCursorsOf(deps.db, row.workspaceId, row.id, input.syncId);
-  const lastRead = Math.min(...cursors.map((cursor) => cursor.readAt?.getTime() ?? Number.POSITIVE_INFINITY));
+  // A cursor no cycle read yet is behind since the sync took it, before its initial load.
+  const lastRead = Math.min(...cursors.map((cursor) => (cursor.readAt ?? cursor.createdAt).getTime()));
   if (Number.isFinite(lastRead)) deps.recordDriveCycleLag(startedAt.getTime() - lastRead);
   return { startedAtMs: startedAt.getTime() };
 }
@@ -207,23 +208,25 @@ function sortChanges(
 }
 
 /**
- * One page of the cycle's changes, of the first cursor this cycle has not read to its end. What changed inside the
- * selection goes back on the work list, what left it starts to leave the Core, and the cursor moves past the page, in
- * one transaction that holds the sync as the connector's; of two attempts at the same page, the one that comes second
- * writes nothing. `done` once every cursor was read to its end; `lost` when Drive no longer takes a cursor, which
- * starts the sync again; `superseded` once a newer selection took the connector; the wait Google asked for when it
- * still rate limits.
+ * One page of the cycle's changes, of the first cursor after `after`, by id: the workflow keeps which cursors the cycle
+ * read to its end. What changed inside the selection goes back on the work list, what left it starts to leave the
+ * Core, and the cursor moves past the page, in one transaction that holds the sync as the connector's; of two attempts
+ * at the same page, the one that comes second writes nothing. The page's counts, with the cursor and whether this page
+ * was its last; `done` once no cursor is left; `lost` when Drive no longer takes a cursor, which starts the sync again;
+ * `superseded` once a newer selection took the connector; the wait Google asked for when it still rate limits.
  */
 export async function findDriveChanges(
   deps: Pick<Deps, "db" | "clock" | "vault" | "drive">,
-  input: SyncWorkflowInput & { cycleStartedAtMs: number },
-): Promise<Step<"done" | "lost" | "superseded" | { waitMs: number } | PageCounts>> {
+  input: SyncWorkflowInput & { after: string | null },
+): Promise<
+  Step<"done" | "lost" | "superseded" | { waitMs: number } | (PageCounts & { cursorId: string; ended: boolean })>
+> {
   const row = await ownedConnector(deps, input);
   if (!row) return { ok: true, value: "superseded" };
   const cursors = await driveCursorsOf(deps.db, row.workspaceId, row.id, input.syncId);
   // Without a cursor, nothing says what changed since the load: as one Drive no longer takes.
   if (cursors.length === 0) return { ok: true, value: "lost" };
-  const cursor = cursors.find((each) => each.readAt === null || each.readAt.getTime() < input.cycleStartedAtMs);
+  const cursor = cursors.find((each) => input.after === null || each.id > input.after);
   if (cursor === undefined) return { ok: true, value: "done" };
   const drive = await driveFor(deps, row);
   if (!drive.ok) return drive;
@@ -263,8 +266,12 @@ export async function findDriveChanges(
     removing = await markDriveNodesRemoving(tx, row.workspaceId, row.id, { nodeIds: sorted.remove, now });
   });
   if (!owned) return { ok: true, value: "superseded" };
-  if (!moved) return { ok: true, value: { changes: 0, queued: 0, removing: 0 } };
-  return { ok: true, value: { changes: page.changes.length, queued: sorted.requeue.length, removing } };
+  const ended = page.newStartPageToken !== undefined;
+  if (!moved) return { ok: true, value: { cursorId: cursor.id, ended: false, changes: 0, queued: 0, removing: 0 } };
+  return {
+    ok: true,
+    value: { cursorId: cursor.id, ended, changes: page.changes.length, queued: sorted.requeue.length, removing },
+  };
 }
 
 /**

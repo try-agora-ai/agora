@@ -504,7 +504,7 @@ export async function replaceDriveCursors(
   );
 }
 
-/** #254: the cursors of the sync `syncId`, the account's own first. */
+/** #254: the cursors of the sync `syncId`, by id: the order a cycle reads them in. */
 export async function driveCursorsOf(
   db: Db,
   workspaceId: string,
@@ -521,11 +521,11 @@ export async function driveCursorsOf(
         eq(driveCursor.syncId, syncId),
       ),
     )
-    .orderBy(sql`${driveCursor.driveId} asc nulls first`);
+    .orderBy(asc(driveCursor.id));
 }
 
 /**
- * #254: the cursor moves from the page token `from` to `to`, read to its end when `readAt` is given. Only if it still
+ * #254: the cursor moves from the page token `from` to `to`; `readAt`, when it was read to its end. Only if it still
  * is at `from`: of two attempts of a cycle at the same time, one moves it and writes what the page changed, and the
  * other writes nothing. Returns whether it moved.
  */
