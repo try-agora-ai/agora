@@ -20,17 +20,17 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     provider: OAuthProvider;
     account: ConnectedAccount;
     status: "active" | "invalid";
-    /** Moves at each change of the tokens or the status, as the vault's `updated_at`. */
-    version: number;
+    /** The authorization the tokens came from: 1 at the connection, the next one at each reconnection, as the vault's. */
+    grant: number;
   }> = [];
-  private versions = 0;
   private readonly codes = new Map<string, { provider: OAuthProvider; account: ConnectedAccount }>();
   private unavailable = false;
   private held: { arrived: () => void; released: Promise<void> } | undefined;
+  private heldAnswer: { arrived: () => void; released: Promise<void> } | undefined;
 
-  async authorizationUrl(input: { provider: OAuthProvider; state: string; redirectUri: string }): Promise<string> {
+  async authorizationUrl(input: { provider: OAuthProvider; state: string; redirectUri: string }) {
     const query = new URLSearchParams({ state: input.state, redirect_uri: input.redirectUri });
-    return `https://oauth.test/${input.provider}/authorize?${query}`;
+    return ok(`https://oauth.test/${input.provider}/authorize?${query}`);
   }
 
   /** The person authorizes at the provider, as `account`: what comes back to the redirect address. */
@@ -64,6 +64,17 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     return { arrived: arrived.promise, release: released.resolve };
   }
 
+  /**
+   * The next reconnection replaces the credential and stops before its answer reaches the API: `arrived` settles then,
+   * and the answer goes after `release`. The test runs another reconnection meanwhile, as the network may reorder two.
+   */
+  holdNextAnswer(): { arrived: Promise<void>; release: () => void } {
+    const arrived = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    this.heldAnswer = { arrived: arrived.resolve, released: released.promise };
+    return { arrived: arrived.promise, release: released.resolve };
+  }
+
   /** The provider takes the code once, after the hold and the outage a test asked for. */
   private async exchange(input: { provider: OAuthProvider; code: string }) {
     const held = this.held;
@@ -93,7 +104,7 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
       provider: input.provider,
       account: granted.value,
       status: "active",
-      version: ++this.versions,
+      grant: 1,
     });
     return ok({ credentialId: id, account: granted.value });
   }
@@ -110,17 +121,23 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     }
     credential.account = granted.value;
     credential.status = "active";
-    credential.version = ++this.versions;
-    return ok({ account: granted.value, version: credential.version });
+    credential.grant += 1;
+    const answer = ok({ account: granted.value, grant: credential.grant });
+    const held = this.heldAnswer;
+    this.heldAnswer = undefined;
+    if (held) {
+      held.arrived();
+      await held.released;
+    }
+    return answer;
   }
 
   async invalidate(input: Parameters<ConnectionCredentials["invalidate"]>[0]) {
     const credential = this.credentials.find(
       (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
     );
-    if (!credential || credential.version !== input.version) return ok(false);
+    if (!credential || credential.grant !== input.grant) return ok(false);
     credential.status = "invalid";
-    credential.version = ++this.versions;
     return ok(true);
   }
 

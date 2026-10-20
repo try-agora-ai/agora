@@ -193,22 +193,23 @@ pub struct ReconnectRequest {
     pub same_account: bool,
 }
 
-/// The credential after the reconnection, active again, and its version: what the API names to mark it invalid.
+/// The credential after the reconnection, active again, and the authorization its tokens came from: what the API names
+/// to mark it invalid, and how it tells the newer of two reconnections (#255).
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ReconnectResponse {
     pub credential_id: CredentialId,
     pub account: ConnectedAccount,
-    pub version: i64,
+    pub grant: i64,
 }
 
 /// The API marks a credential invalid (#255), so its tokens are no longer read until an Owner reconnects: only while it
-/// still holds `version`, the tokens of the reconnection the API refused.
+/// still holds the tokens of `grant`, the reconnection the API refused, renewed or not.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InvalidateCredentialRequest {
     pub workspace_id: WorkspaceId,
     pub credential_id: CredentialId,
-    pub version: i64,
+    pub grant: i64,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

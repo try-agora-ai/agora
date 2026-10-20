@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  check,
+  foreignKey,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { workspace, workspaceMember } from "../identity/index.ts";
 import { room } from "../rooms/index.ts";
 
@@ -163,6 +174,11 @@ export const connection = pgTable(
     accountEmail: text("account_email"),
     /** The credential's id in the vault, bare (ADR-0013); the vault's own database holds the row. */
     credentialId: uuid("credential_id"),
+    /**
+     * The vault's authorization whose account and person the row shows (#255): the grant of the last reconnection
+     * recorded, so an older one answering late does not write over a newer. Null until the first reconnection.
+     */
+    credentialGrant: bigint("credential_grant", { mode: "number" }),
   },
   (table) => [
     // The target of the composite foreign key of an OAuth state that reconnects the Connection (#255).

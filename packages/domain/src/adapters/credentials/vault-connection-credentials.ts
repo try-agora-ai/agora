@@ -60,8 +60,10 @@ export function createVaultConnectionCredentials(
     async authorizationUrl(input) {
       const body = { provider: input.provider, state: input.state, redirect_uri: input.redirectUri };
       const answer = await post("/v1/oauth/authorization-url", body, CredentialsContract.AuthorizationUrlResponse);
-      if (!answer.ok) throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
-      return answer.value.authorization_url;
+      if (answer.ok) return ok(answer.value.authorization_url);
+      // #255, as the return does (#281): the vault down is the provider down to the Owner, and trying again may work.
+      if (answer.code === "unreachable") return err({ code: "provider_unavailable" as const });
+      throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
     },
 
     async connect(input) {
@@ -111,15 +113,15 @@ export function createVaultConnectionCredentials(
         }
         throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
       }
-      const { account, version } = answer.value;
-      return ok({ account: { id: account.id, name: account.name ?? null, email: account.email ?? null }, version });
+      const { account, grant } = answer.value;
+      return ok({ account: { id: account.id, name: account.name ?? null, email: account.email ?? null }, grant });
     },
 
     async invalidate(input) {
       const body = {
         workspace_id: toPublicId("workspace", input.workspaceId),
         credential_id: toPublicId("credential", input.credentialId),
-        version: input.version,
+        grant: input.grant,
       };
       const answer = await post("/v1/credentials/invalidate", body, CredentialsContract.InvalidateCredentialResponse);
       if (answer.ok) return ok(answer.value.invalidated);

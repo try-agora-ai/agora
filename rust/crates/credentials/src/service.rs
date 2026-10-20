@@ -253,14 +253,14 @@ impl Vault {
         Ok(metadata(row))
     }
 
-    /// Marks the credential invalid while it holds `version` (#255); a credential that moved since, or that this
-    /// workspace has not, stays as it is.
+    /// Marks the credential invalid while it holds the tokens of `grant` (#255), renewed or not; a credential reconnected
+    /// since, or that this workspace has not, stays as it is.
     pub async fn invalidate(
         &self,
         request: InvalidateCredentialRequest,
     ) -> Result<InvalidateCredentialResponse, VaultError> {
         let invalidated =
-            store::invalidate_version(&self.pool, request.workspace_id, request.credential_id, request.version).await?;
+            store::invalidate_grant(&self.pool, request.workspace_id, request.credential_id, request.grant).await?;
         Ok(InvalidateCredentialResponse { invalidated })
     }
 

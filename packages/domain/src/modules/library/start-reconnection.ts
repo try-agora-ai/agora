@@ -18,7 +18,12 @@ export async function startReconnection(
   deps: Pick<Deps, "db" | "clock" | "logger" | "webOrigin" | "connectionCredentials">,
   auth: AuthContext,
   input: { connectionId: string },
-): Promise<Result<{ authorizationUrl: string }, { code: "forbidden" } | { code: "connection_not_found" }>> {
+): Promise<
+  Result<
+    { authorizationUrl: string },
+    { code: "forbidden" } | { code: "connection_not_found" } | { code: "provider_unavailable" }
+  >
+> {
   const now = deps.clock.now();
   const { state, stateHash } = newOAuthState();
   const kept = await deps.db.transaction(async (tx) => {
@@ -43,10 +48,12 @@ export async function startReconnection(
     ...(kept.ok ? { provider: kept.value } : {}),
   });
   if (!kept.ok) return kept;
-  const authorizationUrl = await deps.connectionCredentials.authorizationUrl({
+  const authorized = await deps.connectionCredentials.authorizationUrl({
     provider: kept.value,
     state,
     redirectUri: oauthRedirectUri(deps.webOrigin),
   });
-  return ok({ authorizationUrl });
+  // The state stays unused and expires; the Owner starts again.
+  if (!authorized.ok) return authorized;
+  return ok({ authorizationUrl: authorized.value });
 }

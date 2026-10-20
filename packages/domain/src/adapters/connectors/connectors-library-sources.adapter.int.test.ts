@@ -311,7 +311,7 @@ it("tells the Connectors a Connection was reconnected, reads one that needs it, 
   });
   const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
 
-  expect(await sources.reconnected(WORKSPACE, CONNECTION)).toEqual({ ok: true, value: undefined });
+  expect(await sources.reconnected(WORKSPACE, CONNECTION, true)).toEqual({ ok: true, value: undefined });
   expect(await sources.readSync(WORKSPACE, CONNECTION)).toMatchObject({
     connectionState: "needs_reconnecting",
     reconnectReason: "provider_unauthorized",
@@ -321,7 +321,7 @@ it("tells the Connectors a Connection was reconnected, reads one that needs it, 
     url: "/v1/connectors/reconnected",
     authorization: `Bearer ${TOKEN}`,
     form: undefined,
-    json: { workspace_id: `workspace_${WORKSPACE}`, connection_id: `connection_${CONNECTION}` },
+    json: { workspace_id: `workspace_${WORKSPACE}`, connection_id: `connection_${CONNECTION}`, account_changed: true },
   });
 
   const failing = await fakeConnectors({
@@ -331,9 +331,9 @@ it("tells the Connectors a Connection was reconnected, reads one that needs it, 
   await closers.splice(-1)[0]?.();
   const nowhere = createConnectorsLibrarySources({ url: closed.url, token: TOKEN });
   expect(
-    await createConnectorsLibrarySources({ url: failing.url, token: TOKEN }).reconnected(WORKSPACE, CONNECTION),
+    await createConnectorsLibrarySources({ url: failing.url, token: TOKEN }).reconnected(WORKSPACE, CONNECTION, false),
   ).toEqual({ ok: false, error: { code: "source_unavailable" } });
-  expect(await nowhere.reconnected(WORKSPACE, CONNECTION)).toEqual({
+  expect(await nowhere.reconnected(WORKSPACE, CONNECTION, false)).toEqual({
     ok: false,
     error: { code: "source_unavailable" },
   });

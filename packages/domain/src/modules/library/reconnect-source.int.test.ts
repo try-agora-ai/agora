@@ -103,11 +103,14 @@ it("another Owner reconnects Notion with the same workspace: the credential is r
   expect(await listed(deps, owner.auth)).toEqual([
     { id: connectionId, by: "Grace", at: new Date("2026-02-01T00:00:00.000Z"), account: renamed },
   ]);
-  expect(deps.librarySources.reconnections).toEqual([{ workspaceId: owner.auth.workspaceId, connectionId }]);
+  expect(deps.librarySources.reconnections).toEqual([
+    { workspaceId: owner.auth.workspaceId, connectionId, accountChanged: false },
+  ]);
 });
 
-// fails if: Google Drive is held to the account it was connected with, or "Connected by" stays the one before
-it("reconnecting Google Drive with another account is accepted, and Connected by and the account change", async () => {
+// fails if: Google Drive is held to the account it was connected with, "Connected by" stays the one before, or the
+// Connectors are not told the account changed, so its sync takes what the old account read as read by the new one
+it("reconnecting Google Drive with another account is accepted, Connected by and the account change, and the Connectors know", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const other = await personIn(deps, owner.auth.workspaceId, grace, "owner");
@@ -116,6 +119,37 @@ it("reconnecting Google Drive with another account is accepted, and Connected by
   const result = await reconnectAs(deps, other.auth, connectionId, graceAtGoogle);
 
   expect(result).toEqual({ ok: true, value: { connectionId, provider: "google_drive", reconnected: true } });
+  expect(credentialsOf(deps)).toEqual([{ connectionId, account: graceAtGoogle, status: "active" }]);
+  expect((await listed(deps, owner.auth)).map(({ by, account }) => ({ by, account }))).toEqual([
+    { by: "Grace", account: graceAtGoogle },
+  ]);
+  expect(deps.librarySources.reconnections).toEqual([
+    { workspaceId: owner.auth.workspaceId, connectionId, accountChanged: true },
+  ]);
+});
+
+// fails if: the answer of an older reconnection, arriving after a newer one, writes its account and "Connected by"
+// over the newer's, so the Connection shows an account other than the one in the vault
+it("of two reconnections, the Connection keeps the account and the person of the one the vault kept last", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const other = await personIn(deps, owner.auth.workspaceId, grace, "owner");
+  const connectionId = await connect(deps, owner.auth, "google_drive", adaAtGoogle);
+  const approved = async (auth: AuthContext, account: ConnectedAccount) => {
+    const started = await startReconnection(deps, auth, { connectionId });
+    if (!started.ok) throw new Error(started.error.code);
+    return deps.connectionCredentials.approve(started.value.authorizationUrl, account);
+  };
+  const olderBack = await approved(owner.auth, adaAtGoogle);
+  const newerBack = await approved(other.auth, graceAtGoogle);
+  const held = deps.connectionCredentials.holdNextAnswer();
+
+  const older = completeConnection(deps, owner.auth, olderBack);
+  await held.arrived;
+  const newer = await completeConnection(deps, other.auth, newerBack);
+  held.release();
+
+  expect([(await older).ok, newer.ok]).toEqual([true, true]);
   expect(credentialsOf(deps)).toEqual([{ connectionId, account: graceAtGoogle, status: "active" }]);
   expect((await listed(deps, owner.auth)).map(({ by, account }) => ({ by, account }))).toEqual([
     { by: "Grace", account: graceAtGoogle },

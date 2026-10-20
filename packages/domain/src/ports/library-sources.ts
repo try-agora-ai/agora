@@ -104,8 +104,13 @@ export type LibrarySources = {
   readSync(workspaceId: string, connectionId: string): Promise<SourceSync | undefined>;
   /**
    * An Owner reconnected the Connection (#255): its connector no longer needs reconnecting, and its cycles go on from
-   * where they stopped. A Connection without a connector yet has nothing to resume. `source_unavailable` when the
-   * Connectors could not be asked or did not take it.
+   * where they stopped; with `accountChanged`, another account than before (Google Drive), its sync loads everything
+   * again. A Connection without a connector yet has nothing to resume. `source_unavailable` when the Connectors could
+   * not be asked or did not take it.
    */
-  reconnected(workspaceId: string, connectionId: string): Promise<Result<void, SourceUnavailable>>;
+  reconnected(
+    workspaceId: string,
+    connectionId: string,
+    accountChanged: boolean,
+  ): Promise<Result<void, SourceUnavailable>>;
 };

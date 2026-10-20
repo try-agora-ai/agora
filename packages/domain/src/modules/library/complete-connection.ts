@@ -172,17 +172,22 @@ async function reconnect(
   const recorded = await deps.db.transaction(async (tx) => {
     // ADR-0026, as for a new Connection: the role read again under the workspace row, in the transaction that writes.
     const role = await holdActiveRole(tx, auth, auth.userId);
-    if (!role || !canManageLibrary({ role })) return false;
-    await setReconnectedConnection(tx, auth, { id: connection.id, now, account: replaced.value.account });
-    return true;
+    if (!role || !canManageLibrary({ role })) return "forbidden" as const;
+    const written = await setReconnectedConnection(tx, auth, {
+      id: connection.id,
+      now,
+      account: replaced.value.account,
+      grant: replaced.value.grant,
+    });
+    return written ? ("recorded" as const) : ("superseded" as const);
   });
-  if (!recorded) {
-    // The tokens of a person demoted during the exchange are not read: the credential is marked invalid, unless an
-    // Owner replaced it again meanwhile, and the Connection waits for an Owner to reconnect it.
+  if (recorded === "forbidden") {
+    // The tokens of a person demoted during the exchange are not read: the credential is marked invalid, renewed or
+    // not, unless an Owner reconnected it again meanwhile, and the Connection waits for an Owner to reconnect it.
     const invalidated = await deps.connectionCredentials.invalidate({
       workspaceId: auth.workspaceId,
       credentialId: connection.credentialId,
-      version: replaced.value.version,
+      grant: replaced.value.grant,
     });
     if (!invalidated.ok) {
       deps.logger.warn("connection credential not invalidated", {
@@ -192,8 +197,14 @@ async function reconnect(
     }
     return err({ code: "forbidden" });
   }
-  // The credential works again; the Connectors leave "needs reconnecting" and resume its cycles from where they were.
-  const resumed = await deps.librarySources.reconnected(auth.workspaceId, connection.id);
+  // A newer reconnection is recorded already: its tokens are the vault's, the row shows its account and person, and it
+  // tells the Connectors itself.
+  if (recorded === "superseded")
+    return ok({ connectionId: connection.id, provider: input.provider, reconnected: true });
+  // The credential works again; the Connectors leave "needs reconnecting" and resume its cycles from where they were,
+  // or, for Google Drive with another account, load it again: what the old account read is not the new one's.
+  const accountChanged = replaced.value.account.id !== connection.accountId;
+  const resumed = await deps.librarySources.reconnected(auth.workspaceId, connection.id, accountChanged);
   if (!resumed.ok) return err({ code: "provider_unavailable" });
   return ok({ connectionId: connection.id, provider: input.provider, reconnected: true });
 }

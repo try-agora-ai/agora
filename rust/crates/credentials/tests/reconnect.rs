@@ -1,6 +1,6 @@
 //! The reconnection in the vault (#255): the code of a new authorization exchanged into the credential a Connection
 //! already has, against a fake provider on the network and the real Postgres; and the credential marked invalid by
-//! the API, only while it holds the version the API names.
+//! the API, only while it holds the authorization the API names.
 #![cfg(test)]
 
 mod common;
@@ -134,10 +134,10 @@ async fn google_drive_reconnected_with_another_account_takes_it() {
     );
 }
 
-// fails if: the API's invalidation marks a credential that changed after the version it names, or does not mark the
-// one that still holds it
+// fails if: the API's invalidation marks a credential reconnected after the authorization it names, or does not mark
+// the one that still holds it
 #[tokio::test]
-async fn the_api_marks_the_credential_invalid_only_while_it_holds_the_version_it_names() {
+async fn the_api_marks_the_credential_invalid_only_while_it_holds_the_authorization_it_names() {
     let (provider, vault) = setup().await;
     let (ws, credential) = connected(&provider, &vault, "google_drive", "ada").await;
     let first_code = provider.code_for(account("grace"));
@@ -152,21 +152,44 @@ async fn the_api_marks_the_credential_invalid_only_while_it_holds_the_version_it
         &reconnect_body(&ws, &credential, "google_drive", &second_code, false),
     )
     .await;
-    let invalidate = |version: &Value| json!({ "workspace_id": ws, "credential_id": credential, "version": version });
+    let invalidate = |grant: &Value| json!({ "workspace_id": ws, "credential_id": credential, "grant": grant });
 
     let (stale, stale_body) = vault
-        .post_as("/v1/credentials/invalidate", &invalidate(&first["version"]), Some(API))
+        .post_as("/v1/credentials/invalidate", &invalidate(&first["grant"]), Some(API))
         .await;
     let (still, _) = vault.read_token(&ws, &credential).await;
     let (current, current_body) = vault
-        .post_as("/v1/credentials/invalidate", &invalidate(&second["version"]), Some(API))
+        .post_as("/v1/credentials/invalidate", &invalidate(&second["grant"]), Some(API))
         .await;
     let (after, after_body) = vault.read_token(&ws, &credential).await;
 
-    assert_ne!(first["version"], second["version"]);
+    assert_ne!(first["grant"], second["grant"]);
     assert_eq!((stale, &stale_body), (200, &json!({ "invalidated": false })));
     assert_eq!(still, 200);
     assert_eq!((current, &current_body), (200, &json!({ "invalidated": true })));
+    assert_eq!((after, after_body["code"].as_str()), (409, Some("credential_invalid")));
+}
+
+// fails if: a renewal between the reconnection and the API's invalidation keeps the refused authorization's tokens
+// readable, because the invalidation names something the renewal moves
+#[tokio::test]
+async fn a_renewal_after_the_reconnection_does_not_keep_the_refused_authorization_from_being_invalidated() {
+    let (provider, vault) = setup().await;
+    let (ws, credential) = connected(&provider, &vault, "google_drive", "ada").await;
+    provider.set_expires_in(60);
+    let code = provider.code_for(account("grace"));
+    let (_, reconnected) = reconnect(&vault, &reconnect_body(&ws, &credential, "google_drive", &code, false)).await;
+    provider.set_expires_in(3600);
+    let (renewed, _) = vault.read_token(&ws, &credential).await;
+
+    let invalidate = json!({ "workspace_id": ws, "credential_id": credential, "grant": reconnected["grant"] });
+    let (status, body) = vault
+        .post_as("/v1/credentials/invalidate", &invalidate, Some(API))
+        .await;
+    let (after, after_body) = vault.read_token(&ws, &credential).await;
+
+    assert_eq!((renewed, provider.refreshes()), (200, 1));
+    assert_eq!((status, &body), (200, &json!({ "invalidated": true })));
     assert_eq!((after, after_body["code"].as_str()), (409, Some("credential_invalid")));
 }
 
@@ -186,7 +209,7 @@ async fn a_refused_code_keeps_the_credential_and_only_the_api_reconnects_or_inva
             Some(CONNECTORS),
         )
         .await;
-    let invalidate = json!({ "workspace_id": ws, "credential_id": credential, "version": 0 });
+    let invalidate = json!({ "workspace_id": ws, "credential_id": credential, "grant": 0 });
     let (invalidated, _) = vault
         .post_as("/v1/credentials/invalidate", &invalidate, Some(CONNECTORS))
         .await;

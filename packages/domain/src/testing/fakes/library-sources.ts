@@ -27,7 +27,7 @@ export class FakeLibrarySources implements LibrarySources {
   private readonly syncs = new Map<string, SourceSync>();
   private unavailable = false;
   /** The Connections whose reconnection reached the Connectors (#255), in order. */
-  readonly reconnections: Array<{ workspaceId: string; connectionId: string }> = [];
+  readonly reconnections: Array<{ workspaceId: string; connectionId: string; accountChanged: boolean }> = [];
   private readonly needingReconnection = new Map<string, ReconnectReason>();
   private connectorsDown = false;
 
@@ -97,9 +97,9 @@ export class FakeLibrarySources implements LibrarySources {
     this.connectorsDown = true;
   }
 
-  async reconnected(workspaceId: string, connectionId: string) {
+  async reconnected(workspaceId: string, connectionId: string, accountChanged: boolean) {
     if (this.connectorsDown) return err({ code: "source_unavailable" as const });
-    this.reconnections.push({ workspaceId, connectionId });
+    this.reconnections.push({ workspaceId, connectionId, accountChanged });
     const known = this.connectors.some(
       (each) => each.workspaceId === workspaceId && each.connectionId === connectionId,
     );

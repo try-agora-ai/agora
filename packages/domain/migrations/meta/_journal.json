@@ -155,6 +155,13 @@
       "when": 1792518109021,
       "tag": "0021_oauth_reconnect",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1792523932409,
+      "tag": "0022_connection_credential_grant",
+      "breakpoints": true
     }
   ]
 }

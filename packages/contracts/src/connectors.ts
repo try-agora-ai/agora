@@ -94,9 +94,14 @@ const SelectionRequest = z.strictObject({
 });
 
 /**
- * Body of `POST /v1/connectors/reconnected` (#255): an Owner reconnected the Connection, whose credential works again.
+ * Body of `POST /v1/connectors/reconnected` (#255): an Owner reconnected the Connection, whose credential works again,
+ * and whether with another account than before (Google Drive), whose sync then loads everything again.
  */
-const ReconnectedRequest = z.strictObject({ workspace_id: CoreContract.WorkspaceId, connection_id: ConnectionId });
+const ReconnectedRequest = z.strictObject({
+  workspace_id: CoreContract.WorkspaceId,
+  connection_id: ConnectionId,
+  account_changed: z.boolean(),
+});
 
 /**
  * How the connector's sync stands, with its documents, how many were cut at the ceiling, how many failed, and how many

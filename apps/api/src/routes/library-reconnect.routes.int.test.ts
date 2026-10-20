@@ -123,7 +123,7 @@ it("an Owner reconnects Notion: another workspace goes back with reconnect_other
     { id: connectionId, account: acmeWiki },
   ]);
   expect(deps.librarySources.reconnections).toEqual([
-    { workspaceId: owner.workspaceId, connectionId: fromPublicId("connection", connectionId) },
+    { workspaceId: owner.workspaceId, connectionId: fromPublicId("connection", connectionId), accountChanged: false },
   ]);
 });
 
@@ -163,6 +163,24 @@ it("the sync of a Connection whose credential stopped working reads needs_reconn
   );
 
   expect(sync).toMatchObject({ connectionState: "needs_reconnecting", reconnectReason: "provider_unauthorized" });
+});
+
+// fails if: the vault that cannot be reached when a reconnection starts answers 500 instead of provider_unavailable
+it("a reconnection started while the vault cannot be reached is refused with provider_unavailable", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const connectionId = await connectNotion(app, deps, owner.session);
+  const withoutVault = createApp({
+    ...deps,
+    connectionCredentials: createVaultConnectionCredentials({ url: await closedPort(), token: "token" }),
+  });
+  // Signed in already: the real fetch from here on, so the call goes to the closed port as in production.
+  deps.oauth.restore();
+
+  const body = await expectJson(await startReconnect(withoutVault, owner.session, connectionId), 503, Problem);
+
+  expect(body.code).toBe("provider_unavailable");
 });
 
 // fails if: the vault or the Connectors that cannot be reached during a reconnection answer 500 instead of sending

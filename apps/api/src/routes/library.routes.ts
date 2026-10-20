@@ -54,6 +54,7 @@ type LibraryError =
   | { code: "connection_not_found" }
   | { code: "root_not_found" }
   | { code: "source_unavailable" }
+  | { code: "provider_unavailable" }
   | { code: "file_too_large" }
   | { code: "file_type_not_supported" };
 
@@ -150,6 +151,13 @@ function libraryProblem(c: Context, deps: Deps, error: LibraryError) {
         status: 503,
         code: "source_unavailable",
         title: "The source did not answer",
+        detail: "Try again in a few minutes.",
+      });
+    case "provider_unavailable":
+      return problem(c, {
+        status: 503,
+        code: "provider_unavailable",
+        title: "The connection could not be started",
         detail: "Try again in a few minutes.",
       });
     case "file_too_large":

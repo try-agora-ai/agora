@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -159,14 +159,14 @@ export async function insertSourceConnection(
 
 /**
  * The Connection was reconnected (#255): the person who did it, when, and the account that authorized now. The
- * credential is the same; the vault replaced its tokens.
+ * credential is the same; the vault replaced its tokens. False when a newer reconnection is recorded already.
  */
 export async function setReconnectedConnection(
   tx: Tx,
   auth: AuthContext,
-  row: { id: string; now: Date; account: ConnectedAccount },
-): Promise<void> {
-  await tx
+  row: { id: string; now: Date; account: ConnectedAccount; grant: number },
+): Promise<boolean> {
+  const updated = await tx
     .update(connection)
     .set({
       connectedBy: auth.userId,
@@ -174,13 +174,23 @@ export async function setReconnectedConnection(
       accountId: row.account.id,
       accountName: row.account.name,
       accountEmail: row.account.email,
+      credentialGrant: row.grant,
     })
-    .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, row.id)));
+    .where(
+      and(
+        inWorkspace(connection.workspaceId, auth),
+        eq(connection.id, row.id),
+        // #255: only a newer authorization than the one recorded, so the row shows the account the vault holds.
+        or(isNull(connection.credentialGrant), lt(connection.credentialGrant, row.grant)),
+      ),
+    )
+    .returning({ id: connection.id });
+  return updated.length === 1;
 }
 
 /**
  * A Connection to Notion (#251) or Google Drive (#253) with what its connector needs: its provider, its data source,
- * once created, and its credential.
+ * once created, its credential, and the account at the provider it shows (#255).
  */
 export type SyncedConnectionRecord = {
   id: string;
@@ -188,6 +198,7 @@ export type SyncedConnectionRecord = {
   provider: OAuthProvider;
   dataSourceId: string | null;
   credentialId: string;
+  accountId: string | null;
 };
 
 /** The active Connection to Notion or Google Drive `connectionId` of the caller's workspace, if there is one. */
@@ -197,7 +208,12 @@ export async function findSyncedConnection(
   connectionId: string,
 ): Promise<SyncedConnectionRecord | undefined> {
   const [row] = await db
-    .select({ ...columns, kind: connection.kind, credentialId: connection.credentialId })
+    .select({
+      ...columns,
+      kind: connection.kind,
+      credentialId: connection.credentialId,
+      accountId: connection.accountId,
+    })
     .from(connection)
     .where(
       and(

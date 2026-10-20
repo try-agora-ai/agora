@@ -18,7 +18,7 @@ export async function startConnection(
   deps: Pick<Deps, "db" | "clock" | "logger" | "webOrigin" | "connectionCredentials">,
   auth: AuthContext,
   input: { provider: OAuthProvider },
-): Promise<Result<{ authorizationUrl: string }, { code: "forbidden" }>> {
+): Promise<Result<{ authorizationUrl: string }, { code: "forbidden" } | { code: "provider_unavailable" }>> {
   const now = deps.clock.now();
   const { state, stateHash } = newOAuthState();
   const kept = await deps.db.transaction(async (tx) => {
@@ -36,10 +36,12 @@ export async function startConnection(
   });
   logConnectionStep(deps, auth, "started", { provider: input.provider, outcome: kept.ok ? "ok" : kept.error.code });
   if (!kept.ok) return kept;
-  const authorizationUrl = await deps.connectionCredentials.authorizationUrl({
+  const authorized = await deps.connectionCredentials.authorizationUrl({
     provider: input.provider,
     state,
     redirectUri: oauthRedirectUri(deps.webOrigin),
   });
-  return ok({ authorizationUrl });
+  // The state stays unused and expires; the Owner starts again.
+  if (!authorized.ok) return authorized;
+  return ok({ authorizationUrl: authorized.value });
 }

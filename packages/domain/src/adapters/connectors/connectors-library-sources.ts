@@ -184,10 +184,11 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
       throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
     },
 
-    async reconnected(workspaceId, connectionId) {
+    async reconnected(workspaceId, connectionId, accountChanged) {
       const body: ReconnectedRequest = {
         workspace_id: toPublicId("workspace", workspaceId),
         connection_id: toPublicId("connection", connectionId),
+        account_changed: accountChanged,
       };
       // #255: the Owner sees the reconnection fail and tries again, rather than a 500, when the Connectors are down.
       try {

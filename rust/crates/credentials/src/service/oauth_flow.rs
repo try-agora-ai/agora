@@ -92,7 +92,7 @@ impl Vault {
         Ok(ReconnectResponse {
             credential_id: row.id,
             account: row.account,
-            version: row.version,
+            grant: row.grant,
         })
     }
 }
