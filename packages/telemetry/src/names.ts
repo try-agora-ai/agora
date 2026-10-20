@@ -130,6 +130,9 @@ export const METRIC_DRIVE_CALLS = "agora.drive.calls";
 export const ATTR_AGORA_DRIVE_API = "agora.drive.api";
 export const ATTR_AGORA_DRIVE_RESULT = "agora.drive.result";
 
+/** #254: the lag of each incremental cycle of a Google Drive connector, in seconds, the time since the one before. */
+export const METRIC_DRIVE_CYCLE_LAG = "agora.drive.cycle.lag";
+
 /**
  * #245: the access granted to Collections that is active now, across the workspaces: never a workspace's id as an
  * attribute (ADR-0014). A workspace's own count is in the log line of each grant and revocation.

@@ -45,7 +45,8 @@ export async function startConnectorSync(
 
 /**
  * The sync `syncId` ends, synced or in error, once: a second call, or one for a sync a newer one replaced, changes
- * nothing and returns undefined.
+ * nothing and returns undefined. A synced sync can still end in error, when one of its cycles cannot read the source
+ * (#252, #254).
  */
 export async function finishConnectorSync(
   db: Db,
@@ -65,7 +66,9 @@ export async function finishConnectorSync(
         eq(connector.workspaceId, workspaceId),
         eq(connector.id, connectorId),
         eq(connector.syncId, end.syncId),
-        eq(connector.syncStatus, "syncing"),
+        end.errorCode === null
+          ? eq(connector.syncStatus, "syncing")
+          : inArray(connector.syncStatus, ["syncing", "synced"]),
       ),
     )
     .returning();

@@ -1,6 +1,6 @@
 import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.ts";
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
@@ -65,8 +65,17 @@ afterAll(async () => {
   await env?.teardown();
 });
 
+/** The syncs every test started: a synced connector's workflow goes on with its cycles (#254), and ends with the test. */
+const startedSyncs: string[] = [];
+afterEach(async () => {
+  for (const syncId of startedSyncs.splice(0)) {
+    const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+    if ((await handle.describe()).status.name === "RUNNING") await handle.terminate("the test ended");
+  }
+});
+
 /** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
-function connectors() {
+function connectors(options: { driveCycleMs?: number } = {}) {
   vault.keep({
     workspaceId: toPublicId("workspace", workspaceA),
     credentialId: toPublicId("credential", credentialId),
@@ -93,12 +102,14 @@ function connectors() {
     syncLauncher: {
       launch: async (input) => {
         started.syncs.push(input.syncId);
+        startedSyncs.push(input.syncId);
         await realSyncLauncher.launch(input);
       },
       close: () => Promise.resolve(),
     },
     driveWaits,
     driveCalls,
+    ...(options.driveCycleMs === undefined ? {} : { driveCycleMs: options.driveCycleMs }),
     logs,
   });
   return { app: createApp(deps, { apiToken: API_TOKEN }), deps, started, driveWaits, driveCalls, logs };
@@ -141,9 +152,17 @@ async function readSync({ app }: Connectors) {
   return ConnectorsContract.SyncResponse.parse(await response.json());
 }
 
+/** Resolves once the connector's sync is no longer `syncing`: its initial load ended, synced or in error. */
+async function loaded(connectors: Connectors): Promise<void> {
+  await expect
+    .poll(async () => (await readSync(connectors)).status, { timeout: 60_000, interval: 50 })
+    .not.toBe("syncing");
+}
+
 /**
- * Runs the workers until the sync's workflows and then every upsert they put on the queue have ended: when this
- * returns, the Core kept all it will keep. Returns the workflows' histories.
+ * Runs the workers until the sync's workflows ended their initial load (a superseded one ends; the connector's own goes
+ * on with its cycles) and then every upsert they put on the queue has ended: when this returns, the Core kept all it
+ * will keep. Returns the workflows' histories.
  */
 async function settle(connectors: Connectors) {
   const upsertWorker = await upsertWorkerFor(env, connectors.deps);
@@ -153,7 +172,7 @@ async function settle(connectors: Connectors) {
       const histories: unknown[] = [];
       for (const syncId of connectors.started.syncs) {
         const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
-        await handle.result();
+        await Promise.race([handle.result(), loaded(connectors)]);
         histories.push(await handle.fetchHistory());
       }
       for (const upsertId of connectors.started.upserts) {
@@ -165,6 +184,16 @@ async function settle(connectors: Connectors) {
     }),
   );
 }
+
+/** Runs both workers, as the service does, until `until` resolves: a synced connector's cycles go on meanwhile. */
+async function running<T>(connectors: Connectors, until: () => Promise<T>): Promise<T> {
+  const upsertWorker = await upsertWorkerFor(env, connectors.deps);
+  const syncWorker = await syncWorkerFor(env, connectors.deps);
+  return upsertWorker.runUntil(() => syncWorker.runUntil(until));
+}
+
+/** A cycle every 200 ms: a test sees one go by without waiting the 5 minutes of the configuration. */
+const FAST_CYCLE_MS = 200;
 
 /** The Owner selects `rootIds`, and the sync runs to its end. */
 async function selectAndSync(connectors: Connectors, rootIds: string[]) {
@@ -566,4 +595,23 @@ it("the token never shows in the logs, the workflows' history, the tables nor th
   ]) {
     expect(text).not.toContain("canary-drive-token");
   }
+});
+
+// #254: once synced, the connector keeps the Core up to date with Drive, cycle after cycle, by its changes.
+
+// fails if: a file deleted in Drive stays in the search after the next cycle, or the state still counts it
+it("a file deleted in Drive leaves the search in the next cycle", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+  expect(core.search("parking badge")).toHaveLength(1);
+
+  drive.delete(ACME_DRIVE.parking);
+  await running(service, () =>
+    expect.poll(() => core.removed, { timeout: 30_000, interval: 100 }).toEqual([node(ACME_DRIVE.parking)]),
+  );
+
+  expect(core.search("parking badge")).toEqual([]);
+  expect(core.search("30 days of vacation")).toHaveLength(1);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 10, failed: 0 });
 });

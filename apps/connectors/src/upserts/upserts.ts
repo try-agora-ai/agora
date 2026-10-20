@@ -127,6 +127,24 @@ export async function failUpsert(
   return finished && { status: "failed", attempts: finished.attempts, queueMs: queueMs(finished) };
 }
 
+/**
+ * #254: the request of the upsert `upsertId`, as it went on the queue, unless the Core refused it or its payload is
+ * gone: a document of the same version goes again with other parents, and the Core, finding the same text, embeds
+ * nothing again (ADR-0042).
+ */
+export async function payloadOfUpsert(
+  deps: Pick<Deps, "db" | "blobs">,
+  workspaceId: string,
+  upsertId: string,
+): Promise<CoreUpsertRequest | undefined> {
+  const row = await findUpsert(deps.db, workspaceId, upsertId);
+  if (row === undefined || row.status === "failed") return undefined;
+  const payload = await deps.blobs.get(row.payloadKey);
+  if (payload === undefined) return undefined;
+  const request = CoreContract.UpsertDocumentRequest.safeParse(parseJson(payload));
+  return request.success ? request.data : undefined;
+}
+
 /** What the queue knows of a document's last trip to the Core, in its workspace only. */
 export async function getDocumentUpsert(
   deps: Pick<Deps, "db">,

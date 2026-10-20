@@ -58,6 +58,8 @@ const ConnectorsEnv = z
     CONNECTORS_GOOGLE_SHEETS_API_URL: z.url({ protocol: /^https?$/ }).default("https://sheets.googleapis.com"),
     CONNECTORS_GOOGLE_DRIVE_MIN_INTERVAL_MS: ms(100),
     CONNECTORS_GOOGLE_SHEETS_MIN_INTERVAL_MS: ms(1_000),
+    /** #254: once its initial load ended, a Google Drive connector asks Drive what changed this often (no push, #2). */
+    CONNECTORS_GOOGLE_DRIVE_CYCLE_INTERVAL_MS: ms(300_000),
     /** How many syncs read their sources at a time, on one worker. */
     CONNECTORS_SYNC_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(2),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
@@ -148,6 +150,7 @@ export function loadConfig(env: Env = process.env) {
       },
     },
     sync: { concurrency: parsed.CONNECTORS_SYNC_CONCURRENCY },
+    driveCycleMs: parsed.CONNECTORS_GOOGLE_DRIVE_CYCLE_INTERVAL_MS,
     logLevel: parsed.LOG_LEVEL,
   };
 }

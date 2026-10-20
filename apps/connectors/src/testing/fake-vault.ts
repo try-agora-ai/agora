@@ -42,6 +42,17 @@ export class FakeVault {
     return this;
   }
 
+  /**
+   * The vault renewed the credential's access token at the provider (#247: it does on a read, close to the token's
+   * end), and hands out `accessToken` from now on.
+   */
+  renew(credentialId: string, accessToken: string): this {
+    const found = this.#credentials.find((each) => each.credentialId === credentialId);
+    if (!found) throw new Error(`FakeVault: no credential ${credentialId}`);
+    found.accessToken = accessToken;
+    return this;
+  }
+
   async close(): Promise<void> {
     this.#server.closeAllConnections();
     this.#server.close();

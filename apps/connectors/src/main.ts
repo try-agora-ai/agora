@@ -5,6 +5,7 @@ import { applyMigrations, ensureDatabase } from "@agora/domain/migrate";
 import {
   exportLog,
   recordDriveCall,
+  recordDriveCycleLag,
   recordNotionCall,
   recordUpsertEnd,
   shutdownTelemetry,
@@ -101,10 +102,12 @@ const deps: Deps = {
       recordCall: recordDriveCall,
     }),
   syncLauncher: createTemporalSyncLauncher(config.temporal),
+  driveCycleMs: config.driveCycleMs,
   clock: systemClock,
   logger,
   upsertRetry: config.upsert.retry,
   recordUpsertEnd,
+  recordDriveCycleLag,
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.
