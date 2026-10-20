@@ -73,6 +73,38 @@ it("a member sees the Room's Collections and who added each, without Add collect
   expect(within(panel).queryByRole("button", { name: "Remove Sales playbook" })).toBeNull();
 });
 
+// fails if: the panel or the dialog leaves out where the items of a Collection come from, or the dialog how many it
+// has (#285)
+it("the panel and Add Collections say where the items of each Collection come from", async () => {
+  renderRoom({
+    [COLLECTIONS]: {
+      status: 200,
+      body: {
+        collections: [{ ...linked(SALES, "Sales playbook"), connectionKinds: ["notion", "google_drive", "files"] }],
+      },
+    },
+    [LINKABLE]: {
+      status: 200,
+      body: {
+        collections: [{ id: ONBOARDING, name: "Onboarding", connectionKinds: ["google_drive", "files"], itemCount: 3 }],
+      },
+    },
+  });
+
+  const panel = await openCollections();
+  expect(await within(panel).findByText("Notion, Google Drive and Files · Added by Ada Lovelace")).toBeTruthy();
+  fireEvent.click(within(panel).getByRole("button", { name: "Add collection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  const option = (name: string) =>
+    within(dialog)
+      .getByRole("checkbox", { name: new RegExp(name) })
+      .closest("label");
+  await within(dialog).findByRole("checkbox", { name: /Onboarding/ });
+  expect(within(option("Onboarding") ?? dialog).getByText("From Google Drive and Files · 3 items")).toBeTruthy();
+  // The Room's list says where a Collection in the Room comes from, not how many items it has.
+  expect(within(option("Sales playbook") ?? dialog).getByText("From Notion, Google Drive and Files")).toBeTruthy();
+});
+
 // fails if: the admin cannot add a Collection, is offered one the Room already uses, or the line does not show
 it("an admin adds a Collection: the dialog marks the one already in the Room, and the line joins the conversation", async () => {
   const api = renderRoom({

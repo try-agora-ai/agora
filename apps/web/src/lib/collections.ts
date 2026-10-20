@@ -53,6 +53,20 @@ export function itemPath(item: Item, dataSources: DataSource[] | null, ancestors
   return [...(source === undefined ? [] : [source]), ...ancestors, kindLabel(item.nodeKind)].join(" · ");
 }
 
+type ConnectionKind = "notion" | "google_drive" | "files";
+
+const CONNECTION_NAMES: Record<ConnectionKind, string> = {
+  notion: "Notion",
+  google_drive: "Google Drive",
+  files: "Files",
+};
+
+/** #285: "Notion, Google Drive and Files", the kinds of Connection the items of a Collection come from. */
+export const connectionKindsText = (kinds: ConnectionKind[]) => listOf(kinds.map((kind) => CONNECTION_NAMES[kind]));
+
+/** "5 items", "1 item". */
+export const itemCountText = (count: number) => (count === 1 ? "1 item" : `${count} items`);
+
 /** "Oct 5, 2026". */
 export const dayOf = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });

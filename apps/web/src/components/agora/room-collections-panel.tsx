@@ -1,6 +1,7 @@
 import { Layers, LayersPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LinkedCollection as Linked } from "@/hooks/use-room-collections.ts";
+import { connectionKindsText } from "@/lib/collections.ts";
 import { LinkedCollection } from "./linked-collection.tsx";
 import { Notice } from "./notice.tsx";
 import { SidePanelHeader } from "./side-panel-header.tsx";
@@ -73,6 +74,7 @@ export function RoomCollectionsPanel({
               <LinkedCollection
                 key={collection.id}
                 name={collection.name}
+                origin={connectionKindsText(collection.connectionKinds)}
                 addedBy={nameOf(collection.linkedBy)}
                 view={isAdmin ? "admin" : "member"}
                 onRemove={() => onRemove(collection)}
