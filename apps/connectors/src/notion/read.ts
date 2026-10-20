@@ -140,7 +140,7 @@ export async function readDatabase(
 }
 
 /** Where an object sits, a block followed up to the page or database that holds it; `unknown` if that fails. */
-async function resolve(api: NotionApi, parent: ParentRef): Promise<Exclude<ParentRef, { kind: "block" }>> {
+export async function resolve(api: NotionApi, parent: ParentRef): Promise<Exclude<ParentRef, { kind: "block" }>> {
   let current = parent;
   for (let step = 0; current.kind === "block"; step++) {
     if (step === MAX_BLOCK_PARENTS) return { kind: "unknown" };

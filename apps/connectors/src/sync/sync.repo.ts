@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
 import { connector, documentUpsert, notionNode } from "../db/schema.ts";
 
@@ -39,7 +39,25 @@ export async function startConnectorSync(
       syncStartedAt: sync.now,
       syncFinishedAt: null,
       syncErrorCode: null,
+      // #252: the first cycle reads what was edited since the selection; what the load read before an edit is read again.
+      changesSince: sync.now,
     })
+    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId)));
+}
+
+/**
+ * #252: the cycle of the sync `syncId` looked at Notion from `since`: the next one goes on from there. Never back, so a
+ * cycle retried after a later one did does not read the same edits again for nothing.
+ */
+export async function advanceChangesSince(
+  tx: Tx,
+  workspaceId: string,
+  connectorId: string,
+  since: Date,
+): Promise<void> {
+  await tx
+    .update(connector)
+    .set({ changesSince: sql`greatest(${connector.changesSince}, ${since.toISOString()}::timestamptz)` })
     .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId)));
 }
 
@@ -98,7 +116,10 @@ const NODES_PER_INSERT = 1_000;
 
 /**
  * Puts the nodes on the work list of the sync `syncId`. A node another sync reached before is put back, with the
- * parents of this one; a node this sync already has stays as it is, so a page reached twice is read once.
+ * parents of this one; a node this sync already has stays as it is, so a page reached twice is read once, unless it
+ * was read or taken out and now sits elsewhere: a page moved inside the selection takes the pages under it along (#252).
+ * A node the sweep took out, or is taking out, is put back wherever it sits: a page that comes back to the selection
+ * brings the pages under it back too (#252).
  */
 export async function queueNodes(
   tx: Tx,
@@ -144,8 +165,74 @@ async function insertNodes(
         status: "pending",
         failureCode: null,
       },
-      setWhere: ne(notionNode.syncId, nodes.syncId),
+      setWhere: sql`${notionNode.syncId} <> ${nodes.syncId} or ${notionNode.status} in ('removing', 'removed') or (${notionNode.status} <> 'pending' and ${notionNode.parents} <> excluded.parents)`,
     });
+}
+
+/**
+ * #252: puts back on the work list of the sync `syncId` nodes a cycle found edited, or under a new place, with their
+ * parents now. A node already pending on this sync stays as it is; any other, read, failed, removed or of an older
+ * sync, is read again.
+ */
+export async function requeueNodes(
+  tx: Tx,
+  workspaceId: string,
+  connectorId: string,
+  nodes: { syncId: string; now: Date; ids: () => string; items: NodeToSync[] },
+): Promise<void> {
+  for (let start = 0; start < nodes.items.length; start += NODES_PER_INSERT) {
+    await tx
+      .insert(notionNode)
+      .values(
+        nodes.items.slice(start, start + NODES_PER_INSERT).map((item) => ({
+          id: nodes.ids(),
+          workspaceId,
+          connectorId,
+          nodeId: item.nodeId,
+          kind: item.kind,
+          parents: item.parents,
+          syncId: nodes.syncId,
+          status: "pending" as const,
+          createdAt: nodes.now,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [notionNode.workspaceId, notionNode.connectorId, notionNode.nodeId],
+        set: {
+          parents: sql`excluded.parents`,
+          kind: sql`excluded.kind`,
+          syncId: sql`excluded.sync_id`,
+          status: "pending",
+          failureCode: null,
+        },
+        setWhere: sql`${notionNode.syncId} <> ${nodes.syncId} or ${notionNode.status} <> 'pending'`,
+      });
+  }
+}
+
+/** #252: the connector's nodes among `nodeIds`, whatever their sync or status, read 1,000 ids at a time. */
+export async function nodesByNodeId(
+  db: Db | Tx,
+  workspaceId: string,
+  connectorId: string,
+  nodeIds: string[],
+): Promise<NotionNodeRow[]> {
+  const rows: NotionNodeRow[] = [];
+  for (let start = 0; start < nodeIds.length; start += NODES_PER_INSERT) {
+    rows.push(
+      ...(await db
+        .select()
+        .from(notionNode)
+        .where(
+          and(
+            eq(notionNode.workspaceId, workspaceId),
+            eq(notionNode.connectorId, connectorId),
+            inArray(notionNode.nodeId, nodeIds.slice(start, start + NODES_PER_INSERT)),
+          ),
+        )),
+    );
+  }
+  return rows;
 }
 
 /** The next nodes the sync `syncId` has still to read, the oldest first. */
@@ -171,16 +258,20 @@ export async function pendingNodes(
     .limit(limit);
 }
 
-/** The node, still pending on the work list of `syncId`, was read and its document launched on the queue as `upsertId`. */
+/**
+ * The node, still pending on the work list of `syncId`, was read and its document launched on the queue as `upsertId`.
+ * Unless a removal was asked or answered for it since the read began: the node stays pending, to be read after the
+ * removal (#252).
+ */
 export async function markNodeDone(
   tx: Tx,
   workspaceId: string,
-  node: { id: string; syncId: string },
-  done: { upsertId: string; textCut: boolean },
+  node: { id: string; syncId: string; removedAt: Date | null },
+  done: { upsertId: string; textCut: boolean; readAt: Date },
 ): Promise<void> {
   await tx
     .update(notionNode)
-    .set({ status: "done", upsertId: done.upsertId, textCut: done.textCut, failureCode: null })
+    .set({ status: "done", upsertId: done.upsertId, textCut: done.textCut, failureCode: null, readAt: done.readAt })
     .where(pendingOn(workspaceId, node));
 }
 
@@ -188,18 +279,19 @@ export async function markNodeDone(
 export async function markNodeFailed(
   tx: Tx,
   workspaceId: string,
-  node: { id: string; syncId: string },
+  node: { id: string; syncId: string; removedAt: Date | null },
   failureCode: string,
 ): Promise<void> {
   await tx.update(notionNode).set({ status: "failed", failureCode }).where(pendingOn(workspaceId, node));
 }
 
-const pendingOn = (workspaceId: string, node: { id: string; syncId: string }) =>
+const pendingOn = (workspaceId: string, node: { id: string; syncId: string; removedAt: Date | null }) =>
   and(
     eq(notionNode.workspaceId, workspaceId),
     eq(notionNode.id, node.id),
     eq(notionNode.syncId, node.syncId),
     eq(notionNode.status, "pending"),
+    sql`${notionNode.removedAt} is not distinct from ${node.removedAt?.toISOString() ?? null}::timestamptz`,
   );
 
 /** How many documents the sync `syncId` put on the queue are still on their way to the Core. */
@@ -228,11 +320,11 @@ export async function countQueuedUpserts(
   return row?.queued ?? 0;
 }
 
-const indexed = and(eq(notionNode.status, "done"), inArray(documentUpsert.status, ["indexed", "truncated"]));
-
 /**
  * How a connector's documents stand, by the nodes it reached and how their upserts ended: a document counts once the
- * Core indexed it, and one still on the queue does not count yet.
+ * Core indexed it, and one on the queue for the first time does not count yet. A node counts by its own upsert once that
+ * ended; while that is on the queue, or a cycle put the node back on the work list (#252), it counts by the version the
+ * Core has, its last upsert that ended since the sweep last took it out. One the sweep took out does not count.
  */
 export async function countDocuments(
   db: Db,
@@ -240,23 +332,189 @@ export async function countDocuments(
   connectorId: string,
   options: { syncId?: string } = {},
 ): Promise<{ documents: number; truncated: number; failed: number }> {
-  const [row] = await db
-    .select({
-      documents: sql<number>`count(*) filter (where ${indexed})::int`,
-      truncated: sql<number>`count(*) filter (where ${indexed} and (${notionNode.textCut} or ${documentUpsert.status} = 'truncated'))::int`,
-      failed: sql<number>`count(*) filter (where ${notionNode.status} = 'failed' or ${documentUpsert.status} = 'failed')::int`,
-    })
+  const held = sql`case when n.status = 'done' and own.status <> 'queued' then own.status else last.status end`;
+  const indexed = sql`n.status in ('done', 'pending') and ${held} in ('indexed', 'truncated')`;
+  const { rows } = await db.execute<{ documents: number; truncated: number; failed: number }>(sql`
+    select
+      count(*) filter (where ${indexed})::int as documents,
+      count(*) filter (where ${indexed} and (n.text_cut or ${held} = 'truncated'))::int as truncated,
+      count(*) filter (where n.status = 'failed' or (n.status = 'done' and own.status = 'failed'))::int as failed
+    from ${notionNode} as n
+    join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
+    left join ${documentUpsert} as own on own.workspace_id = n.workspace_id and own.id = n.upsert_id
+    left join lateral (
+      select u.status from ${documentUpsert} as u
+      where u.workspace_id = n.workspace_id and u.data_source_id = c.data_source_id and u.document_id = n.node_id
+        and u.status <> 'queued' and u.created_at > coalesce(n.removed_at, '-infinity')
+      order by u.created_at desc, u.id desc
+      limit 1
+    ) as last on true
+    where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId}
+      ${options.syncId === undefined ? sql`` : sql`and n.sync_id = ${options.syncId}`}
+  `);
+  return rows[0] ?? { documents: 0, truncated: 0, failed: 0 };
+}
+
+/**
+ * #252: the documents of the data source put on the queue from `since` on, split by whether one of them had been on it
+ * before: new ones and edited ones, for the cycle's log.
+ */
+export async function countCycleUpserts(
+  db: Db,
+  workspaceId: string,
+  dataSourceId: string,
+  since: Date,
+): Promise<{ created: number; edited: number }> {
+  const earlier = sql`exists (
+    select 1 from ${documentUpsert} as before
+    where before.workspace_id = queued.workspace_id and before.data_source_id = queued.data_source_id
+      and before.document_id = queued.document_id and before.created_at < ${since.toISOString()}::timestamptz
+  )`;
+  const { rows } = await db.execute<{ created: number; edited: number }>(sql`
+    select count(*) filter (where not ${earlier})::int as created, count(*) filter (where ${earlier})::int as edited
+    from (
+      select distinct workspace_id, data_source_id, document_id from ${documentUpsert}
+      where workspace_id = ${workspaceId} and data_source_id = ${dataSourceId}
+        and created_at >= ${since.toISOString()}::timestamptz
+    ) as queued
+  `);
+  return rows[0] ?? { created: 0, edited: 0 };
+}
+
+/** #252: where a sweep stands: after the node of this depth (the length of its parents) and this id. */
+export type SweepCursor = { depth: number; id: string };
+
+/**
+ * #252: the next nodes of the connector the sweep checks, the shallowest first, so a page is checked after the pages
+ * above it: those the sync read or left out after a read, that went to the Core at least once and were not taken out,
+ * and those whose removal did not end.
+ */
+export async function sweepCandidates(
+  db: Db,
+  workspaceId: string,
+  connectorId: string,
+  after: SweepCursor | null,
+  limit: number,
+): Promise<NotionNodeRow[]> {
+  const depth = sql`cardinality(${notionNode.parents})`;
+  return db
+    .select()
     .from(notionNode)
-    .leftJoin(
-      documentUpsert,
-      and(eq(documentUpsert.workspaceId, notionNode.workspaceId), eq(documentUpsert.id, notionNode.upsertId)),
-    )
     .where(
       and(
         eq(notionNode.workspaceId, workspaceId),
         eq(notionNode.connectorId, connectorId),
-        ...(options.syncId === undefined ? [] : [eq(notionNode.syncId, options.syncId)]),
+        inArray(notionNode.status, ["done", "failed", "removing"]),
+        isNotNull(notionNode.upsertId),
+        ...(after === null ? [] : [sql`(${depth}, ${notionNode.id}) > (${after.depth}, ${after.id}::uuid)`]),
       ),
-    );
-  return row ?? { documents: 0, truncated: 0, failed: 0 };
+    )
+    .orderBy(asc(depth), asc(notionNode.id))
+    .limit(limit);
+}
+
+/**
+ * #252: whether a document of the data source is still on its way to the Core. Its upsert could land after a removal
+ * and bring it back, so the sweep leaves it for the next one.
+ */
+export async function hasQueuedUpsert(
+  tx: Tx,
+  workspaceId: string,
+  dataSourceId: string,
+  documentId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: documentUpsert.id })
+    .from(documentUpsert)
+    .where(
+      and(
+        eq(documentUpsert.workspaceId, workspaceId),
+        eq(documentUpsert.dataSourceId, dataSourceId),
+        eq(documentUpsert.documentId, documentId),
+        eq(documentUpsert.status, "queued"),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+// `removed_at` only moves forward, by a millisecond at least, so a read or a removal that saw it knows when it moved;
+// `greatest` skips a null, so the first one is `now`.
+const nextRemovedAt = (now: Date) =>
+  sql`greatest(${now.toISOString()}::timestamptz, ${notionNode.removedAt} + interval '1 millisecond')`;
+
+/**
+ * #252: the sweep asks the Core to take the node out, as the removal `removalId`. Only a node read, left out after a
+ * read, or whose last removal did not end changes: one a cycle put back on the work list meanwhile stays there. A
+ * removal that never answered stays the node's mark, for it may still reach the Core. Returns when the removal was
+ * asked, as `removed_at` holds it, or undefined when the node did not change.
+ */
+export async function markNodeRemoving(
+  tx: Tx,
+  workspaceId: string,
+  nodeRowId: string,
+  removal: { removalId: string; now: Date },
+): Promise<Date | undefined> {
+  const [row] = await tx
+    .update(notionNode)
+    .set({
+      status: "removing",
+      failureCode: null,
+      removedAt: nextRemovedAt(removal.now),
+      removalId: sql`coalesce(${notionNode.removalId}, ${removal.removalId}::uuid)`,
+    })
+    .where(
+      and(
+        eq(notionNode.workspaceId, workspaceId),
+        eq(notionNode.id, nodeRowId),
+        inArray(notionNode.status, ["done", "failed", "removing"]),
+      ),
+    )
+    .returning({ removedAt: notionNode.removedAt });
+  return row?.removedAt ?? undefined;
+}
+
+/**
+ * #252: the Core answered the removal `removalId`, asked at `askedAt`, taking the document out or not. ADR-0049: any
+ * answer, of this removal or an older one, puts a node that ought to be in the Core (a selection or a cycle put it
+ * back, or it was read again) on the work list of the connector's sync, to be read after the removal: a read before it
+ * may have reached the Core first. A node still waiting for a removal is `removed` once the Core took it out, and stays
+ * `removing` otherwise, for the sweep to try again. The node no longer waits for this removal only if nothing was asked
+ * or answered for it since. `removed` when the node went out, `requeued` when it went back on the work list.
+ */
+export async function settleRemoval(
+  db: Db,
+  workspaceId: string,
+  connectorId: string,
+  answer: { nodeRowId: string; removalId: string; askedAt: Date; taken: boolean; now: Date },
+): Promise<"removed" | "requeued" | "unchanged"> {
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({ status: notionNode.status })
+      .from(notionNode)
+      .where(and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, answer.nodeRowId)))
+      .for("update");
+    if (before === undefined) return "unchanged";
+    const outcome =
+      before.status === "removing"
+        ? answer.taken
+          ? "removed"
+          : "unchanged"
+        : before.status === "removed"
+          ? "unchanged"
+          : "requeued";
+    const syncOf = sql`(select ${connector.syncId} from ${connector} where ${connector.workspaceId} = ${workspaceId} and ${connector.id} = ${connectorId})`;
+    await tx
+      .update(notionNode)
+      .set({
+        ...(outcome === "removed" ? { status: "removed" as const } : {}),
+        ...(outcome === "requeued"
+          ? { status: "pending" as const, failureCode: null, syncId: sql`coalesce(${syncOf}, ${notionNode.syncId})` }
+          : {}),
+        removalId: sql`case when ${notionNode.removalId} = ${answer.removalId}::uuid and ${notionNode.removedAt} = ${answer.askedAt.toISOString()}::timestamptz then null else ${notionNode.removalId} end`,
+        removedAt: nextRemovedAt(answer.now),
+      })
+      .where(and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, answer.nodeRowId)));
+    return outcome;
+  });
 }

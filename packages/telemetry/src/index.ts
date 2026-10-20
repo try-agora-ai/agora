@@ -1,6 +1,6 @@
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
 export { recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
-export { recordNotionCall } from "./notion-metrics.ts";
+export { recordNotionCall, recordNotionCycleLag } from "./notion-metrics.ts";
 export { recordRoomCollectionChange } from "./room-collection-metrics.ts";
 export { recordFinishedRun } from "./run-metrics.ts";
 export {

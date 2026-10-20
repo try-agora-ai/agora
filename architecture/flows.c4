@@ -123,13 +123,13 @@ views {
       Collections (DEC-053).
     '''
     temporal -> agora.connectors 'ciclo incremental (Notion ~2 min, Drive ~5 min)'
-    agora.connectors -> notion 'o que mudou desde a última leitura?'
-    agora.connectors -> agora.upsertQueue 'upsert do que foi editado ou criado'
+    agora.connectors -> notion 'o que mudou desde a última leitura? (busca pela última edição, ADR-0049)'
+    agora.connectors -> agora.upsertQueue 'upsert do que foi editado, criado ou movido dentro da seleção'
     agora.upsertQueue -> agora.core.ingest 'só recalcula embeddings de trechos que mudaram'
-    agora.connectors -> notion 'varredura: o que foi excluído? (sem webhook, ADR-0044)'
     agora.connectors -> drive 'o que mudou desde o cursor? (Changes API, um cursor da conta e um por drive compartilhado; ADR-0050, #254)' {
       notes 'Criado, editado ou movido dentro da seleção volta à lista de trabalho; apagado, na lixeira ou movido para fora sai do Core no mesmo ciclo, com o que a pasta tem. Cursor que o Drive não aceita recomeça o sync com leitura completa.'
     }
+    agora.connectors -> notion 'varredura (~10 min): cada documento indexado ainda existe e está na seleção? (sem webhook, ADR-0044)'
     agora.connectors -> agora.core.ingest 'remove documento (direto, fora da fila)' {
       notes 'Ordenação por documento seria extensão do Ágora, não decidida (como na Dust, a fila não garante ordem).'
     }

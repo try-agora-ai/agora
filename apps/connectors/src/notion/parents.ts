@@ -51,11 +51,11 @@ export function parentOf(parent: NotionParent): ParentRef {
 }
 
 /**
- * The parents of `child` found under the node of `parents`: the child first. `undefined` past the Core's limit, where
- * the sync stops going down.
+ * The parents of `child` found under the node of `parents`: the child first. `undefined` past the Core's limit, or for
+ * a child already among them (Notion's structure can loop), where the sync stops going down.
  */
 export function childParents(child: string, parents: string[]): string[] | undefined {
-  return parents.length + 1 > MAX_PARENTS ? undefined : [child, ...parents];
+  return parents.length + 1 > MAX_PARENTS || parents.includes(child) ? undefined : [child, ...parents];
 }
 
 type Candidate = {

@@ -97,6 +97,8 @@ export class NotionApiError extends Error {
 export interface NotionApi {
   /** What the integration sees, of one kind: pages or the tables of databases. */
   search(kind: "page" | "data_source", cursor?: string): Promise<NotionList<NotionPage | NotionDataSource>>;
+  /** #252: the pages the integration sees, the most recently edited first: what the incremental cycle reads. */
+  searchEditedPages(cursor?: string): Promise<NotionList<NotionPage>>;
   page(pageId: string): Promise<NotionPage>;
   database(databaseId: string): Promise<NotionDatabase>;
   block(blockId: string): Promise<NotionBlock>;
