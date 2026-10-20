@@ -101,6 +101,8 @@ export class FakeDrive {
   readonly #changes: RecordedChange[] = [];
   /** The generation of the page tokens Google still takes: a token of an older one is refused. */
   #changesEpoch = 0;
+  /** A page of changes comes with neither `nextPageToken` nor `newStartPageToken`. */
+  #changeTokensDropped = false;
   /** The minutes past 2026-10-10 10:00 of the last edit, so each edit has a later `modifiedTime`. */
   #editMinutes = 0;
   #token: string;
@@ -285,6 +287,15 @@ export class FakeDrive {
     return this;
   }
 
+  /**
+   * From now on, a page of changes comes with neither `nextPageToken` nor `newStartPageToken`, which the Drive API's
+   * documentation says one of them always is: a list the Connectors must not take as read to its end.
+   */
+  dropChangeTokens(): this {
+    this.#changeTokensDropped = true;
+    return this;
+  }
+
   /** A page token of the changes: its generation and the index of the next change to give. */
   #changesToken(index: number): string {
     return `${this.#changesEpoch}:${index}`;
@@ -414,7 +425,8 @@ export class FakeDrive {
    */
   #startPageToken(response: ServerResponse, query: URLSearchParams): void {
     const driveId = query.get("driveId");
-    if (query.get("supportsAllDrives") !== "true") return fail(response, "FakeDrive: changes without supportsAllDrives");
+    if (query.get("supportsAllDrives") !== "true")
+      return fail(response, "FakeDrive: changes without supportsAllDrives");
     if (driveId !== null && !this.#drives.some((each) => each.id === driveId)) return error(response, "not_found");
     send(response, 200, { kind: "drive#startPageToken", startPageToken: this.#changesToken(this.#changes.length) });
   }
@@ -456,13 +468,15 @@ export class FakeDrive {
     send(response, 200, {
       kind: "drive#changeList",
       changes: page,
-      ...(last
-        ? fields.includes("newStartPageToken")
-          ? { newStartPageToken: this.#changesToken(this.#changes.length) }
-          : {}
-        : fields.includes("nextPageToken")
-          ? { nextPageToken: this.#changesToken(next) }
-          : {}),
+      ...(this.#changeTokensDropped
+        ? {}
+        : last
+          ? fields.includes("newStartPageToken")
+            ? { newStartPageToken: this.#changesToken(this.#changes.length) }
+            : {}
+          : fields.includes("nextPageToken")
+            ? { nextPageToken: this.#changesToken(next) }
+            : {}),
     });
   }
 
