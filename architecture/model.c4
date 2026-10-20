@@ -522,6 +522,10 @@ model {
         compartilhados como raízes, Docs em Markdown, Slides em texto, Sheets aba por
         aba linearizadas pelo Core, PDF, DOCX, PPTX e CSV extraídos pelo Core, e os
         arquivos fora da lista ou acima de 50 MB contados como ignorados (ADR-0050).
+        Depois da carga, o mesmo workflow do Drive segue em ciclos (#254): a cada
+        ~5 min lê a Changes API desde os cursores (drive_cursor), devolve à lista o
+        que foi criado, editado ou movido dentro da seleção e tira do Core o que foi
+        apagado, foi para a lixeira ou saiu da seleção, com o que a pasta tem.
       '''
       metadata {
         origem 'ConnectorManager e protocolo de upsert da Dust (TS, MIT); conversão de blocos e propriedades e cálculo de parents do Notion derivados do connector da Dust (MIT, ADR-0049); tipos de arquivo, export de Docs e Slides e leitura das abas das Sheets do Drive derivados do connector da Dust (MIT, ADR-0050)'
@@ -787,7 +791,7 @@ model {
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
   agora.connectors -[dados]-> agora.blob 'arquivos enviados à Library (ADR-0046)'
   agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044); connector, seleção e lista de trabalho do sync (ADR-0049)'
-  agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust), pela varredura do Notion (ADR-0049, #252)'
+  agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust), pela varredura do Notion (ADR-0049, #252) e pelos ciclos do Drive (ADR-0050, #254)'
   agora.connectors -> agora.core.ingest 'extrai o texto de PDF, DOCX, PPTX e CSV (síncrona, antes da fila; #249)'
   agora.connectors -> agora.api.library 'pedido de reconexão (#255)'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'

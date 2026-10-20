@@ -50,6 +50,13 @@
       "when": 1792520580431,
       "tag": "0006_notion_removal",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792525137185,
+      "tag": "0007_drive_changes",
+      "breakpoints": true
     }
   ]
 }

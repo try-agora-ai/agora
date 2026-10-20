@@ -31,6 +31,11 @@ export type Deps = {
   /** Starts the sync of a connector (#251). */
   syncLauncher: SyncLauncher;
   /**
+   * #254: how often a synced Google Drive connector asks Drive what changed. Read by the sync's workflow at each wait, so
+   * a change of configuration reaches the syncs already running.
+   */
+  driveCycleMs: number;
+  /**
    * #252: how often a synced connector asks Notion what changed, and how often it sweeps out what is gone. Read by the
    * sync's workflow at each wait, so a change of configuration reaches the syncs already running.
    */
@@ -41,6 +46,11 @@ export type Deps = {
   upsertRetry: UpsertRetry;
   /** Counts an upsert at its end in the metrics (`recordUpsertEnd` of `@agora/telemetry`). */
   recordUpsertEnd: (upsert: FinishedUpsert) => void;
+  /**
+   * #254: records how far behind Drive a cycle starts, the time since the one before read its changes
+   * (`recordDriveCycleLag` of `@agora/telemetry`).
+   */
+  recordDriveCycleLag: (lagMs: number) => void;
   /**
    * #252: records how far behind Notion a cycle starts, the time since the look of the one before
    * (`recordNotionCycleLag` of `@agora/telemetry`).

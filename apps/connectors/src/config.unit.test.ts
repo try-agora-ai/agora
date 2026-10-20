@@ -133,3 +133,10 @@ it("Google Drive is read at Google's addresses, the Sheets API at a call a secon
     }).drive,
   ).toMatchObject({ driveUrl: "http://localhost:4100", sheetsUrl: "http://localhost:4100" });
 });
+
+// fails if: a synced Google Drive connector asks Drive what changed at another pace than #254's 5 minutes, or the pace
+// cannot be set
+it("a synced Google Drive connector asks Drive what changed every 5 minutes, configurable", () => {
+  expect(loadConfig(required).driveCycleMs).toBe(300_000);
+  expect(loadConfig({ ...required, CONNECTORS_GOOGLE_DRIVE_CYCLE_INTERVAL_MS: "60000" }).driveCycleMs).toBe(60_000);
+});

@@ -78,6 +78,15 @@ export const ACME_DRIVE = {
 /** How the next calls are refused for going too fast: 429, or Google's 403 of a user's quota, with or without a wait. */
 type RateLimit = { times: number; status: 429 | 403; retryAfter: string | undefined };
 
+/**
+ * One entry of the account's changes (#254), as `changes.list` gives them: the file it is about, the shared drive it
+ * was in, and whether it left the list (deleted, or out of the account's reach); or a change of a shared drive itself,
+ * which names no file. The entry's place is its page token.
+ */
+type RecordedChange =
+  | { fileId: string; driveId: string | undefined; removed: boolean }
+  | { fileId?: undefined; sharedDrive: string };
+
 export class FakeDrive {
   /** Every call, as `METHOD /path`, in order: the refusals included. */
   readonly calls: string[] = [];
@@ -91,6 +100,14 @@ export class FakeDrive {
   readonly #incompleteIn = new Set<string>();
   /** Shared drives the account is listed as a member of but whose lists Google refuses, from the first page or after. */
   readonly #membershipRefused = new Map<string, "first_page" | "next_pages">();
+  /** The account's changes, oldest first: a page token holds the index of the next one to give. */
+  readonly #changes: RecordedChange[] = [];
+  /** The generation of the page tokens Google still takes: a token of an older one is refused. */
+  #changesEpoch = 0;
+  /** A page of changes comes with neither `nextPageToken` nor `newStartPageToken`. */
+  #changeTokensDropped = false;
+  /** The minutes past 2026-10-10 10:00 of the last edit, so each edit has a later `modifiedTime`. */
+  #editMinutes = 0;
   #token: string;
   #pageSize: number;
   #rateLimited: RateLimit | undefined;
@@ -135,6 +152,15 @@ export class FakeDrive {
   /** From now on, Google refuses the Connection's token, as it does once the Owner revokes the access. */
   refuseToken(): this {
     this.#token = "a token the Connection does not have";
+    return this;
+  }
+
+  /**
+   * The access token expired, and Google takes only `token` from now on, the one the vault got for it from Google's
+   * OAuth server with the refresh token (#254).
+   */
+  renewToken(token: string): this {
+    this.#token = token;
     return this;
   }
 
@@ -209,7 +235,107 @@ export class FakeDrive {
       trashed: false,
     });
     this.#exports[doc.id] = { "text/markdown": doc.markdown };
+    return this.#changed(doc.id);
+  }
+
+  /** The Doc's text is now `markdown`, with a later `modifiedTime`. */
+  editDoc(id: string, markdown: string): this {
+    const found = this.#file(id);
+    found.modifiedTime = this.#nextEditTime();
+    this.#exports[id] = { ...this.#exports[id], "text/markdown": markdown };
+    return this.#changed(id);
+  }
+
+  /**
+   * The file or the folder goes to the trash. As in Drive, what a folder holds goes with it, and the change list has an
+   * entry for the folder only.
+   */
+  trash(id: string): this {
+    for (const each of [this.#file(id), ...this.#under(id)]) each.trashed = true;
+    return this.#changed(id);
+  }
+
+  /** The file or the folder comes back from the trash, with what it holds. */
+  restore(id: string): this {
+    for (const each of [this.#file(id), ...this.#under(id)]) each.trashed = false;
+    return this.#changed(id);
+  }
+
+  /**
+   * The file or the folder is deleted for good, with what a folder holds; the change list says it was removed, with an
+   * entry for it only.
+   */
+  delete(id: string): this {
+    const found = this.#file(id);
+    const gone = new Set([id, ...this.#under(id).map((each) => each.id)]);
+    for (let index = this.#files.length - 1; index >= 0; index--) {
+      if (gone.has(this.#files[index]?.id ?? "")) this.#files.splice(index, 1);
+    }
+    this.#changes.push({ fileId: id, driveId: found.driveId, removed: true });
     return this;
+  }
+
+  /** The file or the folder moves into the folder `parentId`; what a folder holds moves with it, without entries. */
+  move(id: string, parentId: string): this {
+    this.#file(id).parents = [parentId];
+    return this.#changed(id);
+  }
+
+  /**
+   * The shared drive `driveId` itself changed (its name, its settings): the change list has an entry of
+   * `changeType: "drive"`, which names the drive and no file ([Change](https://developers.google.com/workspace/drive/api/reference/rest/v3/changes)).
+   */
+  renameSharedDrive(driveId: string): this {
+    const found = this.#drives.find((each) => each.id === driveId);
+    if (!found) throw new Error(`FakeDrive: no shared drive ${driveId}`);
+    found.name = `${String(found.name)} (renamed)`;
+    this.#changes.push({ sharedDrive: driveId });
+    return this;
+  }
+
+  /**
+   * Google no longer takes any page token of the changes given so far, as it may for one it lost: the Drive API's
+   * documentation says a start page token does not expire, and shows no refusal of one (#254).
+   */
+  expireChangeTokens(): this {
+    this.#changesEpoch += 1;
+    return this;
+  }
+
+  /**
+   * From now on, a page of changes comes with neither `nextPageToken` nor `newStartPageToken`, which the Drive API's
+   * documentation says one of them always is: a list the Connectors must not take as read to its end.
+   */
+  dropChangeTokens(): this {
+    this.#changeTokensDropped = true;
+    return this;
+  }
+
+  /** A page token of the changes: its generation and the index of the next change to give. */
+  #changesToken(index: number): string {
+    return `${this.#changesEpoch}:${index}`;
+  }
+
+  #file(id: string): RecordedFile {
+    const found = this.#files.find((each) => each.id === id);
+    if (!found) throw new Error(`FakeDrive: no file ${id}`);
+    return found;
+  }
+
+  /** Everything under the folder `id`, at any depth. */
+  #under(id: string): RecordedFile[] {
+    const children = this.#files.filter((each) => each.parents?.includes(id));
+    return children.flatMap((child) => [child, ...this.#under(child.id)]);
+  }
+
+  #changed(id: string): this {
+    this.#changes.push({ fileId: id, driveId: this.#file(id).driveId, removed: false });
+    return this;
+  }
+
+  #nextEditTime(): string {
+    this.#editMinutes += 1;
+    return new Date(Date.UTC(2026, 9, 10, 10, this.#editMinutes)).toISOString();
   }
 
   /** A folder in `parentId`. */
@@ -224,7 +350,7 @@ export class FakeDrive {
       modifiedTime: "2026-10-01T10:00:00.000Z",
       trashed: false,
     });
-    return this;
+    return this.#changed(folder.id);
   }
 
   /** A Google Sheet in `parentId`, with its tabs in order, each one's rows as the Sheets API gives them. */
@@ -251,7 +377,7 @@ export class FakeDrive {
       })),
       values: sheet.tabs,
     };
-    return this;
+    return this.#changed(sheet.id);
   }
 
   async #answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -281,6 +407,8 @@ export class FakeDrive {
       const found = this.#drives.find((each) => each.id === decodeURIComponent(drive[1] ?? ""));
       return found ? send(response, 200, found) : error(response, "not_found");
     }
+    if (route === "GET /drive/v3/changes/startPageToken") return this.#startPageToken(response, query);
+    if (route === "GET /drive/v3/changes") return this.#listChanges(response, query);
     if (route === "GET /drive/v3/files") return this.#list(response, query);
     const exported = /^GET \/drive\/v3\/files\/([^/]+)\/export$/.exec(route);
     if (exported) return this.#export(response, decodeURIComponent(exported[1] ?? ""), query);
@@ -304,6 +432,109 @@ export class FakeDrive {
     const values = /^GET \/v4\/spreadsheets\/([^/]+)\/values\/([^/]+)$/.exec(route);
     if (values) return this.#values(response, decodeURIComponent(values[1] ?? ""), decodeURIComponent(values[2] ?? ""));
     return fail(response, `FakeDrive: unscripted call ${route}`);
+  }
+
+  /**
+   * `changes.getStartPageToken`: the token of the changes from now on, of the account or of the shared drive `driveId`,
+   * which the account must be a member of.
+   */
+  #startPageToken(response: ServerResponse, query: URLSearchParams): void {
+    const driveId = query.get("driveId");
+    if (query.get("supportsAllDrives") !== "true") {
+      fail(response, "FakeDrive: changes without supportsAllDrives");
+      return;
+    }
+    if (driveId !== null && !this.#drives.some((each) => each.id === driveId)) {
+      error(response, "not_found");
+      return;
+    }
+    send(response, 200, { kind: "drive#startPageToken", startPageToken: this.#changesToken(this.#changes.length) });
+  }
+
+  /**
+   * `changes.list` from `pageToken` on, the oldest first: of the shared drive `driveId`, or, without it, of the
+   * account's own files and the shared drives' items it reaches. Each entry carries the file as it is now, or says it
+   * was removed. The last page gives `newStartPageToken`, the others `nextPageToken`; as Google, only the fields asked
+   * for come back. A page token Google no longer takes is refused with a 400.
+   */
+  #listChanges(response: ServerResponse, query: URLSearchParams): void {
+    const allDrives = query.get("includeItemsFromAllDrives") === "true" && query.get("supportsAllDrives") === "true";
+    if (!allDrives) {
+      fail(response, "FakeDrive: changes without the items of all drives");
+      return;
+    }
+    const [epoch, index] = (query.get("pageToken") ?? "").split(":").map(Number);
+    const token = index ?? Number.NaN;
+    if (epoch !== this.#changesEpoch || !Number.isInteger(token) || token < 0 || token > this.#changes.length) {
+      error(response, "invalid_page_token");
+      return;
+    }
+    const driveId = query.get("driveId");
+    if (driveId !== null && !this.#drives.some((each) => each.id === driveId)) {
+      error(response, "not_found");
+      return;
+    }
+    const size = Math.min(Number(query.get("pageSize") ?? "100"), this.#pageSize);
+    const fields = query.get("fields") ?? "";
+    const page: Json[] = [];
+    let next = token;
+    for (; next < this.#changes.length && page.length < size; next++) {
+      const change = this.#changes[next];
+      if (change !== undefined && change.fileId === undefined) {
+        // A change of a shared drive is in the account's list.
+        if (driveId === null) {
+          const drive = this.#drives.find((each) => each.id === change.sharedDrive);
+          page.push({ kind: "drive#change", changeType: "drive", removed: false, driveId: change.sharedDrive, drive });
+        }
+        continue;
+      }
+      const file = this.#files.find((each) => each.id === change?.fileId);
+      if (change === undefined || !this.#inChanges(change, file, driveId)) continue;
+      page.push({
+        kind: "drive#change",
+        changeType: "file",
+        fileId: change.fileId,
+        removed: change.removed || file === undefined,
+        ...(change.driveId === undefined ? {} : { driveId: change.driveId }),
+        ...(change.removed || file === undefined ? {} : { file: this.#asked(file, fields) }),
+      });
+    }
+    const last = next >= this.#changes.length;
+    send(response, 200, {
+      kind: "drive#changeList",
+      changes: page,
+      ...(this.#changeTokensDropped
+        ? {}
+        : last
+          ? fields.includes("newStartPageToken")
+            ? { newStartPageToken: this.#changesToken(this.#changes.length) }
+            : {}
+          : fields.includes("nextPageToken")
+            ? { nextPageToken: this.#changesToken(next) }
+            : {}),
+    });
+  }
+
+  /**
+   * Whether a change is in the list of the shared drive `driveId`, or, without it, in the account's own. Google's
+   * account list has the shared drives' files "the user has accessed" ([shared drives](https://developers.google.com/workspace/drive/api/guides/enable-shareddrives)):
+   * the fake keeps there only those shared with it directly, so a file of a shared drive is seen only in that drive's
+   * list.
+   */
+  #inChanges(
+    change: Extract<RecordedChange, { fileId: string }>,
+    file: RecordedFile | undefined,
+    driveId: string | null,
+  ): boolean {
+    if (driveId !== null) return change.driveId === driveId;
+    return change.driveId === undefined || file?.sharedWithMeTime !== undefined;
+  }
+
+  /** The file with only what `fields` asks for of what the cycle reads: `parents` only when asked. */
+  #asked(file: RecordedFile, fields: string): Json {
+    if (/\bparents\b/.test(fields)) return file;
+    const { parents: _, ...rest } = file;
+    return rest;
   }
 
   /** A file the call may see: one of a shared drive only when the call says it supports them. */

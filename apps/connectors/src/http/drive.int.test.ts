@@ -1,6 +1,7 @@
 import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { z } from "zod";
 import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.ts";
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
@@ -65,8 +66,17 @@ afterAll(async () => {
   await env?.teardown();
 });
 
+/** The syncs every test started: a synced connector's workflow goes on with its cycles (#254), and ends with the test. */
+const startedSyncs: string[] = [];
+afterEach(async () => {
+  for (const syncId of startedSyncs.splice(0)) {
+    const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+    if ((await handle.describe()).status.name === "RUNNING") await handle.terminate("the test ended");
+  }
+});
+
 /** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
-function connectors() {
+function connectors(options: { driveCycleMs?: number } = {}) {
   vault.keep({
     workspaceId: toPublicId("workspace", workspaceA),
     credentialId: toPublicId("credential", credentialId),
@@ -93,12 +103,14 @@ function connectors() {
     syncLauncher: {
       launch: async (input) => {
         started.syncs.push(input.syncId);
+        startedSyncs.push(input.syncId);
         await realSyncLauncher.launch(input);
       },
       close: () => Promise.resolve(),
     },
     driveWaits,
     driveCalls,
+    ...(options.driveCycleMs === undefined ? {} : { driveCycleMs: options.driveCycleMs }),
     logs,
   });
   return { app: createApp(deps, { apiToken: API_TOKEN }), deps, started, driveWaits, driveCalls, logs };
@@ -141,9 +153,17 @@ async function readSync({ app }: Connectors) {
   return ConnectorsContract.SyncResponse.parse(await response.json());
 }
 
+/** Resolves once the connector's sync is no longer `syncing`: its initial load ended, synced or in error. */
+async function loaded(connectors: Connectors): Promise<void> {
+  await expect
+    .poll(async () => (await readSync(connectors)).status, { timeout: 60_000, interval: 50 })
+    .not.toBe("syncing");
+}
+
 /**
- * Runs the workers until the sync's workflows and then every upsert they put on the queue have ended: when this
- * returns, the Core kept all it will keep. Returns the workflows' histories.
+ * Runs the workers until the sync's workflows ended their initial load (a superseded one ends; the connector's own goes
+ * on with its cycles) and then every upsert they put on the queue has ended: when this returns, the Core kept all it
+ * will keep. Returns the workflows' histories.
  */
 async function settle(connectors: Connectors) {
   const upsertWorker = await upsertWorkerFor(env, connectors.deps);
@@ -153,7 +173,7 @@ async function settle(connectors: Connectors) {
       const histories: unknown[] = [];
       for (const syncId of connectors.started.syncs) {
         const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
-        await handle.result();
+        await Promise.race([handle.result(), loaded(connectors)]);
         histories.push(await handle.fetchHistory());
       }
       for (const upsertId of connectors.started.upserts) {
@@ -165,6 +185,16 @@ async function settle(connectors: Connectors) {
     }),
   );
 }
+
+/** Runs both workers, as the service does, until `until` resolves: a synced connector's cycles go on meanwhile. */
+async function running<T>(connectors: Connectors, until: () => Promise<T>): Promise<T> {
+  const upsertWorker = await upsertWorkerFor(env, connectors.deps);
+  const syncWorker = await syncWorkerFor(env, connectors.deps);
+  return upsertWorker.runUntil(() => syncWorker.runUntil(until));
+}
+
+/** A cycle every 200 ms: a test sees one go by without waiting the 5 minutes of the configuration. */
+const FAST_CYCLE_MS = 200;
 
 /** The Owner selects `rootIds`, and the sync runs to its end. */
 async function selectAndSync(connectors: Connectors, rootIds: string[]) {
@@ -566,4 +596,314 @@ it("the token never shows in the logs, the workflows' history, the tables nor th
   ]) {
     expect(text).not.toContain("canary-drive-token");
   }
+});
+
+// #254: once synced, the connector keeps the Core up to date with Drive, cycle after cycle, by its changes.
+
+// fails if: a file deleted in Drive stays in the search after the next cycle, or the state still counts it
+it("a file deleted in Drive leaves the search in the next cycle", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+  expect(core.search("parking badge")).toHaveLength(1);
+
+  drive.delete(ACME_DRIVE.parking);
+  await running(service, () =>
+    expect.poll(() => core.removed, { timeout: 30_000, interval: 100 }).toEqual([node(ACME_DRIVE.parking)]),
+  );
+
+  expect(core.search("parking badge")).toEqual([]);
+  expect(core.search("30 days of vacation")).toHaveLength(1);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 10, failed: 0 });
+});
+
+/** The node ids of the documents the Core took out, in any order. */
+const removedOf = () => [...core.removed].sort();
+
+/** The files of Holidays the Core indexed: each one leaves with the folder. */
+const indexedUnderHolidays = [
+  ACME_DRIVE.calendar,
+  ACME_DRIVE.offices,
+  ACME_DRIVE.benefits,
+  ACME_DRIVE.contract,
+  ACME_DRIVE.onboarding,
+  ACME_DRIVE.desks,
+  ACME_DRIVE.offsite,
+].map(node);
+
+// fails if: a file in the trash or moved out of the selection stays in the search after the cycle, or a folder in the
+// trash leaves the files it holds behind, though Drive's changes name the folder only
+it("a file in the trash or moved out of the selection leaves the search in the cycle, and a trashed folder takes what it holds", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+
+  drive.trash(ACME_DRIVE.vacation);
+  drive.move(ACME_DRIVE.parking, ACME_DRIVE.board);
+  drive.trash(ACME_DRIVE.holidays);
+  const gone = [node(ACME_DRIVE.vacation), node(ACME_DRIVE.parking), holidays, ...indexedUnderHolidays].sort();
+  await running(service, () => expect.poll(removedOf, { timeout: 30_000, interval: 100 }).toEqual(gone));
+
+  expect(core.search("30 days of vacation")).toEqual([]);
+  expect(core.search("parking badge")).toEqual([]);
+  expect(core.search("offsite is in Gramado")).toEqual([]);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 1, failed: 0 });
+});
+
+// fails if: a file created in a subfolder of the selection after the initial load never reaches the Core, or reaches it
+// out of the chain of folders, where a Collection of the selected folder does not find it
+it("a file created in a selected subfolder is searchable after the next cycle, under its folders", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+  const leave = "1ParentalLeave000000000000doc";
+
+  drive.addDoc({
+    id: leave,
+    name: "Parental leave",
+    parentId: ACME_DRIVE.holidays,
+    markdown: "Twenty weeks of leave.",
+  });
+  await running(service, () =>
+    expect
+      .poll(() => core.search("twenty weeks"), { timeout: 30_000, interval: 100 })
+      .toEqual([{ document_id: node(leave), kind: "file", parents: [node(leave), holidays, handbook] }]),
+  );
+
+  await expect.poll(async () => (await readSync(service)).documents, { timeout: 10_000, interval: 50 }).toBe(12);
+  expect(await readSync(service)).toMatchObject({ status: "synced", failed: 0 });
+});
+
+// fails if: an edited file keeps its old text in the search, its new text never reaches the Core, or a cycle's history
+// carries the text it read
+it("an edited file has its new text in the search after the next cycle, and the old one is gone", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+
+  drive.editDoc(ACME_DRIVE.vacation, "Everyone gets canary-vacation-text 35 days off a year.");
+  await running(service, () =>
+    expect
+      .poll(() => core.search("35 days off"), { timeout: 30_000, interval: 100 })
+      .toEqual([
+        { document_id: node(ACME_DRIVE.vacation), kind: "file", parents: [node(ACME_DRIVE.vacation), handbook] },
+      ]),
+  );
+
+  expect(core.search("30 days of vacation")).toEqual([]);
+  const history = await env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? "")).fetchHistory();
+  expect(historyText(history)).not.toContain("canary-vacation-text");
+});
+
+/** How many times the Doc or the Slides `id` was exported from Drive. */
+const exportsOf = (id: string) => drive.calls.filter((call) => call === `GET /drive/v3/files/${id}/export`).length;
+
+// fails if: a file moved to another folder of the selection keeps its old parents, or is exported again from Drive and
+// sent with another text, which would make the Core embed it again
+it("a file moved inside the selection is found under its new folder, with the same text and no new export", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+  const before = core.kept.filter((document) => document.document_id === node(ACME_DRIVE.vacation));
+
+  drive.move(ACME_DRIVE.vacation, ACME_DRIVE.holidays);
+  const moved = [node(ACME_DRIVE.vacation), holidays, handbook];
+  await running(service, () =>
+    expect
+      .poll(() => core.search("30 days of vacation"), { timeout: 30_000, interval: 100 })
+      .toEqual([{ document_id: node(ACME_DRIVE.vacation), kind: "file", parents: moved }]),
+  );
+
+  expect(exportsOf(ACME_DRIVE.vacation)).toBe(1);
+  const versions = core.kept.filter((document) => document.document_id === node(ACME_DRIVE.vacation));
+  expect(versions.map(({ title, sections }) => ({ title, sections }))).toEqual(
+    [...before, ...before].map(({ title, sections }) => ({ title, sections })),
+  );
+});
+
+// fails if: the files of a folder moved inside the selection keep the folder's old place in their parents, or are
+// exported again
+it("a folder moved inside the selection takes the files it holds to its new place, without exporting them again", async () => {
+  const policies = "1Policies000000000000000folder";
+  drive.addFolder({ id: policies, name: "Policies", parentId: ACME_DRIVE.handbook });
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+
+  drive.move(ACME_DRIVE.holidays, policies);
+  const place = [holidays, node(policies), handbook];
+  await running(service, () =>
+    expect
+      .poll(() => [...core.search("December 24"), ...core.search("offsite is in Gramado")], {
+        timeout: 30_000,
+        interval: 100,
+      })
+      .toEqual([
+        { document_id: node(ACME_DRIVE.calendar), kind: "file", parents: [node(ACME_DRIVE.calendar), ...place] },
+        { document_id: node(ACME_DRIVE.offsite), kind: "file", parents: [node(ACME_DRIVE.offsite), ...place] },
+      ]),
+  );
+
+  expect(exportsOf(ACME_DRIVE.calendar)).toBe(1);
+});
+
+// fails if: the files of a folder that comes back to the selection, moved back or out of the trash, stay out of the
+// search (Drive's changes name the folder only)
+it.each(["moved back", "restored from the trash"] as const)(
+  "the files of a folder %s come back to the search with it",
+  async (how) => {
+    const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+    await ensureConnector(service);
+    await selectAndSync(service, [handbook]);
+
+    if (how === "moved back") drive.move(ACME_DRIVE.holidays, ACME_DRIVE.board);
+    else drive.trash(ACME_DRIVE.holidays);
+    await running(service, async () => {
+      await expect.poll(() => core.search("offsite is in Gramado"), { timeout: 30_000, interval: 100 }).toEqual([]);
+      if (how === "moved back") drive.move(ACME_DRIVE.holidays, ACME_DRIVE.handbook);
+      else drive.restore(ACME_DRIVE.holidays);
+      await expect
+        .poll(() => core.search("offsite is in Gramado"), { timeout: 30_000, interval: 100 })
+        .toEqual([
+          {
+            document_id: node(ACME_DRIVE.offsite),
+            kind: "file",
+            parents: [node(ACME_DRIVE.offsite), holidays, handbook],
+          },
+        ]);
+      await expect.poll(async () => (await readSync(service)).documents, { timeout: 10_000, interval: 50 }).toBe(11);
+    });
+  },
+);
+
+// fails if: a cursor Drive no longer takes stops the cycles, or the full read it calls for leaves behind a file deleted
+// meanwhile, puts a document twice, or exports again a Doc that did not change
+it("a cursor Drive no longer takes reads the selection again in full, without a document twice", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+  const leave = "1ParentalLeave000000000000doc";
+
+  drive.expireChangeTokens();
+  drive.delete(ACME_DRIVE.parking);
+  drive.addDoc({
+    id: leave,
+    name: "Parental leave",
+    parentId: ACME_DRIVE.holidays,
+    markdown: "Twenty weeks of leave.",
+  });
+  await running(service, () =>
+    expect
+      .poll(async () => [service.started.syncs.length, removedOf(), (await readSync(service)).status], {
+        timeout: 30_000,
+        interval: 100,
+      })
+      .toEqual([2, [node(ACME_DRIVE.parking)], "synced"]),
+  );
+
+  expect(core.search("twenty weeks")).toHaveLength(1);
+  expect(exportsOf(ACME_DRIVE.vacation)).toBe(1);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 11, failed: 0 });
+});
+
+// fails if: a cycle after the access token expired keeps the old token, so Google refuses it and the sync ends in error
+// instead of reading with the token the vault renewed
+it("a cycle after the access token expired reads Drive with the token the vault renewed", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+
+  // The vault renewed the token at Google's OAuth server, and Google takes only the new one.
+  vault.renew(toPublicId("credential", credentialId), "ya29.renewed-drive-token-91d3");
+  drive.renewToken("ya29.renewed-drive-token-91d3");
+  drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 35 days off a year.");
+  await running(service, () =>
+    expect.poll(() => core.search("35 days off"), { timeout: 30_000, interval: 100 }).toHaveLength(1),
+  );
+
+  expect(service.driveCalls).not.toContain("drive:unauthorized");
+  expect(await readSync(service)).toMatchObject({ status: "synced", error_code: null });
+});
+
+// fails if: a token Google refuses during the cycles leaves the connector as synced, though nothing it shows is kept up
+// to date any more
+it("a token Google refuses during the cycles ends the sync in error", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+
+  drive.refuseToken();
+  const handle = env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? ""));
+  const result = await running(service, () => handle.result());
+
+  expect(result).toEqual({ status: "error", errorCode: "drive_unauthorized" });
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_unauthorized", documents: 11 });
+});
+
+// fails if: the documents of a folder the Owner no longer selects stay in the search
+it("a folder the Owner no longer selects leaves the search, with what it holds", async () => {
+  const board = node(ACME_DRIVE.board);
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook, board]);
+  expect(core.search("board approved")).toHaveLength(1);
+
+  await selectAndSync(service, [board]);
+
+  expect(core.search("30 days of vacation")).toEqual([]);
+  expect(core.search("offsite is in Gramado")).toEqual([]);
+  expect(core.search("board approved")).toHaveLength(1);
+  expect(removedOf()).toEqual(
+    [handbook, holidays, node(ACME_DRIVE.vacation), node(ACME_DRIVE.parking), ...indexedUnderHolidays].sort(),
+  );
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 2, failed: 0 });
+});
+
+// fails if: a cycle logs without its counts or its duration, or with a file's name (ADR-0014), or its lag behind Drive
+// is not recorded
+it("each cycle logs its counts and how long it took, without a name, and records its lag", async () => {
+  const lags: number[] = [];
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  service.deps.recordDriveCycleLag = (lagMs) => lags.push(lagMs);
+  await ensureConnector(service);
+  await selectAndSync(service, [handbook]);
+  const leave = "1ParentalLeave000000000000doc";
+
+  drive.addDoc({
+    id: leave,
+    name: "Parental leave",
+    parentId: ACME_DRIVE.holidays,
+    markdown: "Twenty weeks of leave.",
+  });
+  drive.trash(ACME_DRIVE.parking);
+  const lines = () => service.logs.map((line) => z.record(z.string(), z.unknown()).parse(JSON.parse(line)));
+  const cycle = () => lines().find((line) => line.msg === "drive cycle finished" && line.removed === 1);
+  await running(service, () => expect.poll(cycle, { timeout: 30_000, interval: 100 }).toBeDefined());
+
+  expect(cycle()).toMatchObject({
+    workspaceId: toPublicId("workspace", workspaceA),
+    connectionId: toPublicId("connection", connectionId),
+    changes: 2,
+    queued: 1,
+    removed: 1,
+  });
+  expect(typeof cycle()?.durationMs).toBe("number");
+  expect(lags.length).toBeGreaterThan(0);
+  expect(service.logs.join("\n")).not.toMatch(/Parental leave|Parking|Handbook/);
+});
+
+// fails if: a change in a shared drive the account is a member of is not read, because the cycle reads only the
+// account's own changes, which hold the shared drives' files only once the account opened them
+it("a file edited in a selected shared drive has its new text after the next cycle", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  const { response } = await selectAndSync(service, [node(ACME_DRIVE.engineering)]);
+  expect(response.status).toBe(202);
+
+  drive.editDoc(ACME_DRIVE.onCall, "# On-call\n\nPage the on-call engineer after three failed deploys.\n");
+  await running(service, () =>
+    expect.poll(() => core.search("three failed deploys"), { timeout: 30_000, interval: 100 }).toHaveLength(1),
+  );
+
+  expect(core.search("two failed deploys")).toEqual([]);
 });

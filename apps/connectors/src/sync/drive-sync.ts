@@ -2,13 +2,13 @@ import { toPublicId } from "@agora/contracts";
 import { uuidv7 } from "@agora/domain/ids";
 import type { Tx } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
-import { type FoundNode, readFile, readFolder } from "../drive/read.ts";
+import { type FileRead, type FoundNode, readFile, readFolder } from "../drive/read.ts";
 import { childParents } from "../notion/parents.ts";
 import { type DriveApi, DriveApiError } from "../ports/drive-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { cutSections, MAX_TEXT_BYTES } from "../text/ceiling.ts";
-import { enqueueUpsert } from "../upserts/upserts.ts";
+import { enqueueUpsert, payloadOfUpsert } from "../upserts/upserts.ts";
 import {
   countDriveDocuments,
   countQueuedDriveUpserts,
@@ -30,7 +30,43 @@ import { type ConnectorRow, findConnector, finishConnectorSync, lockSyncOwner } 
 // Nodes per activity: a file may be 50 MB to download and send to the Core, a folder thousands of items to list.
 const BATCH_SIZE = 10;
 
-type SyncFailure = { code: string; retryable: boolean };
+export type SyncFailure = { code: string; retryable: boolean };
+
+/** A step of the sync, as the workflow reads it: ids and numbers only. */
+export type Step<T> = { ok: true; value: T } | { ok: false; error: SyncFailure };
+
+/** The ids of a sync in its log lines (ADR-0014). */
+export const syncLogFields = (sync: SyncWorkflowInput) => ({
+  workspaceId: toPublicId("workspace", sync.workspaceId),
+  connectionId: toPublicId("connection", sync.connectorId),
+  syncId: syncWorkflowId(sync.syncId),
+});
+
+/** #254: the connector, while `syncId` is its sync; undefined once a newer selection replaced it. */
+export async function ownedConnector(
+  deps: Pick<Deps, "db">,
+  input: SyncWorkflowInput,
+): Promise<ConnectorRow | undefined> {
+  const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
+  return row?.syncId === input.syncId ? row : undefined;
+}
+
+/**
+ * What a call to Drive that failed means for the sync: still rate limited, the wait Google asked for, for the workflow
+ * to sleep; a token refused, a list Google did not search to its end, one it refused for want of membership in a
+ * shared drive past its first page, or a page token of the changes it no longer takes, the same on another attempt, so
+ * the sync's end rather than synced without what it could not see; anything else, Google down, worth another attempt.
+ * A missing file is the caller's to decide.
+ */
+export function driveInterruption(
+  error: DriveApiError,
+): { ok: true; value: { waitMs: number } } | { ok: false; error: SyncFailure } {
+  if (error.code === "rate_limited" && error.retryAfterMs !== undefined) {
+    return { ok: true, value: { waitMs: error.retryAfterMs } };
+  }
+  const final = ["unauthorized", "incomplete_search", "membership_required", "cursor_invalid"].includes(error.code);
+  return { ok: false, error: { code: `drive_${error.code}`, retryable: !final } };
+}
 
 /**
  * Drive's API with the access token of the connector's credential, read from the vault for each batch: the vault
@@ -52,12 +88,45 @@ export async function driveFor(
 type BatchOutcome = "more" | "done" | "superseded" | { waitMs: number };
 
 /** Writes in a transaction that holds the sync as the connector's; false, with nothing written, when it is not. */
-async function asOwner(deps: Pick<Deps, "db">, node: DriveNodeRow, write: (tx: Tx) => Promise<void>) {
+export async function asOwner(
+  deps: Pick<Deps, "db">,
+  sync: { workspaceId: string; connectorId: string; syncId: string },
+  write: (tx: Tx) => Promise<void>,
+): Promise<boolean> {
   return deps.db.transaction(async (tx) => {
-    if (!(await lockSyncOwner(tx, node.workspaceId, node.connectorId, node.syncId))) return false;
+    if (!(await lockSyncOwner(tx, sync.workspaceId, sync.connectorId, sync.syncId))) return false;
     await write(tx);
     return true;
   });
+}
+
+/**
+ * A file node's text, or why there is none. #254: a file Drive still has at the version the sync took to the Core
+ * last is taken again from that upsert's payload, with its parents now: a file moved inside the selection is not
+ * downloaded nor exported again, and the Core, finding the same text, embeds nothing again (ADR-0042).
+ */
+async function readFileNode(
+  deps: Deps,
+  row: ConnectorRow,
+  drive: DriveApi,
+  node: DriveNodeRow,
+): Promise<Exclude<FileRead, { unchanged: true }>> {
+  const target = { workspaceId: row.workspaceId, nodeId: node.nodeId, parents: node.parents };
+  const read = await readFile(deps, drive, { ...target, version: node.upsertId === null ? null : node.modifiedTime });
+  if (!("unchanged" in read)) return read;
+  const last = node.upsertId === null ? undefined : await payloadOfUpsert(deps, row.workspaceId, node.upsertId);
+  if (last === undefined) {
+    const again = await readFile(deps, drive, target);
+    if ("unchanged" in again) throw new Error("A file read without a version came back unchanged");
+    return again;
+  }
+  const { workspace_id: _workspace, data_source_id: _dataSource, ...kept } = last;
+  return {
+    ok: true,
+    document: { ...kept, parents: node.parents },
+    cut: node.textCut,
+    modifiedTime: read.modifiedTime,
+  };
 }
 
 /** The found nodes with their parents under `node`; past the Core's limit of parents, the sync stops going down. */
@@ -81,14 +150,11 @@ async function syncNode(
   let document: Awaited<ReturnType<typeof readFolder>>["document"];
   let found: ReturnType<typeof withParents> = [];
   let cut = false;
+  let modifiedTime: Date | null;
   if (node.kind === "file") {
-    const read = await readFile(deps, drive, {
-      workspaceId: row.workspaceId,
-      nodeId: node.nodeId,
-      parents: node.parents,
-    });
+    const read = await readFileNode(deps, row, drive, node);
     if (!read.ok && "skip" in read) {
-      const skip = read.skip;
+      const skip = { reason: read.skip, modifiedTime: read.modifiedTime };
       return (await asOwner(deps, node, (tx) => markDriveNodeSkipped(tx, row.workspaceId, node, skip)))
         ? "done"
         : "superseded";
@@ -102,10 +168,12 @@ async function syncNode(
     }
     document = read.document;
     cut = read.cut;
+    modifiedTime = read.modifiedTime;
   } else {
     const read = await readFolder(drive, { nodeId: node.nodeId, kind: node.kind, parents: node.parents });
     document = read.document;
     found = withParents(read.found, node);
+    modifiedTime = read.modifiedTime;
   }
   // D2 of epic #2: about 2 MB of text per document; what passes is cut here, as for a file (ADR-0046).
   const ceiling = cutSections(document.sections, MAX_TEXT_BYTES);
@@ -121,7 +189,13 @@ async function syncNode(
   });
   const now = deps.clock.now();
   const owned = await asOwner(deps, node, async (tx) => {
-    await markDriveNodeDone(tx, row.workspaceId, node, { upsertId, textCut: cut || ceiling.cut });
+    const marked = await markDriveNodeDone(tx, row.workspaceId, node, {
+      upsertId,
+      textCut: cut || ceiling.cut,
+      modifiedTime,
+    });
+    // A folder whose read no longer stands is read again, and puts what it holds on the work list with its parents then.
+    if (!marked) return;
     await queueDriveNodes(tx, row.workspaceId, row.id, {
       syncId: node.syncId,
       now,
@@ -162,15 +236,7 @@ export async function syncDriveBatch(
         if (!owned) return { ok: true, value: "superseded" };
         continue;
       }
-      if (error.code === "rate_limited" && error.retryAfterMs !== undefined) {
-        return { ok: true, value: { waitMs: error.retryAfterMs } };
-      }
-      // A token refused, a list Google did not search to its end, or one it refused for want of membership in a shared
-      // drive past its first page, would be the same on another attempt: the sync ends in error rather than synced
-      // without what it could not see.
-      const retryable =
-        error.code !== "unauthorized" && error.code !== "incomplete_search" && error.code !== "membership_required";
-      return { ok: false, error: { code: `drive_${error.code}`, retryable } };
+      return driveInterruption(error);
     }
   }
   return { ok: true, value: "more" };
@@ -206,9 +272,7 @@ export async function finishDriveSync(
   if (!finished) return;
   const counts = await countDriveDocuments(deps.db, input.workspaceId, input.connectorId, { syncId: input.syncId });
   deps.logger.info("drive sync finished", {
-    workspaceId: toPublicId("workspace", input.workspaceId),
-    connectionId: toPublicId("connection", input.connectorId),
-    syncId: syncWorkflowId(input.syncId),
+    ...syncLogFields(input),
     outcome: input.errorCode ?? "synced",
     indexed: counts.documents,
     truncated: counts.truncated,

@@ -5,50 +5,170 @@ import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 /** How the sync ended, as the workflow returns it: never a name nor a text. */
 type SyncWorkflowResult = { status: "synced" | "superseded" } | { status: "error"; errorCode: string };
 
-// As in Notion's sync (ADR-0049): steps (batches, waits and looks at the queue) before the workflow continues as a
-// new run, and the wait between two looks at the queue, doubling up to a minute.
+/** A cycle under way: when it began and what it did so far. */
+type Cycle = { startedAtMs: number; changes: number; queued: number; removed: number };
+
+/**
+ * Where the sync stands, carried from one run to the next: ids and numbers only. `cursors` takes the cursors in Drive's
+ * changes, `load` reads the work list of the initial load, `queue` waits for its documents to reach the Core, `prune`
+ * and `remove` take out of the Core what the load did not reach. Then, for as long as the sync is the connector's
+ * (#254), `wait` sleeps until the next cycle, `changes` reads Drive's changes, `remove` takes out what left, and
+ * `drain` reads what the changes put on the work list. `restart` starts the sync again after a lost cursor.
+ */
+type SyncState =
+  | { stage: "cursors" }
+  | { stage: "load" }
+  | { stage: "queue"; waitMs: number }
+  | { stage: "prune" }
+  | { stage: "remove"; after: string | null; cycle: Cycle | null }
+  | { stage: "wait" }
+  | { stage: "changes"; cycle: Cycle; after: string | null }
+  | { stage: "drain"; cycle: Cycle }
+  | { stage: "restart" };
+
+// As in Notion's sync (ADR-0049): steps (batches, waits and looks at the queue or at Drive) before the workflow
+// continues as a new run, so its history stays small over the cycles of months, and the wait between two looks at the
+// queue, doubling up to a minute.
 const STEPS_PER_RUN = 200;
 const FIRST_QUEUE_WAIT_MS = 1_000;
 const MAX_QUEUE_WAIT_MS = 60_000;
 
 /**
- * One sync of a Google Drive connector (#253): the initial load of the folders and shared drives the Owner selected
- * and of everything in them. The work list lives in the Connectors' database (`drive_node`); each activity takes a
- * batch of it, reads it from Drive, puts each document on the upsert queue and adds what it found in a folder. Once
- * the list is empty, the workflow waits for the queue to take every document of the sync to the Core, so `synced` and
- * its counts are what the Core indexed. The workflow carries ids only: no name, no text and no token enters Temporal's
- * history (DEC-053). A wait Google asks for that the activity does not sleep itself is slept here, durably; Drive down
- * is retried with a growing wait; a token it refuses ends the sync in error.
+ * One sync of a Google Drive connector: the initial load of the folders and shared drives the Owner selected and of
+ * everything in them (#253), and then its incremental cycles, for as long as it is the connector's sync (#254). Before
+ * the load reads Drive, the sync takes its cursors in Drive's changes. The work list lives in the Connectors' database
+ * (`drive_node`); each activity takes a batch of it, reads it from Drive, puts each document on the upsert queue and
+ * adds what it found in a folder. Once the list is empty, the workflow waits for the queue to take every document of
+ * the load to the Core, takes out what the load did not reach, and only then says `synced`. Then, every cycle, it reads
+ * Drive's changes since its cursors, takes out of the Core what was deleted, trashed or moved out of the selection, and
+ * reads what was created, edited or moved inside it. The workflow carries ids only: no name, no text and no token enters
+ * Temporal's history (DEC-053). A wait Google asks for that the activity does not sleep itself is slept here, durably;
+ * Drive down is retried with a growing wait; a token it refuses ends the sync in error, and its cycles with it; a cursor
+ * Drive no longer takes starts the sync again. A newer selection starts another sync, and this one ends at its next
+ * step.
  */
-export async function driveSyncWorkflow(input: SyncWorkflowInput): Promise<SyncWorkflowResult> {
-  const { syncDriveBatch } = proxyActivities<DriveSyncActivities>({
-    startToCloseTimeout: "15 minutes",
-    retry: { initialInterval: "5 seconds", backoffCoefficient: 2, maximumInterval: "10 minutes", maximumAttempts: 12 },
-  });
-  // Only read and write the Connectors' own database: retried until they do.
-  const { finishDriveSync, queuedDriveUpserts } = proxyActivities<DriveSyncActivities>({
+export async function driveSyncWorkflow(
+  input: SyncWorkflowInput,
+  from: SyncState = { stage: "cursors" },
+): Promise<SyncWorkflowResult> {
+  const { startDriveCursors, syncDriveBatch, findDriveChanges, removeDriveBatch } =
+    proxyActivities<DriveSyncActivities>({
+      startToCloseTimeout: "15 minutes",
+      retry: {
+        initialInterval: "5 seconds",
+        backoffCoefficient: 2,
+        maximumInterval: "10 minutes",
+        maximumAttempts: 12,
+      },
+    });
+  // Read or write the Connectors' own database, or start a workflow: retried until they do.
+  const {
+    finishDriveSync,
+    queuedDriveUpserts,
+    pruneDriveSync,
+    driveCycleMs,
+    beginDriveCycle,
+    endDriveCycle,
+    newDriveSyncId,
+    restartDriveSync,
+  } = proxyActivities<DriveSyncActivities>({
     startToCloseTimeout: "30 seconds",
     retry: { maximumInterval: "1 minute" },
   });
+  let state = from;
   try {
-    let listDone = false;
-    let queueWaitMs = FIRST_QUEUE_WAIT_MS;
     for (let step = 0; step < STEPS_PER_RUN; step++) {
-      if (!listDone) {
-        const taken = await syncDriveBatch(input);
-        if (taken === "superseded") return { status: "superseded" };
-        if (typeof taken === "object") await sleep(taken.waitMs);
-        listDone = taken === "done";
-        continue;
+      switch (state.stage) {
+        case "cursors": {
+          const taken = await startDriveCursors(input);
+          if (taken === "superseded") return { status: "superseded" };
+          if (typeof taken === "object") await sleep(taken.waitMs);
+          else state = { stage: "load" };
+          break;
+        }
+        case "load": {
+          const taken = await syncDriveBatch(input);
+          if (taken === "superseded") return { status: "superseded" };
+          if (typeof taken === "object") await sleep(taken.waitMs);
+          if (taken === "done") state = { stage: "queue", waitMs: FIRST_QUEUE_WAIT_MS };
+          break;
+        }
+        case "queue": {
+          const queued = await queuedDriveUpserts(input);
+          if (queued === "superseded") return { status: "superseded" };
+          if (queued === 0) {
+            state = { stage: "prune" };
+            break;
+          }
+          await sleep(state.waitMs);
+          state = { stage: "queue", waitMs: Math.min(state.waitMs * 2, MAX_QUEUE_WAIT_MS) };
+          break;
+        }
+        case "prune": {
+          if ((await pruneDriveSync(input)) === "superseded") return { status: "superseded" };
+          state = { stage: "remove", after: null, cycle: null };
+          break;
+        }
+        case "remove": {
+          const removed = await removeDriveBatch(input, state.after);
+          if (removed === "superseded") return { status: "superseded" };
+          const cycle =
+            state.cycle === null ? null : { ...state.cycle, removed: state.cycle.removed + removed.removed };
+          if (removed.next !== null) {
+            state = { stage: "remove", after: removed.next, cycle };
+            break;
+          }
+          if (cycle !== null) {
+            state = { stage: "drain", cycle };
+            break;
+          }
+          await finishDriveSync(input, null);
+          state = { stage: "wait" };
+          break;
+        }
+        case "wait": {
+          // Asked at each wait, so a change of the configuration reaches the syncs already running.
+          await sleep(await driveCycleMs());
+          const begun = await beginDriveCycle(input);
+          if (begun === "superseded") return { status: "superseded" };
+          const cycle = { startedAtMs: begun.startedAtMs, changes: 0, queued: 0, removed: 0 };
+          state = { stage: "changes", cycle, after: null };
+          break;
+        }
+        case "changes": {
+          const found = await findDriveChanges(input, state.after);
+          if (found === "superseded") return { status: "superseded" };
+          if (found === "lost") state = { stage: "restart" };
+          else if (found === "done") state = { stage: "remove", after: null, cycle: state.cycle };
+          else if ("waitMs" in found) await sleep(found.waitMs);
+          else {
+            const { cycle } = state;
+            state = {
+              stage: "changes",
+              cycle: { ...cycle, changes: cycle.changes + found.changes, queued: cycle.queued + found.queued },
+              // A cursor read to its end is not read again in this cycle; one with pages left goes on.
+              after: found.ended ? found.cursorId : state.after,
+            };
+          }
+          break;
+        }
+        case "drain": {
+          const taken = await syncDriveBatch(input);
+          if (taken === "superseded") return { status: "superseded" };
+          if (typeof taken === "object") await sleep(taken.waitMs);
+          if (taken === "done") {
+            await endDriveCycle(input, state.cycle);
+            state = { stage: "wait" };
+          }
+          break;
+        }
+        case "restart": {
+          // The new id is taken by an activity, once, and kept in the history: a retry restarts the same sync.
+          const newSyncId = await newDriveSyncId();
+          await restartDriveSync(input, newSyncId);
+          return { status: "superseded" };
+        }
       }
-      const queued = await queuedDriveUpserts(input);
-      if (queued === "superseded") return { status: "superseded" };
-      if (queued === 0) {
-        await finishDriveSync(input, null);
-        return { status: "synced" };
-      }
-      await sleep(queueWaitMs);
-      queueWaitMs = Math.min(queueWaitMs * 2, MAX_QUEUE_WAIT_MS);
     }
   } catch (error) {
     if (!(error instanceof ActivityFailure)) throw error;
@@ -56,5 +176,5 @@ export async function driveSyncWorkflow(input: SyncWorkflowInput): Promise<SyncW
     await finishDriveSync(input, errorCode);
     return { status: "error", errorCode };
   }
-  return continueAsNew<typeof driveSyncWorkflow>(input);
+  return continueAsNew<typeof driveSyncWorkflow>(input, state);
 }

@@ -223,7 +223,11 @@ export const driveNode = pgTable(
     parents: text("parents").array().notNull(),
     /** The sync that last put the node on its work list. */
     syncId: uuid("sync_id").notNull(),
-    status: text("status", { enum: ["pending", "done", "failed", "skipped"] }).notNull(),
+    /**
+     * `removing` (#254): a cycle found it deleted, in the trash or out of the selection, and the Core has not said it
+     * took it out yet; `removed` once it did.
+     */
+    status: text("status", { enum: ["pending", "done", "failed", "skipped", "removing", "removed"] }).notNull(),
     upsertId: uuid("upsert_id"),
     /** The text was cut at the ceiling, or at the rows of a table, before it went to the Core (D2 of epic #2). */
     textCut: boolean("text_cut").notNull().default(false),
@@ -231,11 +235,29 @@ export const driveNode = pgTable(
     failureCode: text("failure_code"),
     /** Why the sync does not read the file (`unsupported_type`, `too_large`). */
     skipReason: text("skip_reason", { enum: ["unsupported_type", "too_large"] }),
+    /**
+     * #254: Drive's `modifiedTime` of the version the sync last took to the Core. A change of the same version (a move,
+     * a share) takes that document again with its parents now, without reading Drive's text again.
+     */
+    modifiedTime: timestamp("modified_time", { withTimezone: true }),
+    /**
+     * #254: when a cycle last asked the Core to take the node out, or the Core last answered a removal of it; it only
+     * moves forward. A read that began before it does not stand for the read after it.
+     */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    /**
+     * #254: the oldest removal asked of the Core that never answered: it may still reach the Core, after any read. While
+     * it is there, each cycle reads again a node that is in place.
+     */
+    removalId: uuid("removal_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
     check("drive_node_kind_check", sql`${table.kind} in ('shared_drive', 'folder', 'file')`),
-    check("drive_node_status_check", sql`${table.status} in ('pending', 'done', 'failed', 'skipped')`),
+    check(
+      "drive_node_status_check",
+      sql`${table.status} in ('pending', 'done', 'failed', 'skipped', 'removing', 'removed')`,
+    ),
     check("drive_node_failure_check", sql`(${table.status} = 'failed') = (${table.failureCode} is not null)`),
     check(
       "drive_node_skip_check",
@@ -252,6 +274,39 @@ export const driveNode = pgTable(
       name: "drive_node_upsert_fk",
       columns: [table.workspaceId, table.upsertId],
       foreignColumns: [documentUpsert.workspaceId, documentUpsert.id],
+    }),
+  ],
+);
+
+/**
+ * #254: where a Google Drive connector's sync stands in Drive's changes (`changes.list`): one cursor for the account's
+ * own changes, and one for each shared drive of a selected root the account is a member of, as in Dust. A cursor is
+ * the page token of the next change to read; it belongs to the sync that took it, before its initial load read Drive.
+ */
+export const driveCursor = pgTable(
+  "drive_cursor",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    connectorId: uuid("connector_id").notNull(),
+    /** The sync that took the cursor. */
+    syncId: uuid("sync_id").notNull(),
+    /** The shared drive of the changes; null for the account's own, which `changes.list` gives without a `driveId`. */
+    driveId: text("drive_id"),
+    /** Drive's page token of the next change to read: never a credential. */
+    pageToken: text("page_token").notNull(),
+    /** When a cycle last read the cursor to its end, for the lag of the next. */
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique("drive_cursor_connector_drive_key")
+      .on(table.workspaceId, table.connectorId, table.driveId)
+      .nullsNotDistinct(),
+    foreignKey({
+      name: "drive_cursor_connector_fk",
+      columns: [table.workspaceId, table.connectorId],
+      foreignColumns: [connector.workspaceId, connector.id],
     }),
   ],
 );
