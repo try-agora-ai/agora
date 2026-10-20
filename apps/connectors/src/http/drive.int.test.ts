@@ -469,7 +469,8 @@ it("a list of a folder that Google says is incomplete ends the sync in error, no
 const partnersDrive = "0APartnersDrive0000000Uk9PVA";
 
 // fails if: a folder shared with the account from a shared drive it is not a member of is listed in that drive, which
-// Google refuses with `teamDriveMembershipRequired`, and the sync ends synced without its files
+// Google refuses with `teamDriveMembershipRequired`, and the sync ends synced without its files; or the corpus is not
+// chosen by the drives the account is a member of, and every such folder costs a refused call
 it("a folder shared from a shared drive the account is not a member of is listed across all drives, and its files are searchable", async () => {
   const service = connectors();
   await ensureConnector(service);
@@ -482,6 +483,7 @@ it("a folder shared from a shared drive the account is not a member of is listed
     { document_id: node(ACME_DRIVE.partnerTerms), kind: "file", parents: [node(ACME_DRIVE.partnerTerms), partners] },
   ]);
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 2, failed: 0 });
+  expect(service.driveCalls).not.toContain("drive:membership_required");
 });
 
 // fails if: the list across all drives of a folder of a shared drive the account is not a member of is taken as all
