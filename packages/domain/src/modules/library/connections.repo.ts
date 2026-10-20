@@ -70,11 +70,21 @@ export async function setConnectionDataSource(
     );
 }
 
-/** Keeps the hash of a new OAuth state of the caller, for `provider`, until `expiresAt`. */
+/**
+ * Keeps the hash of a new OAuth state of the caller, for `provider`, until `expiresAt`; with `connectionId`, the flow
+ * reconnects that Connection (#255).
+ */
 export async function insertOAuthState(
   tx: Tx,
   auth: AuthContext,
-  row: { id: string; provider: OAuthProvider; stateHash: string; now: Date; expiresAt: Date },
+  row: {
+    id: string;
+    provider: OAuthProvider;
+    stateHash: string;
+    now: Date;
+    expiresAt: Date;
+    connectionId?: string;
+  },
 ): Promise<void> {
   await tx.insert(oauthState).values({
     id: row.id,
@@ -82,22 +92,23 @@ export async function insertOAuthState(
     userId: auth.userId,
     provider: row.provider,
     stateHash: row.stateHash,
+    connectionId: row.connectionId ?? null,
     createdAt: row.now,
     expiresAt: row.expiresAt,
   });
 }
 
 /**
- * Takes the OAuth state of `stateHash` once and returns its provider: only one the caller started in this workspace,
- * not taken yet and within its deadline. The condition is in the update, so two returns with the same state cannot
- * both take it.
+ * Takes the OAuth state of `stateHash` once and returns its provider, and the Connection it reconnects, if it does:
+ * only one the caller started in this workspace, not taken yet and within its deadline. The condition is in the
+ * update, so two returns with the same state cannot both take it.
  */
 export async function consumeOAuthState(
   tx: Tx,
   auth: AuthContext,
   stateHash: string,
   now: Date,
-): Promise<OAuthProvider | undefined> {
+): Promise<{ provider: OAuthProvider; connectionId: string | null } | undefined> {
   const [row] = await tx
     .update(oauthState)
     .set({ consumedAt: now })
@@ -111,8 +122,8 @@ export async function consumeOAuthState(
         gt(oauthState.expiresAt, now),
       ),
     )
-    .returning({ provider: oauthState.provider });
-  return row && asProvider(row.provider);
+    .returning({ provider: oauthState.provider, connectionId: oauthState.connectionId });
+  return row && { provider: asProvider(row.provider), connectionId: row.connectionId };
 }
 
 /** A Connection to Notion or Google Drive, as connected by an Owner. */
@@ -144,6 +155,27 @@ export async function insertSourceConnection(
     accountEmail: row.account.email,
     credentialId: row.credentialId,
   });
+}
+
+/**
+ * The Connection was reconnected (#255): the person who did it, when, and the account that authorized now. The
+ * credential is the same; the vault replaced its tokens.
+ */
+export async function setReconnectedConnection(
+  tx: Tx,
+  auth: AuthContext,
+  row: { id: string; now: Date; account: ConnectedAccount },
+): Promise<void> {
+  await tx
+    .update(connection)
+    .set({
+      connectedBy: auth.userId,
+      connectedAt: row.now,
+      accountId: row.account.id,
+      accountName: row.account.name,
+      accountEmail: row.account.email,
+    })
+    .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, row.id)));
 }
 
 /**

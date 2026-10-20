@@ -33,9 +33,10 @@ import {
   type SourceSync,
   selectConnectionRoots,
   startConnection,
+  startReconnection,
   uploadLibraryFile,
 } from "@agora/domain";
-import { recordLibraryUpload } from "@agora/telemetry";
+import { recordConnectionReconnect, recordLibraryUpload } from "@agora/telemetry";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { factory } from "../http/factory.ts";
@@ -90,6 +91,8 @@ const toConnectionDto = (connection: SourceConnectionView) => ({
 });
 
 const toSyncDto = (sync: SourceSync): ConnectionSyncResponse => ({
+  connectionState: sync.connectionState,
+  reconnectReason: sync.reconnectReason,
   status: sync.status,
   selection: sync.selection,
   documents: sync.documents,
@@ -115,6 +118,8 @@ function connectionErrorCode(error: CompleteConnectionError): ConnectionErrorCod
     case "oauth_code_refused":
     case "provider_unavailable":
     case "forbidden":
+    case "connection_not_found":
+    case "reconnect_other_workspace":
       return error.code;
     default:
       return assertNever(error);
@@ -207,10 +212,23 @@ export const libraryRoutes = (deps: Deps) =>
     // not, never a body of JSON. The state and the code stay out of the logs (the request's line has no query).
     .get("/connections/callback", validate("query", ConnectionCallbackQuery), async (c) => {
       const result = await completeConnection(deps, c.get("auth"), c.req.valid("query"));
-      const query: Record<string, string> = result.ok
-        ? { connected: toPublicId("connection", result.value.connectionId) }
-        : { error: connectionErrorCode(result.error) };
+      if (result.ok && result.value.reconnected) recordConnectionReconnect(result.value.provider, "reconnected");
+      if (!result.ok && result.error.reconnect) recordConnectionReconnect(result.error.reconnect, result.error.code);
+      const query: Record<string, string> = !result.ok
+        ? { error: connectionErrorCode(result.error) }
+        : result.value.reconnected
+          ? { reconnected: toPublicId("connection", result.value.connectionId) }
+          : { connected: toPublicId("connection", result.value.connectionId) };
       return c.redirect(connectionsPage(deps, query), 302);
+    })
+    // #255: an Owner reconnects a Connection whose credential stopped working, by the same flow as connecting.
+    .post("/connections/:connectionId/reconnect", validate("param", ConnectionParam), async (c) => {
+      const result = await startReconnection(deps, c.get("auth"), {
+        connectionId: connectionIdOf(c.req.valid("param")),
+      });
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      const body: StartConnectionResponse = { authorizationUrl: result.value.authorizationUrl };
+      return c.json(body, 200);
     })
     // #251: what an Owner syncs from a Connection authorized by OAuth.
     .get("/connections/:connectionId/roots", validate("param", ConnectionParam), async (c) => {

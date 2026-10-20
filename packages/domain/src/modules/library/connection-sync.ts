@@ -15,6 +15,8 @@ type SyncDeps = Pick<Deps, "db" | "logger" | "libraryIndex" | "librarySources">;
 type ConnectionError = { code: "forbidden" } | { code: "connection_not_found" };
 
 const NOT_STARTED: SourceSync = {
+  connectionState: "authorized",
+  reconnectReason: null,
   status: "not_started",
   selection: [],
   documents: 0,

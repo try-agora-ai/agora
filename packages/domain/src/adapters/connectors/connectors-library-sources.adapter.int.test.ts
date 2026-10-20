@@ -177,6 +177,8 @@ it("rejects every call when the Connectors are not configured", async () => {
 const ROOT = "notion-0f3c1e2a-1111-4c1a-9a1e-000000000001";
 const CREDENTIAL = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const syncing = {
+  connection_state: "authorized",
+  reconnect_reason: null,
   status: "syncing",
   selection: [ROOT],
   documents: 2,
@@ -230,6 +232,8 @@ it("lists the roots, selects and reads the sync in the domain's form, and tells 
   const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
 
   const state = {
+    connectionState: "authorized",
+    reconnectReason: null,
     status: "syncing",
     selection: [ROOT],
     documents: 2,
@@ -292,5 +296,45 @@ it("asks a file's address by its id in its workspace, and a file the Connectors 
     method: "GET",
     url: `/v1/files/file_${FILE}/url?workspace_id=workspace_${WORKSPACE}`,
     authorization: `Bearer ${TOKEN}`,
+  });
+});
+
+// fails if: the reconnection does not reach the Connectors with the token and the Connection in their form, a
+// connector that needs reconnecting is read as authorized, or the Connectors down or refusing pass for resumed (#255)
+it("tells the Connectors a Connection was reconnected, reads one that needs it, and the Connectors down are unavailable", async () => {
+  const connectors = await fakeConnectors({
+    "POST /v1/connectors/reconnected": { status: 204, body: null },
+    "GET /v1/connectors/sync": {
+      status: 200,
+      body: { ...syncing, connection_state: "needs_reconnecting", reconnect_reason: "provider_unauthorized" },
+    },
+  });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+
+  expect(await sources.reconnected(WORKSPACE, CONNECTION)).toEqual({ ok: true, value: undefined });
+  expect(await sources.readSync(WORKSPACE, CONNECTION)).toMatchObject({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "provider_unauthorized",
+  });
+  expect(connectors.received[0]).toEqual({
+    method: "POST",
+    url: "/v1/connectors/reconnected",
+    authorization: `Bearer ${TOKEN}`,
+    form: undefined,
+    json: { workspace_id: `workspace_${WORKSPACE}`, connection_id: `connection_${CONNECTION}` },
+  });
+
+  const failing = await fakeConnectors({
+    "POST /v1/connectors/reconnected": { status: 500, body: { code: "internal" } },
+  });
+  const closed = await fakeConnectors({});
+  await closers.splice(-1)[0]?.();
+  const nowhere = createConnectorsLibrarySources({ url: closed.url, token: TOKEN });
+  expect(
+    await createConnectorsLibrarySources({ url: failing.url, token: TOKEN }).reconnected(WORKSPACE, CONNECTION),
+  ).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  expect(await nowhere.reconnected(WORKSPACE, CONNECTION)).toEqual({
+    ok: false,
+    error: { code: "source_unavailable" },
   });
 });

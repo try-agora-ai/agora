@@ -66,6 +66,7 @@ export {
   selectConnectionRoots,
   setCollectionItems,
   startConnection,
+  startReconnection,
   unlinkCollection,
   uploadLibraryFile,
 } from "./modules/library/index.ts";

@@ -4,6 +4,7 @@ import type {
   LibraryFile,
   LibraryFileStatus,
   LibrarySources,
+  ReconnectReason,
   SourceRoot,
   SourceSync,
 } from "../../ports/library-sources.ts";
@@ -25,6 +26,10 @@ export class FakeLibrarySources implements LibrarySources {
   private readonly roots = new Map<string, Root[]>();
   private readonly syncs = new Map<string, SourceSync>();
   private unavailable = false;
+  /** The Connections whose reconnection reached the Connectors (#255), in order. */
+  readonly reconnections: Array<{ workspaceId: string; connectionId: string }> = [];
+  private readonly needingReconnection = new Map<string, ReconnectReason>();
+  private connectorsDown = false;
 
   async storeFile(input: StoreFileInput): Promise<LibraryFile> {
     this.received.push(input);
@@ -82,6 +87,34 @@ export class FakeLibrarySources implements LibrarySources {
     this.unavailable = true;
   }
 
+  /** The Connectors found the Connection's credential no longer works, for `reason`, and paused its cycles. */
+  needReconnecting(connectionId: string, reason: ReconnectReason): void {
+    this.needingReconnection.set(connectionId, reason);
+  }
+
+  /** The Connectors stop answering the reconnection, as when they are down. */
+  failReconnections(): void {
+    this.connectorsDown = true;
+  }
+
+  async reconnected(workspaceId: string, connectionId: string) {
+    if (this.connectorsDown) return err({ code: "source_unavailable" as const });
+    this.reconnections.push({ workspaceId, connectionId });
+    const known = this.connectors.some(
+      (each) => each.workspaceId === workspaceId && each.connectionId === connectionId,
+    );
+    if (known) this.needingReconnection.delete(connectionId);
+    return ok(undefined);
+  }
+
+  /** How the Connection stands for the Connectors: needing reconnecting, or authorized. */
+  private stateOf(connectionId: string): Pick<SourceSync, "connectionState" | "reconnectReason"> {
+    const reason = this.needingReconnection.get(connectionId);
+    return reason === undefined
+      ? { connectionState: "authorized", reconnectReason: null }
+      : { connectionState: "needs_reconnecting", reconnectReason: reason };
+  }
+
   async ensureConnector(input: ConnectorInput): Promise<void> {
     const known = this.connectors.some(
       (each) => each.workspaceId === input.workspaceId && each.connectionId === input.connectionId,
@@ -102,6 +135,7 @@ export class FakeLibrarySources implements LibrarySources {
     const known = new Set((this.roots.get(connectionId) ?? []).map((root) => root.id));
     if (rootIds.some((id) => !known.has(id))) return err({ code: "root_not_found" as const });
     const sync: SourceSync = {
+      ...this.stateOf(connectionId),
       status: "syncing",
       selection: rootIds,
       documents: 0,
@@ -121,19 +155,20 @@ export class FakeLibrarySources implements LibrarySources {
       (each) => each.workspaceId === workspaceId && each.connectionId === connectionId,
     );
     if (!connector) return undefined;
-    return (
-      this.syncs.get(connectionId) ?? {
-        status: "not_started",
-        selection: [],
-        documents: 0,
-        truncated: 0,
-        failed: 0,
-        skipped: { unsupportedType: 0, tooLarge: 0 },
-        startedAt: null,
-        finishedAt: null,
-        errorCode: null,
-      }
-    );
+    const known = this.syncs.get(connectionId);
+    if (known) return { ...known, ...this.stateOf(connectionId) };
+    return {
+      ...this.stateOf(connectionId),
+      status: "not_started",
+      selection: [],
+      documents: 0,
+      truncated: 0,
+      failed: 0,
+      skipped: { unsupportedType: 0, tooLarge: 0 },
+      startedAt: null,
+      finishedAt: null,
+      errorCode: null,
+    };
   }
 
   /** A connector of the workspace: the Connectors answer 404 for one of another workspace, and so does this. */

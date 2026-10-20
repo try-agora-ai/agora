@@ -94,10 +94,19 @@ const SelectionRequest = z.strictObject({
 });
 
 /**
+ * Body of `POST /v1/connectors/reconnected` (#255): an Owner reconnected the Connection, whose credential works again.
+ */
+const ReconnectedRequest = z.strictObject({ workspace_id: CoreContract.WorkspaceId, connection_id: ConnectionId });
+
+/**
  * How the connector's sync stands, with its documents, how many were cut at the ceiling, how many failed, and how many
- * files it skipped, by reason (#253): a type the Library does not take, or past 50 MB. Notion's skips none.
+ * files it skipped, by reason (#253): a type the Library does not take, or past 50 MB. Notion's skips none. A connector
+ * whose credential stopped working needs reconnecting (#255), and why: the vault no longer gives the credential, or the
+ * provider refused its token; its cycles wait for the reconnection.
  */
 const SyncResponse = z.strictObject({
+  connection_state: z.enum(["authorized", "needs_reconnecting"]),
+  reconnect_reason: z.enum(["credential_invalid", "provider_unauthorized"]).nullable(),
   status: z.enum(["not_started", "syncing", "synced", "error"]),
   selection: z.array(SourceNodeId),
   documents: z.number().int().min(0),
@@ -125,4 +134,5 @@ export const ConnectorsContract = {
   RootListResponse,
   SelectionRequest,
   SyncResponse,
+  ReconnectedRequest,
 } as const;

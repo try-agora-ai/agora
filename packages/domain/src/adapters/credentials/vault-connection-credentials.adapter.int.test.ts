@@ -191,3 +191,82 @@ it("fails each call when the vault is not configured", async () => {
 
   expect(failed).toBe("VaultError: The vault is not configured: set CREDENTIALS_URL and CREDENTIALS_API_TOKEN");
 });
+
+const reconnectInput = {
+  workspaceId: WORKSPACE,
+  credentialId: CREDENTIAL,
+  provider: "notion" as const,
+  code: "the-code-of-the-provider",
+  redirectUri: REDIRECT,
+  sameAccount: true,
+};
+
+// fails if: the reconnection leaves without the prefixed ids, the code or the rule of the same account, or the vault's
+// refusals and its absence are not told apart, or a code shows in an error (#255)
+it("reconnects through the vault with the rule of the same account, and returns each refusal and the vault down", async () => {
+  const account = { id: "notion-ws-1", name: "Acme wiki", email: null };
+  const replaced = { status: 200, body: { credential_id: `credential_${CREDENTIAL}`, account, version: 17 } };
+  const results: unknown[] = [];
+  const bodies: unknown[] = [];
+  for (const answer of [
+    replaced,
+    problem(409, "account_mismatch"),
+    problem(422, "code_refused"),
+    problem(502, "provider_unavailable"),
+    problem(404, "credential_not_found"),
+  ]) {
+    const vault = await fakeVault({ "/v1/oauth/reconnect": answer });
+    const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+    results.push(await credentials.reconnect(reconnectInput));
+    bodies.push(...vault.received.map((request) => request.body));
+  }
+  const down = createVaultConnectionCredentials({ url: await closedPort(), token: TOKEN });
+  results.push(await down.reconnect(reconnectInput));
+  const broken = await fakeVault({ "/v1/oauth/reconnect": problem(500, "internal") });
+  const failed = await createVaultConnectionCredentials({ url: broken.url, token: TOKEN })
+    .reconnect(reconnectInput)
+    .catch((error: unknown) => String(error));
+
+  expect(results).toEqual([
+    { ok: true, value: { account, version: 17 } },
+    { ok: false, error: { code: "account_mismatch" } },
+    { ok: false, error: { code: "code_refused" } },
+    { ok: false, error: { code: "provider_unavailable" } },
+    { ok: false, error: { code: "credential_not_found" } },
+    { ok: false, error: { code: "provider_unavailable" } },
+  ]);
+  expect(bodies[0]).toEqual({
+    workspace_id: `workspace_${WORKSPACE}`,
+    credential_id: `credential_${CREDENTIAL}`,
+    provider: "notion",
+    code: "the-code-of-the-provider",
+    redirect_uri: REDIRECT,
+    same_account: true,
+  });
+  expect(failed).toBe("VaultError: The vault answered 500 internal");
+});
+
+// fails if: the invalidation leaves without the version, its answer is not passed on, or a vault down throws (#255)
+it("invalidates a credential by its version, passes on whether it was, and returns a vault down", async () => {
+  const results: unknown[] = [];
+  const bodies: unknown[] = [];
+  for (const invalidated of [true, false]) {
+    const vault = await fakeVault({ "/v1/credentials/invalidate": { status: 200, body: { invalidated } } });
+    const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+    results.push(await credentials.invalidate({ workspaceId: WORKSPACE, credentialId: CREDENTIAL, version: 17 }));
+    bodies.push(...vault.received.map((request) => request.body));
+  }
+  const down = createVaultConnectionCredentials({ url: await closedPort(), token: TOKEN });
+  results.push(await down.invalidate({ workspaceId: WORKSPACE, credentialId: CREDENTIAL, version: 17 }));
+
+  expect(results).toEqual([
+    { ok: true, value: true },
+    { ok: true, value: false },
+    { ok: false, error: { code: "vault_unavailable" } },
+  ]);
+  expect(bodies[0]).toEqual({
+    workspace_id: `workspace_${WORKSPACE}`,
+    credential_id: `credential_${CREDENTIAL}`,
+    version: 17,
+  });
+});

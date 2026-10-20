@@ -91,6 +91,42 @@ export function createVaultConnectionCredentials(
       });
     },
 
+    async reconnect(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        credential_id: toPublicId("credential", input.credentialId),
+        provider: input.provider,
+        code: input.code,
+        redirect_uri: input.redirectUri,
+        same_account: input.sameAccount,
+      };
+      const answer = await post("/v1/oauth/reconnect", body, CredentialsContract.ReconnectResponse);
+      if (!answer.ok) {
+        if (answer.code === "account_mismatch") return err({ code: "account_mismatch" as const });
+        if (answer.code === "code_refused") return err({ code: "code_refused" as const });
+        if (answer.code === "credential_not_found") return err({ code: "credential_not_found" as const });
+        // As in `connect` (#281): the vault down is the provider down to the Owner, and nothing was replaced.
+        if (answer.code === "provider_unavailable" || answer.code === "unreachable") {
+          return err({ code: "provider_unavailable" as const });
+        }
+        throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+      }
+      const { account, version } = answer.value;
+      return ok({ account: { id: account.id, name: account.name ?? null, email: account.email ?? null }, version });
+    },
+
+    async invalidate(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        credential_id: toPublicId("credential", input.credentialId),
+        version: input.version,
+      };
+      const answer = await post("/v1/credentials/invalidate", body, CredentialsContract.InvalidateCredentialResponse);
+      if (answer.ok) return ok(answer.value.invalidated);
+      if (answer.code === "unreachable") return err({ code: "vault_unavailable" as const });
+      throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+    },
+
     async retire(input) {
       const body = {
         workspace_id: toPublicId("workspace", input.workspaceId),

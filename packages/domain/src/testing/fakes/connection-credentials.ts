@@ -13,7 +13,17 @@ export type ProviderReturn = { state: string; code: string } | { state: string; 
  * as a provider takes them. The credentials kept, and not retired, are in `credentials`, never with a token.
  */
 export class FakeConnectionCredentials implements ConnectionCredentials {
-  readonly credentials: Array<{ id: string; workspaceId: string; connectionId: string; provider: OAuthProvider }> = [];
+  readonly credentials: Array<{
+    id: string;
+    workspaceId: string;
+    connectionId: string;
+    provider: OAuthProvider;
+    account: ConnectedAccount;
+    status: "active" | "invalid";
+    /** Moves at each change of the tokens or the status, as the vault's `updated_at`. */
+    version: number;
+  }> = [];
+  private versions = 0;
   private readonly codes = new Map<string, { provider: OAuthProvider; account: ConnectedAccount }>();
   private unavailable = false;
   private held: { arrived: () => void; released: Promise<void> } | undefined;
@@ -54,7 +64,8 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     return { arrived: arrived.promise, release: released.resolve };
   }
 
-  async connect(input: ConnectInput) {
+  /** The provider takes the code once, after the hold and the outage a test asked for. */
+  private async exchange(input: { provider: OAuthProvider; code: string }) {
     const held = this.held;
     this.held = undefined;
     if (held) {
@@ -68,14 +79,49 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     const granted = this.codes.get(input.code);
     this.codes.delete(input.code);
     if (!granted || granted.provider !== input.provider) return err({ code: "code_refused" as const });
+    return ok(granted.account);
+  }
+
+  async connect(input: ConnectInput) {
+    const granted = await this.exchange(input);
+    if (!granted.ok) return granted;
     const id = uuidv7(new Date());
     this.credentials.push({
       id,
       workspaceId: input.workspaceId,
       connectionId: input.connectionId,
       provider: input.provider,
+      account: granted.value,
+      status: "active",
+      version: ++this.versions,
     });
-    return ok({ credentialId: id, account: granted.account });
+    return ok({ credentialId: id, account: granted.value });
+  }
+
+  async reconnect(input: Parameters<ConnectionCredentials["reconnect"]>[0]) {
+    const credential = this.credentials.find(
+      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
+    );
+    if (!credential) return err({ code: "credential_not_found" as const });
+    const granted = await this.exchange(input);
+    if (!granted.ok) return granted;
+    if (input.sameAccount && granted.value.id !== credential.account.id) {
+      return err({ code: "account_mismatch" as const });
+    }
+    credential.account = granted.value;
+    credential.status = "active";
+    credential.version = ++this.versions;
+    return ok({ account: granted.value, version: credential.version });
+  }
+
+  async invalidate(input: Parameters<ConnectionCredentials["invalidate"]>[0]) {
+    const credential = this.credentials.find(
+      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
+    );
+    if (!credential || credential.version !== input.version) return ok(false);
+    credential.status = "invalid";
+    credential.version = ++this.versions;
+    return ok(true);
   }
 
   async retire(input: { workspaceId: string; credentialId: string }) {

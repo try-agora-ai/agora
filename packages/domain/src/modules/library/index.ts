@@ -20,5 +20,6 @@ export { hasRoomCollections } from "./room-collections.repo.ts";
 export { searchRoomLibrary } from "./search-room-library.ts";
 export { setCollectionItems } from "./set-collection-items.ts";
 export { startConnection } from "./start-connection.ts";
+export { startReconnection } from "./start-reconnection.ts";
 export { unlinkCollection } from "./unlink-collection.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

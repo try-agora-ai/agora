@@ -28,6 +28,35 @@ export type ConnectionCredentials = {
     Result<{ credentialId: string; account: ConnectedAccount }, { code: "code_refused" | "provider_unavailable" }>
   >;
   /**
+   * The reconnection (#255): exchanges `code` at the provider and puts the tokens and the account that granted them in
+   * the Connection's credential, which stays the same and becomes active again. With `sameAccount`, an account other
+   * than the credential's is refused with `account_mismatch`, and the credential keeps its tokens. `code_refused` and
+   * `provider_unavailable` as in `connect`; `credential_not_found` when the credential is gone. `version` tells the
+   * tokens kept now apart from a later change, for `invalidate`.
+   */
+  reconnect(input: {
+    workspaceId: string;
+    credentialId: string;
+    provider: OAuthProvider;
+    code: string;
+    redirectUri: string;
+    sameAccount: boolean;
+  }): Promise<
+    Result<
+      { account: ConnectedAccount; version: number },
+      { code: "account_mismatch" | "code_refused" | "provider_unavailable" | "credential_not_found" }
+    >
+  >;
+  /**
+   * Marks the credential invalid while it still holds the tokens of `version`, so the Connectors stop reading them
+   * until an Owner reconnects; false when they changed since. `vault_unavailable` when the vault could not be asked.
+   */
+  invalidate(input: {
+    workspaceId: string;
+    credentialId: string;
+    version: number;
+  }): Promise<Result<boolean, { code: "vault_unavailable" }>>;
+  /**
    * Retires the credential (ADR-0024): its tokens are no longer read. One already gone counts as retired;
    * `vault_unavailable` when the vault could not be asked.
    */
