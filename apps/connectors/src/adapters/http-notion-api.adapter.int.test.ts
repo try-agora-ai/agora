@@ -138,3 +138,17 @@ it("the fake Notion's 429 repeats in its body the wait of its Retry-After", asyn
     "2",
   ]);
 });
+
+// fails if: the incremental cycle's search does not ask Notion for the most recently edited pages first (#252), so a
+// cycle that stops at its cursor misses an edit further down the list
+it("asks for the pages the most recently edited first, following the cursors", async () => {
+  const { api } = client();
+  notion.editPage(ACME.regional, ["Carnival is a holiday in Rio."]);
+
+  const first = await api.searchEditedPages();
+  const second = await api.searchEditedPages(first.next_cursor ?? undefined);
+
+  expect(first.results.map((page) => page.id)).toEqual([ACME.regional, ACME.handbook]);
+  expect(second.results.map((page) => page.object)).toEqual(["page", "page"]);
+  expect(notion.calls).toEqual(["POST /v1/search", "POST /v1/search"]);
+});

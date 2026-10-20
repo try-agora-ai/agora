@@ -122,6 +122,12 @@ export const METRIC_NOTION_CALLS = "agora.notion.calls";
 export const ATTR_AGORA_NOTION_RESULT = "agora.notion.result";
 
 /**
+ * #252: how far behind Notion a connector's incremental cycle starts, the time since the look of the cycle before, in
+ * seconds: the most an edit waits to be read. No workspace nor connector (ADR-0014).
+ */
+export const METRIC_NOTION_CYCLE_LAG = "agora.notion.cycle.lag";
+
+/**
  * #253: the calls the Connectors make to Google, by API (`drive`, `sheets`) and result (`ok`, `rate_limited`,
  * `unauthorized`, `not_found`, `too_large`, `membership_required`, `unavailable`): never the workspace, the file nor
  * its name (ADR-0014).

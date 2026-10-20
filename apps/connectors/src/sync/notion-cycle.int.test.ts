@@ -1,0 +1,583 @@
+import { toPublicId } from "@agora/contracts";
+import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from "vitest";
+import { createHttpCoreClient } from "../adapters/http-core-client.ts";
+import { closeDb, type Db } from "../db/db.ts";
+import type { Deps } from "../deps.ts";
+import type { NotionApi } from "../ports/notion-api.ts";
+import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import type { UpsertWorkflowInput } from "../ports/upsert-launcher.ts";
+import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { FakeCore } from "../testing/fake-core.ts";
+import { ACME, FakeNotion } from "../testing/fake-notion.ts";
+import { FakeVault } from "../testing/fake-vault.ts";
+import { HoldingProxy } from "../testing/holding-proxy.ts";
+import { getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
+import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
+import { findNotionChanges } from "./notion-cycle.ts";
+import { sweepNotionBatch } from "./notion-sweep.ts";
+import { syncNotionBatch } from "./notion-sync.ts";
+
+// #252: the cycle's look at Notion, the sweep and the sync's batches, called one by one as the workflow calls them, so
+// a test puts a newer selection, a document still on the queue or a second cycle exactly where it wants. The upserts
+// reach the fake Core only when a test delivers them, as the queue's workflow would.
+
+const NOTION_TOKEN = "secret_notion-token-of-the-cycle-tests";
+const workspaceId = "0199e5c2-0000-7000-8000-0000000000a1";
+const connectorId = "0199e5c2-0000-7000-8000-0000000000c1";
+const credentialId = "0199e5c2-0000-7000-8000-0000000000e1";
+const dataSourceId = "0199e5c2-0000-7000-8000-0000000000b1";
+
+const node = (id: string) => `notion-${id}`;
+const databaseNode = (id: string) => `notion-database-${id}`;
+const UNDER_HANDBOOK = [ACME.handbook, ACME.holidays, ACME.regional, ACME.beta, ACME.designer]
+  .map(node)
+  .concat(databaseNode(ACME.tasks));
+
+let bucket: Awaited<ReturnType<typeof testBucket>>;
+let db: Db;
+let core: FakeCore;
+let notion: FakeNotion;
+let vault: FakeVault;
+beforeAll(async () => {
+  bucket = await testBucket();
+});
+beforeEach(async () => {
+  db = testDb();
+  core = await new FakeCore({ token: CORE_TOKEN }).start();
+  notion = await new FakeNotion({ token: NOTION_TOKEN, pageSize: 2 }).start();
+  vault = await new FakeVault().start();
+  vault.keep({
+    workspaceId: toPublicId("workspace", workspaceId),
+    credentialId: toPublicId("credential", credentialId),
+    accessToken: NOTION_TOKEN,
+    status: "active",
+  });
+  return async () => {
+    await Promise.all([core.close(), notion.close(), vault.close()]);
+    await closeDb(db);
+  };
+});
+afterAll(() => removeTestBucket(bucket));
+
+/** The Connectors with the fakes; the upserts wait on `upserts` until `deliver` takes them to the Core. */
+async function service(options: { wrap?: (api: NotionApi) => NotionApi } = {}) {
+  const syncs: SyncWorkflowInput[] = [];
+  const upserts: UpsertWorkflowInput[] = [];
+  const base = testDeps({
+    db,
+    bucket,
+    coreUrl: core.url,
+    vaultUrl: vault.url,
+    notionUrl: notion.url,
+    launcher: {
+      launch: async (input) => {
+        upserts.push(input);
+      },
+      close: () => Promise.resolve(),
+    },
+    syncLauncher: {
+      launch: async (input) => {
+        syncs.push(input);
+      },
+      close: () => Promise.resolve(),
+    },
+  });
+  const wrap = options.wrap;
+  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
+  await ensureConnector(deps, { workspaceId, connectorId, provider: "notion", dataSourceId, credentialId });
+  /** Takes every upsert launched so far to the Core, as the queue's workflow does. */
+  const deliver = async () => {
+    for (const upsert of upserts.splice(0)) {
+      const sent = await sendUpsert(deps, { workspaceId, upsertId: upsert.upsertId, attempt: 1 });
+      expect(sent.ok).toBe(true);
+    }
+  };
+  return { deps, syncs, deliver };
+}
+
+/** The Owner selects `rootIds`; returns the sync it started. */
+async function select(deps: Deps, syncs: SyncWorkflowInput[], rootIds: string[]): Promise<SyncWorkflowInput> {
+  const selected = await selectConnectorRoots(deps, { workspaceId, connectorId, rootIds });
+  expect(selected.ok).toBe(true);
+  const sync = syncs.at(-1);
+  if (sync === undefined) throw new Error("The selection started no sync");
+  return sync;
+}
+
+/** Runs the sync's batches until one is not `more`, as the workflow does; returns that one. */
+async function drain(deps: Deps, sync: SyncWorkflowInput) {
+  for (;;) {
+    const taken = await syncNotionBatch(deps, sync);
+    if (!taken.ok || taken.value !== "more") return taken;
+  }
+}
+
+/** One cycle as the workflow runs it: the look at Notion, then the work list emptied. */
+async function cycle(deps: Deps, sync: SyncWorkflowInput) {
+  const changes = await findNotionChanges(deps, sync);
+  expect(changes.ok).toBe(true);
+  return drain(deps, sync);
+}
+
+/**
+ * Runs the sweep's batches from `after` to its end, as the workflow does, past the waits Notion asks for; returns how
+ * many documents it took out.
+ */
+async function sweep(deps: Deps, sync: SyncWorkflowInput, from: string | null = null): Promise<number> {
+  let after = from;
+  let removed = 0;
+  for (;;) {
+    const swept = await sweepNotionBatch(deps, { ...sync, after });
+    if (!swept.ok || swept.value === "superseded") throw new Error(`The sweep stopped: ${JSON.stringify(swept)}`);
+    removed += swept.value.removed;
+    if ("waitMs" in swept.value) after = swept.value.after;
+    else if (swept.value.next === null) return removed;
+    else after = swept.value.next;
+  }
+}
+
+/** The status of the last upsert of a document on the queue, or undefined when it never went on it. */
+const upsertOf = async (deps: Deps, documentId: string) =>
+  (
+    await getDocumentUpsert(deps, {
+      workspaceId,
+      dataSourceId: toPublicId("dataSource", dataSourceId),
+      documentId,
+    })
+  )?.status;
+
+/** The Owner selected Handbook, and the Core indexed every page under it. */
+async function synced() {
+  const connectors = await service();
+  const sync = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+  expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+  await connectors.deliver();
+  return { ...connectors, sync };
+}
+
+// fails if: the sweep takes out a document whose upsert is still on the queue, which then lands and brings it back for
+// good, the node being marked as taken out
+it("a page deleted while its document is still on the queue is taken out by the sweep after the Core indexed it", async () => {
+  const { deps, sync, deliver } = await synced();
+  notion.editPage(ACME.regional, ["Regional holidays move to Friday."]);
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+  expect(await upsertOf(deps, node(ACME.regional))).toBe("queued");
+
+  notion.deletePage(ACME.regional);
+  expect(await sweep(deps, sync)).toBe(0);
+  await deliver();
+  expect(core.search("Friday")).toHaveLength(1);
+  expect(await sweep(deps, sync)).toBe(1);
+
+  expect(core.search("Friday")).toEqual([]);
+  expect(core.removed).toEqual([node(ACME.regional)]);
+});
+
+// fails if: the look at Notion of a sync a newer selection replaced writes the work list after the newer sync took it,
+// so a page the newer sync put on its own list moves to the older one, which no one reads
+it("a newer selection made while an older sync's cycle looks at Notion still reads every page under the root", async () => {
+  let newer: SyncWorkflowInput | undefined;
+  const connectors = await service({
+    wrap: (api) => ({
+      ...api,
+      searchEditedPages: async (cursor) => {
+        if (older !== undefined && newer === undefined) {
+          // The Owner selects Handbook again, and the newer sync reads Handbook, while the older cycle looks at Notion.
+          newer = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+          expect(await syncNotionBatch(connectors.deps, newer)).toEqual({ ok: true, value: "more" });
+        }
+        return api.searchEditedPages(cursor);
+      },
+    }),
+  });
+  let older: SyncWorkflowInput | undefined;
+  const first = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+  expect(await drain(connectors.deps, first)).toEqual({ ok: true, value: "done" });
+  await connectors.deliver();
+  notion.editPage(ACME.holidays, ["The office closes on Carnival Monday."]);
+  older = first;
+
+  expect(await findNotionChanges(connectors.deps, older)).toEqual({ ok: true, value: "superseded" });
+  if (newer === undefined) throw new Error("The older cycle never looked at Notion");
+  expect(await drain(connectors.deps, newer)).toEqual({ ok: true, value: "done" });
+
+  expect(await Promise.all(UNDER_HANDBOOK.map((id) => upsertOf(connectors.deps, id)))).toEqual(
+    UNDER_HANDBOOK.map(() => "queued"),
+  );
+});
+
+// fails if: two cycles of the sync that run at once, as an attempt of an activity and the one that timed out before it,
+// leave a page twice on the work list or twice in the Core
+it("two cycles that run at once leave a new page once on the work list and once in the Core", async () => {
+  const { deps, sync, deliver } = await synced();
+  const leave = "1a2b3c4d-0005-4000-8000-000000000005";
+  notion.addPage({ id: leave, parentId: ACME.holidays, title: "Parental leave", paragraphs: ["Twenty weeks."] });
+
+  const both = await Promise.all([cycle(deps, sync), cycle(deps, sync)]);
+  await deliver();
+
+  expect(both).toEqual([
+    { ok: true, value: "done" },
+    { ok: true, value: "done" },
+  ]);
+  expect(core.search("twenty weeks")).toEqual([
+    { document_id: node(leave), kind: "page", parents: [node(leave), node(ACME.holidays), node(ACME.handbook)] },
+  ]);
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 7, failed: 0 });
+});
+
+// fails if: a page edited after the initial load stops counting as a document while its new text is on the queue,
+// though the Core still has it
+it("an edited page still counts as a document while its new text waits on the queue", async () => {
+  const { deps, sync } = await synced();
+  notion.editPage(ACME.holidays, ["The office closes on Carnival Monday."]);
+
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+
+  expect(await upsertOf(deps, node(ACME.holidays))).toBe("queued");
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 6, failed: 0 });
+});
+
+// fails if: a page that comes back from the trash after the sweep took it out counts as a document before the Core has
+// it again, by an upsert that reached the Core before it was taken out
+it("a page back from the trash counts as a document again only once the Core indexed it again", async () => {
+  const { deps, sync, deliver } = await synced();
+  notion.trashPage(ACME.regional);
+  expect(await sweep(deps, sync)).toBe(1);
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 5 });
+
+  notion.restorePage(ACME.regional);
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 5 });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 6, failed: 0 });
+});
+
+/** A proxy in front of the fake Core that holds the removals until the test releases them. */
+async function holdingRemovals() {
+  const proxy = await new HoldingProxy({ target: core.url, path: "/v1/documents/remove" }).start();
+  onTestFinished(() => proxy.close());
+  return proxy;
+}
+
+// fails if: a removal the Connectors gave up on reaches the Core after a newer selection put the page back, and the page
+// stays out of the search for good
+it("a removal that reaches the Core after the Connectors gave up on it does not keep a page put back out of the search", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const proxy = await holdingRemovals();
+  const impatient: Deps = {
+    ...deps,
+    core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 200 }),
+  };
+  notion.trashPage(ACME.regional);
+  expect(await sweepNotionBatch(impatient, { ...sync, after: null })).toEqual({
+    ok: false,
+    error: { code: "core_unavailable", retryable: true },
+  });
+  expect(proxy.holding).toBe(1);
+
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  await proxy.release();
+  expect(core.search("anniversary")).toEqual([]);
+  expect(await sweep(deps, newer)).toBe(0);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: a removal still on its way to the Core while a newer selection puts the page back and the newer sync reads
+// it lands after that read, and nothing reads the page again
+it("a page put back while its removal is on its way to the Core is read again once the removal ends", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const proxy = await holdingRemovals();
+  const slow: Deps = { ...deps, core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 10_000 }) };
+  notion.trashPage(ACME.regional);
+  const swept = sweepNotionBatch(slow, { ...sync, after: null });
+  await expect.poll(() => proxy.holding, { timeout: 5_000, interval: 20 }).toBe(1);
+
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  await proxy.release();
+  expect(await swept).toMatchObject({ ok: true, value: { removed: 0 } });
+  expect(core.search("anniversary")).toEqual([]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: the answer of a removal that a later removal took the node over from is dropped, and the page it took out
+// of the Core after a newer selection put it back stays out of the search
+it("a removal that answers after a later one took the page out does not keep the page put back out of the search", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const first = await holdingRemovals();
+  const second = await holdingRemovals();
+  const through = (proxy: HoldingProxy): Deps => ({
+    ...deps,
+    core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 10_000 }),
+  });
+  notion.trashPage(ACME.regional);
+  const sweptFirst = sweepNotionBatch(through(first), { ...sync, after: null });
+  await expect.poll(() => first.holding, { timeout: 5_000, interval: 20 }).toBe(1);
+  const sweptSecond = sweepNotionBatch(through(second), { ...sync, after: null });
+  await expect.poll(() => second.holding, { timeout: 5_000, interval: 20 }).toBe(1);
+  await second.release();
+  expect(await sweptSecond).toMatchObject({ ok: true, value: { removed: 1 } });
+
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  expect(core.search("anniversary")).toHaveLength(1);
+  await first.release();
+  expect(await sweptFirst).toMatchObject({ ok: true, value: { removed: 0 } });
+  expect(core.search("anniversary")).toEqual([]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: the sweep forgets a removal that never answered once it reads the page again, and the removal, reaching
+// the Core after that read, keeps the page out of the search until it is edited
+it("a removal that never answered and reaches the Core after the page was read again is undone by the next sweep", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const proxy = await holdingRemovals();
+  const impatient: Deps = {
+    ...deps,
+    core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 200 }),
+  };
+  notion.trashPage(ACME.regional);
+  expect(await sweepNotionBatch(impatient, { ...sync, after: null })).toEqual({
+    ok: false,
+    error: { code: "core_unavailable", retryable: true },
+  });
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  expect(await sweep(deps, newer)).toBe(0);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  expect(core.search("anniversary")).toHaveLength(1);
+
+  await proxy.release();
+  expect(core.search("anniversary")).toEqual([]);
+  expect(await sweep(deps, newer)).toBe(0);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: the answer of the batch's next attempt takes the mark of the removal that never answered before it, and
+// that removal, reaching the Core after the page came back, keeps it out of the search
+it("a removal that never answered stays marked after the next attempt's removal answered", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const proxy = await holdingRemovals();
+  const impatient: Deps = {
+    ...deps,
+    core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 200 }),
+  };
+  notion.trashPage(ACME.regional);
+  expect(await sweepNotionBatch(impatient, { ...sync, after: null })).toMatchObject({ ok: false });
+  expect(await sweepNotionBatch(deps, { ...sync, after: null })).toMatchObject({ ok: true, value: { removed: 1 } });
+
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  expect(core.search("anniversary")).toHaveLength(1);
+  await proxy.release();
+  expect(core.search("anniversary")).toEqual([]);
+  expect(await sweep(deps, newer)).toBe(0);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: an older removal's answer takes the mark of a newer one that never answered, and the newer one, reaching
+// the Core after the page came back, keeps it out of the search
+it("a removal that never answered stays marked after an older removal answered", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const older = await holdingRemovals();
+  const newer = await holdingRemovals();
+  notion.trashPage(ACME.regional);
+  const sweptOlder = sweepNotionBatch(
+    { ...deps, core: createHttpCoreClient({ url: older.url, token: CORE_TOKEN, timeoutMs: 10_000 }) },
+    { ...sync, after: null },
+  );
+  await expect.poll(() => older.holding, { timeout: 5_000, interval: 20 }).toBe(1);
+  const impatient: Deps = {
+    ...deps,
+    core: createHttpCoreClient({ url: newer.url, token: CORE_TOKEN, timeoutMs: 200 }),
+  };
+  expect(await sweepNotionBatch(impatient, { ...sync, after: null })).toMatchObject({ ok: false });
+  await older.release();
+  expect(await sweptOlder).toMatchObject({ ok: true, value: { removed: 1 } });
+
+  notion.restorePage(ACME.regional);
+  const selected = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, selected)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  expect(core.search("anniversary")).toHaveLength(1);
+  await newer.release();
+  expect(core.search("anniversary")).toEqual([]);
+  expect(await sweep(deps, selected)).toBe(0);
+  expect(await drain(deps, selected)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: a removal the Core refuses, answering after a removal that never answered took the page put back out of
+// the Core, leaves the page out, though the refusal shows the Core is past it
+it("a refused removal that answers for a page put back reads the page again", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const lost = await holdingRemovals();
+  const refused = await holdingRemovals();
+  notion.trashPage(ACME.regional);
+  const impatient: Deps = {
+    ...deps,
+    core: createHttpCoreClient({ url: lost.url, token: CORE_TOKEN, timeoutMs: 200 }),
+  };
+  expect(await sweepNotionBatch(impatient, { ...sync, after: null })).toMatchObject({ ok: false });
+  const sweptRefused = sweepNotionBatch(
+    { ...deps, core: createHttpCoreClient({ url: refused.url, token: CORE_TOKEN, timeoutMs: 10_000 }) },
+    { ...sync, after: null },
+  );
+  await expect.poll(() => refused.holding, { timeout: 5_000, interval: 20 }).toBe(1);
+
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  await lost.release();
+  expect(core.search("anniversary")).toEqual([]);
+  core.failNext(1);
+  await refused.release();
+  expect(await sweptRefused).toEqual({ ok: false, error: { code: "core_unavailable", retryable: true } });
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: the pages under a page that comes back to the selection stay out of the Core, their parents being the same
+it.each([
+  {
+    how: "moved back into the selection",
+    leave: () => notion.movePage(ACME.holidays, ACME.minutes),
+    back: () => notion.movePage(ACME.holidays, ACME.handbook),
+  },
+  {
+    how: "restored from the trash",
+    leave: () => notion.trashPage(ACME.holidays),
+    back: () => notion.restorePage(ACME.holidays),
+  },
+])("the pages under a page $how come back to the search with it", async ({ leave, back }) => {
+  const { deps, sync, deliver } = await synced();
+  leave();
+  expect(await sweep(deps, sync)).toBe(2);
+  expect(core.search("anniversary")).toEqual([]);
+
+  back();
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("December 24")).toHaveLength(1);
+  expect(core.search("anniversary")).toEqual([
+    {
+      document_id: node(ACME.regional),
+      kind: "page",
+      parents: [node(ACME.regional), node(ACME.holidays), node(ACME.handbook)],
+    },
+  ]);
+});
+
+// fails if: a 429 in the middle of a sweep's batch drops the count of the documents the batch already took out
+it("a 429 in the middle of a sweep's batch keeps the count of what the batch already took out", async () => {
+  let limited = false;
+  const connectors = await service({
+    wrap: (api) => ({
+      ...api,
+      page: async (id) => {
+        if (!limited && core.removed.length === 1) {
+          limited = true;
+          notion.rateLimitNext(1, 121);
+        }
+        return api.page(id);
+      },
+    }),
+  });
+  const sync = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+  expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+  await connectors.deliver();
+  notion.deletePage(ACME.regional);
+  notion.deletePage(ACME.designer);
+
+  const first = await sweepNotionBatch(connectors.deps, { ...sync, after: null });
+  expect(first).toMatchObject({ ok: true, value: { waitMs: 121_000, removed: 1 } });
+  if (!first.ok || first.value === "superseded" || !("waitMs" in first.value)) throw new Error("The sweep went on");
+
+  expect(await sweep(connectors.deps, sync, first.value.after)).toBe(1);
+  expect([...core.removed].sort()).toEqual([node(ACME.regional), node(ACME.designer)].sort());
+});
+
+// fails if: a page back on the work list counts by the upsert it had before the sweep took it out, which the Core no
+// longer has
+it("a page back from the trash and on the work list again does not count as a document before it is read", async () => {
+  const { deps, sync } = await synced();
+  notion.trashPage(ACME.regional);
+  expect(await sweep(deps, sync)).toBe(1);
+
+  notion.restorePage(ACME.regional);
+  expect(await findNotionChanges(deps, sync)).toMatchObject({ ok: true });
+
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 5, failed: 0 });
+});
+
+// fails if: a read that began before the removal ended, and whose upsert reached the Core before the removal, counts as
+// the read after it, and nothing reads the page again
+it("a page whose read began before its removal ended is read again after it", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const proxy = await holdingRemovals();
+  const slow: Deps = { ...deps, core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 10_000 }) };
+  notion.trashPage(ACME.regional);
+  const swept = sweepNotionBatch(slow, { ...sync, after: null });
+  await expect.poll(() => proxy.holding, { timeout: 5_000, interval: 20 }).toBe(1);
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  let raced = false;
+  const reading: Deps = {
+    ...deps,
+    launcher: {
+      launch: async (input) => {
+        await deps.launcher.launch(input);
+        if (raced || (await upsertOf(deps, node(ACME.regional))) !== "queued") return;
+        raced = true;
+        // The read's upsert reaches the Core first, then the removal, which ends before the read marks the page.
+        await deliver();
+        await proxy.release();
+        expect(await swept).toMatchObject({ ok: true, value: { removed: 0 } });
+      },
+      close: () => deps.launcher.close(),
+    },
+  };
+
+  expect(await drain(reading, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(raced).toBe(true);
+  expect(core.search("anniversary")).toHaveLength(1);
+});

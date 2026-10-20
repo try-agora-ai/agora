@@ -36,6 +36,20 @@
       "when": 1792442957793,
       "tag": "0004_drive_connector",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792520574978,
+      "tag": "0005_notion_cycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792520580431,
+      "tag": "0006_notion_removal",
+      "breakpoints": true
     }
   ]
 }

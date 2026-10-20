@@ -6,6 +6,7 @@ import {
   exportLog,
   recordDriveCall,
   recordNotionCall,
+  recordNotionCycleLag,
   recordUpsertEnd,
   shutdownTelemetry,
   traceFields,
@@ -101,10 +102,12 @@ const deps: Deps = {
       recordCall: recordDriveCall,
     }),
   syncLauncher: createTemporalSyncLauncher(config.temporal),
+  notionCadence: config.notionCadence,
   clock: systemClock,
   logger,
   upsertRetry: config.upsert.retry,
   recordUpsertEnd,
+  recordNotionCycleLag,
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.
