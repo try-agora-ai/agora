@@ -29,7 +29,7 @@ export type DriveChange = { fileId: string; removed: boolean; file?: DriveFile |
  * #254: a page of Drive's changes, the oldest first. `nextPageToken` while more pages are left; the last page gives
  * `newStartPageToken`, the token of the changes from then on.
  */
-export type DriveChangePage =
+type DriveChangePage =
   | { changes: DriveChange[]; nextPageToken: string; newStartPageToken?: undefined }
   | { changes: DriveChange[]; nextPageToken?: undefined; newStartPageToken: string };
 
