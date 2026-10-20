@@ -4,13 +4,9 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canLinkCollection, canManageRoomCollections } from "../policy/index.ts";
 import { type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
+import { type CollectionOrigin, listCollectionOrigins } from "./connections.repo.ts";
 import { findGrantedCollectionIds } from "./grants.repo.ts";
-import {
-  type CollectionOrigin,
-  type CollectionRecord,
-  listCollectionOrigins,
-  listCollectionRecords,
-} from "./library.repo.ts";
+import { type CollectionRecord, listCollectionRecords } from "./library.repo.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
 
 /**

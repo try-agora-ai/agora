@@ -26,6 +26,8 @@ type StoredDataSource = IndexedDataSource & {
 export class FakeLibraryIndex implements LibraryIndex {
   /** Every search it received, in order: the filter is what a test of the Room's Collections looks at. */
   readonly searches: Array<{ workspaceId: string; query: string; topK: number; slices: SearchSlice[] }> = [];
+  /** Every `findNodes` it received, in order: how many calls a reading of the citations made. */
+  readonly finds: Array<{ dataSourceId: string; nodeIds: string[] }> = [];
   private readonly dataSources: StoredDataSource[] = [];
   private readonly pageSize: number;
 
@@ -57,6 +59,17 @@ export class FakeLibraryIndex implements LibraryIndex {
       sourceUrl: document.sourceUrl ?? null,
       parents: document.parents ?? [document.documentId],
     });
+  }
+
+  /**
+   * #285: takes the document out of the index, as the Core does when the Connectors remove it (gone from the source):
+   * neither a search nor `findNodes` finds it any more.
+   */
+  removeDocument(dataSourceId: string, documentId: string): void {
+    const source = this.dataSources.find((candidate) => candidate.id === dataSourceId);
+    if (!source) throw new Error(`FakeLibraryIndex: no data source ${dataSourceId}`);
+    source.documents = source.documents.filter((document) => document.documentId !== documentId);
+    source.nodes = source.nodes.filter((node) => node.id !== documentId);
   }
 
   /** Adds a node under `parentId`, or at the root without it. */
@@ -105,9 +118,17 @@ export class FakeLibraryIndex implements LibraryIndex {
   }
 
   async findNodes(workspaceId: string, dataSourceId: string, nodeIds: string[]): Promise<IndexedNode[] | undefined> {
+    this.finds.push({ dataSourceId, nodeIds });
     const source = this.find(workspaceId, dataSourceId);
     if (!source) return undefined;
-    return source.nodes.filter((node) => nodeIds.includes(node.id)).map((node) => this.toIndexed(source, node));
+    const nodes = source.nodes.filter((node) => nodeIds.includes(node.id)).map((node) => this.toIndexed(source, node));
+    // In the Core a document is a node too: one indexed and not added as a node is still found by its id.
+    const documents = source.documents
+      .filter(
+        (document) => nodeIds.includes(document.documentId) && !nodes.some((node) => node.id === document.documentId),
+      )
+      .map((document) => ({ id: document.documentId, title: document.title, kind: "document", hasChildren: false }));
+    return [...nodes, ...documents];
   }
 
   /**

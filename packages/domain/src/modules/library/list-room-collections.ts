@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
-import { type CollectionOrigin, listCollectionOrigins } from "./library.repo.ts";
+import { type CollectionOrigin, listCollectionOrigins } from "./connections.repo.ts";
 import { listRoomCollectionRecords, type RoomCollectionRecord } from "./room-collections.repo.ts";
 
 /**

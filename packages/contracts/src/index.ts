@@ -89,6 +89,8 @@ export {
   AllRoomsResponse,
   ChangeRoomMemberRoleBody,
   CitationFileParam,
+  CitationStatesQuery,
+  CitationStatesResponse,
   CreateRoomBody,
   DismissRunBody,
   JoinRoomBody,

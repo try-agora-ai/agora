@@ -6,6 +6,7 @@ import {
   AgentResponse,
   AgentRoomsResponse,
   AllRoomsResponse,
+  CitationStatesResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
   CollectionResponse,
@@ -272,6 +273,14 @@ export const joinRoom = (client: ApiClient, roomId: string, body: { eventId: str
   roomChange(() => client.rooms[":roomId"].join.$post({ param: { roomId }, json: body }));
 
 /** The Collections the Room's agents search (#248), for whoever reads the Room. */
+/** #285: what the citations of the agents' replies at `seqs` are now (at most 50), read apart from the log. */
+export const fetchCitationStates = (client: ApiClient, roomId: string, seqs: number[]) =>
+  read(
+    () => client.rooms[":roomId"].citations.$get({ param: { roomId }, query: { seqs: seqs.join(",") } }),
+    200,
+    CitationStatesResponse,
+  );
+
 export const fetchRoomCollections = (client: ApiClient, roomId: string) =>
   read(() => client.rooms[":roomId"].collections.$get({ param: { roomId } }), 200, RoomCollectionListResponse);
 

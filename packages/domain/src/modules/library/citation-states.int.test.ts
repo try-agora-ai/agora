@@ -1,0 +1,137 @@
+import { expect, it } from "vitest";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { connectedCollectionInRoom } from "../../testing/library.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { roomWithAgent } from "../../testing/runs.ts";
+import { listRoomEvents } from "../rooms/index.ts";
+import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
+import { listCitationStates } from "./list-citation-states.ts";
+
+// #285: what a citation of an agent's reply is now, read when asked and never written into the event (events do not
+// change): where the document is, and whether it left its source.
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const carl = { subject: "google-carl", email: "carl@globex.test", name: "Carl" };
+
+type Source = Parameters<typeof postRunReply>[2]["sources"] extends (infer S)[] | undefined ? S : never;
+
+async function reply(
+  deps: TestDeps,
+  owner: AuthContext,
+  room: { roomId: string; agentId: string },
+  text: string,
+  sources: Source[],
+  triggerSeq: number,
+) {
+  const [run] = await queueRuns(deps, owner, { roomId: room.roomId, triggerSeq, agentIds: [room.agentId] });
+  if (!run) throw new Error("no run was queued");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  const posted = await postRunReply(deps, owner, { runId: run.runId, text, sources });
+  if (!posted.ok) throw new Error(posted.error.code);
+}
+
+/**
+ * Ada's Room with Atlas and the Collection Product docs of a Notion ("Product wiki"), a Drive (agora-admin@acme.test)
+ * and the files. Atlas's reply cites a Notion page (1), a Drive document (2) and a file (3); `replySeq` is its seq.
+ */
+async function citedReply(deps: TestDeps) {
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const { notion, drive, files } = await connectedCollectionInRoom(deps, owner, roomId);
+  const fileId = "0199e5c2-7f3a-7b4c-8d5e-0000000000f1";
+  deps.libraryIndex.addDocument(notion, { documentId: "page-pricing", title: "Pricing 2025", text: "Annual plans" });
+  deps.libraryIndex.addDocument(drive, { documentId: "doc-review", title: "Pricing review", text: "Legal" });
+  deps.libraryIndex.addDocument(files, { documentId: `file_${fileId}`, title: "Support plan.pdf", text: "Runbook" });
+  const cite = (
+    ref: string,
+    sourceKind: "notion" | "google_drive" | "file",
+    documentId: string,
+    dataSourceId: string,
+  ) => ({
+    ref,
+    sourceKind,
+    title: documentId,
+    sourceUrl: sourceKind === "file" ? null : `https://source.test/${documentId}`,
+    fileId: sourceKind === "file" ? fileId : null,
+    snippet: "The passage the agent read.",
+    documentId,
+    dataSourceId,
+  });
+  await reply(
+    deps,
+    owner,
+    { roomId, agentId },
+    "Annual :cite[aaa], legal :cite[bbb], runbook :cite[ccc].",
+    [
+      cite("aaa", "notion", "page-pricing", notion),
+      cite("bbb", "google_drive", "doc-review", drive),
+      cite("ccc", "file", `file_${fileId}`, files),
+    ],
+    requestSeq,
+  );
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const posted = log.ok ? log.value.events.find((e) => e.type === "message.posted" && e.author.type === "agent") : null;
+  if (!posted) throw new Error("no reply was posted");
+  return { owner, roomId, requestSeq, replySeq: posted.seq, notion };
+}
+
+// fails if: a document that left its source still reads as there, one still there reads as deleted, the place of the
+// document is missing, or the reading changes the event
+it("a citation of a document gone from the index reads as deleted at the source, each with where the document is", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, requestSeq, replySeq, notion } = await citedReply(deps);
+  const before = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+
+  // The sweep of the Connectors took the page out of the Core (ADR-0049).
+  deps.libraryIndex.removeDocument(notion, "page-pricing");
+  const states = await listCitationStates(deps, owner, { roomId, seqs: [requestSeq, replySeq] });
+
+  expect(states).toEqual({
+    ok: true,
+    value: [
+      {
+        seq: replySeq,
+        citations: [
+          { number: 1, location: "Product wiki", deletedAtSource: true },
+          { number: 2, location: "agora-admin@acme.test", deletedAtSource: false },
+          { number: 3, location: null, deletedAtSource: false },
+        ],
+      },
+    ],
+  });
+  expect(await listRoomEvents(deps, owner, { roomId, limit: 50 })).toEqual(before);
+});
+
+// fails if: the reading asks the Core once per citation instead of once per data source
+it("the citations of a reply are checked with one question to the Core per data source", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, replySeq } = await citedReply(deps);
+  deps.libraryIndex.finds.length = 0;
+
+  await listCitationStates(deps, owner, { roomId, seqs: [replySeq] });
+
+  expect(deps.libraryIndex.finds.map((find) => find.nodeIds)).toEqual([
+    ["page-pricing"],
+    ["doc-review"],
+    ["file_0199e5c2-7f3a-7b4c-8d5e-0000000000f1"],
+  ]);
+});
+
+// fails if: a person who does not read the Room, or one of another workspace, learns anything of its citations
+it("who does not read the Room, or is of another workspace, gets room_not_found", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, replySeq } = await citedReply(deps);
+  const outsider = await personIn(deps, owner.workspaceId, bea, "member");
+  const other = await ownerOfNewWorkspace(deps, carl, "Globex");
+
+  for (const person of [outsider.auth, other.auth]) {
+    expect(await listCitationStates(deps, person, { roomId, seqs: [replySeq] })).toEqual({
+      ok: false,
+      error: { code: "room_not_found" },
+    });
+  }
+  expect(deps.libraryIndex.finds).toEqual([]);
+});

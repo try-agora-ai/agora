@@ -1,5 +1,6 @@
 import {
   AgentResponse,
+  CitationStatesResponse,
   fromPublicId,
   Problem,
   RoomCreatedResponse,
@@ -89,7 +90,8 @@ async function citedFile(app: App, deps: TestDeps) {
   );
   const reply = events.find((event) => event.type === "message.posted" && event.author.type === "agent");
   const pathOf = (citation: number) => `/rooms/${roomId}/messages/${reply?.seq}/citations/${citation}/file`;
-  return { session, beaSession, pathOf, fileId: stored.id, workspaceId: auth.workspaceId };
+  const replySeq = reply?.seq ?? 0;
+  return { session, beaSession, pathOf, fileId: stored.id, workspaceId: auth.workspaceId, roomId, replySeq };
 }
 
 // fails if: who reads the Room is not redirected to the file's address, or the address is not the Connectors'
@@ -126,4 +128,34 @@ it("a person who does not read the Room, or of another workspace, gets 404 as fo
       problem: { code: "not_found" },
     });
   }
+});
+
+// fails if: the state of the citations is not read for who reads the Room, says a document cited from a data source the
+// Core does not have is still there, or tells anything to someone who does not read the Room (#285)
+it("the citations of replies read with their state for who reads the Room, and 404 for anyone else", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, beaSession, roomId, replySeq } = await citedFile(app, deps);
+  const path = `/rooms/${roomId}/citations?seqs=1,${replySeq}`;
+
+  const states = await expectJson(await app.request(path, { headers: session }), 200, CitationStatesResponse);
+  // The file's data source is not in the Core: the document is no longer anywhere the agent could find it.
+  expect(states).toEqual({
+    messages: [{ seq: replySeq, citations: [{ number: 1, location: null, deletedAtSource: true }] }],
+  });
+  expect((await expectJson(await app.request(path, { headers: beaSession }), 404, Problem)).code).toBe("not_found");
+});
+
+// fails if: a list of seqs that is not one, or longer than a page of the log, reaches the Core
+it("the seqs of the citations to read are numbers, at most 50", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, roomId } = await citedFile(app, deps);
+  const many = Array.from({ length: 51 }, (_, i) => i + 1).join(",");
+
+  for (const seqs of ["", "a", "1,,2", "0", many]) {
+    const refused = await app.request(`/rooms/${roomId}/citations?seqs=${seqs}`, { headers: session });
+    expect({ seqs, status: refused.status }).toEqual({ seqs, status: 400 });
+  }
+  expect(deps.libraryIndex.finds).toEqual([]);
 });

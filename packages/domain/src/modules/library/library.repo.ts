@@ -4,7 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { workspaceMember } from "../identity/index.ts";
-import { collection, collectionGrant, collectionItem, connection, roomCollection } from "./library.schema.ts";
+import { collection, collectionGrant, collectionItem, roomCollection } from "./library.schema.ts";
 
 /** An active Collection of the workspace, without its items. */
 export type CollectionRecord = { id: string; name: string; createdAt: Date };
@@ -208,57 +208,6 @@ export async function countCollectionReach(db: Db | Tx, auth: AuthContext): Prom
     .where(and(inWorkspace(collection.workspaceId, auth), isActive))
     .groupBy(collection.id);
   return new Map(rows.map(({ id, ...reach }) => [id, reach]));
-}
-
-/** The kinds of Connection, in the order a screen names them: "Notion, Google Drive and Files". */
-const CONNECTION_KINDS = ["notion", "google_drive", "files"] as const;
-export type ConnectionKind = (typeof CONNECTION_KINDS)[number];
-
-/** Where the items of a Collection come from, and how many active items it has. */
-export type CollectionOrigin = { connectionKinds: ConnectionKind[]; itemCount: number };
-
-/**
- * #285: the origin of each Collection among `collectionIds`, in one query: the kinds of the Connections whose data
- * sources its active items are in. A data source no Connection of the workspace holds says nothing.
- */
-export async function listCollectionOrigins(
-  db: Db | Tx,
-  auth: AuthContext,
-  collectionIds: string[],
-): Promise<Map<string, CollectionOrigin>> {
-  const origins = new Map<string, CollectionOrigin>(
-    collectionIds.map((id) => [id, { connectionKinds: [], itemCount: 0 }]),
-  );
-  if (collectionIds.length === 0) return origins;
-  const rows = await db
-    .select({
-      collectionId: collectionItem.collectionId,
-      itemCount: countDistinct(collectionItem.id),
-      kinds: sql<Array<string | null>>`array_agg(distinct ${connection.kind})`,
-    })
-    .from(collectionItem)
-    .leftJoin(
-      connection,
-      and(
-        eq(connection.workspaceId, collectionItem.workspaceId),
-        eq(connection.dataSourceId, collectionItem.dataSourceId),
-      ),
-    )
-    .where(
-      and(
-        inWorkspace(collectionItem.workspaceId, auth),
-        isActiveItem,
-        inArray(collectionItem.collectionId, collectionIds),
-      ),
-    )
-    .groupBy(collectionItem.collectionId);
-  for (const row of rows) {
-    origins.set(row.collectionId, {
-      connectionKinds: CONNECTION_KINDS.filter((kind) => row.kinds.includes(kind)),
-      itemCount: row.itemCount,
-    });
-  }
-  return origins;
 }
 
 export async function insertItems(
