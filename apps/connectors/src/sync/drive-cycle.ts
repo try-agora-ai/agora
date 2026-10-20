@@ -25,7 +25,7 @@ import {
   settleDriveRemoval,
 } from "./drive.repo.ts";
 import { asOwner, driveFor, driveInterruption, type SyncFailure } from "./drive-sync.ts";
-import { type ConnectorRow, findConnector, startConnectorSync } from "./sync.repo.ts";
+import { type ConnectorRow, findConnector, lockSyncOwner, startConnectorSync } from "./sync.repo.ts";
 
 // #254: the incremental cycle of a synced Google Drive connector, by Drive's changes (`changes.list`), as Dust's
 // connector does (temporal/activities/incremental_sync.ts, commit 8320e01b96ba8533f2771360004e50733a2682db; the code here
@@ -376,9 +376,11 @@ export async function restartDriveSync(
 ): Promise<"restarted" | "superseded"> {
   const now = deps.clock.now();
   const switched = await deps.db.transaction(async (tx) => {
+    if (await lockSyncOwner(tx, input.workspaceId, input.connectorId, input.newSyncId)) return "already" as const;
+    // Held to the commit, as a cycle's writes: a newer selection waits for the restart and is never undone by it.
+    if (!(await lockSyncOwner(tx, input.workspaceId, input.connectorId, input.syncId))) return "superseded" as const;
     const row = await findConnector(tx, input.workspaceId, input.connectorId);
-    if (row?.syncId === input.newSyncId) return "already" as const;
-    if (row?.syncId !== input.syncId) return "superseded" as const;
+    if (!row) return "superseded" as const;
     const roots = (await driveNodesByNodeId(tx, row.workspaceId, row.id, row.selection)).flatMap((node) =>
       node.parents.length === 1 && node.kind !== "file"
         ? [{ nodeId: node.nodeId, kind: node.kind, parents: [node.nodeId] }]

@@ -248,7 +248,7 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
       const page = await read(ChangeListSchema, response, "/changes");
       // A change of a shared drive itself (its name, its settings) is no file's: the cycle reads files, as Dust does.
       const changes = page.changes.flatMap((change): DriveChange[] =>
-        change.changeType === "file" ? [{ fileId: change.fileId, removed: change.removed, file: change.file }] : [],
+        "fileId" in change ? [{ fileId: change.fileId, removed: change.removed, file: change.file }] : [],
       );
       if (page.nextPageToken !== undefined) return { changes, nextPageToken: page.nextPageToken };
       // `changes.list`: `newStartPageToken` "is present only when the current list has been fully read". With neither
@@ -355,15 +355,21 @@ const DriveListSchema = z.object({
 
 const StartPageTokenSchema = z.object({ startPageToken: z.string() });
 
+// `changes.list`: an entry of `changeType: "drive"` is a shared drive's own, and names no file
+// (https://developers.google.com/workspace/drive/api/reference/rest/v3/changes); only a file's must carry `fileId`. A
+// kind of change Google adds later is no file's either.
+const ChangeSchema = z.union([
+  z.object({
+    changeType: z.literal("file"),
+    fileId: z.string(),
+    removed: z.boolean().catch(false),
+    file: DriveFileSchema.optional(),
+  }),
+  z.object({ changeType: z.string().refine((type) => type !== "file") }),
+]);
+
 const ChangeListSchema = z.object({
-  changes: z.array(
-    z.object({
-      changeType: z.string().catch("file"),
-      fileId: z.string(),
-      removed: z.boolean().catch(false),
-      file: DriveFileSchema.optional(),
-    }),
-  ),
+  changes: z.array(ChangeSchema),
   nextPageToken: z.string().optional(),
   newStartPageToken: z.string().optional(),
 });

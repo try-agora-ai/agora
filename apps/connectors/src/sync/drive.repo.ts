@@ -25,8 +25,8 @@ const NODES_PER_INSERT = 1_000;
 /**
  * Puts the nodes on the work list of the sync `syncId`: pending, or skipped with the reason. A node another sync
  * reached before is put back, with the parents of this one; a node this sync already has stays as it is, so a file
- * reached twice is read once, unless it was read and now sits elsewhere: a folder moved inside the selection takes what
- * it holds along (#254). A node a cycle took out, or is taking out, is put back wherever it sits: a folder that comes
+ * reached twice is read once, unless it now sits elsewhere: a folder moved inside the selection takes what it holds
+ * along, read or still pending (#254). A node a cycle took out, or is taking out, is put back wherever it sits: a folder that comes
  * back to the selection brings what it holds back too (#254).
  */
 export async function queueDriveNodes(
@@ -40,14 +40,14 @@ export async function queueDriveNodes(
     workspaceId,
     connectorId,
     nodes,
-    sql`${driveNode.syncId} <> ${nodes.syncId} or ${driveNode.status} in ('removing', 'removed') or (${driveNode.status} <> 'pending' and ${driveNode.parents} <> excluded.parents)`,
+    sql`${driveNode.syncId} <> ${nodes.syncId} or ${driveNode.status} in ('removing', 'removed') or ${driveNode.parents} <> excluded.parents`,
   );
 }
 
 /**
  * #254: puts back on the work list of the sync `syncId` the nodes a cycle found changed inside the selection, with
- * their parents now. A node already pending on this sync stays as it is; any other, read, skipped, failed, taken out or
- * of an older sync, is read again.
+ * their parents now. A node already pending on this sync takes the parents of the later change and is read once; any
+ * other, read, skipped, failed, taken out or of an older sync, is read again.
  */
 export async function requeueDriveNodes(
   tx: Tx,
@@ -60,7 +60,7 @@ export async function requeueDriveNodes(
     workspaceId,
     connectorId,
     nodes,
-    sql`${driveNode.syncId} <> ${nodes.syncId} or ${driveNode.status} <> 'pending'`,
+    sql`${driveNode.syncId} <> ${nodes.syncId} or ${driveNode.status} <> 'pending' or ${driveNode.parents} <> excluded.parents`,
   );
 }
 
@@ -152,30 +152,35 @@ export async function pendingDriveNodes(
     .limit(limit);
 }
 
+/** The node as a read of it began: which sync's, where in the tree, and when a removal of it was last asked. */
+type NodeRead = { id: string; syncId: string; parents: string[]; removedAt: Date | null };
+
 /**
- * Still pending on the work list of `syncId`, and with nothing asked or answered of a removal of it since the read
- * began (#254): a read that began before a removal does not stand for the read after it.
+ * Still pending on the work list of `syncId`, with the parents the read began with, and with nothing asked or answered
+ * of a removal of it since (#254): a read that began before a removal, or before a later change moved the file, does
+ * not stand for the read after it.
  */
-const pendingOn = (workspaceId: string, node: { id: string; syncId: string; removedAt: Date | null }) =>
+const pendingOn = (workspaceId: string, node: NodeRead) =>
   and(
     eq(driveNode.workspaceId, workspaceId),
     eq(driveNode.id, node.id),
     eq(driveNode.syncId, node.syncId),
     eq(driveNode.status, "pending"),
+    eq(driveNode.parents, node.parents),
     sql`${driveNode.removedAt} is not distinct from ${node.removedAt?.toISOString() ?? null}::timestamptz`,
   );
 
 /**
  * The node, still pending on the work list of `syncId`, was read and its document launched on the queue as `upsertId`,
- * at Drive's version `modifiedTime`.
+ * at Drive's version `modifiedTime`. False when the read no longer stands for the node, which stays pending.
  */
 export async function markDriveNodeDone(
   tx: Tx,
   workspaceId: string,
-  node: { id: string; syncId: string; removedAt: Date | null },
+  node: NodeRead,
   done: { upsertId: string; textCut: boolean; modifiedTime: Date | null },
-): Promise<void> {
-  await tx
+): Promise<boolean> {
+  const rows = await tx
     .update(driveNode)
     .set({
       status: "done",
@@ -184,14 +189,16 @@ export async function markDriveNodeDone(
       failureCode: null,
       modifiedTime: done.modifiedTime,
     })
-    .where(pendingOn(workspaceId, node));
+    .where(pendingOn(workspaceId, node))
+    .returning({ id: driveNode.id });
+  return rows.length > 0;
 }
 
 /** Drive or the Core gave no text of the node, still pending on the work list of `syncId`: left out, with the reason. */
 export async function markDriveNodeFailed(
   tx: Tx,
   workspaceId: string,
-  node: { id: string; syncId: string; removedAt: Date | null },
+  node: NodeRead,
   failureCode: string,
 ): Promise<void> {
   await tx.update(driveNode).set({ status: "failed", failureCode }).where(pendingOn(workspaceId, node));
@@ -201,7 +208,7 @@ export async function markDriveNodeFailed(
 export async function markDriveNodeSkipped(
   tx: Tx,
   workspaceId: string,
-  node: { id: string; syncId: string; removedAt: Date | null },
+  node: NodeRead,
   skip: { reason: SkipReason; modifiedTime: Date | null },
 ): Promise<void> {
   await tx

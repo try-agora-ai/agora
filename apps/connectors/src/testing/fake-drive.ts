@@ -80,9 +80,12 @@ type RateLimit = { times: number; status: 429 | 403; retryAfter: string | undefi
 
 /**
  * One entry of the account's changes (#254), as `changes.list` gives them: the file it is about, the shared drive it
- * was in, and whether it left the list (deleted, or out of the account's reach). The entry's place is its page token.
+ * was in, and whether it left the list (deleted, or out of the account's reach); or a change of a shared drive itself,
+ * which names no file. The entry's place is its page token.
  */
-type RecordedChange = { fileId: string; driveId: string | undefined; removed: boolean };
+type RecordedChange =
+  | { fileId: string; driveId: string | undefined; removed: boolean }
+  | { fileId?: undefined; sharedDrive: string };
 
 export class FakeDrive {
   /** Every call, as `METHOD /path`, in order: the refusals included. */
@@ -279,6 +282,18 @@ export class FakeDrive {
   }
 
   /**
+   * The shared drive `driveId` itself changed (its name, its settings): the change list has an entry of
+   * `changeType: "drive"`, which names the drive and no file ([Change](https://developers.google.com/workspace/drive/api/reference/rest/v3/changes)).
+   */
+  renameSharedDrive(driveId: string): this {
+    const found = this.#drives.find((each) => each.id === driveId);
+    if (!found) throw new Error(`FakeDrive: no shared drive ${driveId}`);
+    found.name = `${String(found.name)} (renamed)`;
+    this.#changes.push({ sharedDrive: driveId });
+    return this;
+  }
+
+  /**
    * Google no longer takes any page token of the changes given so far, as it may for one it lost: the Drive API's
    * documentation says a start page token does not expire, and shows no refusal of one (#254).
    */
@@ -465,6 +480,14 @@ export class FakeDrive {
     let next = token;
     for (; next < this.#changes.length && page.length < size; next++) {
       const change = this.#changes[next];
+      if (change !== undefined && change.fileId === undefined) {
+        // A change of a shared drive is in the account's list.
+        if (driveId === null) {
+          const drive = this.#drives.find((each) => each.id === change.sharedDrive);
+          page.push({ kind: "drive#change", changeType: "drive", removed: false, driveId: change.sharedDrive, drive });
+        }
+        continue;
+      }
       const file = this.#files.find((each) => each.id === change?.fileId);
       if (change === undefined || !this.#inChanges(change, file, driveId)) continue;
       page.push({
@@ -498,7 +521,11 @@ export class FakeDrive {
    * the fake keeps there only those shared with it directly, so a file of a shared drive is seen only in that drive's
    * list.
    */
-  #inChanges(change: RecordedChange, file: RecordedFile | undefined, driveId: string | null): boolean {
+  #inChanges(
+    change: Extract<RecordedChange, { fileId: string }>,
+    file: RecordedFile | undefined,
+    driveId: string | null,
+  ): boolean {
     if (driveId !== null) return change.driveId === driveId;
     return change.driveId === undefined || file?.sharedWithMeTime !== undefined;
   }

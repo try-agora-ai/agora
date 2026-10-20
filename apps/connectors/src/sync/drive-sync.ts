@@ -170,7 +170,13 @@ async function syncNode(
   });
   const now = deps.clock.now();
   const owned = await asOwner(deps, node, async (tx) => {
-    await markDriveNodeDone(tx, row.workspaceId, node, { upsertId, textCut: cut || ceiling.cut, modifiedTime });
+    const marked = await markDriveNodeDone(tx, row.workspaceId, node, {
+      upsertId,
+      textCut: cut || ceiling.cut,
+      modifiedTime,
+    });
+    // A folder whose read no longer stands is read again, and puts what it holds on the work list with its parents then.
+    if (!marked) return;
     await queueDriveNodes(tx, row.workspaceId, row.id, {
       syncId: node.syncId,
       now,

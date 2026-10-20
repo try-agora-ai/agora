@@ -17,8 +17,10 @@ import { driveCursorsOf, driveNodesByNodeId } from "./drive.repo.ts";
 import {
   beginDriveCycle,
   findDriveChanges,
+  newDriveSyncId,
   pruneDriveSync,
   removeDriveBatch,
+  restartDriveSync,
   startDriveCursors,
 } from "./drive-cycle.ts";
 import { finishDriveSync, syncDriveBatch } from "./drive-sync.ts";
@@ -38,6 +40,7 @@ const dataSourceId = "0199e5c2-0000-7000-8000-0000000000b2";
 const node = (id: string) => `gdrive-${id}`;
 const handbook = node(ACME_DRIVE.handbook);
 const vacation = node(ACME_DRIVE.vacation);
+const holidays = node(ACME_DRIVE.holidays);
 
 let bucket: Awaited<ReturnType<typeof testBucket>>;
 let db: Db;
@@ -299,6 +302,35 @@ it("a newer selection waits for an older cycle that checked it owns the sync to 
   expect(raced.selectionFirst).toBe(false);
 });
 
+// fails if: the restart after a lost cursor checks that its sync owns the connector without holding it, so a newer
+// selection commits between that check and the restart's write, and the restart puts the old selection back
+it("a newer selection made while a restart after a lost cursor checks its sync is not undone by it", async () => {
+  const ownService = await service();
+  const older = await load(ownService, [handbook]);
+  const newSyncId = newDriveSyncId(ownService.deps);
+
+  // The barrier: a connection of the test holds the work list, so the restart stops past its check, before its write.
+  const holder = await db.$client.connect();
+  let raced: { restart: Promise<unknown>; selection: Promise<SyncWorkflowInput> };
+  try {
+    await holder.query("begin");
+    await holder.query("lock table drive_node in access exclusive mode");
+    const restart = restartDriveSync(ownService.deps, { ...older, newSyncId });
+    expect(await finishedBeforeWaiters(restart, 1)).toBe(false);
+    const selection = select(ownService, []);
+    // The selection waits either for the restart to end, or, once committed, for the work list to count its documents.
+    expect(await finishedBeforeWaiters(selection, 2)).toBe(false);
+    raced = { restart, selection };
+  } finally {
+    await holder.query("commit");
+    holder.release();
+  }
+  await raced.restart;
+  await raced.selection;
+
+  expect((await readConnectorSync(ownService.deps, ours))?.selection).toEqual([]);
+});
+
 // fails if: an attempt of a cycle that read a page before another attempt moved the cursor past it still writes what
 // the page said, so a file trashed since is put back on the work list and never leaves the search
 it("an attempt that read a page of changes after a later attempt moved the cursor writes nothing", async () => {
@@ -359,7 +391,7 @@ it("a launch that fails for a file moved inside the selection leaves it for the 
   await ownService.deliver();
 
   expect(core.search("30 days of vacation")).toEqual([
-    { document_id: vacation, kind: "file", parents: [vacation, node(ACME_DRIVE.holidays), handbook] },
+    { document_id: vacation, kind: "file", parents: [vacation, holidays, handbook] },
   ]);
 });
 
@@ -416,6 +448,100 @@ it("a 429 on the changes that asks for 121 seconds hands the wait to the workflo
     value: { waitMs: 121_000 },
   });
   expect(await driveCursorsOf(db, workspaceId, connectorId, sync.syncId)).toEqual([before]);
+});
+
+// fails if: a change of a shared drive itself, which names no file, makes the whole page unreadable, so the cycle
+// never reads the changes of the files past it
+it("a change of a shared drive, which names no file, leaves the files' changes of its page to be read", async () => {
+  const ownService = await service();
+  const sync = await load(ownService, [handbook]);
+  drive.renameSharedDrive(ACME_DRIVE.engineering);
+  drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 35 days off a year.");
+
+  await expect(cycle(ownService, sync)).resolves.toBeUndefined();
+
+  expect(core.search("35 days off")).toEqual([{ document_id: vacation, kind: "file", parents: [vacation, handbook] }]);
+});
+
+// fails if: a later change in the same cycle leaves a node already pending with the parents of an earlier one, so the
+// document reaches the Core where the file no longer is
+it("a file moved back between two pages of one cycle reaches the Core with the parents of the last move", async () => {
+  const ownService = await service();
+  const sync = await load(ownService, [handbook]);
+  drive.move(ACME_DRIVE.vacation, ACME_DRIVE.holidays);
+  for (const id of ["1NoteA00000000000000000doc", "1NoteB00000000000000000doc"]) {
+    drive.addDoc({ id, name: id, parentId: ACME_DRIVE.handbook, markdown: `The text of ${id}.` });
+  }
+  expect(await beginDriveCycle(ownService.deps, sync)).not.toBe("superseded");
+  const first = await findDriveChanges(ownService.deps, { ...sync, after: null });
+  expect(first).toMatchObject({ ok: true, value: { ended: false, queued: 2 } });
+
+  // Between the cycle's two pages the Owner moves the file back, and the second page says so.
+  drive.move(ACME_DRIVE.vacation, ACME_DRIVE.handbook);
+  expect(await findDriveChanges(ownService.deps, { ...sync, after: null })).toMatchObject({
+    ok: true,
+    value: { ended: true, queued: 2 },
+  });
+  expect(await drain(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
+  await ownService.deliver();
+
+  expect(core.search("30 days of vacation")).toEqual([
+    { document_id: vacation, kind: "file", parents: [vacation, handbook] },
+  ]);
+});
+
+// fails if: a read that began with the parents of an earlier change stands for the node after a later change moved it,
+// so the document reaches the Core where the file no longer is
+it("a file moved back while a batch reads it is read again with the parents of the last move", async () => {
+  let hold: (() => Promise<void>) | undefined;
+  const ownService = await service({
+    wrap: (api) => ({
+      ...api,
+      file: async (fileId) => {
+        const now = hold;
+        hold = undefined;
+        await now?.();
+        return api.file(fileId);
+      },
+    }),
+  });
+  const sync = await load(ownService, [handbook]);
+  drive.move(ACME_DRIVE.vacation, ACME_DRIVE.holidays);
+  await changes(ownService.deps, sync);
+
+  hold = async () => {
+    drive.move(ACME_DRIVE.vacation, ACME_DRIVE.handbook);
+    await changes(ownService.deps, sync);
+  };
+  expect(await syncDriveBatch(ownService.deps, sync)).toEqual({ ok: true, value: "more" });
+  expect(await drain(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
+  await ownService.deliver();
+
+  expect(core.search("30 days of vacation")).toEqual([
+    { document_id: vacation, kind: "file", parents: [vacation, handbook] },
+  ]);
+});
+
+// fails if: a folder read again after a later move leaves what it holds, still pending from the read before, with the
+// parents of that read, so its files reach the Core under the folder's old place
+it("the files of a folder moved back before they were read reach the Core with the parents of the last move", async () => {
+  const ownService = await service();
+  const sync = await load(ownService, [handbook]);
+  const archive = "1Archive0000000000000000folder";
+  drive.addFolder({ id: archive, name: "Archive", parentId: ACME_DRIVE.handbook });
+  drive.move(ACME_DRIVE.holidays, archive);
+  await changes(ownService.deps, sync);
+  // One batch reads the moved folder and puts what it holds on the work list, under Archive.
+  expect(await syncDriveBatch(ownService.deps, sync)).toEqual({ ok: true, value: "more" });
+
+  drive.move(ACME_DRIVE.holidays, ACME_DRIVE.handbook);
+  await changes(ownService.deps, sync);
+  expect(await drain(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
+  await ownService.deliver();
+
+  expect(core.search("reopens on January 2")).toEqual([
+    { document_id: node(ACME_DRIVE.calendar), kind: "file", parents: [node(ACME_DRIVE.calendar), holidays, handbook] },
+  ]);
 });
 
 /** A proxy in front of the fake Core that holds its removals until the test releases them. */
