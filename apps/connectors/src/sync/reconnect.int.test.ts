@@ -242,3 +242,16 @@ it("a reconnection named for another workspace does not touch the connector", as
   expect(await stateOf(deps)).toMatchObject({ connectionState: "needs_reconnecting" });
   expect(resumed).toEqual([]);
 });
+
+// fails if: the database takes a connector that needs reconnecting without its reason, as a check whose condition is
+// null lets through
+it("the database refuses a connector that needs reconnecting without a reason", async () => {
+  await service();
+
+  const refused = db.$client.query(
+    "update connector set connection_state = 'needs_reconnecting', reconnect_reason = null where workspace_id = $1 and id = $2",
+    [workspaceId, connectorId],
+  );
+
+  await expect(refused).rejects.toThrow(/connector_reconnect_reason_check/);
+});

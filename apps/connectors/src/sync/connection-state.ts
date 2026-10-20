@@ -1,4 +1,5 @@
 import { toPublicId } from "@agora/contracts";
+import type { Tx } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { markNeedsReconnecting, markReconnected, type ReconnectReason } from "./connection-state.repo.ts";
@@ -36,20 +37,27 @@ export async function needReconnecting(
 
 /**
  * An Owner reconnected the Connection: its connector is authorized again, and its sync, if one waits, goes on from its
- * work list. `not_found` for a connector the workspace does not have.
+ * work list. `not_found` for a connector the workspace does not have. `startOver`, in the transaction that marks it,
+ * puts a new sync in place of the one waiting, which then finds itself superseded; its id, when it did.
  */
 export async function reconnectConnector(
   deps: Pick<Deps, "db" | "logger" | "syncResumer">,
   input: { workspaceId: string; connectorId: string },
-): Promise<{ ok: true } | { ok: false; error: { code: "not_found" } }> {
-  const row = await markReconnected(deps.db, input.workspaceId, input.connectorId);
-  if (!row) return { ok: false, error: { code: "not_found" } };
+  startOver?: (tx: Tx, row: ConnectorRow) => Promise<string | undefined>,
+): Promise<{ ok: true; newSyncId?: string | undefined } | { ok: false; error: { code: "not_found" } }> {
+  const marked = await deps.db.transaction(async (tx) => {
+    const row = await markReconnected(tx, input.workspaceId, input.connectorId);
+    return row && { row, newSyncId: await startOver?.(tx, row) };
+  });
+  if (!marked) return { ok: false, error: { code: "not_found" } };
+  const { row, newSyncId } = marked;
   deps.logger.info("connection reconnected", {
     workspaceId: toPublicId("workspace", row.workspaceId),
     connectionId: toPublicId("connection", row.id),
     provider: row.provider,
     ...(row.syncId === null ? {} : { syncId: syncWorkflowId(row.syncId) }),
+    ...(newSyncId === undefined ? {} : { newSyncId: syncWorkflowId(newSyncId) }),
   });
   if (row.syncId !== null) await deps.syncResumer.resume({ syncId: row.syncId });
-  return { ok: true };
+  return { ok: true, newSyncId };
 }

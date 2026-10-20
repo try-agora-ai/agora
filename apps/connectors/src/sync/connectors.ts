@@ -8,7 +8,7 @@ import { DriveApiError } from "../ports/drive-api.ts";
 import { NotionApiError } from "../ports/notion-api.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { needReconnecting, reconnectConnector } from "./connection-state.ts";
-import { countDriveDocuments, queueDriveNodes } from "./drive.repo.ts";
+import { countDriveDocuments, queueDriveNodes, selectedDriveRoots } from "./drive.repo.ts";
 import { driveFor, finishDriveSync } from "./drive-sync.ts";
 import { finishNotionSync, notionFor } from "./notion-sync.ts";
 import {
@@ -139,6 +139,46 @@ async function readRoots(deps: Deps, row: ConnectorRow) {
     await reconnectConnector(deps, { workspaceId: row.workspaceId, connectorId: row.id });
   }
   return roots;
+}
+
+/**
+ * An Owner reconnected the Connection (#255). Google Drive reconnected with another account loads the selection again,
+ * through a new sync, as a new connection would: what the old account read is not taken as read by the new one, and
+ * the new one reads only what it sees. With the same account, or for Notion, which keeps its workspace, the waiting
+ * sync goes on from its work list. A Connection without a connector yet has nothing to resume.
+ */
+export async function reconnectConnection(
+  deps: Deps,
+  input: ConnectorKey & { accountChanged: boolean },
+): Promise<void> {
+  const key = { workspaceId: input.workspaceId, connectorId: input.connectorId };
+  if (!input.accountChanged) {
+    await reconnectConnector(deps, key);
+    return;
+  }
+  const now = deps.clock.now();
+  const reconnected = await reconnectConnector(deps, key, async (tx, row) => {
+    if (row.provider !== "google_drive" || row.selection.length === 0) return undefined;
+    const syncId = uuidv7(now);
+    const roots = await selectedDriveRoots(tx, input.workspaceId, input.connectorId, row.selection);
+    await startConnectorSync(tx, input.workspaceId, input.connectorId, { syncId, selection: row.selection, now });
+    await queueDriveNodes(tx, input.workspaceId, input.connectorId, {
+      syncId,
+      now,
+      ids: () => uuidv7(now),
+      items: roots.map((root) => ({ ...root, parents: [root.nodeId] })),
+    });
+    return syncId;
+  });
+  if (!reconnected.ok || reconnected.newSyncId === undefined) return;
+  const sync = { ...key, syncId: reconnected.newSyncId };
+  try {
+    await deps.syncLauncher.launch({ ...sync, provider: "google_drive" });
+  } catch (error) {
+    // As for a selection: without its workflow the sync would show as syncing for good; the Owner selects again.
+    await finishDriveSync(deps, { ...sync, errorCode: "launch_failed" });
+    throw error;
+  }
 }
 
 /** The roots at the top of what the Connection's account sees, each marked when the Owner selected it. */

@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import type { Db } from "../db/db.ts";
+import type { Db, Tx } from "../db/db.ts";
 import { connector } from "../db/schema.ts";
 import type { ConnectorRow } from "./sync.repo.ts";
 
@@ -32,11 +32,11 @@ export async function markNeedsReconnecting(
 
 /** An Owner reconnected the Connection: its connector is authorized again, one reconnection more. */
 export async function markReconnected(
-  db: Db,
+  tx: Tx,
   workspaceId: string,
   connectorId: string,
 ): Promise<ConnectorRow | undefined> {
-  const [row] = await db
+  const [row] = await tx
     .update(connector)
     .set({
       connectionState: "authorized",

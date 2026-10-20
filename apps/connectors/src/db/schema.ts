@@ -142,7 +142,8 @@ export const connector = pgTable(
     check("connector_connection_state_check", sql`${table.connectionState} in ('authorized', 'needs_reconnecting')`),
     check(
       "connector_reconnect_reason_check",
-      sql`case when ${table.connectionState} = 'needs_reconnecting' then ${table.reconnectReason} in ('credential_invalid', 'provider_unauthorized') else ${table.reconnectReason} is null end`,
+      // `is not null` first: an `in` over a null reason is null, and a check lets a null through.
+      sql`case when ${table.connectionState} = 'needs_reconnecting' then ${table.reconnectReason} is not null and ${table.reconnectReason} in ('credential_invalid', 'provider_unauthorized') else ${table.reconnectReason} is null end`,
     ),
     check("connector_sync_status_check", sql`${table.syncStatus} in ('not_started', 'syncing', 'synced', 'error')`),
     check("connector_sync_error_check", sql`(${table.syncStatus} = 'error') = (${table.syncErrorCode} is not null)`),

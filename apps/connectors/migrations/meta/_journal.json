@@ -43,6 +43,13 @@
       "when": 1792519180770,
       "tag": "0005_connection_state",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792524555528,
+      "tag": "0006_reconnect_reason_required",
+      "breakpoints": true
     }
   ]
 }

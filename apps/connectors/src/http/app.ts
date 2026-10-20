@@ -11,11 +11,11 @@ import type { Deps } from "../deps.ts";
 import { fileUrl } from "../files/file-url.ts";
 import { type FileView, listFiles } from "../files/list-files.ts";
 import { storeFile } from "../files/store-file.ts";
-import { reconnectConnector } from "../sync/connection-state.ts";
 import {
   ensureConnector,
   listConnectorRoots,
   readConnectorSync,
+  reconnectConnection,
   type SyncView,
   selectConnectorRoots,
 } from "../sync/connectors.ts";
@@ -211,8 +211,7 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       const body = ConnectorsContract.ReconnectedRequest.safeParse(await c.req.json().catch(() => undefined));
       const key = body.success ? connectorKey(body.data) : undefined;
       if (!body.success || !key) return problem(c, 400, "invalid_request", "Invalid reconnection");
-      // A Connection reconnected before it ever had a connector (`not_found`) has no sync to resume either.
-      await reconnectConnector(deps, key);
+      await reconnectConnection(deps, { ...key, accountChanged: body.data.account_changed });
       return c.body(null, 204);
     })
     .get("/connectors/sync", async (c) => {

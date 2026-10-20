@@ -140,9 +140,13 @@ async function readSync({ app }: Connectors) {
   return ConnectorsContract.SyncResponse.parse(await response.json());
 }
 
-/** The API tells the Connectors an Owner reconnected the Connection. */
-const reconnected = ({ app }: Connectors) =>
-  app.request("/v1/connectors/reconnected", { method: "POST", headers: json, body: JSON.stringify(key) });
+/** The API tells the Connectors an Owner reconnected the Connection, with another account or the same. */
+const reconnected = ({ app }: Connectors, accountChanged = false) =>
+  app.request("/v1/connectors/reconnected", {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ ...key, account_changed: accountChanged }),
+  });
 
 /** Waits for every upsert the sync put on the queue so far to end: the Core kept what it will keep of them. */
 async function upsertsEnded(service: Connectors) {
@@ -265,6 +269,51 @@ it("a token Google refuses pauses the Drive sync, and reconnected with another a
   // The folder was listed by the account of the reconnection, which does not see the file: it is not even read.
   expect(core.search("parking badge")).toEqual([]);
   expect(await readSync(service)).toMatchObject({ connection_state: "authorized", status: "synced", failed: 0 });
+});
+
+/** With the workers running, `run` and then every sync started so far ended, with their upserts: their results. */
+async function untilSyncsEnd(service: Connectors, run: () => Promise<void>) {
+  const upsertWorker = await upsertWorkerFor(env, service.deps);
+  const syncWorker = await syncWorkerFor(env, service.deps);
+  return upsertWorker.runUntil(() =>
+    syncWorker.runUntil(async () => {
+      await run();
+      const results = [];
+      for (const syncId of service.started.syncs) {
+        results.push(await env.client.workflow.getHandle(syncWorkflowId(syncId)).result());
+      }
+      await upsertsEnded(service);
+      return results;
+    }),
+  );
+}
+
+// fails if: a Drive connector reconnected with another account keeps what the old account read instead of loading the
+// selection again with the new one, or one reconnected with the same account loads it again
+it("a synced Drive reconnected with another account loads the selection again with it, and with the same one does not", async () => {
+  const service = connectors("google_drive");
+  const handbook = `gdrive-${ACME_DRIVE.handbook}`;
+  const keptOf = (fileId: string) => core.kept.filter((document) => document.document_id === `gdrive-${fileId}`).length;
+
+  const results = await untilSyncsEnd(service, async () => {
+    const first = await selectRoots(service, [handbook]);
+    await first.result();
+    await upsertsEnded(service);
+    expect((await reconnected(service, false)).status).toBe(204);
+    expect(service.started.syncs).toHaveLength(1);
+    vault.replace(credential, NEW_TOKEN);
+    drive.switchAccount(NEW_TOKEN, { unseen: [ACME_DRIVE.parking] });
+    expect((await reconnected(service, true)).status).toBe(204);
+  });
+
+  expect(results).toEqual([{ status: "synced" }, { status: "synced" }]);
+  // The new account read the vacation policy again; it does not see the parking file, which #254's full load removes.
+  expect([keptOf(ACME_DRIVE.vacation), keptOf(ACME_DRIVE.parking)]).toEqual([2, 1]);
+  expect(await readSync(service)).toMatchObject({
+    connection_state: "authorized",
+    status: "synced",
+    selection: [handbook],
+  });
 });
 
 // fails if: the reconnection of a Connection whose connector does not exist yet fails, or the route takes another body
