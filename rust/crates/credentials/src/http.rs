@@ -70,8 +70,10 @@ pub fn router(vault: Arc<Vault>, callers: Vec<Caller>) -> Router {
         .route("/v1/credentials/access-token", post(access_token))
         .route("/v1/credentials/replace", post(replace_tokens))
         .route("/v1/credentials/retire", post(retire))
+        .route("/v1/credentials/invalidate", post(invalidate))
         .route("/v1/oauth/authorization-url", post(authorization_url))
         .route("/v1/oauth/connect", post(connect))
+        .route("/v1/oauth/reconnect", post(reconnect))
         // At the edge of the sub-router, so a new route cannot be left public by mistake.
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
@@ -163,6 +165,12 @@ impl From<VaultError> for ApiError {
                 ErrorCode::CodeRefused,
                 "The provider refused the code",
                 None,
+            ),
+            VaultError::AccountMismatch => Self::new(
+                StatusCode::CONFLICT,
+                ErrorCode::AccountMismatch,
+                "The provider authorized another account",
+                Some("reconnect with the account the credential was connected with".to_string()),
             ),
             VaultError::ProviderUnavailable(reason) => {
                 // The reason is one of ours, never the provider's answer, which can quote the code.
@@ -295,6 +303,20 @@ async fn authorization_url(
 async fn connect(State(state): State<AppState>, Extension(service): Extension<Service>, body: Bytes) -> Response {
     operate(&state, service, Operation::Connect, async {
         Ok(ok(StatusCode::CREATED, state.vault.connect(parse(&body)?).await?))
+    })
+    .await
+}
+
+async fn reconnect(State(state): State<AppState>, Extension(service): Extension<Service>, body: Bytes) -> Response {
+    operate(&state, service, Operation::Reconnect, async {
+        Ok(ok(StatusCode::OK, state.vault.reconnect(parse(&body)?).await?))
+    })
+    .await
+}
+
+async fn invalidate(State(state): State<AppState>, Extension(service): Extension<Service>, body: Bytes) -> Response {
+    operate(&state, service, Operation::Invalidate, async {
+        Ok(ok(StatusCode::OK, state.vault.invalidate(parse(&body)?).await?))
     })
     .await
 }

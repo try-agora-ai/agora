@@ -40,6 +40,8 @@ pub struct CredentialRow {
     pub account: ConnectedAccount,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    /// `updated_at` in microseconds, the precision of Postgres: it moves at every write of the row (#255).
+    pub version: i64,
 }
 
 #[derive(sqlx::FromRow)]
@@ -57,6 +59,7 @@ struct CredentialRecord {
     account_email: Option<String>,
     created_at_ms: i64,
     updated_at_ms: i64,
+    version: i64,
 }
 
 const COLUMNS: &str = "id, connection_id, provider, status, encrypted_access_token,
@@ -64,7 +67,8 @@ const COLUMNS: &str = "id, connection_id, provider, status, encrypted_access_tok
     (extract(epoch FROM access_token_expires_at) * 1000)::bigint AS access_token_expires_at_ms,
     account_id, account_name, account_email,
     (extract(epoch FROM created_at) * 1000)::bigint AS created_at_ms,
-    (extract(epoch FROM updated_at) * 1000)::bigint AS updated_at_ms";
+    (extract(epoch FROM updated_at) * 1000)::bigint AS updated_at_ms,
+    (extract(epoch FROM updated_at) * 1000000)::bigint AS version";
 
 impl CredentialRecord {
     fn into_row(self) -> Result<CredentialRow, StoreError> {
@@ -84,6 +88,7 @@ impl CredentialRecord {
             },
             created_at_ms: self.created_at_ms,
             updated_at_ms: self.updated_at_ms,
+            version: self.version,
         })
     }
 }
@@ -292,4 +297,25 @@ pub async fn mark_invalid(
     .execute(executor)
     .await?;
     Ok((updated.rows_affected() == 1).then_some(()))
+}
+
+/// The API marks a credential in use invalid (#255) while it still holds `version`: a reconnection, a renewal or
+/// another marking since then moved it, and the credential stays as it is. Whether it was marked.
+pub async fn invalidate_version(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    credential: CredentialId,
+    version: i64,
+) -> Result<bool, StoreError> {
+    let updated = sqlx::query(
+        "UPDATE credential SET status = 'invalid', updated_at = now()
+         WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'
+           AND (extract(epoch FROM updated_at) * 1000000)::bigint = $3",
+    )
+    .bind(workspace.uuid())
+    .bind(credential.uuid())
+    .bind(version)
+    .execute(pool)
+    .await?;
+    Ok(updated.rows_affected() == 1)
 }
