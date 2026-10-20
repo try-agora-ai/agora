@@ -37,7 +37,7 @@ export type HttpDriveApiOptions = {
 };
 
 // The fields of a file the connector reads; Google gives only the fields asked for.
-const FILE_FIELDS = "id,name,mimeType,size,webViewLink,modifiedTime,trashed";
+const FILE_FIELDS = "id,name,mimeType,size,webViewLink,modifiedTime,driveId,trashed";
 // Google's own most per page: 1,000 files, 100 shared drives.
 const FILES_PER_PAGE = "1000";
 const DRIVES_PER_PAGE = "100";
@@ -95,7 +95,7 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
         options.recordCall(api, "ok");
         return response;
       }
-      const reasons = await errorReasons(response);
+      const { reasons, message } = await errorOf(response);
       if (response.status === 429 || (response.status === 403 && reasons.some((reason) => QUOTA_REASONS.has(reason)))) {
         options.recordCall(api, "rate_limited");
         const waitMs = retryAfterMs(response) ?? FIRST_BACKOFF_MS * 2 ** waits;
@@ -105,7 +105,7 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
         await options.sleep(waitMs);
         continue;
       }
-      const failure = failureOf(response.status, reasons);
+      const failure = failureOf(response.status, reasons, message);
       if (failure === undefined) {
         // Any other refusal is a call of ours Google does not take, such as a malformed query: a bug.
         throw new Error(`Google refused GET ${path}: ${response.status} ${reasons.join(",")}`);
@@ -125,13 +125,17 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
   async function files(params: Record<string, string>, pageToken: string | undefined): Promise<DriveList<DriveFile>> {
     const response = await call("drive", "/files", {
       ...params,
-      fields: `nextPageToken,files(${FILE_FIELDS})`,
+      fields: `nextPageToken,incompleteSearch,files(${FILE_FIELDS})`,
       pageSize: FILES_PER_PAGE,
       supportsAllDrives: "true",
       includeItemsFromAllDrives: "true",
       ...(pageToken === undefined ? {} : { pageToken }),
     });
     const list = await read(FileListSchema, response, "/files");
+    // `files.list`: an incomplete search "might" leave results out. The connector lists each folder in its own drive,
+    // as Google suggests, where it should not happen; if it still does, the list is not taken as all there is.
+    if (list.incompleteSearch)
+      throw new DriveApiError("incomplete_search", "Google did not search GET /files to its end");
     return { items: list.files, nextPageToken: list.nextPageToken };
   }
 
@@ -157,8 +161,11 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
     sharedFolders(pageToken) {
       return files({ corpora: "user", q: `sharedWithMe = true and ${FOLDER_ONLY}` }, pageToken);
     },
-    children(folderId, pageToken) {
-      return files({ corpora: "allDrives", q: `${quoted(folderId)} in parents and trashed = false` }, pageToken);
+    children(folderId, driveId, pageToken) {
+      // Not `allDrives`, which Google may search only in part (`incompleteSearch`) and asks to narrow to `user` or
+      // `drive`: a folder of a shared drive is listed in that drive, any other in the account's own files.
+      const corpus = driveId === undefined ? { corpora: "user" } : { corpora: "drive", driveId };
+      return files({ ...corpus, q: `${quoted(folderId)} in parents and trashed = false` }, pageToken);
     },
     async file(fileId) {
       const path = `/files/${encodeURIComponent(fileId)}`;
@@ -193,16 +200,29 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
   };
 }
 
-/** The reasons Google gives for a refusal (`notFound`, `userRateLimitExceeded`, …), empty when the body has none. */
-async function errorReasons(response: Response): Promise<string[]> {
+/**
+ * The reasons Google gives for a refusal (`notFound`, `userRateLimitExceeded`, …) and its message, empty when the body
+ * has none.
+ */
+async function errorOf(response: Response): Promise<{ reasons: string[]; message: string }> {
   const parsed = ErrorSchema.safeParse(await response.json().catch(() => undefined));
-  return parsed.success ? parsed.data.error.errors.map((error) => error.reason) : [];
+  if (!parsed.success) return { reasons: [], message: "" };
+  return { reasons: parsed.data.error.errors.map((error) => error.reason), message: parsed.data.error.message };
 }
 
+/**
+ * The 403 past the 10 MB that `files.export` exports. Google's documentation names no body for it: the reason
+ * `exportSizeLimitExceeded` is what Google answers in the wild, and the message is what the Dust connector looks for
+ * (temporal/file/handle_google_drive_export.ts, commit 8320e01b96ba8533f2771360004e50733a2682db). Either one is taken; a
+ * body with neither is a 403 of a permission, and the file fails as not found without stopping the sync.
+ */
+const exportTooLarge = (reasons: string[], message: string) =>
+  reasons.includes("exportSizeLimitExceeded") || /too large to be exported/i.test(message);
+
 /** What a refusal means for the sync, or undefined for one that is a bug of ours. */
-function failureOf(status: number, reasons: string[]): DriveErrorCode | undefined {
+function failureOf(status: number, reasons: string[], message: string): DriveErrorCode | undefined {
   if (status === 401) return "unauthorized";
-  if (status === 403 && reasons.includes("exportSizeLimitExceeded")) return "too_large";
+  if (status === 403 && exportTooLarge(reasons, message)) return "too_large";
   // 403 of a permission (the file not shared, not downloadable, not exportable) and 404: not the account's to read.
   if (status === 403 || status === 404) return "not_found";
   if (status >= 500) return "unavailable";
@@ -224,10 +244,15 @@ const DriveFileSchema: z.ZodType<DriveFile> = z.object({
   size: z.string().optional(),
   webViewLink: z.string().optional(),
   modifiedTime: z.string().optional(),
+  driveId: z.string().optional(),
   trashed: z.boolean().catch(false),
 });
 
-const FileListSchema = z.object({ files: z.array(DriveFileSchema), nextPageToken: z.string().optional() });
+const FileListSchema = z.object({
+  files: z.array(DriveFileSchema),
+  nextPageToken: z.string().optional(),
+  incompleteSearch: z.boolean().default(false),
+});
 
 const SharedDriveSchema: z.ZodType<SharedDrive> = z.object({ id: z.string(), name: z.string() });
 
@@ -244,5 +269,5 @@ const ValueRangeSchema = z.object({
 });
 
 const ErrorSchema = z.object({
-  error: z.object({ errors: z.array(z.object({ reason: z.string() })).catch([]) }),
+  error: z.object({ message: z.string().catch(""), errors: z.array(z.object({ reason: z.string() })).catch([]) }),
 });

@@ -94,7 +94,13 @@ export async function readFolder(
   const id = driveIdOf(node.nodeId);
   const folder =
     node.kind === "shared_drive"
-      ? { ...(await api.sharedDrive(id)), webViewLink: `https://drive.google.com/drive/folders/${id}`, trashed: false }
+      ? {
+          ...(await api.sharedDrive(id)),
+          webViewLink: `https://drive.google.com/drive/folders/${id}`,
+          // A shared drive's id is also the id of its top folder: what it holds is listed in it.
+          driveId: id,
+          trashed: false,
+        }
       : await api.file(id);
   if (folder.trashed) throw new DriveApiError("not_found", "The folder is in the trash");
   return {
@@ -107,7 +113,7 @@ export async function readFolder(
       source_url: folder.webViewLink ?? null,
       updated_at_ms: "modifiedTime" in folder ? updatedAt(folder.modifiedTime) : 0,
     },
-    found: foundIn(await all((token) => api.children(id, token))),
+    found: foundIn(await all((token) => api.children(id, folder.driveId, token))),
   };
 }
 

@@ -12,7 +12,7 @@ import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../t
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
-import { historyText, startTemporal, syncWorkerFor, upsertWorkerFor } from "../testing/temporal.ts";
+import { firstTimer, historyText, startTemporal, syncWorkerFor, upsertWorkerFor } from "../testing/temporal.ts";
 import { createApp } from "./app.ts";
 
 // #253: the API asks the Connectors for a Google Drive Connection's roots and selection; the sync reads the selected
@@ -323,6 +323,36 @@ it("another workspace does not read the roots nor the sync of the connector, nor
   expect(drive.calls).toEqual([]);
 });
 
+// fails if: the sync says synced, or counts its documents, while they are still on the queue, or counts an upsert the
+// Core refused as a document
+it("the sync stays syncing while its documents wait on the queue, and ends with the counts of what the Core indexed", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  core.failNext(1, 400);
+
+  await select(service, [handbook]);
+  const [syncId] = service.started.syncs;
+  const handle = env.client.workflow.getHandle(syncWorkflowId(syncId ?? ""));
+  const syncWorker = await syncWorkerFor(env, service.deps);
+  // Only the sync's worker runs: its upserts stay queued until the queue's worker runs too.
+  let ended = false;
+  const outcome = await syncWorker.runUntil(
+    Promise.race([
+      handle.result().then(() => {
+        ended = true;
+        return "ended";
+      }),
+      firstTimer(handle, () => ended).then(() => "waiting"),
+    ]),
+  );
+
+  expect(outcome).toBe("waiting");
+  expect(service.started.upserts).toHaveLength(11);
+  expect(await readSync(service)).toMatchObject({ status: "syncing", documents: 0, failed: 0 });
+  await settle(service);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 10, failed: 1 });
+});
+
 // fails if: a refusal of Google for going too fast loses a file, or the sync does not wait what Google asks: the
 // `Retry-After` when given, or else one second doubled at each refusal
 it("a 429 or a 403 of quota delays the sync by what Google asks, or by a doubling wait, without losing a file", async () => {
@@ -365,21 +395,25 @@ it("a wait longer than the client sleeps is slept by the workflow, durably, and 
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 11, failed: 0 });
 });
 
-// fails if: a Doc past what Google exports stops the sync or is not counted as skipped for its size
-it("a Doc past what Google exports is skipped as too large, and the rest is indexed", async () => {
-  const service = connectors();
-  await ensureConnector(service);
-  drive.tooLargeToExport(ACME_DRIVE.vacation);
+// fails if: a Doc past what Google exports stops the sync or is not counted as skipped for its size, whether Google
+// says so by the reason or only by the message
+it.each(["reason", "message"] as const)(
+  "a Doc past what Google exports, told by its %s, is skipped as too large, and the rest is indexed",
+  async (body) => {
+    const service = connectors();
+    await ensureConnector(service);
+    drive.tooLargeToExport(ACME_DRIVE.vacation, { body });
 
-  await selectAndSync(service, [handbook]);
+    await selectAndSync(service, [handbook]);
 
-  expect(core.search("30 days of vacation")).toEqual([]);
-  expect(await readSync(service)).toMatchObject({
-    status: "synced",
-    documents: 10,
-    skipped: { unsupported_type: 3, too_large: 2 },
-  });
-});
+    expect(core.search("30 days of vacation")).toEqual([]);
+    expect(await readSync(service)).toMatchObject({
+      status: "synced",
+      documents: 10,
+      skipped: { unsupported_type: 3, too_large: 2 },
+    });
+  },
+);
 
 // fails if: a token Google refuses leaves the sync running or synced, or is told as anything but the source unavailable
 it("a token Google refuses ends the sync in error, and the roots answer the source as unavailable", async () => {
@@ -395,6 +429,40 @@ it("a token Google refuses ends the sync in error, and the roots answer the sour
   expect(roots.status).toBe(503);
   expect(await roots.json()).toMatchObject({ code: "source_unavailable" });
   expect(core.kept).toEqual([]);
+});
+
+// fails if: a folder is listed across all drives, where Google may answer an incomplete search, so its files are lost
+// while the sync says synced
+it("a folder is listed in its own drive, so a search across all drives that Google leaves incomplete loses no file", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  drive.incompleteSearchIn("allDrives");
+
+  await selectAndSync(service, [handbook, node(ACME_DRIVE.engineering), node(ACME_DRIVE.partners)]);
+
+  expect(core.search("30 days of vacation")).toEqual([
+    { document_id: node(ACME_DRIVE.vacation), kind: "file", parents: [node(ACME_DRIVE.vacation), handbook] },
+  ]);
+  expect(core.search("two failed deploys")).toEqual([
+    {
+      document_id: node(ACME_DRIVE.onCall),
+      kind: "file",
+      parents: [node(ACME_DRIVE.onCall), node(ACME_DRIVE.runbooks), node(ACME_DRIVE.engineering)],
+    },
+  ]);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 16, failed: 0 });
+});
+
+// fails if: a list Google says is incomplete is taken as all there is, and the sync ends synced without what it left out
+it("a list of a folder that Google says is incomplete ends the sync in error, not synced", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  expect((await select(service, [handbook])).status).toBe(202);
+  drive.incompleteSearchIn("user", "drive", "allDrives");
+
+  await settle(service);
+
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_incomplete_search" });
 });
 
 // fails if: the Connection's token shows in a log line, in Temporal's history, in the Connectors' tables or answers

@@ -136,13 +136,13 @@ it("a newer selection made while an older batch lists a subfolder still puts eve
   const { deps, syncs } = await service({
     wrap: (api) => ({
       ...api,
-      children: async (folderId, pageToken) => {
+      children: async (folderId, driveId, pageToken) => {
         if (folderId === ACME_DRIVE.holidays && newer === undefined) {
           // The Owner selects Handbook again, and the newer sync takes its first batch, while this list is under way.
           newer = await select(deps, syncs, [handbook]);
           expect(await syncDriveBatch(deps, newer)).toEqual({ ok: true, value: "more" });
         }
-        return api.children(folderId, pageToken);
+        return api.children(folderId, driveId, pageToken);
       },
     }),
   });
@@ -265,9 +265,9 @@ it("a folder of 2,500 files is listed to its last page, and every file goes on t
   const { deps, syncs } = await service({
     wrap: (api) => ({
       ...api,
-      children: async (folderId, pageToken) => {
+      children: async (folderId, driveId, pageToken) => {
         if (folderId === bulk) listed.push(pageToken);
-        return api.children(folderId, pageToken);
+        return api.children(folderId, driveId, pageToken);
       },
     }),
   });

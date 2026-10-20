@@ -12,6 +12,8 @@ export type DriveFile = {
   size?: string | undefined;
   webViewLink?: string | undefined;
   modifiedTime?: string | undefined;
+  /** The shared drive the file is in; absent for one outside of shared drives (My Drive, shared with the account). */
+  driveId?: string | undefined;
   trashed: boolean;
 };
 
@@ -27,10 +29,17 @@ type SheetTab = { title: string };
 /**
  * Why Google did not give it: the token refused (`unauthorized`); the file missing, trashed or not visible to the
  * account (`not_found`); still rate limited after the waits the client sleeps itself (`rate_limited`, with the wait
- * to sleep now); a Doc or Slides past what Google exports (`too_large`); Google down (`unavailable`). `rate_limited`
- * and `unavailable` are worth another attempt later.
+ * to sleep now); a Doc or Slides past what Google exports (`too_large`); a list Google says it could not search to
+ * its end (`incomplete_search`); Google down (`unavailable`). `rate_limited` and `unavailable` are worth another
+ * attempt later.
  */
-export type DriveErrorCode = "unauthorized" | "not_found" | "rate_limited" | "too_large" | "unavailable";
+export type DriveErrorCode =
+  | "unauthorized"
+  | "not_found"
+  | "rate_limited"
+  | "too_large"
+  | "incomplete_search"
+  | "unavailable";
 
 export class DriveApiError extends Error {
   override name = "DriveApiError";
@@ -54,8 +63,11 @@ export interface DriveApi {
   myDriveFolders(pageToken?: string): Promise<DriveList<DriveFile>>;
   /** The folders shared with the account, wherever their owner keeps them. */
   sharedFolders(pageToken?: string): Promise<DriveList<DriveFile>>;
-  /** What a folder holds, out of the trash; in My Drive or in a shared drive. */
-  children(folderId: string, pageToken?: string): Promise<DriveList<DriveFile>>;
+  /**
+   * What a folder holds, out of the trash, searched in the folder's own drive: the shared drive `driveId`, or the
+   * account's files outside of shared drives when it is undefined.
+   */
+  children(folderId: string, driveId: string | undefined, pageToken?: string): Promise<DriveList<DriveFile>>;
   file(fileId: string): Promise<DriveFile>;
   /** A Google Doc or Slides exported as text in `mimeType`. */
   exportText(fileId: string, mimeType: "text/markdown" | "text/plain"): Promise<string>;

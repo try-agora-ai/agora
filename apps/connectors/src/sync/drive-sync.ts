@@ -165,7 +165,10 @@ export async function syncDriveBatch(
       if (error.code === "rate_limited" && error.retryAfterMs !== undefined) {
         return { ok: true, value: { waitMs: error.retryAfterMs } };
       }
-      return { ok: false, error: { code: `drive_${error.code}`, retryable: error.code !== "unauthorized" } };
+      // A token refused, or a list Google did not search to its end in the folder's own drive, would be the same on
+      // another attempt: the sync ends in error rather than synced without what it could not see.
+      const retryable = error.code !== "unauthorized" && error.code !== "incomplete_search";
+      return { ok: false, error: { code: `drive_${error.code}`, retryable } };
     }
   }
   return { ok: true, value: "more" };

@@ -87,7 +87,8 @@ export class FakeDrive {
   readonly #exports: Record<string, Record<string, string>>;
   readonly #media: Record<string, string>;
   readonly #spreadsheets: Record<string, RecordedSpreadsheet>;
-  readonly #tooLargeToExport = new Set<string>();
+  readonly #tooLargeToExport = new Map<string, "export_too_large" | "export_too_large_by_message">();
+  readonly #incompleteIn = new Set<string>();
   #token: string;
   #pageSize: number;
   #rateLimited: RateLimit | undefined;
@@ -148,9 +149,22 @@ export class FakeDrive {
     return this;
   }
 
-  /** The export of the file answers 403 `exportSizeLimitExceeded`, as Google does past its 10 MB of export. */
-  tooLargeToExport(fileId: string): this {
-    this.#tooLargeToExport.add(fileId);
+  /**
+   * The export of the file answers the 403 Google gives past its 10 MB of export, which its documentation does not
+   * show: by default with the reason `exportSizeLimitExceeded`, or with `body: "message"` only with the message the
+   * Dust connector looks for ("This file is too large to be exported") and another reason.
+   */
+  tooLargeToExport(fileId: string, options: { body?: "reason" | "message" } = {}): this {
+    this.#tooLargeToExport.set(fileId, options.body === "message" ? "export_too_large_by_message" : "export_too_large");
+    return this;
+  }
+
+  /**
+   * From now on, a list of files in one of `corpora` answers `incompleteSearch: true`, as Google may when it could not
+   * search every drive of `allDrives`, and gives no file.
+   */
+  incompleteSearchIn(...corpora: ("user" | "drive" | "allDrives")[]): this {
+    for (const corpus of corpora) this.#incompleteIn.add(corpus);
     return this;
   }
 
@@ -292,10 +306,27 @@ export class FakeDrive {
       }
     }
     const allDrives = query.get("includeItemsFromAllDrives") === "true" && query.get("supportsAllDrives") === "true";
-    const files = this.#files.filter(
-      (file) => (allDrives || file.driveId === undefined) && filters.every((filter) => filter(file)),
-    );
-    send(response, 200, { kind: "drive#fileList", incompleteSearch: false, ...this.#page(files, query, "files") });
+    // The corpus the list searches: by default `user`, the files of the account outside of shared drives; `drive`, one
+    // shared drive, named by `driveId`; `allDrives`, everything.
+    const corpora = query.get("corpora") ?? "user";
+    const driveId = query.get("driveId");
+    let inCorpus: (file: RecordedFile) => boolean;
+    if (corpora === "user") inCorpus = (file) => file.driveId === undefined;
+    else if (corpora === "allDrives") inCorpus = (file) => allDrives || file.driveId === undefined;
+    else if (corpora === "drive" && driveId !== null && allDrives) inCorpus = (file) => file.driveId === driveId;
+    else return fail(response, `FakeDrive: unscripted corpora ${corpora} (driveId ${driveId})`);
+    const incomplete = this.#incompleteIn.has(corpora);
+    // As Google: an incomplete search may leave any file out; this one leaves out every file.
+    const files = incomplete
+      ? []
+      : this.#files.filter((file) => inCorpus(file) && filters.every((filter) => filter(file)));
+    // Google gives only the fields the call asks for: without `incompleteSearch` in them, nothing says it is incomplete.
+    const asked = (query.get("fields") ?? "").split(",").includes("incompleteSearch");
+    send(response, 200, {
+      kind: "drive#fileList",
+      ...(asked ? { incompleteSearch: incomplete } : {}),
+      ...this.#page(files, query, "files"),
+    });
   }
 
   #export(response: ServerResponse, id: string, query: URLSearchParams): void {
@@ -304,8 +335,9 @@ export class FakeDrive {
       error(response, "not_found");
       return;
     }
-    if (this.#tooLargeToExport.has(id)) {
-      error(response, "export_too_large");
+    const tooLarge = this.#tooLargeToExport.get(id);
+    if (tooLarge !== undefined) {
+      error(response, tooLarge);
       return;
     }
     const text = this.#exports[id]?.[query.get("mimeType") ?? ""];
