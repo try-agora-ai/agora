@@ -68,6 +68,8 @@ export class FakeNotion {
   #pageSize: number;
   #rateLimited: { times: number; retryAfter: string } | undefined;
   #queryCap: number | undefined;
+  /** The searches for edited pages waiting for the test, while it holds them. */
+  #editedSearches: (() => void)[] | undefined;
   /** The pages unshared with the integration: they and what is under them answer as missing. */
   readonly #unshared = new Set<string>();
   #url = "";
@@ -129,6 +131,29 @@ export class FakeNotion {
    */
   capQueriesAt(results: number): this {
     this.#queryCap = results;
+    return this;
+  }
+
+  /**
+   * From now on, the first page of a search for the most recently edited pages, the cycle's look at Notion (#252),
+   * waits until `releaseEditedSearches`, and then answers with what Notion holds by then: a test changes Notion while
+   * the cycle is known to stand at its start, so the cycle's look, its sweep and its batches all see the change.
+   */
+  holdEditedSearches(): this {
+    this.#editedSearches = [];
+    return this;
+  }
+
+  /** How many searches for edited pages wait to be released. */
+  get heldEditedSearches(): number {
+    return this.#editedSearches?.length ?? 0;
+  }
+
+  /** The searches held so far go on, and the next ones are no longer held. */
+  releaseEditedSearches(): this {
+    const held = this.#editedSearches ?? [];
+    this.#editedSearches = undefined;
+    for (const release of held) release();
     return this;
   }
 
@@ -303,6 +328,11 @@ export class FakeNotion {
     const cursor = body.start_cursor ?? url.searchParams.get("start_cursor") ?? undefined;
 
     if (route === "POST /v1/search") {
+      const held = this.#editedSearches;
+      // Only a search's first page: a cycle that looks at Notion is held once.
+      if (body.sort !== undefined && cursor === undefined && held !== undefined) {
+        await new Promise<void>((release) => held.push(release));
+      }
       const all =
         body.filter && "value" in body.filter && body.filter.value === "data_source" ? this.#dataSources : this.#pages;
       let results = all.filter((each) => this.#visible(each.id));
