@@ -118,6 +118,10 @@ export class FakeLibraryIndex implements LibraryIndex {
   }
 
   async findNodes(workspaceId: string, dataSourceId: string, nodeIds: string[]): Promise<IndexedNode[] | undefined> {
+    // As the Core's MAX_NODE_IDS (rust/crates/core/src/service/nodes.rs): it refuses more ids than this in one call.
+    if (nodeIds.length === 0 || nodeIds.length > 256) {
+      throw new Error(`FakeLibraryIndex: findNodes needs between 1 and 256 ids, got ${nodeIds.length}`);
+    }
     this.finds.push({ dataSourceId, nodeIds });
     const source = this.find(workspaceId, dataSourceId);
     if (!source) return undefined;

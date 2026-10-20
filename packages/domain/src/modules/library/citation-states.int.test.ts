@@ -120,6 +120,44 @@ it("the citations of a reply are checked with one question to the Core per data 
   ]);
 });
 
+// fails if: more ids than the Core takes go in one call (it refuses over 256), or a document past the first call is
+// left unasked and reads as deleted
+it("257 documents of one data source are asked in calls of 256 and 1, and all read as still there", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const { notion } = await connectedCollectionInRoom(deps, owner, roomId);
+  const ids = Array.from({ length: 257 }, (_, i) => `page-${i + 1}`);
+  for (const id of ids) deps.libraryIndex.addDocument(notion, { documentId: id, title: id, text: "Plans" });
+  await reply(
+    deps,
+    owner,
+    { roomId, agentId },
+    ids.map((id) => `:cite[${id}]`).join(" "),
+    ids.map((id) => ({
+      ref: id,
+      sourceKind: "notion" as const,
+      title: id,
+      sourceUrl: `https://source.test/${id}`,
+      fileId: null,
+      snippet: "The passage the agent read.",
+      documentId: id,
+      dataSourceId: notion,
+    })),
+    requestSeq,
+  );
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const posted = log.ok ? log.value.events.find((e) => e.type === "message.posted" && e.author.type === "agent") : null;
+  if (!posted) throw new Error("no reply was posted");
+  deps.libraryIndex.finds.length = 0;
+
+  const states = await listCitationStates(deps, owner, { roomId, seqs: [posted.seq] });
+
+  expect(deps.libraryIndex.finds.map((find) => find.nodeIds.length)).toEqual([256, 1]);
+  const citations = states.ok ? (states.value[0]?.citations ?? []) : [];
+  expect(citations.length).toBe(257);
+  expect(citations.filter((citation) => citation.deletedAtSource)).toEqual([]);
+});
+
 // fails if: a person who does not read the Room, or one of another workspace, learns anything of its citations
 it("who does not read the Room, or is of another workspace, gets room_not_found", async () => {
   const deps = makeTestDeps();
