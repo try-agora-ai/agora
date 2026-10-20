@@ -42,15 +42,15 @@ export function createHttpCoreClient(options: HttpCoreClientOptions): CoreClient
           signal: AbortSignal.timeout(options.timeoutMs),
         });
       } catch {
-        return { ok: false, error: { code: "core_unavailable" } };
+        return { ok: false, error: { code: "core_unavailable", answered: false } };
       }
       const body: unknown = await response.json().catch(() => undefined);
       if (response.ok) {
         const parsed = CoreContract.RemoveDocumentResponse.safeParse(body);
-        if (!parsed.success) return { ok: false, error: { code: "core_unavailable" } };
+        if (!parsed.success) return { ok: false, error: { code: "core_unavailable", answered: true } };
         return { ok: true, value: { removed: parsed.data.removed } };
       }
-      return { ok: false, error: { code: failureOf(response.status, body) } };
+      return { ok: false, error: { code: failureOf(response.status, body), answered: true } };
     },
 
     async extractText(kind, bytes) {

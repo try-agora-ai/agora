@@ -168,13 +168,15 @@ export const notionNode = pgTable(
      */
     readAt: timestamp("read_at", { withTimezone: true }),
     /**
-     * #252: when the sweep last took the node out of the Core. A page that comes back counts again only once an upsert
-     * after it reached the Core.
+     * #252: when the sweep last asked the Core to take the node out, or the Core last answered a removal of it; it only
+     * moves forward. A page that comes back counts again only once an upsert after it reached the Core, and a read that
+     * began before it does not stand for the read after it.
      */
     removedAt: timestamp("removed_at", { withTimezone: true }),
     /**
-     * #252: the last removal the sweep asked the Core for, until it knows how it ended. A node a selection or a cycle put
-     * back meanwhile is read again after it: the removal may reach the Core after the read's upsert.
+     * #252: the oldest removal the sweep asked the Core for that never answered: it may still reach the Core, after any
+     * read. It goes once that removal answers with nothing else asked or answered for the node since; while it is
+     * there, each sweep reads again a node that is still in place.
      */
     removalId: uuid("removal_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),

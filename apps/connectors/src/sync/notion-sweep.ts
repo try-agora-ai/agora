@@ -10,7 +10,6 @@ import { notionFor, notionInterruption, type SyncFailure } from "./notion-sync.t
 import {
   type ConnectorRow,
   findConnector,
-  forgetRemoval,
   hasQueuedUpsert,
   lockSyncOwner,
   markNodeRemoving,
@@ -88,8 +87,8 @@ async function fateOf(deps: Pick<Deps, "db">, api: NotionApi, row: ConnectorRow,
 
 /**
  * Puts the node back on the work list with `parents`, in a transaction that holds the sync as the connector's. A node
- * whose last removal never told how it ended no longer waits for it: the read after this one undoes it. False when a
- * newer sync took the connector.
+ * whose removal never answered keeps waiting for it, to be read again by each sweep while the removal may still reach
+ * the Core (ADR-0049). False when a newer sync took the connector.
  */
 async function requeue(
   deps: Pick<Deps, "db" | "clock">,
@@ -106,19 +105,18 @@ async function requeue(
       ids: () => uuidv7(now),
       items: [{ nodeId: node.nodeId, kind: node.kind, parents }],
     });
-    if (node.removalId !== null) await forgetRemoval(tx, input.workspaceId, node.id, node.removalId);
     return true;
   });
 }
 
 /**
- * Takes the node out of the Core. ADR-0049: the node is marked `removing`, with the id of this removal, in a
- * transaction that holds the sync as the connector's, and the Core is called after it, so a newer selection never
- * waits for the Core. Once the Core answers, the node is `removed` if it still waits for this removal, and back on the
- * work list if a selection or a cycle put it back meanwhile: its read may have reached the Core before the removal, and
- * the read after the removal undoes that. A removal that never answers leaves the node `removing`: the batch is tried
- * again, and a node put back meanwhile is read again by the next sweep. A node whose document is still on the queue is
- * left for the next sweep, for the upsert would land after the removal.
+ * Takes the node out of the Core. ADR-0049: the node is marked `removing` in a transaction that holds the sync as the
+ * connector's, and the Core is called after it, so a newer selection never waits for the Core. Whatever the Core
+ * answers, taken out or refused, a node that ought to be in the Core by then, put back by a selection or a cycle, goes
+ * on the work list again, for its read may have reached the Core before the removal; a node still waiting for it is
+ * `removed` once the Core took it out. A removal that never answers (the network, the deadline) stays the node's mark:
+ * the batch is tried again, and each sweep reads again a node still in place while the mark is there. A node whose
+ * document is still on the queue is left for the next sweep, for the upsert would land after the removal.
  */
 async function removeNode(
   deps: Pick<Deps, "db" | "core" | "clock">,
@@ -131,19 +129,26 @@ async function removeNode(
   const marked = await deps.db.transaction(async (tx) => {
     if (!(await lockSyncOwner(tx, row.workspaceId, row.id, input.syncId))) return "superseded";
     if (await hasQueuedUpsert(tx, row.workspaceId, row.dataSourceId, node.nodeId)) return "kept";
-    return (await markNodeRemoving(tx, row.workspaceId, node.id, { removalId, now })) ? "marked" : "kept";
+    return (await markNodeRemoving(tx, row.workspaceId, node.id, { removalId, now })) ?? "kept";
   });
-  if (marked !== "marked") return { ok: true, value: marked };
+  if (!(marked instanceof Date)) return { ok: true, value: marked };
   const taken = await deps.core.removeDocument({
     workspace_id: toPublicId("workspace", row.workspaceId),
     data_source_id: toPublicId("dataSource", row.dataSourceId),
     document_id: node.nodeId,
   });
-  if (!taken.ok) {
-    return { ok: false, error: { code: taken.error.code, retryable: taken.error.code === "core_unavailable" } };
-  }
-  const settled = await settleRemoval(deps.db, row.workspaceId, node.id, removalId);
-  return { ok: true, value: settled === "removed" ? "removed" : "kept" };
+  const settled =
+    taken.ok || taken.error.answered
+      ? await settleRemoval(deps.db, row.workspaceId, row.id, {
+          nodeRowId: node.id,
+          removalId,
+          askedAt: marked,
+          taken: taken.ok,
+          now: deps.clock.now(),
+        })
+      : "unchanged";
+  if (taken.ok) return { ok: true, value: settled === "removed" ? "removed" : "kept" };
+  return { ok: false, error: { code: taken.error.code, retryable: taken.error.code === "core_unavailable" } };
 }
 
 /**

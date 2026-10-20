@@ -259,12 +259,13 @@ export async function pendingNodes(
 
 /**
  * The node, still pending on the work list of `syncId`, was read and its document launched on the queue as `upsertId`.
- * Unless a removal the read saw on its way ended meanwhile: the node stays pending, to be read after it (#252).
+ * Unless a removal was asked or answered for it since the read began: the node stays pending, to be read after the
+ * removal (#252).
  */
 export async function markNodeDone(
   tx: Tx,
   workspaceId: string,
-  node: { id: string; syncId: string; removalId: string | null },
+  node: { id: string; syncId: string; removedAt: Date | null },
   done: { upsertId: string; textCut: boolean; readAt: Date },
 ): Promise<void> {
   await tx
@@ -277,19 +278,19 @@ export async function markNodeDone(
 export async function markNodeFailed(
   tx: Tx,
   workspaceId: string,
-  node: { id: string; syncId: string; removalId: string | null },
+  node: { id: string; syncId: string; removedAt: Date | null },
   failureCode: string,
 ): Promise<void> {
   await tx.update(notionNode).set({ status: "failed", failureCode }).where(pendingOn(workspaceId, node));
 }
 
-const pendingOn = (workspaceId: string, node: { id: string; syncId: string; removalId: string | null }) =>
+const pendingOn = (workspaceId: string, node: { id: string; syncId: string; removedAt: Date | null }) =>
   and(
     eq(notionNode.workspaceId, workspaceId),
     eq(notionNode.id, node.id),
     eq(notionNode.syncId, node.syncId),
     eq(notionNode.status, "pending"),
-    sql`${notionNode.removalId} is not distinct from ${node.removalId}`,
+    sql`${notionNode.removedAt} is not distinct from ${node.removedAt?.toISOString() ?? null}::timestamptz`,
   );
 
 /** How many documents the sync `syncId` put on the queue are still on their way to the Core. */
@@ -436,20 +437,31 @@ export async function hasQueuedUpsert(
   return rows.length > 0;
 }
 
+// `removed_at` only moves forward, by a millisecond at least, so a read or a removal that saw it knows when it moved;
+// `greatest` skips a null, so the first one is `now`.
+const nextRemovedAt = (now: Date) =>
+  sql`greatest(${now.toISOString()}::timestamptz, ${notionNode.removedAt} + interval '1 millisecond')`;
+
 /**
  * #252: the sweep asks the Core to take the node out, as the removal `removalId`. Only a node read, left out after a
- * read, or whose last removal did not end changes: one a cycle put back on the work list meanwhile stays there. False
- * when it did not change.
+ * read, or whose last removal did not end changes: one a cycle put back on the work list meanwhile stays there. A
+ * removal that never answered stays the node's mark, for it may still reach the Core. Returns when the removal was
+ * asked, as `removed_at` holds it, or undefined when the node did not change.
  */
 export async function markNodeRemoving(
   tx: Tx,
   workspaceId: string,
   nodeRowId: string,
   removal: { removalId: string; now: Date },
-): Promise<boolean> {
-  const rows = await tx
+): Promise<Date | undefined> {
+  const [row] = await tx
     .update(notionNode)
-    .set({ status: "removing", failureCode: null, removedAt: removal.now, removalId: removal.removalId })
+    .set({
+      status: "removing",
+      failureCode: null,
+      removedAt: nextRemovedAt(removal.now),
+      removalId: sql`coalesce(${notionNode.removalId}, ${removal.removalId}::uuid)`,
+    })
     .where(
       and(
         eq(notionNode.workspaceId, workspaceId),
@@ -457,44 +469,51 @@ export async function markNodeRemoving(
         inArray(notionNode.status, ["done", "failed", "removing"]),
       ),
     )
-    .returning({ id: notionNode.id });
-  return rows.length > 0;
+    .returning({ removedAt: notionNode.removedAt });
+  return row?.removedAt ?? undefined;
 }
 
 /**
- * #252: the Core took the node out, by the removal `removalId`. A node still waiting for it is `removed`; one a
- * selection or a cycle put back meanwhile goes on the work list again, so it is read after the removal: a read before
- * it may have reached the Core first. `undefined` when a later removal took the node over.
+ * #252: the Core answered the removal `removalId`, asked at `askedAt`, taking the document out or not. ADR-0049: any
+ * answer, of this removal or an older one, puts a node that ought to be in the Core (a selection or a cycle put it
+ * back, or it was read again) on the work list of the connector's sync, to be read after the removal: a read before it
+ * may have reached the Core first. A node still waiting for a removal is `removed` once the Core took it out, and stays
+ * `removing` otherwise, for the sweep to try again. The node no longer waits for this removal only if nothing was asked
+ * or answered for it since. `removed` when the node went out, `requeued` when it went back on the work list.
  */
 export async function settleRemoval(
   db: Db,
   workspaceId: string,
-  nodeRowId: string,
-  removalId: string,
-): Promise<"removed" | "pending" | undefined> {
-  const [row] = await db
-    .update(notionNode)
-    .set({
-      status: sql`case when ${notionNode.status} = 'removing' then 'removed' else 'pending' end`,
-      failureCode: null,
-      removalId: null,
-    })
-    .where(
-      and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, nodeRowId), eq(notionNode.removalId, removalId)),
-    )
-    .returning({ status: notionNode.status });
-  return row?.status === "removed" ? "removed" : row === undefined ? undefined : "pending";
-}
-
-/**
- * #252: the sweep put back on the work list a node whose last removal it never heard the end of: the read after it
- * stands for whatever the removal did, so the node no longer waits for it.
- */
-export async function forgetRemoval(tx: Tx, workspaceId: string, nodeRowId: string, removalId: string): Promise<void> {
-  await tx
-    .update(notionNode)
-    .set({ removalId: null })
-    .where(
-      and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, nodeRowId), eq(notionNode.removalId, removalId)),
-    );
+  connectorId: string,
+  answer: { nodeRowId: string; removalId: string; askedAt: Date; taken: boolean; now: Date },
+): Promise<"removed" | "requeued" | "unchanged"> {
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({ status: notionNode.status })
+      .from(notionNode)
+      .where(and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, answer.nodeRowId)))
+      .for("update");
+    if (before === undefined) return "unchanged";
+    const outcome =
+      before.status === "removing"
+        ? answer.taken
+          ? "removed"
+          : "unchanged"
+        : before.status === "removed"
+          ? "unchanged"
+          : "requeued";
+    const syncOf = sql`(select ${connector.syncId} from ${connector} where ${connector.workspaceId} = ${workspaceId} and ${connector.id} = ${connectorId})`;
+    await tx
+      .update(notionNode)
+      .set({
+        ...(outcome === "removed" ? { status: "removed" as const } : {}),
+        ...(outcome === "requeued"
+          ? { status: "pending" as const, failureCode: null, syncId: sql`coalesce(${syncOf}, ${notionNode.syncId})` }
+          : {}),
+        removalId: sql`case when ${notionNode.removalId} = ${answer.removalId}::uuid and ${notionNode.removedAt} = ${answer.askedAt.toISOString()}::timestamptz then null else ${notionNode.removalId} end`,
+        removedAt: nextRemovedAt(answer.now),
+      })
+      .where(and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, answer.nodeRowId)));
+    return outcome;
+  });
 }
