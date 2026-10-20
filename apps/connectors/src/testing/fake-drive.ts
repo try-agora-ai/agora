@@ -314,7 +314,10 @@ export class FakeDrive {
     if (corpora === "user") inCorpus = (file) => file.driveId === undefined;
     else if (corpora === "allDrives") inCorpus = (file) => allDrives || file.driveId === undefined;
     else if (corpora === "drive" && driveId !== null && allDrives) inCorpus = (file) => file.driveId === driveId;
-    else return fail(response, `FakeDrive: unscripted corpora ${corpora} (driveId ${driveId})`);
+    else {
+      fail(response, `FakeDrive: unscripted corpora ${corpora} (driveId ${driveId})`);
+      return;
+    }
     const incomplete = this.#incompleteIn.has(corpora);
     // As Google: an incomplete search may leave any file out; this one leaves out every file.
     const files = incomplete
