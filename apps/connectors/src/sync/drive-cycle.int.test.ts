@@ -14,15 +14,9 @@ import { HoldingProxy } from "../testing/holding-proxy.ts";
 import { sendUpsert } from "../upserts/upserts.ts";
 import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
 import { driveCursorsOf, driveNodesByNodeId } from "./drive.repo.ts";
-import {
-  beginDriveCycle,
-  findDriveChanges,
-  newDriveSyncId,
-  pruneDriveSync,
-  removeDriveBatch,
-  restartDriveSync,
-  startDriveCursors,
-} from "./drive-cycle.ts";
+import { newDriveSyncId, restartDriveSync, startDriveCursors } from "./drive-cursors.ts";
+import { beginDriveCycle, findDriveChanges } from "./drive-cycle.ts";
+import { pruneDriveSync, removeDriveBatch } from "./drive-removals.ts";
 import { finishDriveSync, syncDriveBatch } from "./drive-sync.ts";
 
 // #254: the steps of a synced Google Drive connector's cycle, called one by one as the workflow calls them, so a test

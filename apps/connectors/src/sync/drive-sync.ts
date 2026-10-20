@@ -32,6 +32,25 @@ const BATCH_SIZE = 10;
 
 export type SyncFailure = { code: string; retryable: boolean };
 
+/** A step of the sync, as the workflow reads it: ids and numbers only. */
+export type Step<T> = { ok: true; value: T } | { ok: false; error: SyncFailure };
+
+/** The ids of a sync in its log lines (ADR-0014). */
+export const syncLogFields = (sync: SyncWorkflowInput) => ({
+  workspaceId: toPublicId("workspace", sync.workspaceId),
+  connectionId: toPublicId("connection", sync.connectorId),
+  syncId: syncWorkflowId(sync.syncId),
+});
+
+/** #254: the connector, while `syncId` is its sync; undefined once a newer selection replaced it. */
+export async function ownedConnector(
+  deps: Pick<Deps, "db">,
+  input: SyncWorkflowInput,
+): Promise<ConnectorRow | undefined> {
+  const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
+  return row?.syncId === input.syncId ? row : undefined;
+}
+
 /**
  * What a call to Drive that failed means for the sync: still rate limited, the wait Google asked for, for the workflow
  * to sleep; a token refused, a list Google did not search to its end, one it refused for want of membership in a
@@ -253,9 +272,7 @@ export async function finishDriveSync(
   if (!finished) return;
   const counts = await countDriveDocuments(deps.db, input.workspaceId, input.connectorId, { syncId: input.syncId });
   deps.logger.info("drive sync finished", {
-    workspaceId: toPublicId("workspace", input.workspaceId),
-    connectionId: toPublicId("connection", input.connectorId),
-    syncId: syncWorkflowId(input.syncId),
+    ...syncLogFields(input),
     outcome: input.errorCode ?? "synced",
     indexed: counts.documents,
     truncated: counts.truncated,

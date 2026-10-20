@@ -78,27 +78,3 @@ export async function finishUpsert(
     .returning();
   return row;
 }
-
-/**
- * #254: whether a document of the data source is still on its way to the Core. Its upsert could land after a removal
- * and bring it back, so a removal waits for it.
- */
-export async function hasQueuedUpsertOf(
-  db: Db | Tx,
-  workspaceId: string,
-  document: { dataSourceId: string; documentId: string },
-): Promise<boolean> {
-  const rows = await db
-    .select({ id: documentUpsert.id })
-    .from(documentUpsert)
-    .where(
-      and(
-        eq(documentUpsert.workspaceId, workspaceId),
-        eq(documentUpsert.dataSourceId, document.dataSourceId),
-        eq(documentUpsert.documentId, document.documentId),
-        eq(documentUpsert.status, "queued"),
-      ),
-    )
-    .limit(1);
-  return rows.length > 0;
-}

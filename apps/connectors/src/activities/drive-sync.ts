@@ -2,16 +2,9 @@ import { ApplicationFailure } from "@temporalio/activity";
 import type { Deps } from "../deps.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
-import {
-  beginDriveCycle,
-  endDriveCycle,
-  findDriveChanges,
-  newDriveSyncId,
-  pruneDriveSync,
-  removeDriveBatch,
-  restartDriveSync,
-  startDriveCursors,
-} from "../sync/drive-cycle.ts";
+import { newDriveSyncId, restartDriveSync, startDriveCursors } from "../sync/drive-cursors.ts";
+import { beginDriveCycle, endDriveCycle, findDriveChanges } from "../sync/drive-cycle.ts";
+import { pruneDriveSync, removeDriveBatch } from "../sync/drive-removals.ts";
 import { finishDriveSync, queuedDriveUpserts, type SyncFailure, syncDriveBatch } from "../sync/drive-sync.ts";
 
 // Thin activities of Google Drive's sync (#253, #254, skill `arquitetura`): each calls a use case and translates its
