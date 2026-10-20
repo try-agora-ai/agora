@@ -246,7 +246,7 @@ export async function listConnectionAccounts(
 
 /** The kinds of Connection, in the order a screen names them: "Notion, Google Drive and Files". */
 const CONNECTION_KINDS = ["notion", "google_drive", "files"] as const;
-export type ConnectionKind = (typeof CONNECTION_KINDS)[number];
+type ConnectionKind = (typeof CONNECTION_KINDS)[number];
 
 /** Where the items of a Collection come from, and how many active items it has. */
 export type CollectionOrigin = { connectionKinds: ConnectionKind[]; itemCount: number };
