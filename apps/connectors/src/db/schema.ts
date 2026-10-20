@@ -152,8 +152,11 @@ export const notionNode = pgTable(
     parents: text("parents").array().notNull(),
     /** The sync that last put the node on its work list. */
     syncId: uuid("sync_id").notNull(),
-    /** `removed` (#252): the sweep took it out of the Core, gone from Notion or from the selection. */
-    status: text("status", { enum: ["pending", "done", "failed", "removed"] }).notNull(),
+    /**
+     * `removed` (#252): the sweep took it out of the Core, gone from Notion or from the selection. `removing`: the sweep
+     * asked the Core to take it out, and the Core has not said it did.
+     */
+    status: text("status", { enum: ["pending", "done", "failed", "removing", "removed"] }).notNull(),
     upsertId: uuid("upsert_id"),
     /** The text was cut at the ceiling before it went to the Core (D2 of epic #2). */
     textCut: boolean("text_cut").notNull().default(false),
@@ -169,11 +172,16 @@ export const notionNode = pgTable(
      * after it reached the Core.
      */
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    /**
+     * #252: the last removal the sweep asked the Core for, until it knows how it ended. A node a selection or a cycle put
+     * back meanwhile is read again after it: the removal may reach the Core after the read's upsert.
+     */
+    removalId: uuid("removal_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
     check("notion_node_kind_check", sql`${table.kind} in ('page', 'database')`),
-    check("notion_node_status_check", sql`${table.status} in ('pending', 'done', 'failed', 'removed')`),
+    check("notion_node_status_check", sql`${table.status} in ('pending', 'done', 'failed', 'removing', 'removed')`),
     check("notion_node_failure_check", sql`(${table.status} = 'failed') = (${table.failureCode} is not null)`),
     unique("notion_node_connector_node_key").on(table.workspaceId, table.connectorId, table.nodeId),
     index("notion_node_pending_idx").on(table.workspaceId, table.connectorId, table.syncId, table.status),

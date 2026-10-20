@@ -117,6 +117,8 @@ const NODES_PER_INSERT = 1_000;
  * Puts the nodes on the work list of the sync `syncId`. A node another sync reached before is put back, with the
  * parents of this one; a node this sync already has stays as it is, so a page reached twice is read once, unless it
  * was read or taken out and now sits elsewhere: a page moved inside the selection takes the pages under it along (#252).
+ * A node the sweep took out, or is taking out, is put back wherever it sits: a page that comes back to the selection
+ * brings the pages under it back too (#252).
  */
 export async function queueNodes(
   tx: Tx,
@@ -162,7 +164,7 @@ async function insertNodes(
         status: "pending",
         failureCode: null,
       },
-      setWhere: sql`${notionNode.syncId} <> ${nodes.syncId} or (${notionNode.status} <> 'pending' and ${notionNode.parents} <> excluded.parents)`,
+      setWhere: sql`${notionNode.syncId} <> ${nodes.syncId} or ${notionNode.status} in ('removing', 'removed') or (${notionNode.status} <> 'pending' and ${notionNode.parents} <> excluded.parents)`,
     });
 }
 
@@ -255,11 +257,14 @@ export async function pendingNodes(
     .limit(limit);
 }
 
-/** The node, still pending on the work list of `syncId`, was read and its document launched on the queue as `upsertId`. */
+/**
+ * The node, still pending on the work list of `syncId`, was read and its document launched on the queue as `upsertId`.
+ * Unless a removal the read saw on its way ended meanwhile: the node stays pending, to be read after it (#252).
+ */
 export async function markNodeDone(
   tx: Tx,
   workspaceId: string,
-  node: { id: string; syncId: string },
+  node: { id: string; syncId: string; removalId: string | null },
   done: { upsertId: string; textCut: boolean; readAt: Date },
 ): Promise<void> {
   await tx
@@ -272,18 +277,19 @@ export async function markNodeDone(
 export async function markNodeFailed(
   tx: Tx,
   workspaceId: string,
-  node: { id: string; syncId: string },
+  node: { id: string; syncId: string; removalId: string | null },
   failureCode: string,
 ): Promise<void> {
   await tx.update(notionNode).set({ status: "failed", failureCode }).where(pendingOn(workspaceId, node));
 }
 
-const pendingOn = (workspaceId: string, node: { id: string; syncId: string }) =>
+const pendingOn = (workspaceId: string, node: { id: string; syncId: string; removalId: string | null }) =>
   and(
     eq(notionNode.workspaceId, workspaceId),
     eq(notionNode.id, node.id),
     eq(notionNode.syncId, node.syncId),
     eq(notionNode.status, "pending"),
+    sql`${notionNode.removalId} is not distinct from ${node.removalId}`,
   );
 
 /** How many documents the sync `syncId` put on the queue are still on their way to the Core. */
@@ -378,7 +384,8 @@ export type SweepCursor = { depth: number; id: string };
 
 /**
  * #252: the next nodes of the connector the sweep checks, the shallowest first, so a page is checked after the pages
- * above it: those the sync read or left out after a read, that went to the Core at least once and were not taken out.
+ * above it: those the sync read or left out after a read, that went to the Core at least once and were not taken out,
+ * and those whose removal did not end.
  */
 export async function sweepCandidates(
   db: Db,
@@ -395,7 +402,7 @@ export async function sweepCandidates(
       and(
         eq(notionNode.workspaceId, workspaceId),
         eq(notionNode.connectorId, connectorId),
-        inArray(notionNode.status, ["done", "failed"]),
+        inArray(notionNode.status, ["done", "failed", "removing"]),
         isNotNull(notionNode.upsertId),
         ...(after === null ? [] : [sql`(${depth}, ${notionNode.id}) > (${after.depth}, ${after.id}::uuid)`]),
       ),
@@ -430,20 +437,64 @@ export async function hasQueuedUpsert(
 }
 
 /**
- * #252: the sweep took the node out of the Core. Only a node read or left out after a read changes: one a cycle put
- * back on the work list meanwhile stays there. False when it did not change.
+ * #252: the sweep asks the Core to take the node out, as the removal `removalId`. Only a node read, left out after a
+ * read, or whose last removal did not end changes: one a cycle put back on the work list meanwhile stays there. False
+ * when it did not change.
  */
-export async function markNodeRemoved(tx: Tx, workspaceId: string, nodeRowId: string, now: Date): Promise<boolean> {
+export async function markNodeRemoving(
+  tx: Tx,
+  workspaceId: string,
+  nodeRowId: string,
+  removal: { removalId: string; now: Date },
+): Promise<boolean> {
   const rows = await tx
     .update(notionNode)
-    .set({ status: "removed", failureCode: null, removedAt: now })
+    .set({ status: "removing", failureCode: null, removedAt: removal.now, removalId: removal.removalId })
     .where(
       and(
         eq(notionNode.workspaceId, workspaceId),
         eq(notionNode.id, nodeRowId),
-        inArray(notionNode.status, ["done", "failed"]),
+        inArray(notionNode.status, ["done", "failed", "removing"]),
       ),
     )
     .returning({ id: notionNode.id });
   return rows.length > 0;
+}
+
+/**
+ * #252: the Core took the node out, by the removal `removalId`. A node still waiting for it is `removed`; one a
+ * selection or a cycle put back meanwhile goes on the work list again, so it is read after the removal: a read before
+ * it may have reached the Core first. `undefined` when a later removal took the node over.
+ */
+export async function settleRemoval(
+  db: Db,
+  workspaceId: string,
+  nodeRowId: string,
+  removalId: string,
+): Promise<"removed" | "pending" | undefined> {
+  const [row] = await db
+    .update(notionNode)
+    .set({
+      status: sql`case when ${notionNode.status} = 'removing' then 'removed' else 'pending' end`,
+      failureCode: null,
+      removalId: null,
+    })
+    .where(
+      and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, nodeRowId), eq(notionNode.removalId, removalId)),
+    )
+    .returning({ status: notionNode.status });
+  return row?.status === "removed" ? "removed" : row === undefined ? undefined : "pending";
+}
+
+/**
+ * #252: the sweep put back on the work list a node whose last removal it never heard the end of: the read after it
+ * stands for whatever the removal did, so the node no longer waits for it.
+ */
+export async function forgetRemoval(tx: Tx, workspaceId: string, nodeRowId: string, removalId: string): Promise<void> {
+  await tx
+    .update(notionNode)
+    .set({ removalId: null })
+    .where(
+      and(eq(notionNode.workspaceId, workspaceId), eq(notionNode.id, nodeRowId), eq(notionNode.removalId, removalId)),
+    );
 }

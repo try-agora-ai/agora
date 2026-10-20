@@ -3,7 +3,7 @@ import type { Deps } from "../deps.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { endNotionCycle, findNotionChanges } from "../sync/notion-cycle.ts";
-import { endNotionSweep, sweepNotionBatch } from "../sync/notion-sweep.ts";
+import { endNotionSweep, type SweepOutcome, sweepNotionBatch } from "../sync/notion-sweep.ts";
 import { finishNotionSync, queuedSyncUpserts, type SyncFailure, syncNotionBatch } from "../sync/notion-sync.ts";
 
 // Thin activities of the sync (#251, skill `arquitetura`): each calls a use case and translates its outcome into
@@ -58,14 +58,10 @@ export function createSyncActivities(deps: Deps) {
 
     /**
      * #252: one batch of the sweep, after the node `after`: where the next starts (null: the sweep is over) and its
-     * counts; `superseded` when a newer sync took over, and the wait Notion asked for when it still rate limits.
+     * counts; `superseded` when a newer sync took over, and the wait Notion asked for when it still rate limits, with
+     * the counts so far and where to go on.
      */
-    async sweepNotionBatch(
-      input: SyncWorkflowInput,
-      after: string | null,
-    ): Promise<
-      "superseded" | { waitMs: number } | { next: string | null; checked: number; removed: number; startedAtMs: number }
-    > {
+    async sweepNotionBatch(input: SyncWorkflowInput, after: string | null): Promise<SweepOutcome> {
       const swept = await sweepNotionBatch(deps, { ...input, after });
       if (!swept.ok) throw failure("notion sweep batch failed", input, swept.error);
       return swept.value;

@@ -99,15 +99,17 @@ export async function notionSyncWorkflow(
         case "sweep": {
           const swept = await sweepNotionBatch(input, state.after);
           if (swept === "superseded") return { status: "superseded" };
-          if ("waitMs" in swept) {
-            await sleep(swept.waitMs);
-            break;
-          }
           const sweep = {
             startedAtMs: state.sweep?.startedAtMs ?? swept.startedAtMs,
             checked: (state.sweep?.checked ?? 0) + swept.checked,
             removed: (state.sweep?.removed ?? 0) + swept.removed,
           };
+          if ("waitMs" in swept) {
+            // What the batch did before Notion asked for the wait counts; the sweep goes on from where it stopped.
+            state = { ...state, after: swept.after, sweep };
+            await sleep(swept.waitMs);
+            break;
+          }
           if (swept.next !== null) {
             state = { ...state, after: swept.next, sweep };
             break;

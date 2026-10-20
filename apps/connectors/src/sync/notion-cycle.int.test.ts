@@ -1,5 +1,6 @@
 import { toPublicId } from "@agora/contracts";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from "vitest";
+import { createHttpCoreClient } from "../adapters/http-core-client.ts";
 import { closeDb, type Db } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
 import type { NotionApi } from "../ports/notion-api.ts";
@@ -9,6 +10,7 @@ import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../t
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
+import { HoldingProxy } from "../testing/holding-proxy.ts";
 import { getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
 import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
 import { findNotionChanges } from "./notion-cycle.ts";
@@ -117,18 +119,20 @@ async function cycle(deps: Deps, sync: SyncWorkflowInput) {
   return drain(deps, sync);
 }
 
-/** Runs the sweep's batches to its end, as the workflow does; returns how many documents it took out. */
-async function sweep(deps: Deps, sync: SyncWorkflowInput): Promise<number> {
-  let after: string | null = null;
+/**
+ * Runs the sweep's batches from `after` to its end, as the workflow does, past the waits Notion asks for; returns how
+ * many documents it took out.
+ */
+async function sweep(deps: Deps, sync: SyncWorkflowInput, from: string | null = null): Promise<number> {
+  let after = from;
   let removed = 0;
   for (;;) {
     const swept = await sweepNotionBatch(deps, { ...sync, after });
-    if (!swept.ok || typeof swept.value !== "object" || !("next" in swept.value)) {
-      throw new Error(`The sweep stopped: ${JSON.stringify(swept)}`);
-    }
+    if (!swept.ok || swept.value === "superseded") throw new Error(`The sweep stopped: ${JSON.stringify(swept)}`);
     removed += swept.value.removed;
-    if (swept.value.next === null) return removed;
-    after = swept.value.next;
+    if ("waitMs" in swept.value) after = swept.value.after;
+    else if (swept.value.next === null) return removed;
+    else after = swept.value.next;
   }
 }
 
@@ -249,4 +253,173 @@ it("a page back from the trash counts as a document again only once the Core ind
 
   expect(core.search("anniversary")).toHaveLength(1);
   expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 6, failed: 0 });
+});
+
+/** A proxy in front of the fake Core that holds the removals until the test releases them. */
+async function holdingRemovals() {
+  const proxy = await new HoldingProxy({ target: core.url, path: "/v1/documents/remove" }).start();
+  onTestFinished(() => proxy.close());
+  return proxy;
+}
+
+// fails if: a removal the Connectors gave up on reaches the Core after a newer selection put the page back, and the page
+// stays out of the search for good
+it("a removal that reaches the Core after the Connectors gave up on it does not keep a page put back out of the search", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const proxy = await holdingRemovals();
+  const impatient: Deps = {
+    ...deps,
+    core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 200 }),
+  };
+  notion.trashPage(ACME.regional);
+  expect(await sweepNotionBatch(impatient, { ...sync, after: null })).toEqual({
+    ok: false,
+    error: { code: "core_unavailable", retryable: true },
+  });
+  expect(proxy.holding).toBe(1);
+
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  await proxy.release();
+  expect(core.search("anniversary")).toEqual([]);
+  expect(await sweep(deps, newer)).toBe(0);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: a removal still on its way to the Core while a newer selection puts the page back and the newer sync reads
+// it lands after that read, and nothing reads the page again
+it("a page put back while its removal is on its way to the Core is read again once the removal ends", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const proxy = await holdingRemovals();
+  const slow: Deps = { ...deps, core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 10_000 }) };
+  notion.trashPage(ACME.regional);
+  const swept = sweepNotionBatch(slow, { ...sync, after: null });
+  await expect.poll(() => proxy.holding, { timeout: 5_000, interval: 20 }).toBe(1);
+
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  await proxy.release();
+  expect(await swept).toMatchObject({ ok: true, value: { removed: 0 } });
+  expect(core.search("anniversary")).toEqual([]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: the pages under a page that comes back to the selection stay out of the Core, their parents being the same
+it.each([
+  {
+    how: "moved back into the selection",
+    leave: () => notion.movePage(ACME.holidays, ACME.minutes),
+    back: () => notion.movePage(ACME.holidays, ACME.handbook),
+  },
+  {
+    how: "restored from the trash",
+    leave: () => notion.trashPage(ACME.holidays),
+    back: () => notion.restorePage(ACME.holidays),
+  },
+])("the pages under a page $how come back to the search with it", async ({ leave, back }) => {
+  const { deps, sync, deliver } = await synced();
+  leave();
+  expect(await sweep(deps, sync)).toBe(2);
+  expect(core.search("anniversary")).toEqual([]);
+
+  back();
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("December 24")).toHaveLength(1);
+  expect(core.search("anniversary")).toEqual([
+    {
+      document_id: node(ACME.regional),
+      kind: "page",
+      parents: [node(ACME.regional), node(ACME.holidays), node(ACME.handbook)],
+    },
+  ]);
+});
+
+// fails if: a 429 in the middle of a sweep's batch drops the count of the documents the batch already took out
+it("a 429 in the middle of a sweep's batch keeps the count of what the batch already took out", async () => {
+  let limited = false;
+  const connectors = await service({
+    wrap: (api) => ({
+      ...api,
+      page: async (id) => {
+        if (!limited && core.removed.length === 1) {
+          limited = true;
+          notion.rateLimitNext(1, 121);
+        }
+        return api.page(id);
+      },
+    }),
+  });
+  const sync = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+  expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+  await connectors.deliver();
+  notion.deletePage(ACME.regional);
+  notion.deletePage(ACME.designer);
+
+  const first = await sweepNotionBatch(connectors.deps, { ...sync, after: null });
+  expect(first).toMatchObject({ ok: true, value: { waitMs: 121_000, removed: 1 } });
+  if (!first.ok || first.value === "superseded" || !("waitMs" in first.value)) throw new Error("The sweep went on");
+
+  expect(await sweep(connectors.deps, sync, first.value.after)).toBe(1);
+  expect([...core.removed].sort()).toEqual([node(ACME.regional), node(ACME.designer)].sort());
+});
+
+// fails if: a page back on the work list counts by the upsert it had before the sweep took it out, which the Core no
+// longer has
+it("a page back from the trash and on the work list again does not count as a document before it is read", async () => {
+  const { deps, sync } = await synced();
+  notion.trashPage(ACME.regional);
+  expect(await sweep(deps, sync)).toBe(1);
+
+  notion.restorePage(ACME.regional);
+  expect(await findNotionChanges(deps, sync)).toMatchObject({ ok: true });
+
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 5, failed: 0 });
+});
+
+// fails if: a read that began before the removal ended, and whose upsert reached the Core before the removal, counts as
+// the read after it, and nothing reads the page again
+it("a page whose read began before its removal ended is read again after it", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const proxy = await holdingRemovals();
+  const slow: Deps = { ...deps, core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 10_000 }) };
+  notion.trashPage(ACME.regional);
+  const swept = sweepNotionBatch(slow, { ...sync, after: null });
+  await expect.poll(() => proxy.holding, { timeout: 5_000, interval: 20 }).toBe(1);
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  let raced = false;
+  const reading: Deps = {
+    ...deps,
+    launcher: {
+      launch: async (input) => {
+        await deps.launcher.launch(input);
+        if (raced || (await upsertOf(deps, node(ACME.regional))) !== "queued") return;
+        raced = true;
+        // The read's upsert reaches the Core first, then the removal, which ends before the read marks the page.
+        await deliver();
+        await proxy.release();
+        expect(await swept).toMatchObject({ ok: true, value: { removed: 0 } });
+      },
+      close: () => deps.launcher.close(),
+    },
+  };
+
+  expect(await drain(reading, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(raced).toBe(true);
+  expect(core.search("anniversary")).toHaveLength(1);
 });

@@ -10,13 +10,15 @@ import { notionFor, notionInterruption, type SyncFailure } from "./notion-sync.t
 import {
   type ConnectorRow,
   findConnector,
+  forgetRemoval,
   hasQueuedUpsert,
   lockSyncOwner,
-  markNodeRemoved,
+  markNodeRemoving,
   type NotionNodeRow,
   nodesByNodeId,
   requeueNodes,
   type SweepCursor,
+  settleRemoval,
   sweepCandidates,
 } from "./sync.repo.ts";
 
@@ -33,25 +35,18 @@ const BATCH_SIZE = 10;
 /** What the sweep decided for a node: it stays, it is gone, or it moved inside the selection, with its new parents. */
 type Fate = { kind: "stays" } | { kind: "gone" } | { kind: "moved"; parents: string[] };
 
+/** What a batch of the sweep did so far: how many nodes it checked and took out, and when it began. */
+type SweepProgress = { checked: number; removed: number; startedAtMs: number };
+
 /**
- * What a batch of the sweep says to the workflow: where the next one starts (null: the sweep is over), its counts, and
- * when it began, the first batch's being the sweep's start.
+ * What a batch of the sweep says to the workflow: where the next one starts (null: the sweep is over), or, still rate
+ * limited, the wait Notion asked for and where to go on after it; with its counts and when it began, the first batch's
+ * being the sweep's start.
  */
-type SweepOutcome =
+export type SweepOutcome =
   | "superseded"
-  | { waitMs: number }
-  | { next: string | null; checked: number; removed: number; startedAtMs: number };
-
-/** The Core's removal failed: the transaction that marked the node is rolled back, and the batch tried again. */
-class CoreRemovalFailed extends Error {
-  override name = "CoreRemovalFailed";
-  readonly code: string;
-
-  constructor(code: string) {
-    super(`The Core did not remove the document (${code})`);
-    this.code = code;
-  }
-}
+  | (SweepProgress & { next: string | null })
+  | (SweepProgress & { waitMs: number; after: string | null });
 
 const cursorOf = (node: NotionNodeRow): string => `${node.parents.length}:${node.id}`;
 
@@ -61,6 +56,8 @@ function parseCursor(after: string | null): SweepCursor | null {
   return { depth: Number(depth), id: id ?? "" };
 }
 
+const takenOut = (node: NotionNodeRow) => node.status === "removing" || node.status === "removed";
+
 /** Whether the node is still where the sync put it: its root selected, its ancestors in the Core, itself in Notion. */
 async function fateOf(deps: Pick<Deps, "db">, api: NotionApi, row: ConnectorRow, node: NotionNodeRow): Promise<Fate> {
   const selected = new Set(row.selection);
@@ -68,7 +65,7 @@ async function fateOf(deps: Pick<Deps, "db">, api: NotionApi, row: ConnectorRow,
   if (!selected.has(node.parents.at(-1) ?? "")) return { kind: "gone" };
   const ancestors = await nodesByNodeId(deps.db, row.workspaceId, row.id, node.parents.slice(1));
   // Checked after the pages above it: a page under one the sweep took out is gone with it, wherever Notion keeps it.
-  if (ancestors.some((ancestor) => ancestor.status === "removed")) return { kind: "gone" };
+  if (ancestors.some(takenOut)) return { kind: "gone" };
   let parent: Awaited<ReturnType<typeof resolve>>;
   try {
     const object =
@@ -84,17 +81,76 @@ async function fateOf(deps: Pick<Deps, "db">, api: NotionApi, row: ConnectorRow,
   if (parent.kind !== "page" && parent.kind !== "database") return { kind: "gone" };
   if (parent.nodeId === node.parents[1]) return { kind: "stays" };
   const [now] = await nodesByNodeId(deps.db, row.workspaceId, row.id, [parent.nodeId]);
-  if (now === undefined || now.status === "removed" || !selected.has(now.parents.at(-1) ?? "")) return { kind: "gone" };
+  if (now === undefined || takenOut(now) || !selected.has(now.parents.at(-1) ?? "")) return { kind: "gone" };
   const parents = childParents(node.nodeId, now.parents);
   return parents === undefined ? { kind: "gone" } : { kind: "moved", parents };
 }
 
 /**
- * One batch of the sweep, after the node `after`. A node gone is marked removed and taken out of the Core in one
- * transaction that holds the sync as the connector's, so a newer selection waits for the Core's answer and never puts
- * the page back before it is taken out; a node whose document is still on the queue is left for the next sweep. A node
- * moved inside the selection goes back on the work list with its new parents. `superseded` once a newer sync took the
- * connector; still rate limited, the wait Notion asked for.
+ * Puts the node back on the work list with `parents`, in a transaction that holds the sync as the connector's. A node
+ * whose last removal never told how it ended no longer waits for it: the read after this one undoes it. False when a
+ * newer sync took the connector.
+ */
+async function requeue(
+  deps: Pick<Deps, "db" | "clock">,
+  input: SyncWorkflowInput,
+  node: NotionNodeRow,
+  parents: string[],
+): Promise<boolean> {
+  return deps.db.transaction(async (tx) => {
+    if (!(await lockSyncOwner(tx, input.workspaceId, input.connectorId, input.syncId))) return false;
+    const now = deps.clock.now();
+    await requeueNodes(tx, input.workspaceId, input.connectorId, {
+      syncId: input.syncId,
+      now,
+      ids: () => uuidv7(now),
+      items: [{ nodeId: node.nodeId, kind: node.kind, parents }],
+    });
+    if (node.removalId !== null) await forgetRemoval(tx, input.workspaceId, node.id, node.removalId);
+    return true;
+  });
+}
+
+/**
+ * Takes the node out of the Core. ADR-0049: the node is marked `removing`, with the id of this removal, in a
+ * transaction that holds the sync as the connector's, and the Core is called after it, so a newer selection never
+ * waits for the Core. Once the Core answers, the node is `removed` if it still waits for this removal, and back on the
+ * work list if a selection or a cycle put it back meanwhile: its read may have reached the Core before the removal, and
+ * the read after the removal undoes that. A removal that never answers leaves the node `removing`: the batch is tried
+ * again, and a node put back meanwhile is read again by the next sweep. A node whose document is still on the queue is
+ * left for the next sweep, for the upsert would land after the removal.
+ */
+async function removeNode(
+  deps: Pick<Deps, "db" | "core" | "clock">,
+  input: SyncWorkflowInput,
+  row: ConnectorRow,
+  node: NotionNodeRow,
+): Promise<{ ok: true; value: "removed" | "kept" | "superseded" } | { ok: false; error: SyncFailure }> {
+  const now = deps.clock.now();
+  const removalId = uuidv7(now);
+  const marked = await deps.db.transaction(async (tx) => {
+    if (!(await lockSyncOwner(tx, row.workspaceId, row.id, input.syncId))) return "superseded";
+    if (await hasQueuedUpsert(tx, row.workspaceId, row.dataSourceId, node.nodeId)) return "kept";
+    return (await markNodeRemoving(tx, row.workspaceId, node.id, { removalId, now })) ? "marked" : "kept";
+  });
+  if (marked !== "marked") return { ok: true, value: marked };
+  const taken = await deps.core.removeDocument({
+    workspace_id: toPublicId("workspace", row.workspaceId),
+    data_source_id: toPublicId("dataSource", row.dataSourceId),
+    document_id: node.nodeId,
+  });
+  if (!taken.ok) {
+    return { ok: false, error: { code: taken.error.code, retryable: taken.error.code === "core_unavailable" } };
+  }
+  const settled = await settleRemoval(deps.db, row.workspaceId, node.id, removalId);
+  return { ok: true, value: settled === "removed" ? "removed" : "kept" };
+}
+
+/**
+ * One batch of the sweep, after the node `after`. A node gone is taken out of the Core; a node moved inside the
+ * selection goes back on the work list with its new parents, and so does one still in place whose last removal never
+ * told how it ended. `superseded` once a newer sync took the connector; still rate limited, the wait Notion asked for,
+ * with what the batch did before it.
  */
 export async function sweepNotionBatch(
   deps: Pick<Deps, "db" | "vault" | "notion" | "core" | "clock">,
@@ -107,6 +163,8 @@ export async function sweepNotionBatch(
   if (nodes.length === 0) return { ok: true, value: { next: null, checked: 0, removed: 0, startedAtMs } };
   const notion = await notionFor(deps, row);
   if (!notion.ok) return notion;
+  let after = input.after;
+  let checked = 0;
   let removed = 0;
   for (const node of nodes) {
     let fate: Fate;
@@ -114,45 +172,24 @@ export async function sweepNotionBatch(
       fate = await fateOf(deps, notion.value, row, node);
     } catch (error) {
       if (!(error instanceof NotionApiError)) throw error;
-      return notionInterruption(error);
+      const interruption = notionInterruption(error);
+      if (!interruption.ok) return interruption;
+      // What the batch took out so far still counts: after the wait, the sweep goes on from the node it stopped at.
+      return { ok: true, value: { waitMs: interruption.value.waitMs, after, checked, removed, startedAtMs } };
     }
-    if (fate.kind === "stays") continue;
-    let outcome: "owned" | "superseded";
-    try {
-      outcome = await deps.db.transaction(async (tx) => {
-        if (!(await lockSyncOwner(tx, row.workspaceId, row.id, input.syncId))) return "superseded";
-        if (fate.kind === "moved") {
-          const now = deps.clock.now();
-          await requeueNodes(tx, row.workspaceId, row.id, {
-            syncId: input.syncId,
-            now,
-            ids: () => uuidv7(now),
-            items: [{ nodeId: node.nodeId, kind: node.kind, parents: fate.parents }],
-          });
-          return "owned";
-        }
-        if (await hasQueuedUpsert(tx, row.workspaceId, row.dataSourceId, node.nodeId)) return "owned";
-        if (!(await markNodeRemoved(tx, row.workspaceId, node.id, deps.clock.now()))) return "owned";
-        const taken = await deps.core.removeDocument({
-          workspace_id: toPublicId("workspace", row.workspaceId),
-          data_source_id: toPublicId("dataSource", row.dataSourceId),
-          document_id: node.nodeId,
-        });
-        if (!taken.ok) throw new CoreRemovalFailed(taken.error.code);
-        removed += 1;
-        return "owned";
-      });
-    } catch (error) {
-      if (!(error instanceof CoreRemovalFailed)) throw error;
-      return { ok: false, error: { code: error.code, retryable: error.code === "core_unavailable" } };
+    if (fate.kind === "gone") {
+      const outcome = await removeNode(deps, input, row, node);
+      if (!outcome.ok) return outcome;
+      if (outcome.value === "superseded") return { ok: true, value: "superseded" };
+      if (outcome.value === "removed") removed += 1;
+    } else if (fate.kind === "moved" || node.removalId !== null) {
+      const parents = fate.kind === "moved" ? fate.parents : node.parents;
+      if (!(await requeue(deps, input, node, parents))) return { ok: true, value: "superseded" };
     }
-    if (outcome === "superseded") return { ok: true, value: "superseded" };
+    after = cursorOf(node);
+    checked += 1;
   }
-  const last = nodes.at(-1);
-  return {
-    ok: true,
-    value: { next: last === undefined ? null : cursorOf(last), checked: nodes.length, removed, startedAtMs },
-  };
+  return { ok: true, value: { next: after, checked, removed, startedAtMs } };
 }
 
 /**

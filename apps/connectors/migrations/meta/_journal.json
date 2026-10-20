@@ -36,6 +36,13 @@
       "when": 1792444308386,
       "tag": "0004_notion_cycle",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792513192035,
+      "tag": "0005_notion_removal",
+      "breakpoints": true
     }
   ]
 }
