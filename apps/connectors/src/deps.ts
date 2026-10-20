@@ -6,7 +6,7 @@ import type { CoreClient } from "./ports/core-client.ts";
 import type { CredentialVault } from "./ports/credential-vault.ts";
 import type { DriveApi } from "./ports/drive-api.ts";
 import type { NotionApi } from "./ports/notion-api.ts";
-import type { SyncLauncher } from "./ports/sync-launcher.ts";
+import type { SyncLauncher, SyncResumer } from "./ports/sync-launcher.ts";
 import type { UpsertLauncher } from "./ports/upsert-launcher.ts";
 import type { FinishedUpsert } from "./upserts/upserts.ts";
 
@@ -28,6 +28,8 @@ export type Deps = {
   drive: (accessToken: string) => DriveApi;
   /** Starts the sync of a connector (#251). */
   syncLauncher: SyncLauncher;
+  /** Wakes up the sync of a connector an Owner reconnected (#255). */
+  syncResumer: SyncResumer;
   clock: Clock;
   logger: Logger;
   /** How the queue retries a document, handed to each workflow it starts. */

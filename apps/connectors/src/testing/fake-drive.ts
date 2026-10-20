@@ -92,6 +92,8 @@ export class FakeDrive {
   /** Shared drives the account is listed as a member of but whose lists Google refuses, from the first page or after. */
   readonly #membershipRefused = new Map<string, "first_page" | "next_pages">();
   #token: string;
+  /** The files the account of the token does not see (#255): the account an Owner reconnected with is another one. */
+  #unseen = new Set<string>();
   #pageSize: number;
   #rateLimited: RateLimit | undefined;
   #url = "";
@@ -130,6 +132,16 @@ export class FakeDrive {
     this.#server.closeAllConnections();
     this.#server.close();
     await once(this.#server, "close");
+  }
+
+  /**
+   * From now on, Google takes `token` and no other (#255): the token of another account, with which an Owner
+   * reconnected the Connection, and which does not see the files `unseen`.
+   */
+  switchAccount(token: string, options: { unseen?: string[] } = {}): this {
+    this.#token = token;
+    this.#unseen = new Set(options.unseen);
+    return this;
   }
 
   /** From now on, Google refuses the Connection's token, as it does once the Owner revokes the access. */
@@ -308,14 +320,14 @@ export class FakeDrive {
 
   /** A file the call may see: one of a shared drive only when the call says it supports them. */
   #visible(id: string, query: URLSearchParams): RecordedFile | undefined {
-    const found = this.#files.find((each) => each.id === id);
+    const found = this.#files.find((each) => each.id === id && !this.#unseen.has(each.id));
     if (found?.driveId !== undefined && query.get("supportsAllDrives") !== "true") return undefined;
     return found;
   }
 
   /** `files.list`, with the clauses of `q` the Connectors write; any other clause fails loudly. */
   #list(response: ServerResponse, query: URLSearchParams): void {
-    const filters: ((file: RecordedFile) => boolean)[] = [];
+    const filters: ((file: RecordedFile) => boolean)[] = [(file) => !this.#unseen.has(file.id)];
     for (const clause of (query.get("q") ?? "").split(" and ")) {
       const parent = /^'((?:[^'\\]|\\.)+)' in parents$/.exec(clause);
       const mimeType = /^mimeType = '([^']+)'$/.exec(clause);

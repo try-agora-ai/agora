@@ -9,6 +9,7 @@ import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { cutSections, MAX_TEXT_BYTES } from "../text/ceiling.ts";
 import { enqueueUpsert } from "../upserts/upserts.ts";
+import { needReconnecting } from "./connection-state.ts";
 import {
   countDriveDocuments,
   countQueuedDriveUpserts,
@@ -48,8 +49,11 @@ export async function driveFor(
   return { ok: false, error: { code: "credential_invalid", retryable: false } };
 }
 
-/** What a batch says to the workflow: go on, the work list is empty, a newer sync took over, or wait first. */
-type BatchOutcome = "more" | "done" | "superseded" | { waitMs: number };
+/**
+ * What a batch says to the workflow: go on, the work list is empty, a newer sync took over, wait first, or wait for an
+ * Owner to reconnect the Connection (#255).
+ */
+type BatchOutcome = "more" | "done" | "superseded" | "paused" | { waitMs: number };
 
 /** Writes in a transaction that holds the sync as the connector's; false, with nothing written, when it is not. */
 async function asOwner(deps: Pick<Deps, "db">, node: DriveNodeRow, write: (tx: Tx) => Promise<void>) {
@@ -135,8 +139,9 @@ async function syncNode(
 /**
  * One batch of the sync's work list. `done` when nothing is left, `superseded` when a newer selection started another
  * sync, which goes on from there. A node Drive does not give (gone, in the trash, unshared) is left out as failed; a
- * token Google refuses stops the sync; still rate limited, the batch hands the wait to the workflow; Drive or the
- * Core down is for another attempt.
+ * credential the vault no longer gives, or a token Google refuses, puts the connector in "needs reconnecting" and the
+ * batch says `paused` (#255), with the rest of the work list where it is; still rate limited, the batch hands the wait
+ * to the workflow; Drive or the Core down is for another attempt.
  */
 export async function syncDriveBatch(
   deps: Deps,
@@ -146,8 +151,13 @@ export async function syncDriveBatch(
   if (!row || row.syncId !== input.syncId) return { ok: true, value: "superseded" };
   const nodes = await pendingDriveNodes(deps.db, input.workspaceId, input.connectorId, input.syncId, BATCH_SIZE);
   if (nodes.length === 0) return { ok: true, value: "done" };
+  // Until an Owner reconnects, the batch does not ask the vault again for a credential it knows does not work.
+  if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
   const drive = await driveFor(deps, row);
-  if (!drive.ok) return drive;
+  if (!drive.ok) {
+    if (drive.error.code !== "credential_invalid") return drive;
+    return { ok: true, value: await pauseFor(deps, row, "credential_invalid") };
+  }
   for (const node of nodes) {
     try {
       const synced = await syncNode(deps, row, drive.value, node);
@@ -165,15 +175,24 @@ export async function syncDriveBatch(
       if (error.code === "rate_limited" && error.retryAfterMs !== undefined) {
         return { ok: true, value: { waitMs: error.retryAfterMs } };
       }
-      // A token refused, a list Google did not search to its end, or one it refused for want of membership in a shared
-      // drive past its first page, would be the same on another attempt: the sync ends in error rather than synced
-      // without what it could not see.
-      const retryable =
-        error.code !== "unauthorized" && error.code !== "incomplete_search" && error.code !== "membership_required";
+      if (error.code === "unauthorized") return { ok: true, value: await pauseFor(deps, row, "provider_unauthorized") };
+      // A list Google did not search to its end, or one it refused for want of membership in a shared drive past its
+      // first page, would be the same on another attempt: the sync ends in error rather than synced without what it
+      // could not see.
+      const retryable = error.code !== "incomplete_search" && error.code !== "membership_required";
       return { ok: false, error: { code: `drive_${error.code}`, retryable } };
     }
   }
   return { ok: true, value: "more" };
+}
+
+/** The connector needs reconnecting, so the sync waits; or an Owner reconnected it since, and the batch goes on. */
+async function pauseFor(
+  deps: Deps,
+  row: ConnectorRow,
+  reason: "credential_invalid" | "provider_unauthorized",
+): Promise<"paused" | "more"> {
+  return (await needReconnecting(deps, row, reason)) === "paused" ? "paused" : "more";
 }
 
 /**

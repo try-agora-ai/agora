@@ -11,6 +11,7 @@ import type { Deps } from "../deps.ts";
 import { fileUrl } from "../files/file-url.ts";
 import { type FileView, listFiles } from "../files/list-files.ts";
 import { storeFile } from "../files/store-file.ts";
+import { reconnectConnector } from "../sync/connection-state.ts";
 import {
   ensureConnector,
   listConnectorRoots,
@@ -53,6 +54,8 @@ const toStoredFile = (file: FileView): z.infer<typeof ConnectorsContract.StoredF
 });
 
 const toSyncResponse = (sync: SyncView): z.infer<typeof ConnectorsContract.SyncResponse> => ({
+  connection_state: sync.connectionState,
+  reconnect_reason: sync.reconnectReason,
   status: sync.status,
   selection: sync.selection,
   documents: sync.documents,
@@ -202,6 +205,15 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       const selected = await selectConnectorRoots(deps, { ...key, rootIds: body.data.root_ids });
       if (!selected.ok) return connectorProblem(c, selected.error.code);
       return c.json(toSyncResponse(selected.value), 202);
+    })
+    // #255: an Owner reconnected the Connection; its connector is authorized again and its sync goes on.
+    .post("/connectors/reconnected", async (c) => {
+      const body = ConnectorsContract.ReconnectedRequest.safeParse(await c.req.json().catch(() => undefined));
+      const key = body.success ? connectorKey(body.data) : undefined;
+      if (!body.success || !key) return problem(c, 400, "invalid_request", "Invalid reconnection");
+      // A Connection reconnected before it ever had a connector (`not_found`) has no sync to resume either.
+      await reconnectConnector(deps, key);
+      return c.body(null, 204);
     })
     .get("/connectors/sync", async (c) => {
       const key = connectorKey(c.req.query());

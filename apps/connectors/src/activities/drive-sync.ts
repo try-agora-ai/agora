@@ -10,10 +10,12 @@ import { finishDriveSync, queuedDriveUpserts, syncDriveBatch } from "../sync/dri
 export function createDriveSyncActivities(deps: Deps) {
   return {
     /**
-     * One batch of the sync's work list: `done` when nothing is left, `superseded` when a newer sync took over, and the
-     * wait Google asked for when it still rate limits.
+     * One batch of the sync's work list: `done` when nothing is left, `superseded` when a newer sync took over, `paused` while
+     * the Connection needs reconnecting (#255), and the wait Google asked for when it still rate limits.
      */
-    async syncDriveBatch(input: SyncWorkflowInput): Promise<"more" | "done" | "superseded" | { waitMs: number }> {
+    async syncDriveBatch(
+      input: SyncWorkflowInput,
+    ): Promise<"more" | "done" | "superseded" | "paused" | { waitMs: number }> {
       const taken = await syncDriveBatch(deps, input);
       if (taken.ok) return taken.value;
       deps.logger.warn("drive sync batch failed", { syncId: syncWorkflowId(input.syncId), code: taken.error.code });

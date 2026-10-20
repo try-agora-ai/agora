@@ -1,6 +1,15 @@
-import { ActivityFailure, ApplicationFailure, continueAsNew, proxyActivities, sleep } from "@temporalio/workflow";
+import {
+  ActivityFailure,
+  ApplicationFailure,
+  condition,
+  continueAsNew,
+  proxyActivities,
+  setHandler,
+  sleep,
+} from "@temporalio/workflow";
 import type { DriveSyncActivities } from "../activities/drive-sync.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import { reconnectedSignal } from "./signals.ts";
 
 /** How the sync ended, as the workflow returns it: never a name nor a text. */
 type SyncWorkflowResult = { status: "synced" | "superseded" } | { status: "error"; errorCode: string };
@@ -10,6 +19,9 @@ type SyncWorkflowResult = { status: "synced" | "superseded" } | { status: "error
 const STEPS_PER_RUN = 200;
 const FIRST_QUEUE_WAIT_MS = 1_000;
 const MAX_QUEUE_WAIT_MS = 60_000;
+// #255: how long a sync whose Connection needs reconnecting waits before it looks at the connector again, should the
+// signal of the reconnection be lost on its way.
+const RECONNECT_LOOK_MS = 60 * 60_000;
 
 /**
  * One sync of a Google Drive connector (#253): the initial load of the folders and shared drives the Owner selected
@@ -18,7 +30,8 @@ const MAX_QUEUE_WAIT_MS = 60_000;
  * the list is empty, the workflow waits for the queue to take every document of the sync to the Core, so `synced` and
  * its counts are what the Core indexed. The workflow carries ids only: no name, no text and no token enters Temporal's
  * history (DEC-053). A wait Google asks for that the activity does not sleep itself is slept here, durably; Drive down
- * is retried with a growing wait; a token it refuses ends the sync in error.
+ * is retried with a growing wait; a token it refuses, or a credential the vault no longer gives, makes the sync wait for
+ * an Owner to reconnect (#255).
  */
 export async function driveSyncWorkflow(input: SyncWorkflowInput): Promise<SyncWorkflowResult> {
   const { syncDriveBatch } = proxyActivities<DriveSyncActivities>({
@@ -30,6 +43,11 @@ export async function driveSyncWorkflow(input: SyncWorkflowInput): Promise<SyncW
     startToCloseTimeout: "30 seconds",
     retry: { maximumInterval: "1 minute" },
   });
+  // Set before the first await, so a signal that arrived with the run is not lost.
+  let reconnected = false;
+  setHandler(reconnectedSignal, () => {
+    reconnected = true;
+  });
   try {
     let listDone = false;
     let queueWaitMs = FIRST_QUEUE_WAIT_MS;
@@ -37,6 +55,12 @@ export async function driveSyncWorkflow(input: SyncWorkflowInput): Promise<SyncW
       if (!listDone) {
         const taken = await syncDriveBatch(input);
         if (taken === "superseded") return { status: "superseded" };
+        if (taken === "paused") {
+          // The work list waits, as it is, for an Owner to reconnect; the next batch reads on from it.
+          await condition(() => reconnected, RECONNECT_LOOK_MS);
+          reconnected = false;
+          continue;
+        }
         if (typeof taken === "object") await sleep(taken.waitMs);
         listDone = taken === "done";
         continue;
