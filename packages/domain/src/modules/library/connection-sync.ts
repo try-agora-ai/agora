@@ -5,9 +5,9 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import type { SourceRoot, SourceSync } from "../../ports/library-sources.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageLibrary } from "../policy/index.ts";
-import { findNotionConnection, setConnectionDataSource } from "./connections.repo.ts";
+import { findSyncedConnection, type SyncedConnectionRecord, setConnectionDataSource } from "./connections.repo.ts";
 
-// #251: what an Owner syncs from a Connection authorized by OAuth. The roots, the selection and the sync's state live
+// #251, #253: what an Owner syncs from a Connection authorized by OAuth, to Notion or Google Drive. The roots, the selection and the sync's state live
 // in the Connectors (ADR-0046: the state is theirs, not copied here); the API decides who may ask, and makes sure the
 // Connection has its data source in the Core and its connector in the Connectors before it asks.
 
@@ -20,6 +20,7 @@ const NOT_STARTED: SourceSync = {
   documents: 0,
   truncated: 0,
   failed: 0,
+  skipped: { unsupportedType: 0, tooLarge: 0 },
   startedAt: null,
   finishedAt: null,
   errorCode: null,
@@ -27,13 +28,12 @@ const NOT_STARTED: SourceSync = {
 
 /**
  * The Connection, for whoever manages the Library: `forbidden` before anything is looked for, so a member learns
- * nothing of it, and `connection_not_found` for one of another workspace, removed, or not of Notion (Google Drive's
- * connector is #253's).
+ * nothing of it, and `connection_not_found` for one of another workspace, removed, or of the files.
  */
 async function sourceConnection(deps: SyncDeps, auth: AuthContext, connectionId: string) {
   const role = await findActiveRole(deps.db, auth, auth.userId);
   if (!role || !canManageLibrary({ role })) return err({ code: "forbidden" as const });
-  const connection = await findNotionConnection(deps.db, auth, connectionId);
+  const connection = await findSyncedConnection(deps.db, auth, connectionId);
   if (!connection) return err({ code: "connection_not_found" as const });
   return ok(connection);
 }
@@ -43,30 +43,29 @@ async function sourceConnection(deps: SyncDeps, auth: AuthContext, connectionId:
  * step is idempotent (the Core gives the same data source to the same Connection, the Connectors keep one connector
  * per Connection), and none is called inside a transaction (ADR-0046).
  */
-async function ensureConnector(
-  deps: SyncDeps,
-  auth: AuthContext,
-  connection: { id: string; name: string; dataSourceId: string | null; credentialId: string },
-): Promise<void> {
+async function ensureConnector(deps: SyncDeps, auth: AuthContext, connection: SyncedConnectionRecord): Promise<void> {
   let dataSourceId = connection.dataSourceId;
   if (dataSourceId === null) {
     dataSourceId = await deps.libraryIndex.ensureDataSource(auth.workspaceId, {
       connectionId: toPublicId("connection", connection.id),
       name: connection.name,
-      kind: "notion",
+      kind: connection.provider,
     });
     await setConnectionDataSource(deps.db, auth, connection.id, dataSourceId);
   }
   await deps.librarySources.ensureConnector({
     workspaceId: auth.workspaceId,
     connectionId: connection.id,
-    provider: "notion",
+    provider: connection.provider,
     dataSourceId,
     credentialId: connection.credentialId,
   });
 }
 
-/** The pages and databases at the top of what the Connection's integration sees, each marked when selected. */
+/**
+ * The roots at the top of what the Connection's account sees, each marked when selected: pages and databases of
+ * Notion, folders and shared drives of Google Drive.
+ */
 export async function listConnectionRoots(
   deps: SyncDeps,
   auth: AuthContext,

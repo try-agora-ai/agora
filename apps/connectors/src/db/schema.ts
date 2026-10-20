@@ -104,12 +104,15 @@ export const connector = pgTable(
   {
     id: uuid("id").primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
-    provider: text("provider", { enum: ["notion"] }).notNull(),
+    provider: text("provider", { enum: ["notion", "google_drive"] }).notNull(),
     /** The Core's data source of the Connection, bare. */
     dataSourceId: uuid("data_source_id").notNull(),
     /** The vault's credential of the Connection, bare: never the token itself. */
     credentialId: uuid("credential_id").notNull(),
-    /** The node ids of the roots the Owner selected (`notion-…`); what is under them follows, always dynamic (#2). */
+    /**
+     * The node ids of the roots the Owner selected (`notion-…`, `gdrive-…`); what is under them follows, always dynamic
+     * (#2).
+     */
     selection: text("selection").array().notNull().default(sql`'{}'::text[]`),
     /** The sync under way or the last one: a new selection starts a new one, and the one before stops. */
     syncId: uuid("sync_id"),
@@ -121,10 +124,11 @@ export const connector = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
-    check("connector_provider_check", sql`${table.provider} in ('notion')`),
+    check("connector_provider_check", sql`${table.provider} in ('notion', 'google_drive')`),
     check("connector_sync_status_check", sql`${table.syncStatus} in ('not_started', 'syncing', 'synced', 'error')`),
     check("connector_sync_error_check", sql`(${table.syncStatus} = 'error') = (${table.syncErrorCode} is not null)`),
-    // The target of the composite foreign key of `notion_node`: a node belongs to a connector of its workspace.
+    // The target of the composite foreign keys of `notion_node` and `drive_node`: a node belongs to a connector of its
+    // workspace.
     unique("connector_workspace_id_id_key").on(table.workspaceId, table.id),
   ],
 );
@@ -168,6 +172,58 @@ export const notionNode = pgTable(
     }),
     foreignKey({
       name: "notion_node_upsert_fk",
+      columns: [table.workspaceId, table.upsertId],
+      foreignColumns: [documentUpsert.workspaceId, documentUpsert.id],
+    }),
+  ],
+);
+
+/**
+ * A shared drive, a folder or a file of Google Drive reached by a sync (#253), from a root the Owner selected: its
+ * parents up the chain of folders to that root, and which upsert took it to the Core. It is also the sync's work list:
+ * a node is `pending` until its sync read it, and a file the sync does not read is `skipped`, with the reason, so the
+ * state counts it. Never its name nor its text.
+ */
+export const driveNode = pgTable(
+  "drive_node",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    connectorId: uuid("connector_id").notNull(),
+    /** The node id in the Core: `gdrive-<id of the file in Drive>`. */
+    nodeId: text("node_id").notNull(),
+    kind: text("kind", { enum: ["shared_drive", "folder", "file"] }).notNull(),
+    /** The node ids from this node up to its root, this one first: the Core's `parents`. */
+    parents: text("parents").array().notNull(),
+    /** The sync that last put the node on its work list. */
+    syncId: uuid("sync_id").notNull(),
+    status: text("status", { enum: ["pending", "done", "failed", "skipped"] }).notNull(),
+    upsertId: uuid("upsert_id"),
+    /** The text was cut at the ceiling, or at the rows of a table, before it went to the Core (D2 of epic #2). */
+    textCut: boolean("text_cut").notNull().default(false),
+    /** Why Drive or the Core gave no text, as a code (`drive_not_found`, `no_extractable_text`). */
+    failureCode: text("failure_code"),
+    /** Why the sync does not read the file (`unsupported_type`, `too_large`). */
+    skipReason: text("skip_reason", { enum: ["unsupported_type", "too_large"] }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("drive_node_kind_check", sql`${table.kind} in ('shared_drive', 'folder', 'file')`),
+    check("drive_node_status_check", sql`${table.status} in ('pending', 'done', 'failed', 'skipped')`),
+    check("drive_node_failure_check", sql`(${table.status} = 'failed') = (${table.failureCode} is not null)`),
+    check(
+      "drive_node_skip_check",
+      sql`(${table.status} = 'skipped') = (${table.skipReason} is not null) and ${table.skipReason} in ('unsupported_type', 'too_large')`,
+    ),
+    unique("drive_node_connector_node_key").on(table.workspaceId, table.connectorId, table.nodeId),
+    index("drive_node_pending_idx").on(table.workspaceId, table.connectorId, table.syncId, table.status),
+    foreignKey({
+      name: "drive_node_connector_fk",
+      columns: [table.workspaceId, table.connectorId],
+      foreignColumns: [connector.workspaceId, connector.id],
+    }),
+    foreignKey({
+      name: "drive_node_upsert_fk",
       columns: [table.workspaceId, table.upsertId],
       foreignColumns: [documentUpsert.workspaceId, documentUpsert.id],
     }),

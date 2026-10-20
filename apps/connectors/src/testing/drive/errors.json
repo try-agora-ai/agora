@@ -1,0 +1,84 @@
+{
+  "unauthorized": {
+    "error": {
+      "code": 401,
+      "message": "Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential. See https://developers.google.com/identity/sign-in/web/devconsole-project.",
+      "errors": [
+        {
+          "message": "Invalid Credentials",
+          "domain": "global",
+          "reason": "authError",
+          "location": "Authorization",
+          "locationType": "header"
+        }
+      ],
+      "status": "UNAUTHENTICATED"
+    }
+  },
+  "not_found": {
+    "error": {
+      "code": 404,
+      "message": "File not found: 1Missing.",
+      "errors": [
+        {
+          "message": "File not found: 1Missing.",
+          "domain": "global",
+          "reason": "notFound",
+          "location": "fileId",
+          "locationType": "parameter"
+        }
+      ]
+    }
+  },
+  "rate_limited": {
+    "error": {
+      "code": 429,
+      "message": "Rate Limit Exceeded",
+      "errors": [{ "message": "Rate Limit Exceeded", "domain": "usageLimits", "reason": "rateLimitExceeded" }]
+    }
+  },
+  "user_rate_limited": {
+    "error": {
+      "code": 403,
+      "message": "User Rate Limit Exceeded",
+      "errors": [{ "message": "User Rate Limit Exceeded", "domain": "usageLimits", "reason": "userRateLimitExceeded" }]
+    }
+  },
+  "export_too_large": {
+    "error": {
+      "code": 403,
+      "message": "This file is too large to be exported.",
+      "errors": [
+        { "message": "This file is too large to be exported.", "domain": "global", "reason": "exportSizeLimitExceeded" }
+      ]
+    }
+  },
+  "export_too_large_by_message": {
+    "error": {
+      "code": 403,
+      "message": "This file is too large to be exported.",
+      "errors": [{ "message": "This file is too large to be exported.", "domain": "global", "reason": "forbidden" }]
+    }
+  },
+  "team_drive_membership_required": {
+    "error": {
+      "errors": [
+        {
+          "domain": "global",
+          "reason": "teamDriveMembershipRequired",
+          "message": "The attempted action requires shared drive membership."
+        }
+      ],
+      "code": 403,
+      "message": "The attempted action requires shared drive membership."
+    }
+  },
+  "backend_error": {
+    "error": {
+      "code": 503,
+      "message": "The service is currently unavailable.",
+      "errors": [{ "message": "The service is currently unavailable.", "domain": "global", "reason": "backendError" }],
+      "status": "UNAVAILABLE"
+    }
+  }
+}

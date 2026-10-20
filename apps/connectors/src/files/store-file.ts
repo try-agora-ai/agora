@@ -1,12 +1,10 @@
 import { toPublicId } from "@agora/contracts";
 import { uuidv7 } from "@agora/domain/ids";
 import type { Deps } from "../deps.ts";
-import type { CoreUpsertRequest } from "../ports/core-client.ts";
-import { MAX_TEXT_BYTES, utf8Boundary } from "../text/ceiling.ts";
+import { fileText } from "../text/file-text.ts";
 import { enqueueUpsert } from "../upserts/upserts.ts";
 import { insertFailedFile, insertFile } from "./files.repo.ts";
 import type { FileView } from "./list-files.ts";
-import { sectionsOf } from "./sections.ts";
 
 // #246: the files an Owner sends to the Library. The API checked who sends and what; the Connectors keep the file,
 // record it, and put its text on the upsert queue to the Core.
@@ -21,14 +19,6 @@ const CONTENT_TYPES: Record<FileKind, string> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   csv: "text/csv; charset=utf-8",
 };
-
-type Section = CoreUpsertRequest["sections"][number];
-
-/** The text of a file, cut at the ceiling, or why there is none: the file's own reason, or the Core's failure. */
-type FileText =
-  | { ok: true; sections: Section[]; cut: boolean }
-  | { ok: false; code: "not_text" | "core_unavailable" }
-  | { ok: false; code: "no_extractable_text" | "file_unreadable" };
 
 type StoreFileInput = {
   /** Bare ids (ADR-0013), but the data source keeps the Core's prefix: the upsert request carries it as it is. */
@@ -49,7 +39,7 @@ export async function storeFile(
   deps: Deps,
   input: StoreFileInput,
 ): Promise<{ ok: true; value: FileView } | { ok: false; error: { code: "not_text" | "core_unavailable" } }> {
-  const text = await textOf(deps, input);
+  const text = await fileText(deps, input);
   if (!text.ok && (text.code === "not_text" || text.code === "core_unavailable")) {
     return { ok: false, error: { code: text.code } };
   }
@@ -99,34 +89,4 @@ export async function storeFile(
     (tx, upsertId) => insertFile(tx, { ...row, upsertId, textCut: text.cut }),
   );
   return { ok: true, value: { ...view, status: "queued", failureCode: null } };
-}
-
-/**
- * MD and TXT are read here; the Core extracts the rest (#249), already cut at its ceilings of text and of rows, the
- * same 2 MB as here (ADR-0042).
- */
-async function textOf(deps: Deps, input: StoreFileInput): Promise<FileText> {
-  if (input.kind !== "md" && input.kind !== "txt") {
-    const extracted = await deps.core.extractText(input.kind, input.bytes);
-    if (extracted.ok) return { ok: true, sections: extracted.value.sections, cut: extracted.value.truncated };
-    const { code } = extracted.error;
-    if (code === "no_extractable_text" || code === "file_unreadable") return { ok: false, code };
-    // ADR-0014: the code only; the Core's answer never carries the file, but the name stays out too.
-    deps.logger.warn("file extraction failed", { workspaceId: toPublicId("workspace", input.workspaceId), code });
-    return { ok: false, code: "core_unavailable" };
-  }
-  const whole = decodeText(input.bytes);
-  if (whole === undefined) return { ok: false, code: "not_text" };
-  const cut = input.bytes.byteLength > MAX_TEXT_BYTES;
-  const text = cut ? decodeText(input.bytes.subarray(0, utf8Boundary(input.bytes, MAX_TEXT_BYTES))) : whole;
-  if (text === undefined) throw new Error("A cut at a character's boundary is not UTF-8");
-  return { ok: true, sections: sectionsOf(input.kind, text), cut };
-}
-
-function decodeText(bytes: Uint8Array): string | undefined {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return undefined;
-  }
 }

@@ -13,7 +13,7 @@ import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../t
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
-import { historyText, startTemporal, syncWorkerFor, upsertWorkerFor } from "../testing/temporal.ts";
+import { firstTimer, historyText, startTemporal, syncWorkerFor, upsertWorkerFor } from "../testing/temporal.ts";
 import { createApp } from "./app.ts";
 
 // #251: the API asks the Connectors for a Notion Connection's roots and selection; the sync reads what was selected
@@ -168,18 +168,6 @@ async function settle(connectors: Connectors) {
       return histories;
     }),
   );
-}
-
-/** Resolves once the workflow has started its first timer, a durable wait; gives up once `ended` says so. */
-async function firstTimer(
-  handle: ReturnType<typeof env.client.workflow.getHandle>,
-  ended: () => boolean,
-): Promise<void> {
-  while (!ended()) {
-    const history = await handle.fetchHistory();
-    if (history.events?.some((event) => event.timerStartedEventAttributes)) return;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
 }
 
 /** The part of a workflow's history with its timers: their seconds come as a Long, read with `Number`. */
