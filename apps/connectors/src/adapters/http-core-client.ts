@@ -32,6 +32,27 @@ export function createHttpCoreClient(options: HttpCoreClientOptions): CoreClient
       return { ok: false, error: { code: failureOf(response.status, body) } };
     },
 
+    async removeDocument(request) {
+      let response: Response;
+      try {
+        response = await fetch(`${base}/v1/documents/remove`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${options.token}`, "content-type": "application/json" },
+          body: JSON.stringify(CoreContract.RemoveDocumentRequest.parse(request)),
+          signal: AbortSignal.timeout(options.timeoutMs),
+        });
+      } catch {
+        return { ok: false, error: { code: "core_unavailable", answered: false } };
+      }
+      const body: unknown = await response.json().catch(() => undefined);
+      if (response.ok) {
+        const parsed = CoreContract.RemoveDocumentResponse.safeParse(body);
+        if (!parsed.success) return { ok: false, error: { code: "core_unavailable", answered: true } };
+        return { ok: true, value: { removed: parsed.data.removed } };
+      }
+      return { ok: false, error: { code: failureOf(response.status, body), answered: true } };
+    },
+
     async extractText(kind, bytes) {
       let response: Response;
       try {

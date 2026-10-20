@@ -514,8 +514,11 @@ model {
         por workspace, e exclusões por varredura, sem webhook. Notion (#251): um
         workflow por sync na task queue connectors, com a lista de trabalho no banco
         próprio, blocos em seções e propriedades das linhas como "Propriedade: valor"
-        derivados da Dust, e o texto cortado no teto antes da fila (ADR-0049). Drive
-        (#253): a mesma forma, com a lista em drive_node; pastas e drives
+        derivados da Dust, e o texto cortado no teto antes da fila (ADR-0049). Depois
+        da carga, o mesmo workflow segue em ciclos (#252): a cada ~2 min devolve à
+        lista de trabalho as páginas editadas dentro da seleção, e a cada ~10 min
+        varre o que foi indexado e tira do Core o que sumiu ou saiu da seleção.
+        Drive (#253): a mesma forma, com a lista em drive_node; pastas e drives
         compartilhados como raízes, Docs em Markdown, Slides em texto, Sheets aba por
         aba linearizadas pelo Core, PDF, DOCX, PPTX e CSV extraídos pelo Core, e os
         arquivos fora da lista ou acima de 50 MB contados como ignorados (ADR-0050).
@@ -789,7 +792,7 @@ model {
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
   agora.connectors -[dados]-> agora.blob 'arquivos enviados à Library (ADR-0046)'
   agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044); connector, seleção e lista de trabalho do sync (ADR-0049)'
-  agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust)'
+  agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust), pela varredura do Notion (ADR-0049, #252)'
   agora.connectors -> agora.core.ingest 'extrai o texto de PDF, DOCX, PPTX e CSV (síncrona, antes da fila; #249)'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'
   agora.upsertQueue -[dados]-> agora.blob 'payload dos documentos'

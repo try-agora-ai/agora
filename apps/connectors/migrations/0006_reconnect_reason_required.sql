@@ -1,2 +1,0 @@
-ALTER TABLE "connector" DROP CONSTRAINT "connector_reconnect_reason_check";--> statement-breakpoint
-ALTER TABLE "connector" ADD CONSTRAINT "connector_reconnect_reason_check" CHECK (case when "connector"."connection_state" = 'needs_reconnecting' then "connector"."reconnect_reason" is not null and "connector"."reconnect_reason" in ('credential_invalid', 'provider_unauthorized') else "connector"."reconnect_reason" is null end);

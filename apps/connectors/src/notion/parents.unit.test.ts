@@ -43,6 +43,12 @@ it("the parents of a node are the node and then its parent's parents, up to the 
   expect(childParents("notion-last", deep.slice(1))).toHaveLength(64);
 });
 
+// fails if: a node found under itself gets parents, so a sync that puts a moved page back on its work list (#252) goes
+// round the loop until the Core's limit
+it("a node found under itself has no parents: the sync does not go down a loop", () => {
+  expect(childParents("notion-holidays", ["notion-regional", "notion-holidays", "notion-handbook"])).toBeUndefined();
+});
+
 // fails if: an object under another the integration sees is listed as a root, or one whose parent it does not see is
 // not
 it("a root is an object at the workspace's top, or under something the integration does not see", () => {

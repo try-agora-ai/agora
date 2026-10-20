@@ -40,15 +40,22 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1792519180770,
-      "tag": "0005_connection_state",
+      "when": 1792520574978,
+      "tag": "0005_notion_cycle",
       "breakpoints": true
     },
     {
       "idx": 6,
       "version": "7",
-      "when": 1792524555528,
-      "tag": "0006_reconnect_reason_required",
+      "when": 1792520580431,
+      "tag": "0006_notion_removal",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792525661770,
+      "tag": "0007_connection_state",
       "breakpoints": true
     }
   ]

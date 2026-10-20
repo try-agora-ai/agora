@@ -1,11 +1,11 @@
 import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { z } from "zod";
 import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.ts";
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
-import type { Deps } from "../deps.ts";
+import type { Deps, NotionCadence } from "../deps.ts";
 import type { SyncLauncher } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
@@ -30,6 +30,9 @@ const workspaceB = "0199e5c2-0000-7000-8000-0000000000a2";
 const connectionId = "0199e5c2-0000-7000-8000-0000000000c1";
 const credentialId = "0199e5c2-0000-7000-8000-0000000000e1";
 const dataSourceId = "datasource_0199e5c2-0000-7000-8000-0000000000b1";
+
+// The table of the CRM database in `acme-workspace.json`.
+const CRM_TABLE = "1a2b3c4d-0d52-4000-8000-000000000d52";
 
 const node = (id: string) => `notion-${id}`;
 const databaseNode = (id: string) => `notion-database-${id}`;
@@ -66,8 +69,17 @@ afterAll(async () => {
   await env?.teardown();
 });
 
+/** The syncs every test started: a synced connector's workflow goes on with its cycles (#252), and ends with the test. */
+const startedSyncs: string[] = [];
+afterEach(async () => {
+  for (const syncId of startedSyncs.splice(0)) {
+    const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+    if ((await handle.describe()).status.name === "RUNNING") await handle.terminate("the test ended");
+  }
+});
+
 /** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
-function connectors(options: { notionInlineWaitMs?: number } = {}) {
+function connectors(options: { notionInlineWaitMs?: number; notionCadence?: NotionCadence } = {}) {
   vault.keep({
     workspaceId: toPublicId("workspace", workspaceA),
     credentialId: toPublicId("credential", credentialId),
@@ -94,6 +106,7 @@ function connectors(options: { notionInlineWaitMs?: number } = {}) {
     syncLauncher: {
       launch: async (input) => {
         started.syncs.push(input.syncId);
+        startedSyncs.push(input.syncId);
         await realSyncLauncher.launch(input);
       },
       close: () => Promise.resolve(),
@@ -145,29 +158,36 @@ async function readSync({ app }: Connectors) {
   return ConnectorsContract.SyncResponse.parse(await response.json());
 }
 
+/** Resolves once the connector's sync is no longer `syncing`: its initial load ended, synced or in error. */
+async function loaded(connectors: Connectors): Promise<void> {
+  await expect
+    .poll(async () => (await readSync(connectors)).status, { timeout: 60_000, interval: 50 })
+    .not.toBe("syncing");
+}
+
 /**
- * Runs the workers until the sync's workflows and then every upsert they put on the queue have ended: when this
- * returns, the Core kept all it will keep. Returns the workflows' histories.
+ * Resolves once the sync's workflows ended their initial load (a superseded one ends; the connector's own goes on with
+ * its cycles) and then every upsert they put on the queue has ended: by then, the Core kept all it will keep. The
+ * workers must be running. Returns the workflows' histories.
  */
-async function settle(connectors: Connectors) {
-  const upsertWorker = await upsertWorkerFor(env, connectors.deps);
-  const syncWorker = await syncWorkerFor(env, connectors.deps);
-  return upsertWorker.runUntil(() =>
-    syncWorker.runUntil(async () => {
-      const histories: unknown[] = [];
-      for (const syncId of connectors.started.syncs) {
-        const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
-        await handle.result();
-        histories.push(await handle.fetchHistory());
-      }
-      for (const upsertId of connectors.started.upserts) {
-        const handle = env.client.workflow.getHandle(upsertWorkflowId(upsertId));
-        await handle.result();
-        histories.push(await handle.fetchHistory());
-      }
-      return histories;
-    }),
-  );
+async function settled(connectors: Connectors) {
+  const histories: unknown[] = [];
+  for (const syncId of connectors.started.syncs) {
+    const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+    await Promise.race([handle.result(), loaded(connectors)]);
+    histories.push(await handle.fetchHistory());
+  }
+  for (const upsertId of connectors.started.upserts) {
+    const handle = env.client.workflow.getHandle(upsertWorkflowId(upsertId));
+    await handle.result();
+    histories.push(await handle.fetchHistory());
+  }
+  return histories;
+}
+
+/** Runs the workers until the sync is `settled`, and stops them. Returns the workflows' histories. */
+function settle(connectors: Connectors) {
+  return running(connectors, () => settled(connectors));
 }
 
 /** The part of a workflow's history with its timers: their seconds come as a Long, read with `Number`. */
@@ -189,10 +209,31 @@ function timersOf(history: unknown): number[] {
   });
 }
 
+/** Runs both workers, as the service does, until `until` resolves: a synced connector's cycles go on meanwhile. */
+async function running<T>(connectors: Connectors, until: () => Promise<T>): Promise<T> {
+  const upsertWorker = await upsertWorkerFor(env, connectors.deps);
+  const syncWorker = await syncWorkerFor(env, connectors.deps);
+  return upsertWorker.runUntil(() => syncWorker.runUntil(until));
+}
+
+/** A cycle every second: a test sees one go by without waiting the 2 minutes of the configuration. */
+const FAST_CYCLES: NotionCadence = { cycleMs: 1_000, sweepMs: 600_000 };
+
 /** The Owner selects `rootIds`, and the sync runs to its end. */
 async function selectAndSync(connectors: Connectors, rootIds: string[]) {
   const response = await select(connectors, rootIds);
   return { response, histories: await settle(connectors) };
+}
+
+/**
+ * The Owner selects `rootIds`, and the initial load ends, inside `running`: a test of the cycles keeps the workers
+ * running from the selection to its end. Workers stopped while the synced connector's cycles go on can be handed one of
+ * its activities as they stop; Temporal then waits for that task's timeout, 15 minutes for a batch, and the cycles
+ * with it.
+ */
+async function selectAndLoad(connectors: Connectors, rootIds: string[]): Promise<void> {
+  expect((await select(connectors, rootIds)).status).toBe(202);
+  await settled(connectors);
 }
 
 // fails if: the selected page or a page under it does not reach the Core, or its parents do not go up to the root
@@ -426,4 +467,212 @@ it("the token never shows in the logs, the workflows' history, the tables nor th
   ]) {
     expect(text).not.toContain("canary-notion-token");
   }
+});
+
+// #252: once synced, the connector keeps the Core up to date with Notion, cycle after cycle.
+
+// fails if: a page created under a selected root after the initial load never reaches the Core, or reaches it out of
+// the root's tree, where the Collection that holds the root does not find it
+it("a page created under a selected root is searchable after the next cycle, under that root", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+  const leave = "1a2b3c4d-0005-4000-8000-000000000005";
+
+  await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    notion.addPage({
+      id: leave,
+      parentId: ACME.holidays,
+      title: "Parental leave",
+      paragraphs: ["Twenty weeks of parental leave."],
+    });
+    await expect
+      .poll(() => core.search("twenty weeks"), { timeout: 30_000, interval: 100 })
+      .toEqual([
+        { document_id: node(leave), kind: "page", parents: [node(leave), node(ACME.holidays), node(ACME.handbook)] },
+      ]);
+    await expect.poll(async () => (await readSync(service)).documents, { timeout: 10_000, interval: 50 }).toBe(7);
+  });
+
+  const handle = env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? ""));
+  expect(timersOf(await handle.fetchHistory())).toContain(1);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 7, failed: 0 });
+});
+
+/** A cycle every second and a sweep after each: a test sees a sweep go by without waiting 10 minutes. */
+const FAST_SWEEPS: NotionCadence = { cycleMs: 1_000, sweepMs: 1_000 };
+
+// fails if: a page deleted in Notion, put in its trash or unshared with the integration stays in the search after the
+// sweep, or the state still counts it
+it("pages deleted, in the trash or unshared with the integration leave the search after the sweep", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS });
+  await ensureConnector(service);
+
+  await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    expect(core.search("anniversary")).toHaveLength(1);
+    notion.trashPage(ACME.regional);
+    notion.deletePage(ACME.beta);
+    notion.unshare(ACME.designer);
+    await expect
+      .poll(() => [...core.removed].sort(), { timeout: 30_000, interval: 100 })
+      .toEqual([node(ACME.regional), node(ACME.beta), node(ACME.designer)].sort());
+  });
+
+  expect(core.search("anniversary")).toEqual([]);
+  expect(core.search("Status: In progress")).toEqual([]);
+  expect(core.search("December 24")).toHaveLength(1);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 3, failed: 0 });
+});
+
+// fails if: an edited page keeps its old text in the search, or its new text never reaches the Core, or a cycle's
+// history carries the text it read
+it("an edited page has its new text in the search after the next cycle, and the old one is gone", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+
+  await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    expect(core.search("December 24")).toHaveLength(1);
+    notion.editPage(ACME.holidays, ["The office closes on canary-holiday-text Carnival Monday."]);
+    await expect
+      .poll(() => core.search("Carnival Monday"), { timeout: 30_000, interval: 100 })
+      .toEqual([
+        { document_id: node(ACME.holidays), kind: "page", parents: [node(ACME.holidays), node(ACME.handbook)] },
+      ]);
+  });
+
+  expect(core.search("December 24")).toEqual([]);
+  const history = await env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? "")).fetchHistory();
+  expect(historyText(history)).not.toContain("canary-holiday-text");
+});
+
+// fails if: a row added to a selected database after the initial load never reaches the Core, or not under the database
+it("a row added to a selected database is searchable after the next cycle, under the database", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+  const initech = "1a2b3c4d-0014-4000-8000-000000000014";
+
+  await running(service, async () => {
+    await selectAndLoad(service, [databaseNode(ACME.crm)]);
+    notion.addRow({ id: initech, dataSourceId: CRM_TABLE, title: "Initech", createdTime: new Date().toISOString() });
+    await expect
+      .poll(() => core.search("Initech"), { timeout: 30_000, interval: 100 })
+      .toEqual([{ document_id: node(initech), kind: "page", parents: [node(initech), databaseNode(ACME.crm)] }]);
+  });
+});
+
+// fails if: a page moved to another place inside the selection keeps its old parents, or the pages under it do, so a
+// Collection of its new place does not find them
+it("a page moved inside the selection is found under its new place, and so are the pages under it", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+  const moved = [node(ACME.beta), databaseNode(ACME.tasks), node(ACME.handbook)];
+
+  await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    notion.movePage(ACME.holidays, ACME.beta);
+    await expect
+      .poll(() => [...core.search("December 24"), ...core.search("anniversary")], { timeout: 30_000, interval: 100 })
+      .toEqual([
+        { document_id: node(ACME.holidays), kind: "page", parents: [node(ACME.holidays), ...moved] },
+        {
+          document_id: node(ACME.regional),
+          kind: "page",
+          parents: [node(ACME.regional), node(ACME.holidays), ...moved],
+        },
+      ]);
+  });
+});
+
+// fails if: a page moved out of the selection stays in the search after the sweep, or takes its old place with it
+it("a page moved out of the selection leaves the search after the sweep", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS });
+  await ensureConnector(service);
+
+  await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    notion.movePage(ACME.regional, ACME.minutes);
+    await expect.poll(() => core.removed, { timeout: 30_000, interval: 100 }).toEqual([node(ACME.regional)]);
+  });
+
+  expect(core.search("anniversary")).toEqual([]);
+  expect(core.search("December 24")).toHaveLength(1);
+  expect(core.search("board approved")).toEqual([]);
+});
+
+// fails if: the documents of a root the Owner no longer selects stay in the search (ADR-0049 left them to #252)
+it("a root the Owner no longer selects leaves the search after the sweep, with the pages under it", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS });
+  await ensureConnector(service);
+
+  await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook), node(ACME.minutes)]);
+    expect(core.search("board approved")).toHaveLength(1);
+    await selectAndLoad(service, [node(ACME.minutes)]);
+    await expect
+      .poll(() => core.search("December 24").length + core.search("anniversary").length, {
+        timeout: 30_000,
+        interval: 100,
+      })
+      .toBe(0);
+  });
+
+  expect(core.search("board approved")).toHaveLength(1);
+  expect([...core.removed].sort()).toEqual(
+    [ACME.handbook, ACME.holidays, ACME.regional, ACME.beta, ACME.designer]
+      .map(node)
+      .concat(databaseNode(ACME.tasks))
+      .sort(),
+  );
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 1, failed: 0 });
+});
+
+// fails if: a token Notion refuses during the cycles leaves the connector as synced, though nothing it shows is kept up
+// to date any more
+it("a token Notion refuses during the cycles ends the sync in error", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+
+  const result = await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    notion.refuseToken();
+    return env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? "")).result();
+  });
+
+  expect(result).toEqual({ status: "error", errorCode: "notion_unauthorized" });
+  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "notion_unauthorized", documents: 6 });
+});
+
+/** Resolves once a cycle stands at its start, its look at Notion held (`FakeNotion.holdEditedSearches`). */
+const cycleHeld = () => expect.poll(() => notion.heldEditedSearches, { timeout: 30_000, interval: 20 }).toBe(1);
+
+// fails if: a cycle or a sweep logs without its counts or its duration, or with a title (ADR-0014)
+it("each cycle and each sweep log their counts and how long they took, without a title", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS });
+  await ensureConnector(service);
+  const leave = "1a2b3c4d-0005-4000-8000-000000000005";
+  const lines = () => service.logs.map((line) => z.record(z.string(), z.unknown()).parse(JSON.parse(line)));
+  const last = (msg: string) => lines().findLast((line) => line.msg === msg);
+
+  notion.holdEditedSearches();
+  await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    // Notion changes while a cycle stands at its start: its look, its sweep and its batches all see the change.
+    await cycleHeld();
+    notion.addPage({ id: leave, parentId: ACME.holidays, title: "Parental leave", paragraphs: ["Twenty weeks."] });
+    notion.trashPage(ACME.regional);
+    notion.releaseEditedSearches().holdEditedSearches();
+    // The next cycle stands at its start: the one that saw the change logged its sweep and its end.
+    await cycleHeld();
+    notion.releaseEditedSearches();
+  });
+
+  const cycle = last("notion cycle finished");
+  const sweep = last("notion sweep finished");
+  expect(cycle).toMatchObject({ workspaceId: toPublicId("workspace", workspaceA), created: 1, edited: 1 });
+  // Holidays, edited, is on the work list again: the sweep checks the five other documents the sync read.
+  expect(sweep).toMatchObject({ connectionId: toPublicId("connection", connectionId), checked: 5, removed: 1 });
+  expect([typeof cycle?.durationMs, typeof sweep?.durationMs]).toEqual(["number", "number"]);
+  expect(service.logs.join("\n")).not.toMatch(/Parental leave|Regional holidays|Handbook/);
 });

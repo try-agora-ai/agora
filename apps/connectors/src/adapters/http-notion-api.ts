@@ -125,6 +125,15 @@ export function createHttpNotionApi(options: HttpNotionApiOptions): NotionApi {
       const item = kind === "page" ? NotionPageSchema : NotionDataSourceSchema;
       return read(listOf<NotionPage | NotionDataSource>(item), await call("POST", "/v1/search", body), "/v1/search");
     },
+    async searchEditedPages(cursor) {
+      const body = {
+        filter: { property: "object", value: "page" },
+        sort: { timestamp: "last_edited_time", direction: "descending" },
+        page_size: 100,
+        ...page(cursor),
+      };
+      return read(listOf(NotionPageSchema), await call("POST", "/v1/search", body), "/v1/search");
+    },
     async page(pageId) {
       const path = `/v1/pages/${encodeURIComponent(pageId)}`;
       return read(NotionPageSchema, await call("GET", path), path);

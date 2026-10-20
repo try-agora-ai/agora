@@ -1,11 +1,11 @@
 import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import type { WorkflowHandle } from "@temporalio/client";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.ts";
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
-import type { Deps } from "../deps.ts";
+import type { Deps, NotionCadence } from "../deps.ts";
 import type { DriveApi } from "../ports/drive-api.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
@@ -66,6 +66,14 @@ beforeEach(async () => {
     await closeDb(db);
   };
 });
+/** The syncs every test started: a synced Notion connector's workflow goes on with its cycles (#252), and ends with the test. */
+const startedSyncs: string[] = [];
+afterEach(async () => {
+  for (const syncId of startedSyncs.splice(0)) {
+    const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+    if ((await handle.describe()).status.name === "RUNNING") await handle.terminate("the test ended");
+  }
+});
 afterAll(async () => {
   await removeTestBucket(bucket);
   await upsertLauncher?.close();
@@ -75,9 +83,13 @@ afterAll(async () => {
 
 /**
  * The Connectors with the fakes, for a connector of `provider`, and the ids of every sync and upsert they started;
- * `wrapDrive` puts a hook in front of Drive's API.
+ * `wrapDrive` puts a hook in front of Drive's API, and `notionCadence` sets how often Notion's cycles run.
  */
-function connectors(provider: "notion" | "google_drive", wrapDrive?: (api: DriveApi) => DriveApi) {
+function connectors(
+  provider: "notion" | "google_drive",
+  wrapDrive?: (api: DriveApi) => DriveApi,
+  notionCadence?: NotionCadence,
+) {
   const started: { syncs: string[]; upserts: string[] } = { syncs: [], upserts: [] };
   const logs: string[] = [];
   const base = testDeps({
@@ -97,12 +109,14 @@ function connectors(provider: "notion" | "google_drive", wrapDrive?: (api: Drive
     syncLauncher: {
       launch: async (input) => {
         started.syncs.push(input.syncId);
+        startedSyncs.push(input.syncId);
         await syncs.launch(input);
       },
       close: () => Promise.resolve(),
     },
     syncResumer: syncs,
     logs,
+    ...(notionCadence === undefined ? {} : { notionCadence }),
   });
   const deps: Deps = wrapDrive === undefined ? base : { ...base, drive: (token) => wrapDrive(base.drive(token)) };
   return { app: createApp(deps, { apiToken: API_TOKEN }), deps, started, logs, provider };
@@ -148,6 +162,18 @@ const reconnected = ({ app }: Connectors, accountChanged = false) =>
     body: JSON.stringify({ ...key, account_changed: accountChanged }),
   });
 
+/**
+ * Resolves once the sync's initial load ended, with how it ended: a Drive sync's workflow ends with it, and a Notion
+ * sync's goes on with its cycles (#252), so its end is the sync's state leaving `syncing`.
+ */
+async function loadEnded(service: Connectors, handle: WorkflowHandle): Promise<unknown> {
+  if (service.provider === "google_drive") return handle.result();
+  await expect
+    .poll(async () => (await readSync(service)).status, { timeout: 60_000, interval: 50 })
+    .not.toBe("syncing");
+  return { status: (await readSync(service)).status };
+}
+
 /** Waits for every upsert the sync put on the queue so far to end: the Core kept what it will keep of them. */
 async function upsertsEnded(service: Connectors) {
   for (const upsertId of service.started.upserts) {
@@ -157,7 +183,7 @@ async function upsertsEnded(service: Connectors) {
 
 /**
  * With the workers running: waits until the sync is waiting for the reconnection (its first timer is the wait of the
- * pause), runs `whilePaused`, and then waits for the sync and its upserts to end. A sync that ends without pausing
+ * pause), runs `whilePaused`, and then waits for the sync's initial load and its upserts to end. A sync that ends without pausing
  * runs `whilePaused` at its end, whose assertions then tell what it did instead.
  */
 async function pauseAndResume(
@@ -170,7 +196,7 @@ async function pauseAndResume(
   return upsertWorker.runUntil(() =>
     syncWorker.runUntil(async () => {
       let ended = false;
-      const ending = handle.result().finally(() => {
+      const ending = loadEnded(service, handle).finally(() => {
         ended = true;
       });
       await firstTimer(handle, () => ended);

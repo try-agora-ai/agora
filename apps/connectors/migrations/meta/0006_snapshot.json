@@ -1,6 +1,6 @@
 {
-  "id": "e2b3d97d-f4b6-480b-97d0-1afd904941f8",
-  "prevId": "f73d62de-cd36-4fed-ae74-14f29d7b68e1",
+  "id": "a09f0e4d-1ed9-4f97-b6bb-c1ebd9297aa7",
+  "prevId": "e818ce14-fa42-4d25-b457-db7c0cdfd578",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -75,31 +75,17 @@
           "primaryKey": false,
           "notNull": false
         },
+        "changes_since": {
+          "name": "changes_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "connection_state": {
-          "name": "connection_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'authorized'"
-        },
-        "reconnect_reason": {
-          "name": "reconnect_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reconnections": {
-          "name": "reconnections",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
         }
       },
       "indexes": {},
@@ -120,14 +106,6 @@
         "connector_provider_check": {
           "name": "connector_provider_check",
           "value": "\"connector\".\"provider\" in ('notion', 'google_drive')"
-        },
-        "connector_connection_state_check": {
-          "name": "connector_connection_state_check",
-          "value": "\"connector\".\"connection_state\" in ('authorized', 'needs_reconnecting')"
-        },
-        "connector_reconnect_reason_check": {
-          "name": "connector_reconnect_reason_check",
-          "value": "case when \"connector\".\"connection_state\" = 'needs_reconnecting' then \"connector\".\"reconnect_reason\" is not null and \"connector\".\"reconnect_reason\" in ('credential_invalid', 'provider_unauthorized') else \"connector\".\"reconnect_reason\" is null end"
         },
         "connector_sync_status_check": {
           "name": "connector_sync_status_check",
@@ -527,6 +505,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removal_id": {
+          "name": "removal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -621,7 +617,7 @@
         },
         "notion_node_status_check": {
           "name": "notion_node_status_check",
-          "value": "\"notion_node\".\"status\" in ('pending', 'done', 'failed')"
+          "value": "\"notion_node\".\"status\" in ('pending', 'done', 'failed', 'removing', 'removed')"
         },
         "notion_node_failure_check": {
           "name": "notion_node_failure_check",
