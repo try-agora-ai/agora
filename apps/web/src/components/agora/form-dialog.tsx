@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +13,8 @@ type Props = {
   title: string;
   description: string;
   submitLabel: string;
+  /** The glyph before the main action's label: the external link of "Continue to Notion" (#257). */
+  submitIcon?: LucideIcon;
   /** The main button while the submission is on its way, e.g. "Sending…"; without it, the button keeps its label. */
   submittingLabel?: string;
   onSubmit: () => void;
@@ -43,6 +46,7 @@ export function FormDialog({
   title,
   description,
   submitLabel,
+  submitIcon: SubmitIcon,
   submittingLabel,
   onSubmit,
   submittingText,
@@ -90,7 +94,7 @@ export function FormDialog({
               </Button>
               {!closeOnly && (
                 <Button type="submit" disabled={submitting || submitDisabled}>
-                  {submitting && <Spinner aria-hidden="true" />}
+                  {submitting ? <Spinner aria-hidden="true" /> : SubmitIcon && <SubmitIcon aria-hidden />}
                   {submitting ? (submittingLabel ?? submitLabel) : submitLabel}
                 </Button>
               )}

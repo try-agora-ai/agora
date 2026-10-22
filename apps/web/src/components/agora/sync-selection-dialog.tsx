@@ -1,0 +1,187 @@
+import type { ConnectionRootListResponse, ConnectionSyncResponse } from "@agora/contracts";
+import { Database, FileText, Folder, HardDrive, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { type ApiClient, type ApiFailure, fetchConnectionRoots, selectConnectionRoots } from "@/lib/api.ts";
+import { type Connection, countText, PROVIDER_NAMES, rootsText } from "@/lib/connections.ts";
+import { FormDialog } from "./form-dialog.tsx";
+import { SyncOption } from "./sync-option.tsx";
+
+type Root = ConnectionRootListResponse["roots"][number];
+
+const KINDS = {
+  page: { icon: FileText, label: "Page" },
+  database: { icon: Database, label: "Database" },
+  folder: { icon: Folder, label: "Folder" },
+  shared_drive: { icon: HardDrive, label: "Shared drive" },
+} as const;
+
+type Props = {
+  client: ApiClient;
+  connection: Connection;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  onClose: () => void;
+  /** The selection was taken: the sync starts with this state. */
+  onSaved: (sync: ConnectionSyncResponse) => void;
+};
+
+/** "2 selected: 1 page and 1 database." */
+const selectedText = (roots: Root[]) =>
+  roots.length === 0 ? "Nothing selected." : `${countText(roots.length)} selected: ${rootsText(roots)}.`;
+
+/**
+ * pen.dev: Overlay / Dialog (Kind=Form, Size=Medium), "Choose what to sync from Notion" and "…from Google Drive"
+ * (design/240-library-connections): the roots the Connection's account sees, with Library / Sync option. A root
+ * syncs everything under it, also what is added there later (#2). The API lists only the roots, so the list is flat:
+ * nothing under a root opens. Mounted for one opening: what was picked does not outlive it.
+ */
+export function SyncSelectionDialog({ client, connection, failureText, onSignedOut, onClose, onSaved }: Props) {
+  const provider = PROVIDER_NAMES[connection.kind];
+  const [roots, setRoots] = useState<Root[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reads, setReads] = useState(0);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const unavailable = `${provider} didn't answer. Try again in a few minutes.`;
+
+  useEffect(() => {
+    // `reads` is what asks for the roots again, after "Try again".
+    void reads;
+    let current = true;
+    void fetchConnectionRoots(client, connection.id).then((result) => {
+      if (!current) return;
+      if (result.ok) {
+        setRoots(result.value.roots);
+        setChosen(result.value.roots.filter((root) => root.selected).map((root) => root.id));
+        setLoadError(null);
+      } else if (result.failure === "unauthenticated") onSignedOut();
+      else if (result.failure === "refused") {
+        setLoadError(result.code === "source_unavailable" ? unavailable : "This Connection is no longer there.");
+      } else setLoadError(failureText(result.failure));
+    });
+    return () => {
+      current = false;
+    };
+  }, [client, connection.id, failureText, onSignedOut, reads, unavailable]);
+
+  // The dialog opens once there is something to show: the roots, or why not.
+  if (roots === null && loadError === null) return null;
+
+  const initial = roots?.filter((root) => root.selected).map((root) => root.id) ?? [];
+  const dirty = chosen.length !== initial.length || chosen.some((id) => !initial.includes(id));
+  const term = query.trim().toLowerCase();
+  const shown = roots?.filter((root) => root.title.toLowerCase().includes(term)) ?? [];
+  const account = connection.account.email ?? connection.account.name ?? "the connected account";
+  const tail =
+    connection.kind === "notion"
+      ? `Only what ${account} can see in Notion shows here; share more with it in Notion to add it.`
+      : // Founder's decision (#257, 2026-10-20): in Drive only folders can be roots, never a loose file of My Drive.
+        "Only folders and shared drives can be chosen: files at the top of My Drive aren't synced, so put them in a folder. Docs, Sheets, Slides, PDF, DOCX, PPTX, TXT, MD and CSV are synced; other files are skipped.";
+
+  function toggle(id: string) {
+    setChosen((picked) => (picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id]));
+  }
+
+  async function submit() {
+    setSubmitting(true);
+    setSubmitError(null);
+    const result = await selectConnectionRoots(client, connection.id, chosen);
+    if (result.ok) {
+      onSaved(result.value);
+      return;
+    }
+    setSubmitting(false);
+    if (result.failure === "unauthenticated") onSignedOut();
+    else if (result.failure === "refused") {
+      setSubmitError(
+        result.code === "node_not_found"
+          ? `Something you chose is no longer shared with Agora in ${provider}. Close and choose again.`
+          : result.code === "source_unavailable"
+            ? unavailable
+            : "This Connection is no longer there.",
+      );
+    } else setSubmitError(failureText(result.failure));
+  }
+
+  return (
+    <FormDialog
+      open
+      size="medium"
+      onClose={onClose}
+      title={`Choose what to sync from ${provider}`}
+      description={`Agora syncs what you choose with everything under it, and keeps up with changes, also with ${connection.kind === "notion" ? "pages" : "files"} added there later.`}
+      submitLabel="Start syncing"
+      onSubmit={submit}
+      submittingText="Starting the sync…"
+      submitting={submitting}
+      dirty={dirty}
+      submitError={submitError}
+      submitDisabled={roots === null || chosen.length === 0}
+    >
+      {roots === null ? (
+        <div role="alert" className="flex flex-col items-start gap-3 text-13 leading-normal text-destructive">
+          {loadError}
+          <Button type="button" variant="outline" onClick={() => setReads((count) => count + 1)}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="relative">
+            <Search aria-hidden className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
+            <Input
+              type="search"
+              aria-label={
+                connection.kind === "notion" ? "Search pages and databases" : "Search folders and shared drives"
+              }
+              placeholder={
+                connection.kind === "notion" ? "Search pages and databases" : "Search folders and shared drives"
+              }
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="pl-9"
+            />
+          </div>
+          {roots.length === 0 ? (
+            <p className="rounded-lg border border-border p-3 text-13 leading-normal text-muted-foreground">
+              {connection.kind === "notion"
+                ? `${provider} shares nothing with ${account} yet. Share pages with it in Notion, then come back.`
+                : `${account} sees no folders or shared drives in Google Drive yet.`}
+            </p>
+          ) : (
+            <ul
+              aria-label={`What ${provider} shares`}
+              className="flex max-h-80 flex-col overflow-y-auto rounded-lg border border-border p-1"
+            >
+              {shown.map((root) => (
+                <SyncOption
+                  key={root.id}
+                  name={root.title}
+                  kind={KINDS[root.kind].label}
+                  icon={KINDS[root.kind].icon}
+                  state={chosen.includes(root.id) ? "checked" : "unchecked"}
+                  included={false}
+                  onToggle={() => toggle(root.id)}
+                  depth={0}
+                  expanded={null}
+                  onExpand={() => undefined}
+                />
+              ))}
+              {shown.length === 0 && (
+                <li className="p-2 text-13 leading-normal text-muted-foreground">Nothing matches "{query.trim()}".</li>
+              )}
+            </ul>
+          )}
+          <p className="text-13 leading-normal text-muted-foreground">
+            {selectedText(roots.filter((root) => chosen.includes(root.id)))} {tail}
+          </p>
+        </div>
+      )}
+    </FormDialog>
+  );
+}

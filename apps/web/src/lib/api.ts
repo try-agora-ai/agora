@@ -10,9 +10,14 @@ import {
   CollectionGrantListResponse,
   CollectionListResponse,
   CollectionResponse,
+  ConnectionListResponse,
+  ConnectionRootListResponse,
+  ConnectionSyncResponse,
   DataSourceListResponse,
   InvitePreviewResponse,
   InviteSentResponse,
+  LibraryFileListResponse,
+  LibraryFileResponse,
   LinkableCollectionListResponse,
   MemberResponse,
   MembersResponse,
@@ -30,6 +35,7 @@ import {
   RoomResponse,
   RunsNeedingAttentionResponse,
   SignInPeopleResponse,
+  StartConnectionResponse,
   WorkspaceResponse,
   type WorkspaceRunsQuery,
   WorkspaceRunsResponse,
@@ -716,3 +722,80 @@ export const revokeAccess = (client: ApiClient, collectionId: string, userId: st
     () => client.collections[":collectionId"].grants[":userId"].$delete({ param: { collectionId, userId } }),
     noContent,
   );
+
+/**
+ * A request whose refusals the screen tells apart by `code` (ADR-0011): an answer with a status of `refusals` is read
+ * as the API's problem, `accepted` by `schema`, any other is unexpected.
+ */
+async function decided<T>(
+  request: () => Promise<Response>,
+  accepted: number,
+  schema: Schema<T>,
+  refusals: number[],
+): Promise<ApiResult<T> | Refused> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (refusals.includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, accepted, schema);
+}
+
+/** Library → Connections (#257): the sources connected by OAuth, the oldest first; only for Owners. */
+export const fetchConnections = (client: ApiClient) =>
+  read(() => client.library.connections.$get(), 200, ConnectionListResponse);
+
+/** How the sync of a Connection stands. A 404 is a Connection that does not exist, or one the person cannot see. */
+export const fetchConnectionSync = (client: ApiClient, connectionId: string) =>
+  decided(
+    () => client.library.connections[":connectionId"].sync.$get({ param: { connectionId } }),
+    200,
+    ConnectionSyncResponse,
+    [400, 403, 404],
+  );
+
+/** What the Connection's account sees at the top of the source, and whether each one is synced. */
+export const fetchConnectionRoots = (client: ApiClient, connectionId: string) =>
+  decided(
+    () => client.library.connections[":connectionId"].roots.$get({ param: { connectionId } }),
+    200,
+    ConnectionRootListResponse,
+    [403, 404, 503],
+  );
+
+/** The roots to sync, in place of the ones before; the sync starts with the answer. */
+export const selectConnectionRoots = (client: ApiClient, connectionId: string, rootIds: string[]) =>
+  decided(
+    () => client.library.connections[":connectionId"].selection.$put({ param: { connectionId }, json: { rootIds } }),
+    202,
+    ConnectionSyncResponse,
+    [403, 404, 422, 503],
+  );
+
+/** "Connect": where the browser goes to authorize at the provider (#247). */
+export const startConnection = (client: ApiClient, provider: "notion" | "google_drive") =>
+  decided(
+    () => client.library.connections.start.$post({ json: { provider } }),
+    200,
+    StartConnectionResponse,
+    [403, 503],
+  );
+
+/** "Reconnect" (#255): the same way to the provider, for the Connection's credential. */
+export const startReconnection = (client: ApiClient, connectionId: string) =>
+  decided(
+    () => client.library.connections[":connectionId"].reconnect.$post({ param: { connectionId } }),
+    200,
+    StartConnectionResponse,
+    [403, 404, 503],
+  );
+
+/** Library → Files (#246): the files sent to the Library, the newest first; only for Owners. */
+export const fetchLibraryFiles = (client: ApiClient) =>
+  read(() => client.library.files.$get(), 200, LibraryFileListResponse);
+
+/** Sends one file to the Library. A file too large (413) or of a type it does not take (415) is a refusal. */
+export const uploadLibraryFile = (client: ApiClient, file: File) =>
+  decided(() => client.library.files.$post({ form: { file } }), 202, LibraryFileResponse, [403, 413, 415, 503]);

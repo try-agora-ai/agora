@@ -1,0 +1,183 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { NO_ROOMS, renderApp, SIGNED_IN } from "../testing/render-app.tsx";
+
+const NO_FILES = { status: 200, body: { files: [] } };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const file = (name: string, overrides: Record<string, unknown>) => ({
+  id: `file_0199e5c2-7f3a-7b4c-8d5e-6f708192a7${String(name.length).padStart(2, "0")}`,
+  name,
+  kind: name.split(".").at(-1),
+  sizeBytes: 1_887_437,
+  status: "indexed",
+  textBytes: 40_000,
+  failureCode: null,
+  createdAt: "2026-10-22T09:00:00.000Z",
+  ...overrides,
+});
+type Reply = { status: number; body: unknown };
+
+/** A file of `size` bytes, without holding them: only its size and name are read before it is sent. */
+function fileOf(name: string, size: number): File {
+  const file = new File(["x"], name);
+  Object.defineProperty(file, "size", { value: size });
+  return file;
+}
+
+// fails if: a file over 50 MB or of a type the Library does not take reaches the API, or is refused without a word
+it("a file over 50 MB and an image are refused on the screen, naming each, and nothing is sent", async () => {
+  const { api } = renderApp(
+    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/library/files": NO_FILES },
+    "/library/connections/files",
+  );
+
+  const input = await screen.findByLabelText("Choose files to upload");
+  fireEvent.change(input, {
+    target: {
+      files: [fileOf("market-study-2026.pdf", 64 * 1024 * 1024), fileOf("team-photo.png", 3 * 1024 * 1024)],
+    },
+  });
+
+  const notices = await screen.findAllByRole("alert");
+  expect(notices.map((notice) => notice.textContent)).toEqual([
+    "market-study-2026.pdf is 64 MB, so it wasn't uploaded. Files can be up to 50 MB.",
+    "team-photo.png wasn't uploaded: images aren't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.",
+  ]);
+  expect(api.requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+  expect(
+    within(screen.getByRole("main")).getByText(
+      "No files yet. What you upload is indexed for the Collections that include Files.",
+    ),
+  ).toBeVisible();
+});
+
+// fails if: an upload is not shown while it is sent, or the file it became is not followed until it is indexed
+it("an upload shows Uploading, then the file waits to be indexed and is read again until it is", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(new Date("2026-10-22T12:00:00.000Z"));
+  let answer: (reply: Reply) => void = () => undefined;
+  const queued = file("pricing-2026.csv", {
+    status: "queued",
+    sizeBytes: 225_280,
+    textBytes: null,
+    createdAt: "2026-10-22T12:00:00.000Z",
+  });
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/files": [
+        NO_FILES,
+        { status: 200, body: { files: [{ ...queued, status: "indexed", textBytes: 9_000 }] } },
+      ],
+      "POST /api/library/files": new Promise<Reply>((resolve) => {
+        answer = resolve;
+      }),
+    },
+    "/library/connections/files",
+  );
+
+  fireEvent.change(await screen.findByLabelText("Choose files to upload"), {
+    target: { files: [fileOf("pricing-2026.csv", 225_280)] },
+  });
+  const sending = await screen.findByRole("listitem", { name: "pricing-2026.csv" });
+  expect(sending).toHaveTextContent("Uploading");
+  expect(sending).toHaveTextContent("Sending 220 KB…");
+  answer({ status: 202, body: queued });
+
+  await waitFor(() => expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent("Queued"));
+  expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent(
+    "220 KB · Uploaded just nowQueuedWaiting to be indexed",
+  );
+  expect(screen.getByText("1 file")).toBeVisible();
+  await vi.advanceTimersByTimeAsync(5_000);
+  await waitFor(() =>
+    expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent("IndexedSearchable"),
+  );
+  expect(api.requests.filter((request) => request === "POST /api/library/files")).toHaveLength(1);
+});
+
+// fails if: a refusal of the API is lost, or a file cut or failed does not say why
+it("the API's refusal names the file, and each file says how its text stands", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-22T12:00:00.000Z"));
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/files": {
+        status: 200,
+        body: {
+          files: [
+            file("sales-playbook.docx", {}),
+            file("support-tickets-2025.txt", {
+              status: "truncated",
+              sizeBytes: 10_066_330,
+              textBytes: 2 * 1024 * 1024,
+              createdAt: "2026-10-21T09:00:00.000Z",
+            }),
+            file("signed-contract-scan.pdf", {
+              status: "failed",
+              textBytes: null,
+              failureCode: "no_extractable_text",
+              createdAt: "2026-10-21T09:00:00.000Z",
+            }),
+          ],
+        },
+      },
+      "POST /api/library/files": {
+        status: 415,
+        body: {
+          type: "about:blank",
+          title: "The Library does not take this type of file yet",
+          status: 415,
+          code: "file_type_not_supported",
+        },
+      },
+    },
+    "/library/connections/files",
+  );
+
+  const rows = await screen.findByRole("list", { name: "Files" });
+  expect(
+    within(rows)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent),
+  ).toEqual([
+    "sales-playbook.docx1.8 MB · Uploaded todayIndexedSearchable",
+    "support-tickets-2025.txt9.6 MB · Uploaded yesterdayIndexed · cutOver the text limit: only the first 2 MB of text is searchable.",
+    "signed-contract-scan.pdf1.8 MB · Uploaded yesterdayFailedNo text found. Scanned PDFs aren't supported.",
+  ]);
+
+  fireEvent.change(screen.getByLabelText("Choose files to upload"), {
+    target: { files: [fileOf("notes.txt", 2_000)] },
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "notes.txt wasn't uploaded: its type or its text isn't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.",
+  );
+});
+
+// fails if: holding files over the page does not say it, or dropped files skip the checks
+it("files held over the page turn the zone into Drop, and dropped files are checked as picked ones", async () => {
+  const { api } = renderApp(
+    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/library/files": NO_FILES },
+    "/library/connections/files",
+  );
+
+  const zone = await screen.findByRole("region", { name: "Drop zone" });
+  const held = { types: ["Files"], items: [{}, {}, {}], files: [] };
+  fireEvent.dragEnter(zone, { dataTransfer: held });
+  expect(await screen.findByText("Drop to upload 3 files")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Upload files" })).toBeNull();
+
+  fireEvent.drop(zone, { dataTransfer: { ...held, files: [fileOf("archive.zip", 1_000)] } });
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "archive.zip wasn't uploaded: its type isn't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.",
+  );
+  expect(screen.getByText("Drag files here, or upload them")).toBeVisible();
+  expect(api.requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+});

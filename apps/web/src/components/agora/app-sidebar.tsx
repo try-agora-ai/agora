@@ -1,5 +1,5 @@
 import type { MeResponse, RoomListResponse } from "@agora/contracts";
-import { Activity, Bot, Layers, Library, MessagesSquare, PanelsTopLeft, Settings2, Users } from "lucide-react";
+import { Activity, Bot, Layers, Library, MessagesSquare, PanelsTopLeft, Plug, Settings2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -11,7 +11,14 @@ import {
   SidebarMenu,
 } from "@/components/ui/sidebar";
 import { initialsOf } from "@/lib/initials.ts";
-import { AGENTS_PATH, ALL_ROOMS_PATH, COLLECTIONS_PATH, MEMBERS_PATH, RUNS_PATH } from "@/lib/route.ts";
+import {
+  AGENTS_PATH,
+  ALL_ROOMS_PATH,
+  COLLECTIONS_PATH,
+  CONNECTIONS_PATH,
+  MEMBERS_PATH,
+  RUNS_PATH,
+} from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
@@ -42,12 +49,13 @@ type RoomsArea = {
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
   /**
-   * In Library, its pages above the Rooms (design/241-library-collections, decision 1): Agents and Collections.
-   * Connections, only for Owners, comes with its screen (#257).
+   * In Library, its pages above the Rooms (design/241-library-collections, decision 1): Agents, Connections, only for
+   * Owners (design/240-library-connections, decision 6), and Collections.
    */
   library?: {
-    page: "agents" | "collections";
+    page: "agents" | "connections" | "collections";
     onOpenAgents: () => void;
+    onOpenConnections: () => void;
     onOpenCollections: () => void;
   };
 };
@@ -150,6 +158,15 @@ export function AppSidebar(props: Props) {
                 href={AGENTS_PATH}
                 onOpen={props.library.onOpenAgents}
               />
+              {workspace.role === "owner" && (
+                <Item
+                  state={props.library.page === "connections" ? "active" : "default"}
+                  icon={Plug}
+                  label="Connections"
+                  href={CONNECTIONS_PATH}
+                  onOpen={props.library.onOpenConnections}
+                />
+              )}
               <Item
                 state={props.library.page === "collections" ? "active" : "default"}
                 icon={Layers}
