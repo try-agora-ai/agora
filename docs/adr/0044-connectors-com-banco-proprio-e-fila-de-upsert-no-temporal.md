@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-18
-Origem: #244. Aplica as decisões de engenharia do épico #2 ("Decisões já tomadas"), o ADR-0004 e o DEC-053. Emendado pela #247 (2026-10-19): o fluxo OAuth com que um Owner conecta uma fonte e o `state` contra CSRF. A task queue `connectors`, que ficou pendente aqui, nasceu com o sync do Notion (#251, ADR-0049).
+Origem: #244. Aplica as decisões de engenharia do épico #2 ("Decisões já tomadas"), o ADR-0004 e o DEC-053. Emendado pela #247 (2026-10-19): o fluxo OAuth com que um Owner conecta uma fonte e o `state` contra CSRF. A task queue `connectors`, que ficou pendente aqui, nasceu com o sync do Notion (#251, ADR-0049). Emendado pela #288 (2026-10-22): a versão de cada upsert, para o Core recusar o que chega depois de uma escrita mais nova.
 
 ## Contexto
 
@@ -16,6 +16,7 @@ O épico 2 traz documentos do Notion, do Drive e de arquivos enviados até o Cor
 - **Fila de upsert: um workflow do Temporal por documento** (`upsertDocumentWorkflow`, na task queue `upsert-queue`). Quem enfileira grava o payload (o pedido de upsert do Core, inteiro) no armazenamento de objetos, grava a linha em `document_upsert` e inicia o workflow com o id `upsert_<uuid>` e a política que recusa id repetido. O workflow recebe só ids e a política de novas tentativas; a activity lê o payload e chama o Core. O texto e o título nunca entram no histórico.
 - **Novas tentativas:** só a falha passageira do Core (5xx, rede, prazo, 429) é repetida, com espera que dobra a partir de 2 s até 5 min, em até 10 tentativas (valores iniciais, a calibrar, por variável). Recusa do Core (401, 400, data source que não existe) termina o upsert como `failed` na primeira tentativa. A vazão é o limite de activities simultâneas do worker (`CONNECTORS_UPSERT_CONCURRENCY`, 4).
 - **Idempotência:** a activity que encontra o upsert já terminado devolve o que foi gravado sem chamar o Core; a resposta perdida de uma tentativa que gravou é coberta pela idempotência do Core (hash do texto, ADR-0042). A passagem a um estado final é um `UPDATE … WHERE status = 'queued'`, e só quem a fez conta a métrica.
+- **Versão de cada upsert (#288):** todo upsert vai ao Core com `version` (ADR-0042), tirada da sequence `core_write_version` do banco dos Connectors (migration `0008_core_write_version`; o porquê está no ADR-0049). Um sync dá a versão que tomou quando a leitura da fonte começou; a fila dá uma, ao enfileirar, ao documento que chega sem ela (um arquivo enviado, o `POST /v1/upserts` da API). A versão vai no payload, e cada tentativa manda a mesma. Um upsert que o Core responde como `superseded` (já aplicou uma escrita mais nova do documento) termina na primeira tentativa, sem nova tentativa, como `failed` com o código `superseded`, e a métrica `agora.upsert.count` o conta com o status `superseded`, à parte das falhas; o workflow devolve `{ status: "superseded" }`.
 - **Resultado por documento:** `indexed`, `truncated` (o Core cortou no teto e devolveu `truncated`) ou `failed` com o código do motivo, com o número de tentativas e os bytes que o Core guardou. Nunca o texto, o título nem a mensagem do Core, que pode citar o documento.
 - **Armazenamento de objetos atrás da porta `BlobStore`**, com o adaptador S3 (`@aws-sdk/client-s3`, só em `src/adapters`). No staging, o bucket do Railway; aqui e no CI, o gateway S3 da Versity (`versity/versitygw`, Apache 2.0) sobre uma pasta, com digest fixo no `compose.yaml`. Só os Connectors falam com o armazenamento.
 - **As fontes (#251, #253):** OAuth de um Owner, com uma credencial por workspace, guardada no cofre; mudanças e exclusões descobertas por varredura periódica, sem webhook; os arquivos enviados (#246) também moram nos Connectors e no mesmo armazenamento.
@@ -42,13 +43,15 @@ O épico 2 traz documentos do Notion, do Drive e de arquivos enviados até o Cor
 ## Consequências
 
 - Mais fácil: a API e as fontes só enfileiram; o Core fora do ar só atrasa a indexação, sem perder documento.
+- Mais fácil (#288): a ordem entre dois upserts do mesmo documento, que a fila não garante (um upsert repetido pela espera crescente chega depois de um mais novo), é garantida pelo Core.
+- Mais difícil (#288): restaurar o banco dos Connectors de um backup volta a sequence para trás das versões que o Core guarda, e as escritas seguintes seriam recusadas como superadas; depois de restaurar, a sequence vai para acima da maior versão do Core (`setval`).
 - Mais difícil: o payload fica no bucket depois do upsert, até haver regra de ciclo de vida (pendente); trocar a forma do pedido do Core exige que os payloads antigos ainda na fila continuem válidos.
 - Proibido: texto, título ou mensagem do Core em log, span, métrica ou na tabela; o documento no input do workflow; o banco de outro serviço na configuração dos Connectors.
 - Pendente: o prefixo `upsert` entra em `packages/contracts` quando o id de um upsert cruzar para outro serviço; subir o serviço no staging (#256).
 
 ## Como é conferido
 
-- `apps/connectors/src/workflows/upsert-document.wf.test.ts`, no ambiente de teste do Temporal, com o S3 local e um Core falso na borda da rede: o documento chega ao Core e o histórico não tem a palavra-canário do texto nem do título; com o Core falhando duas vezes, o documento é gravado uma vez, na terceira tentativa; o corte do Core fica registrado como `truncated`; recusa e Core fora até a última tentativa terminam `failed` com o motivo; o resultado só é lido no próprio workspace; o mesmo upsert lançado de novo não chama o Core.
+- `apps/connectors/src/workflows/upsert-document.wf.test.ts`, no ambiente de teste do Temporal, com o S3 local e um Core falso na borda da rede: o documento chega ao Core e o histórico não tem a palavra-canário do texto nem do título; com o Core falhando duas vezes, o documento é gravado uma vez, na terceira tentativa; o corte do Core fica registrado como `truncated`; recusa e Core fora até a última tentativa terminam `failed` com o motivo; o resultado só é lido no próprio workspace; o mesmo upsert lançado de novo não chama o Core; o upsert que o Core já passou com uma escrita mais nova termina `superseded` depois de uma chamada, com a métrica à parte (#288), e o documento sem versão chega ao Core com a que a fila deu.
 - `src/adapters/s3-blob-store.adapter.int.test.ts` contra o servidor local; `src/http/app.int.test.ts` (rota sem o token, com outro token ou sem o esquema recusada); `src/config.unit.test.ts` (só o próprio banco); `packages/telemetry/src/upsert-metrics.unit.test.ts`.
 - O fluxo OAuth (#247): `packages/domain/src/modules/library/connect-source.int.test.ts` (o `state` de outra pessoa, de outro workspace, desconhecido, já usado e vencido recusado sem criar nada; o prazo de 10 minutos; o member recusado; o Owner rebaixado durante a troca do código; o check dos campos OAuth; o provedor no log das recusas; a recusa no provedor e o código recusado; Notion e Drive com quem conectou, a data e a conta; só o hash no banco; log sem `state` nem código), `oauth-state.unit.test.ts`, `apps/api/src/routes/library-connections.routes.int.test.ts` (o mesmo pela rota, com o redirecionamento à web) e `adapters/credentials/vault-connection-credentials.adapter.int.test.ts`; os testes do cofre estão no ADR-0043.
 - `./scripts/smoke-images.sh`: a imagem recusa partir sem `CONNECTORS_DATABASE_URL` mesmo com o banco da API, sobe duas vezes no mesmo banco, recusa a chamada sem token, leva um documento ao Core de verdade, onde a busca o encontra, e exporta o span do workflow.
@@ -56,7 +59,7 @@ O épico 2 traz documentos do Notion, do Drive e de arquivos enviados até o Cor
 
 ## Quando rever
 
-Quando a carga pedir escalar o HTTP e o worker em separado, quando a ordem entre upserts do mesmo documento importar (a fila não a garante, como na Dust), ou quando o custo do bucket pedir apagar o payload ao fim do upsert.
+Quando a carga pedir escalar o HTTP e o worker em separado, ou quando o custo do bucket pedir apagar o payload ao fim do upsert.
 
 ## Em linguagem simples
 
