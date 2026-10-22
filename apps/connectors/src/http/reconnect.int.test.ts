@@ -377,6 +377,31 @@ it("a synced Drive reconnected with another account loads the selection again wi
   });
 });
 
+// fails if: a Drive connector authorized again by reading its roots, with the API's word of the reconnection lost on
+// its way, goes on with what the old account read, though it cannot know the account did not change
+it("a synced Drive whose reconnection word is lost loads the selection again once its roots read with the new token", async () => {
+  const service = connectors("google_drive");
+  const handbook = `gdrive-${ACME_DRIVE.handbook}`;
+  const keptOf = (fileId: string) => core.kept.filter((document) => document.document_id === `gdrive-${fileId}`).length;
+  const rootsRead = () => service.app.request(`/v1/connectors/roots?${new URLSearchParams(key)}`, { headers: auth });
+
+  const results = await untilSyncsEnd(service, async () => {
+    const first = await selectRoots(service, [handbook]);
+    await first.result();
+    await upsertsEnded(service);
+    drive.refuseToken();
+    expect((await rootsRead()).status).toBe(503);
+    expect(await readSync(service)).toMatchObject({ connection_state: "needs_reconnecting" });
+    vault.replace(credential, NEW_TOKEN);
+    drive.switchAccount(NEW_TOKEN, { unseen: [ACME_DRIVE.parking] });
+    expect((await rootsRead()).status).toBe(200);
+  });
+
+  expect(results).toEqual([{ status: "synced" }, { status: "synced" }]);
+  expect([keptOf(ACME_DRIVE.vacation), keptOf(ACME_DRIVE.parking)]).toEqual([2, 1]);
+  expect(await readSync(service)).toMatchObject({ connection_state: "authorized", status: "synced" });
+});
+
 // fails if: the reconnection of a Connection whose connector does not exist yet fails, or the route takes another body
 it("a reconnection of a Connection without a connector yet is taken, and a malformed one is refused", async () => {
   const service = connectors("notion");

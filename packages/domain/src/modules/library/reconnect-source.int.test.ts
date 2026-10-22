@@ -5,6 +5,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { changeWorkspaceRole } from "../identity/index.ts";
 import { completeConnection } from "./complete-connection.ts";
+import { getConnectionSync } from "./connection-sync.ts";
 import { listConnections } from "./list-connections.ts";
 import { startConnection } from "./start-connection.ts";
 import { startReconnection } from "./start-reconnection.ts";
@@ -255,4 +256,100 @@ it("the start and the return of a reconnection are logged with the Connection an
   const everything = JSON.stringify(deps.logger.lines);
   expect(everything).not.toContain(back.state);
   expect("code" in back && everything.includes(back.code)).toBe(false);
+});
+
+// fails if: the full load an account change calls for is a notice computed once, so a notice the Connectors did not
+// take, retried with the same account, goes out without it, and a notice taken twice keeps the load from being asked again
+it("a Drive account change whose notice is lost still asks the Connectors for a full load when retried, and again when repeated", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const connectionId = await connect(deps, owner.auth, "google_drive", adaAtGoogle);
+  const notify = deps.librarySources.reconnected.bind(deps.librarySources);
+  let lost = true;
+  deps.librarySources.reconnected = async (...args) => {
+    if (!lost) return notify(...args);
+    // Taken by the Connectors, but the answer never reaches the API.
+    await notify(...args);
+    return { ok: false, error: { code: "source_unavailable" } };
+  };
+
+  const refused = await reconnectAs(deps, owner.auth, connectionId, graceAtGoogle);
+  lost = false;
+  const retried = await reconnectAs(deps, owner.auth, connectionId, graceAtGoogle);
+  const after = await reconnectAs(deps, owner.auth, connectionId, graceAtGoogle);
+
+  expect(refused).toEqual({ ok: false, error: { code: "provider_unavailable", reconnect: "google_drive" } });
+  expect([retried.ok, after.ok]).toEqual([true, true]);
+  expect(deps.librarySources.reconnections.map(({ accountChanged }) => accountChanged)).toEqual([true, true, false]);
+});
+
+// fails if: the account change is computed against the account read before the exchange, so a reconnection that went
+// back to the first account, recorded after another reconnection changed it, skips the full load
+it("of two concurrent Drive reconnections, A to the first account released last after B to another, both ask for a full load", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const other = await personIn(deps, owner.auth.workspaceId, grace, "owner");
+  const connectionId = await connect(deps, owner.auth, "google_drive", adaAtGoogle);
+  const started = await startReconnection(deps, owner.auth, { connectionId });
+  if (!started.ok) throw new Error(started.error.code);
+  const back = deps.connectionCredentials.approve(started.value.authorizationUrl, adaAtGoogle);
+  const held = deps.connectionCredentials.holdNextExchange();
+
+  const a = completeConnection(deps, owner.auth, back);
+  await held.arrived;
+  const b = await reconnectAs(deps, other.auth, connectionId, graceAtGoogle).finally(() => held.release());
+
+  expect([(await a).ok, b.ok]).toEqual([true, true]);
+  expect(credentialsOf(deps)).toEqual([{ connectionId, account: adaAtGoogle, status: "active" }]);
+  expect((await listed(deps, owner.auth)).map(({ by, account }) => ({ by, account }))).toEqual([
+    { by: "Ada", account: adaAtGoogle },
+  ]);
+  expect(deps.librarySources.reconnections.map(({ accountChanged }) => accountChanged)).toEqual([true, true]);
+});
+
+// fails if: the Connectors' confirmation of an older reconnection clears the full load a newer one recorded while that
+// word was on its way, so the newer, its own word lost, is retried without it
+it("a full load recorded while an older reconnection's word is on its way stays pending until its own word is taken", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const other = await personIn(deps, owner.auth.workspaceId, grace, "owner");
+  const connectionId = await connect(deps, owner.auth, "google_drive", adaAtGoogle);
+  const notify = deps.librarySources.reconnected.bind(deps.librarySources);
+  let calls = 0;
+  let newer: Awaited<ReturnType<typeof reconnectAs>> | undefined;
+  deps.librarySources.reconnected = async (...args) => {
+    calls += 1;
+    const call = calls;
+    const taken = await notify(...args);
+    // The older's word reaches the Connectors; before its answer, the newer reconnection is recorded and its word lost.
+    if (call === 1) newer = await reconnectAs(deps, owner.auth, connectionId, adaAtGoogle);
+    return call === 2 ? { ok: false, error: { code: "source_unavailable" } } : taken;
+  };
+
+  const older = await reconnectAs(deps, other.auth, connectionId, graceAtGoogle);
+  const retried = await reconnectAs(deps, owner.auth, connectionId, adaAtGoogle);
+
+  expect([older.ok, newer?.ok, retried.ok]).toEqual([true, false, true]);
+  expect(deps.librarySources.reconnections.map(({ accountChanged }) => accountChanged)).toEqual([true, true, true]);
+});
+
+// fails if: the full load a lost word left pending waits for the Owner to reconnect again, so a Connection whose
+// reconnection the Owner does not retry goes on without it; or it is asked again once the Connectors took it
+it("a full load whose word never reached the Connectors is asked once the Owner reads the Connection, and only once", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const connectionId = await connect(deps, owner.auth, "google_drive", adaAtGoogle);
+  const notify = deps.librarySources.reconnected.bind(deps.librarySources);
+  let down = true;
+  deps.librarySources.reconnected = async (...args) =>
+    down ? { ok: false, error: { code: "source_unavailable" } } : notify(...args);
+
+  const refused = await reconnectAs(deps, owner.auth, connectionId, graceAtGoogle);
+  down = false;
+  const first = await getConnectionSync(deps, owner.auth, { connectionId });
+  const second = await getConnectionSync(deps, owner.auth, { connectionId });
+
+  expect(refused).toEqual({ ok: false, error: { code: "provider_unavailable", reconnect: "google_drive" } });
+  expect([first.ok, second.ok]).toEqual([true, true]);
+  expect(deps.librarySources.reconnections.map(({ accountChanged }) => accountChanged)).toEqual([true]);
 });

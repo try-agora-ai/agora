@@ -97,7 +97,11 @@ export class FakeLibrarySources implements LibrarySources {
     this.connectorsDown = true;
   }
 
-  async reconnected(workspaceId: string, connectionId: string, accountChanged: boolean) {
+  async reconnected(
+    workspaceId: string,
+    connectionId: string,
+    accountChanged: boolean,
+  ): ReturnType<LibrarySources["reconnected"]> {
     if (this.connectorsDown) return err({ code: "source_unavailable" as const });
     this.reconnections.push({ workspaceId, connectionId, accountChanged });
     const known = this.connectors.some(
