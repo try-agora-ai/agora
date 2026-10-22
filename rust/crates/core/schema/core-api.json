@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "3d1350ba2b9a9edcca7483519f2d7cad79bf2a477215b996e1488cc4ed9e5356",
+  "x-agora-source-sha256": "f78a559af00722246e20d46d33630afcf4410b33622b406be7c6a41b7fcae233",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -356,6 +356,12 @@
           "minLength": 1,
           "type": "string"
         },
+        "version": {
+          "format": "int64",
+          "minimum": 1,
+          "title": "288: the caller's version of this write, as in an upsert.",
+          "type": ["integer", "null"]
+        },
         "workspace_id": {
           "$ref": "#/$defs/WorkspaceId"
         }
@@ -366,7 +372,12 @@
     "RemoveDocumentResponse": {
       "properties": {
         "removed": {
-          "description": "False when there was no active document with this id.",
+          "description": "False when there was no active document with this id, or the removal was superseded.",
+          "type": "boolean"
+        },
+        "superseded": {
+          "description": "nothing.",
+          "title": "288: present, and true, when the Core already applied a newer write of the document: the removal changed",
           "type": "boolean"
         }
       },
@@ -492,6 +503,13 @@
           "format": "int64",
           "type": "integer"
         },
+        "version": {
+          "description": "version it applied to the document, upsert or removal, and answers `superseded` to a lower one. Without it, the\nwrite is applied as before and the kept version does not change.",
+          "format": "int64",
+          "minimum": 1,
+          "title": "288: the caller's version of this write, which grows for each write of the document. The Core keeps the last",
+          "type": ["integer", "null"]
+        },
         "workspace_id": {
           "$ref": "#/$defs/WorkspaceId"
         }
@@ -528,6 +546,11 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "superseded": {
+          "description": "and its counts are zero.",
+          "title": "288: present, and true, when the Core already applied a newer write of the document: this one changed nothing,",
+          "type": "boolean"
         },
         "text_bytes": {
           "description": "Bytes of text kept.",

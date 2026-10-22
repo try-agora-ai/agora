@@ -92,6 +92,11 @@ pub struct UpsertDocumentRequest {
     pub sections: Vec<Section>,
     /// When the document last changed at the source, in milliseconds since the Unix epoch.
     pub updated_at_ms: i64,
+    /// #288: the caller's version of this write, which grows for each write of the document. The Core keeps the last
+    /// version it applied to the document, upsert or removal, and answers `superseded` to a lower one. Without it, the
+    /// write is applied as before and the kept version does not change.
+    #[schemars(range(min = 1))]
+    pub version: Option<i64>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -105,6 +110,10 @@ pub struct UpsertDocumentResponse {
     pub truncated: bool,
     /// Bytes of text kept.
     pub text_bytes: u64,
+    /// #288: present, and true, when the Core already applied a newer write of the document: this one changed nothing,
+    /// and its counts are zero.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub superseded: bool,
 }
 
 /// The types of file the Core reads the text of (#249). Images, audio and code are not among them (#2, D2).
@@ -145,12 +154,19 @@ pub struct RemoveDocumentRequest {
     pub data_source_id: DataSourceId,
     #[schemars(length(min = 1, max = 512))]
     pub document_id: String,
+    /// #288: the caller's version of this write, as in an upsert.
+    #[schemars(range(min = 1))]
+    pub version: Option<i64>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct RemoveDocumentResponse {
-    /// False when there was no active document with this id.
+    /// False when there was no active document with this id, or the removal was superseded.
     pub removed: bool,
+    /// #288: present, and true, when the Core already applied a newer write of the document: the removal changed
+    /// nothing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub superseded: bool,
 }
 
 /// Lists the direct children of a node, or the roots of the data source when `parent_id` is absent.
@@ -280,6 +296,11 @@ pub struct Problem {
     pub status: u16,
     pub code: ErrorCode,
     pub detail: Option<String>,
+}
+
+/// For `skip_serializing_if`, which hands the field by reference.
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// The JSON Schema of every type above, under `$defs` by type name, with the keys in order: the same types always
