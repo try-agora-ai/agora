@@ -94,6 +94,21 @@ export async function finishConnectorSync(
 }
 
 /**
+ * The connector's row, locked until the transaction ends, as it stands once the transaction before it committed. #293:
+ * the lock is exclusive and comes before any other row, so two writes of the same connector (a cycle and a batch, two
+ * attempts of an activity) run one after the other and never lock its nodes in opposite orders; it is `NO KEY`, so the
+ * work list's inserts, which check their connector's key, do not wait for it.
+ */
+export async function lockConnector(tx: Tx, workspaceId: string, connectorId: string) {
+  const [row] = await tx
+    .select()
+    .from(connector)
+    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId)))
+    .for("no key update");
+  return row;
+}
+
+/**
  * Whether `syncId` is still the connector's sync, holding that until the transaction ends: a newer selection, which
  * writes the connector's row, waits for the transaction, and a batch of a sync it replaced writes nothing.
  */
@@ -103,12 +118,7 @@ export async function lockSyncOwner(
   connectorId: string,
   syncId: string,
 ): Promise<boolean> {
-  const rows = await tx
-    .select({ id: connector.id })
-    .from(connector)
-    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId), eq(connector.syncId, syncId)))
-    .for("share");
-  return rows.length > 0;
+  return (await lockConnector(tx, workspaceId, connectorId))?.syncId === syncId;
 }
 
 // Rows per insert of the work list: Postgres takes at most 65,535 parameters in one statement, and a row has nine.

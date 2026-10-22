@@ -6,7 +6,7 @@ import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { type DriveNodeRow, driveNodesByNodeId, queueDriveNodes, replaceDriveCursors } from "./drive.repo.ts";
 import { asOwner, driveFor, driveInterruption, ownedConnector, type Step, syncLogFields } from "./drive-sync.ts";
-import { findConnector, lockSyncOwner, startConnectorSync } from "./sync.repo.ts";
+import { lockConnector, startConnectorSync } from "./sync.repo.ts";
 
 // #254: the cursors of a Google Drive connector's sync in Drive's changes, as Dust's connector keeps them
 // (temporal/activities/incremental_sync.ts, commit 8320e01b96ba8533f2771360004e50733a2682db; the code here is ours): one
@@ -98,11 +98,11 @@ export async function restartDriveSync(
 ): Promise<"restarted" | "superseded"> {
   const now = deps.clock.now();
   const switched = await deps.db.transaction(async (tx) => {
-    if (await lockSyncOwner(tx, input.workspaceId, input.connectorId, input.newSyncId)) return "already" as const;
-    // Held to the commit, as a cycle's writes: a newer selection waits for the restart and is never undone by it.
-    if (!(await lockSyncOwner(tx, input.workspaceId, input.connectorId, input.syncId))) return "superseded" as const;
-    const row = await findConnector(tx, input.workspaceId, input.connectorId);
-    if (!row) return "superseded" as const;
+    // Held to the commit, as a cycle's writes: a newer selection waits for the restart and is never undone by it, and
+    // an attempt that waited for another one finds the switch done.
+    const row = await lockConnector(tx, input.workspaceId, input.connectorId);
+    if (row?.syncId === input.newSyncId) return "already" as const;
+    if (!row || row.syncId !== input.syncId) return "superseded" as const;
     const roots = (await driveNodesByNodeId(tx, row.workspaceId, row.id, row.selection)).flatMap((node) =>
       node.parents.length === 1 && node.kind !== "file"
         ? [{ nodeId: node.nodeId, kind: node.kind, parents: [node.nodeId] }]
