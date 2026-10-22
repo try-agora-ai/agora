@@ -165,20 +165,6 @@ export async function syncNotionBatch(
   return { ok: true, value: "more" };
 }
 
-/**
- * #255: what a cycle's look at Notion or a sweep's batch says once the connector's credential no longer works: the
- * connector needs reconnecting, and the workflow waits for the reconnection. An Owner who reconnected it since the look
- * read the connector has sent the reconnection's signal already, which ends the wait at once.
- */
-export async function pausedFor(
-  deps: Pick<Deps, "db" | "logger">,
-  row: ConnectorRow,
-  reason: "credential_invalid" | "provider_unauthorized",
-): Promise<"paused"> {
-  await needReconnecting(deps, row, reason);
-  return "paused";
-}
-
 /** The connector needs reconnecting, so the sync waits; or an Owner reconnected it since, and the batch goes on. */
 async function pauseFor(
   deps: Deps,

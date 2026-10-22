@@ -36,6 +36,21 @@ export async function needReconnecting(
 }
 
 /**
+ * What a step of a sync that is not a batch of its work list says once the connector's credential no longer works (a
+ * cycle's look at Notion or at Drive's changes, a sweep's batch, the take of Drive's cursors): the connector needs
+ * reconnecting, and the workflow waits for the reconnection. An Owner who reconnected it since the step read the
+ * connector has sent the reconnection's signal already, which ends the wait at once.
+ */
+export async function pausedFor(
+  deps: Pick<Deps, "db" | "logger">,
+  row: ConnectorRow,
+  reason: ReconnectReason,
+): Promise<"paused"> {
+  await needReconnecting(deps, row, reason);
+  return "paused";
+}
+
+/**
  * An Owner reconnected the Connection: its connector is authorized again, and its sync, if one waits, goes on from its
  * work list. `not_found` for a connector the workspace does not have. `startOver`, in the transaction that marks it,
  * puts a new sync in place of the one waiting, which then finds itself superseded; its id, when it did.

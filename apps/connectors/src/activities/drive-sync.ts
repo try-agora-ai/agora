@@ -22,9 +22,10 @@ export function createDriveSyncActivities(deps: Deps) {
   return {
     /**
      * #254: the sync's cursors in Drive's changes, taken before its initial load reads anything; `superseded` when a
-     * newer sync took over, and the wait Google asked for when it still rate limits.
+     * newer sync took over, `paused` while the Connection needs reconnecting (#255), and the wait Google asked for when
+     * it still rate limits.
      */
-    async startDriveCursors(input: SyncWorkflowInput): Promise<"done" | "superseded" | { waitMs: number }> {
+    async startDriveCursors(input: SyncWorkflowInput): Promise<"done" | "superseded" | "paused" | { waitMs: number }> {
       const started = await startDriveCursors(deps, input);
       if (!started.ok) throw failure("drive cursors failed", input, started.error);
       return started.value;
@@ -72,13 +73,17 @@ export function createDriveSyncActivities(deps: Deps) {
       return beginDriveCycle(deps, input);
     },
 
-    /** #254: one page of the cycle's changes, of the first cursor after `after`. */
+    /**
+     * #254: one page of the cycle's changes, of the first cursor after `after`; `paused` while the Connection needs
+     * reconnecting (#255).
+     */
     async findDriveChanges(
       input: SyncWorkflowInput,
       after: string | null,
     ): Promise<
       | "done"
       | "lost"
+      | "paused"
       | "superseded"
       | { waitMs: number }
       | { cursorId: string; ended: boolean; changes: number; queued: number; removing: number }

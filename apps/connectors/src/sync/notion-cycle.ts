@@ -6,7 +6,8 @@ import { resolve } from "../notion/read.ts";
 import { type NotionApi, NotionApiError, type NotionPage } from "../ports/notion-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
-import { notionFor, notionInterruption, pausedFor, type SyncFailure } from "./notion-sync.ts";
+import { pausedFor } from "./connection-state.ts";
+import { notionFor, notionInterruption, type SyncFailure } from "./notion-sync.ts";
 import {
   advanceChangesSince,
   countCycleUpserts,

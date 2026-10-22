@@ -4,6 +4,7 @@ import { driveIdOf } from "../drive/read.ts";
 import { type DriveApi, DriveApiError, type DriveFile } from "../ports/drive-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
+import { pausedFor } from "./connection-state.ts";
 import { type DriveNodeRow, driveNodesByNodeId, queueDriveNodes, replaceDriveCursors } from "./drive.repo.ts";
 import { asOwner, driveFor, driveInterruption, ownedConnector, type Step, syncLogFields } from "./drive-sync.ts";
 import { findConnector, lockSyncOwner, startConnectorSync } from "./sync.repo.ts";
@@ -53,16 +54,22 @@ async function drivesOfSelection(api: DriveApi, roots: DriveNodeRow[]): Promise<
 
 /**
  * The sync takes its cursors in Drive's changes before its initial load reads anything, so a change during the load is
- * read by the first cycle: one for the account's own changes and one for each shared drive of the selection.
+ * read by the first cycle: one for the account's own changes and one for each shared drive of the selection. `paused`
+ * while the connector needs reconnecting (#255): the cursors are taken once an Owner reconnected it.
  */
 export async function startDriveCursors(
-  deps: Pick<Deps, "db" | "clock" | "vault" | "drive">,
+  deps: Pick<Deps, "db" | "clock" | "vault" | "drive" | "logger">,
   input: SyncWorkflowInput,
-): Promise<Step<"done" | "superseded" | { waitMs: number }>> {
+): Promise<Step<"done" | "superseded" | "paused" | { waitMs: number }>> {
   const row = await ownedConnector(deps, input);
   if (!row) return { ok: true, value: "superseded" };
+  // #255: until an Owner reconnects, the step does not ask the vault again for a credential it knows does not work.
+  if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
   const drive = await driveFor(deps, row);
-  if (!drive.ok) return drive;
+  if (!drive.ok) {
+    if (drive.error.code !== "credential_invalid") return drive;
+    return { ok: true, value: await pausedFor(deps, row, "credential_invalid") };
+  }
   const roots = await driveNodesByNodeId(deps.db, row.workspaceId, row.id, row.selection);
   let items: { driveId: string | null; pageToken: string }[];
   try {
@@ -72,6 +79,7 @@ export async function startDriveCursors(
     }
   } catch (error) {
     if (!(error instanceof DriveApiError)) throw error;
+    if (error.code === "unauthorized") return { ok: true, value: await pausedFor(deps, row, "provider_unauthorized") };
     return driveInterruption(error);
   }
   const now = deps.clock.now();

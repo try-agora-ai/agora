@@ -93,8 +93,8 @@ export async function driveSyncWorkflow(
   setHandler(reconnectedSignal, () => {
     reconnected = true;
   });
-  // The step that paused is taken again after the wait: the batch reads the connector again, and the work list is
-  // where it was.
+  // The step that paused is taken again after the wait: the batch, the take of the cursors or the cycle's page reads the
+  // connector again, and the work list and the cursors are where they were.
   const reconnection = async () => {
     await condition(() => reconnected, RECONNECT_LOOK_MS);
     reconnected = false;
@@ -105,6 +105,10 @@ export async function driveSyncWorkflow(
         case "cursors": {
           const taken = await startDriveCursors(input);
           if (taken === "superseded") return { status: "superseded" };
+          if (taken === "paused") {
+            await reconnection();
+            break;
+          }
           if (typeof taken === "object") await sleep(taken.waitMs);
           else state = { stage: "load" };
           break;
@@ -165,7 +169,8 @@ export async function driveSyncWorkflow(
         case "changes": {
           const found = await findDriveChanges(input, state.after);
           if (found === "superseded") return { status: "superseded" };
-          if (found === "lost") state = { stage: "restart" };
+          if (found === "paused") await reconnection();
+          else if (found === "lost") state = { stage: "restart" };
           else if (found === "done") state = { stage: "remove", after: null, cycle: state.cycle };
           else if ("waitMs" in found) await sleep(found.waitMs);
           else {
