@@ -149,6 +149,13 @@ export const METRIC_LIBRARY_GRANT_ACTIVE = "agora.library.grant.active";
 export const METRIC_LIBRARY_UPLOAD_COUNT = "agora.library.upload.count";
 export const ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME = "agora.library.upload.outcome";
 /**
+ * #255: the reconnections of a Connection whose credential stopped working, by provider and outcome: `reconnected` or
+ * the refusal's code, all of them ours. Never the workspace, the Connection nor the account (ADR-0014).
+ */
+export const METRIC_LIBRARY_CONNECTION_RECONNECT_COUNT = "agora.library.connection.reconnect.count";
+export const ATTR_AGORA_CONNECTION_PROVIDER = "agora.connection.provider";
+export const ATTR_AGORA_CONNECTION_RECONNECT_OUTCOME = "agora.connection.reconnect.outcome";
+/**
  * #248: the links and unlinks of a Collection to a Room, by change and by result: `ok`, `resent` or the refusal's code,
  * all of them ours. Never the Room, the Collection nor the workspace (ADR-0014): those are in the log line of each.
  */

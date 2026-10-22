@@ -18,10 +18,21 @@ type FileMetadata = ReturnType<typeof ConnectorsContract.FileMetadata.parse>;
 type ConnectorRequest = ReturnType<typeof ConnectorsContract.ConnectorRequest.parse>;
 type SelectionRequest = ReturnType<typeof ConnectorsContract.SelectionRequest.parse>;
 type SyncResponse = ReturnType<typeof ConnectorsContract.SyncResponse.parse>;
+type ReconnectedRequest = ReturnType<typeof ConnectorsContract.ReconnectedRequest.parse>;
+
+/** The Connectors could not be asked: the connection failed (fetch's `TypeError`) or the deadline passed. */
+function unreachable(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    (error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError"))
+  );
+}
 
 const jsonHeaders = { "content-type": "application/json" };
 
 const toSourceSync = (sync: SyncResponse): SourceSync => ({
+  connectionState: sync.connection_state,
+  reconnectReason: sync.reconnect_reason,
   status: sync.status,
   selection: sync.selection,
   documents: sync.documents,
@@ -171,6 +182,27 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
       // No connector yet: the Connection was authorized, and nothing was selected.
       if (answer.status === 404) return undefined;
       throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+    },
+
+    async reconnected(workspaceId, connectionId, accountChanged) {
+      const body: ReconnectedRequest = {
+        workspace_id: toPublicId("workspace", workspaceId),
+        connection_id: toPublicId("connection", connectionId),
+        account_changed: accountChanged,
+      };
+      // #255: the Owner sees the reconnection fail and tries again, rather than a 500, when the Connectors are down.
+      try {
+        const answer = await send(
+          "/v1/connectors/reconnected",
+          { method: "POST", body: JSON.stringify(body) },
+          { parse: () => undefined },
+        );
+        if (answer.ok) return ok(undefined);
+        return err({ code: "source_unavailable" as const });
+      } catch (error) {
+        if (!unreachable(error)) throw error;
+        return err({ code: "source_unavailable" as const });
+      }
     },
   };
 }

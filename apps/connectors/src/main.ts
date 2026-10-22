@@ -74,6 +74,7 @@ const db = createDb({
   url: config.databaseUrl,
   onPoolError: (error) => logger.error("postgres pool error", errorFields(error)),
 });
+const syncs = createTemporalSyncLauncher(config.temporal);
 const deps: Deps = {
   db,
   blobs: createS3BlobStore(config.s3),
@@ -102,7 +103,8 @@ const deps: Deps = {
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       recordCall: recordDriveCall,
     }),
-  syncLauncher: createTemporalSyncLauncher(config.temporal),
+  syncLauncher: syncs,
+  syncResumer: syncs,
   driveCycleMs: config.driveCycleMs,
   notionCadence: config.notionCadence,
   clock: systemClock,

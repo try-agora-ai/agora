@@ -1,6 +1,15 @@
-import { ActivityFailure, ApplicationFailure, continueAsNew, proxyActivities, sleep } from "@temporalio/workflow";
+import {
+  ActivityFailure,
+  ApplicationFailure,
+  condition,
+  continueAsNew,
+  proxyActivities,
+  setHandler,
+  sleep,
+} from "@temporalio/workflow";
 import type { SyncActivities } from "../activities/sync.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import { reconnectedSignal } from "./signals.ts";
 
 /** How the sync ended, as the workflow returns it: never a title nor a text. */
 type SyncWorkflowResult = { status: "synced" | "superseded" } | { status: "error"; errorCode: string };
@@ -29,6 +38,9 @@ const STEPS_PER_RUN = 200;
 // can take minutes (CONNECTORS_UPSERT_RETRY_MAX_MS).
 const FIRST_QUEUE_WAIT_MS = 1_000;
 const MAX_QUEUE_WAIT_MS = 60_000;
+// #255: how long a sync whose Connection needs reconnecting waits before it looks at the connector again, should the
+// signal of the reconnection be lost on its way.
+const RECONNECT_LOOK_MS = 60 * 60_000;
 
 /**
  * One sync of a Notion connector: the initial load of what the Owner selected and of everything under it (#251), and
@@ -38,8 +50,9 @@ const MAX_QUEUE_WAIT_MS = 60_000;
  * the load to the Core, so `synced` and its counts are what the Core indexed. Then, every cycle, it puts back on the
  * list the pages Notion says were edited inside the selection, and reads them the same way. The workflow carries ids
  * only: no title, no text and no token enters Temporal's history (DEC-053). A wait Notion asks for that the activity
- * does not sleep itself is slept here, durably; Notion down is retried with a growing wait; a token it refuses ends the
- * sync in error, and its cycles with it. A newer selection starts another sync, and this one ends at its next step.
+ * does not sleep itself is slept here, durably; Notion down is retried with a growing wait; a token it refuses, or a
+ * credential the vault no longer gives, makes the load, a cycle or a sweep wait, where it is, for an Owner to reconnect
+ * (#255). A newer selection starts another sync, and this one ends at its next step.
  */
 export async function notionSyncWorkflow(
   input: SyncWorkflowInput,
@@ -56,12 +69,27 @@ export async function notionSyncWorkflow(
       retry: { maximumInterval: "1 minute" },
     });
   let state = from;
+  // Set before the first await, so a signal that arrived with the run is not lost.
+  let reconnected = false;
+  setHandler(reconnectedSignal, () => {
+    reconnected = true;
+  });
+  // The step that paused is taken again after the wait: the batch, the cycle's look or the sweep's batch reads the
+  // connector again, and the work list and the cycle's cursor are where they were.
+  const reconnection = async () => {
+    await condition(() => reconnected, RECONNECT_LOOK_MS);
+    reconnected = false;
+  };
   try {
     for (let step = 0; step < STEPS_PER_RUN; step++) {
       switch (state.stage) {
         case "load": {
           const taken = await syncNotionBatch(input);
           if (taken === "superseded") return { status: "superseded" };
+          if (taken === "paused") {
+            await reconnection();
+            break;
+          }
           if (typeof taken === "object") await sleep(taken.waitMs);
           if (taken === "done") state = { stage: "queue", waitMs: FIRST_QUEUE_WAIT_MS };
           break;
@@ -90,7 +118,8 @@ export async function notionSyncWorkflow(
         case "changes": {
           const changes = await findNotionChanges(input);
           if (changes === "superseded") return { status: "superseded" };
-          if ("waitMs" in changes) await sleep(changes.waitMs);
+          if (changes === "paused") await reconnection();
+          else if ("waitMs" in changes) await sleep(changes.waitMs);
           else if (state.sweepDue)
             state = { stage: "sweep", cycleStartedAtMs: changes.startedAtMs, after: null, sweep: null };
           else state = { stage: "drain", cycleStartedAtMs: changes.startedAtMs, sinceSweepMs: state.sinceSweepMs };
@@ -99,6 +128,10 @@ export async function notionSyncWorkflow(
         case "sweep": {
           const swept = await sweepNotionBatch(input, state.after);
           if (swept === "superseded") return { status: "superseded" };
+          if (swept === "paused") {
+            await reconnection();
+            break;
+          }
           const sweep = {
             startedAtMs: state.sweep?.startedAtMs ?? swept.startedAtMs,
             checked: (state.sweep?.checked ?? 0) + swept.checked,
@@ -121,6 +154,10 @@ export async function notionSyncWorkflow(
         case "drain": {
           const taken = await syncNotionBatch(input);
           if (taken === "superseded") return { status: "superseded" };
+          if (taken === "paused") {
+            await reconnection();
+            break;
+          }
           if (typeof taken === "object") await sleep(taken.waitMs);
           if (taken === "done") {
             await endNotionCycle(input, state.cycleStartedAtMs);

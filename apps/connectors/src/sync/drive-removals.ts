@@ -10,11 +10,13 @@ import {
   settleDriveRemoval,
 } from "./drive.repo.ts";
 import { asOwner, ownedConnector, type Step } from "./drive-sync.ts";
-import { type ConnectorRow, hasQueuedUpsert } from "./sync.repo.ts";
+import { type ConnectorRow, hasQueuedUpsert, lockConnector } from "./sync.repo.ts";
 
 // #254: what leaves the Core of a Google Drive connector, deleted, in the trash or out of the selection, as ADR-0049 of
 // #252 takes it out for Notion: asked off the queue and outside of any transaction, and settled by the Core's answer.
-// A cycle (drive-cycle.ts) and the end of a load mark the nodes; the batches here take them out.
+// A cycle (drive-cycle.ts) and the end of a load mark the nodes; the batches here take them out. #255: while the
+// connector needs reconnecting, the marked nodes wait, and nothing leaves the Core; reconnected, the batches go on, and
+// with another account the new sync's full read decides again what leaves.
 
 /** Nodes per batch of removals: one call to the Core each. */
 const REMOVALS_PER_BATCH = 10;
@@ -44,23 +46,25 @@ export async function pruneDriveSync(
  * Whatever the Core answers, a node that ought to be in the Core by then goes on the work list again; a node still
  * waiting for it is `removed` once the Core took it out. A removal that never answers (the network, the deadline) stays
  * the node's mark, and the batch is tried again. A node whose document is still on the queue is left for the next
- * pass, for the upsert would land after the removal.
+ * pass, for the upsert would land after the removal. `paused` when the connector needs reconnecting (#255): checked
+ * under the connector's lock, which a pause takes too, so a removal is never asked once the connector is paused.
  */
 async function removeNode(
   deps: Pick<Deps, "db" | "core" | "clock">,
   input: SyncWorkflowInput,
   row: ConnectorRow,
   node: DriveNodeRow,
-): Promise<Step<"removed" | "kept" | "superseded">> {
+): Promise<Step<"removed" | "kept" | "superseded" | "paused">> {
   const now = deps.clock.now();
   const removalId = uuidv7(now);
-  let asked: Date | undefined;
-  const owned = await asOwner(deps, input, async (tx) => {
-    if (await hasQueuedUpsert(tx, row.workspaceId, row.dataSourceId, node.nodeId)) return;
-    asked = await askDriveRemoval(tx, row.workspaceId, node.id, { removalId, now });
+  const asked = await deps.db.transaction(async (tx) => {
+    const locked = await lockConnector(tx, input.workspaceId, input.connectorId);
+    if (locked?.syncId !== input.syncId) return "superseded" as const;
+    if (locked.connectionState === "needs_reconnecting") return "paused" as const;
+    if (await hasQueuedUpsert(tx, row.workspaceId, row.dataSourceId, node.nodeId)) return "kept" as const;
+    return (await askDriveRemoval(tx, row.workspaceId, node.id, { removalId, now })) ?? ("kept" as const);
   });
-  if (!owned) return { ok: true, value: "superseded" };
-  if (asked === undefined) return { ok: true, value: "kept" };
+  if (!(asked instanceof Date)) return { ok: true, value: asked };
   const taken = await deps.core.removeDocument({
     workspace_id: toPublicId("workspace", row.workspaceId),
     data_source_id: toPublicId("dataSource", row.dataSourceId),
@@ -82,13 +86,14 @@ async function removeNode(
 
 /**
  * One batch of the nodes waiting to leave the Core, after the row `after`: where the next one starts (null: none is
- * left in this pass) and how many the Core took out. `superseded` once a newer selection took the connector; the Core
- * down is for another attempt, and a refusal ends the sync in error.
+ * left in this pass) and how many the Core took out. `superseded` once a newer selection took the connector; `paused`
+ * while it needs reconnecting, for the batch to be taken again from `after` once an Owner reconnects it (#255); the
+ * Core down is for another attempt, and a refusal ends the sync in error.
  */
 export async function removeDriveBatch(
   deps: Pick<Deps, "db" | "core" | "clock">,
   input: SyncWorkflowInput & { after: string | null },
-): Promise<Step<"superseded" | { next: string | null; removed: number }>> {
+): Promise<Step<"superseded" | "paused" | { next: string | null; removed: number }>> {
   const row = await ownedConnector(deps, input);
   if (!row) return { ok: true, value: "superseded" };
   const nodes = await removingDriveNodes(deps.db, row.workspaceId, row.id, input.after, REMOVALS_PER_BATCH);
@@ -97,7 +102,7 @@ export async function removeDriveBatch(
   for (const node of nodes) {
     const outcome = await removeNode(deps, input, row, node);
     if (!outcome.ok) return outcome;
-    if (outcome.value === "superseded") return { ok: true, value: "superseded" };
+    if (outcome.value === "superseded" || outcome.value === "paused") return { ok: true, value: outcome.value };
     if (outcome.value === "removed") removed += 1;
   }
   return { ok: true, value: { next: nodes.at(-1)?.id ?? null, removed } };

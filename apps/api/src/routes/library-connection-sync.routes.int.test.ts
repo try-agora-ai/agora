@@ -93,6 +93,8 @@ it("an Owner lists the roots, selects one and reads the sync it started", async 
     ],
   });
   const syncing = {
+    connectionState: "authorized",
+    reconnectReason: null,
     status: "syncing",
     selection: [handbook.id],
     documents: 0,

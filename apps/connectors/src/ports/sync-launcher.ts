@@ -12,3 +12,11 @@ export interface SyncLauncher {
   launch(input: SyncWorkflowInput & { provider: SyncProvider }): Promise<void>;
   close(): Promise<void>;
 }
+
+/**
+ * Tells the workflow of a sync that its Connection was reconnected (#255), so its cycles go on now instead of at its
+ * next look at the connector. A sync whose workflow already ended has nothing to resume.
+ */
+export interface SyncResumer {
+  resume(input: { syncId: string }): Promise<void>;
+}

@@ -5,6 +5,7 @@ import { driveNodeId, versionOf } from "../drive/read.ts";
 import { childParents } from "../notion/parents.ts";
 import { type DriveApi, DriveApiError, type DriveChange, type DriveFile } from "../ports/drive-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import { pausedFor } from "./connection-state.ts";
 import {
   advanceDriveCursor,
   type DriveNodeRow,
@@ -116,13 +117,17 @@ function sortChanges(
  * Core, and the cursor moves past the page, in one transaction that holds the sync as the connector's; of two attempts
  * at the same page, the one that comes second writes nothing. The page's counts, with the cursor and whether this page
  * was its last; `done` once no cursor is left; `lost` when Drive no longer takes a cursor, which starts the sync again;
- * `superseded` once a newer selection took the connector; the wait Google asked for when it still rate limits.
+ * `superseded` once a newer selection took the connector; `paused` while the connector needs reconnecting (#255), with
+ * the cursor where it was, so the reconnected cycle reads from it again; the wait Google asked for when it still rate
+ * limits.
  */
 export async function findDriveChanges(
-  deps: Pick<Deps, "db" | "clock" | "vault" | "drive">,
+  deps: Pick<Deps, "db" | "clock" | "vault" | "drive" | "logger">,
   input: SyncWorkflowInput & { after: string | null },
 ): Promise<
-  Step<"done" | "lost" | "superseded" | { waitMs: number } | (PageCounts & { cursorId: string; ended: boolean })>
+  Step<
+    "done" | "lost" | "superseded" | "paused" | { waitMs: number } | (PageCounts & { cursorId: string; ended: boolean })
+  >
 > {
   const row = await ownedConnector(deps, input);
   if (!row) return { ok: true, value: "superseded" };
@@ -131,14 +136,20 @@ export async function findDriveChanges(
   if (cursors.length === 0) return { ok: true, value: "lost" };
   const cursor = cursors.find((each) => input.after === null || each.id > input.after);
   if (cursor === undefined) return { ok: true, value: "done" };
+  // #255: until an Owner reconnects, the cycle neither asks the vault again nor moves a cursor.
+  if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
   const drive = await driveFor(deps, row);
-  if (!drive.ok) return drive;
+  if (!drive.ok) {
+    if (drive.error.code !== "credential_invalid") return drive;
+    return { ok: true, value: await pausedFor(deps, row, "credential_invalid") };
+  }
   let page: Awaited<ReturnType<DriveApi["changes"]>>;
   try {
     page = await drive.value.changes(cursor.pageToken, cursor.driveId ?? undefined);
   } catch (error) {
     if (!(error instanceof DriveApiError)) throw error;
     if (error.code === "cursor_invalid") return { ok: true, value: "lost" };
+    if (error.code === "unauthorized") return { ok: true, value: await pausedFor(deps, row, "provider_unauthorized") };
     return driveInterruption(error);
   }
   const ids = page.changes.flatMap((change) => {

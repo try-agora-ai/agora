@@ -7,7 +7,9 @@ import { listRoots as listNotionRoots } from "../notion/read.ts";
 import { DriveApiError } from "../ports/drive-api.ts";
 import { NotionApiError } from "../ports/notion-api.ts";
 import { syncWorkflowId } from "../queues.ts";
+import { needReconnecting, reconnectConnector } from "./connection-state.ts";
 import { countDriveDocuments, queueDriveNodes } from "./drive.repo.ts";
+import { startDriveFullRead } from "./drive-cursors.ts";
 import { driveFor, finishDriveSync } from "./drive-sync.ts";
 import { finishNotionSync, notionFor } from "./notion-sync.ts";
 import {
@@ -26,6 +28,8 @@ import {
 
 /** A connector's sync, as the API reads it: the skipped are the files of Drive the sync does not read, by reason. */
 export type SyncView = {
+  connectionState: ConnectorRow["connectionState"];
+  reconnectReason: ConnectorRow["reconnectReason"];
   status: ConnectorRow["syncStatus"];
   selection: string[];
   documents: number;
@@ -85,6 +89,7 @@ async function driveRootsOf(
   const drive = await driveFor(deps, row);
   if (!drive.ok) {
     deps.logger.warn("drive source unavailable", { ...fields, code: drive.error.code });
+    if (drive.error.code === "credential_invalid") await needReconnecting(deps, row, "credential_invalid");
     return { ok: false, error: { code: "source_unavailable" } };
   }
   try {
@@ -93,6 +98,7 @@ async function driveRootsOf(
     if (!(error instanceof DriveApiError)) throw error;
     // ADR-0014: the code only; the message names the path, and the token never is in it.
     deps.logger.warn("drive roots unavailable", { ...fields, code: error.code });
+    if (error.code === "unauthorized") await needReconnecting(deps, row, "provider_unauthorized");
     return { ok: false, error: { code: "source_unavailable" } };
   }
 }
@@ -104,7 +110,10 @@ async function rootsOf(
 ): Promise<{ ok: true; value: Root[] } | { ok: false; error: SourceUnavailable }> {
   if (row.provider === "google_drive") return driveRootsOf(deps, row);
   const notion = await notionOf(deps, row);
-  if (!notion.ok) return { ok: false as const, error: { code: "source_unavailable" as const } };
+  if (!notion.ok) {
+    if (notion.error.code === "credential_invalid") await needReconnecting(deps, row, "credential_invalid");
+    return { ok: false as const, error: { code: "source_unavailable" as const } };
+  }
   try {
     return { ok: true as const, value: await listNotionRoots(notion.value) };
   } catch (error) {
@@ -115,7 +124,61 @@ async function rootsOf(
       connectionId: toPublicId("connection", row.id),
       code: error.code,
     });
+    if (error.code === "unauthorized") await needReconnecting(deps, row, "provider_unauthorized");
     return { ok: false as const, error: { code: "source_unavailable" as const } };
+  }
+}
+
+/**
+ * The roots through the connector's token. A connector that needed reconnecting and reads its source again has a
+ * credential that works (#255): an Owner reconnected it and the word did not reach the Connectors, or the provider
+ * takes the token again; it is authorized again, and its sync goes on. Google Drive, which takes another account, loads
+ * its selection again, as for a reconnection with another account: without the word, the Connectors cannot know the
+ * account stayed the same, and a full load too many costs less than the old account's reads kept for the new one.
+ */
+async function readRoots(deps: Deps, row: ConnectorRow) {
+  const roots = await rootsOf(deps, row);
+  if (roots.ok && row.connectionState === "needs_reconnecting") {
+    await reconnectConnection(deps, {
+      workspaceId: row.workspaceId,
+      connectorId: row.id,
+      accountChanged: row.provider === "google_drive",
+    });
+  }
+  return roots;
+}
+
+/**
+ * An Owner reconnected the Connection (#255). Google Drive reconnected with another account loads the selection again,
+ * through a new sync that is #254's full read, as after a lost cursor: what the old account read is not taken as read
+ * by the new one, the new one reads only what it sees and takes its own cursors, and the load's end takes out of the
+ * Core what it does not see. With the same account, or for Notion, which keeps its workspace, the waiting
+ * sync goes on from its work list. A Connection without a connector yet has nothing to resume.
+ */
+export async function reconnectConnection(
+  deps: Deps,
+  input: ConnectorKey & { accountChanged: boolean },
+): Promise<void> {
+  const key = { workspaceId: input.workspaceId, connectorId: input.connectorId };
+  if (!input.accountChanged) {
+    await reconnectConnector(deps, key);
+    return;
+  }
+  const now = deps.clock.now();
+  const reconnected = await reconnectConnector(deps, key, async (tx, row) => {
+    if (row.provider !== "google_drive" || row.selection.length === 0) return undefined;
+    const syncId = uuidv7(now);
+    await startDriveFullRead(tx, row, { syncId, now });
+    return syncId;
+  });
+  if (!reconnected.ok || reconnected.newSyncId === undefined) return;
+  const sync = { ...key, syncId: reconnected.newSyncId };
+  try {
+    await deps.syncLauncher.launch({ ...sync, provider: "google_drive" });
+  } catch (error) {
+    // As for a selection: without its workflow the sync would show as syncing for good; the Owner selects again.
+    await finishDriveSync(deps, { ...sync, errorCode: "launch_failed" });
+    throw error;
   }
 }
 
@@ -126,7 +189,7 @@ export async function listConnectorRoots(
 ): Promise<{ ok: true; value: (Root & { selected: boolean })[] } | { ok: false; error: NotFound | SourceUnavailable }> {
   const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
   if (!row) return { ok: false, error: { code: "not_found" } };
-  const roots = await rootsOf(deps, row);
+  const roots = await readRoots(deps, row);
   if (!roots.ok) return roots;
   const selected = new Set(row.selection);
   return { ok: true, value: roots.value.map((root) => ({ ...root, selected: selected.has(root.nodeId) })) };
@@ -144,7 +207,7 @@ export async function selectConnectorRoots(
 > {
   const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
   if (!row) return { ok: false, error: { code: "not_found" } };
-  const roots = await rootsOf(deps, row);
+  const roots = await readRoots(deps, row);
   if (!roots.ok) return roots;
   const known = new Map(roots.value.map((root) => [root.nodeId, root.kind]));
   const items = input.rootIds.map((nodeId) => ({ nodeId, kind: known.get(nodeId), parents: [nodeId] }));
@@ -200,6 +263,8 @@ export async function readConnectorSync(deps: Pick<Deps, "db">, input: Connector
       ? await countDriveDocuments(deps.db, input.workspaceId, input.connectorId)
       : { ...(await countDocuments(deps.db, input.workspaceId, input.connectorId)), skipped: NOTHING_SKIPPED };
   return {
+    connectionState: row.connectionState,
+    reconnectReason: row.reconnectReason,
     status: row.syncStatus,
     selection: row.selection,
     ...counts,

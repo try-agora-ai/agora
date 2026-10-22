@@ -1,6 +1,9 @@
 import { type Counter, metrics, type UpDownCounter } from "@opentelemetry/api";
 import {
+  ATTR_AGORA_CONNECTION_PROVIDER,
+  ATTR_AGORA_CONNECTION_RECONNECT_OUTCOME,
   ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME,
+  METRIC_LIBRARY_CONNECTION_RECONNECT_COUNT,
   METRIC_LIBRARY_GRANT_ACTIVE,
   METRIC_LIBRARY_UPLOAD_COUNT,
 } from "./names.ts";
@@ -9,6 +12,7 @@ import {
 
 let activeGrants: UpDownCounter | undefined;
 let uploads: Counter | undefined;
+let reconnects: Counter | undefined;
 
 /**
  * A grant given or revoked (#245) moves the count of active grants by one, without any attribute. Each process counts
@@ -34,4 +38,30 @@ export function recordLibraryUpload(outcome: LibraryUploadOutcome): void {
     description: "Files sent to the Library, by outcome",
   });
   uploads.add(1, { [ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME]: outcome });
+}
+
+/** The outcome of a reconnection (#255): `reconnected`, or the code of why not. */
+export type ConnectionReconnectOutcome =
+  | "reconnected"
+  | "oauth_state_invalid"
+  | "oauth_denied"
+  | "oauth_code_refused"
+  | "provider_unavailable"
+  | "forbidden"
+  | "connection_not_found"
+  | "reconnect_other_workspace";
+
+/** A reconnection of a Connection (#255), counted by provider and outcome only. */
+export function recordConnectionReconnect(
+  provider: "notion" | "google_drive",
+  outcome: ConnectionReconnectOutcome,
+): void {
+  reconnects ??= metrics.getMeter("@agora/telemetry").createCounter(METRIC_LIBRARY_CONNECTION_RECONNECT_COUNT, {
+    unit: "{reconnection}",
+    description: "Reconnections of a Connection whose credential stopped working, by provider and outcome",
+  });
+  reconnects.add(1, {
+    [ATTR_AGORA_CONNECTION_PROVIDER]: provider,
+    [ATTR_AGORA_CONNECTION_RECONNECT_OUTCOME]: outcome,
+  });
 }

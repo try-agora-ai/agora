@@ -6,6 +6,7 @@ import type { SourceRoot, SourceSync } from "../../ports/library-sources.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageLibrary } from "../policy/index.ts";
 import { findSyncedConnection, type SyncedConnectionRecord, setConnectionDataSource } from "./connections.repo.ts";
+import { askFullLoad } from "./full-load.ts";
 
 // #251, #253: what an Owner syncs from a Connection authorized by OAuth, to Notion or Google Drive. The roots, the selection and the sync's state live
 // in the Connectors (ADR-0046: the state is theirs, not copied here); the API decides who may ask, and makes sure the
@@ -15,6 +16,8 @@ type SyncDeps = Pick<Deps, "db" | "logger" | "libraryIndex" | "librarySources">;
 type ConnectionError = { code: "forbidden" } | { code: "connection_not_found" };
 
 const NOT_STARTED: SourceSync = {
+  connectionState: "authorized",
+  reconnectReason: null,
   status: "not_started",
   selection: [],
   documents: 0,
@@ -35,6 +38,11 @@ async function sourceConnection(deps: SyncDeps, auth: AuthContext, connectionId:
   if (!role || !canManageLibrary({ role })) return err({ code: "forbidden" as const });
   const connection = await findSyncedConnection(deps.db, auth, connectionId);
   if (!connection) return err({ code: "connection_not_found" as const });
+  // ADR-0051: a full load whose word was lost is asked again whenever the Owner looks at the Connection, not only if
+  // they reconnect again; if the Connectors still do not take it, it stays pending for the next look.
+  if (connection.fullLoadPending && connection.credentialGrant !== null) {
+    await askFullLoad(deps, auth, { id: connection.id, grant: connection.credentialGrant });
+  }
   return ok(connection);
 }
 

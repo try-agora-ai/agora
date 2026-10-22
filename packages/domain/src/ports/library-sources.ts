@@ -34,10 +34,19 @@ export type SourceRoot = {
 };
 
 /**
+ * Why a Connection needs reconnecting (#255): the vault no longer gives its credential (the provider refused to renew
+ * it), or the provider refused the token it gave.
+ */
+export type ReconnectReason = "credential_invalid" | "provider_unauthorized";
+
+/**
  * How the sync of a Connection stands (#251): its documents, those cut at the ceiling of text, those that failed, and
- * the files it skipped, by reason (#253): a type the Library does not take, or past 50 MB.
+ * the files it skipped, by reason (#253): a type the Library does not take, or past 50 MB. A Connection whose
+ * credential stopped working needs reconnecting, and its cycles wait for an Owner to reconnect it (#255).
  */
 export type SourceSync = {
+  connectionState: "authorized" | "needs_reconnecting";
+  reconnectReason: ReconnectReason | null;
   status: "not_started" | "syncing" | "synced" | "error";
   selection: string[];
   documents: number;
@@ -93,4 +102,15 @@ export type LibrarySources = {
   ): Promise<Result<SourceSync, SourceUnavailable | { code: "root_not_found" }>>;
   /** How the sync stands; `undefined` while the Connection has no connector. */
   readSync(workspaceId: string, connectionId: string): Promise<SourceSync | undefined>;
+  /**
+   * An Owner reconnected the Connection (#255): its connector no longer needs reconnecting, and its cycles go on from
+   * where they stopped; with `accountChanged`, another account than the one last loaded (Google Drive), which stays
+   * asked for until the Connectors take it, its sync loads everything again. A Connection without a connector yet has
+   * nothing to resume. `source_unavailable` when the Connectors could not be asked or did not take it.
+   */
+  reconnected(
+    workspaceId: string,
+    connectionId: string,
+    accountChanged: boolean,
+  ): Promise<Result<void, SourceUnavailable>>;
 };
