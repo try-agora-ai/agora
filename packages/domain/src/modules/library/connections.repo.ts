@@ -1,10 +1,10 @@
-import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import type { ConnectedAccount, OAuthProvider } from "../../ports/connection-credentials.ts";
-import { connection, oauthState } from "./library.schema.ts";
+import { collectionItem, connection, oauthState } from "./library.schema.ts";
 
 // The only functions that touch `connection` and `oauth_state`. Each one is limited to the caller's workspace.
 
@@ -296,4 +296,79 @@ export async function listSourceConnections(db: Db | Tx, auth: AuthContext): Pro
       account: { id: row.accountId, name: row.accountName, email: row.accountEmail },
     };
   });
+}
+
+/** #285: the kind and the account of a Connection, as a citation of one of its documents says where it is. */
+export type ConnectionAccount = { kind: string; accountName: string | null; accountEmail: string | null };
+
+/** The Connection that holds each data source among `dataSourceIds`, removed ones included, by data source. */
+export async function listConnectionAccounts(
+  db: Db | Tx,
+  auth: AuthContext,
+  dataSourceIds: string[],
+): Promise<Map<string, ConnectionAccount>> {
+  if (dataSourceIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      dataSourceId: connection.dataSourceId,
+      kind: connection.kind,
+      accountName: connection.accountName,
+      accountEmail: connection.accountEmail,
+    })
+    .from(connection)
+    .where(and(inWorkspace(connection.workspaceId, auth), inArray(connection.dataSourceId, dataSourceIds)));
+  return new Map(
+    rows.flatMap(({ dataSourceId, ...account }) => (dataSourceId === null ? [] : [[dataSourceId, account]])),
+  );
+}
+
+/** The kinds of Connection, in the order a screen names them: "Notion, Google Drive and Files". */
+const CONNECTION_KINDS = ["notion", "google_drive", "files"] as const;
+type ConnectionKind = (typeof CONNECTION_KINDS)[number];
+
+/** Where the items of a Collection come from, and how many active items it has. */
+export type CollectionOrigin = { connectionKinds: ConnectionKind[]; itemCount: number };
+
+/**
+ * #285: the origin of each Collection among `collectionIds`, in one query: the kinds of the Connections whose data
+ * sources its active items are in. A data source no Connection of the workspace holds says nothing.
+ */
+export async function listCollectionOrigins(
+  db: Db | Tx,
+  auth: AuthContext,
+  collectionIds: string[],
+): Promise<Map<string, CollectionOrigin>> {
+  const origins = new Map<string, CollectionOrigin>(
+    collectionIds.map((id) => [id, { connectionKinds: [], itemCount: 0 }]),
+  );
+  if (collectionIds.length === 0) return origins;
+  const rows = await db
+    .select({
+      collectionId: collectionItem.collectionId,
+      itemCount: countDistinct(collectionItem.id),
+      kinds: sql<Array<string | null>>`array_agg(distinct ${connection.kind})`,
+    })
+    .from(collectionItem)
+    .leftJoin(
+      connection,
+      and(
+        eq(connection.workspaceId, collectionItem.workspaceId),
+        eq(connection.dataSourceId, collectionItem.dataSourceId),
+      ),
+    )
+    .where(
+      and(
+        inWorkspace(collectionItem.workspaceId, auth),
+        eq(collectionItem.status, "active"),
+        inArray(collectionItem.collectionId, collectionIds),
+      ),
+    )
+    .groupBy(collectionItem.collectionId);
+  for (const row of rows) {
+    origins.set(row.collectionId, {
+      connectionKinds: CONNECTION_KINDS.filter((kind) => row.kinds.includes(kind)),
+      itemCount: row.itemCount,
+    });
+  }
+  return origins;
 }

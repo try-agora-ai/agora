@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -65,14 +65,20 @@ const SUPPORT = {
   fileId: FILE_ID,
 };
 
-function renderReply(payload: Record<string, unknown>) {
+const STATES = `/api/rooms/${ROOM_ID}/citations?seqs=2`;
+const NO_STATES = { status: 200, body: { messages: [] } };
+
+function renderReply(payload: Record<string, unknown>, states: Parameters<typeof fakeApiFetch>[0][string] = NO_STATES) {
+  const live = fakeRealtime();
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [question, reply(payload)], lastSeq: 2 } },
+    // #285: what the citations are now is read apart from the log, which never changes.
+    ...(payload.citations === undefined ? {} : { [STATES]: states }),
   });
   render(
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
-      realtime={fakeRealtime().realtime}
+      realtime={live.realtime}
       room={ROOM}
       workspaceName="Acme"
       user={ADA}
@@ -81,6 +87,7 @@ function renderReply(payload: Record<string, unknown>) {
       onRemoved={() => undefined}
     />,
   );
+  return { ...api, live };
 }
 
 const replyText = async () => {
@@ -168,4 +175,85 @@ it("an agent's reply without citations reads as before, with no number and no li
   expect(within(article).getByTestId("message-text").textContent).toBe("Friday works for the review.");
   expect(within(article).queryByRole("region", { name: "Sources" })).toBeNull();
   expect(within(article).queryAllByRole("link")).toEqual([]);
+});
+
+// fails if: a citation of a document deleted at the source still opens it or does not say so, or the card and the list
+// leave out where each document is (#285)
+it("a citation of a document deleted at the source says so and opens nothing; each source says where it is", async () => {
+  const api = renderReply(
+    {
+      text: "Annual plans keep the price :cite[1] and the copy waits on legal :cite[2].",
+      citations: [ROADMAP, PRICING],
+    },
+    {
+      status: 200,
+      body: {
+        messages: [
+          {
+            seq: 2,
+            citations: [
+              { number: 1, location: "Product wiki", deletedAtSource: true },
+              { number: 2, location: "agora-admin@acme.test", deletedAtSource: false },
+            ],
+          },
+        ],
+      },
+    },
+  );
+
+  const article = await replyText();
+  const deleted = await within(article).findByRole("button", { name: "Source 1: Roadmap, Notion, deleted in Notion" });
+  expect(within(article).queryByRole("link", { name: /^Source 1:/ })).toBeNull();
+  fireEvent.focus(deleted);
+  const note = await screen.findByText("This is the passage the agent read before the document was deleted.");
+  const card = note.closest<HTMLElement>("[data-slot='hover-card-content']");
+  if (!card) throw new Error("no card");
+  expect(within(card).getByText("Notion · Product wiki")).toBeTruthy();
+  expect(within(card).getByText("Deleted in Notion")).toBeTruthy();
+  expect(within(card).queryByRole("link", { name: "Open in Notion" })).toBeNull();
+
+  const sources = within(article).getByRole("region", { name: "Sources" });
+  const [first, second] = within(sources).getAllByRole("listitem");
+  expect(first?.textContent).toBe("1NRoadmapNotion · Product wikiDeleted in Notion");
+  expect(first?.querySelector("a")).toBeNull();
+  expect(second?.textContent).toBe("2Pricing reviewGoogle Drive · agora-admin@acme.test");
+  expect(second?.querySelector("a")?.getAttribute("href")).toBe("https://docs.google.com/document/d/pricing");
+  // Once per page of the log, never once per citation.
+  expect(api.requests.filter((request) => request.includes("/citations"))).toEqual([`GET ${STATES}`]);
+});
+
+// fails if: after a failed reading the citations are never asked again, so a document deleted at the source stays
+// clickable until the page reloads
+it("after the reading of the citations fails, the next message of the Room asks again", async () => {
+  const api = renderReply({ text: "Annual plans keep the price :cite[1].", citations: [ROADMAP] }, [
+    { status: 500, body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" } },
+    {
+      status: 200,
+      body: { messages: [{ seq: 2, citations: [{ number: 1, location: "Product wiki", deletedAtSource: true }] }] },
+    },
+  ]);
+  const article = await replyText();
+  await waitFor(() =>
+    expect(api.requests.filter((request) => request.includes("/citations"))).toEqual([`GET ${STATES}`]),
+  );
+  expect(within(article).getByRole("link", { name: "Source 1: Roadmap, Notion" })).toBeTruthy();
+
+  await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
+  const source = api.live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  const next = {
+    seq: 3,
+    eventId: eventId(3),
+    type: "message.posted",
+    author: { type: "user", id: ADA.id },
+    payload: { text: "Thanks" },
+    createdAt: "2026-10-02T10:02:00.000Z",
+  };
+  act(() => source.emit("room.event", { roomId: ROOM_ID, event: next }, "3"));
+
+  expect(
+    await within(article).findByRole("button", { name: "Source 1: Roadmap, Notion, deleted in Notion" }),
+  ).toBeTruthy();
+  expect(within(article).queryByRole("link", { name: /^Source 1:/ })).toBeNull();
+  expect(api.requests.filter((request) => request.includes("/citations"))).toEqual([`GET ${STATES}`, `GET ${STATES}`]);
 });

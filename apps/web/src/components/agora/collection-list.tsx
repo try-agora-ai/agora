@@ -1,16 +1,9 @@
-import type { CollectionGrantListResponse, CollectionResponse, DataSourceListResponse } from "@agora/contracts";
+import type { CollectionListResponse, DataSourceListResponse } from "@agora/contracts";
 import { Layers, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  type ApiClient,
-  type ApiFailure,
-  fetchCollections,
-  fetchDataSources,
-  fetchGrants,
-  removeCollection,
-} from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, fetchCollections, fetchDataSources, removeCollection } from "@/lib/api.ts";
 import { originOf } from "@/lib/collections.ts";
 import { CollectionRow } from "./collection-row.tsx";
 import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
@@ -27,12 +20,21 @@ type Props = {
   banner?: ReactNode;
 };
 
-type List = { collections: CollectionResponse[]; canCreate: boolean };
+type Listed = CollectionListResponse["collections"][number];
+type List = { collections: Listed[]; canCreate: boolean };
 
 /** "4 people have access", or that only Owners do, who always have it (#241). */
-function accessText(grants: CollectionGrantListResponse["grants"]): string {
-  if (grants.length === 0) return "Only Owners have access";
-  return grants.length === 1 ? "1 person has access" : `${grants.length} people have access`;
+function accessText(people: number | null): string | null {
+  if (people === null) return null;
+  if (people === 0) return "Only Owners have access";
+  return people === 1 ? "1 person has access" : `${people} people have access`;
+}
+
+/** "In 2 Rooms", or "Not in any Room" (#241). */
+function roomsText(rooms: number | null): string | null {
+  if (rooms === null) return null;
+  if (rooms === 0) return "Not in any Room";
+  return rooms === 1 ? "In 1 Room" : `In ${rooms} Rooms`;
 }
 
 /**
@@ -44,8 +46,7 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
   const [list, setList] = useState<List | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
-  const [access, setAccess] = useState<Record<string, string>>({});
-  const [removing, setRemoving] = useState<CollectionResponse | null>(null);
+  const [removing, setRemoving] = useState<Listed | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -57,24 +58,19 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
         return;
       }
       setList(result.value);
-      // Only an Owner manages: the names of the Connections and who has access are theirs to read.
+      // Only an Owner manages: the names of the Connections are theirs to read. Who has access and the Rooms come
+      // with the list (#285), not by a call per Collection.
       if (!result.value.canCreate) return;
       void fetchDataSources(client).then((sources) => {
         if (current && sources.ok) setDataSources(sources.value.dataSources);
       });
-      for (const collection of result.value.collections) {
-        void fetchGrants(client, collection.id).then((grants) => {
-          if (current && grants.ok)
-            setAccess((known) => ({ ...known, [collection.id]: accessText(grants.value.grants) }));
-        });
-      }
     });
     return () => {
       current = false;
     };
   }, [client, failureText, onSignedOut]);
 
-  async function remove(collection: CollectionResponse) {
+  async function remove(collection: Listed) {
     const outcome = outcomeOf(await removeCollection(client, collection.id), failureText);
     if (outcome === null) {
       onSignedOut();
@@ -145,7 +141,8 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
                 view="owner"
                 name={collection.name}
                 meta={originOf(collection.items, dataSources)}
-                access={access[collection.id] ?? null}
+                access={accessText(collection.peopleWithAccess)}
+                rooms={roomsText(collection.roomCount)}
                 onOpen={() => onOpen(collection.id)}
                 onEdit={() => onEdit(collection.id)}
                 onRemove={() => setRemoving(collection)}

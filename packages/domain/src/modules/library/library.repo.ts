@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, ne, notExists, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { collection, collectionItem } from "./library.schema.ts";
+import { workspaceMember } from "../identity/index.ts";
+import { collection, collectionGrant, collectionItem, roomCollection } from "./library.schema.ts";
 
 /** An active Collection of the workspace, without its items. */
 export type CollectionRecord = { id: string; name: string; createdAt: Date };
@@ -159,6 +160,54 @@ export async function listItemRecords(
     .orderBy(asc(sql`lower(${collectionItem.title})`), asc(collectionItem.id));
   for (const { collectionId, ...item } of rows) byCollection.get(collectionId)?.push(item);
   return byCollection;
+}
+
+/** How far an active Collection reaches: the people given access to it, besides the Owners, and the Rooms it is in. */
+export type CollectionReach = { peopleWithAccess: number; roomCount: number };
+
+/**
+ * #285: the reach of every active Collection of the caller's workspace, in one query. An Owner always has access, so
+ * the grant of a member made Owner is not one more person (#279, the page of the Collection does the same).
+ */
+export async function countCollectionReach(db: Db | Tx, auth: AuthContext): Promise<Map<string, CollectionReach>> {
+  const ownerNow = db
+    .select({ userId: workspaceMember.userId })
+    .from(workspaceMember)
+    .where(
+      and(
+        eq(workspaceMember.workspaceId, collectionGrant.workspaceId),
+        eq(workspaceMember.userId, collectionGrant.userId),
+        eq(workspaceMember.status, "active"),
+        eq(workspaceMember.role, "owner"),
+      ),
+    );
+  const rows = await db
+    .select({
+      id: collection.id,
+      peopleWithAccess: countDistinct(collectionGrant.id),
+      roomCount: countDistinct(roomCollection.id),
+    })
+    .from(collection)
+    .leftJoin(
+      collectionGrant,
+      and(
+        eq(collectionGrant.workspaceId, collection.workspaceId),
+        eq(collectionGrant.collectionId, collection.id),
+        eq(collectionGrant.status, "active"),
+        notExists(ownerNow),
+      ),
+    )
+    .leftJoin(
+      roomCollection,
+      and(
+        eq(roomCollection.workspaceId, collection.workspaceId),
+        eq(roomCollection.collectionId, collection.id),
+        eq(roomCollection.status, "active"),
+      ),
+    )
+    .where(and(inWorkspace(collection.workspaceId, auth), isActive))
+    .groupBy(collection.id);
+  return new Map(rows.map(({ id, ...reach }) => [id, reach]));
 }
 
 export async function insertItems(

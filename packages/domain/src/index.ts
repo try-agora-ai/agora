@@ -49,6 +49,7 @@ export {
   getConnectionSync,
   grantAccess,
   linkCollection,
+  listCitationStates,
   listCollections,
   listConnectionRoots,
   listConnections,

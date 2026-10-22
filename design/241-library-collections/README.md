@@ -80,6 +80,9 @@ Entraram num módulo novo, `design/spike-pen/lib/collections.mjs`, da área `Col
 
 As capturas do app (#258) ficam em `implemented/`, 1440 × 900, ao lado dos PNG do desenho, como pede o ADR-0028. Vêm do app rodando de verdade (`apps/api` e `apps/web` em desenvolvimento, com `DEV_SIGN_IN=true` e os dados de exemplo), entrando como a Owner Ana Lima, como o member Bruno Costa, como o member Davi Rocha (Globex, sem Collection) e como a Owner Carla Dias (Globex, sem Connection). O Core rodou da imagem de `rust/crates/core/Dockerfile`, com as três Connections e as páginas, pastas e arquivos criados pela API dele; seis pessoas foram acrescentadas ao Acme no banco descartável da captura, e as Collections e os acessos, pela API do app. A remoção recusada veio depois da #248 em `development`, num banco descartável novo: "Product docs" ligada a Weekly sync e Launch plan pela API do app, que recusou a remoção com `roomCount: 2`.
 
+
+A `implemented/library-collections-owner-view.png` foi refeita na #285, quando a lista passou a mostrar quem tem acesso e "In N Rooms" pelo próprio `GET /collections`: API e web desta branch num banco descartável, entrando como a Owner Carla Dias (Acme), com as Collections, os acessos e os vínculos às Rooms feitos pelos casos de uso, as três Connections gravadas direto no banco descartável (o cofre e o OAuth não rodaram) e o Core simulado na borda da rede, só com os data sources e os nós escolhidos.
+
 | Captura | PNG do desenho | Componente → código |
 | --- | --- | --- |
 | `implemented/library-collections-owner-view.png` | `png/library-collections-owner-view-…` | `Collections / Collection row` (View=Owner) → `collection-row.tsx`; `collection-list.tsx` |

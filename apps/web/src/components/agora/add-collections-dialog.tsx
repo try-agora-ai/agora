@@ -1,6 +1,7 @@
 import { Layers } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { LinkableCollection, LinkedCollection } from "@/hooks/use-room-collections.ts";
+import { connectionKindsText, itemCountText } from "@/lib/collections.ts";
 import { CollectionOption } from "./collection-option.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
@@ -16,6 +17,13 @@ type Props = {
   /** Links one Collection with the `eventId` of its attempt; resolves with the message to show when it was not linked, or `null`. */
   onAdd: (collectionId: string, eventId: string) => Promise<string | null>;
 };
+
+/** pen.dev: Room / Collection option, Meta: "From Notion, Google Drive and Files · 5 items" (#285). */
+function metaOf(option: Pick<LinkableCollection, "connectionKinds" | "itemCount">): string {
+  const origin = option.connectionKinds.length > 0 ? `From ${connectionKindsText(option.connectionKinds)}` : "";
+  const count = option.itemCount === null ? "" : itemCountText(option.itemCount);
+  return [origin, count].filter(Boolean).join(" · ");
+}
 
 const labelOf = (count: number) => {
   if (count === 0) return "Add Collections";
@@ -93,7 +101,14 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
     ...(linkable ?? [])
       .filter((collection) => !inRoom.has(collection.id))
       .map((collection) => ({ ...collection, linked: false })),
-    ...linked.map((collection) => ({ id: collection.id, name: collection.name, linked: true })),
+    // The Room's list says where a linked Collection comes from, not how many items it has.
+    ...linked.map((collection) => ({
+      id: collection.id,
+      name: collection.name,
+      connectionKinds: collection.connectionKinds,
+      itemCount: null,
+      linked: true,
+    })),
   ].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <FormDialog
@@ -130,6 +145,7 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
               <CollectionOption
                 key={option.id}
                 name={option.name}
+                meta={metaOf(option)}
                 state={option.linked ? "linked" : chosen.some(({ id }) => id === option.id) ? "checked" : "unchecked"}
                 onToggle={() => toggle(option.id)}
                 disabled={submitting}

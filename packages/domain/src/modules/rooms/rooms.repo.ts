@@ -618,6 +618,22 @@ export async function findEventBySeq(
   return row ? toRoomEvent(row) : undefined;
 }
 
+/** #285: the events of the Room among `seqs`, in one query, by seq; a seq the Room does not have is left out. */
+export async function findEventsBySeqs(
+  db: Db,
+  auth: AuthContext,
+  roomId: string,
+  seqs: number[],
+): Promise<RoomEvent[]> {
+  if (seqs.length === 0) return [];
+  const rows = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId), inArray(roomEvent.seq, seqs)))
+    .orderBy(asc(roomEvent.seq));
+  return rows.map(toRoomEvent);
+}
+
 /** Only appendEvent calls it, after locking the Room and taking the seq from its counter (ADR-0010). */
 export async function insertEvent(
   tx: Tx,

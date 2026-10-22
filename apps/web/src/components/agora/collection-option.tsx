@@ -3,6 +3,8 @@ import { cn } from "@/lib/utils.ts";
 
 type Props = {
   name: string;
+  /** #285: "From Notion and Files · 3 items"; empty when nothing says. */
+  meta: string;
   /** pen.dev: State=Unchecked|Checked|Linked. Linked is a Collection the Room already uses: checked and dimmed. */
   state: "unchecked" | "checked" | "linked";
   onToggle: () => void;
@@ -13,13 +15,13 @@ type Props = {
  * pen.dev: Room / Collection option (State=Unchecked|Checked|Linked, design/242-room-collections). A Collection in
  * "Add Collections"; the whole row is the checkbox's label.
  */
-export function CollectionOption({ name, state, onToggle, disabled }: Props) {
+export function CollectionOption({ name, meta, state, onToggle, disabled }: Props) {
   const linked = state === "linked";
   const checked = state !== "unchecked";
   return (
     <label
       className={cn(
-        "flex h-14 w-full shrink-0 items-center gap-3 rounded-md px-2 has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+        "flex min-h-14 w-full shrink-0 items-center gap-3 rounded-md px-2 py-2 has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
         linked ? "cursor-default" : "cursor-pointer hover:bg-muted",
       )}
     >
@@ -47,7 +49,10 @@ export function CollectionOption({ name, state, onToggle, disabled }: Props) {
         >
           <Layers className="size-4" />
         </span>
-        <span className="truncate text-sm leading-normal font-medium">{name}</span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-sm leading-normal font-medium">{name}</span>
+          {meta !== "" && <span className="text-xs leading-normal text-muted-foreground">{meta}</span>}
+        </span>
       </span>
       {linked && <span className="shrink-0 text-xs leading-normal text-muted-foreground">In this Room</span>}
     </label>

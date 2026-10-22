@@ -121,7 +121,14 @@ export const collectionRoutes = (deps: Deps) =>
     .use(requireSession(deps), requireWorkspace)
     .get("/", async (c) => {
       const { collections, canCreate } = await listCollections(deps, c.get("auth"));
-      const body: CollectionListResponse = { collections: collections.map(toCollectionDto), canCreate };
+      const body: CollectionListResponse = {
+        collections: collections.map((collection) => ({
+          ...toCollectionDto(collection),
+          peopleWithAccess: collection.peopleWithAccess,
+          roomCount: collection.roomCount,
+        })),
+        canCreate,
+      };
       return c.json(body, 200);
     })
     .post("/", validate("json", CreateCollectionBody), async (c) => {

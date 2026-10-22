@@ -39,6 +39,7 @@ export {
 export { renewAgentWriting, renewPresence, signalTyping, startAgentWriting, stopAgentWriting } from "./room-live.ts";
 export {
   findEventBySeq,
+  findEventsBySeqs,
   listMessagesUpTo,
   listRoomAgentIds,
   type RoomMessage,

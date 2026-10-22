@@ -6,6 +6,7 @@ export { createCollection } from "./create-collection.ts";
 export { getCollection } from "./get-collection.ts";
 export { grantAccess } from "./grant-access.ts";
 export { linkCollection } from "./link-collection.ts";
+export { listCitationStates } from "./list-citation-states.ts";
 export { listCollections } from "./list-collections.ts";
 export { listConnections, type SourceConnectionView } from "./list-connections.ts";
 export { listGrants } from "./list-grants.ts";

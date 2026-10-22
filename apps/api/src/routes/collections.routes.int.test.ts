@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   CollectionGrantListResponse,
   CollectionListResponse,
@@ -8,6 +9,7 @@ import {
   MeResponse,
   NodeListResponse,
   Problem,
+  RoomCreatedResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
 import { makeTestDeps, signIn } from "@agora/domain/testing";
@@ -94,6 +96,42 @@ it("a member without a grant gets 404; with a grant they list and open it; once 
 
   expect((await send(app, owner.session, "DELETE", grant)).status).toBe(204);
   await expectJson(await app.request(path, { headers: member.session }), 404, Problem);
+});
+
+// fails if: the list leaves out, for an Owner, how many people have access and how many Rooms the Collection is in,
+// or tells them to a member (#285)
+it("the list tells an Owner who has access and the Rooms of each Collection, and a member neither", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, collection } = await scenario(app, deps);
+  expect((await send(app, owner.session, "PUT", `/collections/${collection.id}/grants/${member.userId}`)).status).toBe(
+    204,
+  );
+  const room = await expectJson(
+    await send(app, owner.session, "POST", "/rooms", { name: "Launch" }),
+    201,
+    RoomCreatedResponse,
+  );
+  const linked = await send(app, owner.session, "POST", `/rooms/${room.id}/collections`, {
+    eventId: randomUUID(),
+    collectionId: collection.id,
+  });
+  expect(linked.status).toBe(201);
+
+  const forOwner = await expectJson(
+    await app.request("/collections", { headers: owner.session }),
+    200,
+    CollectionListResponse,
+  );
+  const forMember = await expectJson(
+    await app.request("/collections", { headers: member.session }),
+    200,
+    CollectionListResponse,
+  );
+  const counts = (list: CollectionListResponse) =>
+    list.collections.map((c) => ({ name: c.name, peopleWithAccess: c.peopleWithAccess, roomCount: c.roomCount }));
+  expect(counts(forOwner)).toEqual([{ name: "Sales playbook", peopleWithAccess: 1, roomCount: 1 }]);
+  expect(counts(forMember)).toEqual([{ name: "Sales playbook", peopleWithAccess: null, roomCount: null }]);
 });
 
 // fails if: a member's attempt to create, rename, change items, grant or browse is not answered with 403

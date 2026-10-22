@@ -8,9 +8,10 @@ import {
   RoomCollectionListResponse,
   RoomCreatedResponse,
   RoomEvent,
+  toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { connectedCollectionInRoom, joinWorkspace, makeTestDeps, roomWithAgent, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -216,5 +217,42 @@ it("an admin is offered the Collections they may link that the Room does not use
     200,
     LinkableCollectionListResponse,
   );
-  expect(offered.collections).toEqual([{ id: pricing.id, name: "Pricing" }]);
+  expect(offered.collections).toEqual([{ id: pricing.id, name: "Pricing", connectionKinds: [], itemCount: 0 }]);
+});
+
+// fails if: the panel or the dialog of the Room's Collections does not say where the items come from, or the dialog
+// how many it has (#285)
+it("the Room's Collections and the ones to add say the kinds of Connection of their items", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, roomId } = await roomWithAgent(deps, ada);
+  const { drive } = await connectedCollectionInRoom(deps, owner, roomId);
+  const session = await signIn(deps, "google", ada);
+  const room = toPublicId("room", roomId);
+  await expectJson(
+    await send(app, session, "POST", "/collections", {
+      name: "Sales playbook",
+      items: [{ dataSourceId: toPublicId("dataSource", drive) }],
+    }),
+    201,
+    CollectionResponse,
+  );
+
+  const linked = await expectJson(
+    await app.request(`/rooms/${room}/collections`, { headers: session }),
+    200,
+    RoomCollectionListResponse,
+  );
+  const offered = await expectJson(
+    await app.request(`/rooms/${room}/collections/linkable`, { headers: session }),
+    200,
+    LinkableCollectionListResponse,
+  );
+
+  expect(linked.collections.map(({ name, connectionKinds }) => ({ name, connectionKinds }))).toEqual([
+    { name: "Product docs", connectionKinds: ["notion", "google_drive", "files"] },
+  ]);
+  expect(
+    offered.collections.map(({ name, connectionKinds, itemCount }) => ({ name, connectionKinds, itemCount })),
+  ).toEqual([{ name: "Sales playbook", connectionKinds: ["google_drive"], itemCount: 1 }]);
 });

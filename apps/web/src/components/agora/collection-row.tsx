@@ -1,4 +1,4 @@
-import { Layers, Pencil, Trash2, Users } from "lucide-react";
+import { Hash, Layers, Pencil, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils.ts";
@@ -13,8 +13,10 @@ type Props = {
   | {
       /** pen.dev: View=Owner, with who has access and the row menu. */
       view: "owner";
-      /** "4 people have access", "Only Owners have access"; `null` while it is read. */
+      /** "4 people have access", "Only Owners have access"; `null` when the API did not say. */
       access: string | null;
+      /** "In 2 Rooms", "Not in any Room"; `null` when the API did not say. */
+      rooms: string | null;
       onEdit: () => void;
       onRemove: () => void;
     }
@@ -60,6 +62,10 @@ export function CollectionRow(props: Props) {
           <span className="flex w-60 shrink-0 items-center gap-2 text-13 leading-normal text-muted-foreground">
             <Users aria-hidden className="size-4" />
             {props.access ?? ""}
+          </span>
+          <span className="flex w-40 shrink-0 items-center gap-2 text-13 leading-normal text-muted-foreground">
+            <Hash aria-hidden className="size-4" />
+            {props.rooms ?? ""}
           </span>
           <RowMenu label={props.name} open={open} onOpenChange={setOpen} busy={false}>
             <DropdownMenuItem onSelect={props.onEdit} className="gap-2 p-2">
