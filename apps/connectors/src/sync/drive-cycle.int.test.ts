@@ -1,5 +1,5 @@
 import { toPublicId } from "@agora/contracts";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from "vitest";
 import { createHttpCoreClient } from "../adapters/http-core-client.ts";
 import { closeDb, type Db } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
@@ -323,6 +323,86 @@ it("a newer selection made while a restart after a lost cursor checks its sync i
   await raced.selection;
 
   expect((await readConnectorSync(ownService.deps, ours))?.selection).toEqual([]);
+});
+
+/** The code Postgres gave a failure, found under the query's error that Drizzle wraps it in. */
+function postgresCode(failure: unknown): string | undefined {
+  if (typeof failure !== "object" || failure === null) return undefined;
+  const inner = "cause" in failure ? postgresCode(failure.cause) : undefined;
+  return inner ?? ("code" in failure && typeof failure.code === "string" ? failure.code : undefined);
+}
+
+/** How each operation ended: fulfilled, or the code Postgres gave its failure (`40P01` for a deadlock). */
+const endings = async (operations: Promise<unknown>[]) =>
+  (await Promise.allSettled(operations)).map((ending) =>
+    ending.status === "fulfilled" ? "fulfilled" : (postgresCode(ending.reason) ?? String(ending.reason)),
+  );
+
+/** A connection of the test that holds what `lock` locks until `release`: the barrier of a race test (#293). */
+async function holding(lock: string, values: unknown[]) {
+  const holder = await db.$client.connect();
+  await holder.query("begin");
+  await holder.query(lock, values);
+  let released = false;
+  const release = async () => {
+    if (released) return;
+    released = true;
+    await holder.query("commit");
+    holder.release();
+  };
+  onTestFinished(release);
+  return { release };
+}
+
+// fails if: a page of changes puts a folder's files back on the work list in the order of the changes while a batch
+// that read the folder puts them on it in the order of the listing, the two holding the connector's row shared, and
+// Postgres aborts one as a deadlock (#293)
+it("a page of changes and a batch that reads a folder whose files it puts back on the work list both end without a deadlock", async () => {
+  const ownService = await service();
+  const { deps } = ownService;
+  const sync = await load(ownService, [handbook, node(ACME_DRIVE.board)]);
+  drive.move(ACME_DRIVE.holidays, ACME_DRIVE.board);
+  await changes(deps, sync);
+  expect((await nodeOf(deps, holidays))?.status).toBe("pending");
+  // The listing gives the calendar before the offices; the changes give the offices first.
+  drive.move(ACME_DRIVE.offices, ACME_DRIVE.holidays);
+  drive.move(ACME_DRIVE.calendar, ACME_DRIVE.holidays);
+
+  // The barrier: the offices' node, so the page stops at it, and the batch, past the calendar, queues behind the page.
+  const { release } = await holding(
+    "select id from drive_node where workspace_id = $1 and connector_id = $2 and node_id = $3 for update",
+    [workspaceId, connectorId, node(ACME_DRIVE.offices)],
+  );
+  const page = findDriveChanges(deps, { ...sync, after: null });
+  await finishedBeforeWaiters(page, 1);
+  const batch = syncDriveBatch(deps, sync);
+  await finishedBeforeWaiters(batch, 2);
+  await release();
+
+  expect(await endings([page, batch])).toEqual(["fulfilled", "fulfilled"]);
+});
+
+// fails if: two attempts of the restart after a lost cursor at once both hold the connector's row shared and both write
+// it after, and Postgres aborts one as a deadlock (#293)
+it("two attempts at once of the restart after a lost cursor both end without a deadlock", async () => {
+  const ownService = await service();
+  const older = await load(ownService, [handbook]);
+  const newSyncId = newDriveSyncId(ownService.deps);
+
+  // The barrier: the connector's row held shared, as an owner's write held it, so the first attempt stops at its write.
+  const { release } = await holding("select id from connector where workspace_id = $1 and id = $2 for share", [
+    workspaceId,
+    connectorId,
+  ]);
+  const first = restartDriveSync(ownService.deps, { ...older, newSyncId });
+  await finishedBeforeWaiters(first, 1);
+  const second = restartDriveSync(ownService.deps, { ...older, newSyncId });
+  await finishedBeforeWaiters(second, 2);
+  await release();
+
+  expect(await endings([first, second])).toEqual(["fulfilled", "fulfilled"]);
+  expect(await Promise.all([first, second])).toEqual(["restarted", "restarted"]);
+  expect(ownService.syncs.map((each) => each.syncId)).toEqual([older.syncId, newSyncId, newSyncId]);
 });
 
 // fails if: an attempt of a cycle that read a page before another attempt moved the cursor past it still writes what
@@ -675,4 +755,26 @@ it("a cycle of one workspace's connector leaves another workspace's connector as
   expect((await nodeOf(ownService.deps, vacation))?.status).toBe("removed");
   expect((await nodeOf(otherService.deps, vacation, theirs))?.status).toBe("done");
   expect(await readConnectorSync(otherService.deps, theirs)).toEqual(theirsBefore);
+});
+
+// fails if: the restart after a lost cursor locks the connector by its id alone, so one workspace's call with another
+// workspace's connector and sync starts that connector's sync again
+it("a restart after a lost cursor asked from one workspace leaves another workspace's connector as it was", async () => {
+  const theirs = { workspaceId: otherWorkspaceId, connectorId: otherConnectorId };
+  const ownService = await service();
+  const otherService = await service({ connector: theirs });
+  await load(ownService, [handbook]);
+  const theirSync = await load(otherService, [handbook]);
+  const theirsBefore = await readConnectorSync(otherService.deps, theirs);
+
+  const restart = await restartDriveSync(ownService.deps, {
+    ...theirSync,
+    workspaceId,
+    newSyncId: newDriveSyncId(ownService.deps),
+  });
+
+  expect(restart).toBe("superseded");
+  expect(theirsBefore?.status).toBe("synced");
+  expect(await readConnectorSync(otherService.deps, theirs)).toEqual(theirsBefore);
+  expect(ownService.syncs).toHaveLength(1);
 });
