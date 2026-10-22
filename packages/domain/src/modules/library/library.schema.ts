@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -179,6 +180,12 @@ export const connection = pgTable(
      * recorded, so an older one answering late does not write over a newer. Null until the first reconnection.
      */
     credentialGrant: bigint("credential_grant", { mode: "number" }),
+    /**
+     * A reconnection changed the account and the Connectors have not confirmed they load the Connection again (#255):
+     * set in the transaction that records the new account, compared with the one the row showed under its lock, and
+     * cleared only by the confirmation of the reconnection still recorded, so no lost, repeated or late word skips it.
+     */
+    fullLoadPending: boolean("full_load_pending").notNull().default(false),
   },
   (table) => [
     // The target of the composite foreign key of an OAuth state that reconnects the Connection (#255).

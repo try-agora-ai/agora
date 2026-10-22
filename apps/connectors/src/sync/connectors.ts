@@ -131,12 +131,18 @@ async function rootsOf(
 /**
  * The roots through the connector's token. A connector that needed reconnecting and reads its source again has a
  * credential that works (#255): an Owner reconnected it and the word did not reach the Connectors, or the provider
- * takes the token again; it is authorized again, and its sync goes on.
+ * takes the token again; it is authorized again, and its sync goes on. Google Drive, which takes another account, loads
+ * its selection again, as for a reconnection with another account: without the word, the Connectors cannot know the
+ * account stayed the same, and a full load too many costs less than the old account's reads kept for the new one.
  */
 async function readRoots(deps: Deps, row: ConnectorRow) {
   const roots = await rootsOf(deps, row);
   if (roots.ok && row.connectionState === "needs_reconnecting") {
-    await reconnectConnector(deps, { workspaceId: row.workspaceId, connectorId: row.id });
+    await reconnectConnection(deps, {
+      workspaceId: row.workspaceId,
+      connectorId: row.id,
+      accountChanged: row.provider === "google_drive",
+    });
   }
   return roots;
 }

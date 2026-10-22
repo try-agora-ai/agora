@@ -12,6 +12,7 @@ import {
   insertSourceConnection,
   setReconnectedConnection,
 } from "./connections.repo.ts";
+import { askFullLoad } from "./full-load.ts";
 import { logConnectionStep } from "./library-log.ts";
 import { hashOAuthState, oauthRedirectUri } from "./oauth-state.ts";
 
@@ -173,13 +174,14 @@ async function reconnect(
     // ADR-0026, as for a new Connection: the role read again under the workspace row, in the transaction that writes.
     const role = await holdActiveRole(tx, auth, auth.userId);
     if (!role || !canManageLibrary({ role })) return "forbidden" as const;
-    const written = await setReconnectedConnection(tx, auth, {
-      id: connection.id,
-      now,
-      account: replaced.value.account,
-      grant: replaced.value.grant,
-    });
-    return written ? ("recorded" as const) : ("superseded" as const);
+    return (
+      (await setReconnectedConnection(tx, auth, {
+        id: connection.id,
+        now,
+        account: replaced.value.account,
+        grant: replaced.value.grant,
+      })) ?? ("superseded" as const)
+    );
   });
   if (recorded === "forbidden") {
     // The tokens of a person demoted during the exchange are not read: the credential is marked invalid, renewed or
@@ -202,10 +204,13 @@ async function reconnect(
   if (recorded === "superseded")
     return ok({ connectionId: connection.id, provider: input.provider, reconnected: true });
   // The credential works again; the Connectors leave "needs reconnecting" and resume its cycles from where they were,
-  // or, for Google Drive with another account, load it again: what the old account read is not the new one's.
-  const accountChanged = replaced.value.account.id !== connection.accountId;
-  const resumed = await deps.librarySources.reconnected(auth.workspaceId, connection.id, accountChanged);
-  if (!resumed.ok) return err({ code: "provider_unavailable" });
+  // or, for Google Drive with another account, load it again: what the old account read is not the new one's. The
+  // load is a state of the row, not of this word: it stays pending until the Connectors take it, so a word lost, sent
+  // twice, or computed while another reconnection was recorded asks for it again rather than never.
+  const resumed = recorded.fullLoadPending
+    ? await askFullLoad(deps, auth, { id: connection.id, grant: replaced.value.grant })
+    : (await deps.librarySources.reconnected(auth.workspaceId, connection.id, false)).ok;
+  if (!resumed) return err({ code: "provider_unavailable" });
   return ok({ connectionId: connection.id, provider: input.provider, reconnected: true });
 }
 

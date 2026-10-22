@@ -162,6 +162,13 @@
       "when": 1792523932409,
       "tag": "0022_connection_credential_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1792529348727,
+      "tag": "0023_connection_full_load_pending",
+      "breakpoints": true
     }
   ]
 }

@@ -159,14 +159,15 @@ export async function insertSourceConnection(
 
 /**
  * The Connection was reconnected (#255): the person who did it, when, and the account that authorized now. The
- * credential is the same; the vault replaced its tokens. False when a newer reconnection is recorded already.
+ * credential is the same; the vault replaced its tokens. Whether the Connectors owe it a full load now; undefined when a
+ * newer reconnection is recorded already.
  */
 export async function setReconnectedConnection(
   tx: Tx,
   auth: AuthContext,
   row: { id: string; now: Date; account: ConnectedAccount; grant: number },
-): Promise<boolean> {
-  const updated = await tx
+): Promise<{ fullLoadPending: boolean } | undefined> {
+  const [updated] = await tx
     .update(connection)
     .set({
       connectedBy: auth.userId,
@@ -175,6 +176,9 @@ export async function setReconnectedConnection(
       accountName: row.account.name,
       accountEmail: row.account.email,
       credentialGrant: row.grant,
+      // The account the row shows as the update locks it, not one read before the exchange: a reconnection recorded
+      // meanwhile is the one this one changes from. A load still pending stays pending.
+      fullLoadPending: sql`${connection.fullLoadPending} or ${connection.accountId} is distinct from ${row.account.id}`,
     })
     .where(
       and(
@@ -184,8 +188,29 @@ export async function setReconnectedConnection(
         or(isNull(connection.credentialGrant), lt(connection.credentialGrant, row.grant)),
       ),
     )
-    .returning({ id: connection.id });
-  return updated.length === 1;
+    .returning({ fullLoadPending: connection.fullLoadPending });
+  return updated;
+}
+
+/**
+ * The Connectors confirmed they took the reconnection of authorization `grant` (#255): its full load, if one was
+ * pending, is theirs now. A newer reconnection recorded since keeps it pending, for its own word to carry.
+ */
+export async function confirmFullLoad(
+  db: Db | Tx,
+  auth: AuthContext,
+  row: { id: string; grant: number },
+): Promise<void> {
+  await db
+    .update(connection)
+    .set({ fullLoadPending: false })
+    .where(
+      and(
+        inWorkspace(connection.workspaceId, auth),
+        eq(connection.id, row.id),
+        eq(connection.credentialGrant, row.grant),
+      ),
+    );
 }
 
 /**
@@ -199,6 +224,9 @@ export type SyncedConnectionRecord = {
   dataSourceId: string | null;
   credentialId: string;
   accountId: string | null;
+  /** The authorization the row shows, and whether a reconnection left the Connectors a full load of it to take. */
+  credentialGrant: number | null;
+  fullLoadPending: boolean;
 };
 
 /** The active Connection to Notion or Google Drive `connectionId` of the caller's workspace, if there is one. */
@@ -213,6 +241,8 @@ export async function findSyncedConnection(
       kind: connection.kind,
       credentialId: connection.credentialId,
       accountId: connection.accountId,
+      credentialGrant: connection.credentialGrant,
+      fullLoadPending: connection.fullLoadPending,
     })
     .from(connection)
     .where(
