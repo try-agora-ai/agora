@@ -1,25 +1,59 @@
-import type { RoomEvent } from "@agora/contracts";
+import type { CitationStatesResponse, RoomEvent } from "@agora/contracts";
 
 type Citation = NonNullable<Extract<RoomEvent, { type: "message.posted" }>["payload"]["citations"]>[number];
 
 export type Source = Citation["sourceKind"];
 
-/** A source an agent's reply cites (#250), as the screen shows it: `href` is `null` when there is nothing to open. */
-export type CitedSource = { number: number; source: Source; title: string; snippet: string; href: string | null };
+/** #285: what a citation is now, read apart from the log. */
+export type CitationState = CitationStatesResponse["messages"][number]["citations"][number];
+
+/**
+ * A source an agent's reply cites (#250), as the screen shows it: `href` is `null` when there is nothing to open.
+ * #285: `location` is where the document is, when known; `deleted`, that it left its source, and then nothing opens.
+ */
+export type CitedSource = {
+  number: number;
+  source: Source;
+  title: string;
+  snippet: string;
+  href: string | null;
+  location: string | null;
+  deleted: boolean;
+};
 
 /** Where each source sits, in the words of the screen (pen.dev: Conversation / Citation card, Location). */
 export const SOURCE_NAMES: Record<Source, string> = { notion: "Notion", google_drive: "Google Drive", file: "Files" };
 
+/** pen.dev: Conversation / Citation card, State=Missing: the badge of a document deleted at its source (#285). */
+export const DELETED_LABELS: Record<Source, string> = {
+  notion: "Deleted in Notion",
+  google_drive: "Deleted in Google Drive",
+  file: "Deleted from Files",
+};
+
+/** "Notion · Product wiki": the source, and where the document is in it when known. */
+export const locationOf = (cited: CitedSource) =>
+  cited.location === null ? SOURCE_NAMES[cited.source] : `${SOURCE_NAMES[cited.source]} · ${cited.location}`;
+
 /**
  * The sources of a reply in the order of their numbers, each once. A page opens at its source; a file sent opens
- * through the API, which checks the person reads the Room before it redirects (#250).
+ * through the API, which checks the person reads the Room before it redirects (#250). #285: `states` says what each is
+ * now; a document deleted at its source opens nothing.
  */
-export function citedSources(roomId: string, seq: number, citations: Citation[]): CitedSource[] {
+export function citedSources(
+  roomId: string,
+  seq: number,
+  citations: Citation[],
+  states: ReadonlyMap<number, CitationState> = new Map(),
+): CitedSource[] {
   const byNumber = new Map<number, CitedSource>();
   for (const citation of citations) {
     if (byNumber.has(citation.number)) continue;
-    const href =
-      citation.sourceKind === "file"
+    const state = states.get(citation.number);
+    const deleted = state?.deletedAtSource ?? false;
+    const href = deleted
+      ? null
+      : citation.sourceKind === "file"
         ? citation.fileId === null
           ? null
           : `/api/rooms/${roomId}/messages/${seq}/citations/${citation.number}/file`
@@ -30,6 +64,8 @@ export function citedSources(roomId: string, seq: number, citations: Citation[])
       title: citation.title,
       snippet: citation.snippet,
       href,
+      location: state?.location ?? null,
+      deleted,
     });
   }
   return [...byNumber.values()].sort((a, b) => a.number - b.number);

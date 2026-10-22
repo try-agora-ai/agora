@@ -47,6 +47,7 @@ export const roomCollectionRoutes = (deps: Deps) =>
           name: linked.name,
           linkedBy: toPublicId("user", linked.linkedBy),
           linkedAt: linked.linkedAt.toISOString(),
+          connectionKinds: linked.connectionKinds,
         })),
       };
       return c.json(body, 200);
@@ -59,7 +60,12 @@ export const roomCollectionRoutes = (deps: Deps) =>
       );
       if (!result.ok) return problem(c, roomCollectionProblem(result.error));
       const body: LinkableCollectionListResponse = {
-        collections: result.value.map((record) => ({ id: toPublicId("collection", record.id), name: record.name })),
+        collections: result.value.map((record) => ({
+          id: toPublicId("collection", record.id),
+          name: record.name,
+          connectionKinds: record.connectionKinds,
+          itemCount: record.itemCount,
+        })),
       };
       return c.json(body, 200);
     })

@@ -737,6 +737,7 @@ model {
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
   agora.api.library -> agora.core.index 'lista data sources e filhos de um nó; confere que os nós escolhidos existem; remove data source'
+  agora.api.library -> agora.core.index 'confere quais documentos citados nas respostas ainda estão no índice, uma vez por data source, na hora da leitura (#285, ADR-0048)'
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.connectors 'envia arquivos e lista o estado de cada um (HTTP interno, com token; ADR-0046)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'

@@ -1,6 +1,7 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useCitationStates } from "@/hooks/use-citation-states.ts";
 import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
@@ -195,6 +196,7 @@ export function RoomView({
   // #20: a line for each run that stopped or failed, for everyone; Dismiss for who asked and the Room's admins, whom
   // the API checks again. #233: Try again for the same people, except on a run someone asked to stop.
   const attention = useRunsNeedingAttention({ client, roomId: room.id, events: log.events });
+  const citationStates = useCitationStates({ client, roomId: room.id, events: log.events });
   const notices = attention.runs.map((run) => {
     const mayAct = !readOnly && (people.isAdmin || run.requestedBy === user.id);
     return {
@@ -291,6 +293,7 @@ export function RoomView({
         />
         {banner}
         <RoomConversation
+          citationStates={citationStates}
           log={log}
           roomId={room.id}
           user={user}

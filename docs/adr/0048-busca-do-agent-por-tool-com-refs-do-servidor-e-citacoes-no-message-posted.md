@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-19
-Origem: #250. Aplica o épico #2 ("Decisões já tomadas": só a tool `search_library`; citação como a Dust faz com o Notion, D15), os ADRs 0034 a 0038 (run, post retido, limites, telemetria), o ADR-0042 (filtro obrigatório no Core) e o ADR-0047 (Collections da Room).
+Origem: #250. Emendado pela #285 (2026-10-20): o estado da citação lido na hora e o local do documento. Aplica o épico #2 ("Decisões já tomadas": só a tool `search_library`; citação como a Dust faz com o Notion, D15), os ADRs 0034 a 0038 (run, post retido, limites, telemetria), o ADR-0042 (filtro obrigatório no Core) e o ADR-0047 (Collections da Room).
 
 ## Contexto
 
@@ -19,6 +19,10 @@ O agent decide o que buscar e só alcança o índice por tools (#2). A porta `Ag
 - **Arquivo citado abre pela API.** `GET /rooms/:roomId/messages/:seq/citations/:number/file` confere que a pessoa lê a Room (`openRoomForReading`, que registra a abertura do Owner, ADR-0031) e que a citação é de arquivo, de uma mensagem dessa Room, e redireciona (302, `no-store`) ao endereço que os Connectors dão (`GET /v1/files/:fileId/url`): um GET assinado no bucket por 5 minutos (AWS Signature Version 4 na query). O endereço (protocolo, host, porta e caminho) é o que o próprio `S3Client` monta para o `GetObject` do objeto, lido por um middleware antes da assinatura e da rede; só a assinatura é nossa. Assim ele segue as regras do SDK: bucket com ponto em HTTPS vai no caminho, o caminho do endpoint é mantido, e `forcePathStyle` é respeitado. Quem não lê a Room recebe 404, como para uma citação que não existe.
 - **O Run Worker chama o Core** com o próprio token (`run-worker` em `CORE_CALLER_TOKENS`; `CORE_URL` e `CORE_RUN_WORKER_TOKEN`, opcionais juntos).
 - **Observabilidade (ADR-0014, ADR-0038).** Cada chamada de tool é um span `execute_tool <tool>` com `gen_ai.tool.name`, `agora.tool.result_count` e `agora.run.id`, filho do span do modelo; a barreira de saída aceita esse nome só com o nome de tool do código. O log "run tool called" leva a tool, a duração, os resultados e o desfecho (`found`, `empty`, `no_collection`, `limit_reached`). Contadores: `agora.run.tool.call.count` por tool e resultado, `agora.run.citation.count` e `agora.run.citation.dropped` (refs marcadas que o run não recebeu). Os dois contam toda resposta postada que marcou alguma ref, também a que só marcou refs desconhecidas. Nenhum leva consulta, título nem trecho.
+- **Estado da citação, lido na hora (#285).** O `message.posted` não muda (eventos não são alterados), então "apagado na origem" e o local do documento não entram nele. `GET /rooms/:roomId/citations?seqs=…` (até 50 seqs, uma página do log) devolve, para quem lê a Room (`requireRoomAccess`; os demais recebem 404), cada citação das respostas pedidas com `location` e `deletedAtSource`. A web pede uma vez por resposta, quando ela aparece, uma página por chamada; sem resposta, a citação fica como foi postada.
+  - **Apagado na origem vem do Core.** O caso de uso (`listCitationStates`) pergunta ao Core, pela porta `LibraryIndex.findNodes`, quais documentos citados ainda estão no índice: uma chamada por data source citado (até 256 ids por vez), nunca uma por citação, fora de transação. O documento que não está mais lá, ou cujo data source o workspace não tem, é `deletedAtSource`. É o Core porque é ele que diz o que o agent ainda encontra, e vale igual para as três fontes: hoje a varredura do Notion (ADR-0049) tira do Core o que sumiu, e o que o Drive incremental (#254) e a remoção de arquivos tirarem dele aparece sem mudar nada aqui; os Connectors só conhecem os nós do Notion e do Drive, cada um numa tabela, e pediriam uma rota nova.
+  - **O local vem da Connection, no banco da API.** O data source da citação leva à Connection do mesmo workspace: no Notion, o workspace que autorizou (`account_name`); no Drive, a conta Google (`account_email`, ou o nome); num arquivo enviado, nenhum, porque ninguém guarda quem o enviou.
+  - **Limite:** o Core não diz por que o documento saiu; um documento tirado porque a raiz deixou a seleção também aparece como "Deleted in Notion".
 
 ## Alternativas rejeitadas
 
@@ -30,6 +34,9 @@ O agent decide o que buscar e só alcança o índice por tools (#2). A porta `Ag
 - **`@aws-sdk/s3-request-presigner` para assinar o endereço:** seria uma dependência nova, que a issue não autorizou; a assinatura por query é curta, o teste de unidade a prende ao exemplo publicado pela AWS e o de integração ao servidor S3 do `compose.yaml`. Montar o endereço à mão também foi rejeitado (1ª revisão do #282): divergia do SDK no bucket com ponto em HTTPS e no caminho do endpoint. Trocar pelo pacote é decisão do fundador.
 - **A API servir o arquivo, lendo dos Connectors:** o arquivo de até 50 MB passaria pela API; o endereço assinado deixa o bucket entregar.
 - **Tools obrigatórias na porta:** todo teste e caller existente teria de passar a lista vazia; ausente quer dizer o mesmo.
+- **Gravar no evento que o documento saiu da origem (#285):** eventos não mudam, e a resposta antiga mentiria depois de o documento voltar.
+- **Ler o estado do documento nos Connectors (#285):** só o Notion e o Drive têm nós lá, cada um com a sua tabela, os arquivos não; e o `removed` deles também não distingue apagado de fora da seleção. Seria uma rota nova nos Connectors para saber menos que o Core.
+- **Pôr o estado em cada evento do `GET /rooms/:roomId/events` e do SSE (#285):** a leitura do log passaria a depender do Core, e a Room deixaria de abrir com ele fora.
 
 ## Consequências
 
@@ -52,6 +59,7 @@ O agent decide o que buscar e só alcança o índice por tools (#2). A porta `Ag
 - `apps/connectors/src/adapters/s3-blob-store.unit.test.ts`: o endereço assinado é o do `S3Client`, numa matriz de path style, bucket com e sem ponto, HTTP e HTTPS, endpoint com e sem caminho, porta, IP e o endpoint da AWS.
 - `apps/connectors/src/adapters/s3-presign.unit.test.ts` e `apps/connectors/src/http/files.int.test.ts`: a assinatura bate com o exemplo da AWS; o endereço baixa o arquivo do S3 do compose, a adulteração é recusada, e outro workspace recebe 404.
 - `apps/run-worker/src/telemetry.int.test.ts` (palavra-canário de ponta a ponta, com API e worker em processos), `packages/telemetry/src/trace-tool-call.unit.test.ts` e `tool-metrics.unit.test.ts`.
+- #285: `packages/domain/src/modules/library/citation-states.int.test.ts` (documento tirado do índice como apagado, o local de cada fonte, o evento sem mudança, uma pergunta ao Core por data source, 404 para quem não lê a Room e para outro workspace), `apps/api/src/routes/room-citations.routes.int.test.ts` (o contrato, 404 e a lista de seqs recusada antes do Core) e `apps/web/src/components/agora/room-citations.test.tsx` (a citação apagada não abre a origem e diz "Deleted in Notion"; cartão e lista com o local; uma chamada por página do log).
 
 ## Quando rever
 

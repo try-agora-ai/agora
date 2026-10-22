@@ -23,6 +23,39 @@ export const CitationFileParam = z.strictObject({
   number: z.coerce.number().int().positive(),
 });
 
+/**
+ * #285: query of `GET /rooms/:roomId/citations`: the seqs of the agents' replies whose citations to read, comma
+ * separated, at most a page of the log (50).
+ */
+export const CitationStatesQuery = z.strictObject({
+  seqs: z
+    .string()
+    .regex(/^[1-9]\d{0,15}(,[1-9]\d{0,15}){0,49}$/, { error: "List up to 50 seqs, separated by commas." })
+    .transform((seqs) => [...new Set(seqs.split(",").map(Number))]),
+});
+
+/**
+ * #285: response of `GET /rooms/:roomId/citations`: what each citation of the replies asked for is now, read when
+ * asked and never kept in the event. `location`: where the document is (the workspace of Notion, the Google account of
+ * Drive), `null` for a file sent. `deletedAtSource`: the document left its source, and the citation opens nothing. A
+ * seq that is not an agent's reply with citations is left out.
+ */
+export const CitationStatesResponse = z.strictObject({
+  messages: z.array(
+    z.strictObject({
+      seq: z.number().int().positive(),
+      citations: z.array(
+        z.strictObject({
+          number: z.number().int().positive(),
+          location: z.string().nullable(),
+          deletedAtSource: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+});
+export type CitationStatesResponse = z.infer<typeof CitationStatesResponse>;
+
 const RoomSummary = z.strictObject({
   id: RoomId,
   name: z.string(),

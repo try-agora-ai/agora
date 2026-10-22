@@ -51,9 +51,19 @@ export const CollectionResponse = z.strictObject({
 });
 export type CollectionResponse = z.infer<typeof CollectionResponse>;
 
-/** Response of `GET /collections`: an Owner gets every Collection; a member, the ones they have access to. */
+/**
+ * Response of `GET /collections`: an Owner gets every Collection; a member, the ones they have access to. #285: for
+ * an Owner, how many people were given access (Owners always have it) and how many Rooms each is in; `null` for a
+ * member, whose count of Rooms would take ones they are not in. The default reads an answer of an API from before
+ * #285, while the web and the API are deployed apart.
+ */
 export const CollectionListResponse = z.strictObject({
-  collections: z.array(CollectionResponse),
+  collections: z.array(
+    CollectionResponse.extend({
+      peopleWithAccess: z.number().int().min(0).nullable().default(null),
+      roomCount: z.number().int().min(0).nullable().default(null),
+    }),
+  ),
   /** Whether the person asking may create Collections: "New Collection" shows only then. */
   canCreate: z.boolean(),
 });
@@ -102,16 +112,41 @@ export const RoomCollectionParam = z.strictObject({ roomId: RoomId, collectionId
 /** Body of `DELETE /rooms/:roomId/collections/:collectionId`: an admin of the Room unlinks the Collection. */
 export const UnlinkCollectionBody = z.strictObject({ eventId: z.uuid() });
 
-/** Response of `GET /rooms/:roomId/collections`, for whoever reads the Room: its Collections by name, and who linked each. */
+/**
+ * #285: the kinds of Connection the active items of a Collection come from, in the order a screen names them ("Notion,
+ * Google Drive and Files"). The default reads an answer of an API from before #285.
+ */
+const ConnectionKinds = z.array(z.enum(["notion", "google_drive", "files"])).default([]);
+
+/**
+ * Response of `GET /rooms/:roomId/collections`, for whoever reads the Room: its Collections by name, who linked each,
+ * and where its items come from (#285).
+ */
 export const RoomCollectionListResponse = z.strictObject({
   collections: z.array(
-    z.strictObject({ id: CollectionId, name: z.string(), linkedBy: UserId, linkedAt: z.iso.datetime() }),
+    z.strictObject({
+      id: CollectionId,
+      name: z.string(),
+      linkedBy: UserId,
+      linkedAt: z.iso.datetime(),
+      connectionKinds: ConnectionKinds,
+    }),
   ),
 });
 export type RoomCollectionListResponse = z.infer<typeof RoomCollectionListResponse>;
 
-/** Response of `GET /rooms/:roomId/collections/linkable`, for an admin of the Room: what "Add a Collection" offers. */
+/**
+ * Response of `GET /rooms/:roomId/collections/linkable`, for an admin of the Room: what "Add a Collection" offers, each
+ * with where its items come from and how many it has (#285; `null` from an API before it).
+ */
 export const LinkableCollectionListResponse = z.strictObject({
-  collections: z.array(z.strictObject({ id: CollectionId, name: z.string() })),
+  collections: z.array(
+    z.strictObject({
+      id: CollectionId,
+      name: z.string(),
+      connectionKinds: ConnectionKinds,
+      itemCount: z.number().int().min(0).nullable().default(null),
+    }),
+  ),
 });
 export type LinkableCollectionListResponse = z.infer<typeof LinkableCollectionListResponse>;
