@@ -12,6 +12,7 @@ import {
   type ConnectorRow,
   findConnector,
   hasQueuedUpsert,
+  lockConnector,
   lockSyncOwner,
   markNodeRemoving,
   type NotionNodeRow,
@@ -119,18 +120,22 @@ async function requeue(
  * on the work list again, for its read may have reached the Core before the removal; a node still waiting for it is
  * `removed` once the Core took it out. A removal that never answers (the network, the deadline) stays the node's mark:
  * the batch is tried again, and each sweep reads again a node still in place while the mark is there. A node whose
- * document is still on the queue is left for the next sweep, for the upsert would land after the removal.
+ * document is still on the queue is left for the next sweep, for the upsert would land after the removal. `paused` when
+ * the connector needs reconnecting (#255): checked under the connector's lock, which a pause takes too, so a removal is
+ * never asked once the connector is paused, even by a batch that read the connector before the pause.
  */
 async function removeNode(
   deps: Pick<Deps, "db" | "core" | "clock">,
   input: SyncWorkflowInput,
   row: ConnectorRow,
   node: NotionNodeRow,
-): Promise<{ ok: true; value: "removed" | "kept" | "superseded" } | { ok: false; error: SyncFailure }> {
+): Promise<{ ok: true; value: "removed" | "kept" | "superseded" | "paused" } | { ok: false; error: SyncFailure }> {
   const now = deps.clock.now();
   const removalId = uuidv7(now);
   const marked = await deps.db.transaction(async (tx) => {
-    if (!(await lockSyncOwner(tx, row.workspaceId, row.id, input.syncId))) return "superseded";
+    const locked = await lockConnector(tx, row.workspaceId, row.id);
+    if (locked?.syncId !== input.syncId) return "superseded";
+    if (locked.connectionState === "needs_reconnecting") return "paused";
     if (await hasQueuedUpsert(tx, row.workspaceId, row.dataSourceId, node.nodeId)) return "kept";
     return (await markNodeRemoving(tx, row.workspaceId, node.id, { removalId, now })) ?? "kept";
   });
@@ -195,7 +200,7 @@ export async function sweepNotionBatch(
     if (fate.kind === "gone") {
       const outcome = await removeNode(deps, input, row, node);
       if (!outcome.ok) return outcome;
-      if (outcome.value === "superseded") return { ok: true, value: "superseded" };
+      if (outcome.value === "superseded" || outcome.value === "paused") return { ok: true, value: outcome.value };
       if (outcome.value === "removed") removed += 1;
     } else if (fate.kind === "moved" || node.removalId !== null) {
       const parents = fate.kind === "moved" ? fate.parents : node.parents;

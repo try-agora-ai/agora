@@ -57,7 +57,7 @@ export function createDriveSyncActivities(deps: Deps) {
     async removeDriveBatch(
       input: SyncWorkflowInput,
       after: string | null,
-    ): Promise<"superseded" | { next: string | null; removed: number }> {
+    ): Promise<"superseded" | "paused" | { next: string | null; removed: number }> {
       const removed = await removeDriveBatch(deps, { ...input, after });
       if (!removed.ok) throw failure("drive removal failed", input, removed.error);
       return removed.value;

@@ -13,7 +13,7 @@ import { FakeVault } from "../testing/fake-vault.ts";
 import { HoldingProxy } from "../testing/holding-proxy.ts";
 import { sendUpsert } from "../upserts/upserts.ts";
 import { reconnectConnector } from "./connection-state.ts";
-import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
+import { ensureConnector, listConnectorRoots, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
 import { driveCursorsOf, driveNodesByNodeId } from "./drive.repo.ts";
 import { newDriveSyncId, restartDriveSync, startDriveCursors } from "./drive-cursors.ts";
 import { beginDriveCycle, findDriveChanges } from "./drive-cycle.ts";
@@ -157,7 +157,7 @@ async function removeAll(deps: Deps, sync: SyncWorkflowInput): Promise<number> {
   let removed = 0;
   for (;;) {
     const batch = await removeDriveBatch(deps, { ...sync, after });
-    if (!batch.ok || batch.value === "superseded") throw new Error(`The removals stopped: ${JSON.stringify(batch)}`);
+    if (!batch.ok || typeof batch.value === "string") throw new Error(`The removals stopped: ${JSON.stringify(batch)}`);
     removed += batch.value.removed;
     if (batch.value.next === null) return removed;
     after = batch.value.next;
@@ -856,4 +856,65 @@ it("a restart after a lost cursor asked from one workspace leaves another worksp
   expect(theirsBefore?.status).toBe("synced");
   expect(await readConnectorSync(otherService.deps, theirs)).toEqual(theirsBefore);
   expect(ownService.syncs).toHaveLength(1);
+});
+
+// fails if: the batch of removals of a connector that needs reconnecting takes a document out of the Core, which leaves
+// the search while the Connection is paused, or, reconnected, does not take out what a cycle marked before (#255)
+it("while the connector needs reconnecting, the removals a cycle marked wait, and reconnected they run", async () => {
+  const ownService = await service();
+  const sync = await load(ownService, [handbook]);
+  drive.trash(ACME_DRIVE.vacation);
+  await changes(ownService.deps, sync);
+  drive.refuseToken();
+  expect(await listConnectorRoots(ownService.deps, ours)).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  expect(await stateOf(ownService.deps)).toEqual({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "provider_unauthorized",
+  });
+
+  expect(await removeDriveBatch(ownService.deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+  expect(core.removed).toEqual([]);
+  expect(core.search("30 days of vacation")).toHaveLength(1);
+
+  await reconnect(ownService.deps);
+  expect(await removeAll(ownService.deps, sync)).toBe(1);
+
+  expect(core.removed).toEqual([vacation]);
+  expect(core.search("30 days of vacation")).toEqual([]);
+});
+
+// fails if: a batch of removals that read the connector before it was paused asks the Core to take out the batch's
+// next node once the connector needs reconnecting (#255)
+it("a batch of removals stops at the node after the connector was paused, and reconnected it takes that one out", async () => {
+  const proxy = await holdingRemovals();
+  try {
+    const ownService = await service({ coreUrl: proxy.url });
+    const sync = await load(ownService, [handbook]);
+    drive.trash(ACME_DRIVE.vacation);
+    drive.trash(ACME_DRIVE.calendar);
+    await changes(ownService.deps, sync);
+
+    const batch = removeDriveBatch(ownService.deps, { ...sync, after: null });
+    await expect.poll(() => proxy.holding, { timeout: 5_000, interval: 10 }).toBe(1);
+    drive.refuseToken();
+    expect(await listConnectorRoots(ownService.deps, ours)).toEqual({
+      ok: false,
+      error: { code: "source_unavailable" },
+    });
+    await proxy.release();
+
+    expect(await batch).toEqual({ ok: true, value: "paused" });
+    expect(core.removed).toHaveLength(1);
+    expect(core.search("30 days of vacation").length + core.search("December 24").length).toBe(1);
+
+    await reconnect(ownService.deps);
+    const rest = removeAll(ownService.deps, sync);
+    await expect.poll(() => proxy.holding, { timeout: 5_000, interval: 10 }).toBe(1);
+    await proxy.release();
+    expect(await rest).toBe(1);
+    expect(core.search("30 days of vacation")).toEqual([]);
+    expect(core.search("December 24")).toEqual([]);
+  } finally {
+    await proxy.close();
+  }
 });

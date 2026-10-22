@@ -748,3 +748,47 @@ it("while the connector needs reconnecting, the sweep takes nothing out, and rec
   expect(core.removed).toEqual([node(ACME.regional)]);
   expect(core.search("anniversary")).toEqual([]);
 });
+
+// fails if: a sweep's batch that began while the connector was authorized takes a document out of the Core once a
+// cycle paused the connector, which leaves the search while the Connection is paused, or, reconnected, the sweep does
+// not take it out (#255)
+it("a sweep's batch that finds the connector paused while it reads Notion takes nothing out until a reconnection", async () => {
+  let armed = false;
+  let paused = false;
+  const connectors = await service({
+    wrap: (api) => ({
+      ...api,
+      page: async (id) => {
+        if (armed && !paused && id === ACME.regional) {
+          // The sweep holds its token and has read the connector; meanwhile the vault stops giving the credential, and
+          // a cycle pauses the connector.
+          paused = true;
+          vault.revoke(toPublicId("credential", credentialId));
+          expect(await findNotionChanges(connectors.deps, sync)).toEqual({ ok: true, value: "paused" });
+        }
+        return api.page(id);
+      },
+    }),
+  });
+  const sync = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+  expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+  await connectors.deliver();
+  notion.trashPage(ACME.regional);
+  armed = true;
+
+  expect(await sweepNotionBatch(connectors.deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+  expect(paused).toBe(true);
+  expect(await stateOf(connectors.deps)).toEqual({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "credential_invalid",
+  });
+  expect(core.removed).toEqual([]);
+  expect(core.search("anniversary")).toHaveLength(1);
+
+  vault.replace(toPublicId("credential", credentialId), NOTION_TOKEN);
+  await reconnect(connectors.deps);
+  expect(await sweep(connectors.deps, sync)).toBe(1);
+
+  expect(core.removed).toEqual([node(ACME.regional)]);
+  expect(core.search("anniversary")).toEqual([]);
+});
