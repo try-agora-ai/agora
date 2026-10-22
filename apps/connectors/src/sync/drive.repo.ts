@@ -104,25 +104,6 @@ async function insertDriveNodes(
   }
 }
 
-/** The selected roots `nodeIds` as an earlier sync put them on its work list, with their kind (#255). */
-export async function selectedDriveRoots(
-  tx: Tx,
-  workspaceId: string,
-  connectorId: string,
-  nodeIds: string[],
-): Promise<{ nodeId: string; kind: DriveNodeRow["kind"] }[]> {
-  return tx
-    .select({ nodeId: driveNode.nodeId, kind: driveNode.kind })
-    .from(driveNode)
-    .where(
-      and(
-        eq(driveNode.workspaceId, workspaceId),
-        eq(driveNode.connectorId, connectorId),
-        inArray(driveNode.nodeId, nodeIds),
-      ),
-    );
-}
-
 /** #254: the connector's nodes among `nodeIds`, whatever their sync or status, read 1,000 ids at a time. */
 export async function driveNodesByNodeId(
   db: Db | Tx,

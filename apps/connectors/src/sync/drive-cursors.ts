@@ -1,4 +1,5 @@
 import { uuidv7 } from "@agora/domain/ids";
+import type { Tx } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
 import { driveIdOf } from "../drive/read.ts";
 import { type DriveApi, DriveApiError, type DriveFile } from "../ports/drive-api.ts";
@@ -7,7 +8,7 @@ import { syncWorkflowId } from "../queues.ts";
 import { pausedFor } from "./connection-state.ts";
 import { type DriveNodeRow, driveNodesByNodeId, queueDriveNodes, replaceDriveCursors } from "./drive.repo.ts";
 import { asOwner, driveFor, driveInterruption, ownedConnector, type Step, syncLogFields } from "./drive-sync.ts";
-import { findConnector, lockSyncOwner, startConnectorSync } from "./sync.repo.ts";
+import { type ConnectorRow, findConnector, lockSyncOwner, startConnectorSync } from "./sync.repo.ts";
 
 // #254: the cursors of a Google Drive connector's sync in Drive's changes, as Dust's connector keeps them
 // (temporal/activities/incremental_sync.ts, commit 8320e01b96ba8533f2771360004e50733a2682db; the code here is ours): one
@@ -89,6 +90,35 @@ export async function startDriveCursors(
   return { ok: true, value: owned ? "done" : "superseded" };
 }
 
+/**
+ * Starts the sync `syncId` of the connector's selection as a full read, in the transaction `tx` that holds the
+ * connector: each selected root goes back on its work list, the sync takes its own cursors before its load reads Drive,
+ * and the load's end takes out of the Core what it did not find. After a lost cursor, and after a reconnection with
+ * another account (#255), whose load reaches only what that account sees.
+ */
+export async function startDriveFullRead(
+  tx: Tx,
+  row: ConnectorRow,
+  sync: { syncId: string; now: Date },
+): Promise<void> {
+  const roots = (await driveNodesByNodeId(tx, row.workspaceId, row.id, row.selection)).flatMap((node) =>
+    node.parents.length === 1 && node.kind !== "file"
+      ? [{ nodeId: node.nodeId, kind: node.kind, parents: [node.nodeId] }]
+      : [],
+  );
+  await startConnectorSync(tx, row.workspaceId, row.id, {
+    syncId: sync.syncId,
+    selection: row.selection,
+    now: sync.now,
+  });
+  await queueDriveNodes(tx, row.workspaceId, row.id, {
+    syncId: sync.syncId,
+    now: sync.now,
+    ids: () => uuidv7(sync.now),
+    items: roots,
+  });
+}
+
 /** An id for the sync that starts again after a lost cursor, taken once and kept in the workflow's history. */
 export function newDriveSyncId(deps: Pick<Deps, "clock">): string {
   return uuidv7(deps.clock.now());
@@ -111,18 +141,7 @@ export async function restartDriveSync(
     if (!(await lockSyncOwner(tx, input.workspaceId, input.connectorId, input.syncId))) return "superseded" as const;
     const row = await findConnector(tx, input.workspaceId, input.connectorId);
     if (!row) return "superseded" as const;
-    const roots = (await driveNodesByNodeId(tx, row.workspaceId, row.id, row.selection)).flatMap((node) =>
-      node.parents.length === 1 && node.kind !== "file"
-        ? [{ nodeId: node.nodeId, kind: node.kind, parents: [node.nodeId] }]
-        : [],
-    );
-    await startConnectorSync(tx, row.workspaceId, row.id, { syncId: input.newSyncId, selection: row.selection, now });
-    await queueDriveNodes(tx, row.workspaceId, row.id, {
-      syncId: input.newSyncId,
-      now,
-      ids: () => uuidv7(now),
-      items: roots,
-    });
+    await startDriveFullRead(tx, row, { syncId: input.newSyncId, now });
     return "switched" as const;
   });
   if (switched === "superseded") return "superseded";

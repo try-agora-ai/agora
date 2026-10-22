@@ -8,7 +8,8 @@ import { DriveApiError } from "../ports/drive-api.ts";
 import { NotionApiError } from "../ports/notion-api.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { needReconnecting, reconnectConnector } from "./connection-state.ts";
-import { countDriveDocuments, queueDriveNodes, selectedDriveRoots } from "./drive.repo.ts";
+import { countDriveDocuments, queueDriveNodes } from "./drive.repo.ts";
+import { startDriveFullRead } from "./drive-cursors.ts";
 import { driveFor, finishDriveSync } from "./drive-sync.ts";
 import { finishNotionSync, notionFor } from "./notion-sync.ts";
 import {
@@ -149,8 +150,9 @@ async function readRoots(deps: Deps, row: ConnectorRow) {
 
 /**
  * An Owner reconnected the Connection (#255). Google Drive reconnected with another account loads the selection again,
- * through a new sync, as a new connection would: what the old account read is not taken as read by the new one, and
- * the new one reads only what it sees. With the same account, or for Notion, which keeps its workspace, the waiting
+ * through a new sync that is #254's full read, as after a lost cursor: what the old account read is not taken as read
+ * by the new one, the new one reads only what it sees and takes its own cursors, and the load's end takes out of the
+ * Core what it does not see. With the same account, or for Notion, which keeps its workspace, the waiting
  * sync goes on from its work list. A Connection without a connector yet has nothing to resume.
  */
 export async function reconnectConnection(
@@ -166,14 +168,7 @@ export async function reconnectConnection(
   const reconnected = await reconnectConnector(deps, key, async (tx, row) => {
     if (row.provider !== "google_drive" || row.selection.length === 0) return undefined;
     const syncId = uuidv7(now);
-    const roots = await selectedDriveRoots(tx, input.workspaceId, input.connectorId, row.selection);
-    await startConnectorSync(tx, input.workspaceId, input.connectorId, { syncId, selection: row.selection, now });
-    await queueDriveNodes(tx, input.workspaceId, input.connectorId, {
-      syncId,
-      now,
-      ids: () => uuidv7(now),
-      items: roots.map((root) => ({ ...root, parents: [root.nodeId] })),
-    });
+    await startDriveFullRead(tx, row, { syncId, now });
     return syncId;
   });
   if (!reconnected.ok || reconnected.newSyncId === undefined) return;
