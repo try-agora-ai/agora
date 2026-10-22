@@ -13,8 +13,9 @@ use sqlx::postgres::PgPoolOptions;
 use crate::cipher::{Cipher, CipherError, Context, Field};
 use crate::config::Config;
 use crate::contract::{
-    AccessTokenResponse, ConnectedAccount, CredentialMetadata, CredentialRequest, ReplaceTokensRequest,
-    RetireCredentialResponse, Secret, StoreCredentialRequest, StoreCredentialResponse, Tokens,
+    AccessTokenResponse, ConnectedAccount, CredentialMetadata, CredentialRequest, InvalidateCredentialRequest,
+    InvalidateCredentialResponse, ReplaceTokensRequest, RetireCredentialResponse, Secret, StoreCredentialRequest,
+    StoreCredentialResponse, Tokens,
 };
 use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
 use crate::oauth::{OAuth, OAuthError};
@@ -43,6 +44,8 @@ pub enum VaultError {
     CodeRefused,
     /// The provider did not answer as OAuth says; the reason, never the answer.
     ProviderUnavailable(&'static str),
+    /// A reconnection asked for the credential's account, and the provider authorized another (#255).
+    AccountMismatch,
 }
 
 impl fmt::Display for VaultError {
@@ -58,6 +61,7 @@ impl fmt::Display for VaultError {
             Self::ProviderNotConfigured => write!(f, "the provider is not configured"),
             Self::CodeRefused => write!(f, "the provider refused the code"),
             Self::ProviderUnavailable(reason) => write!(f, "provider unavailable: {reason}"),
+            Self::AccountMismatch => write!(f, "the provider authorized another account"),
         }
     }
 }
@@ -247,6 +251,17 @@ impl Vault {
         .await?
         .ok_or(VaultError::NotFound)?;
         Ok(metadata(row))
+    }
+
+    /// Marks the credential invalid while it holds the tokens of `grant` (#255), renewed or not; a credential reconnected
+    /// since, or that this workspace has not, stays as it is.
+    pub async fn invalidate(
+        &self,
+        request: InvalidateCredentialRequest,
+    ) -> Result<InvalidateCredentialResponse, VaultError> {
+        let invalidated =
+            store::invalidate_grant(&self.pool, request.workspace_id, request.credential_id, request.grant).await?;
+        Ok(InvalidateCredentialResponse { invalidated })
     }
 
     pub async fn retire(&self, request: CredentialRequest) -> Result<RetireCredentialResponse, VaultError> {

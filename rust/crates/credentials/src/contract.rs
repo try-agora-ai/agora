@@ -179,6 +179,44 @@ pub struct ConnectResponse {
     pub account: ConnectedAccount,
 }
 
+/// The reconnection of a Connection (#255): the code of a new authorization, exchanged for tokens that replace the
+/// credential's. With `same_account`, an account other than the credential's is refused and nothing changes: a Notion
+/// Connection stays with its workspace.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReconnectRequest {
+    pub workspace_id: WorkspaceId,
+    pub credential_id: CredentialId,
+    pub provider: Provider,
+    pub code: Secret,
+    pub redirect_uri: String,
+    pub same_account: bool,
+}
+
+/// The credential after the reconnection, active again, and the authorization its tokens came from: what the API names
+/// to mark it invalid, and how it tells the newer of two reconnections (#255).
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ReconnectResponse {
+    pub credential_id: CredentialId,
+    pub account: ConnectedAccount,
+    pub grant: i64,
+}
+
+/// The API marks a credential invalid (#255), so its tokens are no longer read until an Owner reconnects: only while it
+/// still holds the tokens of `grant`, the reconnection the API refused, renewed or not.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InvalidateCredentialRequest {
+    pub workspace_id: WorkspaceId,
+    pub credential_id: CredentialId,
+    pub grant: i64,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct InvalidateCredentialResponse {
+    pub invalidated: bool,
+}
+
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct HealthResponse {
     pub status: String,
@@ -200,6 +238,8 @@ pub enum ErrorCode {
     CodeRefused,
     // The provider did not answer, or answered with an error of its own.
     ProviderUnavailable,
+    // A reconnection asked for the credential's account, and the provider authorized another (#255).
+    AccountMismatch,
     NotFound,
     Internal,
 }
@@ -216,6 +256,7 @@ impl ErrorCode {
             Self::ProviderNotConfigured => "provider_not_configured",
             Self::CodeRefused => "code_refused",
             Self::ProviderUnavailable => "provider_unavailable",
+            Self::AccountMismatch => "account_mismatch",
             Self::NotFound => "not_found",
             Self::Internal => "internal",
         }
@@ -249,6 +290,10 @@ pub fn json_schema() -> serde_json::Value {
     generator.subschema_for::<AuthorizationUrlResponse>();
     generator.subschema_for::<ConnectRequest>();
     generator.subschema_for::<ConnectResponse>();
+    generator.subschema_for::<ReconnectRequest>();
+    generator.subschema_for::<ReconnectResponse>();
+    generator.subschema_for::<InvalidateCredentialRequest>();
+    generator.subschema_for::<InvalidateCredentialResponse>();
     generator.subschema_for::<HealthResponse>();
     generator.subschema_for::<Problem>();
     let definitions = generator.take_definitions(true);

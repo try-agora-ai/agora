@@ -12,6 +12,7 @@ import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { HoldingProxy } from "../testing/holding-proxy.ts";
 import { getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
+import { reconnectConnector } from "./connection-state.ts";
 import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
 import { findNotionChanges } from "./notion-cycle.ts";
 import { sweepNotionBatch } from "./notion-sweep.ts";
@@ -81,6 +82,7 @@ async function service(options: { wrap?: (api: NotionApi) => NotionApi } = {}) {
       },
       close: () => Promise.resolve(),
     },
+    syncResumer: { resume: () => Promise.resolve() },
   });
   const wrap = options.wrap;
   const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
@@ -128,7 +130,7 @@ async function sweep(deps: Deps, sync: SyncWorkflowInput, from: string | null = 
   let removed = 0;
   for (;;) {
     const swept = await sweepNotionBatch(deps, { ...sync, after });
-    if (!swept.ok || swept.value === "superseded") throw new Error(`The sweep stopped: ${JSON.stringify(swept)}`);
+    if (!swept.ok || typeof swept.value === "string") throw new Error(`The sweep stopped: ${JSON.stringify(swept)}`);
     removed += swept.value.removed;
     if ("waitMs" in swept.value) after = swept.value.after;
     else if (swept.value.next === null) return removed;
@@ -620,7 +622,7 @@ it("a 429 in the middle of a sweep's batch keeps the count of what the batch alr
 
   const first = await sweepNotionBatch(connectors.deps, { ...sync, after: null });
   expect(first).toMatchObject({ ok: true, value: { waitMs: 121_000, removed: 1 } });
-  if (!first.ok || first.value === "superseded" || !("waitMs" in first.value)) throw new Error("The sweep went on");
+  if (!first.ok || typeof first.value === "string" || !("waitMs" in first.value)) throw new Error("The sweep went on");
 
   expect(await sweep(connectors.deps, sync, first.value.after)).toBe(1);
   expect([...core.removed].sort()).toEqual([node(ACME.regional), node(ACME.designer)].sort());
@@ -672,4 +674,121 @@ it("a page whose read began before its removal ended is read again after it", as
 
   expect(raced).toBe(true);
   expect(core.search("anniversary")).toHaveLength(1);
+});
+
+/** Where the connector's Connection stands. */
+const stateOf = async (deps: Deps) => {
+  const sync = await readConnectorSync(deps, { workspaceId, connectorId });
+  return sync && { connectionState: sync.connectionState, reconnectReason: sync.reconnectReason };
+};
+
+/** An Owner reconnects the Connection, and Notion takes the token again. */
+async function reconnect(deps: Deps) {
+  notion.acceptToken(NOTION_TOKEN);
+  expect(await reconnectConnector(deps, { workspaceId, connectorId })).toEqual({ ok: true });
+}
+
+// fails if: a token Notion refuses in a cycle ends the synced connector's sync in error instead of pausing it, or the
+// paused cycle asks the vault and Notion again, or, reconnected, the cycle does not read what was edited meanwhile
+it("a token Notion refuses in a cycle pauses the sync, and reconnected the cycle reads what was edited", async () => {
+  const { deps, sync, deliver } = await synced();
+  notion.editPage(ACME.holidays, ["The office closes on Carnival Monday."]);
+  notion.refuseToken();
+
+  expect(await findNotionChanges(deps, sync)).toEqual({ ok: true, value: "paused" });
+  expect(await stateOf(deps)).toEqual({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "provider_unauthorized",
+  });
+  const reads = vault.reads;
+  expect(await findNotionChanges(deps, sync)).toEqual({ ok: true, value: "paused" });
+  expect(vault.reads).toBe(reads);
+  expect(core.search("Carnival Monday")).toEqual([]);
+
+  await reconnect(deps);
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+  await deliver();
+
+  expect(core.search("Carnival Monday")).toHaveLength(1);
+  expect(await stateOf(deps)).toEqual({ connectionState: "authorized", reconnectReason: null });
+});
+
+// fails if: a credential the vault no longer gives ends the cycle's sync in error instead of pausing it
+it("a credential the vault no longer gives pauses the cycle, for the vault's reason", async () => {
+  const { deps, sync } = await synced();
+  vault.revoke(toPublicId("credential", credentialId));
+
+  expect(await findNotionChanges(deps, sync)).toEqual({ ok: true, value: "paused" });
+  expect(await stateOf(deps)).toEqual({ connectionState: "needs_reconnecting", reconnectReason: "credential_invalid" });
+});
+
+// fails if: the sweep of a connector that needs reconnecting looks at Notion or takes a document out of the Core, or,
+// reconnected, does not take out what is gone
+it("while the connector needs reconnecting, the sweep takes nothing out, and reconnected it does", async () => {
+  const { deps, sync } = await synced();
+  notion.deletePage(ACME.regional);
+  notion.refuseToken();
+  expect(await sweepNotionBatch(deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+  expect(await stateOf(deps)).toEqual({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "provider_unauthorized",
+  });
+
+  // Notion would answer now, but the connector still waits for an Owner.
+  notion.acceptToken(NOTION_TOKEN);
+  const reads = vault.reads;
+  expect(await sweepNotionBatch(deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+  expect(vault.reads).toBe(reads);
+  expect(core.removed).toEqual([]);
+  expect(core.search("anniversary")).toHaveLength(1);
+
+  await reconnect(deps);
+  expect(await sweep(deps, sync)).toBe(1);
+
+  expect(core.removed).toEqual([node(ACME.regional)]);
+  expect(core.search("anniversary")).toEqual([]);
+});
+
+// fails if: a sweep's batch that began while the connector was authorized takes a document out of the Core once a
+// cycle paused the connector, which leaves the search while the Connection is paused, or, reconnected, the sweep does
+// not take it out (#255)
+it("a sweep's batch that finds the connector paused while it reads Notion takes nothing out until a reconnection", async () => {
+  let armed = false;
+  let paused = false;
+  const connectors = await service({
+    wrap: (api) => ({
+      ...api,
+      page: async (id) => {
+        if (armed && !paused && id === ACME.regional) {
+          // The sweep holds its token and has read the connector; meanwhile the vault stops giving the credential, and
+          // a cycle pauses the connector.
+          paused = true;
+          vault.revoke(toPublicId("credential", credentialId));
+          expect(await findNotionChanges(connectors.deps, sync)).toEqual({ ok: true, value: "paused" });
+        }
+        return api.page(id);
+      },
+    }),
+  });
+  const sync = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+  expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+  await connectors.deliver();
+  notion.trashPage(ACME.regional);
+  armed = true;
+
+  expect(await sweepNotionBatch(connectors.deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+  expect(paused).toBe(true);
+  expect(await stateOf(connectors.deps)).toEqual({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "credential_invalid",
+  });
+  expect(core.removed).toEqual([]);
+  expect(core.search("anniversary")).toHaveLength(1);
+
+  vault.replace(toPublicId("credential", credentialId), NOTION_TOKEN);
+  await reconnect(connectors.deps);
+  expect(await sweep(connectors.deps, sync)).toBe(1);
+
+  expect(core.removed).toEqual([node(ACME.regional)]);
+  expect(core.search("anniversary")).toEqual([]);
 });

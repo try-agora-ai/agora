@@ -138,11 +138,11 @@ views {
     agora.core.index -> agora.postgres 'apaga nó'
     agora.core.index -> agora.blob 'apaga texto e versões'
     temporal -> agora.connectors 'limpeza periódica (~12 h): remove o que sumiu sem aviso'
-    agora.connectors -> agora.oauth 'token expirado ou revogado?'
-    agora.connectors -> agora.api.library 'conexão precisa de reconexão'
-    agora.api.library -> agora.api.attention 'avisa o Owner'
-    agora.api.attention -> agora.api.gateway 'notificação para o Owner'
-    agora.web <- agora.api.gateway 'Reconnect; conteúdo indisponível fica oculto até reconectar'
+    agora.connectors -> agora.oauth 'credencial inválida, ou 401 do provedor: o connector precisa de reconexão e o ciclo espera, sem tirar nada do índice (#255)'
+    agora.api.library -> agora.connectors 'o estado do sync diz needs reconnecting'
+    agora.web <- agora.api.gateway 'Reconnect: o mesmo fluxo OAuth, com o state ligado à Connection'
+    agora.api.library -> agora.oauth 'troca o código na credencial da Connection (Notion: só o mesmo workspace)'
+    agora.api.library -> agora.connectors 'reconectada: o ciclo continua de onde parou; o Drive com outra conta recomeça com leitura completa (ADR-0051)'
   }
 
   dynamic view fluxoCollection {

@@ -12,7 +12,8 @@ import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { HoldingProxy } from "../testing/holding-proxy.ts";
 import { sendUpsert } from "../upserts/upserts.ts";
-import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
+import { reconnectConnector } from "./connection-state.ts";
+import { ensureConnector, listConnectorRoots, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
 import { driveCursorsOf, driveNodesByNodeId } from "./drive.repo.ts";
 import { newDriveSyncId, restartDriveSync, startDriveCursors } from "./drive-cursors.ts";
 import { beginDriveCycle, findDriveChanges } from "./drive-cycle.ts";
@@ -103,6 +104,7 @@ async function service(
       },
       close: () => Promise.resolve(),
     },
+    syncResumer: { resume: () => Promise.resolve() },
   });
   const wrap = options.wrap;
   const deps: Deps = {
@@ -155,7 +157,7 @@ async function removeAll(deps: Deps, sync: SyncWorkflowInput): Promise<number> {
   let removed = 0;
   for (;;) {
     const batch = await removeDriveBatch(deps, { ...sync, after });
-    if (!batch.ok || batch.value === "superseded") throw new Error(`The removals stopped: ${JSON.stringify(batch)}`);
+    if (!batch.ok || typeof batch.value === "string") throw new Error(`The removals stopped: ${JSON.stringify(batch)}`);
     removed += batch.value.removed;
     if (batch.value.next === null) return removed;
     after = batch.value.next;
@@ -757,6 +759,83 @@ it("a cycle of one workspace's connector leaves another workspace's connector as
   expect(await readConnectorSync(otherService.deps, theirs)).toEqual(theirsBefore);
 });
 
+/** Where the connector's Connection stands. */
+const stateOf = async (deps: Deps) => {
+  const sync = await readConnectorSync(deps, ours);
+  return sync && { connectionState: sync.connectionState, reconnectReason: sync.reconnectReason };
+};
+
+/** An Owner reconnects the Connection with the same account, and Google takes its token again. */
+async function reconnect(deps: Deps) {
+  drive.renewToken(DRIVE_TOKEN);
+  expect(await reconnectConnector(deps, ours)).toEqual({ ok: true });
+}
+
+// fails if: a token Google refuses in a cycle ends the synced connector's sync in error instead of pausing it, or the
+// paused cycle asks the vault and Drive again or moves its cursor, or, reconnected, the cycle does not read what was
+// edited meanwhile (#255)
+it("a token Google refuses in a cycle pauses the sync, and reconnected the cycle reads what was edited", async () => {
+  const ownService = await service();
+  const sync = await load(ownService, [handbook]);
+  const cursorsBefore = await driveCursorsOf(db, workspaceId, connectorId, sync.syncId);
+  drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 35 days off a year.");
+  drive.refuseToken();
+
+  expect(await beginDriveCycle(ownService.deps, sync)).not.toBe("superseded");
+  expect(await findDriveChanges(ownService.deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+  expect(await stateOf(ownService.deps)).toEqual({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "provider_unauthorized",
+  });
+  const reads = vault.reads;
+  expect(await findDriveChanges(ownService.deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+  expect(vault.reads).toBe(reads);
+  expect(await driveCursorsOf(db, workspaceId, connectorId, sync.syncId)).toEqual(cursorsBefore);
+  expect(core.search("35 days off")).toEqual([]);
+
+  await reconnect(ownService.deps);
+  await cycle(ownService, sync);
+
+  expect(core.search("35 days off")).toEqual([{ document_id: vacation, kind: "file", parents: [vacation, handbook] }]);
+  expect(await stateOf(ownService.deps)).toEqual({ connectionState: "authorized", reconnectReason: null });
+});
+
+// fails if: a credential the vault no longer gives ends the cycle's sync in error instead of pausing it
+it("a credential the vault no longer gives pauses the cycle, for the vault's reason", async () => {
+  const ownService = await service();
+  const sync = await load(ownService, [handbook]);
+  vault.revoke(toPublicId("credential", credentialId));
+
+  expect(await beginDriveCycle(ownService.deps, sync)).not.toBe("superseded");
+  expect(await findDriveChanges(ownService.deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+  expect(await stateOf(ownService.deps)).toEqual({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "credential_invalid",
+  });
+});
+
+// fails if: a token Google refuses while the sync takes its cursors ends the sync in error instead of pausing it, or
+// the paused step asks the vault again, or, reconnected, the sync does not take its cursors
+it("a token Google refuses while the sync takes its cursors pauses it, and reconnected it takes them", async () => {
+  const ownService = await service();
+  const sync = await select(ownService, [handbook]);
+  drive.refuseToken();
+
+  expect(await startDriveCursors(ownService.deps, sync)).toEqual({ ok: true, value: "paused" });
+  expect(await stateOf(ownService.deps)).toEqual({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "provider_unauthorized",
+  });
+  const reads = vault.reads;
+  expect(await startDriveCursors(ownService.deps, sync)).toEqual({ ok: true, value: "paused" });
+  expect(vault.reads).toBe(reads);
+  expect(await driveCursorsOf(db, workspaceId, connectorId, sync.syncId)).toEqual([]);
+
+  await reconnect(ownService.deps);
+  expect(await startDriveCursors(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
+  expect(await driveCursorsOf(db, workspaceId, connectorId, sync.syncId)).toHaveLength(1);
+});
+
 // fails if: the restart after a lost cursor locks the connector by its id alone, so one workspace's call with another
 // workspace's connector and sync starts that connector's sync again
 it("a restart after a lost cursor asked from one workspace leaves another workspace's connector as it was", async () => {
@@ -777,4 +856,65 @@ it("a restart after a lost cursor asked from one workspace leaves another worksp
   expect(theirsBefore?.status).toBe("synced");
   expect(await readConnectorSync(otherService.deps, theirs)).toEqual(theirsBefore);
   expect(ownService.syncs).toHaveLength(1);
+});
+
+// fails if: the batch of removals of a connector that needs reconnecting takes a document out of the Core, which leaves
+// the search while the Connection is paused, or, reconnected, does not take out what a cycle marked before (#255)
+it("while the connector needs reconnecting, the removals a cycle marked wait, and reconnected they run", async () => {
+  const ownService = await service();
+  const sync = await load(ownService, [handbook]);
+  drive.trash(ACME_DRIVE.vacation);
+  await changes(ownService.deps, sync);
+  drive.refuseToken();
+  expect(await listConnectorRoots(ownService.deps, ours)).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  expect(await stateOf(ownService.deps)).toEqual({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "provider_unauthorized",
+  });
+
+  expect(await removeDriveBatch(ownService.deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+  expect(core.removed).toEqual([]);
+  expect(core.search("30 days of vacation")).toHaveLength(1);
+
+  await reconnect(ownService.deps);
+  expect(await removeAll(ownService.deps, sync)).toBe(1);
+
+  expect(core.removed).toEqual([vacation]);
+  expect(core.search("30 days of vacation")).toEqual([]);
+});
+
+// fails if: a batch of removals that read the connector before it was paused asks the Core to take out the batch's
+// next node once the connector needs reconnecting (#255)
+it("a batch of removals stops at the node after the connector was paused, and reconnected it takes that one out", async () => {
+  const proxy = await holdingRemovals();
+  try {
+    const ownService = await service({ coreUrl: proxy.url });
+    const sync = await load(ownService, [handbook]);
+    drive.trash(ACME_DRIVE.vacation);
+    drive.trash(ACME_DRIVE.calendar);
+    await changes(ownService.deps, sync);
+
+    const batch = removeDriveBatch(ownService.deps, { ...sync, after: null });
+    await expect.poll(() => proxy.holding, { timeout: 5_000, interval: 10 }).toBe(1);
+    drive.refuseToken();
+    expect(await listConnectorRoots(ownService.deps, ours)).toEqual({
+      ok: false,
+      error: { code: "source_unavailable" },
+    });
+    await proxy.release();
+
+    expect(await batch).toEqual({ ok: true, value: "paused" });
+    expect(core.removed).toHaveLength(1);
+    expect(core.search("30 days of vacation").length + core.search("December 24").length).toBe(1);
+
+    await reconnect(ownService.deps);
+    const rest = removeAll(ownService.deps, sync);
+    await expect.poll(() => proxy.holding, { timeout: 5_000, interval: 10 }).toBe(1);
+    await proxy.release();
+    expect(await rest).toBe(1);
+    expect(core.search("30 days of vacation")).toEqual([]);
+    expect(core.search("December 24")).toEqual([]);
+  } finally {
+    await proxy.close();
+  }
 });

@@ -113,6 +113,15 @@ export class FakeNotion {
     return this;
   }
 
+  /**
+   * From now on, Notion takes `token` and no other (#255): the token of the authorization an Owner reconnected the
+   * Connection with, for the same workspace.
+   */
+  acceptToken(token: string): this {
+    this.#token = token;
+    return this;
+  }
+
   /** From now on, Notion refuses the Connection's token, as it does once the Owner removes the integration. */
   refuseToken(): this {
     this.#token = "a token the Connection does not have";

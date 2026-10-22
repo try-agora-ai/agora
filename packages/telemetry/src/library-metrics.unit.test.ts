@@ -1,7 +1,7 @@
 import { metrics } from "@opentelemetry/api";
 import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import { expect, it } from "vitest";
-import { recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
+import { recordConnectionReconnect, recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
 
 class TestReader extends MetricReader {
   protected override onForceFlush(): Promise<void> {
@@ -58,6 +58,49 @@ it("each file sent to the Library is counted by its outcome, and by nothing else
         { attributes: { "agora.library.upload.outcome": "accepted" }, value: 2 },
         { attributes: { "agora.library.upload.outcome": "forbidden" }, value: 1 },
         { attributes: { "agora.library.upload.outcome": "file_too_large" }, value: 1 },
+      ],
+    },
+  ]);
+});
+
+// fails if: a reconnection of a Connection is not counted by provider and outcome, or the count carries anything else,
+// such as a workspace or a Connection (ADR-0014)
+it("each reconnection of a Connection is counted by provider and outcome, and by nothing else", async () => {
+  recordConnectionReconnect("notion", "reconnected");
+  recordConnectionReconnect("notion", "reconnect_other_workspace");
+  recordConnectionReconnect("google_drive", "reconnected");
+  recordConnectionReconnect("notion", "reconnected");
+
+  const { resourceMetrics } = await reader.collect();
+  const reconnects = resourceMetrics.scopeMetrics
+    .flatMap((scope) => scope.metrics)
+    .filter((metric) => metric.descriptor.name === "agora.library.connection.reconnect.count")
+    .map((metric) => ({
+      unit: metric.descriptor.unit,
+      points: metric.dataPoints.map((point) => ({ attributes: point.attributes, value: point.value })),
+    }));
+  expect(reconnects).toEqual([
+    {
+      unit: "{reconnection}",
+      points: [
+        {
+          attributes: { "agora.connection.provider": "notion", "agora.connection.reconnect.outcome": "reconnected" },
+          value: 2,
+        },
+        {
+          attributes: {
+            "agora.connection.provider": "notion",
+            "agora.connection.reconnect.outcome": "reconnect_other_workspace",
+          },
+          value: 1,
+        },
+        {
+          attributes: {
+            "agora.connection.provider": "google_drive",
+            "agora.connection.reconnect.outcome": "reconnected",
+          },
+          value: 1,
+        },
       ],
     },
   ]);

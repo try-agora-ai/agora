@@ -413,17 +413,30 @@ it("another workspace does not read the roots nor the sync of the connector, nor
   expect(notion.calls).toEqual([]);
 });
 
-// fails if: a token Notion refuses leaves the sync running or synced, or is told as anything but the source unavailable
-it("a token Notion refuses ends the sync in error, and the roots answer the source as unavailable", async () => {
+// fails if: a token Notion refuses leaves the sync reading or synced, or ends it instead of the wait for a
+// reconnection (#255), or is told as anything but the source unavailable
+it("a token Notion refuses pauses the sync until a reconnection, and the roots answer the source as unavailable", async () => {
   const service = connectors();
   await ensureConnector(service);
   expect((await select(service, [node(ACME.handbook)])).status).toBe(202);
+  const syncId = service.started.syncs.at(-1) ?? "";
+  const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
 
   notion.refuseToken();
-  await settle(service);
+  const syncWorker = await syncWorkerFor(env, service.deps);
+  await syncWorker.runUntil(firstTimer(handle, () => false));
   const roots = await service.app.request(`/v1/connectors/roots?${query()}`, { headers: auth });
+  const running = (await handle.describe()).status.name;
+  await handle.terminate("the test ends");
 
-  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "notion_unauthorized", documents: 0 });
+  expect(await readSync(service)).toMatchObject({
+    connection_state: "needs_reconnecting",
+    reconnect_reason: "provider_unauthorized",
+    status: "syncing",
+    error_code: null,
+    documents: 0,
+  });
+  expect(running).toBe("RUNNING");
   expect(roots.status).toBe(503);
   expect(await roots.json()).toMatchObject({ code: "source_unavailable" });
   expect(core.kept).toEqual([]);
@@ -615,20 +628,28 @@ it("a root the Owner no longer selects leaves the search after the sweep, with t
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 1, failed: 0 });
 });
 
-// fails if: a token Notion refuses during the cycles leaves the connector as synced, though nothing it shows is kept up
-// to date any more
-it("a token Notion refuses during the cycles ends the sync in error", async () => {
+// fails if: a token Notion refuses during the cycles leaves the connector as authorized, though nothing it shows is kept
+// up to date any more, or ends the sync and its cycles instead of the wait for a reconnection (#255)
+it("a token Notion refuses during the cycles makes the connector need reconnecting, and its cycles wait", async () => {
   const service = connectors({ notionCadence: FAST_CYCLES });
   await ensureConnector(service);
 
-  const result = await running(service, async () => {
+  const status = await running(service, async () => {
     await selectAndLoad(service, [node(ACME.handbook)]);
     notion.refuseToken();
-    return env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? "")).result();
+    await expect
+      .poll(async () => (await readSync(service)).connection_state, { timeout: 30_000, interval: 50 })
+      .toBe("needs_reconnecting");
+    return (await env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? "")).describe()).status.name;
   });
 
-  expect(result).toEqual({ status: "error", errorCode: "notion_unauthorized" });
-  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "notion_unauthorized", documents: 6 });
+  expect(status).toBe("RUNNING");
+  expect(await readSync(service)).toMatchObject({
+    connection_state: "needs_reconnecting",
+    reconnect_reason: "provider_unauthorized",
+    status: "synced",
+    documents: 6,
+  });
 });
 
 /** Resolves once a cycle stands at its start, its look at Notion held (`FakeNotion.holdEditedSearches`). */

@@ -109,8 +109,12 @@ export class FakeDrive {
   /** The minutes past 2026-10-10 10:00 of the last edit, so each edit has a later `modifiedTime`. */
   #editMinutes = 0;
   #token: string;
+  /** The files the account of the token does not see (#255): the account an Owner reconnected with is another one. */
+  #unseen = new Set<string>();
   #pageSize: number;
   #rateLimited: RateLimit | undefined;
+  /** The lists of changes waiting to be released, while `holdChanges` holds them. */
+  #heldChanges: (() => void)[] | undefined;
   #url = "";
   readonly #server = createServer((request, response) => {
     void this.#answer(request, response);
@@ -147,6 +151,39 @@ export class FakeDrive {
     this.#server.closeAllConnections();
     this.#server.close();
     await once(this.#server, "close");
+  }
+
+  /**
+   * From now on, Google takes `token` and no other (#255): the token of another account, with which an Owner
+   * reconnected the Connection, and which does not see the files `unseen`.
+   */
+  switchAccount(token: string, options: { unseen?: string[] } = {}): this {
+    this.#token = token;
+    this.#unseen = new Set(options.unseen);
+    return this;
+  }
+
+  /**
+   * From now on, a list of changes, the cycle's look at Drive (#254), waits until `releaseChanges`, and then answers with
+   * what Drive holds by then: a test changes Drive while the cycle is known to stand at its start, so one cycle sees
+   * every change.
+   */
+  holdChanges(): this {
+    this.#heldChanges = [];
+    return this;
+  }
+
+  /** How many lists of changes wait to be released. */
+  get heldChanges(): number {
+    return this.#heldChanges?.length ?? 0;
+  }
+
+  /** The lists held so far go on, and the next ones are no longer held. */
+  releaseChanges(): this {
+    const held = this.#heldChanges ?? [];
+    this.#heldChanges = undefined;
+    for (const release of held) release();
+    return this;
   }
 
   /** From now on, Google refuses the Connection's token, as it does once the Owner revokes the access. */
@@ -387,6 +424,10 @@ export class FakeDrive {
     const url = new URL(request.url ?? "/", "http://drive");
     const route = `${request.method} ${url.pathname}`;
     this.calls.push(route);
+    const held = this.#heldChanges;
+    if (route === "GET /drive/v3/changes" && held !== undefined) {
+      await new Promise<void>((release) => held.push(release));
+    }
     if (request.headers.authorization !== `Bearer ${this.#token}`) return error(response, "unauthorized");
     if (this.#rateLimited && this.#rateLimited.times > 0) {
       this.#rateLimited.times -= 1;
@@ -539,14 +580,14 @@ export class FakeDrive {
 
   /** A file the call may see: one of a shared drive only when the call says it supports them. */
   #visible(id: string, query: URLSearchParams): RecordedFile | undefined {
-    const found = this.#files.find((each) => each.id === id);
+    const found = this.#files.find((each) => each.id === id && !this.#unseen.has(each.id));
     if (found?.driveId !== undefined && query.get("supportsAllDrives") !== "true") return undefined;
     return found;
   }
 
   /** `files.list`, with the clauses of `q` the Connectors write; any other clause fails loudly. */
   #list(response: ServerResponse, query: URLSearchParams): void {
-    const filters: ((file: RecordedFile) => boolean)[] = [];
+    const filters: ((file: RecordedFile) => boolean)[] = [(file) => !this.#unseen.has(file.id)];
     for (const clause of (query.get("q") ?? "").split(" and ")) {
       const parent = /^'((?:[^'\\]|\\.)+)' in parents$/.exec(clause);
       const mimeType = /^mimeType = '([^']+)'$/.exec(clause);

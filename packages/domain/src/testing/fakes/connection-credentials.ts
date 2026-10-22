@@ -13,14 +13,24 @@ export type ProviderReturn = { state: string; code: string } | { state: string; 
  * as a provider takes them. The credentials kept, and not retired, are in `credentials`, never with a token.
  */
 export class FakeConnectionCredentials implements ConnectionCredentials {
-  readonly credentials: Array<{ id: string; workspaceId: string; connectionId: string; provider: OAuthProvider }> = [];
+  readonly credentials: Array<{
+    id: string;
+    workspaceId: string;
+    connectionId: string;
+    provider: OAuthProvider;
+    account: ConnectedAccount;
+    status: "active" | "invalid";
+    /** The authorization the tokens came from: 1 at the connection, the next one at each reconnection, as the vault's. */
+    grant: number;
+  }> = [];
   private readonly codes = new Map<string, { provider: OAuthProvider; account: ConnectedAccount }>();
   private unavailable = false;
   private held: { arrived: () => void; released: Promise<void> } | undefined;
+  private heldAnswer: { arrived: () => void; released: Promise<void> } | undefined;
 
-  async authorizationUrl(input: { provider: OAuthProvider; state: string; redirectUri: string }): Promise<string> {
+  async authorizationUrl(input: { provider: OAuthProvider; state: string; redirectUri: string }) {
     const query = new URLSearchParams({ state: input.state, redirect_uri: input.redirectUri });
-    return `https://oauth.test/${input.provider}/authorize?${query}`;
+    return ok(`https://oauth.test/${input.provider}/authorize?${query}`);
   }
 
   /** The person authorizes at the provider, as `account`: what comes back to the redirect address. */
@@ -54,7 +64,19 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     return { arrived: arrived.promise, release: released.resolve };
   }
 
-  async connect(input: ConnectInput) {
+  /**
+   * The next reconnection replaces the credential and stops before its answer reaches the API: `arrived` settles then,
+   * and the answer goes after `release`. The test runs another reconnection meanwhile, as the network may reorder two.
+   */
+  holdNextAnswer(): { arrived: Promise<void>; release: () => void } {
+    const arrived = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    this.heldAnswer = { arrived: arrived.resolve, released: released.promise };
+    return { arrived: arrived.promise, release: released.resolve };
+  }
+
+  /** The provider takes the code once, after the hold and the outage a test asked for. */
+  private async exchange(input: { provider: OAuthProvider; code: string }) {
     const held = this.held;
     this.held = undefined;
     if (held) {
@@ -68,14 +90,55 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     const granted = this.codes.get(input.code);
     this.codes.delete(input.code);
     if (!granted || granted.provider !== input.provider) return err({ code: "code_refused" as const });
+    return ok(granted.account);
+  }
+
+  async connect(input: ConnectInput) {
+    const granted = await this.exchange(input);
+    if (!granted.ok) return granted;
     const id = uuidv7(new Date());
     this.credentials.push({
       id,
       workspaceId: input.workspaceId,
       connectionId: input.connectionId,
       provider: input.provider,
+      account: granted.value,
+      status: "active",
+      grant: 1,
     });
-    return ok({ credentialId: id, account: granted.account });
+    return ok({ credentialId: id, account: granted.value });
+  }
+
+  async reconnect(input: Parameters<ConnectionCredentials["reconnect"]>[0]) {
+    const credential = this.credentials.find(
+      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
+    );
+    if (!credential) return err({ code: "credential_not_found" as const });
+    const granted = await this.exchange(input);
+    if (!granted.ok) return granted;
+    if (input.sameAccount && granted.value.id !== credential.account.id) {
+      return err({ code: "account_mismatch" as const });
+    }
+    credential.account = granted.value;
+    credential.status = "active";
+    credential.grant += 1;
+    const answer = ok({ account: granted.value, grant: credential.grant });
+    const held = this.heldAnswer;
+    this.heldAnswer = undefined;
+    if (held) {
+      held.arrived();
+      await held.released;
+    }
+    return answer;
+  }
+
+  async invalidate(input: Parameters<ConnectionCredentials["invalidate"]>[0]) {
+    const credential = this.credentials.find(
+      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
+    );
+    if (!credential || credential.grant !== input.grant) return ok(false);
+    credential.status = "invalid";
+    return ok(true);
   }
 
   async retire(input: { workspaceId: string; credentialId: string }) {

@@ -20,10 +20,12 @@ export function createSyncActivities(deps: Deps) {
 
   return {
     /**
-     * One batch of the sync's work list: `done` when nothing is left, `superseded` when a newer sync took over, and the
-     * wait Notion asked for when it still rate limits.
+     * One batch of the sync's work list: `done` when nothing is left, `superseded` when a newer sync took over, `paused` while
+     * the Connection needs reconnecting (#255), and the wait Notion asked for when it still rate limits.
      */
-    async syncNotionBatch(input: SyncWorkflowInput): Promise<"more" | "done" | "superseded" | { waitMs: number }> {
+    async syncNotionBatch(
+      input: SyncWorkflowInput,
+    ): Promise<"more" | "done" | "superseded" | "paused" | { waitMs: number }> {
       const taken = await syncNotionBatch(deps, input);
       if (taken.ok) return taken.value;
       throw failure("notion sync batch failed", input, taken.error);
@@ -41,11 +43,12 @@ export function createSyncActivities(deps: Deps) {
 
     /**
      * #252: the cycle's look at Notion. What changed inside the selection is back on the work list; `superseded` when a
-     * newer sync took over, and the wait Notion asked for when it still rate limits.
+     * newer sync took over, `paused` while the Connection needs reconnecting (#255), and the wait Notion asked for when
+     * it still rate limits.
      */
     async findNotionChanges(
       input: SyncWorkflowInput,
-    ): Promise<"superseded" | { startedAtMs: number } | { waitMs: number }> {
+    ): Promise<"superseded" | "paused" | { startedAtMs: number } | { waitMs: number }> {
       const found = await findNotionChanges(deps, input);
       if (!found.ok) throw failure("notion cycle failed", input, found.error);
       return found.value;
@@ -58,8 +61,8 @@ export function createSyncActivities(deps: Deps) {
 
     /**
      * #252: one batch of the sweep, after the node `after`: where the next starts (null: the sweep is over) and its
-     * counts; `superseded` when a newer sync took over, and the wait Notion asked for when it still rate limits, with
-     * the counts so far and where to go on.
+     * counts; `superseded` when a newer sync took over, `paused` while the Connection needs reconnecting (#255), and the
+     * wait Notion asked for when it still rate limits, with the counts so far and where to go on.
      */
     async sweepNotionBatch(input: SyncWorkflowInput, after: string | null): Promise<SweepOutcome> {
       const swept = await sweepNotionBatch(deps, { ...input, after });

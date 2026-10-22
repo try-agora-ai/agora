@@ -70,6 +70,8 @@ it("an Owner selects a root and reads the sync the selection started", async () 
   const read = await getConnectionSync(deps, owner.auth, { connectionId });
 
   const syncing = {
+    connectionState: "authorized",
+    reconnectReason: null,
     status: "syncing",
     selection: [handbook.id],
     documents: 0,
@@ -100,6 +102,8 @@ it("before any selection, the sync of a Connection is not started", async () => 
   expect(await getConnectionSync(deps, owner.auth, { connectionId })).toEqual({
     ok: true,
     value: {
+      connectionState: "authorized",
+      reconnectReason: null,
       status: "not_started",
       selection: [],
       documents: 0,

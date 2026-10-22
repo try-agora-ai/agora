@@ -30,16 +30,17 @@ export function logCollectionChange(
 }
 
 /**
- * One line when an Owner starts connecting a source and one when they come back from the provider (#247), by provider
- * and outcome. Never the state, the code nor a token: they are secrets (ADR-0014).
+ * One line when an Owner starts connecting a source, or reconnecting a Connection (#255), and one when they come back
+ * from the provider (#247), by provider and outcome. Never the state, the code nor a token: they are secrets
+ * (ADR-0014).
  */
 export function logConnectionStep(
   deps: Pick<Deps, "logger">,
   auth: AuthContext,
-  step: "started" | "returned",
+  step: "started" | "returned" | "reconnect started" | "reconnect returned",
   facts: { provider?: string; outcome: string; connectionId?: string },
 ): void {
-  deps.logger.info(step === "started" ? "connection started" : "connection returned", {
+  deps.logger.info(`connection ${step}`, {
     workspaceId: toPublicId("workspace", auth.workspaceId),
     actorId: toPublicId("user", auth.userId),
     outcome: facts.outcome,

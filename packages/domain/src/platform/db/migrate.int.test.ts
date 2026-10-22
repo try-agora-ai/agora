@@ -56,6 +56,9 @@ it("the real migrations build the database from scratch and record each one in t
     "0018_library_connection.sql",
     "0019_room_collection.sql",
     "0020_oauth_connection.sql",
+    "0021_oauth_reconnect.sql",
+    "0022_connection_credential_grant.sql",
+    "0023_connection_full_load_pending.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

@@ -32,6 +32,8 @@ pub enum Operation {
     Retire,
     AuthorizationUrl,
     Connect,
+    Reconnect,
+    Invalidate,
 }
 
 impl Operation {
@@ -44,12 +46,14 @@ impl Operation {
             Self::Retire => "retire",
             Self::AuthorizationUrl => "authorization_url",
             Self::Connect => "connect",
+            Self::Reconnect => "reconnect",
+            Self::Invalidate => "invalidate",
         }
     }
 }
 
-/// The API runs the OAuth flow and manages the credential, and never sees a token; only the Connectors read the access
-/// token.
+/// The API runs the OAuth flow, the reconnection included (#255), and manages the credential, and never sees a token;
+/// only the Connectors read the access token.
 pub fn can(service: Service, operation: Operation) -> bool {
     matches!(
         (service, operation),
@@ -61,6 +65,8 @@ pub fn can(service: Service, operation: Operation) -> bool {
                 | Operation::Retire
                 | Operation::AuthorizationUrl
                 | Operation::Connect
+                | Operation::Reconnect
+                | Operation::Invalidate
         ) | (Service::Connectors, Operation::ReadAccessToken)
     )
 }
@@ -80,6 +86,10 @@ mod tests {
             (Service::Api, Operation::ReadAccessToken, false),
             (Service::Api, Operation::AuthorizationUrl, true),
             (Service::Api, Operation::Connect, true),
+            (Service::Api, Operation::Reconnect, true),
+            (Service::Api, Operation::Invalidate, true),
+            (Service::Connectors, Operation::Reconnect, false),
+            (Service::Connectors, Operation::Invalidate, false),
             (Service::Connectors, Operation::AuthorizationUrl, false),
             (Service::Connectors, Operation::Connect, false),
             (Service::Connectors, Operation::ReadAccessToken, true),
