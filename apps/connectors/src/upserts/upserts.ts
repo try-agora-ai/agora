@@ -3,7 +3,14 @@ import { uuidv7 } from "@agora/domain/ids";
 import type { Tx } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
 import type { CoreFailureCode, CoreUpsertRequest } from "../ports/core-client.ts";
-import { findLatestUpsertOfDocument, findUpsert, finishUpsert, insertUpsert, recordAttempt } from "./upserts.repo.ts";
+import {
+  findLatestUpsertOfDocument,
+  findUpsert,
+  finishUpsert,
+  insertUpsert,
+  nextCoreVersion,
+  recordAttempt,
+} from "./upserts.repo.ts";
 
 // The upsert queue (#244, DEC-053): a document is written to the object storage, and only its reference travels
 // through Temporal to the call to the Core.
@@ -14,11 +21,29 @@ type UpsertStatus = "queued" | "indexed" | "truncated" | "failed";
 /** Why an upsert failed, by code: the Core's reasons and the queue's own. */
 type UpsertFailureCode = CoreFailureCode | "upsert_not_found" | "payload_missing" | "payload_invalid";
 
-/** An upsert that just reached its end, for the metrics (#244, observability): never its text nor its title. */
-export type FinishedUpsert = { status: Exclude<UpsertStatus, "queued">; attempts: number; queueMs: number };
+/**
+ * #288: the failure code of an upsert the Core refused because it already applied a newer write of the document. The
+ * row ends `failed` with it, but it is no failure of the document: the counts leave such an upsert out, as one that
+ * says nothing of what the Core holds.
+ */
+export const SUPERSEDED = "superseded";
+
+/**
+ * An upsert that just reached its end, for the metrics (#244, observability): never its text nor its title. A
+ * superseded one (#288) is counted apart from the failed ones.
+ */
+export type FinishedUpsert = {
+  status: Exclude<UpsertStatus, "queued"> | typeof SUPERSEDED;
+  attempts: number;
+  queueMs: number;
+};
 
 type Sent =
-  | { ok: true; value: { status: "indexed" | "truncated"; textBytes: number }; finished?: FinishedUpsert }
+  | {
+      ok: true;
+      value: { status: "indexed" | "truncated"; textBytes: number } | { status: typeof SUPERSEDED };
+      finished?: FinishedUpsert;
+    }
   | { ok: false; error: { code: UpsertFailureCode | "launch_failed"; retryable: boolean } };
 
 /** ADR-0013: in the database the Core's data source has no prefix. The contract's pattern already checked it. */
@@ -35,6 +60,9 @@ function workspaceOf(request: CoreUpsertRequest): string {
  * Puts a document on the queue: its payload in the object storage, its row, and its workflow. The payload is written
  * first, so a workflow never looks for one that is not there yet. `alongside` writes, in the same transaction as the
  * upsert's row, the row of what the document came from (an uploaded file, #246), before the workflow starts.
+ *
+ * #288: every upsert goes with a version. A sync gives the one it took when its read of the source began; any other
+ * caller (an uploaded file, the API) gets one now. The payload keeps it, so each attempt sends the same.
  */
 export async function enqueueUpsert(
   deps: Deps,
@@ -42,10 +70,11 @@ export async function enqueueUpsert(
   alongside?: (tx: Tx, upsertId: string) => Promise<void>,
 ): Promise<{ upsertId: string }> {
   const workspaceId = workspaceOf(request);
+  const versioned = { ...request, version: request.version ?? (await nextCoreVersion(deps.db)) };
   const now = deps.clock.now();
   const upsertId = uuidv7(now);
   const payloadKey = `upserts/${workspaceId}/${upsertId}.json`;
-  await deps.blobs.put(payloadKey, JSON.stringify(request));
+  await deps.blobs.put(payloadKey, JSON.stringify(versioned));
   await deps.db.transaction(async (tx) => {
     await insertUpsert(tx, {
       id: upsertId,
@@ -87,6 +116,8 @@ export async function sendUpsert(
     return { ok: true, value: { status: row.status, textBytes: row.textBytes ?? 0 } };
   }
   if (row.status === "failed") {
+    // An attempt that recorded the Core's answer and was tried again answers the same.
+    if (row.failureCode === SUPERSEDED) return { ok: true, value: { status: SUPERSEDED } };
     // Only the workflow's end and a lost launch fail an upsert, and neither comes back on another attempt.
     return { ok: false, error: { code: "launch_failed", retryable: false } };
   }
@@ -100,6 +131,17 @@ export async function sendUpsert(
   const sent = await deps.core.upsertDocument(request.data);
   if (!sent.ok)
     return { ok: false, error: { code: sent.error.code, retryable: sent.error.code === "core_unavailable" } };
+  if (sent.value.superseded) {
+    // #288: already past this version; the newer write's own upsert, or its removal, says what the Core holds.
+    const finished = await finishUpsert(deps.db, input.workspaceId, input.upsertId, {
+      status: "failed",
+      failureCode: SUPERSEDED,
+      finishedAt: deps.clock.now(),
+    });
+    const value = { status: SUPERSEDED } as const;
+    if (!finished) return { ok: true, value };
+    return { ok: true, value, finished: { status: SUPERSEDED, attempts: input.attempt, queueMs: queueMs(finished) } };
+  }
 
   const status = sent.value.truncated ? "truncated" : "indexed";
   const finishedAt = deps.clock.now();

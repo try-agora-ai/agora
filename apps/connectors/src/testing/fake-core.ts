@@ -23,6 +23,8 @@ export class FakeCore {
   /** Each document removed (#252), in order: a later upsert of it brings it back, as in the Core. */
   readonly removed: string[] = [];
   readonly #gone = new Set<string>();
+  /** #288: the last version applied to each document, by data source and id, as the Core keeps it. */
+  readonly #versions = new Map<string, number>();
   /** Each file sent to the extraction (#249): its type and its bytes. */
   readonly extracted: { kind: string; bytes: Buffer }[] = [];
   readonly #extractions: ExtractAnswer[] = [];
@@ -119,6 +121,14 @@ export class FakeCore {
     }
     const parsed = CoreContract.UpsertDocumentRequest.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
     if (!parsed.success) return problem(response, 400, "invalid_request", "Invalid request");
+    if (parsed.data.version == null) return unversioned(response);
+    if (this.#superseded(parsed.data, parsed.data.version)) {
+      const body = { document_id: parsed.data.document_id, chunk_count: 0, embedded_chunks: 0, reused_chunks: 0 };
+      response
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify({ ...body, text_bytes: 0, truncated: false, superseded: true }));
+      return;
+    }
     this.kept.push(parsed.data);
     this.#gone.delete(parsed.data.document_id);
     const bytes = parsed.data.sections.reduce(
@@ -145,11 +155,30 @@ export class FakeCore {
     if (failure !== undefined) return problem(response, failure, "internal", "Internal error");
     const parsed = CoreContract.RemoveDocumentRequest.safeParse(JSON.parse(body.toString("utf8")));
     if (!parsed.success) return problem(response, 400, "invalid_request", "Invalid request");
+    if (parsed.data.version == null) return unversioned(response);
+    if (this.#superseded(parsed.data, parsed.data.version)) {
+      response
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify({ removed: false, superseded: true }));
+      return;
+    }
     const id = parsed.data.document_id;
     const present = this.kept.some((document) => document.document_id === id) && !this.#gone.has(id);
     this.#gone.add(id);
     if (present) this.removed.push(id);
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ removed: present }));
+  }
+
+  /**
+   * #288: a write with a version below the last one applied to its document changes nothing, as in the Core; otherwise
+   * its version becomes the document's.
+   */
+  #superseded(write: { data_source_id: string; document_id: string }, version: number): boolean {
+    const key = `${write.data_source_id}/${write.document_id}`;
+    const last = this.#versions.get(key);
+    if (last !== undefined && version < last) return true;
+    this.#versions.set(key, version);
+    return false;
   }
 
   async #extract(request: IncomingMessage, body: Buffer, response: ServerResponse): Promise<void> {
@@ -207,6 +236,14 @@ function csvRows(text: string): string[][] {
   }
   if (field !== "" || row.length > 0) rows.push([...row, field]);
   return rows;
+}
+
+/**
+ * #288: the Core still applies a write without a version, for a caller that sends none; the fake refuses it, so every
+ * test that takes a document to it or out of it proves the Connectors send one.
+ */
+function unversioned(response: ServerResponse): void {
+  problem(response, 400, "invalid_request", "FakeCore: a write without a version");
 }
 
 function problem(response: ServerResponse, status: number, code: string, title: string): void {

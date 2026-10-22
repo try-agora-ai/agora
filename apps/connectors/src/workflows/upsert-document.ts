@@ -5,6 +5,7 @@ import type { UpsertWorkflowInput } from "../ports/upsert-launcher.ts";
 /** How the upsert ended, as the workflow returns it: never the document. */
 type UpsertWorkflowResult =
   | { status: "indexed" | "truncated"; textBytes: number }
+  | { status: "superseded" }
   | { status: "failed"; failureCode: string };
 
 /**

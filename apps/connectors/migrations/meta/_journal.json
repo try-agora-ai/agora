@@ -57,6 +57,13 @@
       "when": 1792525137185,
       "tag": "0007_drive_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792696428286,
+      "tag": "0008_core_write_version",
+      "breakpoints": true
     }
   ]
 }

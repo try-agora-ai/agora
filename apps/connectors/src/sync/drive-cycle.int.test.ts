@@ -640,7 +640,8 @@ it("a removal that answers after the file came back reads the file again", async
     await ownService.deliver();
     await proxy.release();
     await removal;
-    expect(core.search("30 days of vacation")).toEqual([]);
+    // #288: the Core refuses the older removal, and the page never leaves the search.
+    expect(core.search("30 days of vacation")).toHaveLength(1);
 
     expect(await drain(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
     await ownService.deliver();
@@ -652,7 +653,7 @@ it("a removal that answers after the file came back reads the file again", async
 
 // fails if: a removal that never answered, and reaches the Core after the file came back and was read, keeps the file
 // out of the search for good
-it("a removal that never answered and reaches the Core after the read is undone by the next cycle", async () => {
+it("a removal that never answered and reaches the Core after the read leaves the file in the search", async () => {
   const proxy = await holdingRemovals();
   try {
     const ownService = await service({ coreUrl: proxy.url, coreTimeoutMs: 300 });
@@ -668,12 +669,75 @@ it("a removal that never answered and reaches the Core after the read is undone 
     await cycle(ownService, sync);
     expect(core.search("30 days of vacation")).toHaveLength(1);
     await proxy.release();
-    expect(core.search("30 days of vacation")).toEqual([]);
+    // #288: the Core refuses the older removal, and the page never leaves the search.
+    expect(core.search("30 days of vacation")).toHaveLength(1);
 
     await cycle(ownService, sync);
     expect(core.search("30 days of vacation")).toHaveLength(1);
   } finally {
     await proxy.close();
+  }
+});
+
+// fails if: a removal asked before the file came back, held on its way and reaching the Core after the newer read, takes
+// the file out of the search, even until the next cycle (#288)
+it("a removal that reaches the Core after the file came back and was read never takes it out of the search", async () => {
+  const proxy = await holdingRemovals();
+  try {
+    const ownService = await service({ coreUrl: proxy.url, coreTimeoutMs: 300 });
+    const sync = await load(ownService, [handbook]);
+    drive.trash(ACME_DRIVE.vacation);
+    await changes(ownService.deps, sync);
+    expect(await removeDriveBatch(ownService.deps, { ...sync, after: null })).toEqual({
+      ok: false,
+      error: { code: "core_unavailable", retryable: true },
+    });
+    drive.restore(ACME_DRIVE.vacation);
+    await cycle(ownService, sync);
+    expect(core.search("30 days of vacation")).toHaveLength(1);
+
+    await proxy.release();
+
+    expect(core.search("30 days of vacation")).toHaveLength(1);
+  } finally {
+    await proxy.close();
+  }
+});
+
+// fails if: a removal the Core answers as superseded counts as one that took the file out, and a file gone again, whose
+// newer removal is still on its way, is left in the search with no pass to take it out (#288)
+it("a removal answered as superseded leaves a file gone again to the next pass, which takes it out", async () => {
+  const first = await holdingRemovals();
+  const second = await holdingRemovals();
+  try {
+    const ownService = await service();
+    const { deps } = ownService;
+    const through = (proxy: HoldingProxy, timeoutMs: number): Deps => ({
+      ...deps,
+      core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs }),
+    });
+    const sync = await load(ownService, [handbook]);
+    drive.trash(ACME_DRIVE.vacation);
+    await changes(deps, sync);
+    const removedFirst = removeDriveBatch(through(first, 10_000), { ...sync, after: null });
+    await expect.poll(() => first.holding, { timeout: 5_000, interval: 10 }).toBe(1);
+    drive.restore(ACME_DRIVE.vacation);
+    await changes(deps, sync);
+    expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+    await ownService.deliver();
+    drive.trash(ACME_DRIVE.vacation);
+    await changes(deps, sync);
+    expect(await removeDriveBatch(through(second, 300), { ...sync, after: null })).toMatchObject({ ok: false });
+
+    await first.release();
+    expect(await removedFirst).toMatchObject({ ok: true, value: { removed: 0 } });
+    expect(core.search("30 days of vacation")).toHaveLength(1);
+    await removeAll(deps, sync);
+
+    expect(core.search("30 days of vacation")).toEqual([]);
+    await second.release();
+  } finally {
+    await Promise.all([first.close(), second.close()]);
   }
 });
 

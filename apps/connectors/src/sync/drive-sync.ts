@@ -8,6 +8,7 @@ import { type DriveApi, DriveApiError } from "../ports/drive-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { cutSections, MAX_TEXT_BYTES } from "../text/ceiling.ts";
+import { nextCoreVersion } from "../upserts/upserts.repo.ts";
 import { enqueueUpsert, payloadOfUpsert } from "../upserts/upserts.ts";
 import {
   countDriveDocuments,
@@ -147,6 +148,8 @@ async function syncNode(
   drive: DriveApi,
   node: DriveNodeRow,
 ): Promise<"done" | "superseded" | { retry: "core_unavailable" }> {
+  // #288: before the read, as for Notion (ADR-0049): a removal asked after it wins in the Core, one asked before loses.
+  const version = await nextCoreVersion(deps.db);
   let document: Awaited<ReturnType<typeof readFolder>>["document"];
   let found: ReturnType<typeof withParents> = [];
   let cut = false;
@@ -184,6 +187,8 @@ async function syncNode(
   const { upsertId } = await enqueueUpsert(deps, {
     ...document,
     sections: ceiling.sections,
+    // After the document: one taken again from an earlier upsert's payload carries that upsert's version.
+    version,
     workspace_id: toPublicId("workspace", row.workspaceId),
     data_source_id: toPublicId("dataSource", row.dataSourceId),
   });
