@@ -142,7 +142,7 @@ views {
     agora.api.library -> agora.connectors 'o estado do sync diz needs reconnecting'
     agora.web <- agora.api.gateway 'Reconnect: o mesmo fluxo OAuth, com o state ligado à Connection'
     agora.api.library -> agora.oauth 'troca o código na credencial da Connection (Notion: só o mesmo workspace)'
-    agora.api.library -> agora.connectors 'reconectada: o ciclo continua de onde parou (ADR-0051)'
+    agora.api.library -> agora.connectors 'reconectada: o ciclo continua de onde parou; o Drive com outra conta recomeça com leitura completa (ADR-0051)'
   }
 
   dynamic view fluxoCollection {
