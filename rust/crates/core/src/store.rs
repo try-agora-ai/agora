@@ -224,11 +224,13 @@ pub async fn record_document_version(
     version: i64,
 ) -> Result<(), StoreError> {
     sqlx::query(
-        "INSERT INTO document_version (workspace_id, data_source_id, external_id, version) VALUES ($1, $2, $3, $4)
+        "INSERT INTO document_version (id, workspace_id, data_source_id, external_id, version)
+         VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (data_source_id, external_id) DO UPDATE SET
            version = greatest(document_version.version, excluded.version), updated_at = now()
          WHERE document_version.workspace_id = excluded.workspace_id",
     )
+    .bind(Uuid::now_v7())
     .bind(workspace.uuid())
     .bind(data_source.uuid())
     .bind(external_id)
