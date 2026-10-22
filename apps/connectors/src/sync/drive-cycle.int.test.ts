@@ -756,3 +756,25 @@ it("a cycle of one workspace's connector leaves another workspace's connector as
   expect((await nodeOf(otherService.deps, vacation, theirs))?.status).toBe("done");
   expect(await readConnectorSync(otherService.deps, theirs)).toEqual(theirsBefore);
 });
+
+// fails if: the restart after a lost cursor locks the connector by its id alone, so one workspace's call with another
+// workspace's connector and sync starts that connector's sync again
+it("a restart after a lost cursor asked from one workspace leaves another workspace's connector as it was", async () => {
+  const theirs = { workspaceId: otherWorkspaceId, connectorId: otherConnectorId };
+  const ownService = await service();
+  const otherService = await service({ connector: theirs });
+  await load(ownService, [handbook]);
+  const theirSync = await load(otherService, [handbook]);
+  const theirsBefore = await readConnectorSync(otherService.deps, theirs);
+
+  const restart = await restartDriveSync(ownService.deps, {
+    ...theirSync,
+    workspaceId,
+    newSyncId: newDriveSyncId(ownService.deps),
+  });
+
+  expect(restart).toBe("superseded");
+  expect(theirsBefore?.status).toBe("synced");
+  expect(await readConnectorSync(otherService.deps, theirs)).toEqual(theirsBefore);
+  expect(ownService.syncs).toHaveLength(1);
+});
