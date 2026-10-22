@@ -6,7 +6,6 @@ import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.t
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
-import type { SyncLauncher } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
 import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
@@ -36,7 +35,7 @@ const node = (id: string) => `gdrive-${id}`;
 
 let env: TestWorkflowEnvironment;
 let upsertLauncher: UpsertLauncher;
-let realSyncLauncher: SyncLauncher;
+let realSyncLauncher: ReturnType<typeof createTemporalSyncLauncher>;
 let bucket: Awaited<ReturnType<typeof testBucket>>;
 let db: Db;
 let core: FakeCore;
@@ -108,6 +107,7 @@ function connectors(options: { driveCycleMs?: number } = {}) {
       },
       close: () => Promise.resolve(),
     },
+    syncResumer: realSyncLauncher,
     driveWaits,
     driveCalls,
     ...(options.driveCycleMs === undefined ? {} : { driveCycleMs: options.driveCycleMs }),
@@ -838,19 +838,47 @@ it("a cycle after the access token expired reads Drive with the token the vault 
   expect(await readSync(service)).toMatchObject({ status: "synced", error_code: null });
 });
 
-// fails if: a token Google refuses during the cycles leaves the connector as synced, though nothing it shows is kept up
-// to date any more
-it("a token Google refuses during the cycles ends the sync in error", async () => {
+// fails if: a token Google refuses during the cycles ends the synced connector's sync in error, or its workflow,
+// instead of pausing them, takes out of the search what was indexed, or the reconnection does not bring the cycles back
+// to read what was edited meanwhile (#255)
+it("a token Google refuses during the cycles pauses the synced sync, and reconnected its cycles read on", async () => {
   const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
   await ensureConnector(service);
   await selectAndSync(service, [handbook]);
-
-  drive.refuseToken();
   const handle = env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? ""));
-  const result = await running(service, () => handle.result());
 
-  expect(result).toEqual({ status: "error", errorCode: "drive_unauthorized" });
-  expect(await readSync(service)).toMatchObject({ status: "error", error_code: "drive_unauthorized", documents: 11 });
+  await running(service, async () => {
+    drive.refuseToken();
+    drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 35 days off a year.");
+    await expect
+      .poll(async () => (await readSync(service)).connection_state, { timeout: 30_000, interval: 50 })
+      .toBe("needs_reconnecting");
+    expect(await readSync(service)).toMatchObject({
+      reconnect_reason: "provider_unauthorized",
+      status: "synced",
+      error_code: null,
+      documents: 11,
+    });
+    expect((await handle.describe()).status.name).toBe("RUNNING");
+    expect(core.search("30 days of vacation")).toHaveLength(1);
+    expect(core.search("35 days off")).toEqual([]);
+
+    drive.renewToken(DRIVE_TOKEN);
+    const reconnected = await service.app.request("/v1/connectors/reconnected", {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({
+        workspace_id: toPublicId("workspace", workspaceA),
+        connection_id: toPublicId("connection", connectionId),
+        account_changed: false,
+      }),
+    });
+    expect(reconnected.status).toBe(204);
+    await expect.poll(() => core.search("35 days off").length, { timeout: 30_000, interval: 50 }).toBe(1);
+  });
+
+  expect(await readSync(service)).toMatchObject({ connection_state: "authorized", status: "synced", failed: 0 });
+  expect(core.removed).toEqual([]);
 });
 
 // fails if: the documents of a folder the Owner no longer selects stay in the search
