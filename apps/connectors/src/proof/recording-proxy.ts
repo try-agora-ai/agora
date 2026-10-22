@@ -46,12 +46,11 @@ export class RecordingProxy {
   }
 
   async #forward(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(Buffer.from(chunk));
-    const method = request.method ?? "GET";
-    let answer: Response;
     try {
-      answer = await fetch(`${this.#target}${request.url ?? ""}`, {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      const method = request.method ?? "GET";
+      const answer = await fetch(`${this.#target}${request.url ?? ""}`, {
         method,
         headers: Object.fromEntries(
           Object.entries(request.headers).flatMap(([name, value]) =>
@@ -60,19 +59,20 @@ export class RecordingProxy {
         ),
         ...(chunks.length === 0 ? {} : { body: Buffer.concat(chunks) }),
       });
+      const body = Buffer.from(await answer.arrayBuffer());
+      const headers: Record<string, string> = {};
+      for (const name of ["content-type", "retry-after"]) {
+        const value = answer.headers.get(name);
+        if (value !== null) headers[name] = value;
+      }
+      this.#record(`${routeOf(method, request.url ?? "/")} ${answer.status}`, headers["content-type"] ?? "", body);
+      response.writeHead(answer.status, headers).end(body);
     } catch {
-      // The service did not answer: the adapter sees the network fail, as it would without the proxy.
+      // The call or the answer broke on the way (no answer, or one cut after its headers): the adapter sees the network
+      // fail, as it would without the proxy, and nothing is recorded. Nothing is left to reject outside of this handler,
+      // so the run goes on to its tear-down.
       response.destroy();
-      return;
     }
-    const body = Buffer.from(await answer.arrayBuffer());
-    const headers: Record<string, string> = {};
-    for (const name of ["content-type", "retry-after"]) {
-      const value = answer.headers.get(name);
-      if (value !== null) headers[name] = value;
-    }
-    this.#record(`${routeOf(method, request.url ?? "/")} ${answer.status}`, headers["content-type"] ?? "", body);
-    response.writeHead(answer.status, headers).end(body);
   }
 
   /** Keeps the shape of one answer under its route and status: a JSON's paths and types, any other body's type. */

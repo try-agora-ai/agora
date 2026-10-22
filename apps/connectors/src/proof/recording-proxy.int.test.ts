@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer, type Server } from "node:http";
 import { afterEach, expect, it } from "vitest";
 import { createHttpNotionApi } from "../adapters/http-notion-api.ts";
 import { NotionApiError } from "../ports/notion-api.ts";
@@ -10,9 +12,13 @@ const TOKEN = "secret_canary-proof-notion-token";
 let notion: FakeNotion | undefined;
 let drive: FakeDrive | undefined;
 let proxy: RecordingProxy | undefined;
+let cut: Server | undefined;
 
 afterEach(async () => {
   await proxy?.close();
+  cut?.closeAllConnections();
+  cut?.close();
+  cut = undefined;
   await notion?.close();
   await drive?.close();
   proxy = undefined;
@@ -90,4 +96,27 @@ it("an answer that is not JSON is kept by its type only", async () => {
   expect([...proxy.shapes]).toEqual([
     ["GET /drive/v3/files/:id/export?mimeType=text/markdown 200", new Set(["$: text/markdown"])],
   ]);
+});
+
+// fails if: an answer cut after its headers leaves the call through the proxy hanging (its body read outside the
+// proxy's handling, a rejection nobody catches), instead of failing as the network would without the proxy
+it("an answer cut after its headers fails the call through the proxy, as the network would", async () => {
+  cut = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json", "content-length": "100" });
+    // Once the headers and a part of the body are on the wire, the connection drops.
+    response.write('{"object":', () => response.destroy());
+  });
+  cut.listen(0, "127.0.0.1");
+  await once(cut, "listening");
+  const address = cut.address();
+  if (address === null || typeof address === "string") throw new Error("not listening on a TCP port");
+  proxy = await new RecordingProxy({ target: `http://127.0.0.1:${address.port}`, maps: [] }).start();
+
+  const failure = await fetch(`${proxy.url}/v1/pages/x`, { signal: AbortSignal.timeout(3_000) })
+    .then((answer) => answer.text())
+    .catch((error: unknown) => error);
+
+  // A network failure, not the client's own timeout.
+  expect(failure).toBeInstanceOf(TypeError);
+  expect(proxy.shapes.size).toBe(0);
 });

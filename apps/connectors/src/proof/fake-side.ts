@@ -136,6 +136,7 @@ export async function startFakeSide(): Promise<FakeSide> {
         minIntervalMs: { drive: 0, sheets: 0 },
         writer: driveWriter(drive),
       },
+      writerSecrets: [],
     },
     async close() {
       await Promise.all([notion.close(), drive.close(), oauth.close()]);

@@ -2,8 +2,9 @@ import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import { afterEach, expect, it } from "vitest";
 import { ACME_DRIVE } from "../testing/fake-drive.ts";
-import { ACME } from "../testing/fake-notion.ts";
+import { ACME, NOTION_VERSION } from "../testing/fake-notion.ts";
 import { type FakeSide, startFakeSide } from "./fake-side.ts";
+import { createNotionWriter } from "./notion-writer.ts";
 import { renderReport } from "./report.ts";
 import { type ProofResult, runProof } from "./run.ts";
 
@@ -48,6 +49,37 @@ async function addingRequestId(target: string): Promise<string> {
     const json: unknown = await answer.json();
     const body = { ...(typeof json === "object" && json !== null ? json : {}), request_id: "a request's id" };
     response.writeHead(answer.status, { "content-type": "application/json" }).end(JSON.stringify(body));
+  });
+  servers.push(server);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("not listening on a TCP port");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+/** A service in front of `target` that cuts every answer to a page after its headers, as a dropped connection does. */
+async function cuttingPages(target: string): Promise<string> {
+  const server = createServer(async (request, response) => {
+    if (request.url?.startsWith("/v1/pages/")) {
+      response.writeHead(200, { "content-type": "application/json", "content-length": "100" });
+      response.write('{"object":', () => response.destroy());
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const answer = await fetch(`${target}${request.url ?? ""}`, {
+      method: request.method ?? "GET",
+      headers: Object.fromEntries(
+        Object.entries(request.headers).flatMap(([name, value]) =>
+          typeof value === "string" && !["host", "connection", "content-length"].includes(name) ? [[name, value]] : [],
+        ),
+      ),
+      ...(chunks.length === 0 ? {} : { body: Buffer.concat(chunks) }),
+    });
+    const type = answer.headers.get("content-type");
+    response.writeHead(answer.status, type === null ? {} : { "content-type": type });
+    response.end(Buffer.from(await answer.arrayBuffer()));
   });
   servers.push(server);
   server.listen(0, "127.0.0.1");
@@ -112,6 +144,47 @@ it("a change the real service does not show fails its check", async () => {
   ]);
 });
 
+// fails if: the proof passes when a Drive file is still read after the writer trashed or deleted it
+it("a Drive file still read after its deletion fails its checks", async () => {
+  const real = await fakeSide();
+  const writer = { ...real.side.google.writer, trash: () => Promise.resolve(), remove: () => Promise.resolve() };
+  const result = await runProof({
+    ...RUN,
+    real: { ...real.side, google: { ...real.side.google, writer } },
+    recorded: (await fakeSide()).side,
+  });
+
+  expect(result.ok).toBe(false);
+  expect(failed(result)).toEqual([
+    "the trashed file is not read",
+    "the deleted file is not read",
+    "the changes tell the trashed file in the trash",
+    "the changes tell the deleted file removed",
+  ]);
+});
+
+// fails if: an answer cut after its headers, once the test content is written, ends the run before the writers take
+// the content away
+it("an answer cut after its headers fails its check, and the writers still take the test content away", async () => {
+  const real = await fakeSide();
+  const tornDown: string[] = [];
+  const notionWriter = { ...real.side.notion.writer, tearDown: async () => void tornDown.push("notion") };
+  const driveWriter = { ...real.side.google.writer, tearDown: async () => void tornDown.push("drive") };
+  const result = await runProof({
+    ...RUN,
+    real: {
+      ...real.side,
+      notion: { ...real.side.notion, url: await cuttingPages(real.notion.url), writer: notionWriter },
+      google: { ...real.side.google, writer: driveWriter },
+    },
+    recorded: (await fakeSide()).side,
+  });
+
+  expect(result.ok).toBe(false);
+  expect(failed(result)).toContain("the edited page is read with its new text");
+  expect(tornDown).toEqual(["notion", "drive"]);
+});
+
 // fails if: a refresh token Google refuses lets the proof go on with Drive, or passes
 it("a refresh token Google refuses fails the renewal, and Drive is not read", async () => {
   const real = await fakeSide();
@@ -132,6 +205,31 @@ it("a refresh token Google refuses fails the renewal, and Drive is not read", as
       problem: "Google refused the refresh token: 400 invalid_grant",
     },
   ]);
+});
+
+// fails if: a writer's token with a line break, which `fetch` refuses and tells whole in its message, reaches the
+// report, in part or whole (the reviewer's case: `Bearer ntn_… secondline` in the report)
+it("the report holds no secret of a writer whose call fails with it in its message", async () => {
+  const real = await fakeSide();
+  // The real writer, as the command makes it: `fetch` refuses the header before anything is sent.
+  const token = "ntn_syntheticcanarysecret\nsecondline";
+  const writer = createNotionWriter({
+    url: real.notion.url,
+    version: NOTION_VERSION,
+    token,
+    rootPageId: ACME.handbook,
+  });
+  const result = await runProof({
+    ...RUN,
+    real: { ...real.side, notion: { ...real.side.notion, writer }, writerSecrets: [token] },
+    recorded: (await fakeSide()).side,
+  });
+
+  const report = renderReport(result, { date: "2026-10-22" });
+  expect(failed(result)).toContain("the writer prepares the test content");
+  expect(report).toContain("is an invalid header value");
+  expect(report).not.toContain("canary");
+  expect(report).not.toContain("secondline");
 });
 
 // fails if: the report, which goes to the issue as a comment, carries a token, an id or a word of the accounts

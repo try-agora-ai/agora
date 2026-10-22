@@ -71,6 +71,7 @@ try {
           refreshToken: google.writer.refreshToken,
         }),
       },
+      writerSecrets: [notion.writerToken, google.writer.secret, google.writer.refreshToken],
     },
   });
   const report = renderReport(result, { date: new Date().toISOString().slice(0, 10) });

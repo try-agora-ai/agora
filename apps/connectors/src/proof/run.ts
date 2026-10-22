@@ -28,6 +28,8 @@ export type ProofSide = {
     minIntervalMs: { drive: number; sheets: number };
     writer: DriveWriter;
   };
+  /** The secrets only the writers hold: a check's problem tells none of them, as none of the ones above. */
+  writerSecrets: string[];
 };
 
 export type Step = "renewal" | "load" | "edit" | "create" | "delete";
@@ -77,7 +79,9 @@ async function runSide(side: ProofSide, core: FakeCore, options: Options) {
     drive: await new RecordingProxy({ target: side.google.driveUrl, maps: [] }).start(),
     sheets: await new RecordingProxy({ target: side.google.sheetsUrl, maps: [] }).start(),
   };
-  const checks = { token: new Checklist(), notion: new Checklist(), drive: new Checklist() };
+  // Every secret the side holds, and the access token Google renews once it is given: no check tells one (`Checklist`).
+  const secrets = [side.notion.token, side.google.client.secret, side.google.refreshToken, ...side.writerSecrets];
+  const checks = { token: new Checklist(secrets), notion: new Checklist(secrets), drive: new Checklist(secrets) };
   try {
     const notion = createHttpNotionApi({
       url: proxies.notion.url,
@@ -105,6 +109,7 @@ async function runSide(side: ProofSide, core: FakeCore, options: Options) {
       client: side.google.client,
       refreshToken: side.google.refreshToken,
     });
+    if (renewed.ok) secrets.push(renewed.accessToken);
     const problem = renewed.ok ? undefined : renewed.problem;
     await checks.token.check("renewal", RENEWAL, async () => problem ?? true);
     if (!renewed.ok) {
