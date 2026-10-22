@@ -83,12 +83,14 @@ afterAll(async () => {
 
 /**
  * The Connectors with the fakes, for a connector of `provider`, and the ids of every sync and upsert they started;
- * `wrapDrive` puts a hook in front of Drive's API, and `notionCadence` sets how often Notion's cycles run.
+ * `wrapDrive` puts a hook in front of Drive's API, and `notionCadence` and `driveCycleMs` set how often the cycles of
+ * Notion and of Drive run.
  */
 function connectors(
   provider: "notion" | "google_drive",
   wrapDrive?: (api: DriveApi) => DriveApi,
   notionCadence?: NotionCadence,
+  driveCycleMs?: number,
 ) {
   const started: { syncs: string[]; upserts: string[] } = { syncs: [], upserts: [] };
   const logs: string[] = [];
@@ -117,6 +119,7 @@ function connectors(
     syncResumer: syncs,
     logs,
     ...(notionCadence === undefined ? {} : { notionCadence }),
+    ...(driveCycleMs === undefined ? {} : { driveCycleMs }),
   });
   const deps: Deps = wrapDrive === undefined ? base : { ...base, drive: (token) => wrapDrive(base.drive(token)) };
   return { app: createApp(deps, { apiToken: API_TOKEN }), deps, started, logs, provider };
@@ -163,11 +166,10 @@ const reconnected = ({ app }: Connectors, accountChanged = false) =>
   });
 
 /**
- * Resolves once the sync's initial load ended, with how it ended: a Drive sync's workflow ends with it, and a Notion
- * sync's goes on with its cycles (#252), so its end is the sync's state leaving `syncing`.
+ * Resolves once the sync's initial load ended, with how it ended: the workflow goes on with its cycles (#252, #254), so
+ * its end is the sync's state leaving `syncing`.
  */
-async function loadEnded(service: Connectors, handle: WorkflowHandle): Promise<unknown> {
-  if (service.provider === "google_drive") return handle.result();
+async function loadEnded(service: Connectors): Promise<unknown> {
   await expect
     .poll(async () => (await readSync(service)).status, { timeout: 60_000, interval: 50 })
     .not.toBe("syncing");
@@ -196,7 +198,7 @@ async function pauseAndResume(
   return upsertWorker.runUntil(() =>
     syncWorker.runUntil(async () => {
       let ended = false;
-      const ending = loadEnded(service, handle).finally(() => {
+      const ending = loadEnded(service).finally(() => {
         ended = true;
       });
       await firstTimer(handle, () => ended);
@@ -270,7 +272,7 @@ it("a token Notion refuses in a cycle pauses the synced Notion sync, and reconne
   await upsertWorker.runUntil(() =>
     syncWorker.runUntil(async () => {
       const handle = await selectRoots(service, [`notion-${ACME.handbook}`]);
-      expect(await loadEnded(service, handle)).toEqual({ status: "synced" });
+      expect(await loadEnded(service)).toEqual({ status: "synced" });
       await upsertsEnded(service);
       notion.refuseToken();
       notion.editPage(ACME.holidays, ["The office closes on Carnival Monday."]);
@@ -332,49 +334,73 @@ it("a token Google refuses pauses the Drive sync, and reconnected with another a
   expect(await readSync(service)).toMatchObject({ connection_state: "authorized", status: "synced", failed: 0 });
 });
 
-/** With the workers running, `run` and then every sync started so far ended, with their upserts: their results. */
-async function untilSyncsEnd(service: Connectors, run: () => Promise<void>) {
+/** With the workers running, `run`, and then the connector's sync ended its initial load, with every upsert so far. */
+async function untilLoaded(service: Connectors, run: () => Promise<void>) {
   const upsertWorker = await upsertWorkerFor(env, service.deps);
   const syncWorker = await syncWorkerFor(env, service.deps);
   return upsertWorker.runUntil(() =>
     syncWorker.runUntil(async () => {
       await run();
-      const results = [];
-      for (const syncId of service.started.syncs) {
-        results.push(await env.client.workflow.getHandle(syncWorkflowId(syncId)).result());
-      }
+      const loaded = await loadEnded(service);
       await upsertsEnded(service);
-      return results;
+      return loaded;
     }),
   );
 }
 
-// fails if: a Drive connector reconnected with another account keeps what the old account read instead of loading the
-// selection again with the new one, or one reconnected with the same account loads it again
-it("a synced Drive reconnected with another account loads the selection again with it, and with the same one does not", async () => {
-  const service = connectors("google_drive");
-  const handbook = `gdrive-${ACME_DRIVE.handbook}`;
-  const keptOf = (fileId: string) => core.kept.filter((document) => document.document_id === `gdrive-${fileId}`).length;
+/** The Owner selects `rootIds`, and the sync's initial load ends, with its upserts. */
+async function loadSelection(service: Connectors, rootIds: string[]) {
+  await selectRoots(service, rootIds);
+  expect(await loadEnded(service)).toEqual({ status: "synced" });
+  await upsertsEnded(service);
+}
 
-  const results = await untilSyncsEnd(service, async () => {
-    const first = await selectRoots(service, [handbook]);
-    await first.result();
-    await upsertsEnded(service);
+/** A cycle every 200 ms: a test sees one go by without waiting the 5 minutes of the configuration. */
+const FAST_DRIVE_CYCLE_MS = 200;
+
+// fails if: a Drive connector reconnected with another account keeps what the old account read instead of loading the
+// selection again with the new one, keeps in the search a file the new account does not see, or keeps the old account's
+// cursors, so the cycles miss what changes in the new one; or one reconnected with the same account loads it again
+it("a synced Drive reconnected with another account loads the selection again with it, and with the same one does not", async () => {
+  const service = connectors("google_drive", undefined, undefined, FAST_DRIVE_CYCLE_MS);
+  const handbook = `gdrive-${ACME_DRIVE.handbook}`;
+  const parking = `gdrive-${ACME_DRIVE.parking}`;
+  const keptOf = (fileId: string) => core.kept.filter((document) => document.document_id === `gdrive-${fileId}`).length;
+  let searchableBefore: unknown;
+
+  const result = await untilLoaded(service, async () => {
+    await loadSelection(service, [handbook]);
+    searchableBefore = core.search("parking badge");
     expect((await reconnected(service, false)).status).toBe(204);
     expect(service.started.syncs).toHaveLength(1);
     vault.replace(credential, NEW_TOKEN);
     drive.switchAccount(NEW_TOKEN, { unseen: [ACME_DRIVE.parking] });
     expect((await reconnected(service, true)).status).toBe(204);
+    expect(service.started.syncs).toHaveLength(2);
   });
 
-  expect(results).toEqual([{ status: "synced" }, { status: "synced" }]);
-  // The new account read the vacation policy again; it does not see the parking file, which #254's full load removes.
+  expect(result).toEqual({ status: "synced" });
+  expect(searchableBefore).toEqual([{ document_id: parking, kind: "file", parents: [parking, handbook] }]);
+  // The new account read the vacation policy again; the parking file, which it does not see, left the search.
   expect([keptOf(ACME_DRIVE.vacation), keptOf(ACME_DRIVE.parking)]).toEqual([2, 1]);
+  expect(core.search("parking badge")).toEqual([]);
+  expect(core.removed).toEqual([parking]);
+  expect(core.search("30 days of vacation")).toHaveLength(1);
   expect(await readSync(service)).toMatchObject({
     connection_state: "authorized",
     status: "synced",
     selection: [handbook],
   });
+
+  // The new sync's cursors are the new account's: its cycles read what changes there.
+  drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 35 days off a year.");
+  const upsertWorker = await upsertWorkerFor(env, service.deps);
+  const syncWorker = await syncWorkerFor(env, service.deps);
+  await upsertWorker.runUntil(() =>
+    syncWorker.runUntil(() =>
+      expect.poll(() => core.search("35 days off").length, { timeout: 30_000, interval: 50 }).toBe(1),
+    ),
+  );
 });
 
 // fails if: a Drive connector authorized again by reading its roots, with the API's word of the reconnection lost on
@@ -385,20 +411,20 @@ it("a synced Drive whose reconnection word is lost loads the selection again onc
   const keptOf = (fileId: string) => core.kept.filter((document) => document.document_id === `gdrive-${fileId}`).length;
   const rootsRead = () => service.app.request(`/v1/connectors/roots?${new URLSearchParams(key)}`, { headers: auth });
 
-  const results = await untilSyncsEnd(service, async () => {
-    const first = await selectRoots(service, [handbook]);
-    await first.result();
-    await upsertsEnded(service);
+  const result = await untilLoaded(service, async () => {
+    await loadSelection(service, [handbook]);
     drive.refuseToken();
     expect((await rootsRead()).status).toBe(503);
     expect(await readSync(service)).toMatchObject({ connection_state: "needs_reconnecting" });
     vault.replace(credential, NEW_TOKEN);
     drive.switchAccount(NEW_TOKEN, { unseen: [ACME_DRIVE.parking] });
     expect((await rootsRead()).status).toBe(200);
+    expect(service.started.syncs).toHaveLength(2);
   });
 
-  expect(results).toEqual([{ status: "synced" }, { status: "synced" }]);
+  expect(result).toEqual({ status: "synced" });
   expect([keptOf(ACME_DRIVE.vacation), keptOf(ACME_DRIVE.parking)]).toEqual([2, 1]);
+  expect(core.search("parking badge")).toEqual([]);
   expect(await readSync(service)).toMatchObject({ connection_state: "authorized", status: "synced" });
 });
 
