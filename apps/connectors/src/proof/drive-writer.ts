@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { driveNodeId } from "../drive/read.ts";
 import { refreshGoogleToken } from "./google-token.ts";
+import type { Secrets } from "./secrets.ts";
 import { routeOf } from "./shape.ts";
 import type { DriveWriter } from "./writers.ts";
 
@@ -52,6 +53,8 @@ export function createDriveWriter(options: {
   driveUrl: string;
   client: { id: string; secret: string };
   refreshToken: string;
+  /** Where the access token the writer renews is registered (`fetchToken`). */
+  secrets: Secrets;
 }): DriveWriter {
   const base = options.driveUrl.replace(/\/+$/, "");
   let token: string | undefined;
@@ -64,6 +67,7 @@ export function createDriveWriter(options: {
       url: options.tokenUrl,
       client: options.client,
       refreshToken: options.refreshToken,
+      secrets: options.secrets,
     });
     if (!renewed.ok) throw new Error(`The writer's token: ${renewed.problem}`);
     token = renewed.accessToken;

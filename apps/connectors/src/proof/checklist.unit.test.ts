@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { Checklist } from "./checklist.ts";
+import { Secrets } from "./secrets.ts";
 
 // #260: what a check's problem may tell, since the report goes to an issue: no secret the command knows, whatever its
 // length or its letters, and no credential in the shapes a call carries one.
@@ -14,7 +15,7 @@ const SECRETS = [
 ];
 
 async function problemOf(look: () => Promise<true | string>): Promise<string> {
-  const checklist = new Checklist(SECRETS);
+  const checklist = new Checklist(new Secrets(SECRETS));
   await checklist.check("load", "a check", look);
   return checklist.checks[0]?.problem ?? "";
 }

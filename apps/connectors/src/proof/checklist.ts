@@ -1,6 +1,7 @@
 import { DriveApiError } from "../ports/drive-api.ts";
 import { NotionApiError } from "../ports/notion-api.ts";
 import type { Check, Poll, Step } from "./run.ts";
+import type { Secrets } from "./secrets.ts";
 
 // An id of a page, a file, a block or a token in a message: a long run of letters, digits, `-` and `_` with a digit.
 const ID_LIKE = /[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*/g;
@@ -58,10 +59,10 @@ export async function pausesOn(look: () => Promise<unknown>): Promise<true | str
 /** The checks of one side, in order: each one passes, or holds the problem without a value of the accounts. */
 export class Checklist {
   readonly checks: Check[] = [];
-  readonly #secrets: readonly string[];
+  readonly #secrets: Secrets;
 
-  /** `secrets` is read at each check, so a secret learned during the run (a renewed token) is added to it. */
-  constructor(secrets: readonly string[]) {
+  /** `secrets` is read at each check, so a secret learned during the run (a renewed token) counts too. */
+  constructor(secrets: Secrets) {
     this.#secrets = secrets;
   }
 
@@ -74,10 +75,12 @@ export class Checklist {
     try {
       outcome = await look();
     } catch (error) {
-      outcome = describeError(error, this.#secrets);
+      outcome = describeError(error, this.#secrets.values);
     }
     this.checks.push(
-      outcome === true ? { step, name, ok: true } : { step, name, ok: false, problem: redact(outcome, this.#secrets) },
+      outcome === true
+        ? { step, name, ok: true }
+        : { step, name, ok: false, problem: redact(outcome, this.#secrets.values) },
     );
     return outcome === true;
   }

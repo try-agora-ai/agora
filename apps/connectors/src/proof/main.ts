@@ -8,6 +8,7 @@ import { startFakeSide } from "./fake-side.ts";
 import { createNotionWriter } from "./notion-writer.ts";
 import { renderReport } from "./report.ts";
 import { runProof } from "./run.ts";
+import { Secrets } from "./secrets.ts";
 
 // #260: `bun run proof:sources [--report <file>] [--check]`, the proof of the connectors against the real Notion and Google
 // Drive, apart from `bun run verify` and the CI. Exits 0 when it passes, 1 when it fails, 2 when a secret is missing.
@@ -20,7 +21,9 @@ import { runProof } from "./run.ts";
 const POLL = { attempts: 24, waitMs: 5_000 };
 
 const { values } = parseArgs({ options: { report: { type: "string" }, check: { type: "boolean" } } });
-const config = readProofConfig(proofEnv());
+// Every secret of the real side, read from the configuration or obtained from a token endpoint while the command runs.
+const secrets = new Secrets();
+const config = readProofConfig(proofEnv(), secrets);
 if (!config.ok) {
   process.stderr.write(
     [
@@ -69,9 +72,10 @@ try {
           driveUrl: google.driveUrl,
           client: { id: google.writer.id, secret: google.writer.secret },
           refreshToken: google.writer.refreshToken,
+          secrets,
         }),
       },
-      writerSecrets: [notion.writerToken, google.writer.secret, google.writer.refreshToken],
+      secrets,
     },
   });
   const report = renderReport(result, { date: new Date().toISOString().slice(0, 10) });

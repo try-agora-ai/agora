@@ -5,6 +5,7 @@ import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeGoogleOAuth } from "../testing/fake-google-oauth.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import type { ProofSide } from "./run.ts";
+import { Secrets } from "./secrets.ts";
 import type { DriveWriter, NotionWriter } from "./writers.ts";
 
 // #260: the recorded side of the proof: the fakes the Connectors' tests run against, in this process, with writers that
@@ -136,7 +137,7 @@ export async function startFakeSide(): Promise<FakeSide> {
         minIntervalMs: { drive: 0, sheets: 0 },
         writer: driveWriter(drive),
       },
-      writerSecrets: [],
+      secrets: new Secrets([notionToken, driveToken, client.secret, refreshToken]),
     },
     async close() {
       await Promise.all([notion.close(), drive.close(), oauth.close()]);

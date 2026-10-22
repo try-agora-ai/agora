@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { fetchToken, type Secrets } from "./secrets.ts";
 
 // #260: what `bun run proof:login` does once per token, for the founder to get the proof's tokens without the Ágora
 // running (docs/real-sources-proof.md): the address of the provider's consent screen, the exchange of the code it gives
@@ -40,21 +40,20 @@ export function authorizationUrl(
   return `${GOOGLE_AUTHORIZE}?${new URLSearchParams(params)}`;
 }
 
-const TokenAnswer = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1).optional() });
-
 /**
- * The token the code gives, the one the proof keeps: Google's refresh token, or Notion's access token. Notion takes
- * JSON with the client in Basic authentication, Google a form with the client in it, as the vault sends them. A
- * refusal is told by status and OAuth code, never by the code or a token.
+ * The token the code gives, the one the proof keeps: Google's refresh token, or Notion's access token; every token of
+ * the answer is registered in `secrets` (`fetchToken`). Notion takes JSON with the client in Basic authentication,
+ * Google a form with the client in it, as the vault sends them. A refusal is told by status and OAuth code, never by
+ * the code or a token.
  */
 export async function exchangeCode(
   provider: LoginProvider,
-  options: { client: { id: string; secret: string }; redirectUri: string; code: string },
+  options: { client: { id: string; secret: string }; redirectUri: string; code: string; secrets: Secrets },
 ): Promise<{ ok: true; token: string } | { ok: false; problem: string }> {
   const grant = { grant_type: "authorization_code", code: options.code, redirect_uri: options.redirectUri };
-  const response =
+  const answer =
     provider === "notion"
-      ? await fetch("https://api.notion.com/v1/oauth/token", {
+      ? await fetchToken(options.secrets, "https://api.notion.com/v1/oauth/token", {
           method: "POST",
           headers: {
             authorization: `Basic ${Buffer.from(`${options.client.id}:${options.client.secret}`).toString("base64")}`,
@@ -62,21 +61,18 @@ export async function exchangeCode(
           },
           body: JSON.stringify(grant),
         })
-      : await fetch("https://oauth2.googleapis.com/token", {
+      : await fetchToken(options.secrets, "https://oauth2.googleapis.com/token", {
           method: "POST",
           headers: { "content-type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ ...grant, client_id: options.client.id, client_secret: options.client.secret }),
         });
-  const body: unknown = await response.json().catch(() => undefined);
-  if (!response.ok) {
-    const error = z.object({ error: z.string() }).safeParse(body);
-    return { ok: false, problem: `${response.status} ${error.success ? error.data.error : "no OAuth error"}` };
+  if (answer.status < 200 || answer.status > 299) {
+    return { ok: false, problem: `${answer.status} ${answer.error ?? "no OAuth error"}` };
   }
-  const answer = TokenAnswer.safeParse(body);
-  if (!answer.success) return { ok: false, problem: "the answer has no token" };
-  if (provider === "notion") return { ok: true, token: answer.data.access_token };
-  if (answer.data.refresh_token === undefined) return { ok: false, problem: "Google gave no refresh token" };
-  return { ok: true, token: answer.data.refresh_token };
+  if (answer.accessToken === undefined) return { ok: false, problem: "the answer has no token" };
+  if (provider === "notion") return { ok: true, token: answer.accessToken };
+  if (answer.refreshToken === undefined) return { ok: false, problem: "Google gave no refresh token" };
+  return { ok: true, token: answer.refreshToken };
 }
 
 /** The env file's text with `name` set to `value`: its line replaced, or a line added at the end. */

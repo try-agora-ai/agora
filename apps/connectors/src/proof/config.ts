@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
+import type { Secrets } from "./secrets.ts";
 
 // #260: the configuration of the proof against the real Notion and Google Drive, a program of its own, apart from the
 // service (`src/config.ts`). Every secret comes from the environment or from env files outside of git
@@ -45,19 +46,36 @@ const REQUIRED = [
 
 type Required = (typeof REQUIRED)[number];
 
+/** The variables that hold a secret: every one but the clients' ids and the page's, which the report tells as `:id`. */
+const SECRET: ReadonlySet<Required> = new Set([
+  "CREDENTIALS_GOOGLE_CLIENT_SECRET",
+  "PROOF_GOOGLE_REFRESH_TOKEN",
+  "PROOF_GOOGLE_WRITER_CLIENT_SECRET",
+  "PROOF_GOOGLE_WRITER_REFRESH_TOKEN",
+  "PROOF_NOTION_ACCESS_TOKEN",
+  "PROOF_NOTION_WRITER_TOKEN",
+]);
+
 // A Notion id is 32 hexadecimal digits, with hyphens in the API and without them at the end of a page's address.
 const NOTION_ID = /([0-9a-f]{8})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{12})$/i;
 
-/** The proof's configuration, or every problem with it at once, each by the variable's name. */
+/**
+ * The proof's configuration, or every problem with it at once, each by the variable's name. Each secret read enters
+ * `secrets` here, where the command obtains it.
+ */
 export function readProofConfig(
   env: Record<string, string | undefined>,
+  secrets: Secrets,
 ): { ok: true; config: ProofConfig } | { ok: false; problems: string[] } {
   const problems: string[] = [];
   const values: Partial<Record<Required, string>> = {};
   for (const name of REQUIRED) {
     const value = env[name]?.trim();
     if (value === undefined || value === "") problems.push(`${name} is missing`);
-    else values[name] = value;
+    else {
+      values[name] = value;
+      if (SECRET.has(name)) secrets.add(value);
+    }
   }
   const rootPage =
     values.PROOF_NOTION_ROOT_PAGE_ID === undefined ? null : NOTION_ID.exec(values.PROOF_NOTION_ROOT_PAGE_ID);

@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { dirname } from "node:path";
 import { proofEnv, secretsFile } from "./config.ts";
 import { authorizationUrl, exchangeCode, type LoginProvider, SAVED_AS, withVariable } from "./oauth-login.ts";
+import { Secrets } from "./secrets.ts";
 
 // #260: `bun run proof:login <google|google-writer|notion>`, run once per token by the founder, at the browser where
 // the test account is signed in (docs/real-sources-proof.md). It prints the address of the consent screen, takes the
@@ -48,6 +49,8 @@ if (missing.length > 0) {
   );
 }
 const client = { id: env[names.id] ?? "", secret: env[names.secret] ?? "" };
+// The login prints no secret; the token it is given is registered all the same, as every token answer is (`fetchToken`).
+const secrets = new Secrets([client.secret]);
 const state = randomBytes(24).toString("base64url");
 
 const server = createServer();
@@ -91,7 +94,7 @@ server.on("request", async (request, response) => {
     fail(`The provider did not authorize: ${url.searchParams.get("error") ?? "no code"}.`);
     return;
   }
-  const exchanged = await exchangeCode(which, { client, redirectUri, code });
+  const exchanged = await exchangeCode(which, { client, redirectUri, code, secrets });
   if (!exchanged.ok) {
     answer(502, "The exchange of the code failed; see the terminal.");
     fail(`The provider refused the code: ${exchanged.problem}.`);

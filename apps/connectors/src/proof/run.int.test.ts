@@ -7,6 +7,7 @@ import { type FakeSide, startFakeSide } from "./fake-side.ts";
 import { createNotionWriter } from "./notion-writer.ts";
 import { renderReport } from "./report.ts";
 import { type ProofResult, runProof } from "./run.ts";
+import { Secrets } from "./secrets.ts";
 
 // #260: the proof run against fakes on both sides, which is how the command itself is proven: the real side is a second
 // set of fakes, made to differ where a test needs it.
@@ -247,7 +248,11 @@ it("the report holds no secret of a writer whose call fails with it in its messa
   });
   const result = await runProof({
     ...RUN,
-    real: { ...real.side, notion: { ...real.side.notion, writer }, writerSecrets: [token] },
+    real: {
+      ...real.side,
+      notion: { ...real.side.notion, writer },
+      secrets: new Secrets([...real.side.secrets.values, token]),
+    },
     recorded: (await fakeSide()).side,
   });
 

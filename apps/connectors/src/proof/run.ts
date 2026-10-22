@@ -9,6 +9,7 @@ import { driveScenario } from "./drive-scenario.ts";
 import { refreshGoogleToken } from "./google-token.ts";
 import { notionScenario } from "./notion-scenario.ts";
 import { RecordingProxy } from "./recording-proxy.ts";
+import type { Secrets } from "./secrets.ts";
 import { compareShapes, type ShapeComparison, type Shapes } from "./shape.ts";
 import type { DriveWriter, NotionWriter } from "./writers.ts";
 
@@ -28,8 +29,11 @@ export type ProofSide = {
     minIntervalMs: { drive: number; sheets: number };
     writer: DriveWriter;
   };
-  /** The secrets only the writers hold: a check's problem tells none of them, as none of the ones above. */
-  writerSecrets: string[];
+  /**
+   * Every secret of the side, the ones above, the writers' and the tokens obtained while it runs, each registered
+   * where it is obtained: a check's problem tells none of them.
+   */
+  secrets: Secrets;
 };
 
 export type Step = "renewal" | "load" | "edit" | "create" | "delete";
@@ -81,8 +85,7 @@ async function runSide(side: ProofSide, core: FakeCore, options: Options) {
     drive: await new RecordingProxy({ target: side.google.driveUrl, maps: [] }).start(),
     sheets: await new RecordingProxy({ target: side.google.sheetsUrl, maps: [] }).start(),
   };
-  // Every secret the side holds, and the access token Google renews once it is given: no check tells one (`Checklist`).
-  const secrets = [side.notion.token, side.google.client.secret, side.google.refreshToken, ...side.writerSecrets];
+  const { secrets } = side;
   const checks = { token: new Checklist(secrets), notion: new Checklist(secrets), drive: new Checklist(secrets) };
   try {
     const notion = (token: string) =>
@@ -114,8 +117,8 @@ async function runSide(side: ProofSide, core: FakeCore, options: Options) {
       url: `${proxies.token.url}${tokenUrl.pathname}`,
       client: side.google.client,
       refreshToken: side.google.refreshToken,
+      secrets,
     });
-    if (renewed.ok) secrets.push(renewed.accessToken);
     const problem = renewed.ok ? undefined : renewed.problem;
     await checks.token.check("renewal", RENEWAL, async () => problem ?? true);
     if (!renewed.ok) {

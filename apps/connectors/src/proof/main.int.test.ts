@@ -1,9 +1,13 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { FakeDrive } from "../testing/fake-drive.ts";
+import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 
 // #260: the command as the founder and the orchestrator run it, in a process of its own.
 
@@ -115,3 +119,81 @@ it("with --check, says every variable is set and calls nothing", () => {
   expect(result.stdout).toBe("Every variable of the proof is set. Nothing was called.\n");
   expect(result.stderr).toBe("");
 });
+
+/** A token endpoint that renews any refresh token: into `answers[client_id]`, the access token of each client. */
+async function startTokenEndpoint(answers: Record<string, string>) {
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+    const token = answers[form.get("client_id") ?? ""];
+    if (token === undefined) {
+      response.writeHead(401, { "content-type": "application/json" }).end('{"error":"invalid_client"}');
+      return;
+    }
+    response
+      .writeHead(200, { "content-type": "application/json" })
+      .end(JSON.stringify({ access_token: token, expires_in: 3599, token_type: "Bearer" }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("not listening on a TCP port");
+  return {
+    url: `http://127.0.0.1:${address.port}/token`,
+    close() {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+// fails if: a token the command obtains while it runs, here the access token Google renews for the Drive writer, reaches
+// the report in part or whole (the reviewer's case, round 2: `Bearer :secret writersecondlinecanary` in the report)
+it("the report holds no part of the token Google renews for the Drive writer", async () => {
+  const notion = await new FakeNotion({ token: "secret_agora-notion" }).start();
+  const drive = await new FakeDrive({ token: "ya29.agora-drive" }).start();
+  const oauth = await startTokenEndpoint({
+    "agora.apps.googleusercontent.com": "ya29.agora-drive",
+    "writer.apps.googleusercontent.com": "ya29.syntheticwriterfirst\nwritersecondlinecanary",
+  });
+  try {
+    const secrets = join(home, "real-sources.env");
+    writeFileSync(
+      secrets,
+      [
+        "CREDENTIALS_GOOGLE_CLIENT_ID=agora.apps.googleusercontent.com",
+        "CREDENTIALS_GOOGLE_CLIENT_SECRET=agora-client-secret",
+        "PROOF_GOOGLE_REFRESH_TOKEN=1//agora-refresh",
+        "PROOF_GOOGLE_WRITER_CLIENT_ID=writer.apps.googleusercontent.com",
+        "PROOF_GOOGLE_WRITER_CLIENT_SECRET=writer-client-secret",
+        "PROOF_GOOGLE_WRITER_REFRESH_TOKEN=1//writer-refresh",
+        "PROOF_NOTION_ACCESS_TOKEN=secret_agora-notion",
+        "PROOF_NOTION_WRITER_TOKEN=secret_notion-writer",
+        `PROOF_NOTION_ROOT_PAGE_ID=${ACME.handbook}`,
+        `PROOF_NOTION_API_URL=${notion.url}`,
+        `PROOF_GOOGLE_TOKEN_URL=${oauth.url}`,
+        `PROOF_GOOGLE_DRIVE_API_URL=${drive.url}`,
+        `PROOF_GOOGLE_SHEETS_API_URL=${drive.url}`,
+        "",
+      ].join("\n"),
+    );
+    // Asynchronous, since the fakes answer the command from this process.
+    const command = spawn(process.execPath, [MAIN], {
+      env: { HOME: home, AGORA_ENV_FILE: join(home, "none.env"), AGORA_REAL_SOURCES_FILE: secrets },
+    });
+    let stdout = "";
+    command.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    const [status] = await once(command, "exit");
+
+    expect(status).toBe(1);
+    expect(stdout).toContain("is an invalid header value");
+    expect(stdout).not.toContain("syntheticwriterfirst");
+    expect(stdout).not.toContain("canary");
+  } finally {
+    oauth.close();
+    await Promise.all([notion.close(), drive.close()]);
+  }
+}, 120_000);

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { mergeEnvFiles, readProofConfig } from "./config.ts";
+import { Secrets } from "./secrets.ts";
 
 const complete = {
   CREDENTIALS_GOOGLE_CLIENT_ID: "agora-client.apps.googleusercontent.com",
@@ -22,7 +23,7 @@ it("names every missing variable, and only them", () => {
     ...rest
   } = complete;
 
-  expect(readProofConfig(rest)).toEqual({
+  expect(readProofConfig(rest, new Secrets())).toEqual({
     ok: false,
     problems: [
       "PROOF_GOOGLE_REFRESH_TOKEN is missing",
@@ -34,14 +35,14 @@ it("names every missing variable, and only them", () => {
 
 // fails if: an empty line of an env file (`PROOF_NOTION_ACCESS_TOKEN=`) counts as a secret given
 it("an empty variable is missing", () => {
-  const result = readProofConfig({ ...complete, PROOF_NOTION_ACCESS_TOKEN: "  " });
+  const result = readProofConfig({ ...complete, PROOF_NOTION_ACCESS_TOKEN: "  " }, new Secrets());
 
   expect(result).toEqual({ ok: false, problems: ["PROOF_NOTION_ACCESS_TOKEN is missing"] });
 });
 
 // fails if: a malformed page id goes to Notion, or the refusal prints the value instead of the variable's name
 it("a root page that is no Notion id is refused by the variable's name", () => {
-  const result = readProofConfig({ ...complete, PROOF_NOTION_ROOT_PAGE_ID: "Prova-de-contrato" });
+  const result = readProofConfig({ ...complete, PROOF_NOTION_ROOT_PAGE_ID: "Prova-de-contrato" }, new Secrets());
 
   expect(result).toEqual({ ok: false, problems: ["PROOF_NOTION_ROOT_PAGE_ID is not the id of a Notion page"] });
   expect(JSON.stringify(result)).not.toContain("Prova-de-contrato");
@@ -49,14 +50,34 @@ it("a root page that is no Notion id is refused by the variable's name", () => {
 
 // fails if: the id copied from a page's address (32 digits, no hyphens) is not the one Notion's API takes
 it("takes the root page's id as Notion's address shows it", () => {
-  const result = readProofConfig({ ...complete, PROOF_NOTION_ROOT_PAGE_ID: "Prova-1a2b3c4d00014000800000000000beef" });
+  const result = readProofConfig(
+    { ...complete, PROOF_NOTION_ROOT_PAGE_ID: "Prova-1a2b3c4d00014000800000000000beef" },
+    new Secrets(),
+  );
 
   expect(result.ok && result.config.notion.rootPageId).toBe("1a2b3c4d-0001-4000-8000-00000000beef");
 });
 
+// fails if: a secret the configuration reads is left out of the registry the report is cleaned with, or an id, which
+// the report already tells as `:id`, is taken for one
+it("registers every secret it reads, and no id", () => {
+  const secrets = new Secrets();
+
+  readProofConfig(complete, secrets);
+
+  expect(secrets.values).toEqual([
+    "canary-google-client-secret",
+    "canary-google-refresh-token",
+    "canary-writer-client-secret",
+    "canary-writer-refresh-token",
+    "canary-notion-access-token",
+    "canary-notion-writer-token",
+  ]);
+});
+
 // fails if: the proof talks to anything but the real services when nothing else is configured
 it("talks to Notion's and Google's own servers by default", () => {
-  const result = readProofConfig(complete);
+  const result = readProofConfig(complete, new Secrets());
 
   expect(result.ok && result.config.notion.url).toBe("https://api.notion.com");
   expect(result.ok && result.config.google.tokenUrl).toBe("https://oauth2.googleapis.com/token");
