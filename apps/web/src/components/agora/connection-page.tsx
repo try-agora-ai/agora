@@ -1,9 +1,9 @@
-import type { ConnectionRootListResponse } from "@agora/contracts";
 import { ChevronLeft, FileQuestion, ListChecks, RefreshCw } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionSync } from "@/hooks/use-connection-sync.ts";
+import { useReading } from "@/hooks/use-reading.ts";
 import { type ApiClient, type ApiFailure, fetchConnectionRoots, fetchConnections } from "@/lib/api.ts";
 import {
   agoText,
@@ -40,8 +40,6 @@ type Props = {
   banner?: ReactNode;
 };
 
-type Roots = ConnectionRootListResponse["roots"];
-
 /** "Page not found", as for an address of nothing: a Connection that is gone looks like one that never was. */
 export function ConnectionNotFound({ action }: { action: ReactNode }) {
   return (
@@ -72,39 +70,24 @@ export function ConnectionPage({
   providerReturn,
   banner,
 }: Props) {
-  const [connection, setConnection] = useState<Connection | null | "not-found">(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [roots, setRoots] = useState<Roots | null>(null);
-  const [rootReads, setRootReads] = useState(0);
   const [editing, setEditing] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const { sync, failure, replace } = useConnectionSync(client, connectionId, onSignedOut);
-
-  useEffect(() => {
-    let current = true;
-    void fetchConnections(client).then((result) => {
-      if (!current) return;
-      if (result.ok) {
-        setConnection(result.value.connections.find((listed) => listed.id === connectionId) ?? "not-found");
-      } else if (result.failure === "unauthenticated") onSignedOut();
-      else setLoadError(failureText(result.failure));
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, connectionId, failureText, onSignedOut]);
-
-  // The names of what it syncs: the roots its account sees, read again after the selection changes.
-  useEffect(() => {
-    void rootReads;
-    let current = true;
-    void fetchConnectionRoots(client, connectionId).then((result) => {
-      if (current && result.ok) setRoots(result.value.roots);
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, connectionId, rootReads]);
+  // Who connected it and its account: read again after a reading that failed, as the sync is.
+  const readConnections = useCallback(() => fetchConnections(client), [client]);
+  const listed = useReading(readConnections, (_, failed) => failed !== null, onSignedOut);
+  const connection: Connection | null | "not-found" =
+    listed.value === null ? null : (listed.value.connections.find((one) => one.id === connectionId) ?? "not-found");
+  const loadError = listed.failure === null ? null : failureText(listed.failure.failure);
+  // The names of what it syncs: the roots its account sees, read again after the selection changes. Without them the
+  // page says how many it syncs, so a refusal is not followed.
+  const readRoots = useCallback(() => fetchConnectionRoots(client, connectionId), [client, connectionId]);
+  const rootsReading = useReading(
+    readRoots,
+    (_, failed) => failed !== null && failed.failure !== "refused",
+    onSignedOut,
+  );
+  const roots = rootsReading.value?.roots ?? null;
 
   const back = (
     <Button variant="outline" onClick={onBack}>
@@ -217,7 +200,7 @@ export function ConnectionPage({
           onSaved={(next) => {
             replace(next);
             setEditing(false);
-            setRootReads((count) => count + 1);
+            rootsReading.reread();
           }}
         />
       )}

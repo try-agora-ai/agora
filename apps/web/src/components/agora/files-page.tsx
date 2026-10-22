@@ -1,9 +1,9 @@
-import type { LibraryFileListResponse, LibraryFileResponse } from "@agora/contracts";
+import type { LibraryFileResponse } from "@agora/contracts";
 import { ChevronLeft } from "lucide-react";
-import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SYNC_POLL_MS } from "@/hooks/use-connection-sync.ts";
+import { useReading } from "@/hooks/use-reading.ts";
 import { type ApiClient, type ApiFailure, fetchLibraryFiles, uploadLibraryFile } from "@/lib/api.ts";
 import { countText, sizeText } from "@/lib/connections.ts";
 import { failureTextOf, refusalOf, TYPES_TEXT, uploadedText } from "@/lib/library-files.ts";
@@ -20,8 +20,6 @@ type Props = {
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
-
-type Files = LibraryFileListResponse["files"];
 
 /** A file on its way to the API, shown first until it answers. */
 type Upload = { key: number; name: string; size: number };
@@ -62,40 +60,21 @@ function rowOf(file: LibraryFileResponse, now: Date) {
  * stands, read again while any waits to be indexed. Only an Owner reaches it; the API refuses anyone else.
  */
 export function FilesPage({ client, failureText, onSignedOut, onBack, banner }: Props) {
-  const [files, setFiles] = useState<Files | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [reads, setReads] = useState(0);
+  const read = useCallback(() => fetchLibraryFiles(client), [client]);
+  // While a file waits to be indexed, or after a reading that failed, the list is read again (#257).
+  const { value, failure, change } = useReading(
+    read,
+    (shown, failed) => failed !== null || (shown?.files.some((file) => file.status === "queued") ?? false),
+    onSignedOut,
+  );
+  const files = value?.files ?? null;
+  const loadError = failure === null ? null : failureText(failure.failure);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [refusals, setRefusals] = useState<string[]>([]);
   const [dragged, setDragged] = useState<number | null>(null);
   const uploadKeys = useRef(0);
   // dragenter and dragleave fire for every child the files pass over: the page is left when they even out.
   const dragDepth = useRef(0);
-
-  useEffect(() => {
-    void reads;
-    let current = true;
-    void fetchLibraryFiles(client).then((result) => {
-      if (!current) return;
-      if (result.ok) {
-        setFiles(result.value.files);
-        setLoadError(null);
-      } else if (result.failure === "unauthenticated") onSignedOut();
-      else setLoadError(failureText(result.failure));
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, failureText, onSignedOut, reads]);
-
-  // While a file waits to be indexed, or after a reading that failed, the list is read again (#257).
-  const again = loadError !== null || (files?.some((file) => file.status === "queued") ?? false);
-  useEffect(() => {
-    if (!again) return;
-    void reads;
-    const timer = setTimeout(() => setReads((count) => count + 1), SYNC_POLL_MS);
-    return () => clearTimeout(timer);
-  }, [again, reads]);
 
   async function send(picked: File[]) {
     const refused = picked.flatMap((file) => {
@@ -109,7 +88,9 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, banner }: 
       const result = await uploadLibraryFile(client, file);
       setUploads((shown) => shown.filter((other) => other.key !== upload.key));
       if (result.ok) {
-        setFiles((shown) => [result.value, ...(shown ?? []).filter((other) => other.id !== result.value.id)]);
+        change((shown) => ({
+          files: [result.value, ...(shown?.files ?? []).filter((other) => other.id !== result.value.id)],
+        }));
         continue;
       }
       if (result.failure === "unauthenticated") {

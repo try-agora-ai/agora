@@ -74,6 +74,9 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
 
   const initial = roots?.filter((root) => root.selected).map((root) => root.id) ?? [];
   const dirty = chosen.length !== initial.length || chosen.some((id) => !initial.includes(id));
+  // Taking out every root the Connection syncs is allowed (the API takes an empty selection): it stops the sync, and
+  // the dialog says so in place of the count, on the button too.
+  const stopping = chosen.length === 0 && initial.length > 0;
   const term = query.trim().toLowerCase();
   const shown = roots?.filter((root) => root.title.toLowerCase().includes(term)) ?? [];
   const account = connection.account.email ?? connection.account.name ?? "the connected account";
@@ -115,13 +118,13 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
       onClose={onClose}
       title={`Choose what to sync from ${provider}`}
       description={`Agora syncs what you choose with everything under it, and keeps up with changes, also with ${connection.kind === "notion" ? "pages" : "files"} added there later.`}
-      submitLabel="Start syncing"
+      submitLabel={stopping ? "Stop syncing" : "Start syncing"}
       onSubmit={submit}
-      submittingText="Starting the sync…"
+      submittingText={stopping ? "Stopping the sync…" : "Starting the sync…"}
       submitting={submitting}
       dirty={dirty}
       submitError={submitError}
-      submitDisabled={roots === null || chosen.length === 0}
+      submitDisabled={roots === null || (chosen.length === 0 && !stopping)}
     >
       {roots === null ? (
         <div role="alert" className="flex flex-col items-start gap-3 text-13 leading-normal text-destructive">
@@ -177,9 +180,15 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
               )}
             </ul>
           )}
-          <p className="text-13 leading-normal text-muted-foreground">
-            {selectedText(roots.filter((root) => chosen.includes(root.id)))} {tail}
-          </p>
+          {stopping ? (
+            <p className="text-13 leading-normal text-destructive">
+              {`Nothing selected. Saving stops the sync, and agents no longer find what was synced from ${provider}.`}
+            </p>
+          ) : (
+            <p className="text-13 leading-normal text-muted-foreground">
+              {selectedText(roots.filter((root) => chosen.includes(root.id)))} {tail}
+            </p>
+          )}
         </div>
       )}
     </FormDialog>

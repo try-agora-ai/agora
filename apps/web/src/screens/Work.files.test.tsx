@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN } from "../testing/render-app.tsx";
 
@@ -180,4 +180,48 @@ it("files held over the page turn the zone into Drop, and dropped files are chec
   );
   expect(screen.getByText("Drag files here, or upload them")).toBeVisible();
   expect(api.requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+});
+
+// fails if: a list asked before an upload, answered after it, takes away the uploaded file or stops reading the list
+it("a list asked before an upload does not hide the uploaded file, and the list is still read while it is queued", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(new Date("2026-10-22T12:00:00.000Z"));
+  let first: (reply: Reply) => void = () => undefined;
+  const queued = file("notes.txt", {
+    status: "queued",
+    sizeBytes: 5,
+    textBytes: null,
+    createdAt: "2026-10-22T12:00:00.000Z",
+  });
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/files": [
+        new Promise<Reply>((resolve) => {
+          first = resolve;
+        }),
+        { status: 200, body: { files: [{ ...queued, status: "indexed", textBytes: 5 }] } },
+      ],
+      "POST /api/library/files": { status: 202, body: queued },
+    },
+    "/library/connections/files",
+  );
+
+  fireEvent.change(await screen.findByLabelText("Choose files to upload"), {
+    target: { files: [fileOf("notes.txt", 5)] },
+  });
+  await waitFor(() => expect(screen.getByRole("listitem", { name: "notes.txt" })).toHaveTextContent("Queued"));
+  await act(async () => {
+    first(NO_FILES);
+  });
+  expect(screen.getByRole("listitem", { name: "notes.txt" })).toHaveTextContent("Queued");
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  await waitFor(() =>
+    expect(screen.getByRole("listitem", { name: "notes.txt" })).toHaveTextContent("IndexedSearchable"),
+  );
+  expect(api.requests.filter((request) => request === "GET /api/library/files")).toHaveLength(2);
 });

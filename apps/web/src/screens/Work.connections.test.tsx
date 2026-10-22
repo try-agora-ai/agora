@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
@@ -528,4 +528,145 @@ it("a Connect the API refused says why, and the dialog opens again without the o
   dialog = await connect();
   expect(within(dialog).queryByRole("alert")).toBeNull();
   expect(within(dialog).getByRole("button", { name: "Continue to Google" })).toBeEnabled();
+});
+
+/** A reply the test holds until it answers it. */
+function held() {
+  let answer: (reply: Reply) => void = () => undefined;
+  const promise = new Promise<Reply>((resolve) => {
+    answer = resolve;
+  });
+  return { promise, answer: (reply: Reply) => answer(reply) };
+}
+
+// fails if: an Owner cannot take out the last root a Connection syncs, or nothing says that saving stops the sync
+it("taking out every root says the sync stops, and Stop syncing saves an empty selection", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: syncOf({ status: "synced", documents: 40 }),
+      [`/api/library/connections/${NOTION.id}/roots`]: [SELECTED_ROOTS, SELECTED_ROOTS, ROOTS],
+      [`PUT /api/library/connections/${NOTION.id}/selection`]: { status: 202, body: NOT_STARTED },
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit selection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Product wiki" }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Meeting notes" }));
+  expect(within(dialog).getByText(/^Nothing selected/)).toHaveTextContent(
+    "Nothing selected. Saving stops the sync, and agents no longer find what was synced from Notion.",
+  );
+  expect(within(dialog).queryByRole("button", { name: "Start syncing" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Stop syncing" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(api.bodies).toEqual([{ rootIds: [] }]);
+  expect(
+    within(screen.getByRole("region", { name: "Sync" })).getByText("Nothing syncs yet: choose what to sync."),
+  ).toBeVisible();
+});
+
+// fails if: a reading slower than the polling interval is thrown away by the next one, or a second reading is asked meanwhile
+it("a slow reading of the sync is shown when it answers, and the next is asked five seconds after it", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const slow = held();
+  const path = `/api/library/connections/${NOTION.id}/sync`;
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [path]: [
+        syncOf({ status: "syncing", documents: 812 }),
+        slow.promise,
+        syncOf({ status: "synced", documents: 1284, finishedAt: "2026-10-22T12:40:00.000Z" }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const summary = await screen.findByRole("region", { name: "Sync" });
+  expect(within(summary).getByText("812")).toBeVisible();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(6_000);
+  });
+  expect(api.requests.filter((request) => request === `GET ${path}`)).toHaveLength(2);
+
+  await act(async () => {
+    slow.answer(syncOf({ status: "syncing", documents: 900 }));
+  });
+  expect(within(summary).getByText("900")).toBeVisible();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4_000);
+  });
+  expect(api.requests.filter((request) => request === `GET ${path}`)).toHaveLength(2);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  expect(await within(summary).findByText("Synced")).toBeVisible();
+  expect(api.requests.filter((request) => request === `GET ${path}`)).toHaveLength(3);
+});
+
+// fails if: the Connection's name, Edit selection and Reconnect never come back after a reading of it that failed
+it("after a failed reading of the Connection the page reads it again and offers Reconnect", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": [SERVER_ERROR, { status: 200, body: { connections: [NOTION] } }],
+      [`/api/library/connections/${NOTION.id}/sync`]: [SERVER_ERROR, NEEDS_RECONNECTING],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  await screen.findByText("Couldn't read how the sync stands. Agora tries again in a few seconds.");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Notion" })).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Sync" })).getByText("Needs reconnecting")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Reconnect" })).toBeVisible();
+});
+
+// fails if: a reading of the sync asked before the selection was saved, answered after, puts back the state before it
+it("a reading of the sync asked before saving the selection does not undo what saving answered", async () => {
+  const old = held();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: old.promise,
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [`PUT /api/library/connections/${NOTION.id}/selection`]: {
+        ...syncOf({ status: "syncing", documents: 10, startedAt: "2026-10-22T09:30:00.000Z" }),
+        status: 202,
+      },
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit selection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Meeting notes" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start syncing" }));
+  const summary = await screen.findByRole("region", { name: "Sync" });
+  expect(within(summary).getByText("Syncing")).toBeVisible();
+
+  await act(async () => {
+    old.answer(syncOf({ status: "synced", documents: 40, finishedAt: "2026-10-22T09:00:00.000Z" }));
+  });
+  expect(within(summary).getByText("Syncing")).toBeVisible();
+  expect(within(summary).getByText("10")).toBeVisible();
 });

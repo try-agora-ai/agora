@@ -7,9 +7,7 @@ import { CollectionEditor } from "@/components/agora/collection-editor.tsx";
 import { CollectionList } from "@/components/agora/collection-list.tsx";
 import { CollectionPage } from "@/components/agora/collection-page.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
-import { ConnectionList } from "@/components/agora/connection-list.tsx";
-import { ConnectionNotFound, ConnectionPage } from "@/components/agora/connection-page.tsx";
-import { FilesPage } from "@/components/agora/files-page.tsx";
+import { connectionsPageOf } from "@/components/agora/connections-area.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
@@ -20,20 +18,11 @@ import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
+import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
-import { forgetAttempt, type ProviderReturn, providerReturnOf, readAttempt } from "@/lib/connections.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import {
-  AGENTS_PATH,
-  COLLECTIONS_PATH,
-  CONNECTIONS_PATH,
-  collectionPath,
-  connectionPath,
-  FILES_PATH,
-  roomPath,
-  routeOf,
-} from "@/lib/route.ts";
+import { AGENTS_PATH, COLLECTIONS_PATH, CONNECTIONS_PATH, collectionPath, roomPath, routeOf } from "@/lib/route.ts";
 
 type Props = {
   client: ApiClient;
@@ -61,15 +50,6 @@ const LIST_POLL_MS = 30_000;
 // pen.dev: Navigation / AppSidebar is 272 px wide.
 const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sidebar-width": "17rem" };
 
-/** Where the provider's return lands: a reconnection on its Connection, anything else on the list. */
-function landingOf(providerReturn: ProviderReturn): string {
-  if (providerReturn.kind === "reconnected") return connectionPath(providerReturn.connectionId);
-  if (providerReturn.kind === "error" && providerReturn.attempt?.connectionId) {
-    return connectionPath(providerReturn.attempt.connectionId);
-  }
-  return CONNECTIONS_PATH;
-}
-
 type RoomState =
   | { kind: "loading"; roomId: string }
   | { kind: "loaded"; room: RoomResponse }
@@ -90,13 +70,8 @@ export function Work({
   onSignOut,
   onOpenManage,
 }: Props) {
-  // #247: the provider sends the browser back to Library → Connections with what happened in the query. It is read
-  // once, with where the person had gone (`readAttempt`); a reconnection lands on its Connection, reconnected or
-  // refused (#255), and the query leaves the address so a reload does not repeat it.
-  const [providerReturn, setProviderReturn] = useState(() =>
-    routeOf(initialPath).kind === "connections" ? providerReturnOf(initialSearch, readAttempt()) : null,
-  );
-  const [path, setPath] = useState(() => (providerReturn === null ? initialPath : landingOf(providerReturn)));
+  const { providerReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
+  const [path, setPath] = useState(landing);
   const [rooms, setRooms] = useState<RoomListResponse["rooms"] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -188,14 +163,6 @@ export function Work({
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const returned = useRef(providerReturn !== null);
-  useEffect(() => {
-    if (!returned.current) return;
-    returned.current = false;
-    forgetAttempt();
-    window.history.replaceState(null, "", path);
-  }, [path]);
-
   useEffect(() => {
     if (reopen === null) return;
     const next = roomPath(reopen);
@@ -267,8 +234,7 @@ export function Work({
   }, [client, roomId, user.id, workspace.id, failureText, onSignedOut, roomReads]);
 
   function go(next: string) {
-    // What the provider's return said belongs to the page it landed on.
-    setProviderReturn(null);
+    dismiss();
     window.history.pushState(null, "", next);
     setPath(next);
   }
@@ -385,50 +351,17 @@ export function Work({
         return null;
     }
   })();
-  // `null` outside Connections (#257), as `collectionsPage`. Only an Owner manages them: to anyone else every address
-  // of Connections reads "Page not found", as a Connection that does not exist (design/240-library-connections, 6).
-  const connectionsPage = (() => {
-    const common = { client, failureText, onSignedOut, banner };
-    const ofConnections = route.kind === "connections" || route.kind === "files" || route.kind === "connection";
-    if (ofConnections && workspace.role !== "owner") {
-      return (
-        <ConnectionNotFound
-          action={
-            <Button variant="outline" onClick={() => go(AGENTS_PATH)}>
-              Go to Agents
-            </Button>
-          }
-        />
-      );
-    }
-    switch (route.kind) {
-      case "connections":
-        return (
-          <ConnectionList
-            {...common}
-            navigate={navigate}
-            providerReturn={providerReturn}
-            onOpenConnection={(id) => go(connectionPath(id))}
-            onOpenFiles={() => go(FILES_PATH)}
-          />
-        );
-      case "files":
-        return <FilesPage {...common} onBack={() => go(CONNECTIONS_PATH)} />;
-      case "connection":
-        return (
-          <ConnectionPage
-            key={route.connectionId}
-            {...common}
-            connectionId={route.connectionId}
-            navigate={navigate}
-            providerReturn={providerReturn}
-            onBack={() => go(CONNECTIONS_PATH)}
-          />
-        );
-      default:
-        return null;
-    }
-  })();
+  const connectionsPage = connectionsPageOf({
+    route,
+    role: workspace.role,
+    client,
+    failureText,
+    onSignedOut,
+    navigate,
+    providerReturn,
+    go,
+    banner,
+  });
   const notFound = route.kind === "room-not-found" || room?.kind === "not-found";
   const library = route.kind === "agents" || collectionsPage !== null || connectionsPage !== null;
   const newRoom = (variant: "default" | "outline") => (
