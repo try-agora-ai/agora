@@ -1,0 +1,93 @@
+import { afterEach, expect, it } from "vitest";
+import { createHttpNotionApi } from "../adapters/http-notion-api.ts";
+import { NotionApiError } from "../ports/notion-api.ts";
+import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
+import { ACME, FakeNotion, NOTION_VERSION } from "../testing/fake-notion.ts";
+import { RecordingProxy } from "./recording-proxy.ts";
+
+const TOKEN = "secret_canary-proof-notion-token";
+
+let notion: FakeNotion | undefined;
+let drive: FakeDrive | undefined;
+let proxy: RecordingProxy | undefined;
+
+afterEach(async () => {
+  await proxy?.close();
+  await notion?.close();
+  await drive?.close();
+  proxy = undefined;
+  notion = undefined;
+  drive = undefined;
+});
+
+const apiThrough = (url: string, waits: number[]) =>
+  createHttpNotionApi({
+    url,
+    version: NOTION_VERSION,
+    token: TOKEN,
+    minIntervalMs: 0,
+    maxRateLimitWaits: 5,
+    maxInlineWaitMs: 10_000,
+    timeoutMs: 10_000,
+    now: () => 0,
+    sleep: (ms) => {
+      waits.push(ms);
+      return Promise.resolve();
+    },
+    recordCall: () => undefined,
+  });
+
+// fails if: the proxy changes what the adapter gets (the call, the token, Notion's wait), or the shapes are not kept by
+// route and status
+it("the adapter reads through the proxy as it reads the service, and the proxy keeps each answer's shape by route", async () => {
+  notion = await new FakeNotion({ token: TOKEN }).start();
+  proxy = await new RecordingProxy({ target: notion.url, maps: ["properties"] }).start();
+  const waits: number[] = [];
+  const api = apiThrough(proxy.url, waits);
+
+  notion.rateLimitNext(1, 2);
+  const page = await api.page(ACME.handbook);
+  const missing = await api.page("00000000-0000-4000-8000-000000000000").catch((error: unknown) => error);
+
+  expect(page.id).toBe(ACME.handbook);
+  expect(waits).toEqual([2000]);
+  expect(missing).toBeInstanceOf(NotionApiError);
+  expect([...proxy.shapes.keys()].sort()).toEqual([
+    "GET /v1/pages/:id 200",
+    "GET /v1/pages/:id 404",
+    "GET /v1/pages/:id 429",
+  ]);
+  expect(proxy.shapes.get("GET /v1/pages/:id 200")).toContain("properties.*.title[].plain_text: string");
+  expect(proxy.shapes.get("GET /v1/pages/:id 404")).toContain("code: string");
+});
+
+// fails if: the token, an id or a word of the account reaches what the proxy keeps
+it("what the proxy keeps holds no value of the answers nor of the calls", async () => {
+  notion = await new FakeNotion({ token: TOKEN }).start();
+  proxy = await new RecordingProxy({ target: notion.url, maps: ["properties"] }).start();
+
+  await apiThrough(proxy.url, []).page(ACME.handbook);
+
+  const kept = JSON.stringify([...proxy.shapes].map(([route, shape]) => [route, [...shape]]));
+  expect(kept).not.toContain(TOKEN);
+  expect(kept).not.toContain(ACME.handbook);
+  expect(kept).not.toContain("Handbook");
+});
+
+// fails if: an answer that is not JSON (an export, a download) breaks the proxy or is kept with its bytes
+it("an answer that is not JSON is kept by its type only", async () => {
+  drive = await new FakeDrive({ token: TOKEN }).start();
+  proxy = await new RecordingProxy({ target: drive.url, maps: [] }).start();
+
+  const answer = await fetch(
+    `${proxy.url}/drive/v3/files/${ACME_DRIVE.vacation}/export?mimeType=text%2Fmarkdown&supportsAllDrives=true`,
+    { headers: { authorization: `Bearer ${TOKEN}` } },
+  );
+
+  expect(answer.status).toBe(200);
+  expect(answer.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+  expect((await answer.text()).length).toBeGreaterThan(0);
+  expect([...proxy.shapes]).toEqual([
+    ["GET /drive/v3/files/:id/export?mimeType=text/markdown 200", new Set(["$: text/markdown"])],
+  ]);
+});
