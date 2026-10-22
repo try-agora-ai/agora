@@ -542,7 +542,8 @@ model {
         Fila entre connectors e Core (DEC-053): controle de vazão, novas tentativas e
         pausa da ingestão. Todo documento é gravado no Object Storage e o workflow
         carrega só a referência (conteúdo fora do histórico do Temporal Cloud). Como
-        na Dust, não garante ordem entre itens do mesmo documento. Registra o fim de
+        na Dust, não garante ordem entre itens do mesmo documento; quem a garante é o
+        Core, pela versão de cada escrita (#288, ADR-0042). Registra o fim de
         cada documento: indexado, cortado pelo teto do Core ou falhou com o motivo
         (ADR-0044).
       '''
@@ -573,7 +574,7 @@ model {
 
       ingest = modulo 'Ingestion' {
         #rust #v1 #fork-dust #e2 #construindo
-        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage.'
+        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042).'
       }
 
       index = modulo 'Library Index' {
@@ -797,7 +798,7 @@ model {
   agora.connectors -[async]-> agora.upsertQueue 'enfileira upsert'
   agora.connectors -[dados]-> agora.blob 'arquivos enviados à Library (ADR-0046)'
   agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044); connector, seleção e lista de trabalho do sync (ADR-0049)'
-  agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust), pela varredura do Notion (ADR-0049, #252) e pelos ciclos do Drive (ADR-0050, #254)'
+  agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust), pela varredura do Notion (ADR-0049, #252) e pelos ciclos do Drive (ADR-0050, #254), com a versão de cada escrita (#288)'
   agora.connectors -> agora.core.ingest 'extrai o texto de PDF, DOCX, PPTX e CSV (síncrona, antes da fila; #249)'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'
   agora.upsertQueue -[dados]-> agora.blob 'payload dos documentos'
