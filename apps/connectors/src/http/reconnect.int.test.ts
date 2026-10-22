@@ -366,40 +366,41 @@ it("a synced Drive reconnected with another account loads the selection again wi
   const handbook = `gdrive-${ACME_DRIVE.handbook}`;
   const parking = `gdrive-${ACME_DRIVE.parking}`;
   const keptOf = (fileId: string) => core.kept.filter((document) => document.document_id === `gdrive-${fileId}`).length;
-  let searchableBefore: unknown;
 
-  const result = await untilLoaded(service, async () => {
-    await loadSelection(service, [handbook]);
-    searchableBefore = core.search("parking badge");
-    expect((await reconnected(service, false)).status).toBe(204);
-    expect(service.started.syncs).toHaveLength(1);
-    vault.replace(credential, NEW_TOKEN);
-    drive.switchAccount(NEW_TOKEN, { unseen: [ACME_DRIVE.parking] });
-    expect((await reconnected(service, true)).status).toBe(204);
-    expect(service.started.syncs).toHaveLength(2);
-  });
-
-  expect(result).toEqual({ status: "synced" });
-  expect(searchableBefore).toEqual([{ document_id: parking, kind: "file", parents: [parking, handbook] }]);
-  // The new account read the vacation policy again; the parking file, which it does not see, left the search.
-  expect([keptOf(ACME_DRIVE.vacation), keptOf(ACME_DRIVE.parking)]).toEqual([2, 1]);
-  expect(core.search("parking badge")).toEqual([]);
-  expect(core.removed).toEqual([parking]);
-  expect(core.search("30 days of vacation")).toHaveLength(1);
-  expect(await readSync(service)).toMatchObject({
-    connection_state: "authorized",
-    status: "synced",
-    selection: [handbook],
-  });
-
-  // The new sync's cursors are the new account's: its cycles read what changes there.
-  drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 35 days off a year.");
   const upsertWorker = await upsertWorkerFor(env, service.deps);
   const syncWorker = await syncWorkerFor(env, service.deps);
+  // The workers run from the selection to the end: workers stopped while the synced connector's cycles go on can be
+  // handed one of its activities as they stop, and Temporal then waits for that task's timeout.
   await upsertWorker.runUntil(() =>
-    syncWorker.runUntil(() =>
-      expect.poll(() => core.search("35 days off").length, { timeout: 30_000, interval: 50 }).toBe(1),
-    ),
+    syncWorker.runUntil(async () => {
+      await loadSelection(service, [handbook]);
+      expect(core.search("parking badge")).toEqual([
+        { document_id: parking, kind: "file", parents: [parking, handbook] },
+      ]);
+      expect((await reconnected(service, false)).status).toBe(204);
+      expect(service.started.syncs).toHaveLength(1);
+      vault.replace(credential, NEW_TOKEN);
+      drive.switchAccount(NEW_TOKEN, { unseen: [ACME_DRIVE.parking] });
+      expect((await reconnected(service, true)).status).toBe(204);
+      expect(service.started.syncs).toHaveLength(2);
+      expect(await loadEnded(service)).toEqual({ status: "synced" });
+      await upsertsEnded(service);
+
+      // The new account read the vacation policy again; the parking file, which it does not see, left the search.
+      expect([keptOf(ACME_DRIVE.vacation), keptOf(ACME_DRIVE.parking)]).toEqual([2, 1]);
+      expect(core.search("parking badge")).toEqual([]);
+      expect(core.removed).toEqual([parking]);
+      expect(core.search("30 days of vacation")).toHaveLength(1);
+      expect(await readSync(service)).toMatchObject({
+        connection_state: "authorized",
+        status: "synced",
+        selection: [handbook],
+      });
+
+      // The new sync's cursors are the new account's: its cycles read what changes there.
+      drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 35 days off a year.");
+      await expect.poll(() => core.search("35 days off").length, { timeout: 30_000, interval: 50 }).toBe(1);
+    }),
   );
 });
 

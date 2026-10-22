@@ -113,6 +113,8 @@ export class FakeDrive {
   #unseen = new Set<string>();
   #pageSize: number;
   #rateLimited: RateLimit | undefined;
+  /** The lists of changes waiting to be released, while `holdChanges` holds them. */
+  #heldChanges: (() => void)[] | undefined;
   #url = "";
   readonly #server = createServer((request, response) => {
     void this.#answer(request, response);
@@ -158,6 +160,29 @@ export class FakeDrive {
   switchAccount(token: string, options: { unseen?: string[] } = {}): this {
     this.#token = token;
     this.#unseen = new Set(options.unseen);
+    return this;
+  }
+
+  /**
+   * From now on, a list of changes, the cycle's look at Drive (#254), waits until `releaseChanges`, and then answers with
+   * what Drive holds by then: a test changes Drive while the cycle is known to stand at its start, so one cycle sees
+   * every change.
+   */
+  holdChanges(): this {
+    this.#heldChanges = [];
+    return this;
+  }
+
+  /** How many lists of changes wait to be released. */
+  get heldChanges(): number {
+    return this.#heldChanges?.length ?? 0;
+  }
+
+  /** The lists held so far go on, and the next ones are no longer held. */
+  releaseChanges(): this {
+    const held = this.#heldChanges ?? [];
+    this.#heldChanges = undefined;
+    for (const release of held) release();
     return this;
   }
 
@@ -399,6 +424,10 @@ export class FakeDrive {
     const url = new URL(request.url ?? "/", "http://drive");
     const route = `${request.method} ${url.pathname}`;
     this.calls.push(route);
+    const held = this.#heldChanges;
+    if (route === "GET /drive/v3/changes" && held !== undefined) {
+      await new Promise<void>((release) => held.push(release));
+    }
     if (request.headers.authorization !== `Bearer ${this.#token}`) return error(response, "unauthorized");
     if (this.#rateLimited && this.#rateLimited.times > 0) {
       this.#rateLimited.times -= 1;
