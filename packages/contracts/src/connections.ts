@@ -9,7 +9,10 @@ const SourceProvider = z.enum(["notion", "google_drive"]);
 /** Body of `POST /library/connections/start`. */
 export const StartConnectionBody = z.strictObject({ provider: SourceProvider });
 
-/** Response of `POST /library/connections/start`: where the browser goes to authorize at the provider. */
+/**
+ * Response of `POST /library/connections/start` and of `POST /library/connections/:connectionId/reconnect` (#255):
+ * where the browser goes to authorize at the provider.
+ */
 export const StartConnectionResponse = z.strictObject({ authorizationUrl: z.url({ protocol: /^https?$/ }) });
 export type StartConnectionResponse = z.infer<typeof StartConnectionResponse>;
 
@@ -25,8 +28,9 @@ export const ConnectionCallbackQuery = z.object({
 
 /**
  * Why the return did not connect, in the `error` of the web's address it redirects to: the state is unknown, used,
- * expired or of another person; the person refused at the provider; the provider did not take the code; the provider
- * or the vault did not answer; the person no longer manages the Library.
+ * expired or of another person; the person refused at the provider; the provider did not take the code; the provider,
+ * the vault or the Connectors did not answer; the person no longer manages the Library. A reconnection (#255) may also
+ * find its Connection gone, or Notion authorized for a workspace other than the Connection's.
  */
 export const ConnectionErrorCode = z.enum([
   "oauth_state_invalid",
@@ -34,6 +38,8 @@ export const ConnectionErrorCode = z.enum([
   "oauth_code_refused",
   "provider_unavailable",
   "forbidden",
+  "connection_not_found",
+  "reconnect_other_workspace",
 ]);
 export type ConnectionErrorCode = z.infer<typeof ConnectionErrorCode>;
 
@@ -100,6 +106,12 @@ export const SelectConnectionRootsBody = z.strictObject({
  * it skipped, by reason (#253): a type the Library does not take, or past 50 MB.
  */
 export const ConnectionSyncResponse = z.strictObject({
+  /**
+   * #255: whether the Connection's credential still works. One that stopped needs reconnecting, and its cycles wait for
+   * an Owner to reconnect it: the vault no longer gives the credential, or the provider refused its token.
+   */
+  connectionState: z.enum(["authorized", "needs_reconnecting"]),
+  reconnectReason: z.enum(["credential_invalid", "provider_unauthorized"]).nullable(),
   status: z.enum(["not_started", "syncing", "synced", "error"]),
   selection: z.array(SourceNodeId),
   documents: z.number().int().min(0),

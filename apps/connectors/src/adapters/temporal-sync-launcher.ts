@@ -1,14 +1,18 @@
-import { Client, Connection, WorkflowExecutionAlreadyStartedError } from "@temporalio/client";
-import type { SyncLauncher, SyncProvider } from "../ports/sync-launcher.ts";
+import { Client, Connection, WorkflowExecutionAlreadyStartedError, WorkflowNotFoundError } from "@temporalio/client";
+import type { SyncLauncher, SyncProvider, SyncResumer } from "../ports/sync-launcher.ts";
 import { CONNECTORS_TASK_QUEUE, syncWorkflowId } from "../queues.ts";
+import { reconnectedSignal } from "../workflows/signals.ts";
 
 export type TemporalSyncLauncherOptions = { address: string; namespace: string; apiKey?: string | undefined };
 
 /** The workflow of each provider's sync (workflows/index.ts). */
 const WORKFLOWS: Record<SyncProvider, string> = { notion: "notionSyncWorkflow", google_drive: "driveSyncWorkflow" };
 
-/** Starts each sync's workflow on the Connectors' task queue (#251, #253). */
-export function createTemporalSyncLauncher(options: TemporalSyncLauncherOptions): SyncLauncher {
+/**
+ * Starts each sync's workflow on the Connectors' task queue (#251, #253), and wakes one up when its Connection was
+ * reconnected (#255).
+ */
+export function createTemporalSyncLauncher(options: TemporalSyncLauncherOptions): SyncLauncher & SyncResumer {
   // Connects on the first launch, as the upsert launcher: the service answers its health check before Temporal does.
   let client: Promise<{ connection: Connection; client: Client }> | undefined;
   const connect = () => {
@@ -37,6 +41,15 @@ export function createTemporalSyncLauncher(options: TemporalSyncLauncherOptions)
         });
       } catch (error) {
         if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
+      }
+    },
+    async resume({ syncId }) {
+      const { client: temporal } = await connect();
+      try {
+        await temporal.workflow.getHandle(syncWorkflowId(syncId)).signal(reconnectedSignal);
+      } catch (error) {
+        // The sync ended already (a newer selection, its end): no cycle waits for the reconnection.
+        if (!(error instanceof WorkflowNotFoundError)) throw error;
       }
     },
     async close() {

@@ -1,5 +1,5 @@
 {
-  "id": "910df150-7a21-4a76-aa36-79b69e969e06",
+  "id": "addcd5b4-fc13-442e-998d-376b565f3e24",
   "prevId": "2feecd54-095c-4a85-9ced-6cc29b6d6c02",
   "version": "7",
   "dialect": "postgresql",
@@ -86,6 +86,26 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "connection_state": {
+          "name": "connection_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'authorized'"
+        },
+        "reconnect_reason": {
+          "name": "reconnect_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reconnections": {
+          "name": "reconnections",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {},
@@ -106,6 +126,14 @@
         "connector_provider_check": {
           "name": "connector_provider_check",
           "value": "\"connector\".\"provider\" in ('notion', 'google_drive')"
+        },
+        "connector_connection_state_check": {
+          "name": "connector_connection_state_check",
+          "value": "\"connector\".\"connection_state\" in ('authorized', 'needs_reconnecting')"
+        },
+        "connector_reconnect_reason_check": {
+          "name": "connector_reconnect_reason_check",
+          "value": "case when \"connector\".\"connection_state\" = 'needs_reconnecting' then \"connector\".\"reconnect_reason\" is not null and \"connector\".\"reconnect_reason\" in ('credential_invalid', 'provider_unauthorized') else \"connector\".\"reconnect_reason\" is null end"
         },
         "connector_sync_status_check": {
           "name": "connector_sync_status_check",
@@ -872,18 +900,7 @@
   },
   "enums": {},
   "schemas": {},
-  "sequences": {
-    "public.core_write_version": {
-      "name": "core_write_version",
-      "schema": "public",
-      "increment": "1",
-      "startWith": "1",
-      "minValue": "1",
-      "maxValue": "9223372036854775807",
-      "cache": "1",
-      "cycle": false
-    }
-  },
+  "sequences": {},
   "roles": {},
   "policies": {},
   "views": {},

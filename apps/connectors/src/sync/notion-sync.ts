@@ -10,6 +10,7 @@ import { syncWorkflowId } from "../queues.ts";
 import { cutSections, MAX_TEXT_BYTES } from "../text/ceiling.ts";
 import { nextCoreVersion } from "../upserts/upserts.repo.ts";
 import { enqueueUpsert } from "../upserts/upserts.ts";
+import { needReconnecting } from "./connection-state.ts";
 import {
   type ConnectorRow,
   countDocuments,
@@ -68,8 +69,11 @@ export async function notionFor(
   return { ok: false, error: { code: "credential_invalid", retryable: false } };
 }
 
-/** What a batch says to the workflow: go on, the work list is empty, a newer sync took over, or wait first. */
-type BatchOutcome = "more" | "done" | "superseded" | { waitMs: number };
+/**
+ * What a batch says to the workflow: go on, the work list is empty, a newer sync took over, wait first, or wait for an
+ * Owner to reconnect the Connection (#255).
+ */
+type BatchOutcome = "more" | "done" | "superseded" | "paused" | { waitMs: number };
 
 /** Writes in a transaction that holds the sync as the connector's; false, with nothing written, when it is not. */
 async function asOwner(deps: Pick<Deps, "db">, node: NotionNodeRow, write: (tx: Tx) => Promise<void>) {
@@ -127,8 +131,10 @@ async function syncNode(
 /**
  * One batch of the sync's work list. `done` when nothing is left, `superseded` when a newer selection started another
  * sync, which goes on from there. A node Notion does not give (gone, in the trash, unshared) is left out as failed; a
- * token Notion refuses, or a table Notion cut with no way to read the rest, stops the sync; still rate limited, the
- * batch hands the wait Notion asked for to the workflow; Notion down is for another attempt.
+ * credential the vault no longer gives, or a token Notion refuses, puts the connector in "needs reconnecting" and the
+ * batch says `paused` (#255), with the rest of the work list where it is; a table Notion cut with no way to read the
+ * rest stops the sync; still rate limited, the batch hands the wait Notion asked for to the workflow; Notion down is for
+ * another attempt.
  */
 export async function syncNotionBatch(
   deps: Deps,
@@ -138,8 +144,13 @@ export async function syncNotionBatch(
   if (!row || row.syncId !== input.syncId) return { ok: true, value: "superseded" };
   const nodes = await pendingNodes(deps.db, input.workspaceId, input.connectorId, input.syncId, BATCH_SIZE);
   if (nodes.length === 0) return { ok: true, value: "done" };
+  // Until an Owner reconnects, the batch does not ask the vault again for a credential it knows does not work.
+  if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
   const notion = await notionFor(deps, row);
-  if (!notion.ok) return notion;
+  if (!notion.ok) {
+    if (notion.error.code !== "credential_invalid") return notion;
+    return { ok: true, value: await pauseFor(deps, row, "credential_invalid") };
+  }
   for (const node of nodes) {
     try {
       if ((await syncNode(deps, row, notion.value, node)) === "superseded") return { ok: true, value: "superseded" };
@@ -152,10 +163,20 @@ export async function syncNotionBatch(
         if (!owned) return { ok: true, value: "superseded" };
         continue;
       }
+      if (error.code === "unauthorized") return { ok: true, value: await pauseFor(deps, row, "provider_unauthorized") };
       return notionInterruption(error);
     }
   }
   return { ok: true, value: "more" };
+}
+
+/** The connector needs reconnecting, so the sync waits; or an Owner reconnected it since, and the batch goes on. */
+async function pauseFor(
+  deps: Deps,
+  row: ConnectorRow,
+  reason: "credential_invalid" | "provider_unauthorized",
+): Promise<"paused" | "more"> {
+  return (await needReconnecting(deps, row, reason)) === "paused" ? "paused" : "more";
 }
 
 /**

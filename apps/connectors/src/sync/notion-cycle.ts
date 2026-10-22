@@ -6,6 +6,7 @@ import { resolve } from "../notion/read.ts";
 import { type NotionApi, NotionApiError, type NotionPage } from "../ports/notion-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
+import { pausedFor } from "./connection-state.ts";
 import { notionFor, notionInterruption, type SyncFailure } from "./notion-sync.ts";
 import {
   advanceChangesSince,
@@ -28,7 +29,7 @@ import {
 const LOOKBACK_MS = 10 * 60_000;
 const NOTION_TIME_GRAIN_MS = 60_000;
 
-type CycleOutcome = "superseded" | { startedAtMs: number } | { waitMs: number };
+type CycleOutcome = "superseded" | "paused" | { startedAtMs: number } | { waitMs: number };
 
 /** The pages Notion says were edited from `since` on, the most recent first. */
 async function editedSince(api: NotionApi, since: number): Promise<NotionPage[]> {
@@ -48,18 +49,24 @@ async function editedSince(api: NotionApi, since: number): Promise<NotionPage[]>
 /**
  * The cycle's look at Notion: the pages edited since the cursor that sit inside the selection go back on the sync's
  * work list, with their parents now, and the cursor moves to the time the look began. A page the sync read after its
- * edit, in the same place, stays as it is. `superseded` once a newer selection took the connector.
+ * edit, in the same place, stays as it is. `superseded` once a newer selection took the connector; `paused` while the
+ * connector needs reconnecting (#255), with the cursor where it was, so the reconnected cycle looks from it again.
  */
 export async function findNotionChanges(
-  deps: Pick<Deps, "db" | "clock" | "vault" | "notion" | "recordNotionCycleLag">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "vault" | "notion" | "recordNotionCycleLag">,
   input: SyncWorkflowInput,
 ): Promise<{ ok: true; value: CycleOutcome } | { ok: false; error: SyncFailure }> {
   const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
   if (!row || row.syncId !== input.syncId) return { ok: true, value: "superseded" };
+  // #255: until an Owner reconnects, the cycle asks the vault and Notion for nothing, and writes nothing.
+  if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
   const startedAt = deps.clock.now();
   const since = row.changesSince ?? startedAt;
   const notion = await notionFor(deps, row);
-  if (!notion.ok) return notion;
+  if (!notion.ok) {
+    if (notion.error.code !== "credential_invalid") return notion;
+    return { ok: true, value: await pausedFor(deps, row, "credential_invalid") };
+  }
   let changes: NodeToSync[];
   try {
     // A page in the trash is the sweep's to take out.
@@ -97,6 +104,7 @@ export async function findNotionChanges(
     });
   } catch (error) {
     if (!(error instanceof NotionApiError)) throw error;
+    if (error.code === "unauthorized") return { ok: true, value: await pausedFor(deps, row, "provider_unauthorized") };
     return notionInterruption(error);
   }
   const now = deps.clock.now();

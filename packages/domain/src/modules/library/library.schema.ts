@@ -1,5 +1,17 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  check,
+  foreignKey,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { workspace, workspaceMember } from "../identity/index.ts";
 import { room } from "../rooms/index.ts";
 
@@ -163,8 +175,21 @@ export const connection = pgTable(
     accountEmail: text("account_email"),
     /** The credential's id in the vault, bare (ADR-0013); the vault's own database holds the row. */
     credentialId: uuid("credential_id"),
+    /**
+     * The vault's authorization whose account and person the row shows (#255): the grant of the last reconnection
+     * recorded, so an older one answering late does not write over a newer. Null until the first reconnection.
+     */
+    credentialGrant: bigint("credential_grant", { mode: "number" }),
+    /**
+     * A reconnection changed the account and the Connectors have not confirmed they load the Connection again (#255):
+     * set in the transaction that records the new account, compared with the one the row showed under its lock, and
+     * cleared only by the confirmation of the reconnection still recorded, so no lost, repeated or late word skips it.
+     */
+    fullLoadPending: boolean("full_load_pending").notNull().default(false),
   },
   (table) => [
+    // The target of the composite foreign key of an OAuth state that reconnects the Connection (#255).
+    unique("connection_workspace_id_id_key").on(table.workspaceId, table.id),
     foreignKey({
       name: "connection_connected_by_fk",
       columns: [table.workspaceId, table.connectedBy],
@@ -243,7 +268,8 @@ export const roomCollection = pgTable(
 
 /**
  * The `state` of an OAuth flow an Owner started (#247), against CSRF: only its SHA-256 is kept, tied to the person, the
- * workspace and the provider. It is taken once, within its deadline, by a conditional update; the row stays.
+ * workspace and the provider, and to the Connection it reconnects, if it does (#255). It is taken once, within its
+ * deadline, by a conditional update; the row stays.
  */
 export const oauthState = pgTable(
   "oauth_state",
@@ -255,6 +281,8 @@ export const oauthState = pgTable(
     userId: uuid("user_id").notNull(),
     provider: text("provider").notNull(),
     stateHash: text("state_hash").notNull().unique(),
+    /** The Connection whose credential the flow replaces (#255); null when it creates a new one. */
+    connectionId: uuid("connection_id"),
     // Set from deps.clock, not by the database default: tests control it.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -265,6 +293,11 @@ export const oauthState = pgTable(
       name: "oauth_state_user_fk",
       columns: [table.workspaceId, table.userId],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "oauth_state_connection_fk",
+      columns: [table.workspaceId, table.connectionId],
+      foreignColumns: [connection.workspaceId, connection.id],
     }),
     check("oauth_state_provider_check", sql`${table.provider} in ('notion', 'google_drive')`),
   ],

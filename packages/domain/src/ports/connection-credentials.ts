@@ -11,8 +11,15 @@ export type OAuthProvider = "notion" | "google_drive";
 export type ConnectedAccount = { id: string; name: string | null; email: string | null };
 
 export type ConnectionCredentials = {
-  /** The provider's authorization address, carrying `state` and coming back to `redirectUri`; rejects without the vault. */
-  authorizationUrl(input: { provider: OAuthProvider; state: string; redirectUri: string }): Promise<string>;
+  /**
+   * The provider's authorization address, carrying `state` and coming back to `redirectUri`. `provider_unavailable`
+   * when the vault could not be asked (#255), as in `connect`; rejects when it is not configured.
+   */
+  authorizationUrl(input: {
+    provider: OAuthProvider;
+    state: string;
+    redirectUri: string;
+  }): Promise<Result<string, { code: "provider_unavailable" }>>;
   /**
    * Exchanges `code` at the provider and keeps the tokens as the credential of the Connection. `code_refused` when the
    * provider does not take the code (used, expired, from another client), `provider_unavailable` when it or the vault
@@ -27,6 +34,36 @@ export type ConnectionCredentials = {
   }): Promise<
     Result<{ credentialId: string; account: ConnectedAccount }, { code: "code_refused" | "provider_unavailable" }>
   >;
+  /**
+   * The reconnection (#255): exchanges `code` at the provider and puts the tokens and the account that granted them in
+   * the Connection's credential, which stays the same and becomes active again. With `sameAccount`, an account other
+   * than the credential's is refused with `account_mismatch`, and the credential keeps its tokens. `code_refused` and
+   * `provider_unavailable` as in `connect`; `credential_not_found` when the credential is gone. `grant` names the
+   * authorization the tokens kept now came from: a renewal keeps it, and each reconnection takes the next one, so it is
+   * what `invalidate` names and how the newer of two reconnections is told.
+   */
+  reconnect(input: {
+    workspaceId: string;
+    credentialId: string;
+    provider: OAuthProvider;
+    code: string;
+    redirectUri: string;
+    sameAccount: boolean;
+  }): Promise<
+    Result<
+      { account: ConnectedAccount; grant: number },
+      { code: "account_mismatch" | "code_refused" | "provider_unavailable" | "credential_not_found" }
+    >
+  >;
+  /**
+   * Marks the credential invalid while it still holds the tokens of `grant`, renewed or not, so the Connectors stop
+   * reading them until an Owner reconnects; false when it was reconnected since. `vault_unavailable` when the vault could not be asked.
+   */
+  invalidate(input: {
+    workspaceId: string;
+    credentialId: string;
+    grant: number;
+  }): Promise<Result<boolean, { code: "vault_unavailable" }>>;
   /**
    * Retires the credential (ADR-0024): its tokens are no longer read. One already gone counts as retired;
    * `vault_unavailable` when the vault could not be asked.

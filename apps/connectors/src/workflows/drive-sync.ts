@@ -1,6 +1,15 @@
-import { ActivityFailure, ApplicationFailure, continueAsNew, proxyActivities, sleep } from "@temporalio/workflow";
+import {
+  ActivityFailure,
+  ApplicationFailure,
+  condition,
+  continueAsNew,
+  proxyActivities,
+  setHandler,
+  sleep,
+} from "@temporalio/workflow";
 import type { DriveSyncActivities } from "../activities/drive-sync.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import { reconnectedSignal } from "./signals.ts";
 
 /** How the sync ended, as the workflow returns it: never a name nor a text. */
 type SyncWorkflowResult = { status: "synced" | "superseded" } | { status: "error"; errorCode: string };
@@ -32,6 +41,9 @@ type SyncState =
 const STEPS_PER_RUN = 200;
 const FIRST_QUEUE_WAIT_MS = 1_000;
 const MAX_QUEUE_WAIT_MS = 60_000;
+// #255: how long a sync whose Connection needs reconnecting waits before it looks at the connector again, should the
+// signal of the reconnection be lost on its way.
+const RECONNECT_LOOK_MS = 60 * 60_000;
 
 /**
  * One sync of a Google Drive connector: the initial load of the folders and shared drives the Owner selected and of
@@ -43,8 +55,8 @@ const MAX_QUEUE_WAIT_MS = 60_000;
  * Drive's changes since its cursors, takes out of the Core what was deleted, trashed or moved out of the selection, and
  * reads what was created, edited or moved inside it. The workflow carries ids only: no name, no text and no token enters
  * Temporal's history (DEC-053). A wait Google asks for that the activity does not sleep itself is slept here, durably;
- * Drive down is retried with a growing wait; a token it refuses ends the sync in error, and its cycles with it; a cursor
- * Drive no longer takes starts the sync again. A newer selection starts another sync, and this one ends at its next
+ * Drive down is retried with a growing wait; a token it refuses, or a credential the vault no longer gives, makes the
+ * sync wait for an Owner to reconnect (#255); a cursor Drive no longer takes starts the sync again. A newer selection starts another sync, and this one ends at its next
  * step.
  */
 export async function driveSyncWorkflow(
@@ -76,12 +88,28 @@ export async function driveSyncWorkflow(
     retry: { maximumInterval: "1 minute" },
   });
   let state = from;
+  // Set before the first await, so a signal that arrived with the run is not lost.
+  let reconnected = false;
+  setHandler(reconnectedSignal, () => {
+    reconnected = true;
+  });
+  // The step that paused is taken again after the wait: the batch, the take of the cursors, the cycle's page or the batch
+  // of removals reads the connector again, and the work list, the cursors and the nodes marked to leave the Core are
+  // where they were.
+  const reconnection = async () => {
+    await condition(() => reconnected, RECONNECT_LOOK_MS);
+    reconnected = false;
+  };
   try {
     for (let step = 0; step < STEPS_PER_RUN; step++) {
       switch (state.stage) {
         case "cursors": {
           const taken = await startDriveCursors(input);
           if (taken === "superseded") return { status: "superseded" };
+          if (taken === "paused") {
+            await reconnection();
+            break;
+          }
           if (typeof taken === "object") await sleep(taken.waitMs);
           else state = { stage: "load" };
           break;
@@ -89,6 +117,10 @@ export async function driveSyncWorkflow(
         case "load": {
           const taken = await syncDriveBatch(input);
           if (taken === "superseded") return { status: "superseded" };
+          if (taken === "paused") {
+            await reconnection();
+            break;
+          }
           if (typeof taken === "object") await sleep(taken.waitMs);
           if (taken === "done") state = { stage: "queue", waitMs: FIRST_QUEUE_WAIT_MS };
           break;
@@ -112,6 +144,10 @@ export async function driveSyncWorkflow(
         case "remove": {
           const removed = await removeDriveBatch(input, state.after);
           if (removed === "superseded") return { status: "superseded" };
+          if (removed === "paused") {
+            await reconnection();
+            break;
+          }
           const cycle =
             state.cycle === null ? null : { ...state.cycle, removed: state.cycle.removed + removed.removed };
           if (removed.next !== null) {
@@ -138,7 +174,8 @@ export async function driveSyncWorkflow(
         case "changes": {
           const found = await findDriveChanges(input, state.after);
           if (found === "superseded") return { status: "superseded" };
-          if (found === "lost") state = { stage: "restart" };
+          if (found === "paused") await reconnection();
+          else if (found === "lost") state = { stage: "restart" };
           else if (found === "done") state = { stage: "remove", after: null, cycle: state.cycle };
           else if ("waitMs" in found) await sleep(found.waitMs);
           else {
@@ -155,6 +192,10 @@ export async function driveSyncWorkflow(
         case "drain": {
           const taken = await syncDriveBatch(input);
           if (taken === "superseded") return { status: "superseded" };
+          if (taken === "paused") {
+            await reconnection();
+            break;
+          }
           if (typeof taken === "object") await sleep(taken.waitMs);
           if (taken === "done") {
             await endDriveCycle(input, state.cycle);

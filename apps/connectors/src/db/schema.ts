@@ -135,9 +135,29 @@ export const connector = pgTable(
      */
     changesSince: timestamp("changes_since", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    /**
+     * #255: whether the credential still works. One that stopped needs reconnecting, for a reason: the vault no longer
+     * gives it (`credential_invalid`) or the provider refused its token (`provider_unauthorized`); the sync's cycles
+     * wait for an Owner to reconnect it, and nothing leaves the index meanwhile.
+     */
+    connectionState: text("connection_state", { enum: ["authorized", "needs_reconnecting"] })
+      .notNull()
+      .default("authorized"),
+    reconnectReason: text("reconnect_reason", { enum: ["credential_invalid", "provider_unauthorized"] }),
+    /**
+     * How many times an Owner reconnected the Connection: a batch marks it as needing reconnecting only if no
+     * reconnection came after it read this, so a credential that failed before a reconnection does not undo it.
+     */
+    reconnections: integer("reconnections").notNull().default(0),
   },
   (table) => [
     check("connector_provider_check", sql`${table.provider} in ('notion', 'google_drive')`),
+    check("connector_connection_state_check", sql`${table.connectionState} in ('authorized', 'needs_reconnecting')`),
+    check(
+      "connector_reconnect_reason_check",
+      // `is not null` first: an `in` over a null reason is null, and a check lets a null through.
+      sql`case when ${table.connectionState} = 'needs_reconnecting' then ${table.reconnectReason} is not null and ${table.reconnectReason} in ('credential_invalid', 'provider_unauthorized') else ${table.reconnectReason} is null end`,
+    ),
     check("connector_sync_status_check", sql`${table.syncStatus} in ('not_started', 'syncing', 'synced', 'error')`),
     check("connector_sync_error_check", sql`(${table.syncStatus} = 'error') = (${table.syncErrorCode} is not null)`),
     // The target of the composite foreign keys of `notion_node` and `drive_node`: a node belongs to a connector of its

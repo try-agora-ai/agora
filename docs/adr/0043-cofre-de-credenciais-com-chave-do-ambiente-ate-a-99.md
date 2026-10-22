@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-18
-Origem: #243, segundo crate do repositório. Aplica a decisão do épico #2 ("Decisões já tomadas": cofre em Rust com a chave do ambiente até a #99) e o ADR-0012. A #247 (2026-10-19) acrescentou os clientes OAuth, a troca do código e a renovação; o fluxo do lado da API está no ADR-0044.
+Origem: #243, segundo crate do repositório. Aplica a decisão do épico #2 ("Decisões já tomadas": cofre em Rust com a chave do ambiente até a #99) e o ADR-0012. A #247 (2026-10-19) acrescentou os clientes OAuth, a troca do código e a renovação; o fluxo do lado da API está no ADR-0044. A #255 (2026-10-20) acrescentou a reconexão e a invalidação pela versão (ADR-0051).
 
 ## Contexto
 
@@ -40,7 +40,7 @@ As Connections do épico 2 usam uma credencial OAuth por workspace, de um Owner:
 - Mais fácil: a #247 guarda, renova e marca `invalid` sobre o que existe; a #99 troca a origem da chave sem migrar a tabela.
 - Mais difícil: trocar `CREDENTIALS_ENCRYPTION_KEY` deixa ilegíveis os tokens já guardados, até a #99 trazer versões e recifragem; cada ambiente tem a sua chave, e perdê-la obriga os Owners a reconectar.
 - Proibido: token, refresh token, código, `state`, chave ou client secret em log, span ou métrica; leitura de token pela API; apagar linha de `credential`; o texto da resposta de um provedor, ou do `reqwest`, que cita o endereço, num erro.
-- Pendente: subir o cofre no staging (#256); os apps OAuth de verdade (#239) e a prova contra contas reais (#260); "needs reconnecting" e a reconexão (#255); KMS, envelope e rotação (#99).
+- Pendente: subir o cofre no staging (#256); os apps OAuth de verdade (#239) e a prova contra contas reais (#260); KMS, envelope e rotação (#99). A reconexão (#255) está no ADR-0051: `/v1/oauth/reconnect` troca o código na credencial que a Connection tem, recusando com `account_mismatch` outra conta quando a API pede a mesma, e `/v1/credentials/invalidate` marca `invalid` a credencial que ainda tem a versão dada; as duas só para a API.
 
 ## Como é conferido
 
