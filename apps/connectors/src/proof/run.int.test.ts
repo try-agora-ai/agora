@@ -89,6 +89,32 @@ async function cuttingPages(target: string): Promise<string> {
   return `http://127.0.0.1:${address.port}`;
 }
 
+/** A service in front of `target` that answers a refused token with 403 instead of 401, as a service could. */
+async function refusingWith403(target: string): Promise<string> {
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const answer = await fetch(`${target}${request.url ?? ""}`, {
+      method: request.method ?? "GET",
+      headers: Object.fromEntries(
+        Object.entries(request.headers).flatMap(([name, value]) =>
+          typeof value === "string" && !["host", "connection", "content-length"].includes(name) ? [[name, value]] : [],
+        ),
+      ),
+      ...(chunks.length === 0 ? {} : { body: Buffer.concat(chunks) }),
+    });
+    const type = answer.headers.get("content-type");
+    response.writeHead(answer.status === 401 ? 403 : answer.status, type === null ? {} : { "content-type": type });
+    response.end(Buffer.from(await answer.arrayBuffer()));
+  });
+  servers.push(server);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("not listening on a TCP port");
+  return `http://127.0.0.1:${address.port}`;
+}
+
 const failed = (result: ProofResult) =>
   result.sources.flatMap((source) => source.checks.filter((check) => !check.ok).map((check) => check.name));
 
@@ -251,4 +277,66 @@ it("the report holds no token, id or content of the accounts", async () => {
     expect(report).not.toContain(id);
   }
   for (const word of ["Handbook", "Vacation", "Holidays"]) expect(report).not.toContain(word);
+});
+
+// fails if: the proof passes when a service tells a refused token as anything the sync does not take as a reason to
+// wait for a reconnection (#255): the sync would end in error, or take documents out of the Core, instead of pausing
+it("a refused token told as anything but unauthorized fails the proof, since the sync would not pause", async () => {
+  const real = await fakeSide();
+  const result = await runProof({
+    ...RUN,
+    real: {
+      ...real.side,
+      notion: { ...real.side.notion, url: await refusingWith403(real.notion.url) },
+      google: { ...real.side.google, driveUrl: await refusingWith403(real.drive.url) },
+    },
+    recorded: (await fakeSide()).side,
+  });
+
+  const refusals = result.sources.flatMap((source) =>
+    source.checks.filter((check) => check.name === "a refused token pauses the sync for reconnecting"),
+  );
+  expect(result.ok).toBe(false);
+  expect(failed(result)).toEqual([
+    "a refused token pauses the sync for reconnecting",
+    "a refused token pauses the sync for reconnecting",
+  ]);
+  expect(refusals.map((check) => check.problem)).toEqual([
+    "told as not_found, not unauthorized: the sync would not wait for a reconnection",
+    "told as not_found, not unauthorized: the sync would not wait for a reconnection",
+  ]);
+});
+
+// fails if: a token of the Ágora that Notion refuses is told as one error per read, or lets the writer write test
+// content nothing will read; the sync would pause on it (needs_reconnecting, #255), and the proof says so once
+it("a token of the Ágora that Notion refuses is told as the pause, once, and nothing is written", async () => {
+  const real = await fakeSide();
+  const setUps: string[] = [];
+  const writer = {
+    ...real.side.notion.writer,
+    setUp: (runId: string) => {
+      setUps.push(runId);
+      return real.side.notion.writer.setUp(runId);
+    },
+  };
+  const result = await runProof({
+    ...RUN,
+    real: { ...real.side, notion: { ...real.side.notion, token: "a token Notion no longer takes", writer } },
+    recorded: (await fakeSide()).side,
+  });
+
+  const notion = result.sources.find((source) => source.name === "Notion");
+  expect(result.ok).toBe(false);
+  expect(notion?.checks).toEqual([
+    { step: "load", name: "a refused token pauses the sync for reconnecting", ok: true },
+    {
+      step: "load",
+      name: "Notion takes the Ágora's token",
+      ok: false,
+      problem:
+        "refused: a connector with this token waits in needs_reconnecting until an Owner reconnects it (#255); a new token: docs/real-sources-proof.md",
+    },
+    { step: "delete", name: "the writer takes the test content away", ok: true },
+  ]);
+  expect(setUps).toEqual([]);
 });

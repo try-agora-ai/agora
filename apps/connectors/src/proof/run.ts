@@ -55,6 +55,8 @@ const NOTION_MAPS = ["properties"];
 const RENEWAL = "Google renews the access token";
 // The token the fake Core, which only extracts the text of the Drive files read, takes from the proof.
 const CORE_TOKEN = "token-of-the-proof-at-the-fake-core-0000";
+// A token no service takes: how each one refuses it is what puts a connector in needs_reconnecting (#255).
+const REFUSED_TOKEN = "a-token-the-proof-knows-is-refused";
 const TIMEOUT_MS = 30_000;
 // A wait of a 429 the proof sleeps itself: it holds no activity, so it may wait as Notion and Google ask.
 const MAX_INLINE_WAIT_MS = 60_000;
@@ -83,20 +85,24 @@ async function runSide(side: ProofSide, core: FakeCore, options: Options) {
   const secrets = [side.notion.token, side.google.client.secret, side.google.refreshToken, ...side.writerSecrets];
   const checks = { token: new Checklist(secrets), notion: new Checklist(secrets), drive: new Checklist(secrets) };
   try {
-    const notion = createHttpNotionApi({
-      url: proxies.notion.url,
-      version: NOTION_VERSION,
-      token: side.notion.token,
-      minIntervalMs: side.notion.minIntervalMs,
-      maxRateLimitWaits: 5,
-      maxInlineWaitMs: MAX_INLINE_WAIT_MS,
-      timeoutMs: TIMEOUT_MS,
-      now: Date.now,
-      sleep,
-      recordCall: () => undefined,
-    });
+    const notion = (token: string) =>
+      createHttpNotionApi({
+        url: proxies.notion.url,
+        version: NOTION_VERSION,
+        token,
+        minIntervalMs: side.notion.minIntervalMs,
+        maxRateLimitWaits: 5,
+        maxInlineWaitMs: MAX_INLINE_WAIT_MS,
+        timeoutMs: TIMEOUT_MS,
+        now: Date.now,
+        sleep,
+        recordCall: () => undefined,
+      });
     try {
-      await notionScenario(notion, side.notion.writer, checks.notion, options);
+      await notionScenario(notion(side.notion.token), side.notion.writer, checks.notion, {
+        ...options,
+        refused: notion(REFUSED_TOKEN),
+      });
     } finally {
       await checks.notion.check("delete", "the writer takes the test content away", async () => {
         await side.notion.writer.tearDown();
@@ -116,24 +122,28 @@ async function runSide(side: ProofSide, core: FakeCore, options: Options) {
       // Without a token Drive is not read: the renewal's failure is told with Drive's checks too.
       await checks.drive.check("load", RENEWAL, async () => renewed.problem);
     } else {
-      const drive = createHttpDriveApi({
-        driveUrl: proxies.drive.url,
-        sheetsUrl: proxies.sheets.url,
-        token: renewed.accessToken,
-        minIntervalMs: side.google.minIntervalMs,
-        maxRateLimitWaits: 5,
-        maxInlineWaitMs: MAX_INLINE_WAIT_MS,
-        timeoutMs: TIMEOUT_MS,
-        now: Date.now,
-        sleep,
-        recordCall: () => undefined,
-      });
+      const drive = (token: string) =>
+        createHttpDriveApi({
+          driveUrl: proxies.drive.url,
+          sheetsUrl: proxies.sheets.url,
+          token,
+          minIntervalMs: side.google.minIntervalMs,
+          maxRateLimitWaits: 5,
+          maxInlineWaitMs: MAX_INLINE_WAIT_MS,
+          timeoutMs: TIMEOUT_MS,
+          now: Date.now,
+          sleep,
+          recordCall: () => undefined,
+        });
       const deps = {
         core: createHttpCoreClient({ url: core.url, token: CORE_TOKEN, timeoutMs: TIMEOUT_MS }),
         logger: createJsonLogger({ level: "error", write: () => undefined }),
       };
       try {
-        await driveScenario(drive, side.google.writer, deps, checks.drive, options);
+        await driveScenario(drive(renewed.accessToken), side.google.writer, deps, checks.drive, {
+          ...options,
+          refused: drive(REFUSED_TOKEN),
+        });
       } finally {
         await checks.drive.check("delete", "the writer takes the test content away", async () => {
           await side.google.writer.tearDown();

@@ -1,7 +1,7 @@
 import { databaseNodeId, pageNodeId } from "../notion/parents.ts";
 import { type FoundNode, listRoots, type NotionDocument, readDatabase, readPage } from "../notion/read.ts";
 import { type NotionApi, NotionApiError } from "../ports/notion-api.ts";
-import { type Checklist, eventually } from "./checklist.ts";
+import { type Checklist, eventually, pausesOn } from "./checklist.ts";
 import type { Poll } from "./run.ts";
 import type { NotionSetup, NotionWriter } from "./writers.ts";
 
@@ -56,6 +56,17 @@ async function editedPages(api: NotionApi): Promise<Set<string>> {
 const holds = (document: NotionDocument, marker: string): true | string =>
   textOf(document).includes(marker) ? true : "the text read does not hold what was written";
 
+/** The look at whether Notion takes the Ágora's token: what a refusal means is told once, instead of by every read. */
+const takesToken = async (api: NotionApi): Promise<true | string> => {
+  try {
+    await api.search("page", undefined);
+    return true;
+  } catch (error) {
+    if (!(error instanceof NotionApiError && error.code === "unauthorized")) throw error;
+    return "refused: a connector with this token waits in needs_reconnecting until an Owner reconnects it (#255); a new token: docs/real-sources-proof.md";
+  }
+};
+
 const notRead = async (look: () => Promise<unknown>): Promise<true | string> => {
   try {
     await look();
@@ -70,9 +81,14 @@ export async function notionScenario(
   api: NotionApi,
   writer: NotionWriter,
   checks: Checklist,
-  options: { runId: string; poll: Poll },
+  options: { runId: string; poll: Poll; refused: NotionApi },
 ): Promise<void> {
   const marker = (what: string) => `agora-proof-${options.runId}-${what}`;
+  await checks.check("load", "a refused token pauses the sync for reconnecting", () =>
+    pausesOn(() => listRoots(options.refused)),
+  );
+  // Without the Ágora's token nothing is read: the writer writes no test content.
+  if (!(await checks.check("load", "Notion takes the Ágora's token", () => takesToken(api)))) return;
   let setup: NotionSetup | undefined;
   const prepared = await checks.check("load", "the writer prepares the test content", async () => {
     setup = await writer.setUp(options.runId);

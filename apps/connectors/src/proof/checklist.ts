@@ -40,6 +40,21 @@ function describeError(error: unknown, secrets: readonly string[]): string {
   return message.replace(ID_LIKE, (match) => (match.length >= MIN_ID_LENGTH ? ":id" : match));
 }
 
+/**
+ * Whether a call with a token the service refuses fails as the sync takes a refusal (#255): `unauthorized` puts the
+ * connector in needs_reconnecting, and its sync waits with nothing taken out of the Core; any other code would not.
+ */
+export async function pausesOn(look: () => Promise<unknown>): Promise<true | string> {
+  try {
+    await look();
+    return "the refused token was taken";
+  } catch (error) {
+    if (!(error instanceof NotionApiError || error instanceof DriveApiError)) throw error;
+    if (error.code === "unauthorized") return true;
+    return `told as ${error.code}, not unauthorized: the sync would not wait for a reconnection`;
+  }
+}
+
 /** The checks of one side, in order: each one passes, or holds the problem without a value of the accounts. */
 export class Checklist {
   readonly checks: Check[] = [];

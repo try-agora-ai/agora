@@ -1,7 +1,7 @@
 import type { Deps } from "../deps.ts";
 import { type DriveDocument, driveNodeId, listDriveRoots, readFile, readFolder } from "../drive/read.ts";
 import { type DriveApi, DriveApiError, type DriveChange } from "../ports/drive-api.ts";
-import { type Checklist, eventually } from "./checklist.ts";
+import { type Checklist, eventually, pausesOn } from "./checklist.ts";
 import type { Poll } from "./run.ts";
 import type { DriveSetup, DriveWriter } from "./writers.ts";
 
@@ -90,8 +90,11 @@ export async function driveScenario(
   writer: DriveWriter,
   deps: Pick<Deps, "core" | "logger">,
   checks: Checklist,
-  options: { runId: string; poll: Poll },
+  options: { runId: string; poll: Poll; refused: DriveApi },
 ): Promise<void> {
+  await checks.check("load", "a refused token pauses the sync for reconnecting", () =>
+    pausesOn(() => listDriveRoots(options.refused)),
+  );
   let setup: DriveSetup | undefined;
   const prepared = await checks.check("load", "the writer prepares the test content", async () => {
     setup = await writer.setUp(options.runId);
