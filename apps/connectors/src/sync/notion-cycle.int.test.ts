@@ -11,6 +11,7 @@ import { FakeCore } from "../testing/fake-core.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { HoldingProxy } from "../testing/holding-proxy.ts";
+import { nextCoreVersion } from "../upserts/upserts.repo.ts";
 import { getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
 import { reconnectConnector } from "./connection-state.ts";
 import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
@@ -87,9 +88,13 @@ async function service(options: { wrap?: (api: NotionApi) => NotionApi } = {}) {
   const wrap = options.wrap;
   const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
   await ensureConnector(deps, { workspaceId, connectorId, provider: "notion", dataSourceId, credentialId });
-  /** Takes every upsert launched so far to the Core, as the queue's workflow does. */
-  const deliver = async () => {
-    for (const upsert of upserts.splice(0)) {
+  /**
+   * Takes every upsert launched so far to the Core, as the queue's workflow does; `newestFirst`, in the reverse order,
+   * as the queue may when an older attempt waits out its backoff (#288).
+   */
+  const deliver = async (order: "oldestFirst" | "newestFirst" = "oldestFirst") => {
+    const launched = upserts.splice(0);
+    for (const upsert of order === "oldestFirst" ? launched : launched.reverse()) {
       const sent = await sendUpsert(deps, { workspaceId, upsertId: upsert.upsertId, attempt: 1 });
       expect(sent.ok).toBe(true);
     }
@@ -377,7 +382,8 @@ it("a removal that reaches the Core after the Connectors gave up on it does not 
   expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
   await deliver();
   await proxy.release();
-  expect(core.search("anniversary")).toEqual([]);
+  // #288: the Core refuses the older removal, and the page never leaves the search.
+  expect(core.search("anniversary")).toHaveLength(1);
   expect(await sweep(deps, newer)).toBe(0);
   expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
   await deliver();
@@ -401,7 +407,8 @@ it("a page put back while its removal is on its way to the Core is read again on
   await deliver();
   await proxy.release();
   expect(await swept).toMatchObject({ ok: true, value: { removed: 0 } });
-  expect(core.search("anniversary")).toEqual([]);
+  // #288: the Core refuses the older removal, and the page never leaves the search.
+  expect(core.search("anniversary")).toHaveLength(1);
   expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
   await deliver();
 
@@ -433,16 +440,17 @@ it("a removal that answers after a later one took the page out does not keep the
   expect(core.search("anniversary")).toHaveLength(1);
   await first.release();
   expect(await sweptFirst).toMatchObject({ ok: true, value: { removed: 0 } });
-  expect(core.search("anniversary")).toEqual([]);
+  // #288: the Core refuses the older removal, and the page never leaves the search.
+  expect(core.search("anniversary")).toHaveLength(1);
   expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
   await deliver();
 
   expect(core.search("anniversary")).toHaveLength(1);
 });
 
-// fails if: the sweep forgets a removal that never answered once it reads the page again, and the removal, reaching
-// the Core after that read, keeps the page out of the search until it is edited
-it("a removal that never answered and reaches the Core after the page was read again is undone by the next sweep", async () => {
+// fails if: a removal that never answered, reaching the Core after the page was read again, keeps the page out of the
+// search, or the sweep forgets the removal's mark once it reads the page again
+it("a removal that never answered and reaches the Core after the page was read again leaves it in the search", async () => {
   const { deps, syncs, deliver, sync } = await synced();
   const proxy = await holdingRemovals();
   const impatient: Deps = {
@@ -464,7 +472,8 @@ it("a removal that never answered and reaches the Core after the page was read a
   expect(core.search("anniversary")).toHaveLength(1);
 
   await proxy.release();
-  expect(core.search("anniversary")).toEqual([]);
+  // #288: the Core refuses the older removal, and the page never leaves the search.
+  expect(core.search("anniversary")).toHaveLength(1);
   expect(await sweep(deps, newer)).toBe(0);
   expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
   await deliver();
@@ -491,7 +500,8 @@ it("a removal that never answered stays marked after the next attempt's removal 
   await deliver();
   expect(core.search("anniversary")).toHaveLength(1);
   await proxy.release();
-  expect(core.search("anniversary")).toEqual([]);
+  // #288: the Core refuses the older removal, and the page never leaves the search.
+  expect(core.search("anniversary")).toHaveLength(1);
   expect(await sweep(deps, newer)).toBe(0);
   expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
   await deliver();
@@ -525,7 +535,8 @@ it("a removal that never answered stays marked after an older removal answered",
   await deliver();
   expect(core.search("anniversary")).toHaveLength(1);
   await newer.release();
-  expect(core.search("anniversary")).toEqual([]);
+  // #288: the Core refuses the older removal, and the page never leaves the search.
+  expect(core.search("anniversary")).toHaveLength(1);
   expect(await sweep(deps, selected)).toBe(0);
   expect(await drain(deps, selected)).toEqual({ ok: true, value: "done" });
   await deliver();
@@ -556,7 +567,8 @@ it("a refused removal that answers for a page put back reads the page again", as
   expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
   await deliver();
   await lost.release();
-  expect(core.search("anniversary")).toEqual([]);
+  // #288: the Core refuses the older removal, and the page never leaves the search.
+  expect(core.search("anniversary")).toHaveLength(1);
   core.failNext(1);
   await refused.release();
   expect(await sweptRefused).toEqual({ ok: false, error: { code: "core_unavailable", retryable: true } });
@@ -676,6 +688,120 @@ it("a page whose read began before its removal ended is read again after it", as
   expect(core.search("anniversary")).toHaveLength(1);
 });
 
+// fails if: a removal asked before the page came back, held on its way and reaching the Core after the newer read, takes
+// the page out of the search, even until the next sweep (#288)
+it("a removal that reaches the Core after the page came back and was read again never takes it out of the search", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const proxy = await holdingRemovals();
+  const impatient: Deps = {
+    ...deps,
+    core: createHttpCoreClient({ url: proxy.url, token: CORE_TOKEN, timeoutMs: 200 }),
+  };
+  notion.trashPage(ACME.regional);
+  expect(await sweepNotionBatch(impatient, { ...sync, after: null })).toEqual({
+    ok: false,
+    error: { code: "core_unavailable", retryable: true },
+  });
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  expect(core.search("anniversary")).toHaveLength(1);
+
+  await proxy.release();
+
+  expect(core.search("anniversary")).toHaveLength(1);
+});
+
+// fails if: the upsert of an older read of a page, reaching the Core after the upsert of a newer read, puts the old text
+// back (#288)
+it("an older read of a page that reaches the Core after a newer one does not put the old text back", async () => {
+  const { deps, syncs, deliver } = await service();
+  const sync = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+  notion.editPage(ACME.holidays, ["The office closes on Carnival Monday."]);
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+
+  await deliver("newestFirst");
+
+  expect(core.search("Carnival Monday")).toHaveLength(1);
+  expect(core.search("December 24")).toEqual([]);
+});
+
+// fails if: the version of a read is taken when its document goes on the queue rather than when the read began, so an
+// older attempt of a batch, which read the page before the sweep took it out and puts it on the queue after, brings the
+// page back to the search for good (#288)
+it("an older attempt of a batch that read a page before the sweep took it out does not bring it back", async () => {
+  const { deps, deliver, sync } = await synced();
+  notion.editPage(ACME.regional, ["Porto closes on June 24, the city's anniversary."]);
+  expect(await findNotionChanges(deps, sync)).toMatchObject({ ok: true });
+  const reached = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  let holding = true;
+  // The older attempt stops in the middle of the read, as an activity past its deadline that the worker still runs.
+  const older: Deps = {
+    ...deps,
+    notion: (token) => {
+      const api = deps.notion(token);
+      return {
+        ...api,
+        blockChildren: async (blockId, cursor) => {
+          if (holding && blockId === ACME.regional) {
+            holding = false;
+            reached.resolve();
+            await held.promise;
+          }
+          return api.blockChildren(blockId, cursor);
+        },
+      };
+    },
+  };
+  const olderAttempt = syncNotionBatch(older, sync);
+  await reached.promise;
+  expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  notion.trashPage(ACME.regional);
+  expect(await sweep(deps, sync)).toBe(1);
+
+  held.resolve();
+  expect(await olderAttempt).toMatchObject({ ok: true });
+  await deliver();
+
+  expect(core.search("anniversary")).toEqual([]);
+});
+
+// fails if: a removal the Core answers as superseded counts as one that took the page out, and a page gone again, whose
+// newer removal is still on its way, is left in the search with no sweep to take it out (#288)
+it("a removal answered as superseded leaves a page gone again to the next sweep, which takes it out", async () => {
+  const { deps, syncs, deliver, sync } = await synced();
+  const first = await holdingRemovals();
+  const second = await holdingRemovals();
+  notion.trashPage(ACME.regional);
+  const sweptFirst = sweepNotionBatch(
+    { ...deps, core: createHttpCoreClient({ url: first.url, token: CORE_TOKEN, timeoutMs: 10_000 }) },
+    { ...sync, after: null },
+  );
+  await expect.poll(() => first.holding, { timeout: 5_000, interval: 20 }).toBe(1);
+  notion.restorePage(ACME.regional);
+  const newer = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, newer)).toEqual({ ok: true, value: "done" });
+  await deliver();
+  notion.trashPage(ACME.regional);
+  const impatient: Deps = {
+    ...deps,
+    core: createHttpCoreClient({ url: second.url, token: CORE_TOKEN, timeoutMs: 200 }),
+  };
+  expect(await sweepNotionBatch(impatient, { ...newer, after: null })).toMatchObject({ ok: false });
+
+  await first.release();
+  expect(await sweptFirst).toMatchObject({ ok: true, value: { removed: 0 } });
+  expect(core.search("anniversary")).toHaveLength(1);
+  await sweep(deps, newer);
+
+  expect(core.search("anniversary")).toEqual([]);
+  await second.release();
+});
+
 /** Where the connector's Connection stands. */
 const stateOf = async (deps: Deps) => {
   const sync = await readConnectorSync(deps, { workspaceId, connectorId });
@@ -747,6 +873,36 @@ it("while the connector needs reconnecting, the sweep takes nothing out, and rec
 
   expect(core.removed).toEqual([node(ACME.regional)]);
   expect(core.search("anniversary")).toEqual([]);
+});
+
+// fails if: the sweep's removal of a connector that needs reconnecting takes a version from the sequence before it
+// waits, rather than taking none until it is asked after the reconnection (#255, #288)
+it("a sweep's removal that waits for a reconnection takes no version", async () => {
+  let armed = false;
+  const connectors = await service({
+    wrap: (api) => ({
+      ...api,
+      page: async (id) => {
+        if (armed && id === ACME.regional) {
+          armed = false;
+          vault.revoke(toPublicId("credential", credentialId));
+          expect(await findNotionChanges(connectors.deps, sync)).toEqual({ ok: true, value: "paused" });
+        }
+        return api.page(id);
+      },
+    }),
+  });
+  const sync = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+  expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+  await connectors.deliver();
+  notion.trashPage(ACME.regional);
+  armed = true;
+  const before = await nextCoreVersion(connectors.deps.db);
+
+  expect(await sweepNotionBatch(connectors.deps, { ...sync, after: null })).toEqual({ ok: true, value: "paused" });
+
+  expect(await nextCoreVersion(connectors.deps.db)).toBe(before + 1);
+  expect(core.removed).toEqual([]);
 });
 
 // fails if: a sweep's batch that began while the connector was authorized takes a document out of the Core once a

@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import { uuidv7 } from "@agora/domain/ids";
 import type { Deps } from "../deps.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import { nextCoreVersion } from "../upserts/upserts.repo.ts";
 import {
   askDriveRemoval,
   type DriveNodeRow,
@@ -57,11 +58,15 @@ async function removeNode(
 ): Promise<Step<"removed" | "kept" | "superseded" | "paused">> {
   const now = deps.clock.now();
   const removalId = uuidv7(now);
+  let version = 0;
   const asked = await deps.db.transaction(async (tx) => {
     const locked = await lockConnector(tx, input.workspaceId, input.connectorId);
     if (locked?.syncId !== input.syncId) return "superseded" as const;
+    // #255 before #288: a paused Connection's removal waits and takes no version.
     if (locked.connectionState === "needs_reconnecting") return "paused" as const;
     if (await hasQueuedUpsert(tx, row.workspaceId, row.dataSourceId, node.nodeId)) return "kept" as const;
+    // #288: taken under the connector's lock, as for Notion (notion-sweep.ts).
+    version = await nextCoreVersion(tx);
     return (await askDriveRemoval(tx, row.workspaceId, node.id, { removalId, now })) ?? ("kept" as const);
   });
   if (!(asked instanceof Date)) return { ok: true, value: asked };
@@ -69,14 +74,16 @@ async function removeNode(
     workspace_id: toPublicId("workspace", row.workspaceId),
     data_source_id: toPublicId("dataSource", row.dataSourceId),
     document_id: node.nodeId,
+    version,
   });
+  // #288: a removal answered as superseded took nothing out, and settles as such.
   const settled =
     taken.ok || taken.error.answered
       ? await settleDriveRemoval(deps.db, row.workspaceId, row.id, {
           nodeRowId: node.id,
           removalId,
           askedAt: asked,
-          taken: taken.ok,
+          taken: taken.ok && !taken.value.superseded,
           now: deps.clock.now(),
         })
       : "unchanged";

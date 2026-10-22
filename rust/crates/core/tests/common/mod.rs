@@ -218,6 +218,14 @@ impl TestCore {
             .collect()
     }
 
+    /// A connection to the test's database as the administrator, to read what the Core's API does not show.
+    pub async fn connect_as_admin(&self) -> sqlx::PgConnection {
+        let (server, _) = self.admin_url.rsplit_once('/').expect("admin URL");
+        sqlx::PgConnection::connect(&format!("{server}/{}", self.database))
+            .await
+            .expect("connect to the test's database")
+    }
+
     /// Runs SQL on the test's database as the administrator, to break it on purpose.
     pub async fn execute_as_admin(&self, sql: &str) {
         let (server, _) = self.admin_url.rsplit_once('/').expect("admin URL");

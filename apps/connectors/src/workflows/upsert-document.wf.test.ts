@@ -3,12 +3,13 @@ import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
+import type { CoreUpsertRequest } from "../ports/core-client.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { upsertWorkflowId } from "../queues.ts";
 import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
 import { FakeCore } from "../testing/fake-core.ts";
 import { historyText, startTemporal, upsertWorkerFor } from "../testing/temporal.ts";
-import { enqueueUpsert, getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
+import { enqueueUpsert, type FinishedUpsert, getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
 
 // #244: the upsert queue takes a document to the Core through Temporal, carrying only its reference (DEC-053).
 
@@ -55,7 +56,7 @@ afterAll(async () => {
 });
 
 /** Puts the document on the queue and waits for its workflow's end. */
-async function upsertToEnd(deps: ReturnType<typeof testDeps>, document: ReturnType<typeof documentOf>) {
+async function upsertToEnd(deps: ReturnType<typeof testDeps>, document: CoreUpsertRequest) {
   const worker = await upsertWorkerFor(env, deps);
   return worker.runUntil(async () => {
     const { upsertId } = await enqueueUpsert(deps, document);
@@ -72,7 +73,8 @@ it("a document put on the queue reaches the Core, and its text never enters the 
   const { upsertId, result, history } = await upsertToEnd(deps, document);
 
   expect(result).toEqual({ status: "indexed", textBytes: 41 });
-  expect(core.kept).toEqual([document]);
+  // #288: the queue gives a version to a document that came without one.
+  expect(core.kept).toEqual([{ ...document, version: expect.any(Number) }]);
   const text = historyText(history);
   // The decoding works: the upsert's own id, which the workflow does carry, is there.
   expect(text).toContain(upsertId);
@@ -177,4 +179,25 @@ it("an upsert launched again, or attempted again after its end, does not call th
 
   expect(again).toEqual({ sent: { ok: true, value: { status: "indexed", textBytes: 24 } }, sameRun: true });
   expect(core.calls).toBe(1);
+});
+
+// fails if: an upsert the Core refuses for a newer write of the document it already applied is tried again, ends as a
+// failure of the document in the metrics, or its old text replaces the newer one (#288)
+it("an upsert the Core is already past ends superseded, after one call and apart from the failures", async () => {
+  const ended: FinishedUpsert[] = [];
+  const deps = testDeps({ db, bucket, coreUrl: core.url, launcher, ended });
+  await upsertToEnd(deps, { ...documentOf("Friday, as planned."), version: 9 });
+
+  const { result } = await upsertToEnd(deps, { ...documentOf("Thursday, as first planned."), version: 8 });
+
+  expect(result).toEqual({ status: "superseded" });
+  expect(core.calls).toBe(2);
+  expect(core.search("Thursday")).toEqual([]);
+  expect(ended.map((upsert) => upsert.status)).toEqual(["indexed", "superseded"]);
+  expect(await getDocumentUpsert(deps, { workspaceId, dataSourceId, documentId: "notion-page-1" })).toEqual({
+    status: "failed",
+    textBytes: null,
+    attempts: 1,
+    failureCode: "superseded",
+  });
 });

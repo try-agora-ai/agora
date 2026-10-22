@@ -7,6 +7,7 @@ use super::text::{check_length, text_hash, truncate};
 use super::{Core, CoreError};
 use crate::contract::{RemoveDocumentRequest, RemoveDocumentResponse, UpsertDocumentRequest, UpsertDocumentResponse};
 use crate::embedder::EmbedError;
+use crate::ids::{DataSourceId, WorkspaceId};
 use crate::index::{ChunkPoint, DocumentPayload};
 use crate::split::{self, CHUNK_TOKENS};
 use crate::store::{self, DocumentWrite};
@@ -23,6 +24,7 @@ impl Core {
             embedded_chunks = field::Empty,
             truncated = field::Empty,
             embedder_tokens = field::Empty,
+            superseded = field::Empty,
         );
         let response = self.upsert_locked(request).instrument(span.clone()).await?;
         span.record("chunk_count", response.chunk_count);
@@ -36,6 +38,7 @@ impl Core {
         check_length("document_id", &request.document_id, 1, 512)?;
         check_length("title", &request.title, 0, 1024)?;
         check_length("kind", &request.kind, 1, 128)?;
+        check_version(request.version)?;
         if request.parents.first() != Some(&request.document_id) || request.parents.len() > 64 {
             return Err(CoreError::InvalidRequest(
                 "parents must start with the document's own id and hold at most 64 ids".to_string(),
@@ -51,10 +54,38 @@ impl Core {
         let mut conn = self.pool.acquire().await?.detach();
         let (workspace, data_source) = (request.workspace_id, request.data_source_id);
         store::lock_document(&mut conn, workspace, data_source, &request.document_id).await?;
-        let result = self.write_document(&mut conn, request).await;
+        let result = self.write_in_order(&mut conn, request).await;
         // Closing the connection releases the lock, on success and on failure alike.
         let _ = sqlx::Connection::close(conn).await;
         result
+    }
+
+    /// #288: under the document's lock, so a removal or another upsert of it never reads the version in between.
+    async fn write_in_order(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        request: UpsertDocumentRequest,
+    ) -> Result<UpsertDocumentResponse, CoreError> {
+        let (workspace, data_source, version) = (request.workspace_id, request.data_source_id, request.version);
+        let document_id = request.document_id.clone();
+        if superseded(conn, workspace, data_source, &document_id, version).await? {
+            tracing::Span::current().record("superseded", true);
+            return Ok(UpsertDocumentResponse {
+                document_id,
+                chunk_count: 0,
+                reused_chunks: 0,
+                embedded_chunks: 0,
+                truncated: false,
+                text_bytes: 0,
+                superseded: true,
+            });
+        }
+        let response = self.write_document(conn, request).await?;
+        // Kept once the write is done: a write that failed half-way does not refuse an older one, nor its own retry.
+        if let Some(version) = version {
+            store::record_document_version(conn, workspace, data_source, &document_id, version).await?;
+        }
+        Ok(response)
     }
 
     async fn write_document(
@@ -98,6 +129,7 @@ impl Core {
                 embedded_chunks: 0,
                 truncated,
                 text_bytes,
+                superseded: false,
             });
         }
 
@@ -167,23 +199,80 @@ impl Core {
             embedded_chunks: u32::try_from(missing.len()).unwrap_or(u32::MAX),
             truncated,
             text_bytes,
+            superseded: false,
         })
     }
 
     pub async fn remove_document(&self, request: RemoveDocumentRequest) -> Result<RemoveDocumentResponse, CoreError> {
-        let removed = store::mark_document_removed(
-            &self.pool,
-            request.workspace_id,
-            request.data_source_id,
-            &request.document_id,
-        )
-        .await?;
+        check_version(request.version)?;
+        let (workspace, data_source) = (request.workspace_id, request.data_source_id);
+        // Another workspace's data source, or none: there is nothing to remove, and no version to keep.
+        if store::find_data_source(&self.pool, workspace, data_source)
+            .await?
+            .is_none()
+        {
+            return Ok(RemoveDocumentResponse {
+                removed: false,
+                superseded: false,
+            });
+        }
+        // #288: the same lock as an upsert of the document, closed with its connection, as there.
+        let mut conn = self.pool.acquire().await?.detach();
+        store::lock_document(&mut conn, workspace, data_source, &request.document_id).await?;
+        let result = self.remove_in_order(&mut conn, request).await;
+        let _ = sqlx::Connection::close(conn).await;
+        result
+    }
+
+    async fn remove_in_order(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        request: RemoveDocumentRequest,
+    ) -> Result<RemoveDocumentResponse, CoreError> {
+        let (workspace, data_source) = (request.workspace_id, request.data_source_id);
+        if superseded(conn, workspace, data_source, &request.document_id, request.version).await? {
+            return Ok(RemoveDocumentResponse {
+                removed: false,
+                superseded: true,
+            });
+        }
+        let removed = store::mark_document_removed(conn, workspace, data_source, &request.document_id).await?;
+        // Kept even when there was no document: an older upsert that arrives after this removal stays out.
+        if let Some(version) = request.version {
+            store::record_document_version(conn, workspace, data_source, &request.document_id, version).await?;
+        }
         // Postgres first: from here on the search drops the document's chunks, even if Qdrant fails below.
         if let Some(key) = removed {
-            self.index.delete_document(request.workspace_id, key).await?;
+            self.index.delete_document(workspace, key).await?;
         }
         Ok(RemoveDocumentResponse {
             removed: removed.is_some(),
+            superseded: false,
         })
     }
+}
+
+/// #288: checked before any effect. `schemars(range)` only documents the limit; without this, a version below 1 was
+/// indexed or removed first and then refused by the table's check, with a 500.
+fn check_version(version: Option<i64>) -> Result<(), CoreError> {
+    match version {
+        Some(version) if version < 1 => Err(CoreError::InvalidRequest("version must be at least 1".to_string())),
+        _ => Ok(()),
+    }
+}
+
+/// #288: a write whose version is below the last one applied to the document arrived after a newer write of it, and
+/// changes nothing. A write without a version is never superseded.
+async fn superseded(
+    conn: &mut sqlx::PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+    version: Option<i64>,
+) -> Result<bool, CoreError> {
+    let Some(version) = version else {
+        return Ok(false);
+    };
+    let last = store::document_version(conn, workspace, data_source, external_id).await?;
+    Ok(last.is_some_and(|last| version < last))
 }

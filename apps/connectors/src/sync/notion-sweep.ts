@@ -6,6 +6,7 @@ import { resolve } from "../notion/read.ts";
 import { type NotionApi, NotionApiError } from "../ports/notion-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
+import { nextCoreVersion } from "../upserts/upserts.repo.ts";
 import { pausedFor } from "./connection-state.ts";
 import { notionFor, notionInterruption, type SyncFailure } from "./notion-sync.ts";
 import {
@@ -132,11 +133,14 @@ async function removeNode(
 ): Promise<{ ok: true; value: "removed" | "kept" | "superseded" | "paused" } | { ok: false; error: SyncFailure }> {
   const now = deps.clock.now();
   const removalId = uuidv7(now);
+  let version = 0;
   const marked = await deps.db.transaction(async (tx) => {
     const locked = await lockConnector(tx, row.workspaceId, row.id);
     if (locked?.syncId !== input.syncId) return "superseded";
     if (locked.connectionState === "needs_reconnecting") return "paused";
     if (await hasQueuedUpsert(tx, row.workspaceId, row.dataSourceId, node.nodeId)) return "kept";
+    // #288: taken under the connector's lock, after the read of any selection or cycle that put the node back before.
+    version = await nextCoreVersion(tx);
     return (await markNodeRemoving(tx, row.workspaceId, node.id, { removalId, now })) ?? "kept";
   });
   if (!(marked instanceof Date)) return { ok: true, value: marked };
@@ -144,14 +148,17 @@ async function removeNode(
     workspace_id: toPublicId("workspace", row.workspaceId),
     data_source_id: toPublicId("dataSource", row.dataSourceId),
     document_id: node.nodeId,
+    version,
   });
+  // #288: a removal the Core answered as superseded took nothing out, for a newer read reached it: it settles as one
+  // that did not take the node out, which stays `removing` for the next sweep if it still waits to leave.
   const settled =
     taken.ok || taken.error.answered
       ? await settleRemoval(deps.db, row.workspaceId, row.id, {
           nodeRowId: node.id,
           removalId,
           askedAt: marked,
-          taken: taken.ok,
+          taken: taken.ok && !taken.value.superseded,
           now: deps.clock.now(),
         })
       : "unchanged";

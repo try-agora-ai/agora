@@ -15,8 +15,12 @@ export type CoreFailureCode =
   | "invalid_request"
   | "core_refused";
 
+/**
+ * `superseded` (#288): the Core already applied a newer write of the document, upsert or removal, and this one changed
+ * nothing.
+ */
 type CoreUpsertResult =
-  | { ok: true; value: { truncated: boolean; textBytes: number } }
+  | { ok: true; value: { truncated: boolean; textBytes: number; superseded: boolean } }
   | { ok: false; error: { code: CoreFailureCode } };
 
 /** The types of file whose text the Core extracts (#249). */
@@ -38,12 +42,14 @@ export interface CoreClient {
   /**
    * #252: takes a document out of the Core's search, straight, off the queue. `removed` is false when the Core had no
    * such document, which is no failure. A failure is `answered` when the Core sent a response: the network or the
-   * deadline leave the removal on its way, and it may still reach the Core.
+   * deadline leave the removal on its way, and it may still reach the Core. `superseded` (#288): the Core already
+   * applied a newer write of the document, and the removal took nothing out.
    */
   removeDocument(
     request: z.infer<typeof CoreContract.RemoveDocumentRequest>,
   ): Promise<
-    { ok: true; value: { removed: boolean } } | { ok: false; error: { code: CoreFailureCode; answered: boolean } }
+    | { ok: true; value: { removed: boolean; superseded: boolean } }
+    | { ok: false; error: { code: CoreFailureCode; answered: boolean } }
   >;
   /** The text of a file in sections, cut at the Core's ceilings of text and of rows (#249). */
   extractText(kind: CoreFileKind, bytes: Uint8Array): Promise<ExtractResult>;

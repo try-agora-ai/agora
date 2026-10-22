@@ -1,10 +1,24 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
-import { documentUpsert } from "../db/schema.ts";
+import { coreWriteVersion, documentUpsert } from "../db/schema.ts";
 
 // The only functions that touch `document_upsert`. Each one is limited to the workspace it is given.
 
 export type UpsertRow = typeof documentUpsert.$inferSelect;
+
+/**
+ * #288: the version of a write about to go to the Core, higher than any taken before it. Not limited to a workspace: it
+ * reads no row, and the Core compares it only with the versions of the same document.
+ */
+export async function nextCoreVersion(db: Db | Tx): Promise<number> {
+  const { rows } = await db.execute<{ version: string }>(
+    sql`select nextval(${coreWriteVersion.seqName}::regclass)::text as version`,
+  );
+  const version = Number(rows[0]?.version);
+  // A sequence always answers; a missing or odd value is a bug, not an input to answer.
+  if (!Number.isSafeInteger(version)) throw new Error("The write version sequence gave no version");
+  return version;
+}
 
 export async function insertUpsert(db: Db | Tx, row: typeof documentUpsert.$inferInsert): Promise<void> {
   await db.insert(documentUpsert).values(row);

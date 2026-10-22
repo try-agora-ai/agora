@@ -198,9 +198,51 @@ pub async fn write_document(conn: &mut PgConnection, doc: &DocumentWrite<'_>) ->
     Ok(())
 }
 
+/// #288: the last version applied to the document, by its source id; `None` before any versioned write of it.
+pub async fn document_version(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+) -> Result<Option<i64>, StoreError> {
+    sqlx::query_scalar(
+        "SELECT version FROM document_version WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(external_id)
+    .fetch_optional(conn)
+    .await
+}
+
+/// #288: keeps `version` as the document's last applied one; a lower one never replaces a higher.
+pub async fn record_document_version(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+    version: i64,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO document_version (id, workspace_id, data_source_id, external_id, version)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (data_source_id, external_id) DO UPDATE SET
+           version = greatest(document_version.version, excluded.version), updated_at = now()
+         WHERE document_version.workspace_id = excluded.workspace_id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(external_id)
+    .bind(version)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Marks the active document as removed and returns its key, or `None` when there was none (ADR-0024).
 pub async fn mark_document_removed(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     workspace: WorkspaceId,
     data_source: DataSourceId,
     external_id: &str,
@@ -213,7 +255,7 @@ pub async fn mark_document_removed(
     .bind(workspace.uuid())
     .bind(data_source.uuid())
     .bind(external_id)
-    .fetch_optional(pool)
+    .fetch_optional(conn)
     .await
 }
 

@@ -27,7 +27,8 @@ export function createHttpCoreClient(options: HttpCoreClientOptions): CoreClient
       if (response.ok) {
         const parsed = CoreContract.UpsertDocumentResponse.safeParse(body);
         if (!parsed.success) return { ok: false, error: { code: "core_unavailable" } };
-        return { ok: true, value: { truncated: parsed.data.truncated, textBytes: parsed.data.text_bytes } };
+        const { truncated, text_bytes: textBytes, superseded = false } = parsed.data;
+        return { ok: true, value: { truncated, textBytes, superseded } };
       }
       return { ok: false, error: { code: failureOf(response.status, body) } };
     },
@@ -48,7 +49,7 @@ export function createHttpCoreClient(options: HttpCoreClientOptions): CoreClient
       if (response.ok) {
         const parsed = CoreContract.RemoveDocumentResponse.safeParse(body);
         if (!parsed.success) return { ok: false, error: { code: "core_unavailable", answered: true } };
-        return { ok: true, value: { removed: parsed.data.removed } };
+        return { ok: true, value: { removed: parsed.data.removed, superseded: parsed.data.superseded ?? false } };
       }
       return { ok: false, error: { code: failureOf(response.status, body), answered: true } };
     },

@@ -6,6 +6,7 @@ import {
   foreignKey,
   index,
   integer,
+  pgSequence,
   pgTable,
   text,
   timestamp,
@@ -14,6 +15,13 @@ import {
 } from "drizzle-orm/pg-core";
 
 // The tables of the Connectors' own database, `agora_connectors` (ADR-0004). No other service reads them.
+
+/**
+ * #288: the version of each write the Connectors send to the Core, upsert or removal, taken when a read of the source
+ * begins and when a removal is asked. A sequence only grows, across transactions, restarts and connections, so the Core
+ * can keep the last version of each document and refuse an older write that arrives after it.
+ */
+export const coreWriteVersion = pgSequence("core_write_version");
 
 /**
  * One document put on the upsert queue (#244): where its payload is in the object storage and how its trip to the

@@ -8,6 +8,7 @@ import { type NotionApi, NotionApiError } from "../ports/notion-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { cutSections, MAX_TEXT_BYTES } from "../text/ceiling.ts";
+import { nextCoreVersion } from "../upserts/upserts.repo.ts";
 import { enqueueUpsert } from "../upserts/upserts.ts";
 import { needReconnecting } from "./connection-state.ts";
 import {
@@ -95,6 +96,9 @@ async function syncNode(
 ): Promise<"done" | "superseded"> {
   // #252: before the read, so an edit Notion stamps with the same minute as the read is read again by a cycle.
   const readAt = deps.clock.now();
+  // #288: before the read too. A removal asked after this point has a higher version and wins in the Core, whichever
+  // arrives first; a removal asked before it loses to this read, which saw the page as it is after it.
+  const version = await nextCoreVersion(deps.db);
   const read =
     node.kind === "page"
       ? await readPage(notion, node.nodeId, node.parents)
@@ -112,6 +116,7 @@ async function syncNode(
   const { upsertId } = await enqueueUpsert(deps, {
     ...read.document,
     sections,
+    version,
     workspace_id: toPublicId("workspace", row.workspaceId),
     data_source_id: toPublicId("dataSource", row.dataSourceId),
   });
