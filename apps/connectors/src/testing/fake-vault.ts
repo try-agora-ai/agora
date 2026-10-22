@@ -47,6 +47,15 @@ export class FakeVault {
   }
 
   /**
+   * The vault renewed the credential's access token at the provider (#247: it does on a read, close to the token's
+   * end), and hands out `accessToken` from now on.
+   */
+  renew(credentialId: string, accessToken: string): this {
+    this.#find(credentialId).accessToken = accessToken;
+    return this;
+  }
+
+  /**
    * The provider stops taking the credential (#255): the vault marked it invalid, and answers `credential_invalid`
    * until an Owner reconnects. The id is the prefixed one, as in `keep`.
    */

@@ -5,6 +5,7 @@ import { applyMigrations, ensureDatabase } from "@agora/domain/migrate";
 import {
   exportLog,
   recordDriveCall,
+  recordDriveCycleLag,
   recordNotionCall,
   recordNotionCycleLag,
   recordUpsertEnd,
@@ -104,11 +105,13 @@ const deps: Deps = {
     }),
   syncLauncher: syncs,
   syncResumer: syncs,
+  driveCycleMs: config.driveCycleMs,
   notionCadence: config.notionCadence,
   clock: systemClock,
   logger,
   upsertRetry: config.upsert.retry,
   recordUpsertEnd,
+  recordDriveCycleLag,
   recordNotionCycleLag,
 };
 

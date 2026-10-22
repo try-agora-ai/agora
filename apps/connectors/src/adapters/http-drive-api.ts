@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   type DriveApi,
   DriveApiError,
+  type DriveChange,
   type DriveErrorCode,
   type DriveFile,
   type DriveList,
@@ -38,8 +39,9 @@ export type HttpDriveApiOptions = {
 
 // The fields of a file the connector reads; Google gives only the fields asked for.
 const FILE_FIELDS = "id,name,mimeType,size,webViewLink,modifiedTime,driveId,trashed";
-// Google's own most per page: 1,000 files, 100 shared drives.
+// Google's own most per page: 1,000 files, 100 shared drives, 1,000 changes.
 const FILES_PER_PAGE = "1000";
+const CHANGES_PER_PAGE = "1000";
 const DRIVES_PER_PAGE = "100";
 // The first wait when Google refuses for going too fast without a `Retry-After`, doubled at each refusal, as Google's
 // guide to exponential backoff says.
@@ -76,7 +78,16 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
     if (start > now) await options.sleep(start - now);
   }
 
-  async function call(api: GoogleApi, path: string, params: Record<string, string> = {}): Promise<Response> {
+  /**
+   * `refusal` reads a refusal of this call before the others, for a code that is the call's own (a page token of the
+   * changes Google no longer takes).
+   */
+  async function call(
+    api: GoogleApi,
+    path: string,
+    params: Record<string, string> = {},
+    refusal?: (status: number, reasons: string[]) => DriveErrorCode | undefined,
+  ): Promise<Response> {
     const query = new URLSearchParams(params).toString();
     const url = `${bases[api]}${path}${query === "" ? "" : `?${query}`}`;
     for (let waits = 0; ; waits++) {
@@ -105,7 +116,7 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
         await options.sleep(waitMs);
         continue;
       }
-      const failure = failureOf(response.status, reasons, message);
+      const failure = refusal?.(response.status, reasons) ?? failureOf(response.status, reasons, message);
       if (failure === undefined) {
         // Any other refusal is a call of ours Google does not take, such as a malformed query: a bug.
         throw new Error(`Google refused GET ${path}: ${response.status} ${reasons.join(",")}`);
@@ -214,6 +225,39 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
       const response = await call("drive", path, { alt: "media", supportsAllDrives: "true" });
       return new Uint8Array(await response.arrayBuffer());
     },
+    async startPageToken(driveId) {
+      const path = "/changes/startPageToken";
+      const params = { supportsAllDrives: "true", ...(driveId === undefined ? {} : { driveId }) };
+      return (await read(StartPageTokenSchema, await call("drive", path, params), path)).startPageToken;
+    },
+    async changes(pageToken, driveId) {
+      const response = await call(
+        "drive",
+        "/changes",
+        {
+          pageToken,
+          pageSize: CHANGES_PER_PAGE,
+          fields: `nextPageToken,newStartPageToken,changes(changeType,fileId,removed,file(${FILE_FIELDS},parents))`,
+          supportsAllDrives: "true",
+          includeItemsFromAllDrives: "true",
+          includeRemoved: "true",
+          ...(driveId === undefined ? {} : { driveId }),
+        },
+        changesRefusal,
+      );
+      const page = await read(ChangeListSchema, response, "/changes");
+      // A change of a shared drive itself (its name, its settings) is no file's: the cycle reads files, as Dust does.
+      const changes = page.changes.flatMap((change): DriveChange[] =>
+        "fileId" in change ? [{ fileId: change.fileId, removed: change.removed, file: change.file }] : [],
+      );
+      if (page.nextPageToken !== undefined) return { changes, nextPageToken: page.nextPageToken };
+      // `changes.list`: `newStartPageToken` "is present only when the current list has been fully read". With neither
+      // token, the list is not taken as read to its end.
+      if (page.newStartPageToken === undefined) {
+        throw new DriveApiError("unavailable", "Google gave GET /changes without the token of a next page");
+      }
+      return { changes, newStartPageToken: page.newStartPageToken };
+    },
     async sheetTabs(spreadsheetId) {
       const path = `/spreadsheets/${encodeURIComponent(spreadsheetId)}`;
       const answer = await read(
@@ -263,6 +307,19 @@ function failureOf(status: number, reasons: string[], message: string): DriveErr
   return undefined;
 }
 
+/**
+ * #254: a refusal of `changes.list` that says its page token leads nowhere. The Drive API's documentation says a start
+ * page token "doesn't expire" (`changes.getStartPageToken`) and shows no body for one Google no longer takes: a 400
+ * (`invalid`, the `pageToken` parameter, as Google answers in the wild) or a 410 is taken as such. So are a shared drive
+ * Google no longer finds (404) and one the account left (403 `teamDriveMembershipRequired`): the selection is read
+ * again, without the drive.
+ */
+function changesRefusal(status: number, reasons: string[]): DriveErrorCode | undefined {
+  if (status === 400 || status === 410 || status === 404) return "cursor_invalid";
+  if (status === 403 && reasons.includes("teamDriveMembershipRequired")) return "cursor_invalid";
+  return undefined;
+}
+
 /** The `Retry-After` of the answer, in seconds, when Google sent one. */
 function retryAfterMs(response: Response): number | undefined {
   const seconds = Number(response.headers.get("retry-after") ?? Number.NaN);
@@ -279,6 +336,7 @@ const DriveFileSchema: z.ZodType<DriveFile> = z.object({
   webViewLink: z.string().optional(),
   modifiedTime: z.string().optional(),
   driveId: z.string().optional(),
+  parents: z.array(z.string()).optional(),
   trashed: z.boolean().catch(false),
 });
 
@@ -293,6 +351,27 @@ const SharedDriveSchema: z.ZodType<SharedDrive> = z.object({ id: z.string(), nam
 const DriveListSchema = z.object({
   drives: z.array(SharedDriveSchema).catch([]),
   nextPageToken: z.string().optional(),
+});
+
+const StartPageTokenSchema = z.object({ startPageToken: z.string() });
+
+// `changes.list`: an entry of `changeType: "drive"` is a shared drive's own, and names no file
+// (https://developers.google.com/workspace/drive/api/reference/rest/v3/changes); only a file's must carry `fileId`. A
+// kind of change Google adds later is no file's either.
+const ChangeSchema = z.union([
+  z.object({
+    changeType: z.literal("file"),
+    fileId: z.string(),
+    removed: z.boolean().catch(false),
+    file: DriveFileSchema.optional(),
+  }),
+  z.object({ changeType: z.string().refine((type) => type !== "file") }),
+]);
+
+const ChangeListSchema = z.object({
+  changes: z.array(ChangeSchema),
+  nextPageToken: z.string().optional(),
+  newStartPageToken: z.string().optional(),
 });
 
 const SpreadsheetSchema = z.object({ sheets: z.array(z.object({ properties: z.object({ title: z.string() }) })) });

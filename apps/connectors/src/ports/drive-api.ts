@@ -14,8 +14,24 @@ export type DriveFile = {
   modifiedTime?: string | undefined;
   /** The shared drive the file is in; absent for one outside of shared drives (My Drive, shared with the account). */
   driveId?: string | undefined;
+  /** The folder the file is in: Drive gives a file one parent at most, none for a folder shared with the account. */
+  parents?: string[] | undefined;
   trashed: boolean;
 };
+
+/**
+ * #254: one entry of Drive's changes (`changes.list`): the file as it is now, or `removed` when it left the account's
+ * reach (deleted for good, or no longer shared with it). A file in the trash is not removed: it comes `trashed`.
+ */
+export type DriveChange = { fileId: string; removed: boolean; file?: DriveFile | undefined };
+
+/**
+ * #254: a page of Drive's changes, the oldest first. `nextPageToken` while more pages are left; the last page gives
+ * `newStartPageToken`, the token of the changes from then on.
+ */
+type DriveChangePage =
+  | { changes: DriveChange[]; nextPageToken: string; newStartPageToken?: undefined }
+  | { changes: DriveChange[]; nextPageToken?: undefined; newStartPageToken: string };
 
 /** A shared drive: its id is also the id of its top folder. */
 export type SharedDrive = { id: string; name: string };
@@ -31,7 +47,8 @@ type SheetTab = { title: string };
  * account (`not_found`); still rate limited after the waits the client sleeps itself (`rate_limited`, with the wait
  * to sleep now); a Doc or Slides past what Google exports (`too_large`); a list Google says it could not search to
  * its end (`incomplete_search`); a call Google refuses for want of membership in a shared drive, when the client has
- * no other way to go on (`membership_required`); Google down (`unavailable`). `rate_limited` and `unavailable` are
+ * no other way to go on (`membership_required`); a page token of the changes Google no longer takes, or of a shared
+ * drive the account left (`cursor_invalid`, #254); Google down (`unavailable`). `rate_limited` and `unavailable` are
  * worth another attempt later.
  */
 export type DriveErrorCode =
@@ -41,6 +58,7 @@ export type DriveErrorCode =
   | "too_large"
   | "incomplete_search"
   | "membership_required"
+  | "cursor_invalid"
   | "unavailable";
 
 export class DriveApiError extends Error {
@@ -76,6 +94,13 @@ export interface DriveApi {
   exportText(fileId: string, mimeType: "text/markdown" | "text/plain"): Promise<string>;
   /** The bytes of a stored file. */
   download(fileId: string): Promise<Uint8Array>;
+  /** #254: the page token of the changes from now on: of the account's own files, or of the shared drive `driveId`. */
+  startPageToken(driveId: string | undefined): Promise<string>;
+  /**
+   * #254: a page of the changes from `pageToken` on, the files of every drive included: of the account's own files and
+   * the shared drives' items it reaches, or of the shared drive `driveId` only.
+   */
+  changes(pageToken: string, driveId: string | undefined): Promise<DriveChangePage>;
   /** The tabs of a Google Sheet, in order. */
   sheetTabs(spreadsheetId: string): Promise<SheetTab[]>;
   /** The rows `1` to `lastRow` of a tab, as Google shows them; the empty ones at the end are left out. */

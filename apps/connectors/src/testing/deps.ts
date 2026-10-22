@@ -101,6 +101,10 @@ export function testDeps(options: {
   driveCalls?: string[];
   /** The longest wait the Drive client sleeps itself; a longer one goes to the sync's workflow. */
   driveInlineWaitMs?: number;
+  /** #254: the wait between two cycles of a synced Drive connector; by default the configuration's 5 minutes. */
+  driveCycleMs?: number;
+  /** #254: how far behind Drive each cycle started, instead of the metric. */
+  driveCycleLags?: number[];
   logs?: string[];
 }): Deps {
   return {
@@ -143,11 +147,13 @@ export function testDeps(options: {
       }),
     syncLauncher: options.syncLauncher ?? unusedSyncLauncher,
     syncResumer: options.syncResumer ?? unusedSyncResumer,
+    driveCycleMs: options.driveCycleMs ?? 300_000,
     notionCadence: options.notionCadence ?? { cycleMs: 120_000, sweepMs: 600_000 },
     clock: systemClock,
     logger: createJsonLogger({ level: "debug", write: (line) => options.logs?.push(line) }),
     upsertRetry: options.retry ?? FAST_RETRY,
     recordUpsertEnd: (upsert) => options.ended?.push(upsert),
+    recordDriveCycleLag: (lagMs) => options.driveCycleLags?.push(lagMs),
     recordNotionCycleLag: (lagMs) => options.cycleLags?.push(lagMs),
   };
 }

@@ -1,5 +1,5 @@
 {
-  "id": "abd27e70-559c-4d98-a1dc-612ccc9dfe8d",
+  "id": "2feecd54-095c-4a85-9ced-6cc29b6d6c02",
   "prevId": "a09f0e4d-1ed9-4f97-b6bb-c1ebd9297aa7",
   "version": "7",
   "dialect": "postgresql",
@@ -86,26 +86,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "connection_state": {
-          "name": "connection_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'authorized'"
-        },
-        "reconnect_reason": {
-          "name": "reconnect_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reconnections": {
-          "name": "reconnections",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
         }
       },
       "indexes": {},
@@ -126,14 +106,6 @@
         "connector_provider_check": {
           "name": "connector_provider_check",
           "value": "\"connector\".\"provider\" in ('notion', 'google_drive')"
-        },
-        "connector_connection_state_check": {
-          "name": "connector_connection_state_check",
-          "value": "\"connector\".\"connection_state\" in ('authorized', 'needs_reconnecting')"
-        },
-        "connector_reconnect_reason_check": {
-          "name": "connector_reconnect_reason_check",
-          "value": "case when \"connector\".\"connection_state\" = 'needs_reconnecting' then \"connector\".\"reconnect_reason\" is not null and \"connector\".\"reconnect_reason\" in ('credential_invalid', 'provider_unauthorized') else \"connector\".\"reconnect_reason\" is null end"
         },
         "connector_sync_status_check": {
           "name": "connector_sync_status_check",
@@ -278,6 +250,93 @@
       },
       "isRLSEnabled": false
     },
+    "public.drive_cursor": {
+      "name": "drive_cursor",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connector_id": {
+          "name": "connector_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sync_id": {
+          "name": "sync_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "drive_id": {
+          "name": "drive_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "page_token": {
+          "name": "page_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "drive_cursor_connector_fk": {
+          "name": "drive_cursor_connector_fk",
+          "tableFrom": "drive_cursor",
+          "tableTo": "connector",
+          "columnsFrom": [
+            "workspace_id",
+            "connector_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "drive_cursor_connector_drive_key": {
+          "name": "drive_cursor_connector_drive_key",
+          "nullsNotDistinct": true,
+          "columns": [
+            "workspace_id",
+            "connector_id",
+            "drive_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.drive_node": {
       "name": "drive_node",
       "schema": "",
@@ -352,6 +411,24 @@
         "skip_reason": {
           "name": "skip_reason",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "modified_time": {
+          "name": "modified_time",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removal_id": {
+          "name": "removal_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -449,7 +526,7 @@
         },
         "drive_node_status_check": {
           "name": "drive_node_status_check",
-          "value": "\"drive_node\".\"status\" in ('pending', 'done', 'failed', 'skipped')"
+          "value": "\"drive_node\".\"status\" in ('pending', 'done', 'failed', 'skipped', 'removing', 'removed')"
         },
         "drive_node_failure_check": {
           "name": "drive_node_failure_check",

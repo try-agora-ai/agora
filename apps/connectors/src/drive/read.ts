@@ -24,10 +24,10 @@ export type FoundNode = { nodeId: string; kind: "folder" | "file"; skipReason?: 
 const NODE_PREFIX = "gdrive-";
 
 /** The node of a file, a folder or a shared drive in the Core's tree, as in Dust. */
-const driveNodeId = (driveId: string): string => `${NODE_PREFIX}${driveId}`;
+export const driveNodeId = (driveId: string): string => `${NODE_PREFIX}${driveId}`;
 
 /** The id in Drive of a node of the tree. */
-const driveIdOf = (nodeId: string): string => nodeId.slice(NODE_PREFIX.length);
+export const driveIdOf = (nodeId: string): string => nodeId.slice(NODE_PREFIX.length);
 
 /** Every item of a list of Drive, page after page, to its last one. */
 async function all<T>(next: (pageToken: string | undefined) => Promise<DriveList<T>>): Promise<T[]> {
@@ -51,6 +51,12 @@ const titleOf = (name: string): string =>
 const updatedAt = (time: string | undefined): number => {
   const ms = Date.parse(time ?? "");
   return Number.isNaN(ms) ? 0 : ms;
+};
+
+/** #254: Drive's version of a file, its `modifiedTime`; null when Drive gives none. */
+export const versionOf = (time: string | undefined): Date | null => {
+  const ms = updatedAt(time);
+  return ms === 0 ? null : new Date(ms);
 };
 
 /**
@@ -90,7 +96,7 @@ function foundIn(children: DriveFile[]): FoundNode[] {
 export async function readFolder(
   api: DriveApi,
   node: { nodeId: string; kind: "shared_drive" | "folder"; parents: string[] },
-): Promise<{ document: DriveDocument; found: FoundNode[] }> {
+): Promise<{ document: DriveDocument; found: FoundNode[]; modifiedTime: Date | null }> {
   const id = driveIdOf(node.nodeId);
   const folder =
     node.kind === "shared_drive"
@@ -114,13 +120,19 @@ export async function readFolder(
       updated_at_ms: "modifiedTime" in folder ? updatedAt(folder.modifiedTime) : 0,
     },
     found: foundIn(await all((token) => api.children(id, folder.driveId, token))),
+    modifiedTime: "modifiedTime" in folder ? versionOf(folder.modifiedTime) : null,
   };
 }
 
-/** A file's text: its sections and whether they were cut, the reason to skip it, or why there is none. */
+/**
+ * A file's text: its sections and whether they were cut, at Drive's version `modifiedTime`; the reason to skip it; why
+ * there is none; or, #254, that Drive still has the version the sync took to the Core last, whose text is not read
+ * again.
+ */
 export type FileRead =
-  | { ok: true; document: DriveDocument; cut: boolean }
-  | { ok: false; skip: SkipReason }
+  | { ok: true; document: DriveDocument; cut: boolean; modifiedTime: Date | null }
+  | { ok: true; unchanged: true; modifiedTime: Date }
+  | { ok: false; skip: SkipReason; modifiedTime: Date | null }
   | { ok: false; failure: "no_extractable_text" | "file_unreadable" | "not_text" | "core_unavailable" };
 
 const DOWNLOADED: Record<Exclude<DriveFileKind, "google_doc" | "google_slides" | "google_sheet">, FileKind> = {
@@ -163,29 +175,37 @@ async function textOf(
 /**
  * A file: its document, with the text of its type. Its metadata is read again, so a file that changed since its folder
  * was listed is taken as it is now: one in the trash is not found, one now of a type or a size the sync does not read
- * is skipped. A Doc or Slides past what Google exports is skipped as too large.
+ * is skipped. A Doc or Slides past what Google exports is skipped as too large. #254: a file still at the version
+ * `version`, the one the sync took to the Core last, is not read again (moved, or shared, it kept its text).
  */
 export async function readFile(
   deps: Pick<Deps, "core" | "logger">,
   api: DriveApi,
-  node: { workspaceId: string; nodeId: string; parents: string[] },
+  node: { workspaceId: string; nodeId: string; parents: string[]; version?: Date | null | undefined },
 ): Promise<FileRead> {
   const file = await api.file(driveIdOf(node.nodeId));
   if (file.trashed) throw new DriveApiError("not_found", "The file is in the trash");
+  const modifiedTime = versionOf(file.modifiedTime);
   const item = driveItemOf(file);
-  if ("skip" in item) return { ok: false, skip: item.skip };
+  if ("skip" in item) return { ok: false, skip: item.skip, modifiedTime };
   // A file that became a folder (a shortcut replaced, say) is not one the sync reads as a file.
-  if (item.kind === "folder") return { ok: false, skip: "unsupported_type" };
+  if (item.kind === "folder") return { ok: false, skip: "unsupported_type", modifiedTime };
+  if (modifiedTime !== null && modifiedTime.getTime() === node.version?.getTime()) {
+    return { ok: true, unchanged: true, modifiedTime };
+  }
   let text: Awaited<ReturnType<typeof textOf>>;
   try {
     text = await textOf(deps, api, node.workspaceId, file, item.kind);
   } catch (error) {
-    if (error instanceof DriveApiError && error.code === "too_large") return { ok: false, skip: "too_large" };
+    if (error instanceof DriveApiError && error.code === "too_large") {
+      return { ok: false, skip: "too_large", modifiedTime };
+    }
     throw error;
   }
   if (!text.ok) return { ok: false, failure: text.code };
   return {
     ok: true,
+    modifiedTime,
     cut: text.cut,
     document: {
       document_id: node.nodeId,

@@ -80,5 +80,20 @@
       "errors": [{ "message": "The service is currently unavailable.", "domain": "global", "reason": "backendError" }],
       "status": "UNAVAILABLE"
     }
+  },
+  "invalid_page_token": {
+    "error": {
+      "code": 400,
+      "message": "Invalid Value",
+      "errors": [
+        {
+          "message": "Invalid Value",
+          "domain": "global",
+          "reason": "invalid",
+          "location": "pageToken",
+          "locationType": "parameter"
+        }
+      ]
+    }
   }
 }

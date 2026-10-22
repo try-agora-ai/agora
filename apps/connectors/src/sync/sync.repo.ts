@@ -63,7 +63,8 @@ export async function advanceChangesSince(
 
 /**
  * The sync `syncId` ends, synced or in error, once: a second call, or one for a sync a newer one replaced, changes
- * nothing and returns undefined. A synced sync can still end in error, when one of its cycles cannot read Notion (#252).
+ * nothing and returns undefined. A synced sync can still end in error, when one of its cycles cannot read the source
+ * (#252, #254).
  */
 export async function finishConnectorSync(
   db: Db,
@@ -414,7 +415,7 @@ export async function sweepCandidates(
 
 /**
  * #252: whether a document of the data source is still on its way to the Core. Its upsert could land after a removal
- * and bring it back, so the sweep leaves it for the next one.
+ * and bring it back, so the sweep of Notion, and the removals of Drive's cycles (#254), leave it for the next pass.
  */
 export async function hasQueuedUpsert(
   tx: Tx,
