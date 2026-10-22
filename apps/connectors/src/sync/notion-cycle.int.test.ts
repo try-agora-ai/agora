@@ -228,6 +228,98 @@ it("two cycles that run at once leave a new page once on the work list and once 
   expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 7, failed: 0 });
 });
 
+/** How many transactions of this worker's database Postgres shows waiting on a lock. */
+async function lockWaiters(): Promise<number> {
+  // Through the pool: inside a transaction pg_stat_activity is a snapshot that never changes.
+  const { rows } = await db.$client.query<{ n: number }>(
+    `select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+  );
+  return rows[0]?.n ?? 0;
+}
+
+/** Waits until `operation` finished or Postgres shows `waiters` transactions waiting on a lock. */
+async function finishedOrWaiting(operation: Promise<unknown>, waiters: number): Promise<void> {
+  let finished = false;
+  const settle = () => {
+    finished = true;
+  };
+  // Observed, not awaited: a rejection reaches whoever awaits `operation`.
+  operation.then(settle, settle);
+  await expect
+    .poll(async () => finished || (await lockWaiters()) >= waiters, { timeout: 5_000, interval: 10 })
+    .toBe(true);
+}
+
+/**
+ * The barrier of #293: a connection of the test holds the connector's row as an owner's write does, `FOR SHARE` before
+ * the fix, until `release`: a transaction that writes the connector's row after its nodes stops there, past its nodes.
+ */
+async function holdingConnector() {
+  const holder = await db.$client.connect();
+  await holder.query("begin");
+  await holder.query("select id from connector where workspace_id = $1 and id = $2 for share", [
+    workspaceId,
+    connectorId,
+  ]);
+  let released = false;
+  const release = async () => {
+    if (released) return;
+    released = true;
+    await holder.query("commit");
+    holder.release();
+  };
+  onTestFinished(release);
+  return { release };
+}
+
+/** The code Postgres gave a failure, found under the query's error that Drizzle wraps it in. */
+function postgresCode(failure: unknown): string | undefined {
+  if (typeof failure !== "object" || failure === null) return undefined;
+  const inner = "cause" in failure ? postgresCode(failure.cause) : undefined;
+  return inner ?? ("code" in failure && typeof failure.code === "string" ? failure.code : undefined);
+}
+
+/** How each operation ended: fulfilled, or the code Postgres gave its failure (`40P01` for a deadlock). */
+const endings = async (operations: Promise<unknown>[]) =>
+  (await Promise.allSettled(operations)).map((ending) =>
+    ending.status === "fulfilled" ? "fulfilled" : (postgresCode(ending.reason) ?? String(ending.reason)),
+  );
+
+// fails if: the cycle's look holds the connector's row shared while it puts a page back on the work list and writes the
+// row after it, so a batch that read the page and holds the row shared too waits for the page, and Postgres aborts one
+// of the two as a deadlock (#293)
+it("a cycle's look and a batch that reads a page it puts back on the work list both end without a deadlock", async () => {
+  const { deps, sync } = await synced();
+  notion.editPage(ACME.holidays, ["The office closes on Carnival Monday."]);
+  expect((await findNotionChanges(deps, sync)).ok).toBe(true);
+  notion.editPage(ACME.holidays, ["The office closes on Carnival Monday and Tuesday."]);
+
+  const { release } = await holdingConnector();
+  const look = findNotionChanges(deps, sync);
+  await finishedOrWaiting(look, 1);
+  const batch = syncNotionBatch(deps, sync);
+  await finishedOrWaiting(batch, 2);
+  await release();
+
+  expect(await endings([look, batch])).toEqual(["fulfilled", "fulfilled"]);
+});
+
+// fails if: two looks of the same sync at once (an activity's attempt and the one before it, past its deadline) both
+// hold the connector's row shared and both write it after their pages, and Postgres aborts one as a deadlock (#293)
+it("two looks at Notion of the same sync at once both end without a deadlock", async () => {
+  const { deps, sync } = await synced();
+  notion.editPage(ACME.holidays, ["The office closes on Carnival Monday."]);
+
+  const { release } = await holdingConnector();
+  const first = findNotionChanges(deps, sync);
+  await finishedOrWaiting(first, 1);
+  const second = findNotionChanges(deps, sync);
+  await finishedOrWaiting(second, 2);
+  await release();
+
+  expect(await endings([first, second])).toEqual(["fulfilled", "fulfilled"]);
+});
+
 // fails if: a page edited after the initial load stops counting as a document while its new text is on the queue,
 // though the Core still has it
 it("an edited page still counts as a document while its new text waits on the queue", async () => {
