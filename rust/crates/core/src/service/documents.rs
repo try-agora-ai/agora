@@ -38,6 +38,7 @@ impl Core {
         check_length("document_id", &request.document_id, 1, 512)?;
         check_length("title", &request.title, 0, 1024)?;
         check_length("kind", &request.kind, 1, 128)?;
+        check_version(request.version)?;
         if request.parents.first() != Some(&request.document_id) || request.parents.len() > 64 {
             return Err(CoreError::InvalidRequest(
                 "parents must start with the document's own id and hold at most 64 ids".to_string(),
@@ -203,6 +204,7 @@ impl Core {
     }
 
     pub async fn remove_document(&self, request: RemoveDocumentRequest) -> Result<RemoveDocumentResponse, CoreError> {
+        check_version(request.version)?;
         let (workspace, data_source) = (request.workspace_id, request.data_source_id);
         // Another workspace's data source, or none: there is nothing to remove, and no version to keep.
         if store::find_data_source(&self.pool, workspace, data_source)
@@ -247,6 +249,15 @@ impl Core {
             removed: removed.is_some(),
             superseded: false,
         })
+    }
+}
+
+/// #288: checked before any effect. `schemars(range)` only documents the limit; without this, a version below 1 was
+/// indexed or removed first and then refused by the table's check, with a 500.
+fn check_version(version: Option<i64>) -> Result<(), CoreError> {
+    match version {
+        Some(version) if version < 1 => Err(CoreError::InvalidRequest("version must be at least 1".to_string())),
+        _ => Ok(()),
     }
 }
 

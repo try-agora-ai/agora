@@ -259,3 +259,96 @@ async fn a_removal_and_a_newer_upsert_at_the_same_time_always_leave_the_document
         "{found:?}"
     );
 }
+
+// fails if: an upsert with a version below 1 is indexed, or is refused only after its text reached the index
+#[tokio::test]
+async fn an_upsert_with_a_version_below_1_is_refused_before_anything_is_indexed() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+
+    let mut answers = Vec::new();
+    for version in [0, -1] {
+        let (status, body) = core
+            .post(
+                "/v1/documents",
+                &versioned(page(&ws, &ds, "The offsite is in Lisbon."), version),
+            )
+            .await;
+        answers.push((status, body["code"].clone()));
+    }
+    // Read before the search, which embeds the query.
+    let calls = core.embedder.calls();
+    let found = core.search("offsite", &ws, json!([{ "data_source_id": ds }])).await;
+
+    assert_eq!(
+        answers,
+        vec![(400, json!("invalid_request")), (400, json!("invalid_request"))]
+    );
+    assert_eq!(calls, 0);
+    assert!(found.is_empty(), "{found:?}");
+}
+
+// fails if: a removal with a version below 1 takes the document out of the search, or is refused only after it did
+#[tokio::test]
+async fn a_removal_with_a_version_below_1_is_refused_and_leaves_the_document_in_search() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    core.post(
+        "/v1/documents",
+        &page(&ws, &ds, "Holiday calendar of the Lisbon office."),
+    )
+    .await;
+
+    let mut answers = Vec::new();
+    for version in [0, -1] {
+        let (status, body) = core
+            .post("/v1/documents/remove", &versioned(removal(&ws, &ds), version))
+            .await;
+        answers.push((status, body["code"].clone()));
+    }
+    let found = core
+        .search("holiday calendar", &ws, json!([{ "data_source_id": ds }]))
+        .await;
+
+    assert_eq!(
+        answers,
+        vec![(400, json!("invalid_request")), (400, json!("invalid_request"))]
+    );
+    assert_eq!(found, vec!["Title of page\nHoliday calendar of the Lisbon office.\n"]);
+}
+
+// fails if: a table of the Core lacks an `id` uuid or a `created_at` timestamptz (ADR-0015), or the version row's id is
+// not ordered by time (ADR-0013)
+#[tokio::test]
+async fn every_table_of_the_core_has_an_id_and_a_created_at_and_the_version_row_an_id_by_time() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    core.post("/v1/documents", &versioned(page(&ws, &ds, "Some text."), 1))
+        .await;
+
+    let mut db = core.connect_as_admin().await;
+    let missing: Vec<String> = sqlx::query_scalar(
+        "SELECT t.table_name::text FROM information_schema.tables t
+         WHERE t.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND t.table_name NOT LIKE '\\_sqlx%'
+           AND (NOT EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public'
+                  AND c.table_name = t.table_name AND c.column_name = 'id' AND c.data_type = 'uuid')
+             OR NOT EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public'
+                  AND c.table_name = t.table_name AND c.column_name = 'created_at'
+                  AND c.data_type = 'timestamp with time zone'))
+         ORDER BY 1",
+    )
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(missing, Vec::<String>::new());
+    let versions: Vec<i32> = sqlx::query_scalar("SELECT get_byte(uuid_send(id), 6) >> 4 FROM document_version")
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    sqlx::Connection::close(db).await.unwrap();
+
+    assert_eq!(versions, vec![7]);
+}
