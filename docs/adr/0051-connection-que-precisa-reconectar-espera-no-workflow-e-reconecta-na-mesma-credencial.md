@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-20
-Origem: #255. Aplica o épico #2 ("Decisões já tomadas": credencial que deixa de valer põe a Connection em "needs reconnecting", e o Owner reconecta; reconectar com uma conta de outro workspace do Notion é recusado), o ADR-0043 (cofre), o ADR-0044 (fluxo OAuth e `state`), o ADR-0049 (Notion) e o ADR-0050 (Drive).
+Origem: #255; emendado pela #298 (desde quando reconectar e a conta recusada, ADR-0053). Aplica o épico #2 ("Decisões já tomadas": credencial que deixa de valer põe a Connection em "needs reconnecting", e o Owner reconecta; reconectar com uma conta de outro workspace do Notion é recusado), o ADR-0043 (cofre), o ADR-0044 (fluxo OAuth e `state`), o ADR-0049 (Notion) e o ADR-0050 (Drive).
 
 ## Contexto
 
