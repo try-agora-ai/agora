@@ -3,7 +3,7 @@ import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { holdingRoom, startAndWait } from "../../testing/locks.ts";
+import { holdingPerson, holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { addRoomMember, createRoom, findAccessRequest, postMessage } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
@@ -146,6 +146,44 @@ it("an eventId already used for another request is refused", async () => {
   expect(codeOf(await request(deps, bea, roomId, gus.auth, eventId))).toBe("event_id_conflict");
   expect(deps.mailer.sent).toHaveLength(2);
 });
+
+/** A second Room of Bea's that uses `collectionId`, a Collection Bea reads. */
+async function secondRoom(deps: TestDeps, admin: AuthContext, collectionId: string) {
+  const room = await createRoom(deps, admin, { name: "Renewals" });
+  if (!room.ok) throw new Error(room.error.code);
+  const linked = await linkCollection(deps, admin, { roomId: room.value.id, eventId: randomUUID(), collectionId });
+  if (!linked.ok) throw new Error(linked.error.code);
+  return room.value.id;
+}
+
+// fails if: one eventId sent at once for the same person in two Rooms, each past its Room's lock and its look-up of
+// the eventId, is written for both Rooms and emails the Owners twice, or ends in an error instead of
+// event_id_conflict, whether the Rooms use the same Collection or different ones (ADR-0053)
+it.each([
+  ["the same Collection", false],
+  ["different Collections", true],
+])(
+  "one eventId sent at once for two Rooms with %s is taken once, and the other gets event_id_conflict",
+  async (_, distinct) => {
+    const deps = makeTestDeps();
+    const { ada, bea, cal, roomId, sales } = await scenario(deps);
+    const pricing = await newCollection(deps, ada, "Pricing");
+    await grant(deps, ada, pricing, bea);
+    const otherRoomId = await secondRoom(deps, bea, distinct ? pricing : sales);
+    const eventId = randomUUID();
+
+    const [first, second] = await holdingPerson(cal, async () => [
+      await startAndWait(1, () => request(deps, bea, roomId, cal, eventId)),
+      await startAndWait(2, () => request(deps, bea, otherRoomId, cal, eventId)),
+    ]);
+
+    expect([codeOf(await first.pending), codeOf(await second.pending)]).toEqual(["ok", "event_id_conflict"]);
+    expect(deps.mailer.sent.map((email) => email.to).sort()).toEqual(["ada@acme.test", "eve@acme.test"]);
+    expect(await findAccessRequest(deps.db, bea, eventId)).toEqual([
+      { roomId, subjectId: cal.userId, collectionId: sales },
+    ]);
+  },
+);
 
 // fails if: a member who is not an admin of the Room asks for access, or a person who does not read the Room learns
 // that it exists; or either of them emails the Owners

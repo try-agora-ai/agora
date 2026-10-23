@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { signIn } from "../../testing/sign-in.ts";
@@ -118,6 +119,37 @@ it("a person enters once they hold a grant to every Collection of the Room", asy
 
   expect(codeOf(await add(deps, bea, roomId, cal))).toBe("ok");
   expect(await memberNames(deps, bea, roomId)).toEqual(["Bea", "Cal"]);
+});
+
+// fails if: the entry requirement is read before the Room's lock, so an addition that waits there behind a link of a
+// Collection enters with the requirement as it stood before the link, without reading the Collection just linked
+it("an addition queued behind a link of a Collection the person lacks is refused with it", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const admin = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  const person = await personIn(deps, owner.auth.workspaceId, cal, "member");
+  const sales = await newCollection(deps, owner.auth, "Sales playbook");
+  const pricing = await newCollection(deps, owner.auth, "Pricing");
+  for (const collectionId of [sales, pricing]) await grant(deps, owner.auth, collectionId, admin.auth);
+  await grant(deps, owner.auth, sales, person.auth);
+  const room = await createRoom(deps, admin.auth, { name: "Launch" });
+  if (!room.ok) throw new Error(room.error.code);
+  const roomId = room.value.id;
+  await link(deps, admin.auth, roomId, sales);
+
+  const [linking, adding] = await holdingRoom(roomId, async () => [
+    await startAndWait(1, () =>
+      linkCollection(deps, admin.auth, { roomId, eventId: randomUUID(), collectionId: pricing }),
+    ),
+    await startAndWait(2, () => add(deps, admin.auth, roomId, person.auth)),
+  ]);
+
+  expect(codeOf(await linking.pending)).toBe("ok");
+  expect(await adding.pending).toEqual({
+    ok: false,
+    error: { code: "missing_access", collections: [{ collectionId: pricing, name: "Pricing" }] },
+  });
+  expect(await memberNames(deps, admin.auth, roomId)).toEqual(["Bea"]);
 });
 
 /** Ada asks Atlas in the Room and its run posts a reply there: an agent's answer in the log. */

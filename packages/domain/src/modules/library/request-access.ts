@@ -7,7 +7,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findPeopleNames, listOwners, sendEmail } from "../identity/index.ts";
 import { canRequestAccess, missingCollections } from "../policy/index.ts";
 import {
-  findAccessRequest,
+  holdAccessRequest,
   insertAccessRequest,
   lockRoom,
   type NamedCollection,
@@ -28,13 +28,16 @@ type Request = { adminName: string; personName: string; roomName: string; collec
 
 type Decided = { collections: NamedCollection[]; resent: boolean; request?: Request };
 
-/** The request already written with `eventId`, as a resend; another request with it is a conflict (#162). */
+/**
+ * The request already written with `eventId`, as a resend; another request with it, in this Room or in another, is a
+ * conflict (#162, ADR-0053).
+ */
 async function resendOf(
   tx: Tx,
   auth: AuthContext,
   input: { roomId: string; eventId: string; userId: string },
 ): Promise<Result<Decided, { code: "event_id_conflict" }> | undefined> {
-  const stored = await findAccessRequest(tx, auth, input.eventId);
+  const stored = await holdAccessRequest(tx, auth, input.eventId);
   if (stored.length === 0) return undefined;
   if (stored.some((entry) => entry.roomId !== input.roomId || entry.subjectId !== input.userId)) {
     return err({ code: "event_id_conflict" });
@@ -51,8 +54,8 @@ async function resendOf(
  * #303 (P6): an active admin of the Room asks the Owners for a person's access to the Collections of the Room's entry
  * requirement they lack. Each Owner gets an email with the person, the Room, and each Collection with the link to its
  * Access (no message of the Room), and the request is written to the log of audit, one `access.requested` per
- * Collection. A resend of the same `eventId`, even at once, emails nobody again: it finds the request under the Room's
- * lock, and the log's unique key refuses a second write. A
+ * Collection. A resend of the same `eventId`, even at once, emails nobody again: it finds the request under a lock of
+ * the `eventId` in the workspace, and a request in another Room with it, even at once, gets `event_id_conflict`. A
  * member who is not the Room's admin gets `not_room_admin`; who does not read the Room, `room_not_found`. There is no
  * queue of requests: an Owner grants the access in Access, as for anyone.
  */
@@ -63,8 +66,8 @@ export async function requestAccess(
 ): Promise<Result<{ collections: NamedCollection[]; resent: boolean }, RequestAccessError>> {
   const now = deps.clock.now();
   const decided = await deps.db.transaction(async (tx): Promise<Result<Decided, RequestAccessError>> => {
-    // The Room's lock first (ADR-0026, order of locks): the entry requirement is read as it stands (ADR-0053), and two
-    // sends of the same eventId take turns, so the second finds the first and emails nobody.
+    // The Room's lock first (ADR-0026, order of locks): the entry requirement is read as it stands (ADR-0053). Then
+    // the eventId's: two sends of it, in this Room or another, take turns, so the second finds the first.
     if (!(await lockRoom(tx, auth, input.roomId))) return err({ code: "room_not_found" });
     const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
     if (!access.ok) return access;

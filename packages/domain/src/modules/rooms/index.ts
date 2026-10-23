@@ -2,7 +2,13 @@ export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.t
 export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { appendEvent } from "./append-event.ts";
-export { findAccessRequest, insertAccessEntry, insertAccessRequest, listAccessEntries } from "./audit.repo.ts";
+export {
+  findAccessRequest,
+  holdAccessRequest,
+  insertAccessEntry,
+  insertAccessRequest,
+  listAccessEntries,
+} from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
 export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";

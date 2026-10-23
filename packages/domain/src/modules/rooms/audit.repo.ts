@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -121,7 +121,7 @@ export async function listAccessEntries(db: Db, auth: AuthContext, collectionId:
 /**
  * #303: appends one `access.requested` entry per Collection of an admin's request for a person's access, keyed by the
  * request's `eventId`. The unique key on the workspace, the `eventId` and the Collection refuses a second write of
- * the same request; the caller looks for it first, under the Room's lock, to answer a resend.
+ * the same request; the caller looks for it first, by `holdAccessRequest`, to answer a resend or refuse a conflict.
  */
 export async function insertAccessRequest(
   tx: Tx,
@@ -178,4 +178,18 @@ export async function findAccessRequest(
     }
     return { roomId: row.roomId, subjectId: row.subjectId, collectionId: row.collectionId };
   });
+}
+
+/**
+ * #303: the entries of the request with `eventId`, read under a lock of that `eventId` in the workspace (ADR-0053: an
+ * `eventId` is unique in the workspace). The Room's lock does not cover two requests in different Rooms, and the
+ * unique key covers only the same Collection: with the lock, the second request waits for the first to commit and
+ * finds its entries. It is an advisory lock, taken after the Room's and before anything else, so it stays out of the
+ * order of locks of ADR-0026.
+ */
+export async function holdAccessRequest(tx: Tx, auth: AuthContext, eventId: string) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`access-request:${auth.workspaceId}:${eventId}`}, 0))`,
+  );
+  return findAccessRequest(tx, auth, eventId);
 }
