@@ -34,7 +34,7 @@ Os modelos respondem em Markdown (títulos, listas, negrito, links, tabelas), e 
 
 ## Consequências
 
-- O pacote da web cresce com o parser em 115,9 KB (32,6 KB com gzip): o `index-*.js` do `vite build` (`bun run --filter @agora/web build`) tem 1.114,87 KB (307,17 KB com gzip) com o `message-bubble.tsx` da base (`07d5097`) e 1.230,74 KB (339,81 KB com gzip) com o deste ADR (com os tokens das citações), medido em 2026-10-23 no mesmo worktree, trocando só esse arquivo.
+- O pacote da web cresce com o parser em 115,9 KB (32,6 KB com gzip): o `index-*.js` do `vite build` (`bun run --filter @agora/web build`) tem 1.114,87 KB (307,17 KB com gzip) com o `message-bubble.tsx` da base (`07d5097`) e 1.230,76 KB (339,81 KB com gzip) com o deste ADR (com os tokens das citações), medido em 2026-10-23 no mesmo worktree, trocando só esse arquivo.
 - Um nó que o `MessageMarkdown` não conhece (de uma extensão futura) não aparece; quem acrescentar uma extensão acrescenta o nó.
 - Notas de rodapé do GFM aparecem como o texto `[^n]`, sem link.
 
