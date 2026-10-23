@@ -191,7 +191,8 @@ async function startStackExportingTo(
     mention: async (text: string) => {
       const posted = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/messages`, {
         method: "POST",
-        headers: { cookie: cookiesOf(signedIn), "content-type": "application/json" },
+        // The browser on a page of the app: its origin goes with every change (ADR-0055).
+        headers: { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1", "content-type": "application/json" },
         body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentionOf(text, agentId)) }),
       });
       return posted.status;
@@ -200,7 +201,7 @@ async function startStackExportingTo(
     retry: async (runId: string) => {
       const retried = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/runs/${runId}/retry`, {
         method: "POST",
-        headers: { cookie: cookiesOf(signedIn) },
+        headers: { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1" },
       });
       return retried.status;
     },

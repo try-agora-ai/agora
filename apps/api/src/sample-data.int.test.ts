@@ -117,10 +117,10 @@ async function idOf(app: ReturnType<typeof createApp>, email: string) {
 
 /** `by` sends `method` to `path` from Members, as the web does. */
 async function asPerson(app: ReturnType<typeof createApp>, by: string, method: string, path: string, body?: unknown) {
-  const { cookie } = await signInAs(app, by);
+  const session = await signInAs(app, by);
   return app.request(path, {
     method,
-    headers: { cookie, "content-type": "application/json" },
+    headers: { ...session, "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
