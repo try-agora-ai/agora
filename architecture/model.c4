@@ -144,6 +144,8 @@ model {
         autorização e o catálogo de agents. Um único escritor por Room garante
         ordem total das mensagens. As regras de negócio moram num pacote de
         domínio compartilhado com o Run Worker; aqui fica só o transporte (DEC-059).
+        Toda mudança que chega com cookie só roda se o Origin for o da web, a
+        origem de BETTER_AUTH_URL; ausente, null ou outro valor dá 403 (ADR-0055).
       '''
       style {
         icon tech:typescript
