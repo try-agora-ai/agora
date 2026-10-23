@@ -32,8 +32,9 @@ let telemetry: Awaited<ReturnType<typeof startOtlpReceiver>> | undefined;
 
 test.beforeAll(async () => {
   modelUrl = await model.start();
-  telemetry = await startOtlpReceiver();
-  // The run's spans go to the test's receiver, sent every 200 ms instead of every 5 s.
+  // The run's spans and the Core's go to the test's receiver, sent every 200 ms instead of every 5 s: the Core's, to
+  // the port the stack told it (#332).
+  telemetry = await startOtlpReceiver({ port: stackInfo().coreTelemetryPort });
   worker = await startRunWorker(modelUrl, {
     OTEL_EXPORTER_OTLP_ENDPOINT: telemetry.endpoint,
     OTEL_SERVICE_NAME: "agora-run-worker",
@@ -216,7 +217,8 @@ test("the six steps of the Library demo", async ({ browser }) => {
   });
 
   // fails if: the reply is not the agent's one answer, without the citation of the document that has it, its passage
-  // on hover and its origin on a click; or the run's model call and its search are not in one trace with its id
+  // on hover and its origin on a click; or the run's model call, its search and the Core's search under it are not in
+  // one trace with its id
   await test.step("4. a question gets the answer, with the citation, its passage on hover and its origin", async () => {
     const read = willSearch(
       "partner discount",
@@ -258,6 +260,19 @@ test("the six steps of the Library demo", async ({ browser }) => {
     const ofTheRun = spans().filter((span) => span.attributes["agora.run.id"] === runId);
     expect(new Set(ofTheRun.map((span) => span.traceId)).size).toBe(1);
     expect(ofTheRun.map((span) => span.name)).toContain("RunActivity:generateReply");
+    // #332: the search in the Core, its request's span a child of the tool's, in the run's trace and with its id.
+    const ofTheCore = () => spans().filter((span) => span.service === "agora-core" && span.traceId === tool?.traceId);
+    await expect
+      .poll(() =>
+        ofTheCore()
+          .map((span) => span.name)
+          .sort(),
+      )
+      .toEqual(["POST /v1/search", "core.search"]);
+    const request = ofTheCore().find((span) => span.name === "POST /v1/search");
+    const search = ofTheCore().find((span) => span.name === "core.search");
+    expect(request).toMatchObject({ parentSpanId: tool?.spanId, attributes: { "agora.run.id": runId } });
+    expect(search).toMatchObject({ parentSpanId: request?.spanId, attributes: { "agora.run.id": runId } });
   });
 
   // fails if: a page created under a root that syncs is not found by the agent once the Connectors read it

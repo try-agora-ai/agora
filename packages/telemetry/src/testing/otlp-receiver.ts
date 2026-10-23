@@ -136,7 +136,8 @@ function decodeLogs(body: Uint8Array): ReceivedLog[] {
   }));
 }
 
-export async function startOtlpReceiver() {
+/** Listens on `port`, or on any free port; a service started before the receiver is told the port in advance. */
+export async function startOtlpReceiver(options: { port?: number } = {}) {
   const spans: ReceivedSpan[] = [];
   const logs: ReceivedLog[] = [];
   const raw: Array<{ path: string; headers: Record<string, unknown>; body: Buffer }> = [];
@@ -149,7 +150,7 @@ export async function startOtlpReceiver() {
     if (request.url === "/v1/logs") logs.push(...decodeLogs(body));
     response.writeHead(200, { "content-type": "application/x-protobuf" }).end();
   });
-  server.listen(0, "127.0.0.1");
+  server.listen(options.port ?? 0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the receiver is not on a TCP port");
