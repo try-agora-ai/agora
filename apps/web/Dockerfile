@@ -29,9 +29,14 @@ ENV PORT=8080
 # API_ORIGIN (for example http://api:3000) and NGINX_RESOLVER (for example 127.0.0.11) are required at startup;
 # without them nginx does not start.
 COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
+# #321: socat receives nginx's errors on a local UDP port, so they never touch the disk (entrypoint.sh). BusyBox's nc
+# answers only the first sender, and every nginx worker sends from its own port.
+USER root
+RUN apk add --no-cache socat~1.8
+USER 101
 # Cuts the client's address and the request off nginx's error lines before the standard error (ADR-0014, #321).
 COPY --chmod=755 apps/web/error-log-filter.sh /usr/local/bin/agora-error-log-filter.sh
-# Runs the filter beside the image's own entrypoint, and exits when either of them dies.
+# Runs the error reader beside the image's own entrypoint, and exits when either of them dies.
 COPY --chmod=755 apps/web/entrypoint.sh /usr/local/bin/agora-entrypoint.sh
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html

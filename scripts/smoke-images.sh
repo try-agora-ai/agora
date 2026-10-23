@@ -246,6 +246,13 @@ docker run -d --name "$id-web-ok" --network "$id" -p 127.0.0.1::8080 \
 web_ok="http://$(docker port "$id-web-ok" 8080/tcp | head -n1)"
 wait_for "a callback accepted through the web" \
   sh -c "curl -s -o /dev/null -w '%{http_code}' '$web_ok/api/library/connections/callback' | grep -qx 302"
+# Every file written in the container from here on is checked below: none may hold a request's secrets (#321).
+# BusyBox's find compares whole seconds: after a second's wait, any later write is in a second past the marker's.
+marker=$(docker exec "$id-web-ok" mktemp)
+sleep 1
+files_since_marker() { # files_since_marker <container>: the regular files written after the marker, the marker aside
+  docker exec -u 0 "$1" find / -xdev -type f -newer "$marker" ! -path "$marker"
+}
 for path in $secret_routes; do
   for authorization in "Bearer AGORA_BEARER_CANARY_321" "Basic $basic"; do
     answer=$(send_canaries "$web_ok$path?$query" "$authorization")
@@ -276,6 +283,19 @@ if [ "$(echo "$errors" | grep -cE '\[crit\] .*\(13: Permission denied\)$')" != "
   echo "each permission error must end at nginx's message, with nothing appended after it:" >&2
   echo "$errors" >&2; exit 1
 fi
+# fails if: the raw error, with the code, the state, the Referer and the client's address, is kept in a file in the
+# container, even one the filter reads and empties (#321)
+no_secrets_in_files() { # no_secrets_in_files <container> <when>
+  local kept written
+  # -xdev keeps to the container's own filesystem: /proc, /sys and /dev are other mounts.
+  kept=$(docker exec -u 0 "$1" find / -xdev -type f -exec grep -lE "$canaries|$basic" {} + || true) # grep exits 1 on no match
+  [ -z "$kept" ] || { echo "a file in the web container keeps a request's code, state, Referer or Authorization $2:" >&2
+    echo "$kept" >&2; exit 1; }
+  # The client's address and the rest of the raw error line have no canary: no file may be written at all.
+  written=$(files_since_marker "$1")
+  [ -z "$written" ] || { echo "the web container wrote files $2:" >&2; echo "$written" >&2; exit 1; }
+}
+no_secrets_in_files "$id-web-ok" "after answering and failing requests"
 
 for container in "$id-web" "$id-web-down" "$id-web-ok"; do
   for path in $callbacks; do
@@ -318,43 +338,53 @@ for path in $secret_routes; do
     { echo "the proxy's access line for $path failed inside nginx must carry 500 and nginx's request id" >&2; exit 1; }
 done
 
-# fails if: nginx waits on the error filter, so a paused filter stops the whole proxy; the errors written while it is
-# paused are lost; a reload leaves nginx stuck; or the filter or nginx dies and the container stays running, without its
-# errors or without serving (#321)
-echo "== web: the error filter paused, the proxy reloaded, the filter and nginx killed"
+# fails if: nginx waits on the error reader, so a paused reader stops the whole proxy; the errors pile up in a file while
+# it is paused; the reader stops receiving after a pause or a reload; a reload leaves nginx stuck; or the reader or nginx
+# dies and the container stays running, without its errors or without serving (#321)
+echo "== web: the error reader paused, the proxy reloaded, the reader and nginx killed"
 permission_errors() { docker logs "$1" 2>&1 >/dev/null | grep -cF 'Permission denied' || true; }
-filter=$(docker exec "$id-web-ok" pgrep -f error-log-filter | head -n1)
-[ -n "$filter" ] || { echo "no error-log-filter process in the web container" >&2; exit 1; }
-docker exec "$id-web-ok" kill -STOP "$filter"
-# 400 errors are more than a pipe holds: a proxy that writes its errors to the filter through one blocks before the end.
+reader=$(docker exec "$id-web-ok" pgrep -o -x socat || true)
+[ -n "$reader" ] || { echo "no error reader (socat) in the web container" >&2; exit 1; }
+docker exec "$id-web-ok" kill -STOP "$reader"
+# 400 errors are more than a pipe or a socket's buffer holds: a proxy that waits on the reader blocks before the end.
 for _ in $(seq 1 400); do
   status=$(post_large "$web_ok/api/library/files")
-  [ "$status" = 500 ] || { echo "with the error filter paused, a 32 KiB body got $status, not 500" >&2; exit 1; }
+  [ "$status" = 500 ] || { echo "with the error reader paused, a 32 KiB body got $status, not 500" >&2; exit 1; }
 done
 [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$web_ok/")" = 200 ] ||
-  { echo "with the error filter paused, the web stopped serving its home page" >&2; exit 1; }
-docker exec "$id-web-ok" kill -CONT "$filter"
-denied=$((denied + 400))
-wait_for "the $denied permission errors, the ones written while the filter was paused included" sh -c \
-  "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -ge $denied ]"
+  { echo "with the error reader paused, the web stopped serving its home page" >&2; exit 1; }
+# Nothing grows without a bound: what the reader has not taken waits in the socket's buffer, which the kernel limits, and
+# what does not fit is dropped.
+no_secrets_in_files "$id-web-ok" "while the error reader was paused"
+docker exec "$id-web-ok" kill -CONT "$reader"
+# The errors sent while it was paused reach the standard error up to what the socket's buffer held; the rest is lost, by
+# design. Whatever comes after the pause arrives.
+paused=$(permission_errors "$id-web-ok")
+[ "$paused" -le $((denied + 400)) ] || { echo "the web wrote $paused permission errors, more than $((denied + 400))" >&2; exit 1; }
+status=$(post_large "$web_ok/api/library/files")
+[ "$status" = 500 ] || { echo "after the pause, a 32 KiB body got $status, not 500" >&2; exit 1; }
+wait_for "the permission error written after the pause" sh -c \
+  "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -gt $paused ]"
 # Docker sends the signal to the container's first process, which must pass it on to nginx.
 docker kill -s HUP "$id-web-ok" >/dev/null
 wait_for "nginx reloaded after HUP" sh -c "docker logs '$id-web-ok' 2>&1 | grep -qF 'reconfiguring'"
+before_reload=$(permission_errors "$id-web-ok")
 status=$(post_large "$web_ok/api/library/files")
 [ "$status" = 500 ] || { echo "after HUP, a 32 KiB body got $status, not 500" >&2; exit 1; }
-denied=$((denied + 1))
 wait_for "the permission error written after HUP" sh -c \
-  "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -ge $denied ]"
-[ "$(permission_errors "$id-web-ok")" = "$denied" ] ||
-  { echo "the web wrote $(permission_errors "$id-web-ok") permission errors, not $denied" >&2; exit 1; }
+  "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -gt $before_reload ]"
+errors=$(docker logs "$id-web-ok" 2>&1 >/dev/null | grep -F 'Permission denied')
+[ "$(echo "$errors" | grep -cvE '\[crit\] .*\(13: Permission denied\)$')" = 0 ] ||
+  { echo "after the pause and the reload, an error line kept more than nginx's message:" >&2; echo "$errors" >&2; exit 1; }
+no_secrets_in_files "$id-web-ok" "after the pause and the reload"
 expect_exit_with_error() { # expect_exit_with_error <container> <what killed it>
   local code
   code=$(timeout 20 docker wait "$1") ||
     { echo "the web container kept running after $2; it must exit for whoever runs it to restart it" >&2; exit 1; }
   [ "$code" != 0 ] || { echo "the web container exited with 0 after $2, not with an error" >&2; exit 1; }
 }
-docker exec "$id-web-ok" kill "$filter"
-expect_exit_with_error "$id-web-ok" "its error filter died"
+docker exec "$id-web-ok" kill "$reader"
+expect_exit_with_error "$id-web-ok" "its error reader died"
 docker run -d --name "$id-web-dies" --network "$id" -p 127.0.0.1::8080 \
   -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
 web_dies="http://$(docker port "$id-web-dies" 8080/tcp | head -n1)"
