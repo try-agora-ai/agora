@@ -123,9 +123,13 @@ async function service(
   };
   const connector = options.connector ?? ours;
   await ensureConnector(deps, { ...connector, provider: "google_drive", dataSourceId, credentialId });
-  /** Sends to the Core every document put on the queue since the last call, as the queue's workflow would. */
-  const deliver = async () => {
-    for (const upsert of launched.splice(0)) {
+  /**
+   * Sends to the Core every document put on the queue since the last call, as the queue's workflow would; `newestFirst`,
+   * in the reverse order, as the queue may when an older attempt waits out its backoff (#288).
+   */
+  const deliver = async (order: "oldestFirst" | "newestFirst" = "oldestFirst") => {
+    const taken = launched.splice(0);
+    for (const upsert of order === "oldestFirst" ? taken : taken.reverse()) {
       const sent = await sendUpsert(deps, { workspaceId: upsert.workspaceId, upsertId: upsert.upsertId, attempt: 1 });
       expect(sent.ok).toBe(true);
     }
@@ -822,6 +826,51 @@ it("a cycle of one workspace's connector leaves another workspace's connector as
   expect((await nodeOf(ownService.deps, vacation))?.status).toBe("removed");
   expect((await nodeOf(otherService.deps, vacation, theirs))?.status).toBe("done");
   expect(await readConnectorSync(otherService.deps, theirs)).toEqual(theirsBefore);
+});
+
+// fails if: of two attempts of a batch that read the same file in crossed order, the older marking the node first and
+// the newer reaching the Core first, the older's superseded upsert makes the file count as failed, though the Core has
+// the newer version (#337)
+it("two attempts of a batch that read a file in crossed order leave it counted as a document, not as failed", async () => {
+  const newerReading = gate();
+  const newerMayRead = gate();
+  let armed = false;
+  let reads = 0;
+  let newer: Promise<unknown> | undefined;
+  const ownService: Service = await service({
+    wrap: (api) => ({
+      ...api,
+      file: async (fileId) => {
+        if (armed && fileId === ACME_DRIVE.vacation) {
+          reads += 1;
+          if (reads === 1) {
+            // The older attempt reads the file; the newer one, past its deadline, starts and takes a higher version.
+            newer = syncDriveBatch(ownService.deps, sync);
+            await newerReading.opened;
+          } else if (reads === 2) {
+            newerReading.open();
+            await newerMayRead.opened;
+          }
+        }
+        return api.file(fileId);
+      },
+    }),
+  });
+  const sync = await load(ownService, [handbook]);
+  armed = true;
+  drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 35 days off a year.");
+  await changes(ownService.deps, sync);
+
+  // The older attempt marks the node done with its upsert; then the newer one ends, its upsert launched after.
+  expect(await drain(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
+  newerMayRead.open();
+  expect(await newer).toMatchObject({ ok: true });
+  // The newer upsert reaches the Core first, and the Core refuses the older one as superseded.
+  await ownService.deliver("newestFirst");
+
+  expect(reads).toBe(2);
+  expect(core.search("35 days off")).toHaveLength(1);
+  expect(await readConnectorSync(ownService.deps, ours)).toMatchObject({ documents: 11, failed: 0 });
 });
 
 /** Where the connector's Connection stands. */

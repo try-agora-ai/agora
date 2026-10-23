@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
 import { connector, documentUpsert, driveCursor, driveNode } from "../db/schema.ts";
 import type { SkipReason } from "../drive/file-types.ts";
+import { SUPERSEDED } from "../upserts/upserts.ts";
 
 // The only functions that touch `drive_node` (#253) and `drive_cursor` (#254). Each one is limited to the workspace it
 // is given. The connector's own row, and the lock that holds a sync as its owner, are in sync.repo.ts, shared with
@@ -432,9 +433,9 @@ export async function countQueuedDriveUpserts(
 /**
  * How a connector's documents stand, by the nodes it reached and how their upserts ended: a document counts once the
  * Core indexed it, and one on the queue for the first time does not count yet. A node counts by its own upsert once
- * that ended; while that is on the queue, or a cycle put the node back on the work list (#254), it counts by the
- * version the Core has, its last upsert that ended since a cycle last took it out. One taken out does not count. The
- * skipped files count by reason.
+ * that ended; while that is on the queue, the Core refused it as superseded (#337), or a cycle put the node back on the
+ * work list (#254), it counts by the version the Core has, its last upsert that ended, not superseded, since a cycle
+ * last took it out. One taken out does not count. The skipped files count by reason.
  */
 export async function countDriveDocuments(
   db: Db,
@@ -447,7 +448,10 @@ export async function countDriveDocuments(
   failed: number;
   skipped: Record<SkipReason, number>;
 }> {
-  const held = sql`case when n.status = 'done' and own.status <> 'queued' then own.status else last.status end`;
+  // #337: a superseded upsert says nothing of what the Core holds, so it is neither the node's own answer nor the last
+  // one; the newer write that beat it, or the removal, counts in its place.
+  const answered = sql`own.status <> 'queued' and own.failure_code is distinct from ${SUPERSEDED}`;
+  const held = sql`case when n.status = 'done' and ${answered} then own.status else last.status end`;
   const indexed = sql`n.status in ('done', 'pending') and ${held} in ('indexed', 'truncated')`;
   const { rows } = await db.execute<{
     documents: number;
@@ -459,7 +463,7 @@ export async function countDriveDocuments(
     select
       count(*) filter (where ${indexed})::int as documents,
       count(*) filter (where ${indexed} and (n.text_cut or ${held} = 'truncated'))::int as truncated,
-      count(*) filter (where n.status = 'failed' or (n.status = 'done' and own.status = 'failed'))::int as failed,
+      count(*) filter (where n.status = 'failed' or (n.status = 'done' and ${answered} and own.status = 'failed'))::int as failed,
       count(*) filter (where n.status = 'skipped' and n.skip_reason = 'unsupported_type')::int as unsupported_type,
       count(*) filter (where n.status = 'skipped' and n.skip_reason = 'too_large')::int as too_large
     from ${driveNode} as n
@@ -468,7 +472,8 @@ export async function countDriveDocuments(
     left join lateral (
       select u.status from ${documentUpsert} as u
       where u.workspace_id = n.workspace_id and u.data_source_id = c.data_source_id and u.document_id = n.node_id
-        and u.status <> 'queued' and u.created_at > coalesce(n.removed_at, '-infinity')
+        and u.status <> 'queued' and u.failure_code is distinct from ${SUPERSEDED}
+        and u.created_at > coalesce(n.removed_at, '-infinity')
       order by u.created_at desc, u.id desc
       limit 1
     ) as last on true

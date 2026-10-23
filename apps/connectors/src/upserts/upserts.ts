@@ -26,7 +26,7 @@ type UpsertFailureCode = CoreFailureCode | "upsert_not_found" | "payload_missing
  * row ends `failed` with it, but it is no failure of the document: the counts leave such an upsert out, as one that
  * says nothing of what the Core holds.
  */
-const SUPERSEDED = "superseded";
+export const SUPERSEDED = "superseded";
 
 /**
  * An upsert that just reached its end, for the metrics (#244, observability): never its text nor its title. A

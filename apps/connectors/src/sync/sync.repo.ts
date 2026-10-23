@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
 import { connector, documentUpsert, notionNode } from "../db/schema.ts";
+import { SUPERSEDED } from "../upserts/upserts.ts";
 
 // The only functions that touch `connector` and `notion_node` (#251). Each one is limited to the workspace it is given.
 
@@ -333,8 +334,9 @@ export async function countQueuedUpserts(
 /**
  * How a connector's documents stand, by the nodes it reached and how their upserts ended: a document counts once the
  * Core indexed it, and one on the queue for the first time does not count yet. A node counts by its own upsert once that
- * ended; while that is on the queue, or a cycle put the node back on the work list (#252), it counts by the version the
- * Core has, its last upsert that ended since the sweep last took it out. One the sweep took out does not count.
+ * ended; while that is on the queue, the Core refused it as superseded (#337), or a cycle put the node back on the work
+ * list (#252), it counts by the version the Core has, its last upsert that ended, not superseded, since the sweep last
+ * took it out. One the sweep took out does not count.
  */
 export async function countDocuments(
   db: Db,
@@ -342,20 +344,24 @@ export async function countDocuments(
   connectorId: string,
   options: { syncId?: string } = {},
 ): Promise<{ documents: number; truncated: number; failed: number }> {
-  const held = sql`case when n.status = 'done' and own.status <> 'queued' then own.status else last.status end`;
+  // #337: a superseded upsert says nothing of what the Core holds, so it is neither the node's own answer nor the last
+  // one; the newer write that beat it, or the removal, counts in its place.
+  const answered = sql`own.status <> 'queued' and own.failure_code is distinct from ${SUPERSEDED}`;
+  const held = sql`case when n.status = 'done' and ${answered} then own.status else last.status end`;
   const indexed = sql`n.status in ('done', 'pending') and ${held} in ('indexed', 'truncated')`;
   const { rows } = await db.execute<{ documents: number; truncated: number; failed: number }>(sql`
     select
       count(*) filter (where ${indexed})::int as documents,
       count(*) filter (where ${indexed} and (n.text_cut or ${held} = 'truncated'))::int as truncated,
-      count(*) filter (where n.status = 'failed' or (n.status = 'done' and own.status = 'failed'))::int as failed
+      count(*) filter (where n.status = 'failed' or (n.status = 'done' and ${answered} and own.status = 'failed'))::int as failed
     from ${notionNode} as n
     join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
     left join ${documentUpsert} as own on own.workspace_id = n.workspace_id and own.id = n.upsert_id
     left join lateral (
       select u.status from ${documentUpsert} as u
       where u.workspace_id = n.workspace_id and u.data_source_id = c.data_source_id and u.document_id = n.node_id
-        and u.status <> 'queued' and u.created_at > coalesce(n.removed_at, '-infinity')
+        and u.status <> 'queued' and u.failure_code is distinct from ${SUPERSEDED}
+        and u.created_at > coalesce(n.removed_at, '-infinity')
       order by u.created_at desc, u.id desc
       limit 1
     ) as last on true

@@ -233,6 +233,62 @@ it("two cycles that run at once leave a new page once on the work list and once 
   expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 7, failed: 0 });
 });
 
+// fails if: of two attempts of a batch that read the same page in crossed order, the older marking the node first and
+// the newer reaching the Core first, the older's superseded upsert makes the page count as failed, though the Core has
+// the newer version (#337)
+it("two attempts of a batch that read a page in crossed order leave it counted as a document, not as failed", async () => {
+  const leave = "1a2b3c4d-0005-4000-8000-000000000005";
+  let newerReading: (() => void) | undefined;
+  let releaseNewer: (() => void) | undefined;
+  const newerRead = new Promise<void>((resolve) => {
+    newerReading = resolve;
+  });
+  const newerMayRead = new Promise<void>((resolve) => {
+    releaseNewer = resolve;
+  });
+  let reads = 0;
+  let newer: Promise<unknown> | undefined;
+  const connectors = await service({
+    wrap: (api) => ({
+      ...api,
+      page: async (pageId) => {
+        if (pageId === leave) {
+          reads += 1;
+          if (reads === 1) {
+            // The older attempt reads the page; the newer one, past its deadline, starts and takes a higher version.
+            newer = syncNotionBatch(connectors.deps, sync);
+            await newerRead;
+          } else if (reads === 2) {
+            newerReading?.();
+            await newerMayRead;
+          }
+        }
+        return api.page(pageId);
+      },
+    }),
+  });
+  const sync = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+  expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+  await connectors.deliver();
+  notion.addPage({ id: leave, parentId: ACME.holidays, title: "Parental leave", paragraphs: ["Twenty weeks."] });
+  expect((await findNotionChanges(connectors.deps, sync)).ok).toBe(true);
+
+  // The older attempt marks the node done with its upsert; then the newer one ends, its upsert launched after.
+  expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+  releaseNewer?.();
+  expect(await newer).toMatchObject({ ok: true });
+  // The newer upsert reaches the Core first, and the Core refuses the older one as superseded.
+  await connectors.deliver("newestFirst");
+
+  expect(reads).toBe(2);
+  expect(await upsertOf(connectors.deps, node(leave))).toBe("indexed");
+  expect(core.search("twenty weeks")).toHaveLength(1);
+  expect(await readConnectorSync(connectors.deps, { workspaceId, connectorId })).toMatchObject({
+    documents: 7,
+    failed: 0,
+  });
+});
+
 /** How many transactions of this worker's database Postgres shows waiting on a lock. */
 async function lockWaiters(): Promise<number> {
   // Through the pool: inside a transaction pg_stat_activity is a snapshot that never changes.
