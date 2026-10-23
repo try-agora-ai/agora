@@ -11,7 +11,11 @@ export type RoomAccessFacts = {
  */
 export type RoomReadFacts = RoomAccessFacts & { workspaceRole: WorkspaceRole | null };
 
-export type RoomMembershipFact = { role: "admin" | "member"; status: "active" };
+/**
+ * #304: a `suspended` member lost access to a Collection the Room requires; every policy of a member asks for
+ * `active`, and only `canRunAnswerFor` takes a suspended one.
+ */
+export type RoomMembershipFact = { role: "admin" | "member"; status: "active" | "suspended" };
 
 /**
  * Whether the person reads the Room: an active member does, and so does an Owner of the workspace, without being a

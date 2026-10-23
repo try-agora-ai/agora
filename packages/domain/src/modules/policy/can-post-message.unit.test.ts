@@ -26,6 +26,12 @@ it.each<{ name: string; actor: AuthContext; facts: RoomAccessFacts; expected: bo
     facts: { membership: null },
     expected: false,
   },
+  {
+    name: "a suspended member (#304)",
+    actor: member,
+    facts: { membership: { role: "member", status: "suspended" } },
+    expected: false,
+  },
   { name: "an Owner who is not in the Room", actor: owner, facts: { membership: null }, expected: false },
 ])("$name: $expected", ({ actor, facts, expected }) => {
   expect(canPostMessage(actor, facts)).toBe(expected);

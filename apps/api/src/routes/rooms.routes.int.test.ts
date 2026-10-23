@@ -213,7 +213,7 @@ it("the list shows the most recently created Room first", async () => {
   }
 
   const list = await expectJson(await app.request("/rooms", { headers: acme.session }), 200, RoomListResponse);
-  expect(list.rooms.map((room) => [room.name, room.createdAt])).toEqual([
+  expect(list.rooms.map((room) => [room.name, room.access === "member" && room.createdAt])).toEqual([
     ["Third", "2026-03-01T10:03:00.000Z"],
     ["Second", "2026-03-01T10:02:00.000Z"],
     ["First", "2026-03-01T10:01:00.000Z"],

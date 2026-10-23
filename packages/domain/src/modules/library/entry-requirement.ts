@@ -25,11 +25,31 @@ export async function findEntryRequirement(
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
   if (!canSeeEntryRequirement(auth, access.value, input.userId)) return err({ code: "room_not_found" });
-  const linked = (await listRoomCollectionRecords(tx, auth, input.roomId)).map((record) => record.collectionId);
-  const answered = await findCollectionsAnsweredWith(tx, auth, input.roomId);
-  const required = [...new Set([...linked, ...answered])].sort();
-  const role = await findActiveRole(tx, auth, input.userId);
-  // An Owner reads every Collection by role: their grants are not read.
-  const granted = role === "member" ? await holdGrantedCollectionIds(tx, auth, input.userId) : [];
-  return ok({ required, missing: missingCollections({ role, grantedCollectionIds: granted }, required) });
+  const required = await findRequiredCollectionIds(tx, auth, input.roomId);
+  return ok({ required, missing: await findMissingCollections(tx, auth, input.userId, required) });
+}
+
+/**
+ * The Room's entry requirement by id, in order, without asking who wants it: for the callers in this module that
+ * already decided, under the Room's lock, as the suspension and the return of a member (#304).
+ */
+export async function findRequiredCollectionIds(tx: Tx, auth: AuthContext, roomId: string): Promise<string[]> {
+  const linked = (await listRoomCollectionRecords(tx, auth, roomId)).map((record) => record.collectionId);
+  const answered = await findCollectionsAnsweredWith(tx, auth, roomId);
+  return [...new Set([...linked, ...answered])].sort();
+}
+
+/**
+ * Those of `required` the person does not read now, with their grants held `FOR SHARE` until the transaction ends.
+ * An Owner reads every Collection by role, so their grants are not read.
+ */
+export async function findMissingCollections(
+  tx: Tx,
+  auth: AuthContext,
+  userId: string,
+  required: readonly string[],
+): Promise<string[]> {
+  const role = await findActiveRole(tx, auth, userId);
+  const granted = role === "member" ? await holdGrantedCollectionIds(tx, auth, userId) : [];
+  return missingCollections({ role, grantedCollectionIds: granted }, required);
 }

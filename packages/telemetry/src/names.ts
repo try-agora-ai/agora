@@ -169,6 +169,13 @@ export const ATTR_AGORA_ROOM_COLLECTION_CHANGE = "agora.room_collection.change";
 export const ATTR_AGORA_ROOM_COLLECTION_RESULT = "agora.room_collection.result";
 
 /**
+ * #304: the members suspended in a Room for losing access to a Collection it requires, and those back once they read
+ * all of them. Never the workspace, the Room nor the person (ADR-0014): those are in the log line of each.
+ */
+export const METRIC_ROOM_MEMBER_SUSPENDED = "agora.room.member.suspended";
+export const METRIC_ROOM_MEMBER_REINSTATED = "agora.room.member.reinstated";
+
+/**
  * #250: the calls of the tools of the runs, by tool and by result (`found`, `empty`, `failed`), and the citations of
  * the replies and the marks of refs the run never received, dropped from them, by count only. Never the run, the Room,
  * the workspace, the query nor a chunk (ADR-0014).

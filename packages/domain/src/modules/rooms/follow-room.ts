@@ -8,17 +8,22 @@ import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
 import { enterPresence, leavePresence, type RoomLiveState, readRoomLiveState, roomLiveChannel } from "./room-live.ts";
-import { findLastSeq, listEvents } from "./rooms.repo.ts";
+import { findLastSeq, findMembership, listEvents } from "./rooms.repo.ts";
 
 // How many events one read of the log brings; a longer replay takes several reads.
 const PAGE = 200;
+
+type RoomFollowEnd = "not_a_member" | "suspended";
 
 /** Where the events of a followed Room go: the connection of the person who follows it. */
 type RoomFollowSink = {
   /** Events in ascending seq, each once and with no gap after the position the follow started from. */
   deliver(roomId: string, events: RoomEvent[]): Promise<void>;
-  /** The person stopped being an active member: nothing more of this Room is delivered. */
-  end(roomId: string, reason: "not_a_member"): Promise<void>;
+  /**
+   * The person stopped being an active member: nothing more of this Room is delivered. `suspended` when they lost
+   * access to a Collection the Room requires (#304), `not_a_member` otherwise.
+   */
+  end(roomId: string, reason: RoomFollowEnd): Promise<void>;
   /** Reading the log failed (Postgres down): the connection should close, and the client reconnects from its seq. */
   fail(roomId: string, error: unknown): void;
   /**
@@ -87,11 +92,16 @@ export async function followRoom(
         // commits together with its `member.removed`, so a page read while the person is still a member holds
         // nothing written after the removal. In two reads, a removal committed between them would leak.
         const page = await deps.db.transaction(
-          async (tx) => {
+          async (tx): Promise<{ ended: RoomFollowEnd } | { events: RoomEvent[] }> => {
             const allowed = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
-            if (!allowed.ok) return null;
+            if (!allowed.ok) {
+              // #304 (#3, E5): a suspension commits with its `member.suspended`, so this snapshot, which no longer
+              // reads the Room, holds it, and the stream ends before it.
+              const own = await findMembership(tx, auth, input.roomId, auth.userId);
+              return { ended: own?.status === "suspended" ? "suspended" : "not_a_member" };
+            }
             reading = allowed.value.membership === null;
-            return listEvents(tx, auth, { roomId: input.roomId, after: delivered, limit: PAGE });
+            return { events: await listEvents(tx, auth, { roomId: input.roomId, after: delivered, limit: PAGE }) };
           },
           { isolationLevel: "repeatable read", accessMode: "read only" },
         );
@@ -101,14 +111,14 @@ export async function followRoom(
           inPresence = false;
           await leavePresence(deps, auth, { roomId: input.roomId, streamId: input.streamId });
         }
-        if (page === null) {
+        if ("ended" in page) {
           stopped = true;
-          deps.logger.info("room subscription ended", { ...ids, reason: "not_a_member" });
-          await target.end(input.roomId, "not_a_member");
+          deps.logger.info("room subscription ended", { ...ids, reason: page.ended });
+          await target.end(input.roomId, page.ended);
           await leave();
           return;
         }
-        const events = page;
+        const { events } = page;
         if (events.length === 0) break;
         await target.deliver(input.roomId, events);
         delivered = events.at(-1)?.seq ?? delivered;

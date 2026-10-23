@@ -1,0 +1,46 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { ok, type Result } from "../../platform/result.ts";
+import { type ChangeRefusal, holdCollectionForChange } from "./collection-access.ts";
+import { findRoomsRequiring, lockRooms } from "./room-access.ts";
+
+// A grant or revoke that keeps meeting a new Room at each try is a bug, not a race: it fails loudly.
+const MAX_TRIES = 5;
+
+/**
+ * #304: runs `change` of a person's grant to a Collection in one transaction holding, in the order of ADR-0026, the
+ * workspace's row `FOR SHARE`, then the Rooms whose entry requirement includes the Collection and where the person is
+ * `status` (`FOR UPDATE`, by id), then the Collection's row `FOR UPDATE`. The Rooms are read before their locks; if,
+ * once the Collection is held, another one requires it (a link, or the person's entry, committed in between), the
+ * transaction ends without writing and starts again.
+ */
+export async function withRoomsRequiring<T>(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  input: { collectionId: string; userId: string },
+  status: "active" | "suspended",
+  change: (tx: Tx, roomIds: string[]) => Promise<Result<T, ChangeRefusal>>,
+): Promise<Result<T, ChangeRefusal>> {
+  for (let tries = 1; ; tries += 1) {
+    const outcome = await deps.db.transaction(
+      async (tx): Promise<Result<{ again: true } | { value: T }, ChangeRefusal>> => {
+        let roomIds: string[] = [];
+        const held = await holdCollectionForChange(tx, auth, input.collectionId, async () => {
+          roomIds = await findRoomsRequiring(tx, auth, input, status);
+          await lockRooms(tx, auth, roomIds);
+        });
+        if (!held.ok) return held;
+        const locked = new Set(roomIds);
+        const now = await findRoomsRequiring(tx, auth, input, status);
+        // A Room no longer among them (the person left it, or was suspended by another revoke) is skipped later.
+        if (now.some((roomId) => !locked.has(roomId))) return ok({ again: true });
+        const changed = await change(tx, roomIds);
+        return changed.ok ? ok({ value: changed.value }) : changed;
+      },
+    );
+    if (!outcome.ok) return outcome;
+    if ("value" in outcome.value) return ok(outcome.value.value);
+    if (tries >= MAX_TRIES) throw new Error("the Rooms requiring the Collection kept changing while a grant changed");
+  }
+}
