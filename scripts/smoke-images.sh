@@ -229,8 +229,8 @@ for path in $callbacks /api/health /library; do
   done
 done
 # The routes whose query carries a code, a state or a sign-in token: the OAuth callbacks and the email link.
-silenced="$callbacks /api/auth/magic-link/verify"
-for path in $silenced; do
+secret_routes="$callbacks /api/auth/magic-link/verify"
+for path in $secret_routes; do
   status=$(send_canaries "$web_down$path?$query" "Basic $basic" | head -n1)
   [ "$status" = 502 ] || { echo "the web whose API is down answered $path with $status, not 502" >&2; exit 1; }
 done
@@ -245,7 +245,7 @@ docker run -d --name "$id-web-ok" --network "$id" -p 127.0.0.1::8080 \
 web_ok="http://$(docker port "$id-web-ok" 8080/tcp | head -n1)"
 wait_for "a callback accepted through the web" \
   sh -c "curl -s -o /dev/null -w '%{http_code}' '$web_ok/api/library/connections/callback' | grep -qx 302"
-for path in $silenced; do
+for path in $secret_routes; do
   for authorization in "Bearer AGORA_BEARER_CANARY_321" "Basic $basic"; do
     answer=$(send_canaries "$web_ok$path?$query" "$authorization")
     [ "$(echo "$answer" | head -n1)" = 302 ] && [ "$(echo "$answer" | sed -n 2p)" = req_smoke_accepted ] ||
@@ -253,27 +253,28 @@ for path in $silenced; do
   done
 done
 
-# fails if: a route other than the ones above stops writing its errors, so an operational failure (here nginx cannot
-# write a request body to its temporary directory) leaves no trace; or one of those routes writes its request
-echo "== web: an operational error reaches the standard error, except on the routes that carry a code, a state or a token"
+# fails if: a route stops writing its errors, so an operational failure (here nginx cannot write a request body to its
+# temporary directory) leaves no trace; or an error line keeps what nginx appends to it: the client's address, the
+# server, the request line with its query, the Host and the Referer (ADR-0014)
+echo "== web: an operational error reaches the standard error with neither the client's address nor the request"
 docker exec -u 0 "$id-web-ok" chmod 000 /tmp/client_temp
-post_large() { # post_large <url> [curl options]: 32 KiB, more than nginx keeps in memory, with Authorization's canary
-  local url="$1"; shift
-  head -c 32768 /dev/zero | curl -s -o /dev/null -w '%{http_code}' --data-binary @- \
-    -H "Authorization: Basic $basic" "$@" "$url"
+post_large() { # post_large <url>: 32 KiB, more than nginx keeps in memory, with the Authorization and Referer canaries
+  head -c 32768 /dev/zero | curl -s -o /dev/null -w '%{http_code}' --data-binary @- -H "Authorization: Basic $basic" \
+    -H 'Referer: http://web.test/connections?code=AGORA_REFERER_CANARY_321' "$1"
 }
-# An error line carries the request line and the Referer, which on these routes is a page of the web itself: no
-# code, state or token passes through them (the limit is in the server's comment of nginx.conf.template).
-for path in /api/library/files /api/auth/sign-in/google; do
-  status=$(post_large "$web_ok$path")
+denied=0
+for path in /api/library/files /api/auth/sign-in/google $secret_routes; do
+  status=$(post_large "$web_ok$path?$query")
   [ "$status" = 500 ] || { echo "a 32 KiB body to $path with no temporary directory got $status, not 500" >&2; exit 1; }
-  wait_for "the permission error for $path on the standard error of the web" \
-    sh -c "docker logs '$id-web-ok' 2>&1 >/dev/null | grep -F 'Permission denied' | grep -qF '$path'"
+  denied=$((denied + 1))
+  wait_for "the permission error for $path on the standard error of the web" sh -c \
+    "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -ge $denied ]"
 done
-for path in $silenced; do
-  status=$(post_large "$web_ok$path?$query" -H 'Referer: http://web.test/connections?code=AGORA_REFERER_CANARY_321')
-  [ "$status" = 500 ] || { echo "a 32 KiB body to $path with no temporary directory got $status, not 500" >&2; exit 1; }
-done
+errors=$(docker logs "$id-web-ok" 2>&1 >/dev/null | grep -F 'Permission denied')
+if [ "$(echo "$errors" | grep -cE '\[crit\] .*\(13: Permission denied\)$')" != "$denied" ]; then
+  echo "each permission error must end at nginx's message, with nothing appended after it:" >&2
+  echo "$errors" >&2; exit 1
+fi
 
 for container in "$id-web" "$id-web-down" "$id-web-ok"; do
   for path in $callbacks; do
@@ -282,6 +283,11 @@ for container in "$id-web" "$id-web-down" "$id-web-ok"; do
   if docker logs "$container" 2>&1 | grep -Eq "$canaries|$basic"; then
     echo "the proxy's logs ($container) carry a code, a state, the Referer or the Authorization header:" >&2
     docker logs "$container" 2>&1 | grep -E "$canaries|$basic" >&2
+    exit 1
+  fi
+  if docker logs "$container" 2>&1 >/dev/null | grep -Eq '(client|server|request|host|referrer|upstream): '; then
+    echo "the proxy's errors ($container) carry the client's address or the request:" >&2
+    docker logs "$container" 2>&1 >/dev/null | grep -E '(client|server|request|host|referrer|upstream): ' >&2
     exit 1
   fi
 done
@@ -298,7 +304,7 @@ for line in "${answered[@]}"; do
     { echo "the proxy's access line for $path must carry its status $status and the request ids" >&2; exit 1; }
 done
 # With the API down, the failure stays visible on the access line: the upstream's status and address, and nginx's id.
-for path in $silenced; do
+for path in $secret_routes; do
   docker logs "$id-web-down" 2>/dev/null | grep -F "\"path\":\"$path\"" | grep -F '"status":502' |
     grep -F '"upstream_status":"502"' | grep -F '"upstream_addr":"' | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
     { echo "the proxy's access line for $path with the API down must carry 502, the upstream's status and address" >&2; exit 1; }

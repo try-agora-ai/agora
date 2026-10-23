@@ -29,7 +29,8 @@ ENV PORT=8080
 # API_ORIGIN (for example http://api:3000) and NGINX_RESOLVER (for example 127.0.0.11) are required at startup;
 # without them nginx does not start.
 COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
-COPY apps/web/api-proxy.conf /etc/nginx/snippets/api-proxy.conf
+# Cuts the client's address and the request off nginx's error lines before the standard error (ADR-0014, #321).
+COPY --chmod=755 apps/web/error-log-filter.sh /docker-entrypoint.d/40-agora-error-log-filter.sh
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
