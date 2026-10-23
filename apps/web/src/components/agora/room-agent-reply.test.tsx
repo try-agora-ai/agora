@@ -155,6 +155,69 @@ it("while an agent searches the Library the line says so with the time, and goes
   expect(workingLine()).toHaveTextContent(/^Atlas is writing…$/);
 });
 
+// fails if: the time of the step starts again from what the server said when the line moves between the conversation
+// and above the composer, so it goes back (#320, 1st review of #349)
+it("scrolled up while an agent searches, the pinned line keeps the time counted", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+  const log = screen.getByRole("log", { name: "Conversation" });
+  // jsdom lays nothing out: a conversation 1000 px tall seen through 400 px.
+  let scrollTop = 600;
+  Object.defineProperty(log, "scrollHeight", { configurable: true, value: 1_000 });
+  Object.defineProperty(log, "clientHeight", { configurable: true, value: 400 });
+  Object.defineProperty(log, "scrollTop", {
+    configurable: true,
+    get: () => scrollTop,
+    set: (value: number) => {
+      scrollTop = value;
+    },
+  });
+  act(() =>
+    source.emit("room.typing", {
+      roomId: ROOM_ID,
+      typing: [{ type: "agent", id: ATLAS, step: { kind: "searching_library", elapsedMs: 18_000 } }],
+    }),
+  );
+  await act(() => vi.advanceTimersByTimeAsync(2_000));
+  expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 0:20");
+
+  scrollTop = 200;
+  fireEvent.scroll(log);
+
+  expect(workingLine()).toHaveAttribute("data-placement", "pinned");
+  expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 0:20");
+});
+
+// fails if: the server sending the same step again, with the time by its clock, starts the time over or makes it jump
+// by how late the line arrived (#320, 1st review of #349)
+it("the same step sent again keeps the time counted, and a new step counts from what the server said", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+  const searching = (elapsedMs: number) =>
+    act(() =>
+      source.emit("room.typing", {
+        roomId: ROOM_ID,
+        typing: [{ type: "agent", id: ATLAS, step: { kind: "searching_library", elapsedMs } }],
+      }),
+    );
+
+  searching(18_000);
+  await act(() => vi.advanceTimersByTimeAsync(4_000));
+  expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 0:22");
+  // A person started typing: the server sends the Room's line again, read 2.5 s late.
+  searching(19_500);
+  expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 0:22");
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 0:23");
+  working(source, [["agent", ATLAS]]);
+  searching(1_000);
+  expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 0:01");
+});
+
 // fails if: two agents with the same name, an archived Atlas still working and the new Atlas, count as one
 it("two agents with the same name working are two in the line", async () => {
   const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });

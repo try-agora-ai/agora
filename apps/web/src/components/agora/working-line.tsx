@@ -21,8 +21,8 @@ export type RunNotice = {
   onRetry?: (() => void) | undefined;
 };
 
-/** #320: what the only agent working is doing, and for how long, as the server said when it sent the line. */
-type AgentStep = { kind: "searching_library"; elapsedMs: number };
+/** #320: what the only agent working is doing, and when it started by this browser's clock (`useRoomLog`). */
+type AgentStep = { kind: "searching_library"; startedAt: number };
 
 type Props = {
   /** The agents whose run is working, each once (#19). */
@@ -76,20 +76,19 @@ function clockOf(ms: number): string {
 }
 
 /**
- * The time of the step, counted on each second from what the server said: the browser's own clock only measures
- * since the line arrived, so a clock that is off does not matter.
+ * The time of the step, counted on each second from its start. The start lives outside the line, so the line moving
+ * between the conversation and above the composer, which mounts it again, does not count the time over.
  */
 function useElapsed(step: AgentStep | undefined): number | undefined {
-  const [now, setNow] = useState(() => Date.now());
-  const [arrived, setArrived] = useState({ step, at: now });
-  if (arrived.step !== step) setArrived({ step, at: Date.now() });
+  const [, setTicks] = useState(0);
+  const counting = step !== undefined;
   useEffect(() => {
-    if (!step) return;
-    const tick = setInterval(() => setNow(Date.now()), 1_000);
+    if (!counting) return;
+    const tick = setInterval(() => setTicks((ticks) => ticks + 1), 1_000);
     return () => clearInterval(tick);
-  }, [step]);
+  }, [counting]);
   if (!step) return undefined;
-  return step.elapsedMs + Math.max(0, now - arrived.at);
+  return Math.max(0, Date.now() - step.startedAt);
 }
 
 const action = "shrink-0 font-medium text-primary hover:underline";
