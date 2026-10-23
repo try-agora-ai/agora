@@ -627,6 +627,54 @@ it("selecting a root the integration stopped seeing since the last read is refus
   expect(searches()).toBe(searchesBefore);
 });
 
+// fails if: a root already selected is taken as seen because it was checked when first selected, so selecting it again
+// once it was unshared starts a sync of a root the integration no longer sees
+it("selecting again a root already selected and unshared since is refused with root_not_found", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  const first = await select(service, [node(ACME.handbook)]);
+  notion.unshare(ACME.handbook);
+
+  const refused = await select(service, [node(ACME.handbook)]);
+
+  expect(first.status).toBe(202);
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ code: "root_not_found" });
+  expect(service.started.syncs).toHaveLength(1);
+});
+
+// fails if: the selection checks only that Notion still gives the root, so a page moved under another page the
+// integration sees, which the roots no longer list, is synced as a root of its own
+it("selecting a root moved under another page since the last read is refused with root_not_found", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  notion.movePage(ACME.minutes, ACME.handbook);
+
+  const refused = await select(service, [node(ACME.minutes)]);
+  const accepted = await select(service, [node(ACME.handbook)]);
+
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ code: "root_not_found" });
+  expect(accepted.status).toBe(202);
+  expect(service.started.syncs).toHaveLength(1);
+});
+
+// fails if: the selection takes a root Notion still gives but keeps in the trash as one the integration sees
+it("selecting a root put in the trash since the last read is refused with root_not_found", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  notion.trashPage(ACME.minutes);
+
+  const refused = await select(service, [node(ACME.minutes)]);
+
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ code: "root_not_found" });
+  expect(service.started.syncs).toEqual([]);
+});
+
 // fails if: another workspace lists the roots this workspace's connector kept, or starts a read of them
 it("another workspace neither lists the roots kept for the connector nor refreshes them", async () => {
   const service = connectors({ readRoots: true });

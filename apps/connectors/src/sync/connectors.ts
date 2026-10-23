@@ -4,7 +4,7 @@ import type { Deps } from "../deps.ts";
 import type { SkipReason } from "../drive/file-types.ts";
 import { listDriveRoots } from "../drive/read.ts";
 import { byTitle } from "../notion/parents.ts";
-import { listRoots as listNotionRoots, seesNow } from "../notion/read.ts";
+import { isRootNow, listRoots as listNotionRoots } from "../notion/read.ts";
 import { DriveApiError } from "../ports/drive-api.ts";
 import { NotionApiError } from "../ports/notion-api.ts";
 import { syncWorkflowId } from "../queues.ts";
@@ -265,28 +265,27 @@ export async function refreshConnectorRoots(
   return listConnectorRoots(deps, input);
 }
 
-// #318: a selection that adds at most this many roots asks Notion for each of them, about a third of a second each;
-// one that adds more follows the whole search, as the roots' read does.
+// #318: a selection of at most this many roots asks Notion for each of them, two calls of about a third of a second
+// each in the common case; a larger one follows the whole search, as the roots' read does.
 const MAX_ROOTS_CHECKED_ONE_BY_ONE = 50;
 
 /**
- * The kind of each root of the selection, checked to be one the integration sees now; `root_not_found` when one is
- * not. For Notion (#318), a root must be among the roots kept, and each one the selection adds is asked of Notion; the
- * ones already selected were checked when they were, and the sweep takes out what is no longer seen. A connector whose
- * roots were never read, or that needs reconnecting, or a selection that adds many, follows the whole search instead.
+ * The kind of each root of the selection, checked to be a root the integration sees now; `root_not_found` when one is
+ * not. For Notion (#318), a root must be among the roots kept, and each one, already selected or not, is asked of
+ * Notion: since the last read it may have been unshared, put in the trash or moved under another page. A connector
+ * whose roots were never read, or that needs reconnecting, or a selection of many roots, follows the whole search
+ * instead.
  */
 async function selectedKinds(
   deps: Deps,
   row: ConnectorRow,
   rootIds: string[],
 ): Promise<{ ok: true; value: Map<string, Root["kind"]> } | { ok: false; error: SourceUnavailable | RootNotFound }> {
-  const before = new Set(row.selection);
-  const added = rootIds.filter((nodeId) => !before.has(nodeId));
   const checkOneByOne =
     row.provider === "notion" &&
     row.rootsReadAt !== null &&
     row.connectionState === "authorized" &&
-    added.length <= MAX_ROOTS_CHECKED_ONE_BY_ONE;
+    rootIds.length <= MAX_ROOTS_CHECKED_ONE_BY_ONE;
   if (!checkOneByOne) {
     const roots = await readRoots(deps, row);
     if (!roots.ok) return roots;
@@ -307,9 +306,9 @@ async function selectedKinds(
     return { ok: false, error: { code: "source_unavailable" } };
   }
   try {
-    for (const nodeId of added) {
+    for (const nodeId of rootIds) {
       const kind = known.get(nodeId) === "database" ? "database" : "page";
-      if (!(await seesNow(notion.value, { nodeId, kind }))) return { ok: false, error: { code: "root_not_found" } };
+      if (!(await isRootNow(notion.value, { nodeId, kind }))) return { ok: false, error: { code: "root_not_found" } };
     }
   } catch (error) {
     if (!(error instanceof NotionApiError)) throw error;
