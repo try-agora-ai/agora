@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 id="agora-smoke-$(date +%s)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 env_probe_dir=""
 cleanup() {
-  docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
+  docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-web-filter-dies" "$id-web-slow" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
     "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" "$id-credentials" \
     "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
@@ -339,9 +339,9 @@ for path in $secret_routes; do
 done
 
 # fails if: nginx waits on the error reader, so a paused reader stops the whole proxy; the errors pile up in a file while
-# it is paused; the reader stops receiving after a pause or a reload; a reload leaves nginx stuck; or the reader or nginx
-# dies and the container stays running, without its errors or without serving (#321)
-echo "== web: the error reader paused, the proxy reloaded, the reader and nginx killed"
+# it is paused; the reader stops receiving after a pause or a reload; a reload leaves nginx stuck; or the reader, its
+# filter or nginx dies and the container stays running, without its errors or without serving (#321)
+echo "== web: the error reader paused, the proxy reloaded, the reader, its filter and nginx killed"
 permission_errors() { docker logs "$1" 2>&1 >/dev/null | grep -cF 'Permission denied' || true; }
 reader=$(docker exec "$id-web-ok" pgrep -o -x socat || true)
 [ -n "$reader" ] || { echo "no error reader (socat) in the web container" >&2; exit 1; }
@@ -391,6 +391,12 @@ web_dies="http://$(docker port "$id-web-dies" 8080/tcp | head -n1)"
 wait_for "home page on the web whose nginx will be killed" curl -fsS "$web_dies/"
 docker exec "$id-web-dies" sh -c 'kill -KILL "$(cat /tmp/nginx.pid)"'
 expect_exit_with_error "$id-web-dies" "nginx died"
+docker run -d --name "$id-web-filter-dies" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+wait_for "home page on the web whose error filter will be killed" \
+  curl -fsS "http://$(docker port "$id-web-filter-dies" 8080/tcp | head -n1)/"
+docker exec "$id-web-filter-dies" sh -c 'kill "$(pgrep -x awk)"'
+expect_exit_with_error "$id-web-filter-dies" "its error filter died"
 # fails if: the first process does not pass docker stop's signal on to nginx, which Docker then kills after the timeout
 docker run -d --name "$id-web-stops" --network "$id" -p 127.0.0.1::8080 \
   -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
@@ -398,7 +404,47 @@ wait_for "home page on the web that will be stopped" curl -fsS "http://$(docker 
 docker stop -t 20 "$id-web-stops" >/dev/null
 code=$(docker inspect -f '{{.State.ExitCode}}' "$id-web-stops")
 [ "$code" = 0 ] || { echo "docker stop ended the web container with $code; nginx must get the signal and exit 0" >&2; exit 1; }
-docker rm -f -v "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-fake-api" >/dev/null
+
+# fails if: while the standard error does not drain, the error reader holds each error in a process of its own, with
+# nothing to bound how many; the proxy stops serving meanwhile; or the errors stop arriving once it drains (#321)
+echo "== web: a stalled standard error keeps the error reader's processes bounded and the proxy serving"
+# The container's standard error goes through a pipe whose reader, cat, is paused below: a log collector that stops
+# reading.
+docker run -d --name "$id-web-slow" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 --entrypoint /bin/sh "agora-web:$id" -c '
+  mkfifo /tmp/stderr
+  cat /tmp/stderr >&2 &
+  exec /usr/local/bin/agora-entrypoint.sh nginx -g "daemon off;" 2>/tmp/stderr' >/dev/null
+web_slow="http://$(docker port "$id-web-slow" 8080/tcp | head -n1)"
+wait_for "home page on the web whose standard error will stall" curl -fsS "$web_slow/"
+docker exec -u 0 "$id-web-slow" chmod 000 /tmp/client_temp
+processes() { docker exec "$1" sh -c 'ls -d /proc/[0-9]* | wc -l'; }
+idle=$(processes "$id-web-slow")
+stderr_reader=$(docker exec "$id-web-slow" pgrep -x cat)
+docker exec "$id-web-slow" kill -STOP "$stderr_reader"
+# 800 errors are more than the pipe holds, so the reader of nginx's errors is left waiting on the standard error.
+for _ in $(seq 1 800); do
+  status=$(post_large "$web_slow/api/library/files")
+  [ "$status" = 500 ] || { echo "with the standard error stalled, a 32 KiB body got $status, not 500" >&2; exit 1; }
+done
+[ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$web_slow/")" = 200 ] ||
+  { echo "with the standard error stalled, the web stopped serving its home page" >&2; exit 1; }
+# The same processes as when idle; only a sleep of the entrypoint's loop may come or go.
+stalled=$(processes "$id-web-slow")
+[ "$stalled" -le $((idle + 1)) ] ||
+  { echo "with the standard error stalled, the web went from $idle processes to $stalled" >&2; exit 1; }
+docker exec "$id-web-slow" kill -CONT "$stderr_reader"
+wait_for "the errors held while the standard error stalled" sh -c \
+  "[ \$(docker logs '$id-web-slow' 2>&1 >/dev/null | grep -cF 'Permission denied') -gt 0 ]"
+drained=$(permission_errors "$id-web-slow")
+status=$(post_large "$web_slow/api/library/files")
+[ "$status" = 500 ] || { echo "after the standard error drained, a 32 KiB body got $status, not 500" >&2; exit 1; }
+wait_for "the permission error written after the standard error drained" sh -c \
+  "[ \$(docker logs '$id-web-slow' 2>&1 >/dev/null | grep -cF 'Permission denied') -gt $drained ]"
+errors=$(docker logs "$id-web-slow" 2>&1 >/dev/null | grep -F 'Permission denied')
+[ "$(echo "$errors" | grep -cvE '\[crit\] .*\(13: Permission denied\)$')" = 0 ] ||
+  { echo "after the standard error stalled, an error line kept more than nginx's message:" >&2; echo "$errors" >&2; exit 1; }
+docker rm -f -v "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-web-filter-dies" "$id-web-slow" "$id-fake-api" >/dev/null
 
 echo "== run-worker: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
