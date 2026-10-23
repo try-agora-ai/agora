@@ -6,12 +6,18 @@
 
 use std::time::Duration;
 
-use opentelemetry::trace::TracerProvider as _;
+use axum::http::HeaderMap;
+use opentelemetry::baggage::BaggageExt;
+use opentelemetry::propagation::{Extractor, TextMapPropagator};
+use opentelemetry::trace::{Span as _, TracerProvider as _};
+use opentelemetry::{Context, KeyValue};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_sdk::Resource;
+use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::logs::{LogExporter, SdkLoggerProvider};
 use opentelemetry_sdk::metrics::SdkMeterProvider;
-use opentelemetry_sdk::trace::{SdkTracerProvider, SpanExporter};
+use opentelemetry_sdk::propagation::{BaggagePropagator, TraceContextPropagator};
+use opentelemetry_sdk::trace::{SdkTracerProvider, Span, SpanData, SpanExporter, SpanProcessor};
 use tracing::Subscriber;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::MakeWriter;
@@ -20,6 +26,8 @@ use tracing_subscriber::layer::SubscriberExt;
 const SERVICE_NAME: &str = "agora-core";
 /// Libraries whose debug output can carry statements, headers or payloads stay at warnings.
 const DEFAULT_FILTER: &str = "info,sqlx=warn,hyper=warn,h2=warn,tonic=warn,reqwest=warn,tower=warn,opentelemetry=warn";
+/// The run's id, under the same name in the caller's baggage and in our spans (ADR-0038).
+const RUN_ID: &str = "agora.run.id";
 
 /// The providers to flush at shutdown.
 pub struct Telemetry {
@@ -75,6 +83,7 @@ where
         Export::Immediate(spans, logs) => (
             SdkTracerProvider::builder()
                 .with_resource(resource())
+                .with_span_processor(RunIdSpanProcessor)
                 .with_simple_exporter(spans)
                 .build(),
             SdkLoggerProvider::builder()
@@ -85,6 +94,7 @@ where
         Export::Batched(spans, logs) => (
             SdkTracerProvider::builder()
                 .with_resource(resource())
+                .with_span_processor(RunIdSpanProcessor)
                 .with_batch_exporter(spans)
                 .build(),
             SdkLoggerProvider::builder()
@@ -146,12 +156,69 @@ impl Telemetry {
     }
 }
 
+/// #332: the trace the caller sent, from its W3C `traceparent` and `tracestate`, and its `baggage`, to open the span
+/// of a request as a child of the caller's span. Without them, or with one that does not parse, the request opens a
+/// trace of its own.
+pub fn caller_context(headers: &HeaderMap) -> Context {
+    let carrier = Headers(headers);
+    let trace = TraceContextPropagator::new().extract(&carrier);
+    BaggagePropagator::new().extract_with_context(&trace, &carrier)
+}
+
+struct Headers<'a>(&'a HeaderMap);
+
+impl Extractor for Headers<'_> {
+    fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).and_then(|value| value.to_str().ok())
+    }
+
+    fn keys(&self) -> Vec<&str> {
+        self.0.keys().map(|name| name.as_str()).collect()
+    }
+}
+
+/// Whether `value` is a run's id as the callers write it: `run_` and a UUID.
+fn is_run_id(value: &str) -> bool {
+    value
+        .strip_prefix("run_")
+        .is_some_and(|uuid| uuid::Uuid::try_parse(uuid).is_ok())
+}
+
+/// #332: every span opened in a call made by a run carries the run's id, as the callers' spans do (ADR-0038). The id
+/// comes in the caller's baggage, which is free text: only its `agora.run.id`, and only when it is a run's id, reaches
+/// a span; nothing else of the baggage does (ADR-0014). A child span opens in its parent's context, baggage included,
+/// so the spans of the use cases carry it as the request's does.
+#[derive(Debug)]
+struct RunIdSpanProcessor;
+
+impl SpanProcessor for RunIdSpanProcessor {
+    fn on_start(&self, span: &mut Span, cx: &Context) {
+        if let Some(run) = cx.baggage().get(RUN_ID).map(|value| value.as_str())
+            && is_run_id(run)
+        {
+            span.set_attribute(KeyValue::new(RUN_ID, run.to_string()));
+        }
+    }
+
+    fn on_end(&self, _: SpanData) {
+        // The id is set when the span opens; nothing is left to do when it ends.
+    }
+
+    fn force_flush(&self) -> OTelSdkResult {
+        Ok(())
+    }
+
+    fn shutdown_with_timeout(&self, _: Duration) -> OTelSdkResult {
+        Ok(())
+    }
+}
+
 /// Stand-ins for the exporter types when nothing is exported.
 #[derive(Debug)]
 pub struct NoSpans;
 
 impl SpanExporter for NoSpans {
-    async fn export(&self, _: Vec<opentelemetry_sdk::trace::SpanData>) -> opentelemetry_sdk::error::OTelSdkResult {
+    async fn export(&self, _: Vec<SpanData>) -> OTelSdkResult {
         Ok(())
     }
 }
@@ -160,7 +227,7 @@ impl SpanExporter for NoSpans {
 pub struct NoLogs;
 
 impl LogExporter for NoLogs {
-    async fn export(&self, _: opentelemetry_sdk::logs::LogBatch<'_>) -> opentelemetry_sdk::error::OTelSdkResult {
+    async fn export(&self, _: opentelemetry_sdk::logs::LogBatch<'_>) -> OTelSdkResult {
         Ok(())
     }
 }
