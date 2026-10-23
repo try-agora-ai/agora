@@ -78,6 +78,7 @@ export {
   changeMemberRole,
   createRoom,
   createWorkspaceWithDefaultRoom,
+  endAgentStep,
   followMentions,
   followRoom,
   getRoom,
@@ -95,6 +96,7 @@ export {
   type RoomDetail,
   type RoomEvent,
   type RoomFollow,
+  type RoomLiveState,
   type RoomView,
   type RunFailure,
   type RunLimit,
@@ -105,6 +107,7 @@ export {
   renewAgentWriting,
   renewPresence,
   signalTyping,
+  startAgentStep,
 } from "./modules/rooms/index.ts";
 export {
   afterWork,

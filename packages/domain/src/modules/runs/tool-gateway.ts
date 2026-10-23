@@ -5,6 +5,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import type { SearchHit } from "../../ports/library-index.ts";
 import { hasRoomCollections, searchRoomLibrary } from "../library/index.ts";
+import { endAgentStep, startAgentStep } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 
 // #250: the Tool Gateway, small for now: it builds the tools of a run. The only one is `search_library` (D15 of epic
@@ -63,9 +64,9 @@ export type RunTools = { tools: AgentTool[]; instructions: string | null };
  * reached one, so the tool does not run.
  */
 export async function runTools(
-  deps: Pick<Deps, "db" | "logger" | "libraryIndex">,
+  deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "redis" | "clock">,
   auth: AuthContext,
-  input: { runId: string; roomId: string; received: RetrievedSource[]; step: () => boolean },
+  input: { runId: string; roomId: string; agentId: string; received: RetrievedSource[]; step: () => boolean },
 ): Promise<RunTools> {
   if (!(await hasRoomCollections(deps.db, auth, input.roomId))) return { tools: [], instructions: null };
   const refs = new Set(input.received.map((source) => source.ref));
@@ -78,6 +79,11 @@ export async function runTools(
       }
     }
   };
+  // #320: the Room's readers see the agent searching while a search runs. Searches of the run at once share one step,
+  // from the first to start to the last to end.
+  let searches = 0;
+  const { roomId, agentId, runId } = input;
+  let searchStep = { roomId, agentId, runId, step: "searching_library" as const, startedAtMs: 0 };
   const searchLibrary: AgentTool = {
     name: SEARCH_LIBRARY,
     description:
@@ -100,11 +106,23 @@ export async function runTools(
       if (!input.step()) {
         return logged({ content: "The run reached its limit: no search was made.", resultCount: 0 }, "limit_reached");
       }
-      const searched = await searchRoomLibrary(deps, auth, {
-        roomId: input.roomId,
-        query: args.query ?? "",
-        topK: SEARCH_TOP_K,
-      });
+      // Counted before the wait, so a search starting meanwhile joins this step instead of starting another.
+      searches++;
+      if (searches === 1) {
+        searchStep = { ...searchStep, startedAtMs: deps.clock.now().getTime() };
+        await startAgentStep(deps, searchStep);
+      }
+      let searched: Awaited<ReturnType<typeof searchRoomLibrary>>;
+      try {
+        searched = await searchRoomLibrary(deps, auth, {
+          roomId: input.roomId,
+          query: args.query ?? "",
+          topK: SEARCH_TOP_K,
+        });
+      } finally {
+        searches--;
+        if (searches === 0) await endAgentStep(deps, searchStep);
+      }
       if (searched.kind === "no_collection") {
         return logged(
           { content: "No content available: the Room has no Collection now.", resultCount: 0 },

@@ -36,7 +36,17 @@ export {
   type RunLimit,
   type RunStatus,
 } from "./room-event.ts";
-export { renewAgentWriting, renewPresence, signalTyping, startAgentWriting, stopAgentWriting } from "./room-live.ts";
+export {
+  endAgentStep,
+  type RoomLiveState,
+  readRoomLiveState,
+  renewAgentWriting,
+  renewPresence,
+  signalTyping,
+  startAgentStep,
+  startAgentWriting,
+  stopAgentWriting,
+} from "./room-live.ts";
 export {
   findEventBySeq,
   findEventsBySeqs,

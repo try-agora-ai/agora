@@ -84,6 +84,8 @@ export function RoomConversation({
   const writingAgents = [
     ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => author.id)),
   ].map(agentName);
+  // #320: the step of the agent working, when it is the only one; the server already shows one step per agent.
+  const [step] = log.typing.flatMap((author) => (author.type === "agent" && author.step ? [author.step] : []));
   const [atBottom, setAtBottom] = useState(true);
 
   function onScroll() {
@@ -223,9 +225,9 @@ export function RoomConversation({
             />
           </Fragment>
         ))}
-        {atBottom && <WorkingLine names={writingAgents} notices={notices} placement="inline" />}
+        {atBottom && <WorkingLine names={writingAgents} step={step} notices={notices} placement="inline" />}
       </section>
-      {!atBottom && <WorkingLine names={writingAgents} notices={notices} placement="pinned" />}
+      {!atBottom && <WorkingLine names={writingAgents} step={step} notices={notices} placement="pinned" />}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { CircleAlert, OctagonPause } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils.ts";
 import { WorkingDots } from "./working-dots.tsx";
 
@@ -20,9 +21,14 @@ export type RunNotice = {
   onRetry?: (() => void) | undefined;
 };
 
+/** #320: what the only agent working is doing, and for how long, as the server said when it sent the line. */
+type AgentStep = { kind: "searching_library"; elapsedMs: number };
+
 type Props = {
   /** The agents whose run is working, each once (#19). */
   names: string[];
+  /** The step of the agent working when it is the only one; several agents are said only to write. */
+  step?: AgentStep | undefined;
   /** The runs that stopped or failed and that nobody dismissed (#20), each on a line of its own. */
   notices?: RunNotice[];
   /** pen.dev Placement: after the last message, or pinned above the composer while the conversation is scrolled up. */
@@ -57,6 +63,34 @@ const LIMIT_SENTENCE: Record<Limit, string> = {
   step_limit: "Too many steps, try narrowing down the question.",
   active_time_limit: "It took too long.",
 };
+
+/** #320: what the line says of each step, in place of "is writing…". Never what the tool was asked. */
+const STEP_TEXT: Record<AgentStep["kind"], string> = {
+  searching_library: "is searching the Library",
+};
+
+/** "0:18", "1:05": minutes and seconds, as pen.dev's Working line (State=One) shows the time. */
+function clockOf(ms: number): string {
+  const seconds = Math.floor(ms / 1_000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/**
+ * The time of the step, counted on each second from what the server said: the browser's own clock only measures
+ * since the line arrived, so a clock that is off does not matter.
+ */
+function useElapsed(step: AgentStep | undefined): number | undefined {
+  const [now, setNow] = useState(() => Date.now());
+  const [arrived, setArrived] = useState({ step, at: now });
+  if (arrived.step !== step) setArrived({ step, at: Date.now() });
+  useEffect(() => {
+    if (!step) return;
+    const tick = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(tick);
+  }, [step]);
+  if (!step) return undefined;
+  return step.elapsedMs + Math.max(0, now - arrived.at);
+}
 
 const action = "shrink-0 font-medium text-primary hover:underline";
 
@@ -116,7 +150,9 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
  * Nothing of it enters the Room's log. Nothing is shown while no agent works. View, which opens the Activity panel,
  * comes with the panel. Above it, a line for each run that stopped or failed (#20).
  */
-export function WorkingLine({ names, notices = [], placement }: Props) {
+export function WorkingLine({ names, step, notices = [], placement }: Props) {
+  const shown = names.length === 1 ? step : undefined;
+  const elapsed = useElapsed(shown);
   return (
     <>
       {notices.map((notice) => (
@@ -128,8 +164,14 @@ export function WorkingLine({ names, notices = [], placement }: Props) {
           <p className="flex min-w-0 items-center gap-1">
             <span className="truncate font-medium text-foreground">{agentsOf(names)}</span>{" "}
             <span className="shrink-0 text-muted-foreground">
-              {names.length === 1 ? "is writing…" : "are writing…"}
+              {shown ? STEP_TEXT[shown.kind] : names.length === 1 ? "is writing…" : "are writing…"}
             </span>
+            {elapsed !== undefined && (
+              <>
+                {" "}
+                <span className="shrink-0 text-muted-foreground">· {clockOf(elapsed)}</span>
+              </>
+            )}
           </p>
         </div>
       )}

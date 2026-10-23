@@ -125,6 +125,36 @@ it("one line after the conversation names the agents writing, apart from the peo
   expect(workingLine()).toBeNull();
 });
 
+// fails if: the line does not say the agent searches the Library while its run does, with the time counting on from
+// what the server said, or keeps saying it once the agent writes again, or one agent's step names several (#320)
+it("while an agent searches the Library the line says so with the time, and goes back to writing after", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+  const searching = (elapsedMs: number, others: string[] = []) =>
+    act(() =>
+      source.emit("room.typing", {
+        roomId: ROOM_ID,
+        typing: [
+          { type: "agent", id: ATLAS, step: { kind: "searching_library", elapsedMs } },
+          ...others.map((id) => ({ type: "agent", id })),
+        ],
+      }),
+    );
+
+  searching(18_000);
+  expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 0:18");
+  await act(() => vi.advanceTimersByTimeAsync(2_000));
+  expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 0:20");
+  searching(65_000);
+  expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 1:05");
+  searching(3_000, [IRIS]);
+  expect(workingLine()).toHaveTextContent("Atlas and Iris are writing…");
+  working(source, [["agent", ATLAS]]);
+  expect(workingLine()).toHaveTextContent(/^Atlas is writing…$/);
+});
+
 // fails if: two agents with the same name, an archived Atlas still working and the new Atlas, count as one
 it("two agents with the same name working are two in the line", async () => {
   const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });
