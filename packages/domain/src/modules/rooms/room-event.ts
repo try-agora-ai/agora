@@ -33,9 +33,15 @@ export type MessageCitation = {
 export type AgentChangeType = "agent.added" | "agent.removed";
 type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: string } };
 
-/** A Collection an admin linked to the Room or unlinked from it (#248), with its name when it happened. */
+/**
+ * A Collection an admin linked to the Room or unlinked from it (#248), with its name when it happened, and the
+ * version of the Room's permissions it made (#301); the events written before #301 have no version.
+ */
 export type CollectionChangeType = "collection.added" | "collection.removed";
-type CollectionChange = { type: CollectionChangeType; payload: { collectionId: string; name: string } };
+type CollectionChange = {
+  type: CollectionChangeType;
+  payload: { collectionId: string; name: string; permissionsVersion?: number };
+};
 
 /** An admin renamed the Room (#115): its name from this event on. */
 type RoomRenamed = { type: "room.renamed"; payload: { name: string } };

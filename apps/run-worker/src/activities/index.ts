@@ -216,6 +216,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
         const generated = await generateRunReply(deps, authOf(request), {
           runId: request.runId,
           contextTokens: settings.contextTokens,
+          searchTopK: settings.searchTopK,
           signal,
           limits: settings.limits,
           spent,

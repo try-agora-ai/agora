@@ -6,6 +6,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -33,6 +34,11 @@ export const room = pgTable(
     // ADR-0010: the seq of the Room's last event. appendEvent locks this row and increments it; mode "number"
     // because pg returns bigint as text, and "10" would sort before "9".
     lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
+    /**
+     * #301: the version of the Room's permissions, its set of Collections. Incremented with each `collection.added`
+     * and `collection.removed`, in the same transaction, under this row's lock; never by people joining or leaving.
+     */
+    permissionsVersion: integer("permissions_version").notNull().default(0),
     /**
      * The workspace's default Room (#115): created with the workspace, everyone who joins the workspace joins it.
      * A trigger in migration 0007 refuses to delete it or to take the mark off.

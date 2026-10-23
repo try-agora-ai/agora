@@ -38,6 +38,31 @@ it("a model's call becomes a client span with the model, the tokens and the cost
   expect(JSON.stringify(span)).not.toContain(canary);
 });
 
+// fails if: the tokens of the section of the run's context (#315) are not in the model's span, or its text is
+it("a model's call carries the tokens of the run's context section, never its text", async () => {
+  await traceModelCall(
+    "gpt-4.1-mini",
+    async () => ({
+      text: canary,
+      usage: { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.0061 },
+    }),
+    { contextSectionTokens: 70 },
+  );
+
+  const [span] = memory.getFinishedSpans();
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "chat",
+    "gen_ai.request.model": "gpt-4.1-mini",
+    "agora.run.context_section.tokens": 70,
+    "gen_ai.usage.input_tokens": 1000,
+    "gen_ai.usage.output_tokens": 500,
+    "gen_ai.usage.cache_read.input_tokens": 0,
+    "gen_ai.usage.cache_write.input_tokens": 0,
+    "agora.gen_ai.cost_usd": 0.0061,
+  });
+  expect(JSON.stringify(span)).not.toContain(canary);
+});
+
 // fails if: the input tokens leave out those read from or written to the provider's cache, which the convention
 // counts in them (1,000 new tokens and 2,000 cached are exported as 1,000), or the cached ones are not in their own
 // attributes

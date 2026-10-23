@@ -31,11 +31,14 @@ import {
 } from "@opentelemetry/sdk-trace-node";
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
+  ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
   ATTR_AGORA_RUN_ID,
   ATTR_AGORA_RUN_OUTCOME,
   ATTR_AGORA_RUN_RETRY_OF,
   ATTR_AGORA_RUN_STATUS,
   ATTR_AGORA_TOOL_RESULT_COUNT,
+  ATTR_AGORA_TOOL_TIME_CUT,
+  ATTR_AGORA_TOOL_TOP_K,
   ATTR_ERROR_TYPE,
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
@@ -229,6 +232,7 @@ function errorType(error: unknown): string {
 /**
  * Runs `call`, a call to `model`, in a client span named and described by the generative AI convention: the model,
  * the tokens and the cost of the reply, and the call's duration. Nothing of the conversation goes in (ADR-0014).
+ * #315: with `contextSectionTokens`, the size of the section of the run's context, as a count.
  */
 export async function traceModelCall<
   T extends {
@@ -244,13 +248,19 @@ export async function traceModelCall<
     // Whatever else the reply carries, which never reaches the span.
     [field: string]: unknown;
   },
->(model: string, call: () => Promise<T>): Promise<T> {
+>(model: string, call: () => Promise<T>, prompt: { contextSectionTokens?: number | undefined } = {}): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
   return tracer.startActiveSpan(
     `${GEN_AI_OPERATION_CHAT} ${model}`,
     {
       kind: SpanKind.CLIENT,
-      attributes: { [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_CHAT, [ATTR_GEN_AI_REQUEST_MODEL]: model },
+      attributes: {
+        [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_CHAT,
+        [ATTR_GEN_AI_REQUEST_MODEL]: model,
+        ...(prompt.contextSectionTokens !== undefined && {
+          [ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS]: prompt.contextSectionTokens,
+        }),
+      },
     },
     async (span) => {
       try {
@@ -315,12 +325,12 @@ export async function traceRequest(
 /**
  * #250: runs `call`, a call of the tool `tool` by a run's agent, in its span, named and described by the generative AI
  * convention: the tool, how many results it gave the model and the call's duration; never the arguments nor what it
- * read (ADR-0014). It is counted by its result too.
+ * read (ADR-0014). It is counted by its result too. #319: a search adds how many chunks it asked for and whether it
+ * was cut by time.
  */
-export async function traceToolCall<T extends { resultCount: number }>(
-  tool: string,
-  call: () => Promise<T>,
-): Promise<T> {
+export async function traceToolCall<
+  T extends { resultCount: number; search?: { topK: number; cutByTime: boolean } | undefined },
+>(tool: string, call: () => Promise<T>): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
   return tracer.startActiveSpan(
     `${GEN_AI_OPERATION_EXECUTE_TOOL} ${tool}`,
@@ -332,6 +342,10 @@ export async function traceToolCall<T extends { resultCount: number }>(
       try {
         const output = await call();
         span.setAttribute(ATTR_AGORA_TOOL_RESULT_COUNT, output.resultCount);
+        if (output.search) {
+          span.setAttribute(ATTR_AGORA_TOOL_TOP_K, output.search.topK);
+          span.setAttribute(ATTR_AGORA_TOOL_TIME_CUT, output.search.cutByTime);
+        }
         recordToolCall(tool, output.resultCount > 0 ? "found" : "empty");
         return output;
       } catch (error) {

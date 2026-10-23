@@ -31,6 +31,24 @@ it("a call of a tool becomes a span with the tool and its count of results, and 
   expect(JSON.stringify(span)).not.toContain(canary);
 });
 
+// fails if: a search's span does not say how many chunks it asked for and whether it was cut by time (#319)
+it("a search's span says how many chunks it asked for and whether it was cut by time", async () => {
+  await traceToolCall("search_library", async () => ({
+    content: canary,
+    resultCount: 2,
+    search: { topK: 32, cutByTime: true },
+  }));
+
+  const [span] = memory.getFinishedSpans();
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": "search_library",
+    "agora.tool.result_count": 2,
+    "agora.tool.top_k": 32,
+    "agora.tool.time_cut": true,
+  });
+});
+
 // fails if: a tool that throws leaves a span that looks like success, or carries the error's message
 it("a tool that throws leaves its span failed, with the error's type only", async () => {
   const failure = await traceToolCall("search_library", async () => {
