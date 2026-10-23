@@ -41,6 +41,10 @@ export default defineConfig(({ mode }) => {
       // worktrees testing on the same machine: under their load a Room took over the 1 s of a findBy to render.
       // Half the cores ended as fast under that load, with the slowest test at 1.7 s instead of 2.1 to 3.2 s.
       maxWorkers: "50%",
+      // #340: a screen test is several waits for CPU (src/testing/setup.ts). With the tests pinned to the E-cores at
+      // nice 12 beside a busy loop on each, the first test of a file, which also warms up React and jsdom, took up to
+      // 8.9 s where the 5 s default failed it; 15 s fits three of the 5 s waits.
+      testTimeout: 15_000,
       // A test that stands for a production build stubs `import.meta.env`; the next one starts from the real one.
       unstubEnvs: true,
     },

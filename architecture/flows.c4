@@ -21,8 +21,7 @@ views {
     temporal -> agora.runWorker.runExecutor 'entrega o run'
     agora.runWorker.runExecutor -> agora.redis 'estado: pensando e escrevendo'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0: permissões da Room'
-    agora.runWorker.gate.g0 -> agora.postgres 'versão vigente das permissões: v4'
-    agora.runWorker.gate.g0 -> agora.redis 'Collections permitidas da v4 (miss: conjunto declarado no Postgres)'
+    agora.runWorker.gate.g0 -> agora.postgres 'versão vigente das permissões (v4) e Collections da Room, sem cache (ADR-0053)'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g1 'G1: contexto inicial'
     agora.runWorker.gate.g1 -> agora.postgres 'histórico desta Room, instruções, memória (rotulados)'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g3 'G3: iniciar geração'
@@ -56,15 +55,15 @@ views {
       Só o admin da Room adiciona pessoas; os demais membros não adicionam nem
       sugerem (DEC-054, DEC-060). As permissões da Room são declaradas pelo admin
       dela. Só entra quem tem acesso a todas essas Collections, incluindo as de
-      origem do histórico. Entrar não
-      muda as permissões da Room nem invalida o cache; pode entrar mesmo com um
+      origem do histórico (o requisito de entrada, ADR-0053). Entrar não
+      muda as permissões da Room nem a versão delas; pode entrar mesmo com um
       agent respondendo.
     '''
     adminRoom -> agora.web 'adiciona Maya à Room'
     agora.web -> agora.api.gateway 'POST novo membro'
     agora.api.gateway -> agora.api.roomEngine 'adicionar Maya (o ator é admin desta Room)'
     agora.api.roomEngine -> agora.api.policy 'canJoin na mesma transação, sob o lock da Room'
-    agora.api.policy -> agora.postgres 'Collections exigidas: declaradas + retidas do histórico, lidas no Postgres, não no cache'
+    agora.api.policy -> agora.postgres 'requisito de entrada: vinculadas + desvinculadas com resposta de agent no intervalo, lido no Postgres'
     agora.api.policy -> agora.api.authz 'quais faltam? (FOR SHARE)'
     agora.api.authz -> agora.postgres 'consulta grants'
     agora.api.roomEngine -> agora.postgres 'member.added com seq (permissões da Room não mudam)'
@@ -280,29 +279,31 @@ views {
   dynamic view fluxoPermissoesRoom {
     title 'Fluxo 6 · Admin da Room altera as permissões da Room'
     description '''
-      Único evento que muda o conjunto de Collections da Room e sua versão: cria
-      uma nova versão, e o cache da versão antiga deixa de ser lido. O conteúdo
+      Único evento que muda o conjunto de Collections da Room e sua versão: cada
+      vínculo e cada desvínculo incrementa room.permissions_version na transação
+      do evento (ADR-0053). O conteúdo
       dentro das Collections continua mudando por sync (páginas novas, DEC-053;
       exclusões, fluxo 3b) e por curadoria (fluxo 3c), sem mudar a versão. Ampliar
-      exige que todos os membros atuais tenham acesso às novas Collections.
+      exige que todos os membros ativos tenham acesso às novas Collections; os
+      suspensos não contam (#301).
     '''
     adminRoom -> agora.web 'adiciona a Collection "Financeiro" à Room'
-    agora.web -> agora.api.gateway 'PUT permissões da Room'
-    agora.api.gateway -> agora.api.roomEngine 'PUT permissões (If-Match: v4; 409 se mudou)'
-    agora.api.roomEngine -> agora.api.policy 'canChangeRoomPermissions sob o mesmo lock (o ator administra esta Room?)'
-    agora.api.policy -> agora.api.authz 'todos os membros atuais acessam "Financeiro"? (FOR SHARE)'
+    agora.web -> agora.api.gateway 'POST Collection na Room'
+    agora.api.gateway -> agora.api.roomEngine 'collection.added pela Library, sob o lock da Room'
+    agora.api.roomEngine -> agora.api.policy 'canLinkCollection e canChangeRoomPermissions sob o mesmo lock'
+    agora.api.policy -> agora.api.authz 'todos os membros ativos acessam "Financeiro"? (grants FOR SHARE, ou Owner pelo papel)'
     agora.api.authz -> agora.postgres 'consulta grants'
-    agora.api.roomEngine -> agora.postgres 'grava room.permissions v5 com seq (nova versão vigente)' {
+    agora.api.roomEngine -> agora.postgres 'grava o vínculo e collection.added com seq e permissionsVersion 5 (nova versão vigente)' {
       notes 'Runs em andamento com v4 têm o append recusado no G5 e são reavaliados com v5; numa ampliação postam sem regenerar.'
     }
-    agora.api.roomEngine -> agora.redis 'após o commit: publica room.permissions v5 (aviso; a chave versionada já isola o cache da v4)'
-    agora.web <- agora.api.gateway 'se algum membro não acessa: bloqueia e lista quem impede'
+    agora.api.roomEngine -> agora.redis 'após o commit: aviso { roomId, seq } do collection.added'
+    agora.web <- agora.api.gateway 'se algum membro ativo não acessa: 409 members_without_access com a lista de quem impede'
   }
 
   dynamic view fluxoSuspensao {
     title 'Fluxo 7 · Membro perde acesso a uma Collection da Room'
     description '''
-      Revogar o grant de uma pessoa não muda as permissões, a versão nem o cache
+      Revogar o grant de uma pessoa não muda as permissões nem a versão
       da Room; muda só a elegibilidade de quem perdeu acesso, que fica suspenso
       (DEC-050, DEC-061, ROOM-03).
     '''
@@ -315,7 +316,7 @@ views {
     agora.api.authz -> agora.api.policy 'access.revoked (após commit)'
     agora.api.policy -> agora.postgres 'Rooms em que a pessoa está ativa e cuja exigência (declaradas + origens do histórico) inclui a Collection'
     agora.api.roomEngine <- agora.api.policy 'suspende (o job reconfere sob o lock de cada Room)'
-    agora.api.roomEngine -> agora.postgres 'member.suspended com seq (escritor único), sem mudar permissões, versão ou cache'
+    agora.api.roomEngine -> agora.postgres 'member.suspended com seq (escritor único), sem mudar permissões nem versão'
     agora.api.roomEngine -> agora.redis 'publica após o commit'
     agora.api.gateway <- agora.redis 'encerra o stream SSE dessa pessoa nessa Room; a retomada por seq e as leituras por HTTP passam a ser recusadas' {
       notes 'Volta: access.granted → Policy Kernel roda canJoin completo → member.reinstated. Remoção pelo admin da Room → member.removed encerra a suspensão.'

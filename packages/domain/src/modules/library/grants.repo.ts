@@ -1,4 +1,4 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -32,12 +32,51 @@ export async function hasActiveGrant(
   return row !== undefined;
 }
 
+/**
+ * #301: who of `userIds` holds an active grant to the Collection, with those grants held `FOR SHARE` until the
+ * transaction ends: a revoke of one of them, which takes the Collection's row first, has either finished or waits.
+ */
+export async function holdGrantHolders(
+  tx: Tx,
+  auth: AuthContext,
+  collectionId: string,
+  userIds: readonly string[],
+): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await tx
+    .select({ userId: collectionGrant.userId })
+    .from(collectionGrant)
+    .where(
+      and(
+        inWorkspace(collectionGrant.workspaceId, auth),
+        isActive,
+        eq(collectionGrant.collectionId, collectionId),
+        inArray(collectionGrant.userId, [...userIds]),
+      ),
+    )
+    .for("share");
+  return new Set(rows.map((row) => row.userId));
+}
+
 /** The Collections of the caller's workspace the person holds an active grant to, removed ones included. */
 export async function findGrantedCollectionIds(db: Db | Tx, auth: AuthContext, userId: string): Promise<string[]> {
   const rows = await db
     .select({ collectionId: collectionGrant.collectionId })
     .from(collectionGrant)
     .where(and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.userId, userId)));
+  return rows.map((row) => row.collectionId);
+}
+
+/**
+ * #301: the Collections of the caller's workspace the person holds an active grant to, with those grants held
+ * `FOR SHARE` until the transaction ends, so none of them is revoked under a decision made on it.
+ */
+export async function holdGrantedCollectionIds(tx: Tx, auth: AuthContext, userId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ collectionId: collectionGrant.collectionId })
+    .from(collectionGrant)
+    .where(and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.userId, userId)))
+    .for("share");
   return rows.map((row) => row.collectionId);
 }
 

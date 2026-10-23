@@ -39,6 +39,11 @@ export const ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS = "gen_ai.usage.cache_rea
 export const ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS = "gen_ai.usage.cache_write.input_tokens";
 /** The convention has no name for the cost; ours, in US dollars, as the provider prices the call. */
 export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
+/**
+ * #315: the tokens, as the run estimates them, of the section before the agent's instructions (the date, the Room and
+ * who is in it); a count, never the section, which holds the names.
+ */
+export const ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS = "agora.run.context_section.tokens";
 
 /**
  * #250: a call of a tool of a run, by the same convention: the tool's name, a name of our code, and how many results
@@ -167,6 +172,13 @@ export const ATTR_AGORA_ROOM_COLLECTION_CHANGE = "agora.room_collection.change";
 export const ATTR_AGORA_ROOM_COLLECTION_RESULT = "agora.room_collection.result";
 
 /**
+ * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
+ * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.
+ */
+export const METRIC_HTTP_ORIGIN_REFUSAL = "agora.http.origin.refusal";
+export const ATTR_AGORA_ORIGIN_REFUSAL_REASON = "agora.origin.refusal_reason";
+
+/**
  * #250: the calls of the tools of the runs, by tool and by result (`found`, `empty`, `failed`), and the citations of
  * the replies and the marks of refs the run never received, dropped from them, by count only. Never the run, the Room,
  * the workspace, the query nor a chunk (ADR-0014).
@@ -203,6 +215,7 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_AGORA_GEN_AI_COST_USD,
+  ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
   // A tool's call: which tool and how many results; never the query nor what it read (#250). A search's top-k and
   // whether it was cut by time (#319).
   ATTR_GEN_AI_TOOL_NAME,

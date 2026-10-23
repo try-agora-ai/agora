@@ -31,6 +31,7 @@ import {
 } from "@opentelemetry/sdk-trace-node";
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
+  ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
   ATTR_AGORA_RUN_ID,
   ATTR_AGORA_RUN_OUTCOME,
   ATTR_AGORA_RUN_RETRY_OF,
@@ -231,6 +232,7 @@ function errorType(error: unknown): string {
 /**
  * Runs `call`, a call to `model`, in a client span named and described by the generative AI convention: the model,
  * the tokens and the cost of the reply, and the call's duration. Nothing of the conversation goes in (ADR-0014).
+ * #315: with `contextSectionTokens`, the size of the section of the run's context, as a count.
  */
 export async function traceModelCall<
   T extends {
@@ -246,13 +248,19 @@ export async function traceModelCall<
     // Whatever else the reply carries, which never reaches the span.
     [field: string]: unknown;
   },
->(model: string, call: () => Promise<T>): Promise<T> {
+>(model: string, call: () => Promise<T>, prompt: { contextSectionTokens?: number | undefined } = {}): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
   return tracer.startActiveSpan(
     `${GEN_AI_OPERATION_CHAT} ${model}`,
     {
       kind: SpanKind.CLIENT,
-      attributes: { [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_CHAT, [ATTR_GEN_AI_REQUEST_MODEL]: model },
+      attributes: {
+        [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_CHAT,
+        [ATTR_GEN_AI_REQUEST_MODEL]: model,
+        ...(prompt.contextSectionTokens !== undefined && {
+          [ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS]: prompt.contextSectionTokens,
+        }),
+      },
     },
     async (span) => {
       try {
