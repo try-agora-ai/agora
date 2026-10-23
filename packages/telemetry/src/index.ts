@@ -10,6 +10,7 @@ export {
   shutdownTelemetry,
   startTelemetry,
   traceFields,
+  traceHeaders,
   traceModelCall,
   traceRequest,
   traceToolCall,

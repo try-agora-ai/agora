@@ -244,3 +244,35 @@ it("a refused search fails with the status and the code, never the Core's detail
 
   expect(failure).toBe("CoreError: The Core answered 400 filter_empty");
 });
+
+// fails if: a call to the Core leaves without the trace headers of the caller, so its spans open in a trace of their
+// own instead of under the run's tool (#332)
+it("sends with every call the trace headers the caller gives at that moment", async () => {
+  const core = await fakeCore({
+    "/v1/data-sources/list": { status: 200, body: { data_sources: [] } },
+    "/v1/search": { status: 200, body: { chunks: [] } },
+  });
+  let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+  const index = createCoreLibraryIndex({
+    url: core.url,
+    token: TOKEN,
+    traceHeaders: () => ({ traceparent, baggage: "agora.run.id=run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6" }),
+  });
+
+  await index.listDataSources(WORKSPACE);
+  traceparent = "00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01";
+  await index.search(WORKSPACE, { query: "plan", topK: 5, slices: [{ dataSourceId: SOURCE }] });
+
+  expect(core.received.map((request) => [request.url, request.headers.traceparent, request.headers.baggage])).toEqual([
+    [
+      "/v1/data-sources/list",
+      "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+      "agora.run.id=run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+    ],
+    [
+      "/v1/search",
+      "00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01",
+      "agora.run.id=run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+    ],
+  ]);
+});

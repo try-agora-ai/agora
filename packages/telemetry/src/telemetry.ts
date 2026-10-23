@@ -4,6 +4,7 @@ import {
   createContextKey,
   isSpanContextValid,
   metrics,
+  propagation,
   SpanKind,
   SpanStatusCode,
   trace,
@@ -344,4 +345,22 @@ export async function traceToolCall<T extends { resultCount: number }>(
       }
     },
   );
+}
+
+/**
+ * #332: the W3C headers that carry the active trace to a service of ours called over HTTP (the Core), whose spans then
+ * open under the caller's: `traceparent` (and `tracestate`), and, inside a run, a `baggage` holding only the run's id,
+ * which the Core copies to its spans (ADR-0038). Nothing else of the context's baggage leaves. `fetch` is not
+ * instrumented (ADR-0033), so the caller adds these itself; none when no span is active or the telemetry is off.
+ */
+export function traceHeaders(): Record<string, string> {
+  const active = context.active();
+  const runId = active.getValue(RUN_ID_KEY);
+  const sent =
+    typeof runId === "string"
+      ? propagation.setBaggage(active, propagation.createBaggage({ [ATTR_AGORA_RUN_ID]: { value: runId } }))
+      : propagation.deleteBaggage(active);
+  const headers: Record<string, string> = {};
+  propagation.inject(sent, headers);
+  return headers;
 }

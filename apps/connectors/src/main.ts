@@ -11,6 +11,7 @@ import {
   recordUpsertEnd,
   shutdownTelemetry,
   traceFields,
+  traceHeaders,
 } from "@agora/telemetry";
 import { serve } from "@hono/node-server";
 import { NativeConnection } from "@temporalio/worker";
@@ -78,7 +79,8 @@ const syncs = createTemporalSyncLauncher(config.temporal);
 const deps: Deps = {
   db,
   blobs: createS3BlobStore(config.s3),
-  core: createHttpCoreClient(config.core),
+  // #332: an indexing goes on in the trace of the activity that asked for it.
+  core: createHttpCoreClient({ ...config.core, traceHeaders }),
   launcher: createTemporalUpsertLauncher(config.temporal),
   vault: createHttpCredentialVault(config.credentials && { ...config.credentials, timeoutMs: VAULT_TIMEOUT_MS }),
   notion: (token) =>

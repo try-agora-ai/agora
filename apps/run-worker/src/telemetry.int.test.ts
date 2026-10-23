@@ -504,17 +504,23 @@ const CORE_TOKEN = "test-token-of-the-run-worker-0000000000";
 
 /**
  * The Core faked at the network edge for the agent's search (#250): it answers every search with one chunk of
- * `dataSourceId`, and keeps the searches it received.
+ * `dataSourceId`, and keeps the searches it received, with the trace they carried (#332).
  */
 async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text: string }) {
-  const searches: Array<{ authorization: string | undefined; body: unknown }> = [];
+  const searches: Array<{
+    authorization: string | undefined;
+    traceparent: string | string[] | undefined;
+    baggage: string | string[] | undefined;
+    body: unknown;
+  }> = [];
   const server = createHttpServer((request, response) => {
     let raw = "";
     request.on("data", (part) => {
       raw += part;
     });
     request.on("end", () => {
-      searches.push({ authorization: request.headers.authorization, body: JSON.parse(raw) });
+      const { authorization, traceparent, baggage } = request.headers;
+      searches.push({ authorization, traceparent, baggage, body: JSON.parse(raw) });
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
         JSON.stringify({
@@ -594,4 +600,31 @@ it("a search of the agent leaves a span, a log line and a count, never the query
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);
+});
+
+// fails if: the agent's search reaches the Core without the trace of the tool's span or without the run's id, so the
+// Core's spans would open in a trace of their own, outside the run (#332, ADR-0038)
+it("the agent's search carries to the Core the tool's span as the parent and the run's id", async () => {
+  const { receiver, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
+    { kind: "tool_call", name: "search_library", args: { query: "launch" }, usage: { input: 100, output: 10 } },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const { dataSourceId } = await collectionInRoom(deps, owner, roomId, {
+    name: "Launch",
+    source: { name: "Acme Notion", kind: "notion" },
+    documents: [],
+  });
+  const core = await fakeCoreSearch(dataSourceId, { title: "Launch plan", text: "The launch is in May." });
+  const worker = await startWorker({ CORE_URL: core.url, CORE_RUN_WORKER_TOKEN: CORE_TOKEN });
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [runId] = await runIds();
+  const tool = receiver.spans.find((span) => span.name === "execute_tool search_library");
+  expect(core.searches.map(({ traceparent, baggage }) => ({ traceparent, baggage }))).toEqual([
+    { traceparent: `00-${tool?.traceId}-${tool?.spanId}-01`, baggage: `agora.run.id=${runId}` },
+  ]);
 });
