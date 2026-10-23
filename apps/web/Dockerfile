@@ -28,7 +28,11 @@ FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5
 ENV PORT=8080
 # API_ORIGIN (for example http://api:3000) and NGINX_RESOLVER (for example 127.0.0.11) are required at startup;
 # without them nginx does not start.
+# The largest file the Library takes, the API's LIBRARY_UPLOAD_MAX_BYTES: set the same value on both services.
+ENV LIBRARY_UPLOAD_MAX_BYTES=52428800
 COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY apps/web/api-proxy.conf /etc/nginx/snippets/api-proxy.conf
+COPY --chmod=755 apps/web/library-upload-limit.envsh /docker-entrypoint.d/15-library-upload-limit.envsh
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

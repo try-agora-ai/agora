@@ -1,0 +1,11 @@
+#!/bin/sh
+# Sourced by the image's entrypoint before it fills in the templates (#326), because nginx cannot add: the body limit
+# of the Library's upload is the API's limit for a file (LIBRARY_UPLOAD_MAX_BYTES, give both services the same value)
+# plus the room the API leaves for the form around it (FORM_OVERHEAD_BYTES in apps/api/src/routes/library.routes.ts).
+case "${LIBRARY_UPLOAD_MAX_BYTES:-}" in
+  '' | *[!0-9]* | 0*)
+    echo "LIBRARY_UPLOAD_MAX_BYTES must be a whole number of bytes above zero; got: ${LIBRARY_UPLOAD_MAX_BYTES:-}" >&2
+    exit 1
+    ;;
+esac
+export LIBRARY_UPLOAD_BODY_MAX_BYTES=$((LIBRARY_UPLOAD_MAX_BYTES + 64 * 1024))

@@ -145,6 +145,51 @@ problem=$(curl -s "$web/api/realtime?room=room_smoke")
 echo "$problem" | grep -q '"status":401' ||
   { echo "/api/realtime through the web must reach the API's /realtime and get its 401; got: $problem" >&2; exit 1; }
 
+# fails if: the proxy refuses a file the Library takes (#326), lets a body past the Library's limit reach the API,
+# answers it with something the screen cannot read, writes the file's name in its logs, or raises the other routes'
+# limit. Without a session the API answers 401 from the Library's route: the body went through the proxy.
+upload() { # upload <path> <bytes>: POSTs a text file of <bytes> through the web; prints the body, then the status
+  head -c "$2" /dev/zero | tr '\0' x |
+    curl -s -w '\n%{http_code}' -X POST "$web/api$1" -F "file=@-;filename=Quarterly-plan-326.txt"
+}
+expect_upload() { # expect_upload <path> <bytes> <status> <who answers: api or proxy>
+  local answer status body
+  answer=$(upload "$1" "$2")
+  status=$(echo "$answer" | tail -n1)
+  body=$(echo "$answer" | sed '$d')
+  [ "$status" = "$3" ] || { echo "POST /api$1 with $2 bytes through the web: expected $3, got $status: $body" >&2; exit 1; }
+  if [ "$4" = api ]; then
+    echo "$body" | grep -q '"requestId"' || { echo "POST /api$1 with $2 bytes: the API did not answer: $body" >&2; exit 1; }
+  elif [ "$3" = 413 ] && [ "$1" = /library/files ]; then
+    echo "$body" | grep -q '"code":"payload_too_large"' && ! echo "$body" | grep -q '"requestId"' ||
+      { echo "POST /api$1 with $2 bytes: the proxy must refuse with the problem, alone: $body" >&2; exit 1; }
+  fi
+}
+echo "== web: the Library's upload limit"
+mib=$((1024 * 1024))
+expect_upload /library/files $((2 * mib)) 401 api
+# The API's limit for a file (50 MB unless set) and the form around it.
+expect_upload /library/files $((50 * mib)) 401 api
+expect_upload /library/files $((50 * mib + 64 * 1024 + 1)) 413 proxy
+expect_upload /workspaces $((2 * mib)) 413 proxy
+if docker logs "$id-web" 2>&1 | grep -q "Quarterly-plan-326"; then
+  echo "the web's logs carry the name of an uploaded file" >&2; exit 1
+fi
+echo "== web: the Library's upload limit follows LIBRARY_UPLOAD_MAX_BYTES"
+if output=$(docker run --rm -e API_ORIGIN=http://api:3000 -e NGINX_RESOLVER=127.0.0.11 \
+  -e LIBRARY_UPLOAD_MAX_BYTES=50MB "agora-web:$id" 2>&1); then
+  echo "the web started with LIBRARY_UPLOAD_MAX_BYTES=50MB; it must refuse a value that is not bytes" >&2; exit 1
+fi
+echo "$output" | grep -q "LIBRARY_UPLOAD_MAX_BYTES" ||
+  { echo "the web's startup error must name LIBRARY_UPLOAD_MAX_BYTES; got: $output" >&2; exit 1; }
+docker rm -f -v "$id-web" >/dev/null
+docker run -d --name "$id-web" --network "$id" -p 127.0.0.1::8080 -e API_ORIGIN=http://api:3000 \
+  -e NGINX_RESOLVER=127.0.0.11 -e LIBRARY_UPLOAD_MAX_BYTES=$((3 * mib)) "agora-web:$id" >/dev/null
+web="http://$(docker port "$id-web" 8080/tcp | head -n1)"
+wait_for "home page on the web with a limit of 3 MB" curl -fsS "$web/"
+expect_upload /library/files $((3 * mib)) 401 api
+expect_upload /library/files $((3 * mib + 64 * 1024 + 1)) 413 proxy
+
 # fails if: nginx keeps the address it resolved at startup and loses the API after it is redeployed elsewhere
 echo "== web: finds the API again after it comes back on another address"
 old_ip=$(api_ip)
