@@ -92,16 +92,22 @@ export async function followRoom(
         // commits together with its `member.removed`, so a page read while the person is still a member holds
         // nothing written after the removal. In two reads, a removal committed between them would leak.
         const page = await deps.db.transaction(
-          async (tx): Promise<{ ended: RoomFollowEnd } | { events: RoomEvent[] }> => {
+          async (tx): Promise<{ events: RoomEvent[]; ended?: RoomFollowEnd }> => {
             const allowed = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
             if (!allowed.ok) {
               // #304 (#3, E5): a suspension commits with its `member.suspended`, so this snapshot, which no longer
               // reads the Room, holds it, and the stream ends before it.
               const own = await findMembership(tx, auth, input.roomId, auth.userId);
-              return { ended: own?.status === "suspended" ? "suspended" : "not_a_member" };
+              return { events: [], ended: own?.status === "suspended" ? "suspended" : "not_a_member" };
             }
             reading = allowed.value.membership === null;
-            return { events: await listEvents(tx, auth, { roomId: input.roomId, after: delivered, limit: PAGE }) };
+            const events = await listEvents(tx, auth, { roomId: input.roomId, after: delivered, limit: PAGE });
+            // #304 (#3, E5): the person's own `member.suspended` ends the stream where it is, whatever their status
+            // now: a return committed before this page was read must not deliver what was written while suspended.
+            const cut = events.findIndex(
+              (event) => event.type === "member.suspended" && event.payload.userId === auth.userId,
+            );
+            return cut === -1 ? { events } : { events: events.slice(0, cut), ended: "suspended" };
           },
           { isolationLevel: "repeatable read", accessMode: "read only" },
         );
@@ -111,26 +117,30 @@ export async function followRoom(
           inPresence = false;
           await leavePresence(deps, auth, { roomId: input.roomId, streamId: input.streamId });
         }
-        if ("ended" in page) {
+        const { events, ended } = page;
+        if (events.length > 0) {
+          await target.deliver(input.roomId, events);
+          delivered = events.at(-1)?.seq ?? delivered;
+          count += events.length;
+          // The source of the commit-to-delivery latency and of the replay size metrics.
+          const newest = events.at(-1)?.createdAt.getTime() ?? 0;
+          deps.logger.info(replay ? "room replay delivered" : "room events delivered", {
+            ...ids,
+            events: count,
+            seq: delivered,
+            latencyMs: Math.max(deps.clock.now().getTime() - newest, 0),
+          });
+        }
+        if (ended) {
+          // Closed by the client while the events before the cut were delivered: nothing to end.
+          if (stopped) return;
           stopped = true;
-          deps.logger.info("room subscription ended", { ...ids, reason: page.ended });
-          await target.end(input.roomId, page.ended);
+          deps.logger.info("room subscription ended", { ...ids, reason: ended });
+          await target.end(input.roomId, ended);
           await leave();
           return;
         }
-        const { events } = page;
         if (events.length === 0) break;
-        await target.deliver(input.roomId, events);
-        delivered = events.at(-1)?.seq ?? delivered;
-        count += events.length;
-        // The source of the commit-to-delivery latency and of the replay size metrics.
-        const newest = events.at(-1)?.createdAt.getTime() ?? 0;
-        deps.logger.info(replay ? "room replay delivered" : "room events delivered", {
-          ...ids,
-          events: count,
-          seq: delivered,
-          latencyMs: Math.max(deps.clock.now().getTime() - newest, 0),
-        });
       }
       replay = false;
     } while (again && !stopped);

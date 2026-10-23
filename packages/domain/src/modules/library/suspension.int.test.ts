@@ -290,6 +290,50 @@ it("the open stream of a suspended member ends with suspended, without member.su
   expect(delivered).toEqual(["before"]);
 });
 
+// fails if: the follow ends by the person's status when it reads a page, so a suspension and a return both committed
+// while a delivery was paused reach the person, with the canary in between, and the stream never ends
+it("a stream paused across a suspension and a return ends at member.suspended, without what came after", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, roomId, collectionId } = await scenario(deps);
+  const follow = await followRoom(deps, cal, { roomId });
+  if (!follow.ok) throw new Error(follow.error.code);
+  const delivered: string[] = [];
+  const paused = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let ended: string | null = null;
+  follow.value.start({
+    async deliver(_roomId, events) {
+      for (const event of events) {
+        delivered.push(event.type === "message.posted" ? event.payload.text : event.type);
+      }
+      if (delivered.includes("before") && delivered.length === 1) {
+        paused.resolve();
+        await resume.promise;
+      }
+    },
+    async end(_roomId, reason) {
+      ended = reason;
+    },
+    fail: (_roomId, error) => {
+      throw error;
+    },
+  });
+  const said = await postMessage(deps, bea, { roomId, eventId: randomUUID(), text: "before" });
+  if (!said.ok) throw new Error(said.error.code);
+  await paused.promise;
+
+  await revoke(deps, ada, collectionId, cal);
+  const canary = await postMessage(deps, bea, { roomId, eventId: randomUUID(), text: "canary-while-suspended" });
+  if (!canary.ok) throw new Error(canary.error.code);
+  await grant(deps, ada, collectionId, cal);
+  resume.resolve();
+
+  // Either the stream ends, or the page after the pause reaches the person with their return.
+  await expect.poll(() => ended !== null || delivered.includes("member.reinstated")).toBe(true);
+  await follow.value.stop();
+  expect({ ended, delivered }).toEqual({ ended: "suspended", delivered: ["before"] });
+});
+
 // fails if: the run asked for by someone suspended while it generated stops instead of posting (#3, E6), or the
 // suspended person receives its reply
 it("the run of a member suspended while it generates posts its reply, which the member does not receive", async () => {
@@ -426,6 +470,47 @@ it("two revokes of the same person at once suspend them once in each Room", asyn
     (await eventsOf(deps, bea, id)).filter((event) => event.type === "member.suspended").length;
   expect([await suspensions(roomId), await suspensions(second), await suspensions(both)]).toEqual([1, 1, 1]);
   for (const id of [roomId, second, both]) {
+    expect(codeOf(await listRoomEvents(deps, cal, { roomId: id, limit: 50 }))).toBe("room_not_found");
+  }
+});
+
+// fails if: a revoke changes the person's grant before holding all of their grants, so two revokes in Collections
+// required by different Rooms each hold the grant it changed and wait for the other's (40P01, deadlock detected)
+it("two revokes of the same person in Collections of different Rooms, with a grant change between, both finish", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, roomId, collectionId } = await scenario(deps);
+  const pricing = await newCollection(deps, ada, "Pricing sheet");
+  const notes = await newCollection(deps, ada, "Call notes");
+  // Cal's grant to Call notes comes before the one to Pricing sheet, so the first revoke meets it, held, before the
+  // grant the second revoke changes.
+  await grant(deps, ada, notes, cal);
+  await grant(deps, ada, pricing, bea);
+  await grant(deps, ada, pricing, cal);
+  const second = await newRoom(deps, bea, "Pricing", [cal]);
+  await link(deps, bea, second, pricing);
+
+  // A change to Cal's third grant, in progress, holds its row: each revoke meets it after changing its own grant.
+  const results = await holdingRow(
+    "select id from collection_grant where collection_id = $1 and status = 'active' for update",
+    notes,
+    async () => {
+      const first = await startAndWait(1, () => revokeAccess(deps, ada, { collectionId, userId: cal.userId }));
+      const other = await startAndWait(2, () => revokeAccess(deps, ada, { collectionId: pricing, userId: cal.userId }));
+      return [first.pending, other.pending];
+    },
+  );
+
+  // A failed query reaches here wrapped by Drizzle, with Postgres's error, and its code, as the cause.
+  const pgCode = (reason: unknown) =>
+    reason instanceof Error && reason.cause instanceof Object && "code" in reason.cause
+      ? reason.cause.code
+      : String(reason);
+  const settled = await Promise.allSettled(results);
+  expect(settled.map((one) => (one.status === "fulfilled" ? codeOf(one.value) : pgCode(one.reason)))).toEqual([
+    "ok",
+    "ok",
+  ]);
+  for (const id of [roomId, second]) {
     expect(codeOf(await listRoomEvents(deps, cal, { roomId: id, limit: 50 }))).toBe("room_not_found");
   }
 });
