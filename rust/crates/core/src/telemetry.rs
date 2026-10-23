@@ -16,7 +16,7 @@ use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::logs::{LogExporter, SdkLoggerProvider};
 use opentelemetry_sdk::metrics::SdkMeterProvider;
-use opentelemetry_sdk::propagation::{BaggagePropagator, TraceContextPropagator};
+use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::{SdkTracerProvider, Span, SpanData, SpanExporter, SpanProcessor};
 use tracing::Subscriber;
 use tracing_subscriber::EnvFilter;
@@ -156,13 +156,31 @@ impl Telemetry {
     }
 }
 
-/// #332: the trace the caller sent, from its W3C `traceparent` and `tracestate`, and its `baggage`, to open the span
-/// of a request as a child of the caller's span. Without them, or with one that does not parse, the request opens a
-/// trace of its own.
+/// #332: the trace the caller sent, from its W3C `traceparent` and `tracestate`, and the run's id from its `baggage`,
+/// to open the span of a request as a child of the caller's span. Without them, or with one that does not parse, the
+/// request opens a trace of its own.
 pub fn caller_context(headers: &HeaderMap) -> Context {
     let carrier = Headers(headers);
     let trace = TraceContextPropagator::new().extract(&carrier);
-    BaggagePropagator::new().extract_with_context(&trace, &carrier)
+    match run_id_in(headers) {
+        Some(run) => trace.with_baggage([KeyValue::new(RUN_ID, run.to_string())]),
+        None => trace,
+    }
+}
+
+/// The run's id in the caller's `baggage`, when the entry under `agora.run.id` is one. Read here instead of by the
+/// SDK's `BaggagePropagator`, which logs a header it cannot parse whole, and the baggage is the caller's free text
+/// (ADR-0014): nothing of the header but a run's id is kept, and nothing of it is logged.
+fn run_id_in(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get_all("baggage")
+        .iter()
+        .filter_map(|header| header.to_str().ok())
+        .flat_map(|header| header.split(','))
+        .filter_map(|member| member.split(';').next()?.split_once('='))
+        .find(|(key, _)| key.trim() == RUN_ID)
+        .map(|(_, value)| value.trim())
+        .filter(|value| is_run_id(value))
 }
 
 struct Headers<'a>(&'a HeaderMap);
@@ -184,19 +202,16 @@ fn is_run_id(value: &str) -> bool {
         .is_some_and(|uuid| uuid::Uuid::try_parse(uuid).is_ok())
 }
 
-/// #332: every span opened in a call made by a run carries the run's id, as the callers' spans do (ADR-0038). The id
-/// comes in the caller's baggage, which is free text: only its `agora.run.id`, and only when it is a run's id, reaches
-/// a span; nothing else of the baggage does (ADR-0014). A child span opens in its parent's context, baggage included,
-/// so the spans of the use cases carry it as the request's does.
+/// #332: every span opened in a call made by a run carries the run's id, as the callers' spans do (ADR-0038). The
+/// context's baggage holds only what `caller_context` kept of the caller's: a run's id, nothing else (ADR-0014). A child
+/// span opens in its parent's context, baggage included, so the spans of the use cases carry it as the request's does.
 #[derive(Debug)]
 struct RunIdSpanProcessor;
 
 impl SpanProcessor for RunIdSpanProcessor {
     fn on_start(&self, span: &mut Span, cx: &Context) {
-        if let Some(run) = cx.baggage().get(RUN_ID).map(|value| value.as_str())
-            && is_run_id(run)
-        {
-            span.set_attribute(KeyValue::new(RUN_ID, run.to_string()));
+        if let Some(run) = cx.baggage().get(RUN_ID) {
+            span.set_attribute(KeyValue::new(RUN_ID, run.clone()));
         }
     }
 

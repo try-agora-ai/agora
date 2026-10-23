@@ -4,7 +4,8 @@
 
 mod common;
 
-use std::sync::OnceLock;
+use std::io::Write;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use agora_core::telemetry::{Export, Telemetry, subscriber};
@@ -17,18 +18,52 @@ use uuid::Uuid;
 
 const CANARY: &str = "zqcanaryxv";
 
-static EXPORTED: OnceLock<(InMemorySpanExporter, Telemetry)> = OnceLock::new();
+#[derive(Clone, Default)]
+struct Buffer(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Buffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if let Ok(mut buffer) = self.0.lock() {
+            buffer.extend_from_slice(bytes);
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// What leaves the process: the exported spans and log records, and the lines on stdout.
+struct Exported {
+    spans: InMemorySpanExporter,
+    logs: InMemoryLogExporter,
+    stdout: Buffer,
+    _telemetry: Telemetry,
+}
+
+static EXPORTED: OnceLock<Exported> = OnceLock::new();
+
+fn exported() -> &'static Exported {
+    EXPORTED.get_or_init(|| {
+        let spans = InMemorySpanExporter::default();
+        let logs = InMemoryLogExporter::default();
+        let stdout = Buffer::default();
+        let writer = stdout.clone();
+        let export = Export::Immediate(spans.clone(), logs.clone());
+        let (installed, telemetry) = subscriber(export, move || writer.clone());
+        tracing::subscriber::set_global_default(installed).unwrap();
+        Exported {
+            spans,
+            logs,
+            stdout,
+            _telemetry: telemetry,
+        }
+    })
+}
 
 fn exporter() -> &'static InMemorySpanExporter {
-    &EXPORTED
-        .get_or_init(|| {
-            let spans = InMemorySpanExporter::default();
-            let export = Export::Immediate(spans.clone(), InMemoryLogExporter::default());
-            let (installed, telemetry) = subscriber(export, std::io::sink);
-            tracing::subscriber::set_global_default(installed).unwrap();
-            (spans, telemetry)
-        })
-        .0
+    &exported().spans
 }
 
 /// A trace and a span of the caller, as W3C `traceparent` writes them, sampled.
@@ -185,4 +220,64 @@ async fn only_a_run_id_leaves_the_baggage_and_nothing_else_does() {
     assert_eq!(run_id_of(request), None);
     assert_eq!(run_id_of(named(&spans, "core.search")), None);
     assert!(!format!("{spans:?}").contains(CANARY), "a span carries the baggage");
+}
+
+// fails if: a baggage or a traceparent that does not parse reaches a log line, an exported log record or a span, as
+// the propagator's warning about a malformed baggage does, even for a request refused for want of a token (ADR-0014)
+#[tokio::test]
+async fn a_malformed_baggage_or_traceparent_leaves_no_trace_of_its_value() {
+    const LEAK: &str = "zqleakcanaryxv";
+    exported();
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    let search = json!({
+        "query": "plan",
+        "top_k": 5,
+        "filter": { "workspace_id": ws, "slices": [{ "data_source_id": ds }] },
+    });
+    let (_, _, traceparent) = caller_span();
+    let baggages = [
+        format!("user.email={LEAK}@example.com,broken"),
+        format!("user.name=%FF{LEAK}"),
+        LEAK.to_string(),
+        format!("agora.run.id=run_{LEAK};{LEAK}=%FF,=,;;"),
+    ];
+    let traceparents = [
+        format!("00-{LEAK}-{LEAK}-01"),
+        format!("zz-{LEAK}"),
+        format!("{traceparent}-{LEAK}"),
+    ];
+
+    let mut statuses = Vec::new();
+    for baggage in &baggages {
+        let headers = [("traceparent", traceparent.as_str()), ("baggage", baggage.as_str())];
+        statuses.push(core.post_with("/v1/search", &search, &headers).await.0);
+        statuses.push(core.post_unauthenticated_with("/v1/search", &search, &headers).await);
+    }
+    for malformed in &traceparents {
+        let headers = [
+            ("traceparent", malformed.as_str()),
+            ("tracestate", LEAK),
+            ("baggage", LEAK),
+        ];
+        statuses.push(core.post_with("/v1/search", &search, &headers).await.0);
+        statuses.push(core.post_unauthenticated_with("/v1/search", &search, &headers).await);
+    }
+
+    assert_eq!(statuses, [200, 401].repeat(baggages.len() + traceparents.len()));
+    let out = exported();
+    let lines = String::from_utf8(out.stdout.0.lock().unwrap().clone()).unwrap();
+    assert!(lines.contains("request completed"), "{lines}");
+    assert!(
+        !lines.contains(LEAK),
+        "a log line carries the caller's headers: {lines}"
+    );
+    let records = format!("{:?}", out.logs.get_emitted_logs().unwrap());
+    assert!(
+        !records.contains(LEAK),
+        "an exported log record carries the caller's headers"
+    );
+    let spans = format!("{:?}", out.spans.get_finished_spans().unwrap());
+    assert!(!spans.contains(LEAK), "a span carries the caller's headers");
 }
