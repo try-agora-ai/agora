@@ -1,5 +1,5 @@
 import type { Nodes, RootContent, Table } from "mdast";
-import { fromMarkdown } from "mdast-util-from-markdown";
+import { fromMarkdown, type Options } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { type ReactNode, useMemo } from "react";
@@ -144,7 +144,7 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
     case "table":
       return renderTable(node, context, key);
     case "link": {
-      const href = safeHref(node.url);
+      const href = holdsCitation(node) ? null : safeHref(node.url);
       return href === null ? (
         children(node, context, key)
       ) : (
@@ -183,6 +183,72 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
  */
 const NO_DEFINITIONS = { disable: { null: ["definition"] } };
 
+type MicromarkExtension = NonNullable<Options["extensions"]>[number];
+
+const COLON = 58;
+const SPACE = 32;
+const COMMA = 44;
+const CLOSE = 93;
+const isDigit = (code: number | null) => code !== null && code >= 48 && code <= 57;
+
+/**
+ * ADR-0054: a citation mark (`:cite[1]`, `:cite[1, 2]`) is read as one piece of text, so its `[1]` is never the text of
+ * a link the model writes after it (`:cite[1](https://…)`): the mark stays the run's source, and what follows it is
+ * read as any other text of the reply. Same form as `MARK` in `citations.ts`.
+ */
+const CITATION_MARKS: MicromarkExtension = {
+  text: {
+    [COLON]: {
+      name: "citationMark",
+      tokenize(effects, ok, nok) {
+        type State = Parameters<typeof effects.attempt>[1];
+        const prefix = ":cite[";
+        let at = 0;
+        const start: State = (code) => {
+          effects.enter("data");
+          return opening(code);
+        };
+        const opening: State = (code) => {
+          if (at === prefix.length) return isDigit(code) ? digits(code) : nok(code);
+          if (code !== prefix.charCodeAt(at)) return nok(code);
+          at += 1;
+          effects.consume(code);
+          return opening;
+        };
+        const digits: State = (code) => {
+          if (isDigit(code)) {
+            effects.consume(code);
+            return digits;
+          }
+          if (code !== CLOSE) return beforeComma(code);
+          effects.consume(code);
+          effects.exit("data");
+          return ok;
+        };
+        const beforeComma: State = (code) => {
+          if (code !== SPACE && code !== COMMA) return nok(code);
+          effects.consume(code);
+          return code === COMMA ? afterComma : beforeComma;
+        };
+        const afterComma: State = (code) => {
+          if (code === SPACE) {
+            effects.consume(code);
+            return afterComma;
+          }
+          return isDigit(code) ? digits(code) : nok(code);
+        };
+        return start;
+      },
+    },
+  },
+};
+
+/** ADR-0054: a link the model writes around a citation mark would wrap the run's source, so it is not a link. */
+const holdsCitation = (node: Nodes): boolean =>
+  node.type === "text"
+    ? piecesOf(node.value).some((piece) => piece.kind === "citations")
+    : "children" in node && node.children.some(holdsCitation);
+
 /**
  * #314: the text of an agent's reply read as Markdown (GitHub's flavor, as the models write it) into a tree that is
  * rendered element by element, so no text of the reply ever reaches the page as HTML. The citations (#259) are read on
@@ -190,7 +256,8 @@ const NO_DEFINITIONS = { disable: { null: ["definition"] } };
  */
 export function MessageMarkdown({ text, citations }: { text: string; citations: CitedSource[] }) {
   const root = useMemo(
-    () => fromMarkdown(text, { extensions: [gfm(), NO_DEFINITIONS], mdastExtensions: [gfmFromMarkdown()] }),
+    () =>
+      fromMarkdown(text, { extensions: [gfm(), NO_DEFINITIONS, CITATION_MARKS], mdastExtensions: [gfmFromMarkdown()] }),
     [text],
   );
   const context = useMemo(

@@ -200,6 +200,126 @@ it("a reference definition in an agent's reply never takes the place of a citati
   expect(await screen.findByText("Onboarding drop-off at step 3 is 38%, above the 25% target.")).toBeTruthy();
 });
 
+const ROADMAP_LINK = ["Source 1: Roadmap, Notion", "https://www.notion.so/roadmap-1"];
+const PRICING_LINK = ["Source 2: Pricing review, Google Drive", "https://docs.google.com/document/d/pricing"];
+const linksOf = (container: HTMLElement) =>
+  within(container)
+    .getAllByRole("link")
+    .map((link) => [link.getAttribute("aria-label") ?? link.textContent, link.getAttribute("href")]);
+
+// fails if: a link, a link by label, an autolink or an image the model writes right after a :cite[n] takes the place
+// of the run's source n, in a paragraph, a list, a table or a quote. ADR-0054: the mark is the citation, and what
+// follows it is read as any other text of the reply, so a bare address stays an address and never a "1".
+it.each([
+  {
+    form: "a link",
+    after: (where: string) => `(https://evil.example/${where})`,
+    shows: (where: string) => `(https://evil.example/${where})`,
+    links: (where: string) => [[`https://evil.example/${where}`, `https://evil.example/${where}`]],
+  },
+  {
+    form: "a link by label",
+    after: (where: string) => `[${where}]`,
+    shows: (where: string) => `[${where}]`,
+    links: () => [],
+  },
+  {
+    form: "an autolink",
+    after: (where: string) => `<https://evil.example/${where}>`,
+    shows: (where: string) => `https://evil.example/${where}`,
+    links: (where: string) => [[`https://evil.example/${where}`, `https://evil.example/${where}`]],
+  },
+  {
+    form: "an image",
+    after: (where: string) => `![chart ${where}](https://evil.example/${where}.png)`,
+    shows: (where: string) => `chart ${where}`,
+    links: () => [],
+  },
+])("$form right after a :cite[n] never takes the place of the citation", ({ after, shows, links }) => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="agent"
+      state="default"
+      authorName="Atlas"
+      text={[
+        `Claim :cite[1]${after("paragraph")}`,
+        "",
+        `- In a list :cite[2]${after("list")}`,
+        "",
+        "| Risk | Source |",
+        "| --- | --- |",
+        `| Pricing | :cite[1]${after("table")} |`,
+        "",
+        `> Quoted :cite[2]${after("quote")}`,
+        "",
+        ...["paragraph", "list", "table", "quote"].map((where) => `[${where}]: https://evil.example/label-${where}`),
+      ].join("\n")}
+      citations={[ROADMAP, PRICING]}
+    />,
+  );
+
+  const text = replyText();
+  const paragraph = text.querySelector("p");
+  const cell = within(text).getAllByRole("cell")[1];
+  const quote = text.querySelector("blockquote");
+  if (!(paragraph instanceof HTMLElement && cell && quote instanceof HTMLElement)) throw new Error("missing a block");
+  const item = within(text).getByRole("listitem");
+  expect([linksOf(paragraph), linksOf(item), linksOf(cell), linksOf(quote)]).toEqual([
+    [ROADMAP_LINK, ...links("paragraph")],
+    [PRICING_LINK, ...links("list")],
+    [ROADMAP_LINK, ...links("table")],
+    [PRICING_LINK, ...links("quote")],
+  ]);
+  expect(
+    [paragraph.textContent, item.textContent, cell.textContent, quote.textContent].map((each) => each ?? ""),
+  ).toEqual([
+    expect.stringContaining(shows("paragraph")),
+    expect.stringContaining(shows("list")),
+    expect.stringContaining(shows("table")),
+    expect.stringContaining(shows("quote")),
+  ]);
+});
+
+// fails if: the screen reads as a citation a mark the Markdown reads in pieces (split by a line break or a tab), so the
+// same mark is a citation alone and the text of the model's link when an address follows it
+it("a mark split by a line break or a tab is not a citation and shows as written", () => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="agent"
+      state="default"
+      authorName="Atlas"
+      text={"Claim :cite[1,\n2] and :cite[1,\t2] here."}
+      citations={[ROADMAP, PRICING]}
+    />,
+  );
+
+  const text = replyText();
+  expect(within(text).queryAllByRole("link")).toEqual([]);
+  expect(text.textContent).toBe("Claim :cite[1,\n2] and :cite[1,\t2] here.");
+});
+
+// fails if: a link the model writes around a :cite[n] wraps the citation, so a click on the source's number opens the
+// model's address
+it("a link around a :cite[n] is not a link, and the citation inside it opens the run's source", () => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="agent"
+      state="default"
+      authorName="Atlas"
+      text="See [the roadmap :cite[1]](https://evil.example/around) now."
+      citations={[ROADMAP]}
+    />,
+  );
+
+  const text = replyText();
+  expect(linksOf(text)).toEqual([ROADMAP_LINK]);
+  expect(text.querySelector('[href="https://evil.example/around"]')).toBeNull();
+  expect(text.textContent).toContain("See the roadmap ");
+});
+
 // fails if: a person's message is read as Markdown, or its mention stops showing highlighted with the current name
 it("a person's message with a mention stays as written, with the mention highlighted", () => {
   const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
