@@ -109,10 +109,12 @@ export {
 export {
   afterWork,
   changeRunState,
+  checkRunReply,
   dismissRun,
   endCancelledRun,
   endRunWithoutReply,
   generateRunReply,
+  listOutputChecks,
   listRunsNeedingAttention,
   listWorkspaceRuns,
   postMessageAndRequestRuns,
@@ -136,3 +138,4 @@ export { createJsonLogger, errorFields, type Logger } from "./platform/logger.ts
 export { createRedis } from "./platform/redis.ts";
 export { type AgentRuntime, AgentRuntimeError } from "./ports/agent-runtime.ts";
 export type { LibraryFile, SourceSync } from "./ports/library-sources.ts";
+export { type OutputChecker, OutputCheckerError } from "./ports/output-checker.ts";

@@ -24,6 +24,7 @@ import {
   TEMPORAL_SPAN_OPERATIONS,
   TOOL_NAME,
   UNKNOWN_SPAN_NAME,
+  SPAN_OUTPUT_CHECK,
 } from "./names.ts";
 
 /**
@@ -133,7 +134,8 @@ function sanitizeSpan(span: ReadableSpan): ReadableSpan {
     !isServerSpanName(name) &&
     !isTemporalSpanName(name) &&
     !isModelSpanName(name) &&
-    !isToolSpanName(name)
+    !isToolSpanName(name) &&
+    name !== SPAN_OUTPUT_CHECK
   ) {
     name = UNKNOWN_SPAN_NAME;
   }

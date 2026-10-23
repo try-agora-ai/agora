@@ -1,7 +1,8 @@
-import type { RunRequest } from "@agora/contracts";
+import { type RunRequest, toPublicId } from "@agora/contracts";
 import type { RunFailure } from "@agora/domain";
 import {
   ActivityCancellationType,
+  log,
   ActivityFailure,
   ApplicationFailure,
   CancellationScope,
@@ -14,6 +15,7 @@ import {
 } from "@temporalio/workflow";
 import type { RunActivities, RunEnd } from "../activities/index.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure.ts";
+import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_TIMEOUT } from "./output-check.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
 const { markRunWorking, postReply, endRun, endCancelledRun } = proxyActivities<RunActivities>({
@@ -26,6 +28,18 @@ const { markRunWorking, postReply, endRun, endCancelledRun } = proxyActivities<R
  * mudar"). The old steps go once no run started before the deploy is open.
  */
 const RUN_OUTCOMES_PATCH = "run-outcomes-37";
+
+/**
+ * #302 added the Output Checker's step after the post. A run started before it, replayed, ends right after its post,
+ * as it did; the marker is written only when the step is about to run, so a run that does not score its reply keeps
+ * the history it had.
+ */
+const OUTPUT_CHECK_PATCH = "output-check-302";
+
+const { checkReply } = proxyActivities<RunActivities>({
+  startToCloseTimeout: OUTPUT_CHECK_TIMEOUT,
+  retry: { maximumAttempts: OUTPUT_CHECK_ATTEMPTS },
+});
 
 /** The model's turn, as both versions of the run call it. */
 function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
@@ -89,9 +103,13 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
     // A turn that finished as the cancellation arrived posts its whole reply: the run did finish. #250: with what it
     // cites; a reply without citations, as every one before, posts with its text alone.
     const { sources } = generated;
-    return await settled(() =>
+    const posted = await settled(() =>
       sources === undefined ? postReply(request, generated.text) : postReply(request, generated.text, sources),
     );
+    // #302: only a reply posted whole, with what it was given to cite, is scored.
+    const scored = posted.outcome === "posted" && sources !== undefined && sources.length > 0;
+    if (scored && settings.outputCheck !== undefined && patched(OUTPUT_CHECK_PATCH)) await checkInShadow(request);
+    return posted;
   } catch (error) {
     if (!isCancellation(error) || !workflowCancelled()) throw error;
     // #37, item 2: the workflow is cancelled, so its steps from here run where the cancellation does not reach. The
@@ -102,6 +120,19 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
     });
     // The workflow ends cancelled, as Temporal was asked.
     throw error;
+  }
+}
+
+/**
+ * #302, ADR-0052: the Output Checker scores the reply already in the Room, in shadow: whatever it answers, and whether
+ * it answers at all, the run stays as it ended. Its failures are recorded by its step; one that never got there is
+ * only logged, with the run's id.
+ */
+async function checkInShadow(request: RunRequest): Promise<void> {
+  try {
+    await checkReply(request);
+  } catch (error) {
+    log.warn("output check step gave up", { runId: toPublicId("run", request.runId), cancelled: isCancellation(error) });
   }
 }
 

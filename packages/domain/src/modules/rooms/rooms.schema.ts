@@ -4,8 +4,10 @@ import {
   bigint,
   boolean,
   check,
+  doublePrecision,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -175,7 +177,8 @@ export const roomEvent = pgTable(
  * The log of audit (glossary): who did what in the workspace, only ever appended to; a trigger in the migration
  * refuses any update or delete. Its types: `owner.room_opened` (#21), an Owner opened a Room they are not a member of;
  * `access.granted` and `access.revoked` (#245), an Owner granted or revoked a person's access to a Collection
- * (ADR-0045). Ids and the time only, never the content of a message.
+ * (ADR-0045); `output_check.passed`, `output_check.flagged` and `output_check.failed` (#302, ADR-0052), the Output
+ * Checker's verdict on a run's posted reply, in shadow. Ids, codes and numbers only, never the content of a message.
  */
 export const auditEntry = pgTable(
   "audit_entry",
@@ -190,6 +193,15 @@ export const auditEntry = pgTable(
     collectionId: uuid("collection_id"),
     /** The person the action was about: who received or lost the access. */
     subjectId: uuid("subject_id"),
+    // #302: the run whose reply the Output Checker scored. No foreign key to run, for the reason of collection_id: the
+    // runs module imports this one. The entry is written after the run's post, which found the run in the workspace.
+    runId: uuid("run_id"),
+    /** How well the chunks support the reply, from 0 to 1, as the Output Checker scored it. */
+    score: doublePrecision("score"),
+    /** How long the Output Checker took to answer, or to fail. */
+    latencyMs: integer("latency_ms"),
+    /** Why the Output Checker gave no verdict: `timeout` or `error`. */
+    reason: text("reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -219,13 +231,31 @@ export const auditEntry = pgTable(
       columns: [table.workspaceId, table.subjectId],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    check("audit_entry_type_check", sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked')`),
+    check(
+      "audit_entry_type_check",
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'output_check.passed', 'output_check.flagged', 'output_check.failed')`,
+    ),
     // Each type carries what it is about, and only that.
     check(
       "audit_entry_subject_check",
-      sql`case when ${table.type} = 'owner.room_opened'
-        then ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null
-        else ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null end`,
+      sql`case when ${table.type} in ('access.granted', 'access.revoked')
+        then ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null
+        else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
+    // #302: a verdict has its run, its latency and a score from 0 to 1; a failure, its reason and no score. Only the
+    // Output Checker's entries carry these columns.
+    check(
+      "audit_entry_output_check_check",
+      sql`case when ${table.type} in ('output_check.passed', 'output_check.flagged')
+        then ${table.runId} is not null and ${table.latencyMs} >= 0 and ${table.score} between 0 and 1 and ${table.reason} is null
+        when ${table.type} = 'output_check.failed'
+        then ${table.runId} is not null and ${table.latencyMs} >= 0 and ${table.score} is null and ${table.reason} in ('timeout', 'error')
+        else ${table.runId} is null and ${table.latencyMs} is null and ${table.score} is null and ${table.reason} is null end`,
+    ),
+    // #302: one verdict per run. The activity that records it may run again (a retry after its commit): the second
+    // insert finds this one and writes nothing.
+    uniqueIndex("audit_entry_workspace_id_run_id_output_check_key")
+      .on(table.workspaceId, table.runId)
+      .where(sql`${table.type} like 'output_check.%'`),
   ],
 );

@@ -1,0 +1,67 @@
+import { toPublicId } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import type { OutputChecker } from "../../ports/output-checker.ts";
+import { insertOutputCheckEntry, type OutputCheckEntry } from "../rooms/index.ts";
+import { citeSources, type RetrievedSource } from "./citations.ts";
+import { findRun } from "./runs.repo.ts";
+
+type CheckDeps = Pick<Deps, "db" | "clock" | "logger"> & { outputChecker: OutputChecker };
+
+/** How the check went: the entry for the log of audit, and whether it was written. */
+export type OutputCheckOutcome = OutputCheckEntry & {
+  /** False when the failure was left for the next attempt, or the run had its verdict already: nothing was written. */
+  recorded: boolean;
+};
+
+/**
+ * #302, ADR-0052: the Output Checker, in shadow, scores the reply the run posted against the chunks its searches gave
+ * the model, and the verdict goes to the log of audit: `output_check.passed` (supported), `output_check.flagged`
+ * (unsupported), or `output_check.failed` when it errs or outlasts `timeoutMs`. Nothing of it reaches the Room, and
+ * the run is not touched: it is done, posted, before this starts.
+ *
+ * A failure is written only on the `lastAttempt`; before it the caller tries again. The text of the reply and of the
+ * chunks goes to the classifier only: never to a log line, nor to the outcome.
+ */
+export async function checkRunReply(
+  deps: CheckDeps,
+  auth: AuthContext,
+  input: { runId: string; text: string; sources: RetrievedSource[]; timeoutMs: number; lastAttempt: boolean },
+): Promise<Result<OutputCheckOutcome, { code: "run_not_found" }>> {
+  const run = await findRun(deps.db, auth, input.runId);
+  if (!run) return err({ code: "run_not_found" });
+  // What the Room shows: each mark points at its citation's number, as `postRunReply` wrote it.
+  const reply = citeSources(input.text, input.sources).text;
+  const signal = AbortSignal.timeout(input.timeoutMs);
+  const startedAt = deps.clock.now().getTime();
+  const elapsed = () => deps.clock.now().getTime() - startedAt;
+  let entry: OutputCheckEntry;
+  try {
+    const answer = await deps.outputChecker.check(
+      { reply, sources: input.sources.map((source) => source.snippet) },
+      { signal },
+    );
+    const type = answer.verdict === "supported" ? "output_check.passed" : "output_check.flagged";
+    entry = { type, score: answer.score, latencyMs: elapsed(), reason: null };
+  } catch {
+    // ADR-0014: the error is not logged; its message could quote what the provider read.
+    entry = { type: "output_check.failed", score: null, latencyMs: elapsed(), reason: signal.aborted ? "timeout" : "error" };
+  }
+  const fields = { runId: toPublicId("run", run.id), type: entry.type, latencyMs: entry.latencyMs };
+  if (entry.type === "output_check.failed" && !input.lastAttempt) {
+    deps.logger.warn("output check failed, trying again", { ...fields, reason: entry.reason });
+    return ok({ ...entry, recorded: false });
+  }
+  const now = deps.clock.now();
+  const recorded = await insertOutputCheckEntry(deps.db, auth, {
+    ...entry,
+    id: uuidv7(now),
+    roomId: run.roomId,
+    runId: run.id,
+    createdAt: now,
+  });
+  deps.logger.info("output check recorded", { ...fields, score: entry.score, reason: entry.reason, recorded });
+  return ok({ ...entry, recorded });
+}

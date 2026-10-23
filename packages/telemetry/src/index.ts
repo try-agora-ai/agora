@@ -11,6 +11,7 @@ export {
   startTelemetry,
   traceFields,
   traceModelCall,
+  traceOutputCheck,
   traceRequest,
   traceToolCall,
   workflowSpans,

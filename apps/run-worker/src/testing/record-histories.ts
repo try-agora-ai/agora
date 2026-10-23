@@ -88,6 +88,7 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
     postReply: async () => ({ outcome: "posted" }),
     endCancelledRun: async () => ({ outcome: "partial_posted" }),
     endRun: async (_request, outcome) => ({ outcome }),
+    checkReply: async () => undefined,
   };
 }
 
