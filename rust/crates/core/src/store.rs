@@ -161,6 +161,7 @@ pub struct DocumentWrite<'a> {
     pub kind: &'a str,
     pub source_url: Option<&'a str>,
     pub updated_at_ms: i64,
+    /// The revision, of the text and of the date (`service::text::revision`); the column kept its first name.
     pub text_hash: &'a str,
     pub text_bytes: u64,
     pub truncated: bool,

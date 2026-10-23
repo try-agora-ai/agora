@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use tracing::{Instrument, field};
 use uuid::Uuid;
 
-use super::text::{check_length, text_hash, truncate};
+use super::text::{check_length, revision, truncate};
 use super::{Core, CoreError, RevisionOf};
 use crate::contract::{RemoveDocumentRequest, RemoveDocumentResponse, UpsertDocumentRequest, UpsertDocumentResponse};
 use crate::embedder::EmbedError;
@@ -94,7 +94,7 @@ impl Core {
     ) -> Result<UpsertDocumentResponse, CoreError> {
         let (workspace, data_source, version) = (request.workspace_id, request.data_source_id, request.version);
         let (sections, text_bytes, truncated) = truncate(request.sections, self.max_text_bytes);
-        let text_hash = text_hash(self.embedder.model(), &request.title, &sections);
+        let text_hash = revision(self.embedder.model(), &request.title, &sections, request.updated_at_ms);
         let generation = store::write_generation(conn).await?;
         let existing = store::find_active_document(conn, workspace, data_source, &request.document_id).await?;
 
@@ -129,12 +129,10 @@ impl Core {
             if lost_chunks {
                 self.revision_divergence(&of, "upsert", points.of_revision);
             } else {
-                // The same text: nothing to split or embed. The parents are written to the index even when the row
-                // has them already: a move whose row write failed left them changed in Qdrant only, and this undoes it.
-                // #319: the date too, which an edit that kept the text still moves, and which the cut by time reads.
-                self.index
-                    .set_parents_and_date(workspace, doc.id, &request.parents, request.updated_at_ms)
-                    .await?;
+                // The same text and date: nothing to split or embed. The parents are written to the index even when
+                // the row has them already: a move whose row write failed left them changed in Qdrant only, and this
+                // undoes it. A new date is a new revision (#319, #323), and takes the path below without embedding.
+                self.index.set_parents(workspace, doc.id, &request.parents).await?;
                 write.chunk_count = chunk_count;
                 publish(conn, &write, version).await?;
                 if points.all != points.of_revision {

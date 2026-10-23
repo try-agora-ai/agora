@@ -407,17 +407,15 @@ impl ChunkIndex {
         })
     }
 
-    /// Changes the parents and the date of every chunk of a document, without touching the vectors.
-    pub async fn set_parents_and_date(
+    /// Changes the parents of every chunk of a document, without touching the vectors.
+    pub async fn set_parents(
         &self,
         workspace: WorkspaceId,
         document_key: Uuid,
         parents: &[String],
-        updated_at_ms: i64,
     ) -> Result<(), IndexError> {
         let mut payload = Payload::new();
         payload.insert(PARENTS_KEY, parents.to_vec());
-        payload.insert(UPDATED_AT_KEY, updated_at_ms);
         self.client
             .set_payload(
                 SetPayloadPointsBuilder::new(&self.collection, payload)
