@@ -5,6 +5,7 @@ import {
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
+  createOpenAiOutputChecker,
   createPiAgentRuntime,
   createRedis,
   createTemporalRunLauncher,
@@ -51,6 +52,14 @@ const deps = {
   agentRuntime: createPiAgentRuntime({ apiKey: config.openai.apiKey, baseUrl: config.openai.baseUrl }),
   // #250: the agent's search in the Room's Collections.
   libraryIndex: createCoreLibraryIndex(config.core),
+  // #302: the Output Checker in shadow, on the same provider and key as the agents' model; off without its model.
+  ...(config.outputCheckerModel !== undefined && {
+    outputChecker: createOpenAiOutputChecker({
+      apiKey: config.openai.apiKey,
+      baseUrl: config.openai.baseUrl,
+      model: config.outputCheckerModel,
+    }),
+  }),
   // For the sweep that launches again a run whose launch by the API was lost (ADR-0034).
   runLauncher: createTemporalRunLauncher(config.temporal),
 };

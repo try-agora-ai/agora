@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { toPublicId } from "@agora/contracts";
-import { applyMigrations, closeDb, createDb, createOpenAiModels, listRoomEvents } from "@agora/domain";
+import { applyMigrations, closeDb, createDb, createOpenAiModels, listOutputChecks, listRoomEvents } from "@agora/domain";
 import {
   collectionInRoom,
   cookiesOf,
@@ -591,6 +591,67 @@ it("a search of the agent leaves a span, a log line and a count, never the query
   expect(core.searches.map((search) => search.authorization)).toEqual([`Bearer ${CORE_TOKEN}`]);
   expect(JSON.stringify(core.searches)).toContain(query);
   expect(JSON.stringify(openai.requests)).toContain("zzcanary-chunk-text");
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});
+
+// fails if: the Output Checker's verdict leaves no span with the verdict, the score, the latency and the run's id, no
+// log line, or no count and latency; or the reply or a chunk, which the classifier did get, reaches the telemetry or
+// the logs (#302, ADR-0014)
+it("the Output Checker's verdict leaves a span, a log line and a count, never the reply nor a chunk", async () => {
+  const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
+    { kind: "tool_call", name: "search_library", args: { query: "when do we ship" }, usage: { input: 100, output: 10 } },
+    { kind: "citing_reply", text: reply, usage: { input: 1000, output: 500 } },
+    { kind: "json", text: '{"verdict":"unsupported","score":0.3}' },
+  );
+  const { dataSourceId } = await collectionInRoom(deps, owner, roomId, {
+    name: "Launch",
+    source: { name: "Acme Notion", kind: "notion" },
+    documents: [],
+  });
+  const core = await fakeCoreSearch(dataSourceId, { title: "Launch plan", text: "zzcanary-chunk-text" });
+  const worker = await startWorker({
+    CORE_URL: core.url,
+    CORE_RUN_WORKER_TOKEN: CORE_TOKEN,
+    OUTPUT_CHECKER_MODEL: "gpt-4.1-mini",
+  });
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  const [runId = ""] = await runIds();
+  await expect
+    .poll(() => listOutputChecks(deps, owner, { runId: runId.replace(/^run_/, "") }), { timeout: 30_000 })
+    .toEqual([{ type: "output_check.flagged", score: 0.3, latencyMs: expect.any(Number), reason: null }]);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const span = receiver.spans.find((s) => s.name === "output_check");
+  expect(span).toMatchObject({
+    service: "agora-run-worker-test",
+    attributes: {
+      "agora.output_check.verdict": "flagged",
+      "agora.output_check.score": 0.3,
+      "agora.output_check.latency_ms": expect.any(Number),
+      "agora.run.id": runId,
+    },
+  });
+  expect(worker.stdout.find((line) => line.msg === "output check recorded")).toMatchObject({
+    runId,
+    type: "output_check.flagged",
+    score: 0.3,
+    recorded: true,
+  });
+  const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
+  expect(metrics.join("\n")).toContain("agora.output_check.count");
+  expect(metrics.join("\n")).toContain("agora.output_check.duration");
+  // The classifier got the model's own key, the reply and the chunk: the canaries are absent from the telemetry
+  // because they were kept out of it.
+  const checked = openai.requests.at(-1);
+  expect(checked?.authorization).toBe("Bearer test-key");
+  expect(checked?.body).toMatchObject({ model: "gpt-4.1-mini" });
+  expect(JSON.stringify(checked?.body)).toContain(reply);
+  expect(JSON.stringify(checked?.body)).toContain("zzcanary-chunk-text");
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);

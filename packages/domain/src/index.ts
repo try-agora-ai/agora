@@ -6,6 +6,7 @@ export { createCoreLibraryIndex } from "./adapters/core/core-library-index.ts";
 export { createVaultConnectionCredentials } from "./adapters/credentials/vault-connection-credentials.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
+export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
