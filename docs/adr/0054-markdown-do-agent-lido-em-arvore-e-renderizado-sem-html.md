@@ -14,6 +14,8 @@ Os modelos respondem em Markdown (títulos, listas, negrito, links, tabelas), e 
 - HTML cru (`html` na árvore) aparece como o texto que é. Imagem aparece como a descrição (`alt`): imagens estão fora do escopo da #314, e carregar um endereço que o modelo escreveu entregaria a leitura da Room a um terceiro.
 - Um link só vira `<a>` se o endereço for `http:` ou `https:`, e abre noutra aba sem `opener` nem `Referer`, como as citações. `javascript:`, `data:` e endereço sem esquema mostram só o texto.
 - As marcas `:cite[n]` são procuradas nos nós de texto da árvore, com o mesmo `piecesOf` de antes: uma marca dentro de código continua código, e uma de número que a resposta não cita fica como está escrita.
+- Definições de referência (`[1]: https://…`) não são lidas: a construção `definition` do micromark fica desligada, e a definição aparece como o texto que o modelo escreveu. Lida, uma definição de rótulo numérico transformaria o `[1]` de `:cite[1]` num link para o endereço dela, no lugar da fonte do run. Por isso também `[texto][rótulo]` fica como texto; os modelos escrevem links em linha.
+- Item de lista "frouxa" (com linha em branco entre os itens) separa os parágrafos por margem e continua `display: list-item`: um item `flex` não desenha o número nem o marcador.
 - Uma quebra de linha simples continua quebrando a linha (`whitespace-pre-line`), como o balão fazia antes; o CommonMark a trataria como espaço.
 - Tabela larga rola dentro do balão, que mantém a largura máxima (#111).
 - A mensagem de pessoa não muda: texto com as menções, sem Markdown.
@@ -27,13 +29,13 @@ Os modelos respondem em Markdown (títulos, listas, negrito, links, tabelas), e 
 
 ## Consequências
 
-- O pacote da web cresce com o parser: o `vite build` passou de 1.105,7 KB (305,0 KB com gzip) para 1.230,0 KB (339,4 KB com gzip), medido em 2026-10-23.
+- O pacote da web cresce com o parser em 114,7 KB (32,2 KB com gzip): o `index-*.js` do `vite build` (`bun run --filter @agora/web build`) tem 1.114,87 KB (307,17 KB com gzip) com o `message-bubble.tsx` da base (`07d5097`) e 1.229,61 KB (339,32 KB com gzip) com o deste ADR, medido em 2026-10-23 no mesmo worktree, trocando só esse arquivo.
 - Um nó que o `MessageMarkdown` não conhece (de uma extensão futura) não aparece; quem acrescentar uma extensão acrescenta o nó.
 - Notas de rodapé do GFM aparecem como o texto `[^n]`, sem link.
 
 ## Como é conferido
 
-`apps/web/src/components/agora/message-markdown.test.tsx` (formatação, `<script>` e `<img onerror>` como texto, link `javascript:`, citação em lista e em tabela, mensagem de pessoa, tabela larga) e a jornada "an agent's reply written in Markdown reads formatted in the Room" em `e2e/room-viva.spec.ts`. O `bun run check:deps` recusa um parser novo na web sem uma linha em `scripts/check-deps.mjs`.
+`apps/web/src/components/agora/message-markdown.test.tsx` (formatação, `<script>` e `<img onerror>` como texto, link `javascript:`, citação em lista e em tabela, definição de referência que não toma o lugar da citação em parágrafo, lista, tabela e citação em bloco, mensagem de pessoa, tabela larga) e as jornadas "an agent's reply written in Markdown reads formatted in the Room" e "an agent's list with blank lines between its items keeps its numbers and bullets" (estilo calculado no Chromium) em `e2e/room-viva.spec.ts`. O `bun run check:deps` recusa um parser novo na web sem uma linha em `scripts/check-deps.mjs`.
 
 ## Quando rever
 

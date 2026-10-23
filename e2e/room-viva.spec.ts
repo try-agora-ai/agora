@@ -323,6 +323,33 @@ test("an agent's reply written in Markdown reads formatted in the Room", async (
   await context.close();
 });
 
+const LOOSE_LISTS = ["1. Freeze the scope", "", "2. Warn support", "", "- Julia", "", "- Igor"].join("\n");
+
+// fails if: a list with blank lines between its items loses its numbers and bullets, which only the browser's styles show
+test("an agent's list with blank lines between its items keeps its numbers and bullets", async ({ browser }) => {
+  const { page, context } = await signedIn(browser, "Igor Santos");
+  await page.goto(await demoRoomPath(page));
+  model.willAnswer({ kind: "reply", text: LOOSE_LISTS });
+
+  await mentionAtlas(page, "liste os passos");
+
+  const reply = conversation(page).locator('[data-actor="agent"]').getByTestId("message-text").last();
+  await expect(reply.getByRole("listitem")).toHaveText(["Freeze the scope", "Warn support", "Julia", "Igor"]);
+  // An item draws its marker only while it is displayed as a list item.
+  const markers = await reply
+    .getByRole("listitem")
+    .evaluateAll((items) =>
+      items.map((item) => [getComputedStyle(item).display, getComputedStyle(item).listStyleType]),
+    );
+  expect(markers).toEqual([
+    ["list-item", "decimal"],
+    ["list-item", "decimal"],
+    ["list-item", "disc"],
+    ["list-item", "disc"],
+  ]);
+  await context.close();
+});
+
 // fails if: a person of another workspace can open the demo Room by its address
 test("a person outside the demo workspace cannot open the Room", async ({ browser }) => {
   const igor = await signedIn(browser, "Igor Santos");

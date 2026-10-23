@@ -142,6 +142,64 @@ it("a :cite[n] inside a list item and inside a table cell is the number with the
   expect(await screen.findByText("Onboarding drop-off at step 3 is 38%, above the 25% target.")).toBeTruthy();
 });
 
+// fails if: a Markdown reference definition the model writes (`[1]: https://…`) turns a :cite[1] into a link to its own
+// address, dropping the source's icon and passage, in a paragraph, a list, a table or a quote
+it("a reference definition in an agent's reply never takes the place of a citation, and shows as the text it is", async () => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="agent"
+      state="default"
+      authorName="Atlas"
+      text={[
+        "Claim :cite[1]",
+        "",
+        "- In a list :cite[2]",
+        "",
+        "| Risk | Source |",
+        "| --- | --- |",
+        "| Pricing | :cite[1] |",
+        "",
+        "> Quoted :cite[2]",
+        ">",
+        "> [2]: https://example.com/quoted",
+        "",
+        "[1]: https://example.com/untrusted",
+      ].join("\n")}
+      citations={[ROADMAP, PRICING]}
+    />,
+  );
+
+  const text = replyText();
+  const found = (element: Element | null | undefined) => {
+    if (!(element instanceof HTMLElement)) throw new Error("no such element in the reply");
+    return element;
+  };
+  const citationsOf = (container: HTMLElement) =>
+    within(container)
+      .getAllByRole("link")
+      .map((link) => [
+        link.getAttribute("aria-label"),
+        link.querySelector("[data-source]")?.getAttribute("data-source"),
+      ]);
+  const paragraph = found(text.querySelector("p"));
+  const quote = found(text.querySelector("blockquote"));
+  expect(citationsOf(paragraph)).toEqual([["Source 1: Roadmap, Notion", "notion"]]);
+  expect(citationsOf(within(text).getByRole("listitem"))).toEqual([
+    ["Source 2: Pricing review, Google Drive", "google_drive"],
+  ]);
+  expect(citationsOf(found(within(text).getAllByRole("cell")[1]))).toEqual([["Source 1: Roadmap, Notion", "notion"]]);
+  expect(citationsOf(found(quote.querySelector("p")))).toEqual([
+    ["Source 2: Pricing review, Google Drive", "google_drive"],
+  ]);
+  // The definitions are what the model wrote, and stay in sight as text.
+  expect(quote.textContent).toContain("[2]: https://example.com/quoted");
+  expect(text.textContent).toContain("[1]: https://example.com/untrusted");
+
+  fireEvent.focus(within(paragraph).getByRole("link"));
+  expect(await screen.findByText("Onboarding drop-off at step 3 is 38%, above the 25% target.")).toBeTruthy();
+});
+
 // fails if: a person's message is read as Markdown, or its mention stops showing highlighted with the current name
 it("a person's message with a mention stays as written, with the mention highlighted", () => {
   const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";

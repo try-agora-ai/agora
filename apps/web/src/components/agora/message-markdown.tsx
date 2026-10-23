@@ -1,4 +1,4 @@
-import type { Nodes, Root, RootContent, Table } from "mdast";
+import type { Nodes, RootContent, Table } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -8,11 +8,7 @@ import { type CitedSource, piecesOf } from "@/lib/citations.ts";
 import { cn } from "@/lib/utils.ts";
 import { Citation, openInNewTab } from "./citation.tsx";
 
-type Context = {
-  citations: ReadonlyMap<number, CitedSource>;
-  /** The link definitions of the reply (`[brief]: https://…`), for the links that point at them by label. */
-  definitions: ReadonlyMap<string, string>;
-};
+type Context = { citations: ReadonlyMap<number, CitedSource> };
 
 /** Only a web address becomes a link: `javascript:`, `data:` and an address without a scheme stay as their text. */
 function safeHref(url: string): string | null {
@@ -137,7 +133,8 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
     }
     case "listItem":
       return (
-        <li key={key} className={cn(!tight && "flex flex-col gap-2")}>
+        // #314: a flex item draws no marker, so a loose item spaces its paragraphs with margins and stays a list item.
+        <li key={key} className={cn(!tight && "space-y-2")}>
           {node.checked != null && (
             <input type="checkbox" checked={node.checked} disabled aria-label="Done" className="mr-1.5 align-middle" />
           )}
@@ -156,17 +153,9 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
         </a>
       );
     }
-    case "linkReference": {
-      const url = context.definitions.get(node.identifier);
-      const href = url === undefined ? null : safeHref(url);
-      return href === null ? (
-        children(node, context, key)
-      ) : (
-        <a key={key} href={href} {...openInNewTab} className="text-primary underline underline-offset-2">
-          {children(node, context, key)}
-        </a>
-      );
-    }
+    case "linkReference":
+      // Never produced: with no definitions, `[text][label]` is read as text. Its words stay, never a link.
+      return children(node, context, key);
     case "image":
     case "imageReference":
       return node.alt ?? "";
@@ -181,23 +170,18 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
           {children(node, context, key)}
         </div>
       );
-    case "definition":
-      return null;
     default:
       // The rest (front matter, math, MDX) is not read with these extensions; show nothing rather than guess.
       return null;
   }
 }
 
-function definitionsOf(root: Root): Map<string, string> {
-  const found = new Map<string, string>();
-  const visit = (node: Nodes) => {
-    if (node.type === "definition" && !found.has(node.identifier)) found.set(node.identifier, node.url);
-    if ("children" in node) for (const child of node.children) visit(child);
-  };
-  visit(root);
-  return found;
-}
+/**
+ * ADR-0054: reference definitions (`[1]: https://…`) are not read, so they show as the text the model wrote. Read, a
+ * definition labelled with a number would turn the `[1]` of `:cite[1]` into a link to its own address, in place of the
+ * run's source.
+ */
+const NO_DEFINITIONS = { disable: { null: ["definition"] } };
 
 /**
  * #314: the text of an agent's reply read as Markdown (GitHub's flavor, as the models write it) into a tree that is
@@ -205,13 +189,13 @@ function definitionsOf(root: Root): Map<string, string> {
  * the same tree.
  */
 export function MessageMarkdown({ text, citations }: { text: string; citations: CitedSource[] }) {
-  const root = useMemo(() => fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }), [text]);
+  const root = useMemo(
+    () => fromMarkdown(text, { extensions: [gfm(), NO_DEFINITIONS], mdastExtensions: [gfmFromMarkdown()] }),
+    [text],
+  );
   const context = useMemo(
-    () => ({
-      citations: new Map(citations.map((source) => [source.number, source])),
-      definitions: definitionsOf(root),
-    }),
-    [citations, root],
+    () => ({ citations: new Map(citations.map((source) => [source.number, source])) }),
+    [citations],
   );
   return renderNode(root, context, "0");
 }
