@@ -27,6 +27,8 @@ const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linu
 
 const handbook = { id: "notion-0f3c1e2a-1111-4c1a-9a1e-000000000001", kind: "page" as const, title: "Handbook" };
 const tasks = { id: "notion-database-0f3c1e2a-2222-4c1a-9a1e-000000000002", kind: "database" as const, title: "Tasks" };
+// No Connection has this id: a member is refused for it as for one that exists, so the 403 tells nothing of either.
+const NO_CONNECTION = "connection_0199e5c2-7f3a-7b4c-8d5e-000000000000";
 
 const sendJson = (app: App, session: Headers, method: string, path: string, body: unknown) =>
   app.request(path, {
@@ -280,8 +282,8 @@ const children = (app: App, session: Headers, connection: string, node: { id: st
 const documents = (app: App, session: Headers, connection: string, query: Record<string, string>) =>
   app.request(`/library/connections/${connection}/documents?${new URLSearchParams(query)}`, { headers: session });
 
-// fails if: the choice of what to sync cannot open a root into what is under it, a member opens it, or an Owner of
-// another workspace learns the Connection exists (#298)
+// fails if: the choice of what to sync cannot open a root into what is under it, a member opens it or learns from the
+// refusal whether the Connection exists, or an Owner of another workspace learns it exists (#298)
 it("an Owner opens a root into what is under it; a member is refused, and another workspace gets 404", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -298,6 +300,7 @@ it("an Owner opens a root into what is under it; a member is refused, and anothe
     ConnectionChildListResponse,
   );
   const refused = await expectJson(await children(app, member.session, connection, handbook), 403, Problem);
+  const refusedMissing = await expectJson(await children(app, member.session, NO_CONNECTION, handbook), 403, Problem);
   const elsewhere = await expectJson(await children(app, other.session, connection, handbook), 404, Problem);
   const unseen = await expectJson(
     await children(app, owner.session, connection, { id: "notion-0f3c1e2a-9999-4c1a-9a1e-000000000009", kind: "page" }),
@@ -306,11 +309,17 @@ it("an Owner opens a root into what is under it; a member is refused, and anothe
   );
 
   expect(opened).toEqual({ children: [holidays, tasks] });
-  expect([refused.code, elsewhere.code, unseen.code]).toEqual(["forbidden", "not_found", "node_not_found"]);
+  expect([refused.code, refusedMissing.code, elsewhere.code, unseen.code]).toEqual([
+    "forbidden",
+    "forbidden",
+    "not_found",
+    "node_not_found",
+  ]);
 });
 
 // fails if: the Connection's page cannot list its cut and skipped documents by name and the place they sit in, page by
-// page, a member reads them, or an Owner of another workspace learns the Connection exists (#298)
+// page, a member reads them or learns from the refusal whether the Connection exists, or an Owner of another workspace
+// learns it exists (#298)
 it("an Owner reads the cut and the skipped of a Connection, named by the Core, page by page; others are refused", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -359,6 +368,11 @@ it("an Owner reads the cut and the skipped of a Connection, named by the Core, p
     ConnectionDocumentListResponse,
   );
   const refused = await expectJson(await documents(app, member.session, connection, { list: "cut" }), 403, Problem);
+  const refusedMissing = await expectJson(
+    await documents(app, member.session, NO_CONNECTION, { list: "cut" }),
+    403,
+    Problem,
+  );
   const elsewhere = await expectJson(await documents(app, other.session, connection, { list: "cut" }), 404, Problem);
 
   expect(first.documents).toEqual([
@@ -370,7 +384,7 @@ it("an Owner reads the cut and the skipped of a Connection, named by the Core, p
     nextCursor: null,
   });
   expect(skipped).toEqual({ documents: [], nextCursor: null });
-  expect([refused.code, elsewhere.code]).toEqual(["forbidden", "not_found"]);
+  expect([refused.code, refusedMissing.code, elsewhere.code]).toEqual(["forbidden", "forbidden", "not_found"]);
 });
 
 // fails if: a Connection that needs reconnecting does not say since when (#298)
