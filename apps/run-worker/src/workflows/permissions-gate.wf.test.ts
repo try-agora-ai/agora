@@ -17,7 +17,7 @@ import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createActivities } from "../activities/index.ts";
 import type { RunSettings } from "../config.ts";
-import { defaultSettings, runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { defaultSettings, heartbeatThrottleMs, runWorkerFor, startTemporal } from "../testing/temporal.ts";
 import { workflowsPath } from "../worker.ts";
 
 // #305: the gate's G0 and G5. The run keeps the version of the Room's permissions it generated with, the post enters
@@ -324,6 +324,8 @@ it("a cancelled run's partial text, generated before a Collection left the Room,
     namespace: env.namespace ?? "default",
     taskQueue: RUN_TASK_QUEUE,
     workflowsPath,
+    // As the run worker: the cancellation reaches the model's turn at its next heartbeat.
+    maxHeartbeatThrottleInterval: heartbeatThrottleMs(),
     activities: {
       ...activities,
       beginGeneration: async (...args: Parameters<typeof activities.beginGeneration>) => {
