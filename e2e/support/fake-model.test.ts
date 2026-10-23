@@ -70,8 +70,10 @@ test("the fake model asks for a tool, then replies from the chunks the tool retu
       status: "completed",
     });
 
+    // #319: the tag also says when the document changed and where it is.
     const output =
-      '<chunk ref="k3x" title="Partner terms" source="google_drive">\nPartners get a 10% discount.\n</chunk>';
+      '<chunk ref="k3x" title="Partner terms" source="google_drive" updated="2026-10-20T10:00:00.000Z" ' +
+      'connection="Google Drive (admin@acme.test)" path="Sales">\nPartners get a 10% discount.\n</chunk>';
     const body = {
       input: [
         { type: "function_call", call_id: "call_1" },

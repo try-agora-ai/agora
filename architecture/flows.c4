@@ -32,7 +32,7 @@ views {
       notes 'O agent decide o que buscar, como na Dust. Não tem outro caminho até os dados além das tools.'
     }
     agora.runWorker.toolGateway -> agora.runWorker.retrievalTools 'credencial do run: permissões v4 da Room'
-    agora.runWorker.retrievalTools -> agora.core.search 'busca filtrada pelas Collections da Room'
+    agora.runWorker.retrievalTools -> agora.core.search 'busca filtrada pelas Collections da Room e, se o agent pedir, por período (#319)'
     agora.core.search -> llm 'embedding da consulta'
     agora.core.search -> agora.qdrant 'filtro dentro da busca'
     agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'G2: rotula ou retém o resultado'

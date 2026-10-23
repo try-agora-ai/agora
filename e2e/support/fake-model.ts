@@ -18,7 +18,8 @@ export type FakeModelAnswer =
   /** An error status, as a provider that is down answers (503) or one that refuses the request (401). */
   | { kind: "status"; status: number };
 
-const CHUNK = /<chunk ref="([^"]+)" title="([^"]*)" source="([^"]+)">\n([\s\S]*?)\n<\/chunk>/g;
+// #319: after the source come the date and the place of the document, which the fake does not read.
+const CHUNK = /<chunk ref="([^"]+)" title="([^"]*)" source="([^"]+)"[^>]*>\n([\s\S]*?)\n<\/chunk>/g;
 
 /** The chunks in the results of the tools a request carries back to the model: its `function_call_output` items. */
 function chunksOf(body: unknown): ReadChunk[] {
