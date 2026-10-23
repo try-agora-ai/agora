@@ -2,7 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN } from "../testing/render-app.tsx";
 
-const NO_FILES = { status: 200, body: { files: [] } };
+const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a5d1", name: "Ana Lima" };
+const NO_FILES = { status: 200, body: { files: [], connectedBy: null, connectedAt: null } };
 
 afterEach(() => {
   vi.useRealTimers();
@@ -17,6 +18,7 @@ const file = (name: string, overrides: Record<string, unknown>) => ({
   textBytes: 40_000,
   failureCode: null,
   createdAt: "2026-10-22T09:00:00.000Z",
+  uploadedBy: ANA,
   ...overrides,
 });
 type Reply = { status: number; body: unknown };
@@ -72,7 +74,14 @@ it("an upload shows Uploading, then the file waits to be indexed and is read aga
       "/api/rooms": NO_ROOMS,
       "/api/library/files": [
         NO_FILES,
-        { status: 200, body: { files: [{ ...queued, status: "indexed", textBytes: 9_000 }] } },
+        {
+          status: 200,
+          body: {
+            connectedBy: ANA,
+            connectedAt: "2026-10-03T12:00:00.000Z",
+            files: [{ ...queued, status: "indexed", textBytes: 9_000 }],
+          },
+        },
       ],
       "POST /api/library/files": new Promise<Reply>((resolve) => {
         answer = resolve;
@@ -91,9 +100,9 @@ it("an upload shows Uploading, then the file waits to be indexed and is read aga
 
   await waitFor(() => expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent("Queued"));
   expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent(
-    "220 KB · Uploaded just nowQueuedWaiting to be indexed",
+    "220 KB · Uploaded by Ana Lima just nowQueuedWaiting to be indexed",
   );
-  expect(screen.getByText("1 file")).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 22, 2026 · 1 file")).toBeVisible();
   await vi.advanceTimersByTimeAsync(5_000);
   await waitFor(() =>
     expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent("IndexedSearchable"),
@@ -101,7 +110,8 @@ it("an upload shows Uploading, then the file waits to be indexed and is read aga
   expect(api.requests.filter((request) => request === "POST /api/library/files")).toHaveLength(1);
 });
 
-// fails if: a refusal of the API is lost, or a file cut or failed does not say why
+// fails if: a refusal of the API is lost, a file cut or failed does not say why, or Files does not say who sent each
+// file and who connected it (#298)
 it("the API's refusal names the file, and each file says how its text stands", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-22T12:00:00.000Z"));
@@ -112,6 +122,8 @@ it("the API's refusal names the file, and each file says how its text stands", a
       "/api/library/files": {
         status: 200,
         body: {
+          connectedBy: ANA,
+          connectedAt: "2026-10-03T12:00:00.000Z",
           files: [
             file("sales-playbook.docx", {}),
             file("support-tickets-2025.txt", {
@@ -148,10 +160,12 @@ it("the API's refusal names the file, and each file says how its text stands", a
       .getAllByRole("listitem")
       .map((row) => row.textContent),
   ).toEqual([
-    "sales-playbook.docx1.8 MB · Uploaded todayIndexedSearchable",
-    "support-tickets-2025.txt9.6 MB · Uploaded yesterdayIndexed · cutOver the text limit: only the first 2 MB of text is searchable.",
-    "signed-contract-scan.pdf1.8 MB · Uploaded yesterdayFailedNo text found. Scanned PDFs aren't supported.",
+    "sales-playbook.docx1.8 MB · Uploaded by Ana Lima todayIndexedSearchable",
+    "support-tickets-2025.txt9.6 MB · Uploaded by Ana Lima yesterdayIndexed · cutOver the text limit: only the first 2 MB of text is searchable.",
+    "signed-contract-scan.pdf1.8 MB · Uploaded by Ana Lima yesterdayFailedNo text found. Scanned PDFs aren't supported.",
   ]);
+  // #298: who connected Files, with the first file, and how many it holds.
+  expect(screen.getByText("Connected by Ana Lima on Oct 3, 2026 · 3 files")).toBeVisible();
 
   fireEvent.change(screen.getByLabelText("Choose files to upload"), {
     target: { files: [fileOf("notes.txt", 2_000)] },
@@ -201,7 +215,14 @@ it("a list asked before an upload does not hide the uploaded file, and the list 
         new Promise<Reply>((resolve) => {
           first = resolve;
         }),
-        { status: 200, body: { files: [{ ...queued, status: "indexed", textBytes: 5 }] } },
+        {
+          status: 200,
+          body: {
+            connectedBy: ANA,
+            connectedAt: "2026-10-03T12:00:00.000Z",
+            files: [{ ...queued, status: "indexed", textBytes: 5 }],
+          },
+        },
       ],
       "POST /api/library/files": { status: 202, body: queued },
     },
@@ -224,4 +245,63 @@ it("a list asked before an upload does not hide the uploaded file, and the list 
     expect(screen.getByRole("listitem", { name: "notes.txt" })).toHaveTextContent("IndexedSearchable"),
   );
   expect(api.requests.filter((request) => request === "GET /api/library/files")).toHaveLength(2);
+});
+
+// fails if: an upload does not show how much of the file went out, in percent of its size, as it goes (#298)
+it("an upload shows the percentage of the file sent as it goes, and who sends it", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-22T12:00:00.000Z"));
+  let answer: (reply: Reply) => void = () => undefined;
+  const size = 18 * 1024 * 1024;
+  const deck = file("q3-board-deck.pptx", {
+    status: "queued",
+    sizeBytes: size,
+    textBytes: null,
+    createdAt: "2026-10-22T12:00:00.000Z",
+  });
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/files": NO_FILES,
+      "POST /api/library/files": new Promise<Reply>((resolve) => {
+        answer = resolve;
+      }),
+    },
+    "/library/connections/files",
+  );
+
+  fireEvent.change(await screen.findByLabelText("Choose files to upload"), {
+    target: { files: [fileOf("q3-board-deck.pptx", size)] },
+  });
+  const sending = await screen.findByRole("listitem", { name: "q3-board-deck.pptx" });
+  await waitFor(() => expect(api.uploads).toHaveLength(1));
+  act(() => api.uploads[0]?.(7_927_235, size));
+
+  expect(sending).toHaveTextContent("18 MB · Uploaded by Ada Lovelace just nowUploading42% of 18 MB");
+  expect(within(sending).getByRole("progressbar", { name: "Uploading q3-board-deck.pptx" })).toHaveAttribute(
+    "aria-valuenow",
+    "42",
+  );
+  await act(async () => answer({ status: 202, body: deck }));
+  await waitFor(() => expect(screen.getByRole("listitem", { name: "q3-board-deck.pptx" })).toHaveTextContent("Queued"));
+});
+
+// fails if: the row of Files in Connections does not say who connected it with the first file, and when (#298)
+it("the row of Files says who connected it, with the first file", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [] } },
+      "/api/library/files": {
+        status: 200,
+        body: { connectedBy: ANA, connectedAt: "2026-10-03T12:00:00.000Z", files: [file("sales-playbook.docx", {})] },
+      },
+    },
+    "/library/connections",
+  );
+
+  const row = await screen.findByRole("listitem", { name: "Files" });
+  expect(within(row).getByText("Connected by Ana Lima on Oct 3, 2026")).toBeVisible();
 });

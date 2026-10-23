@@ -14,12 +14,17 @@ const IMAGES = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "bmp
 
 const extensionOf = (name: string) => /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase();
 
+/** #298: a name of a picture, which the Library does not take, by its extension. */
+export const isImageName = (name: string) => {
+  const extension = extensionOf(name);
+  return extension !== undefined && IMAGES.has(extension);
+};
+
 /** Why the screen does not send `file`, as the design says it (Over 50 MB, Unsupported type); `null` to send it. */
 export function refusalOf(file: File): string | null {
   const extension = extensionOf(file.name);
   if (extension === undefined || !EXTENSIONS.includes(extension)) {
-    const why =
-      extension !== undefined && IMAGES.has(extension) ? "images aren't supported" : "its type isn't supported";
+    const why = isImageName(file.name) ? "images aren't supported" : "its type isn't supported";
     return `${file.name} wasn't uploaded: ${why}. Upload ${TYPES_TEXT} files.`;
   }
   if (file.size > MAX_FILE_BYTES) {
@@ -36,6 +41,10 @@ export function uploadedText(at: Date, now: Date): string {
   if (dayOf(at) === dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return "yesterday";
   return `on ${at.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}`;
 }
+
+/** "Uploaded by Ana Lima ", or "Uploaded " for a file whose sender was not kept (#298): what comes before when. */
+export const uploadedByText = (by: { name: string | null } | null) =>
+  by === null ? "Uploaded " : `Uploaded by ${by.name ?? "a former member"} `;
 
 /** Why a file failed, from its code (never a message). */
 export function failureTextOf(file: LibraryFileResponse): string {

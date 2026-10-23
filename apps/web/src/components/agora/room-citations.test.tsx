@@ -192,8 +192,8 @@ it("a citation of a document deleted at the source says so and opens nothing; ea
           {
             seq: 2,
             citations: [
-              { number: 1, location: "Product wiki", deletedAtSource: true },
-              { number: 2, location: "agora-admin@acme.test", deletedAtSource: false },
+              { number: 1, location: "Product wiki", deletedAtSource: true, uploadedBy: null },
+              { number: 2, location: "agora-admin@acme.test", deletedAtSource: false, uploadedBy: null },
             ],
           },
         ],
@@ -229,7 +229,11 @@ it("after the reading of the citations fails, the next message of the Room asks 
     { status: 500, body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" } },
     {
       status: 200,
-      body: { messages: [{ seq: 2, citations: [{ number: 1, location: "Product wiki", deletedAtSource: true }] }] },
+      body: {
+        messages: [
+          { seq: 2, citations: [{ number: 1, location: "Product wiki", deletedAtSource: true, uploadedBy: null }] },
+        ],
+      },
     },
   ]);
   const article = await replyText();
@@ -256,4 +260,25 @@ it("after the reading of the citations fails, the next message of the Room asks 
   ).toBeTruthy();
   expect(within(article).queryByRole("link", { name: /^Source 1:/ })).toBeNull();
   expect(api.requests.filter((request) => request.includes("/citations"))).toEqual([`GET ${STATES}`, `GET ${STATES}`]);
+});
+
+// fails if: the citation of a file sent does not say who sent it, in the card and in the list of sources (#298)
+it("a citation of a file sent says who sent it", async () => {
+  renderReply(
+    { text: "There is no runbook yet :cite[3].", citations: [SUPPORT] },
+    {
+      status: 200,
+      body: {
+        messages: [
+          { seq: 2, citations: [{ number: 3, location: null, deletedAtSource: false, uploadedBy: "Ana Souza" }] },
+        ],
+      },
+    },
+  );
+
+  const article = await replyText();
+  const sources = within(article).getByRole("region", { name: "Sources" });
+  await waitFor(() =>
+    expect(within(sources).getByRole("listitem").textContent).toBe("3Support plan.pdfFiles · Uploaded by Ana Souza"),
+  );
 });
