@@ -122,8 +122,18 @@ export async function listRoomsOfCaller(db: Db, auth: AuthContext): Promise<Arra
     .orderBy(desc(room.createdAt), desc(room.id));
 }
 
+/** The Room's name in the caller's workspace; none when it is not one of its Rooms. */
+export async function findRoomName(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string | undefined> {
+  const [row] = await db
+    .select({ name: room.name })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .limit(1);
+  return row?.name;
+}
+
 export async function listMembers(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   roomId: string,
 ): Promise<Array<{ userId: string; role: RoomRole }>> {
@@ -762,8 +772,8 @@ export async function findCollectionsAnsweredWith(db: Db | Tx, auth: AuthContext
   return rows.map((row) => row.collectionId);
 }
 
-/** A message of the log as a run reads it: who wrote it and its text. */
-export type RoomMessage = { seq: number; author: RoomEventAuthor; text: string };
+/** A message of the log as a run reads it: who wrote it, when (#315) and its text. */
+export type RoomMessage = { seq: number; author: RoomEventAuthor; createdAt: Date; text: string };
 
 /**
  * The messages of the Room with seq up to `upTo`, the newest first, `limit` at a time: what a run reads back from
@@ -790,7 +800,9 @@ export async function listMessagesUpTo(
   return rows
     .map(toRoomEvent)
     .flatMap((event) =>
-      event.type === "message.posted" ? [{ seq: event.seq, author: event.author, text: event.payload.text }] : [],
+      event.type === "message.posted"
+        ? [{ seq: event.seq, author: event.author, createdAt: event.createdAt, text: event.payload.text }]
+        : [],
     );
 }
 

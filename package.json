@@ -16,7 +16,10 @@
     "db:migrate": "bun run --cwd apps/api db:migrate",
     "db:seed": "bun run --cwd apps/api db:seed",
     "demo:seed": "bun run --cwd apps/api demo:seed",
+    "demo:seed:library": "bun run --cwd apps/api demo:seed:library",
     "demo:model": "node e2e/demo-model.ts",
+    "proof:sources": "bun run --cwd apps/connectors proof:sources",
+    "proof:login": "bun run --cwd apps/connectors proof:login",
     "lint": "biome ci --error-on-warnings .",
     "format": "biome check --write .",
     "check:node": "node scripts/check-node.mjs",
@@ -44,6 +47,7 @@
   },
   "devDependencies": {
     "@agora/domain": "workspace:*",
+    "@agora/telemetry": "workspace:*",
     "@biomejs/biome": "catalog:",
     "@playwright/test": "catalog:",
     "@temporalio/testing": "catalog:",

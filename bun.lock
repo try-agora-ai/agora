@@ -6,6 +6,7 @@
       "name": "agora",
       "devDependencies": {
         "@agora/domain": "workspace:*",
+        "@agora/telemetry": "workspace:*",
         "@biomejs/biome": "catalog:",
         "@playwright/test": "catalog:",
         "@temporalio/testing": "catalog:",

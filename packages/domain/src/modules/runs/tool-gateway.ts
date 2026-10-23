@@ -15,11 +15,15 @@ const SEARCH_LIBRARY = "search_library";
 /** How many chunks a search gives the model: enough to answer, few enough for the context. A starting value. */
 const SEARCH_TOP_K = 8;
 
-/** What the run tells the model when it can search: how to mark what it cites (D15 of epic #2). */
+/** What the run tells the model when it can search: how to mark what it cites (D15 of epic #2), and when to search. */
 const CITATION_INSTRUCTIONS = [
   `You can search the documents of this Room with the tool ${SEARCH_LIBRARY}. Each chunk it returns has a ref.`,
   "When your reply uses a chunk, cite it right after the sentence it supports, as :cite[ref], or :cite[ref1,ref2]",
   "for several. Cite only refs the tool gave you in this conversation, and never write a citation another way.",
+  // #315: as Dust's guidelines, what to do before stating something of the sources and when they do not have it.
+  `Before you state anything that should come from the Room's documents, search them with ${SEARCH_LIBRARY}.`,
+  "When the search does not bring the answer, say that you did not find it in the Room's Collections, and do not",
+  "make it up.",
 ].join(" ");
 
 /** A short ref, as Dust gives its chunks: three letters or digits, few tokens for the model to copy. */

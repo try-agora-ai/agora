@@ -3,11 +3,14 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries, findAgentVersionById } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
-import { listMessagesUpTo, type RoomMessage } from "../rooms/index.ts";
+import { findRoomRoster, listMessagesUpTo, type RoomMessage, type RoomRoster } from "../rooms/index.ts";
 import { findRun } from "./runs.repo.ts";
 
-/** What a run sends to the model (#18, item 5). */
-export type RunContext = { systemPrompt: string; model: string; messages: string[] };
+/**
+ * What a run sends to the model (#18, item 5). `contextSectionTokens`: the estimate of the section before the
+ * instructions (#315), the only part of the prompt the model's span may count (ADR-0014: never its text).
+ */
+export type RunContext = { systemPrompt: string; model: string; messages: string[]; contextSectionTokens: number };
 
 const PAGE = 100;
 
@@ -18,13 +21,49 @@ const PAGE = 100;
 const tokensOf = (line: string) => Math.ceil(line.length / 4);
 
 /**
- * The context of a run: the instructions of the agent's version the run was asked with, and the Room's messages up
- * to the request (`trigger_seq`) in the Room's order, each as `[Name]: text`. Nothing written after the request
- * goes. #18 decision: of a long conversation, the newest messages that fit in `contextTokens` go, and the request
- * always goes, even alone over the budget; summarizing older history comes later.
+ * How many people or agents the section names at most: a Room of the whole workspace would spend the budget of the
+ * conversation on a list of names. A starting value.
+ */
+const MOST_NAMED = 50;
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** `2026-01-05`, the day in UTC: the workspace has no time zone yet, and a person's is out of #315. */
+const dayOf = (at: Date) => at.toISOString().slice(0, 10);
+
+/** `[Mon 2026-01-05 09:00]`: when a message was written, in UTC, the weekday first so "this week" needs no counting. */
+const stampOf = (at: Date) =>
+  `[${WEEKDAYS[at.getUTCDay()]?.slice(0, 3)} ${dayOf(at)} ${at.toISOString().slice(11, 16)}]`;
+
+const listed = (names: string[]) => {
+  const shown = names.slice(0, MOST_NAMED).join(", ");
+  const more = names.length - MOST_NAMED;
+  return more > 0 ? `${shown} and ${more} more` : shown;
+};
+
+/**
+ * #315: the section before the agent's instructions, as Dust's context section: when and where the run is, and who
+ * is in the Room; nothing of another Room.
+ */
+function contextSection(now: Date, agentName: string, roster: RoomRoster): string {
+  return [
+    "Context of this conversation:",
+    `- Today is ${WEEKDAYS[now.getUTCDay()]}, ${dayOf(now)}. Every time here is in UTC.`,
+    `- You are ${agentName}, an agent in the Room "${roster.name}".`,
+    `- In the Room: the people ${listed(roster.people)}; the agents ${listed(roster.agents)}.`,
+    "- Each message below starts with the day and time it was written, then who wrote it.",
+  ].join("\n");
+}
+
+/**
+ * The context of a run: the section of when and where it is (#315), the instructions of the agent's version the run
+ * was asked with, and the Room's messages up to the request (`trigger_seq`) in the Room's order, each as
+ * `[Mon 2026-01-05 09:00] [Name]: text`. Nothing written after the request goes. #18 decision: of a long
+ * conversation, the newest messages that fit in `contextTokens` go, after the section, which counts in it, and the
+ * request always goes, even alone over the budget; summarizing older history comes later.
  */
 export async function buildRunContext(
-  deps: Pick<Deps, "db">,
+  deps: Pick<Deps, "db" | "clock">,
   auth: AuthContext,
   input: { runId: string; contextTokens: number },
 ): Promise<Result<RunContext, { code: "run_not_found" }>> {
@@ -33,13 +72,17 @@ export async function buildRunContext(
   const version = await findAgentVersionById(deps.db, auth, run.agentVersionId);
   // The run's version is in the same workspace by a foreign key, and versions are never deleted.
   if (!version) throw new Error("The agent version of a run was not found");
+  const roster = await findRoomRoster(deps, auth, run.roomId);
+  // The run's Room is in the same workspace by a foreign key, and Rooms are never deleted.
+  if (!roster) throw new Error("The Room of a run was not found");
+  const section = contextSection(deps.clock.now(), version.name, roster);
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
   const lineOf = (message: RoomMessage) =>
-    `[${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
+    `${stampOf(message.createdAt)} [${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
   const lines: string[] = [];
-  let tokens = 0;
+  let tokens = tokensOf(section);
   let upTo = run.triggerSeq;
   reading: for (;;) {
     const page = await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE });
@@ -64,8 +107,9 @@ export async function buildRunContext(
   }
 
   return ok({
-    systemPrompt: version.instructions,
+    systemPrompt: `${section}\n\n${version.instructions}`,
     model: version.model,
     messages: lines.reverse(),
+    contextSectionTokens: tokensOf(section),
   });
 }
