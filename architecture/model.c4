@@ -545,7 +545,9 @@ model {
         na Dust, não garante ordem entre itens do mesmo documento; quem a garante é o
         Core, pela versão de cada escrita (#288, ADR-0042). Registra o fim de
         cada documento: indexado, cortado pelo teto do Core ou falhou com o motivo
-        (ADR-0044).
+        (ADR-0044). O documento gravado cujo lançamento o Temporal não confirmou
+        (processo que caiu antes, erro ou resposta perdida) é relançado com o
+        mesmo id por uma recuperação que roda em cada réplica (#325, ADR-0044).
       '''
       metadata {
         origem 'Padrão da upsert queue da Dust (bucket + workflow), MIT'

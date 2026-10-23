@@ -47,8 +47,18 @@ export const documentUpsert = pgTable(
     failureCode: text("failure_code"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** #325: when Temporal confirmed the upsert's workflow, started then or found started before; null while unknown. */
+    launchConfirmedAt: timestamp("launch_confirmed_at", { withTimezone: true }),
+    /** #325: how many times the recovery launched the upsert again while its launch was unconfirmed. */
+    launchRecoveries: integer("launch_recoveries").notNull().default(0),
+    /** #325: from when the recovery may launch the upsert again, if its launch is still unconfirmed by then. */
+    nextRecoveryAt: timestamp("next_recovery_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    // #325: what the recovery looks for, the queued upserts whose launch is unconfirmed, by when they are due.
+    index("document_upsert_recovery_idx")
+      .on(table.nextRecoveryAt)
+      .where(sql`${table.status} = 'queued' and ${table.launchConfirmedAt} is null`),
     check("document_upsert_status_check", sql`${table.status} in ('queued', 'indexed', 'truncated', 'failed')`),
     index("document_upsert_document_idx").on(table.workspaceId, table.dataSourceId, table.documentId, table.createdAt),
     // The target of the composite foreign key of `uploaded_file`: a file points only at an upsert of its workspace.

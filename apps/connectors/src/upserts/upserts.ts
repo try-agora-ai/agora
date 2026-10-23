@@ -1,9 +1,14 @@
-import { CoreContract, fromPublicId } from "@agora/contracts";
+import { CoreContract, fromPublicId, toPublicId } from "@agora/contracts";
 import { uuidv7 } from "@agora/domain/ids";
+import { errorFields } from "@agora/domain/logger";
 import type { Tx } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
 import type { CoreFailureCode, CoreUpsertRequest } from "../ports/core-client.ts";
+import { upsertWorkflowId } from "../queues.ts";
 import {
+  confirmLaunch,
+  dangerouslyClaimUnconfirmedLaunches,
+  dangerouslyCountUnconfirmedLaunches,
   findLatestUpsertOfDocument,
   findUpsert,
   finishUpsert,
@@ -30,10 +35,12 @@ const SUPERSEDED = "superseded";
 
 /**
  * An upsert that just reached its end, for the metrics (#244, observability): never its text nor its title. A
- * superseded one (#288) is counted apart from the failed ones.
+ * superseded one (#288) is counted apart from the failed ones, and a failed one by its reason (#325).
  */
 export type FinishedUpsert = {
   status: Exclude<UpsertStatus, "queued"> | typeof SUPERSEDED;
+  /** #325: why it failed, a code; only on a failed one. */
+  failureCode?: string;
   attempts: number;
   queueMs: number;
 };
@@ -61,6 +68,9 @@ function workspaceOf(request: CoreUpsertRequest): string {
  * first, so a workflow never looks for one that is not there yet. `alongside` writes, in the same transaction as the
  * upsert's row, the row of what the document came from (an uploaded file, #246), before the workflow starts.
  *
+ * #325: the committed row is the queue's promise. A launch that fails, or never happens because the process died, is
+ * left to the recovery, so the caller is never told to put the document again.
+ *
  * #288: every upsert goes with a version. A sync gives the one it took when its read of the source began; any other
  * caller (an uploaded file, the API) gets one now. The payload keeps it, so each attempt sends the same.
  */
@@ -84,22 +94,77 @@ export async function enqueueUpsert(
       payloadKey,
       status: "queued",
       createdAt: now,
+      nextRecoveryAt: new Date(now.getTime() + LAUNCH_GRACE_MS),
     });
     await alongside?.(tx, upsertId);
   });
-  try {
-    await deps.launcher.launch({ upsertId, workspaceId, retry: deps.upsertRetry });
-  } catch (error) {
-    // Without its workflow the upsert would stay queued for good; the caller gets the error and puts it again.
-    const finished = await finishUpsert(deps.db, workspaceId, upsertId, {
-      status: "failed",
-      failureCode: "launch_failed",
-      finishedAt: deps.clock.now(),
-    });
-    if (finished) deps.recordUpsertEnd({ status: "failed", attempts: finished.attempts, queueMs: queueMs(finished) });
-    throw error;
-  }
+  await launchUpsert(deps, { upsertId, workspaceId });
   return { upsertId };
+}
+
+/**
+ * #325: how long the launch made by `enqueueUpsert` has before the recovery may launch the upsert too, and how long
+ * the recovery waits before launching it again, doubling up to the ceiling. A launch that runs past it only makes a
+ * second start of the same id, which Temporal refuses.
+ */
+const LAUNCH_GRACE_MS = 30_000;
+const RECOVERY_LEASE_MS = 30_000;
+const RECOVERY_MAX_LEASE_MS = 10 * 60_000;
+/** The upserts one round of the recovery launches at most; the rest wait for the next round. */
+const RECOVERY_BATCH = 100;
+
+/** What one round of the recovery did, and what is left unconfirmed after it, for the metrics. */
+export type LaunchRecovery = { launched: number; uncertain: number; unconfirmed: number; oldestUnconfirmedMs: number };
+
+/**
+ * Starts the upsert's workflow and records that Temporal confirmed it: a start that is refused because the id already
+ * ran (`REJECT_DUPLICATE`) is a confirmation too. True once confirmed.
+ *
+ * #325: any error leaves the launch unknown, since Temporal may have started the workflow and lost its answer; the
+ * upsert stays queued and unconfirmed, and the recovery launches it again under the same id.
+ */
+async function launchUpsert(deps: Deps, input: { upsertId: string; workspaceId: string }): Promise<boolean> {
+  try {
+    await deps.launcher.launch({ ...input, retry: deps.upsertRetry });
+    await confirmLaunch(deps.db, input.workspaceId, input.upsertId, deps.clock.now());
+    return true;
+  } catch (error) {
+    deps.logger.warn("upsert launch unconfirmed", {
+      workspaceId: toPublicId("workspace", input.workspaceId),
+      upsertId: upsertWorkflowId(input.upsertId),
+      ...errorFields(error),
+    });
+    return false;
+  }
+}
+
+/**
+ * #325: one round of the recovery of launches. Launches again, with its own id and workspace, each queued upsert whose
+ * launch Temporal has not confirmed and whose time has come: one committed by a process that died before the launch,
+ * and one whose launch failed or lost its answer. Any replica may run it at the same time as another: a row goes to one
+ * of them, and a second start of the same id is refused by Temporal, so an upsert never runs twice.
+ */
+export async function recoverUpsertLaunches(deps: Deps): Promise<{ launched: number; uncertain: number }> {
+  const now = deps.clock.now();
+  const claimed = await dangerouslyClaimUnconfirmedLaunches(deps.db, {
+    now,
+    limit: RECOVERY_BATCH,
+    leaseMs: RECOVERY_LEASE_MS,
+    maxLeaseMs: RECOVERY_MAX_LEASE_MS,
+  });
+  let launched = 0;
+  for (const row of claimed) {
+    if (await launchUpsert(deps, { upsertId: row.id, workspaceId: row.workspaceId })) launched++;
+  }
+  const left = await dangerouslyCountUnconfirmedLaunches(deps.db);
+  const recovery = {
+    launched,
+    uncertain: claimed.length - launched,
+    unconfirmed: left.count,
+    oldestUnconfirmedMs: left.oldest === null ? 0 : Math.max(0, now.getTime() - left.oldest.getTime()),
+  };
+  deps.recordLaunchRecovery(recovery);
+  return { launched: recovery.launched, uncertain: recovery.uncertain };
 }
 
 /**
@@ -118,7 +183,8 @@ export async function sendUpsert(
   if (row.status === "failed") {
     // An attempt that recorded the Core's answer and was tried again answers the same.
     if (row.failureCode === SUPERSEDED) return { ok: true, value: { status: SUPERSEDED } };
-    // Only the workflow's end and a lost launch fail an upsert, and neither comes back on another attempt.
+    // Only the workflow's end fails an upsert, and it does not come back on another attempt. Before #325 a failed
+    // launch did too, and its rows keep `launch_failed`.
     return { ok: false, error: { code: "launch_failed", retryable: false } };
   }
   await recordAttempt(deps.db, input.workspaceId, input.upsertId, input.attempt);
@@ -166,7 +232,14 @@ export async function failUpsert(
     failureCode: input.failureCode,
     finishedAt: deps.clock.now(),
   });
-  return finished && { status: "failed", attempts: finished.attempts, queueMs: queueMs(finished) };
+  return (
+    finished && {
+      status: "failed",
+      failureCode: input.failureCode,
+      attempts: finished.attempts,
+      queueMs: queueMs(finished),
+    }
+  );
 }
 
 /**

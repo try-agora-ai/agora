@@ -201,3 +201,16 @@ it("an upsert the Core is already past ends superseded, after one call and apart
     failureCode: "superseded",
   });
 });
+
+// fails if: an upsert that failed for good reaches the metrics without the code of its reason (#325)
+it("an upsert that failed for good is counted with the code of its reason", async () => {
+  const ended: FinishedUpsert[] = [];
+  const deps = testDeps({ db, bucket, coreUrl: core.url, launcher, ended });
+  core.failNext(1, 401);
+
+  await upsertToEnd(deps, documentOf("Friday, as planned."));
+
+  expect(ended.map(({ status, failureCode }) => ({ status, failureCode }))).toEqual([
+    { status: "failed", failureCode: "core_unauthorized" },
+  ]);
+});

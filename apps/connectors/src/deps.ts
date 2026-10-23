@@ -8,7 +8,7 @@ import type { DriveApi } from "./ports/drive-api.ts";
 import type { NotionApi } from "./ports/notion-api.ts";
 import type { SyncLauncher, SyncResumer } from "./ports/sync-launcher.ts";
 import type { UpsertLauncher } from "./ports/upsert-launcher.ts";
-import type { FinishedUpsert } from "./upserts/upserts.ts";
+import type { FinishedUpsert, LaunchRecovery } from "./upserts/upserts.ts";
 
 export type Clock = { now(): Date };
 
@@ -48,6 +48,8 @@ export type Deps = {
   upsertRetry: UpsertRetry;
   /** Counts an upsert at its end in the metrics (`recordUpsertEnd` of `@agora/telemetry`). */
   recordUpsertEnd: (upsert: FinishedUpsert) => void;
+  /** #325: counts a round of the recovery of launches in the metrics (`recordUpsertLaunchRecovery` of `@agora/telemetry`). */
+  recordLaunchRecovery: (recovery: LaunchRecovery) => void;
   /**
    * #254: records how far behind Drive a cycle starts, the time since the one before read its changes
    * (`recordDriveCycleLag` of `@agora/telemetry`).
