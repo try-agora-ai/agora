@@ -204,7 +204,7 @@ async function newCollection(deps: TestDeps, owner: AuthContext, name: string) {
 }
 
 async function entryOf(deps: TestDeps, auth: AuthContext, roomId: string, userId: string) {
-  return deps.db.transaction((tx) => findEntryRequirement(tx, auth, { roomId, userId }));
+  return deps.db.transaction((tx) => findEntryRequirement({ db: tx, logger: deps.logger }, auth, { roomId, userId }));
 }
 
 // fails if: the entry requirement leaves out a Collection unlinked after an agent answered while it was linked, counts
@@ -239,12 +239,81 @@ it("the entry requirement: linked Collections and unlinked ones an agent answere
 
   // By id: the test's clock is fixed, so ids made at the same instant have no order of creation.
   const required = [answered, linked].sort();
-  expect(await entryOf(deps, ada, roomId, dan.auth.userId)).toEqual({ required, missing: [answered] });
-  expect(await entryOf(deps, ada, roomId, ada.userId)).toEqual({ required, missing: [] });
+  expect(await entryOf(deps, ada, roomId, dan.auth.userId)).toEqual({
+    ok: true,
+    value: { required, missing: [answered] },
+  });
+  expect(await entryOf(deps, ada, roomId, ada.userId)).toEqual({ ok: true, value: { required, missing: [] } });
+});
+
+// fails if: a Collection unlinked with only people's messages posted while it was linked stays in the entry
+// requirement (P9 asks for an agent's answer), or one unlinked after an agent's answer leaves it
+it("the entry requirement keeps an unlinked Collection only when an agent, not a person, answered while it was linked", async () => {
+  const deps = makeTestDeps();
+  const {
+    owner: ada,
+    roomId,
+    agentId,
+  } = await roomWithAgent(deps, { subject: "google-ada", email: "ada@acme.test", name: "Ada" });
+  const talked = await newCollection(deps, ada, "Talked");
+  const answered = await newCollection(deps, ada, "Answered");
+  const unlink = (collectionId: string) => unlinkCollection(deps, ada, { roomId, eventId: randomUUID(), collectionId });
+  const say = async (text: string) => {
+    const posted = await postMessage(deps, ada, { roomId, eventId: randomUUID(), text });
+    if (!posted.ok) throw new Error(posted.error.code);
+  };
+
+  expect(codeOf(await link(deps, ada, roomId, talked))).toBe("ok");
+  await say("Let's look at the playbook.");
+  await say("Agreed, after lunch.");
+  expect(codeOf(await unlink(talked))).toBe("ok");
+  expect(await entryOf(deps, ada, roomId, ada.userId)).toEqual({ ok: true, value: { required: [], missing: [] } });
+
+  expect(codeOf(await link(deps, ada, roomId, answered))).toBe("ok");
+  await agentAnswers(deps, ada, roomId, agentId);
+  expect(codeOf(await unlink(answered))).toBe("ok");
+  expect(await entryOf(deps, ada, roomId, ada.userId)).toEqual({
+    ok: true,
+    value: { required: [answered], missing: [] },
+  });
+});
+
+// fails if: a person of the workspace who does not read the Room learns its entry requirement, for someone else or for
+// themself, or a member learns another member's; or the admin, or a member asking about themself, is refused
+it("only the Room's admin, or a reader about themself, reads an entry requirement; anyone else gets room_not_found", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, roomId, collectionId } = await scenario(deps);
+  await grant(deps, ada, collectionId, cal);
+  expect(codeOf(await link(deps, bea, roomId, collectionId))).toBe("ok");
+  const dan = await personIn(
+    deps,
+    ada.workspaceId,
+    { subject: "google-dan", email: "dan@acme.test", name: "Dan" },
+    "member",
+  );
+  const notFound = { ok: false, error: { code: "room_not_found" } };
+
+  expect(await entryOf(deps, dan.auth, roomId, cal.userId)).toEqual(notFound);
+  expect(await entryOf(deps, dan.auth, roomId, dan.auth.userId)).toEqual(notFound);
+  expect(await entryOf(deps, cal, roomId, bea.userId)).toEqual(notFound);
+  expect(await entryOf(deps, ada, roomId, cal.userId)).toEqual(notFound);
+
+  expect(await entryOf(deps, bea, roomId, dan.auth.userId)).toEqual({
+    ok: true,
+    value: { required: [collectionId], missing: [collectionId] },
+  });
+  expect(await entryOf(deps, cal, roomId, cal.userId)).toEqual({
+    ok: true,
+    value: { required: [collectionId], missing: [] },
+  });
+  expect(await entryOf(deps, ada, roomId, ada.userId)).toEqual({
+    ok: true,
+    value: { required: [collectionId], missing: [] },
+  });
 });
 
 // fails if: another workspace links to or unlinks from the Room, reads its log and version, or its own links move the
-// Room's version, or the entry requirement read from it shows the Room's Collections
+// Room's version, or it reads the Room's entry requirement
 it("another workspace neither sees nor changes the Room's version, and reads no entry requirement of it", async () => {
   const deps = makeTestDeps();
   const { ada, bea, cal, roomId, collectionId } = await scenario(deps);
@@ -265,11 +334,14 @@ it("another workspace neither sees nor changes the Room's version, and reads no 
   );
   expect(codeOf(await listRoomEvents(deps, zed.auth, { roomId, limit: 50 }))).toBe("room_not_found");
   expect(codeOf(await link(deps, zed.auth, theirs.value.id, theirCollection))).toBe("ok");
-  expect(await entryOf(deps, zed.auth, roomId, cal.userId)).toEqual({ required: [], missing: [] });
+  expect(await entryOf(deps, zed.auth, roomId, cal.userId)).toEqual({ ok: false, error: { code: "room_not_found" } });
 
   expect(await versionsInLog(deps, cal, roomId)).toEqual([["collection.added", 1]]);
   expect(await versionsInLog(deps, zed.auth, theirs.value.id)).toEqual([["collection.added", 1]]);
-  expect(await entryOf(deps, ada, roomId, cal.userId)).toEqual({ required: [collectionId], missing: [] });
+  expect(await entryOf(deps, bea, roomId, cal.userId)).toEqual({
+    ok: true,
+    value: { required: [collectionId], missing: [] },
+  });
 });
 
 // fails if: the refusal for the members is not logged, or its line leaves out how many lack access, or names them

@@ -257,7 +257,7 @@ model {
           há grupos na v1 (DEC-061). Guarda só collection_id. No código, os grants
           ficam no módulo library do domínio, com a Collection (ADR-0045); conceder e
           retirar gravam access.granted e access.revoked no log de auditoria.
-          Responde, para qualquer pessoa e Room, o requisito de entrada: as
+          Responde ao admin da Room, e a quem a lê sobre si, o requisito de entrada: as
           Collections vinculadas e as desvinculadas que tiveram resposta de agent
           postada enquanto vinculadas, calculado na hora sob a trava da Room, sem
           tabela nem cache; e quais delas faltam à pessoa (#301, ADR-0053). Entradas e saídas não mudam as
