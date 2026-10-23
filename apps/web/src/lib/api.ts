@@ -51,7 +51,7 @@ const API_BASE = "/api";
  * #298: a `fetch` that tells how much of the body went out as it goes, which `fetch` itself cannot: the upload of a
  * file shows it in percent.
  */
-export type ProgressFetch = (onProgress: (sent: number, total: number) => void) => typeof fetch;
+type ProgressFetch = (onProgress: (sent: number, total: number) => void) => typeof fetch;
 
 export type ApiClientOptions = {
   /** Only tests pass it: the network faked at the edge. */

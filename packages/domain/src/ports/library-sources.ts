@@ -80,7 +80,7 @@ export type SourceDocument = {
   reason: "cut" | "unsupported_type" | "too_large";
 };
 
-export type SourceDocumentPage = { documents: SourceDocument[]; nextCursor: string | null };
+type SourceDocumentPage = { documents: SourceDocument[]; nextCursor: string | null };
 
 export type LibrarySources = {
   /** Stores the file, records it and puts its text on the queue to the Core's data source of the Connection. */
