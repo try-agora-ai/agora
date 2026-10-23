@@ -20,3 +20,14 @@ test("the image smoke removes its containers together with their anonymous volum
     [],
   );
 });
+
+/** The line that names every container, network and image tag of one run. */
+const idLine = smoke.split("\n").find((line) => /^id=/.test(line));
+
+// fails if: the run is named after its PID, which is the same in every sandbox (3), so two smokes at once use the
+// same containers and one's cleanup removes the other's (#335)
+test("the image smoke names its run by a random id, not by its PID", () => {
+  assert.ok(idLine, "the smoke has no id line");
+  assert.doesNotMatch(idLine, /\$\$|BASHPID/);
+  assert.match(idLine, /\/dev\/urandom/);
+});
