@@ -5,17 +5,54 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import pg from "pg";
 import { loadTestEnv } from "../../tests/config.ts";
 import { type StackInfo, sharedStack, shareStack } from "./config.ts";
-import { answers, freePort, repoRoot, type Service, startService, stopService, waitUntil } from "./processes.ts";
+import { composeImage, removeContainer, rustBinaries, startContainer } from "./docker.ts";
+import { startFakeSources } from "./fake-sources.ts";
+import {
+  answers,
+  freePort,
+  repoRoot,
+  type Service,
+  startProgram,
+  startService,
+  stopService,
+  waitFor,
+  waitUntil,
+} from "./processes.ts";
 
-// The whole Ágora for the end-to-end run (#23), each piece real: a database of its own with the real migrations,
+// The whole Ágora for the end-to-end run (#23, #261), each piece real: databases of its own with the real migrations,
 // the test Valkey, Temporal's development server through the SDK's test environment, the API from source, the web
-// built, and the sample and demo data written by their own commands. Only the identity (the direct sign-in of
-// DEV_SIGN_IN, ADR-0027) and the model provider (a fake on the network) stand in for third parties; neither can be
-// turned on in production.
+// built, the Core and the vault from the binaries of their images, the Connectors from source, a Qdrant and an S3
+// server of the run's own, and the sample and demo data written by their own commands. Only third parties are faked,
+// none of them in a way production can turn on: the identity (the direct sign-in of DEV_SIGN_IN, ADR-0027), the model
+// provider (a fake on the network, started by the spec), Notion's and Google's OAuth and APIs (fakes on the network),
+// and the embedder (the Core's own fake, which it uses without CORE_OPENAI_API_KEY and says so).
 
 const HOW_TO = "Copy .env.example to .env and run: bun run infra:up";
 
+/** One token per caller of the Core, the vault and the Connectors, of this run only: each has at least 32 characters. */
+const TOKENS = {
+  coreApi: "e2e-core-token-of-the-api-000000000000",
+  coreConnectors: "e2e-core-token-of-the-connectors-000000",
+  coreRunWorker: "e2e-core-token-of-the-run-worker-000000",
+  vaultApi: "e2e-vault-token-of-the-api-00000000000",
+  vaultConnectors: "e2e-vault-token-of-the-connectors-00000",
+  connectors: "e2e-connectors-token-of-the-api-0000000",
+};
+
+/** How often the Connectors look at Notion and Drive once synced, and sweep Notion: seconds, not minutes (#252, #254). */
+const CYCLE_MS = "1000";
+
+/** The S3 server's credentials and bucket: public, on a port of 127.0.0.1 only, for this run. */
+const S3 = { accessKey: "agora", secretKey: "agora-e2e-secret", bucket: "agora-e2e" };
+
 export const stackInfo = sharedStack;
+
+/** Whether `url` answers with a success. */
+const ready = (url: string) => () =>
+  fetch(url, { signal: AbortSignal.timeout(2_000) }).then(
+    (response) => response.ok,
+    () => false,
+  );
 
 export async function startStack(): Promise<() => Promise<void>> {
   const { adminUrl, redisUrl } = loadTestEnv();
@@ -30,25 +67,121 @@ export async function startStack(): Promise<() => Promise<void>> {
   };
 
   try {
-    // A database of this run only, under the name the tests' own cleanup recognizes as a test database.
-    const database = `agora_test_e2e_${randomBytes(4).toString("hex")}`;
+    const runId = randomBytes(4).toString("hex");
+    // Databases of this run only, one per service (ADR-0004), under names the tests' own cleanup recognizes.
+    const database = `agora_test_e2e_${runId}`;
     const admin = new pg.Client({ connectionString: adminUrl });
     await admin.connect().catch((error: unknown) => {
       throw new Error(`Test Postgres is unreachable. ${HOW_TO}`, { cause: error });
     });
-    await admin.query(`CREATE DATABASE ${admin.escapeIdentifier(database)}`);
-    cleanups.push(async () => {
-      await admin.query(`DROP DATABASE IF EXISTS ${admin.escapeIdentifier(database)} WITH (FORCE)`);
-      await admin.end();
-    });
-    const databaseUrl = urlForDatabase(adminUrl, database);
+    cleanups.push(() => admin.end());
+    const databaseUrls = { api: "", core: "", credentials: "", connectors: "" };
+    for (const service of ["api", "core", "credentials", "connectors"] as const) {
+      const name = service === "api" ? database : `${database}_${service}`;
+      await admin.query(`CREATE DATABASE ${admin.escapeIdentifier(name)}`);
+      cleanups.push(async () => {
+        await admin.query(`DROP DATABASE IF EXISTS ${admin.escapeIdentifier(name)} WITH (FORCE)`);
+      });
+      databaseUrls[service] = urlForDatabase(adminUrl, name);
+    }
+    const databaseUrl = databaseUrls.api;
     await applyMigrations({ databaseUrl });
 
     const temporalPort = await freePort();
     const temporal = await TestWorkflowEnvironment.createLocal({ server: { ip: "127.0.0.1", port: temporalPort } });
     cleanups.push(() => temporal.teardown());
 
-    const [apiPort, webPort] = [await freePort(), await freePort()];
+    // The Core's Qdrant and the Connectors' S3 server, of this run: nothing of theirs reaches the development ones.
+    // Each is removed by its name, also when it failed to start halfway.
+    const containers = { qdrant: `agora-e2e-${runId}-qdrant`, s3: `agora-e2e-${runId}-s3` };
+    cleanups.push(() => removeContainer(containers.qdrant));
+    const qdrant = await startContainer({
+      name: containers.qdrant,
+      image: await composeImage("qdrant/qdrant:"),
+      ports: [6333, 6334],
+    });
+    cleanups.push(() => removeContainer(containers.s3));
+    const s3 = await startContainer({
+      name: containers.s3,
+      image: await composeImage("versity/versitygw:"),
+      ports: [7070],
+      env: { ROOT_ACCESS_KEY_ID: S3.accessKey, ROOT_SECRET_ACCESS_KEY: S3.secretKey },
+      entrypoint: ["/bin/sh", "-c", `mkdir -p /data/${S3.bucket} && exec versitygw --port :7070 posix /data`],
+    });
+    const qdrantHttp = `http://127.0.0.1:${qdrant[6333]}`;
+    const s3Url = `http://127.0.0.1:${s3[7070]}`;
+
+    const sources = await startFakeSources();
+    cleanups.push(() => sources.close());
+
+    const binaries = await rustBinaries(`${repoRoot}node_modules/.cache/e2e-rust/${runId}`, (cleanup) =>
+      cleanups.push(cleanup),
+    );
+
+    const [corePort, vaultPort, connectorsPort, apiPort, webPort] = [
+      await freePort(),
+      await freePort(),
+      await freePort(),
+      await freePort(),
+      await freePort(),
+    ];
+    const coreUrl = `http://127.0.0.1:${corePort}`;
+    const vaultUrl = `http://127.0.0.1:${vaultPort}`;
+    const connectorsUrl = `http://127.0.0.1:${connectorsPort}`;
+
+    await waitFor("the run's Qdrant", ready(`${qdrantHttp}/readyz`), 60_000);
+    await waitFor("the run's S3 server", answers(s3Url), 60_000);
+    const core = startProgram("core", binaries.core, ".", [], {
+      CORE_PORT: String(corePort),
+      CORE_DATABASE_URL: databaseUrls.core,
+      QDRANT_URL: `http://127.0.0.1:${qdrant[6334]}`,
+      CORE_CALLER_TOKENS: `api=${TOKENS.coreApi},connectors=${TOKENS.coreConnectors},run-worker=${TOKENS.coreRunWorker}`,
+    });
+    services.push(core);
+    const vault = startProgram("credentials", binaries.credentials, ".", [], {
+      CREDENTIALS_PORT: String(vaultPort),
+      CREDENTIALS_DATABASE_URL: databaseUrls.credentials,
+      CREDENTIALS_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
+      CREDENTIALS_CALLER_TOKENS: `api=${TOKENS.vaultApi},connectors=${TOKENS.vaultConnectors}`,
+      ...sources.oauth.vaultEnv(),
+    });
+    services.push(vault);
+    await waitUntil(core, answers(`${coreUrl}/health`), 60_000);
+    await waitUntil(vault, answers(`${vaultUrl}/health`), 60_000);
+
+    const connectors = startService(
+      "connectors",
+      "apps/connectors/",
+      ["--import", "./src/instrument.ts", "src/main.ts"],
+      {
+        LOG_LEVEL: "warn",
+        CONNECTORS_PORT: String(connectorsPort),
+        CONNECTORS_DATABASE_URL: databaseUrls.connectors,
+        CONNECTORS_API_TOKEN: TOKENS.connectors,
+        CONNECTORS_CORE_URL: coreUrl,
+        CONNECTORS_CORE_TOKEN: TOKENS.coreConnectors,
+        CONNECTORS_S3_ENDPOINT: s3Url,
+        CONNECTORS_S3_BUCKET: S3.bucket,
+        CONNECTORS_S3_ACCESS_KEY_ID: S3.accessKey,
+        CONNECTORS_S3_SECRET_ACCESS_KEY: S3.secretKey,
+        CONNECTORS_S3_FORCE_PATH_STYLE: "true",
+        TEMPORAL_ADDRESS: temporal.address,
+        CONNECTORS_CREDENTIALS_URL: vaultUrl,
+        CONNECTORS_CREDENTIALS_TOKEN: TOKENS.vaultConnectors,
+        CONNECTORS_NOTION_API_URL: sources.notion.url,
+        CONNECTORS_NOTION_MIN_INTERVAL_MS: "1",
+        CONNECTORS_NOTION_CYCLE_INTERVAL_MS: CYCLE_MS,
+        CONNECTORS_NOTION_SWEEP_INTERVAL_MS: CYCLE_MS,
+        CONNECTORS_GOOGLE_DRIVE_API_URL: sources.drive.url,
+        CONNECTORS_GOOGLE_SHEETS_API_URL: sources.drive.url,
+        CONNECTORS_GOOGLE_DRIVE_MIN_INTERVAL_MS: "1",
+        CONNECTORS_GOOGLE_SHEETS_MIN_INTERVAL_MS: "1",
+        CONNECTORS_GOOGLE_DRIVE_CYCLE_INTERVAL_MS: CYCLE_MS,
+      },
+    );
+    services.push(connectors);
+    await waitUntil(connectors, answers(`${connectorsUrl}/health`), 60_000);
+
     const webUrl = `http://localhost:${webPort}`;
     const apiEnv = {
       NODE_ENV: "development",
@@ -65,13 +198,20 @@ export async function startStack(): Promise<() => Promise<void>> {
       MICROSOFT_CLIENT_ID: "unused",
       MICROSOFT_CLIENT_SECRET: "unused",
       TEMPORAL_ADDRESS: temporal.address,
+      CORE_URL: coreUrl,
+      CORE_API_TOKEN: TOKENS.coreApi,
+      CONNECTORS_URL: connectorsUrl,
+      CONNECTORS_API_TOKEN: TOKENS.connectors,
+      CREDENTIALS_URL: vaultUrl,
+      CREDENTIALS_API_TOKEN: TOKENS.vaultApi,
     };
     const finished = async (name: string, dir: string, args: string[], env: Record<string, string>) => {
       const step = startService(name, dir, args, env);
       const code = await new Promise<number | null>((resolve) => step.process.once("exit", resolve));
       if (code !== 0) throw new Error(`${name} failed:\n${step.output()}`);
     };
-    for (const command of ["src/seed.ts", "src/seed-demo.ts"]) await finished(command, "apps/api/", [command], apiEnv);
+    for (const command of ["src/seed.ts", "src/seed-library-demo.ts"])
+      await finished(command, "apps/api/", [command], apiEnv);
 
     const api = startService("api", "apps/api/", ["src/main.ts"], apiEnv);
     services.push(api);
@@ -93,6 +233,7 @@ export async function startStack(): Promise<() => Promise<void>> {
 
     const info: StackInfo = {
       webUrl,
+      sourcesControlUrl: sources.controlUrl,
       workerEnv: {
         // The test waits for the line "run worker started", at level info.
         LOG_LEVEL: "info",
@@ -100,6 +241,8 @@ export async function startStack(): Promise<() => Promise<void>> {
         REDIS_URL: redisUrl,
         TEMPORAL_ADDRESS: temporal.address,
         OPENAI_API_KEY: "fake-key-for-the-fake-model",
+        CORE_URL: coreUrl,
+        CORE_RUN_WORKER_TOKEN: TOKENS.coreRunWorker,
         // A restart hands the activity in flight back at once (SHUTDOWN_GRACE_MS=0); a provider that is down fails
         // the run after two attempts half a second apart, instead of four over 14 s.
         SHUTDOWN_GRACE_MS: "0",

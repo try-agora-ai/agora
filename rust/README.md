@@ -23,8 +23,8 @@ cargo test -p agora-core <nome>        # um teste; os de integração leem TEST_
 cargo test -p agora-credentials <nome> # os do cofre leem só TEST_DATABASE_ADMIN_URL
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo run -p agora-core                 # o serviço, com as variáveis CORE_* do .env exportadas
-cargo run -p agora-credentials          # o cofre, com as variáveis CREDENTIALS_* do .env exportadas
+cargo run -p agora-core --bin agora-core                # o serviço, com as variáveis CORE_* do .env exportadas
+cargo run -p agora-credentials --bin agora-credentials  # o cofre, com as variáveis CREDENTIALS_* do .env exportadas
 ```
 
 Mudou `contract.rs` ou `ids.rs` de `crates/core` ou de `crates/credentials`? Rode `bun run core:schemas` na raiz e versione os dois arquivos gerados; o `bun run verify` falha até isso. Sem `cargo` instalado, aponte `CARGO` para um programa que faça o papel dele.

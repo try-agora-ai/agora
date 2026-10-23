@@ -1,10 +1,15 @@
 // The loop that turns a conversation into an agent's reply (#18). The implementation wraps a third-party agent
 // library; no type of it appears here, and this port knows nothing of Temporal.
 
-/** What a run sends to the model: the agent's instructions and the Room's messages, each prefixed by its author. */
+/**
+ * What a run sends to the model: the section of when and where it is and the agent's instructions, and the Room's
+ * messages, each prefixed by when it was written and its author.
+ */
 export type AgentRuntimeInput = {
   systemPrompt: string;
-  /** In the Room's order, as `[Name]: text`. The last one is the request. */
+  /** #315: the estimated tokens of the section of the context in `systemPrompt`, the count the telemetry may keep. */
+  contextSectionTokens?: number | undefined;
+  /** In the Room's order, as `[Mon 2026-01-05 09:00] [Name]: text`, in UTC. The last one is the request. */
   messages: string[];
   /** The model's id as the model providers list it (`agent_version.model`). */
   model: string;
@@ -29,19 +34,26 @@ export type AgentRuntimeInput = {
 
 /**
  * #250: a tool the agent decides to call, as many times as it wants within the run's limits. Its arguments are
- * strings the model fills, all of them required. A tool that throws gives the model an error result, and the reply
- * goes on.
+ * strings the model fills, required unless `optional` (#319). A tool that throws gives the model an error result, and
+ * the reply goes on.
  */
 export type AgentTool = {
   name: string;
   description: string;
   /** Each argument by name, with what the model is told it is. */
-  parameters: Record<string, { description: string }>;
+  parameters: Record<string, { description: string; optional?: boolean }>;
   execute(args: Record<string, string>, signal: AbortSignal): Promise<AgentToolOutput>;
 };
 
-/** What the model reads back (`content`), and how many results it holds, the only part that may be measured. */
-export type AgentToolOutput = { content: string; resultCount: number };
+/**
+ * What the model reads back (`content`), and how many results it holds. Only `resultCount` and `search` may be
+ * measured: #319, how many chunks a search asked for and whether it was cut by time.
+ */
+export type AgentToolOutput = {
+  content: string;
+  resultCount: number;
+  search?: { topK: number; cutByTime: boolean } | undefined;
+};
 
 /** The usage of one call to the model, or of every call in one reply, summed. */
 export type AgentUsage = {

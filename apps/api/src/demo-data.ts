@@ -1,4 +1,5 @@
 import {
+  type AuthContext,
   addRoomAgent,
   addRoomMember,
   createAgent,
@@ -39,13 +40,19 @@ const MESSAGES: Array<[string, string]> = [
   ["julia@northwind.test", "Agreed, and I'll warn support on Thursday afternoon."],
 ];
 
+/** What the demo wrote that the Library's demo builds on (#261): the members, by email, and Atlas. */
+export type DemoData = {
+  members: Map<string, AuthContext>;
+  atlasId: string;
+};
+
 /**
  * Writes the demo workspace, its Owner and two members, the agent Atlas and a Room with Atlas, both members and a
  * few messages. Each step looks for what it would write first, and every event goes with an id fixed by where it
  * goes, so running it again changes nothing. It refuses where the identity offers no direct sign-in, which the
  * configuration allows only with DEV_SIGN_IN=true in development.
  */
-export async function seedDemoData(deps: Deps): Promise<void> {
+export async function seedDemoData(deps: Deps): Promise<DemoData> {
   const direct = deps.identity.directSignIn;
   if (!direct) throw new Error("The demo data needs DEV_SIGN_IN=true and NODE_ENV=development");
 
@@ -76,7 +83,7 @@ export async function seedDemoData(deps: Deps): Promise<void> {
     if (!ownerAuth) throw new Error("The demo Owner has no workspace after creating it");
   }
 
-  const members = new Map<string, NonNullable<Awaited<ReturnType<typeof authOf>>["auth"]>>();
+  const members = new Map<string, AuthContext>();
   for (const sample of MEMBERS) {
     const member = await personWith(sample);
     if (member.workspaceName === null) {
@@ -130,4 +137,5 @@ export async function seedDemoData(deps: Deps): Promise<void> {
     const posted = await postMessage(deps, auth, { roomId, eventId: messageEventId(email, ROOM, index), text });
     if (!posted.ok) throw new Error(`The demo message was refused: ${posted.error.code}`);
   }
+  return { members, atlasId: atlas.id };
 }

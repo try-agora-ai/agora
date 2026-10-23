@@ -3,12 +3,66 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 // OpenAI's Responses API faked at the network edge for the demo and its end-to-end test (#23): the real run worker,
 // with its real agent runtime (pi) and provider SDK, points OPENAI_BASE_URL here. No real model is ever called.
 
+/**
+ * A chunk the agent's search gave the model (#250, ADR-0048), as the tool's result carries it, its values unescaped.
+ * #319: its Connection and path, `null` when the tag leaves them out.
+ */
+export type ReadChunk = {
+  ref: string;
+  title: string;
+  source: string;
+  connection: string | null;
+  path: string | null;
+  text: string;
+};
+
 /** What the fake answers to one request. */
 export type FakeModelAnswer =
-  /** The reply, streamed as OpenAI streams it, once `after` settles: the delay is the test's to control. */
-  | { kind: "reply"; text: string; after?: Promise<void> }
+  /**
+   * The reply, streamed as OpenAI streams it, once `after` settles: the delay is the test's to control. A function
+   * writes it from the chunks the agent's search returned in this request, as a model that cites them does (#261).
+   */
+  | { kind: "reply"; text: string | ((chunks: ReadChunk[]) => string); after?: Promise<void> }
+  /** Asks to call the tool `name` with `args`, as the model does to search the Library (#261). */
+  | { kind: "tool_call"; name: string; args: Record<string, string> }
   /** An error status, as a provider that is down answers (503) or one that refuses the request (401). */
   | { kind: "status"; status: number };
+
+// The tool gateway escapes `&` and `"` in a value and leaves `>` as it is: a value ends only at its closing quote, so
+// the tag is read attribute by attribute, never up to the first `>` (a path "Sales > Enterprise" holds one).
+const CHUNK = /<chunk((?:\s+[a-z]+="[^"]*")*)>\n([\s\S]*?)\n<\/chunk>/g;
+const ATTRIBUTE = /([a-z]+)="([^"]*)"/g;
+
+const unquoted = (value: string) => value.replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+
+function chunkOf(attributes: string, text: string): ReadChunk {
+  const read = new Map([...attributes.matchAll(ATTRIBUTE)].map(([, name = "", value = ""]) => [name, unquoted(value)]));
+  return {
+    ref: read.get("ref") ?? "",
+    title: read.get("title") ?? "",
+    source: read.get("source") ?? "",
+    connection: read.get("connection") ?? null,
+    path: read.get("path") ?? null,
+    text,
+  };
+}
+
+/** The chunks in the results of the tools a request carries back to the model: its `function_call_output` items. */
+function chunksOf(body: unknown): ReadChunk[] {
+  const input = typeof body === "object" && body !== null && "input" in body ? body.input : undefined;
+  if (!Array.isArray(input)) return [];
+  const outputs = input.flatMap((item: unknown) => {
+    if (typeof item !== "object" || item === null || !("type" in item) || item.type !== "function_call_output")
+      return [];
+    const output = "output" in item ? item.output : undefined;
+    if (typeof output === "string") return [output];
+    // An output in parts: the text of each.
+    return Array.isArray(output) ? output.map((part: unknown) => JSON.stringify(part)) : [];
+  });
+  return outputs.flatMap((output) =>
+    [...output.matchAll(CHUNK)].map(([, attributes = "", text = ""]) => chunkOf(attributes, text)),
+  );
+}
 
 type FakeModelOptions = {
   /** Answers each request in turn; once they run out, `fallback` answers, and without one the request gets a 500. */
@@ -65,8 +119,10 @@ export class FakeModel {
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    // The body is the conversation: it is read to the end and never kept or printed (ADR-0014).
-    for await (const _chunk of request);
+    // The body is the conversation: it is read to the end and never kept or printed (ADR-0014). Only a reply written
+    // from the chunks reads it, for them.
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
     this.received += 1;
     for (const waiter of this.waiters.filter(({ count }) => this.received >= count)) {
       this.waiters.splice(this.waiters.indexOf(waiter), 1);
@@ -83,6 +139,30 @@ export class FakeModel {
       response.end(JSON.stringify({ error: { message: `fake status ${answer.status}`, type: "test", code: null } }));
       return;
     }
+    if (answer.kind === "tool_call") {
+      response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+      const send = (event: Record<string, unknown>) => response.write(`data: ${JSON.stringify(event)}\n\n`);
+      const call = { id: "fc_fake", type: "function_call", call_id: `call_${this.received}`, name: answer.name };
+      send({ type: "response.created", response: { id: "resp_fake", status: "in_progress" } });
+      send({
+        type: "response.output_item.added",
+        output_index: 0,
+        item: { ...call, arguments: "", status: "in_progress" },
+      });
+      const args = JSON.stringify(answer.args);
+      send({
+        type: "response.output_item.done",
+        output_index: 0,
+        item: { ...call, arguments: args, status: "completed" },
+      });
+      send({ type: "response.completed", response: { id: "resp_fake", status: "completed", usage: USAGE } });
+      response.end();
+      return;
+    }
+    const text =
+      typeof answer.text === "string"
+        ? answer.text
+        : answer.text(chunksOf(JSON.parse(Buffer.concat(parts).toString("utf8") || "{}")));
     this.open.add(response);
     let closed = false;
     response.on("close", () => {
@@ -98,11 +178,11 @@ export class FakeModel {
     // A held reply is a silent stream: it has to settle within the worker's RUN_STREAM_IDLE_TIMEOUT_MS (#37).
     await answer.after;
     if (closed) return;
-    send({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: answer.text });
+    send({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text });
     send({
       type: "response.output_item.done",
       output_index: 0,
-      item: { ...item, status: "completed", content: [{ type: "output_text", text: answer.text, annotations: [] }] },
+      item: { ...item, status: "completed", content: [{ type: "output_text", text, annotations: [] }] },
     });
     send({ type: "response.completed", response: { id: "resp_fake", status: "completed", usage: USAGE } });
     response.end();

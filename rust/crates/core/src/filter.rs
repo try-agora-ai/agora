@@ -5,7 +5,7 @@
 //! The filter of every search (#2, "Regras que valem aqui"): one workspace and a non-empty union of slices, applied
 //! inside Qdrant. The type has no constructor that skips it, and the index has no search that takes anything else.
 
-use qdrant_client::qdrant::{Condition, Filter};
+use qdrant_client::qdrant::{Condition, Filter, Range};
 
 use crate::contract::FilterSlice;
 use crate::ids::{DataSourceId, WorkspaceId};
@@ -14,11 +14,14 @@ use crate::ids::{DataSourceId, WorkspaceId};
 pub const WORKSPACE_KEY: &str = "workspace_id";
 pub const DATA_SOURCE_KEY: &str = "data_source_id";
 pub const PARENTS_KEY: &str = "parents";
+/// #319: when the chunk's document last changed at its source, in milliseconds since the Unix epoch.
+pub const UPDATED_AT_KEY: &str = "updated_at_ms";
 
 #[derive(Clone, Debug)]
 pub struct SearchFilter {
     workspace: WorkspaceId,
     slices: Vec<Slice>,
+    updated_after_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug)]
@@ -34,7 +37,12 @@ pub enum FilterError {
 }
 
 impl SearchFilter {
-    pub fn new(workspace: WorkspaceId, slices: Vec<FilterSlice>) -> Result<Self, FilterError> {
+    /// `updated_after_ms` narrows the slices to the documents changed after it; it never widens them.
+    pub fn new(
+        workspace: WorkspaceId,
+        slices: Vec<FilterSlice>,
+        updated_after_ms: Option<i64>,
+    ) -> Result<Self, FilterError> {
         if slices.is_empty()
             || slices
                 .iter()
@@ -49,7 +57,11 @@ impl SearchFilter {
                 descends_from: s.descends_from,
             })
             .collect();
-        Ok(Self { workspace, slices })
+        Ok(Self {
+            workspace,
+            slices,
+            updated_after_ms,
+        })
     }
 
     pub fn workspace(&self) -> WorkspaceId {
@@ -60,7 +72,12 @@ impl SearchFilter {
         self.slices.len()
     }
 
-    /// `workspace AND (slice OR slice …)`, where a slice is `data source AND (any of its nodes in parents)`.
+    pub fn cut_by_time(&self) -> bool {
+        self.updated_after_ms.is_some()
+    }
+
+    /// `workspace AND (slice OR slice …)`, where a slice is `data source AND (any of its nodes in parents)`, and, with a
+    /// cut by time, `AND updated_at_ms > cut`. A chunk without the date (written before #319) does not pass a cut.
     pub(crate) fn to_qdrant(&self) -> Filter {
         let slices = self.slices.iter().map(|slice| {
             let mut must = vec![Condition::matches(DATA_SOURCE_KEY, slice.data_source.to_string())];
@@ -69,10 +86,21 @@ impl SearchFilter {
             }
             Condition::from(Filter::must(must))
         });
-        Filter::must([
+        let mut must = vec![
             Condition::matches(WORKSPACE_KEY, self.workspace.to_string()),
             Condition::from(Filter::should(slices)),
-        ])
+        ];
+        if let Some(after) = self.updated_after_ms {
+            // Qdrant compares numbers as f64: milliseconds of any date until the year 285 616 are exact in one.
+            must.push(Condition::range(
+                UPDATED_AT_KEY,
+                Range {
+                    gt: Some(after as f64),
+                    ..Range::default()
+                },
+            ));
+        }
+        Filter::must(must)
     }
 }
 
@@ -94,18 +122,21 @@ mod tests {
     // fails if: a filter that allows nothing is turned into a search that allows everything
     #[test]
     fn a_filter_without_slices_or_with_a_slice_of_no_nodes_is_refused() {
-        assert_eq!(SearchFilter::new(workspace(), vec![]).unwrap_err(), FilterError::Empty);
         assert_eq!(
-            SearchFilter::new(workspace(), vec![slice(Some(vec![]))]).unwrap_err(),
+            SearchFilter::new(workspace(), vec![], None).unwrap_err(),
             FilterError::Empty
         );
-        assert!(SearchFilter::new(workspace(), vec![slice(None), slice(Some(vec!["page-1"]))]).is_ok());
+        assert_eq!(
+            SearchFilter::new(workspace(), vec![slice(Some(vec![]))], None).unwrap_err(),
+            FilterError::Empty
+        );
+        assert!(SearchFilter::new(workspace(), vec![slice(None), slice(Some(vec!["page-1"]))], None).is_ok());
     }
 
     // fails if: the Qdrant filter leaves out the workspace, or joins the slices with AND
     #[test]
     fn the_qdrant_filter_requires_the_workspace_and_one_of_the_slices() {
-        let filter = SearchFilter::new(workspace(), vec![slice(None), slice(Some(vec!["folder-f"]))]).unwrap();
+        let filter = SearchFilter::new(workspace(), vec![slice(None), slice(Some(vec!["folder-f"]))], None).unwrap();
         let qdrant = filter.to_qdrant();
         assert_eq!(qdrant.must.len(), 2);
         assert_eq!(

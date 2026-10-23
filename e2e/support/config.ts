@@ -8,6 +8,8 @@ const STACK_VARIABLE = "AGORA_E2E_STACK";
 /** What the tests need to reach the stack. */
 export type StackInfo = {
   webUrl: string;
+  /** Where the spec changes the fake Notion while the Connectors keep it in sync (#261). */
+  sourcesControlUrl: string;
   /** The environment of the run worker, except where its model provider is: the test starts the worker. */
   workerEnv: Record<string, string>;
 };

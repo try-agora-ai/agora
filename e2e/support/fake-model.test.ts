@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { test } from "node:test";
+import { FakeModel } from "./fake-model.ts";
 import { answers, freePort, startService, stopService, waitUntil } from "./processes.ts";
 
 // fails if: a request the client drops before its body ends rejects inside the fake model and nobody handles it,
@@ -33,5 +34,106 @@ test("the demo model keeps answering after a client drops a request before its b
     assert.equal(model.process.exitCode, null);
   } finally {
     await stopService(model);
+  }
+});
+
+/** The events of a streamed answer, in order. */
+async function eventsOf(response: Response): Promise<Array<Record<string, unknown>>> {
+  const text = await response.text();
+  return text
+    .split("\n\n")
+    .filter((block) => block.startsWith("data: "))
+    .map((block) => JSON.parse(block.slice("data: ".length)));
+}
+
+// fails if: the fake cannot ask for the agent's search, or writes its reply without the chunks the search returned
+test("the fake model asks for a tool, then replies from the chunks the tool returned", async () => {
+  const model = new FakeModel();
+  const url = await model.start();
+  try {
+    model.willAnswer(
+      { kind: "tool_call", name: "search_library", args: { query: "partner discount" } },
+      {
+        kind: "reply",
+        text: (chunks) =>
+          chunks.map((chunk) => `${chunk.title} (${chunk.source}): ${chunk.text} :cite[${chunk.ref}]`).join(" "),
+      },
+    );
+    const asked = await eventsOf(await fetch(`${url}/responses`, { method: "POST", body: "{}" }));
+    const call = asked.find((event) => event.type === "response.output_item.done")?.item;
+    assert.deepEqual(call, {
+      id: "fc_fake",
+      type: "function_call",
+      call_id: "call_1",
+      name: "search_library",
+      arguments: '{"query":"partner discount"}',
+      status: "completed",
+    });
+
+    // #319: the tag also says when the document changed and where it is.
+    const output =
+      '<chunk ref="k3x" title="Partner terms" source="google_drive" updated="2026-10-20T10:00:00.000Z" ' +
+      'connection="Google Drive (admin@acme.test)" path="Sales">\nPartners get a 10% discount.\n</chunk>';
+    const body = {
+      input: [
+        { type: "function_call", call_id: "call_1" },
+        { type: "function_call_output", call_id: "call_1", output },
+      ],
+    };
+    const replied = await eventsOf(await fetch(`${url}/responses`, { method: "POST", body: JSON.stringify(body) }));
+    const done = replied.find((event) => event.type === "response.output_item.done")?.item;
+
+    assert.deepEqual(done, {
+      id: "msg_fake",
+      type: "message",
+      role: "assistant",
+      status: "completed",
+      content: [
+        {
+          type: "output_text",
+          text: "Partner terms (google_drive): Partners get a 10% discount. :cite[k3x]",
+          annotations: [],
+        },
+      ],
+    });
+  } finally {
+    await model.stop();
+  }
+});
+
+// fails if: a `>` in a Connection or a path ends the tag early and the chunk is lost, or a value is read still escaped
+// (review of #343)
+test("the fake model reads a chunk whose Connection and path hold `>`, quotes and ampersands", async () => {
+  const model = new FakeModel();
+  const url = await model.start();
+  try {
+    model.willAnswer({
+      kind: "reply",
+      text: (chunks) => chunks.map((chunk) => `${chunk.ref}|${chunk.connection}|${chunk.path}|${chunk.text}`).join(" "),
+    });
+    // As the tool gateway writes it: `&` and `"` escaped, `>` left as it is.
+    const output =
+      '<chunk ref="k3x" title="Partner terms" source="google_drive" updated="2026-10-20T10:00:00.000Z" ' +
+      'connection="Drive &quot;Sales&quot; &amp; Ops > EMEA" path="Sales > Enterprise / Q4 &amp; Q1">\n' +
+      "Partners get a 10% discount.\n</chunk>";
+    const body = { input: [{ type: "function_call_output", call_id: "call_1", output }] };
+    const replied = await eventsOf(await fetch(`${url}/responses`, { method: "POST", body: JSON.stringify(body) }));
+    const done = replied.find((event) => event.type === "response.output_item.done")?.item;
+
+    assert.deepEqual(done, {
+      id: "msg_fake",
+      type: "message",
+      role: "assistant",
+      status: "completed",
+      content: [
+        {
+          type: "output_text",
+          text: 'k3x|Drive "Sales" & Ops > EMEA|Sales > Enterprise / Q4 & Q1|Partners get a 10% discount.',
+          annotations: [],
+        },
+      ],
+    });
+  } finally {
+    await model.stop();
   }
 });

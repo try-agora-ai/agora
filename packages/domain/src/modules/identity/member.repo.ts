@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -168,6 +168,22 @@ export async function findActiveRole(db: Db | Tx, auth: AuthContext, userId: str
     .from(workspaceMember)
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive));
   return row ? asRole(row.role) : null;
+}
+
+/** #301: the roles of the people of `userIds` in the caller's workspace now; one no longer in it is left out. */
+export async function findActiveRoles(
+  db: Db | Tx,
+  auth: AuthContext,
+  userIds: readonly string[],
+): Promise<Map<string, WorkspaceRole>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db
+    .select({ userId: workspaceMember.userId, role: workspaceMember.role })
+    .from(workspaceMember)
+    .where(
+      and(inWorkspace(workspaceMember.workspaceId, auth), inArray(workspaceMember.userId, [...userIds]), isActive),
+    );
+  return new Map(rows.map((row) => [row.userId, asRole(row.role)]));
 }
 
 /**
