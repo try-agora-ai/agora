@@ -60,6 +60,21 @@ it("registers a token of an answer it does not take, and tells the OAuth code", 
   expect(secrets.values).toEqual(["leftovercanary"]);
 });
 
+// fails if: a token that is not a string enters the registry, and every `42` or `false` of a text is taken for a secret
+// (the reviewer's round 4: `access_token: 42`, `refresh_token: false`)
+it("registers only the tokens that are strings", async () => {
+  const url = await tokenEndpoint(200, { access_token: 42, refresh_token: false, id_token: null });
+  const secrets = new Secrets();
+
+  const answer = await fetchToken(secrets, url, { method: "POST" });
+
+  expect(secrets.values).toEqual([]);
+  expect(answer).toEqual({
+    status: 200,
+    rest: { access_token: 42, refresh_token: false, id_token: null },
+  });
+});
+
 // fails if: a source of the proof asks a token endpoint, or reads a token of an answer, without `fetchToken`: the token
 // it gets would reach the report unless someone remembered to add it to the registry (the reviewer's round 2)
 it("no source of the proof reads a token endpoint's answer but through the registry", () => {

@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { emit } from "./output.ts";
 import { Secrets } from "./secrets.ts";
 
@@ -25,6 +25,24 @@ it("a file is written without any of the run's secrets", () => {
   emit(secrets, { file }, "a: first\nsecondcanary, b: secondcanary, c: Bearer ya29.unknowncanary\n");
 
   expect(readFileSync(file, "utf8")).toBe("a: :secret, b: :secret, c: Bearer :secret\n");
+});
+
+// fails if: the terminal is written as given instead of cleaned of the run's secrets (the reviewer's round 4:
+// `process.stderr.write(text)` in place of the cleaned text kept every test green)
+it.each(["stdout", "stderr"] as const)("%s is written without any of the run's secrets", (to) => {
+  const secrets = new Secrets(["registeredcanary"]);
+  const written: unknown[] = [];
+  const write = vi.spyOn(process[to], "write").mockImplementation((chunk) => {
+    written.push(chunk);
+    return true;
+  });
+  try {
+    emit(secrets, to, "a: registeredcanary, b: Bearer ya29.unknowncanary\n");
+  } finally {
+    write.mockRestore();
+  }
+
+  expect(written).toEqual(["a: :secret, b: Bearer :secret\n"]);
 });
 
 // fails if: a source of the proof writes to the terminal or to a file but by `emit` (or, for the token a login keeps,

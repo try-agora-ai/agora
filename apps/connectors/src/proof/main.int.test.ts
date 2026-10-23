@@ -24,10 +24,10 @@ afterEach(() => {
 });
 
 /** The command with only the environment given: no secret of the machine running the test reaches it. */
-function run(env: Record<string, string>) {
+function run(env: Record<string, string>, args: string[] = []) {
   const empty = join(home, "empty.env");
   writeFileSync(empty, "");
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnSync(process.execPath, [MAIN, ...args], {
     env: { HOME: home, AGORA_ENV_FILE: empty, ...env },
     encoding: "utf8",
     timeout: 30_000,
@@ -54,6 +54,18 @@ it("without the secrets, exits with an error naming every variable missing", () 
     expect(result.stderr).toContain(`${name} is missing`);
   }
   expect(result.stderr).toContain("docs/real-sources-proof.md");
+});
+
+// fails if: an error the command did not expect, here the one of an option it does not know, is printed raw, with its
+// text, its stack or what it carries, instead of a message of the command's own (the reviewer's round 4)
+it("an error the command did not expect is told by a message of its own, and nothing of the error", () => {
+  const result = run({}, ["--runtimeoptioncanary"]);
+
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toBe(
+    "The command stopped on an error it did not expect. Nothing of the error is told, as it may hold a secret.\n",
+  );
 });
 
 // fails if: the file outside of git where the founder keeps the tokens, or the checkout's `.env` with the OAuth clients,
@@ -122,9 +134,13 @@ it("with --check, says every variable is set and calls nothing", () => {
 
 /**
  * A token endpoint that renews any refresh token: into `answers[client_id]`, the access token of each client, in an
- * answer of `contentType`.
+ * answer of `contentType`, with the fields of `extra`.
  */
-async function startTokenEndpoint(answers: Record<string, string>, contentType = "application/json") {
+async function startTokenEndpoint(
+  answers: Record<string, unknown>,
+  options: { contentType?: string; extra?: Record<string, unknown> } = {},
+) {
+  const { contentType = "application/json", extra = {} } = options;
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
@@ -136,7 +152,7 @@ async function startTokenEndpoint(answers: Record<string, string>, contentType =
     }
     response
       .writeHead(200, { "content-type": contentType })
-      .end(JSON.stringify({ access_token: token, expires_in: 3599, token_type: "Bearer" }));
+      .end(JSON.stringify({ access_token: token, expires_in: 3599, token_type: "Bearer", ...extra }));
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -214,7 +230,7 @@ it("neither stdout nor the report file holds a value of a header the token endpo
   const drive = await new FakeDrive({ token: "ya29.agora-drive" }).start();
   const oauth = await startTokenEndpoint(
     { "agora.apps.googleusercontent.com": "ya29.agora-drive", "writer.apps.googleusercontent.com": "ya29.writer" },
-    "text/runtimeheadercanary",
+    { contentType: "text/runtimeheadercanary" },
   );
   try {
     const secrets = writeSecrets({ notion: notion.url, oauth: oauth.url, drive: drive.url });
@@ -231,6 +247,36 @@ it("neither stdout nor the report file holds a value of a header the token endpo
     expect(stdout).toContain("### Google token");
     expect(readFileSync(report, "utf8")).toBe(stdout);
     expect(stdout).not.toContain("runtimeheadercanary");
+  } finally {
+    oauth.close();
+    await Promise.all([notion.close(), drive.close()]);
+  }
+}, 120_000);
+
+// fails if: the report goes through the cleaning of free text, which takes `access_token: number` for a credential and
+// eats the type and the next field (the reviewer's round 4: `access_token: :secret boolean` in stdout and the file)
+it("the report tells each field the real side answered with its type, in stdout and in the file", async () => {
+  const notion = await new FakeNotion({ token: "secret_agora-notion" }).start();
+  const drive = await new FakeDrive({ token: "ya29.agora-drive" }).start();
+  const oauth = await startTokenEndpoint(
+    { "agora.apps.googleusercontent.com": 42, "writer.apps.googleusercontent.com": "ya29.writer" },
+    { extra: { refresh_token: false } },
+  );
+  try {
+    const secrets = writeSecrets({ notion: notion.url, oauth: oauth.url, drive: drive.url });
+    const report = join(home, "report.md");
+    const command = spawn(process.execPath, [MAIN, "--report", report], {
+      env: { HOME: home, AGORA_ENV_FILE: join(home, "none.env"), AGORA_REAL_SOURCES_FILE: secrets },
+    });
+    let stdout = "";
+    command.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    const [status] = await once(command, "exit");
+
+    expect(status).toBe(1);
+    expect(stdout).toContain("| `POST /token 200` | `access_token: number`<br>`refresh_token: boolean` |");
+    expect(readFileSync(report, "utf8")).toBe(stdout);
   } finally {
     oauth.close();
     await Promise.all([notion.close(), drive.close()]);

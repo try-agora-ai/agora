@@ -138,3 +138,20 @@ it("keeps no value of a header of the answer", async () => {
   expect(answer.headers.get("content-type")).toBe("text/runtimeheadercanary");
   expect([...proxy.shapes]).toEqual([["GET /v1/pages/:id 200", new Set(["$: not json"])]]);
 });
+
+// fails if: a JSON answer that does not parse is kept by a type out of the shapes' closed vocabulary, which the report
+// then tells as an entry out of the safe form instead of what it is
+it("a JSON answer that does not parse is kept as not JSON", async () => {
+  cut = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" }).end('{"object":');
+  });
+  cut.listen(0, "127.0.0.1");
+  await once(cut, "listening");
+  const address = cut.address();
+  if (address === null || typeof address === "string") throw new Error("not listening on a TCP port");
+  proxy = await new RecordingProxy({ target: `http://127.0.0.1:${address.port}`, maps: [] }).start();
+
+  await (await fetch(`${proxy.url}/v1/pages/x`)).text();
+
+  expect([...proxy.shapes]).toEqual([["GET /v1/pages/:id 200", new Set(["$: not json"])]]);
+});

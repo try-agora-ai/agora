@@ -1,4 +1,4 @@
-import { fetchToken, refusal, type Secrets } from "./secrets.ts";
+import { fetchToken, refusal, type Secrets, type TokenAnswer, TokenEndpointError } from "./secrets.ts";
 
 // #260: what `bun run proof:login` does once per token, for the founder to get the proof's tokens without the Ágora
 // running (docs/real-sources-proof.md): the address of the provider's consent screen, the exchange of the code it gives
@@ -58,9 +58,9 @@ export async function exchangeCode(
   },
 ): Promise<{ ok: true; token: string } | { ok: false; problem: string }> {
   const grant = { grant_type: "authorization_code", code: options.code, redirect_uri: options.redirectUri };
-  const answer =
+  const send = () =>
     provider === "notion"
-      ? await fetchToken(options.secrets, options.tokenUrl, {
+      ? fetchToken(options.secrets, options.tokenUrl, {
           method: "POST",
           headers: {
             authorization: `Basic ${Buffer.from(`${options.client.id}:${options.client.secret}`).toString("base64")}`,
@@ -68,11 +68,18 @@ export async function exchangeCode(
           },
           body: JSON.stringify(grant),
         })
-      : await fetchToken(options.secrets, options.tokenUrl, {
+      : fetchToken(options.secrets, options.tokenUrl, {
           method: "POST",
           headers: { "content-type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ ...grant, client_id: options.client.id, client_secret: options.client.secret }),
         });
+  let answer: TokenAnswer;
+  try {
+    answer = await send();
+  } catch (error) {
+    if (error instanceof TokenEndpointError) return { ok: false, problem: error.message };
+    throw error;
+  }
   if (answer.status < 200 || answer.status > 299) {
     return { ok: false, problem: options.secrets.clean(refusal(answer)) };
   }

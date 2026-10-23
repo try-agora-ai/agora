@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { proofEnv, secretsFile } from "./config.ts";
 import { authorizationUrl, exchangeCode, type LoginProvider, SAVED_AS } from "./oauth-login.ts";
-import { emit, saveSecret } from "./output.ts";
+import { emit, saveSecret, stopOnAnyError } from "./output.ts";
 import { oauthCode, Secrets } from "./secrets.ts";
 
 // #260: `bun run proof:login <google|google-writer|notion>`, run once per token by the founder, at the browser where
@@ -27,8 +27,9 @@ const CLIENTS: Record<LoginProvider, { id: string; secret: string; account: stri
 };
 
 // The login prints no secret; the client's secret and every token it is given are registered all the same (`fetchToken`),
-// and everything it writes goes out by `emit`.
+// and everything it writes goes out by `emit`, an error nobody caught too.
 const secrets = new Secrets();
+stopOnAnyError(secrets);
 
 function fail(message: string): never {
   emit(secrets, "stderr", `${message}\n`);

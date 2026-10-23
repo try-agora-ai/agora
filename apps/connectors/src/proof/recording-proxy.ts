@@ -86,7 +86,7 @@ export class RecordingProxy {
       try {
         shape = shapeOf(JSON.parse(body.toString("utf8")), { maps: this.#maps });
       } catch {
-        shape = ["$: invalid json"];
+        shape = ["$: not json"];
       }
     } else {
       shape = ["$: not json"];

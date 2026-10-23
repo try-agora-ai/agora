@@ -76,12 +76,28 @@ export type TokenAnswer = {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 /**
+ * A token endpoint that did not answer, or answered what is not HTTP. Ours, with nothing of the HTTP client's error:
+ * that one holds what the endpoint sent (in its `cause`, the headers, which may echo a secret).
+ */
+export class TokenEndpointError extends Error {
+  constructor() {
+    super("the token endpoint did not answer");
+    this.name = "TokenEndpointError";
+  }
+}
+
+/**
  * Calls a token endpoint and registers every token of its answer in `secrets` before reading anything else of it, a
  * refusal's as an answer the proof does not take: any string under a key that ends in `token` (`access_token`,
- * `refresh_token`, `id_token`). Throws only when the endpoint does not answer.
+ * `refresh_token`, `id_token`). Throws only `TokenEndpointError`, when the endpoint does not answer.
  */
 export async function fetchToken(secrets: Secrets, url: string, init: RequestInit): Promise<TokenAnswer> {
-  const response = await fetch(url, init);
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    throw new TokenEndpointError();
+  }
   const body: unknown = await response.json().catch(() => undefined);
   const answer = isRecord(body) ? body : {};
   const rest: Record<string, unknown> = {};

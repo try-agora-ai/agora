@@ -246,17 +246,14 @@ it("the report holds no secret of a writer whose call fails with it in its messa
     token,
     rootPageId: ACME.handbook,
   });
+  const secrets = new Secrets([...real.side.secrets.values, token]);
   const result = await runProof({
     ...RUN,
-    real: {
-      ...real.side,
-      notion: { ...real.side.notion, writer },
-      secrets: new Secrets([...real.side.secrets.values, token]),
-    },
+    real: { ...real.side, notion: { ...real.side.notion, writer }, secrets },
     recorded: (await fakeSide()).side,
   });
 
-  const report = renderReport(result, { date: "2026-10-22" });
+  const report = renderReport(result, { date: "2026-10-22", secrets }).markdown;
   expect(failed(result)).toContain("the writer prepares the test content");
   expect(report).toContain("is an invalid header value");
   expect(report).not.toContain("canary");
@@ -272,7 +269,7 @@ it("the report holds no token, id or content of the accounts", async () => {
     recorded: (await fakeSide()).side,
   });
 
-  const report = renderReport(result, { date: "2026-10-22" });
+  const report = renderReport(result, { date: "2026-10-22", secrets: real.side.secrets }).markdown;
   expect(report).toContain("GET /v1/pages/:id 200");
   expect(report).toContain("request_id: string");
   for (const secret of [real.side.notion.token, real.side.google.refreshToken, real.side.google.client.secret]) {

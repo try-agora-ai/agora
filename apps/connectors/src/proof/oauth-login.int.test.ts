@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
+import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
 import { afterEach, expect, it } from "vitest";
 import { exchangeCode, type LoginProvider } from "./oauth-login.ts";
 import { Secrets } from "./secrets.ts";
@@ -7,11 +8,14 @@ import { Secrets } from "./secrets.ts";
 // #260: what the exchange of a login's code tells, against a token endpoint at the edge of the network.
 
 let server: Server | undefined;
+let raw: TcpServer | undefined;
 
 afterEach(() => {
   server?.closeAllConnections();
   server?.close();
   server = undefined;
+  raw?.close();
+  raw = undefined;
 });
 
 /** A token endpoint that answers `body` with `status`, whatever it is asked. */
@@ -26,14 +30,45 @@ async function tokenEndpoint(status: number, body: unknown): Promise<string> {
   return `http://127.0.0.1:${address.port}/token`;
 }
 
-const exchange = (provider: LoginProvider, tokenUrl: string) =>
+/**
+ * A token endpoint that answers with headers no HTTP client takes, holding `echo`: the client's error carries them
+ * (in its `cause`), as the reviewer's round 4 found.
+ */
+async function brokenTokenEndpoint(echo: string): Promise<string> {
+  raw = createTcpServer((socket) => {
+    socket.once("data", () => {
+      socket.end(`HTTP/1.1 200 OK\r\nContent-Length: runtimeheadercanary\r\nX-Echo: ${echo}\r\n\r\n{}`);
+    });
+  });
+  raw.listen(0, "127.0.0.1");
+  await once(raw, "listening");
+  const address = raw.address();
+  if (address === null || typeof address === "string") throw new Error("not listening on a TCP port");
+  return `http://127.0.0.1:${address.port}/token`;
+}
+
+const exchange = (provider: LoginProvider, tokenUrl: string, secret = "client-secret") =>
   exchangeCode(provider, {
-    client: { id: "client.apps.googleusercontent.com", secret: "client-secret" },
+    client: { id: "client.apps.googleusercontent.com", secret },
     redirectUri: "http://127.0.0.1:4555/",
     code: "the-code",
     tokenUrl,
-    secrets: new Secrets(),
+    secrets: new Secrets([secret]),
   });
+
+// fails if: the exchange rejects with the HTTP client's own error, whose `cause` holds the answer's headers, a secret
+// already registered among them, for the command to print raw (the reviewer's round 4)
+it.each<LoginProvider>(["google", "google-writer", "notion"])(
+  "a %s token endpoint whose answer breaks is told as not answering, without its headers",
+  async (provider) => {
+    const url = await brokenTokenEndpoint("registeredclientcanary");
+
+    expect(await exchange(provider, url, "registeredclientcanary")).toEqual({
+      ok: false,
+      problem: "the token endpoint did not answer",
+    });
+  },
+);
 
 // fails if: a refusal of the code echoes the provider's own text, which may hold the token it gave with the refusal
 // (the reviewer's round 3: `400 invalid_grant runtimecanarysecret` on the login's stderr)

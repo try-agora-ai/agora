@@ -5,7 +5,7 @@ import { proofEnv, readProofConfig } from "./config.ts";
 import { createDriveWriter } from "./drive-writer.ts";
 import { startFakeSide } from "./fake-side.ts";
 import { createNotionWriter } from "./notion-writer.ts";
-import { emit } from "./output.ts";
+import { emit, stopOnAnyError } from "./output.ts";
 import { renderReport } from "./report.ts";
 import { runProof } from "./run.ts";
 import { Secrets } from "./secrets.ts";
@@ -20,10 +20,11 @@ import { Secrets } from "./secrets.ts";
 // Notion's search and Drive's changes show a write a while after it: each check waits up to two minutes.
 const POLL = { attempts: 24, waitMs: 5_000 };
 
-const { values } = parseArgs({ options: { report: { type: "string" }, check: { type: "boolean" } } });
 // Every secret of the real side, read from the configuration or obtained from a token endpoint while the command runs;
-// everything the command writes goes out by `emit`, cleaned of them.
+// everything the command writes goes out by `emit`, cleaned of them, an error nobody caught too.
 const secrets = new Secrets();
+stopOnAnyError(secrets);
+const { values } = parseArgs({ options: { report: { type: "string" }, check: { type: "boolean" } } });
 const config = readProofConfig(proofEnv(), secrets);
 if (!config.ok) {
   emit(
@@ -81,7 +82,7 @@ try {
       secrets,
     },
   });
-  const report = renderReport(result, { date: new Date().toISOString().slice(0, 10) });
+  const report = renderReport(result, { date: new Date().toISOString().slice(0, 10), secrets });
   emit(secrets, "stdout", report);
   if (values.report !== undefined) emit(secrets, { file: values.report }, report);
   process.exitCode = result.ok ? 0 : 1;

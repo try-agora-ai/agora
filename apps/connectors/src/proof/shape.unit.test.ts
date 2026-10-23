@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compareShapes, routeOf, shapeOf } from "./shape.ts";
+import { compareShapes, isSafeEntry, isSafeRoute, routeOf, shapeOf } from "./shape.ts";
 
 // fails if: a value, a property's name or a title of the account goes into the shape, which goes to the report
 it("a shape is the paths and the types of an answer, without its values", () => {
@@ -66,8 +66,26 @@ it.each([
   ],
   ["GET", "/drive/v3/changes/startPageToken?supportsAllDrives=true", "GET /drive/v3/changes/startPageToken"],
   ["POST", "/token", "POST /token"],
-])("%s %s is the route %s", (method, path, route) => {
+])("%s %s is the route %s, of the safe form", (method, path, route) => {
   expect(routeOf(method, path)).toBe(route);
+  expect(isSafeRoute(`${route} 200`)).toBe(true);
+});
+
+// fails if: a route or an entry with a word that is not the proof's own reaches the report (a value of a kind of call,
+// a segment no Connector calls, a name of a field that is not a plain name, a type out of the vocabulary)
+it.each([
+  ["route", "GET /drive/v3/files?alt=media&corpora=user 200", true],
+  ["route", "GET /drive/v3/files?alt=ya29.canary 200", false],
+  ["route", "GET /drive/v3/files?constructor=media 200", false],
+  ["route", "GET /v1/canary/:id 200", false],
+  ["route", "GET /v1/pages/:id", false],
+  ["entry", "[][].properties.*.title[]: array", true],
+  ["entry", "$: not json", true],
+  ["entry", "exportLinks.text/markdown: string", false],
+  ["entry", "files[].id: ya29.canary", false],
+  ["entry", "access_token: number boolean", false],
+] as const)("the %s %s is safe: %s", (kind, text, safe) => {
+  expect((kind === "route" ? isSafeRoute : isSafeEntry)(text)).toBe(safe);
 });
 
 // fails if: the proof passes when the real service answers a path or a type the recorded answers never had, or a route

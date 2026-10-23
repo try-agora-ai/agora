@@ -15,8 +15,25 @@ export type ShapeComparison = {
   onlyRecorded: string[];
 };
 
-const typeOf = (value: unknown): string =>
-  value === null ? "null" : Array.isArray(value) ? "array" : typeof value === "object" ? "object" : typeof value;
+/** The type of a JSON value, or of an answer that is not JSON: the closed vocabulary of a shape's types. */
+const TYPES = ["string", "number", "boolean", "object", "array", "null", "not json"] as const;
+type ShapeType = (typeof TYPES)[number];
+
+const typeOf = (value: unknown): ShapeType => {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  const type = typeof value;
+  return type === "string" || type === "number" || type === "boolean" ? type : "object";
+};
+
+// A field's name as a service's own words name it (`access_token`, `mimeType`): a key that is anything else, as an
+// account's text or a token may be, is not one. A segment of a path is such a name or a map's `*`, then its arrays' `[]`.
+const SEGMENT = String.raw`(?:[A-Za-z_][A-Za-z0-9_]{0,63}|\*)(?:\[\])*`;
+const PATH = String.raw`(?:\$|(?:\[\])+(?:\.${SEGMENT})*|${SEGMENT}(?:\.${SEGMENT})*)`;
+const SAFE_ENTRY = new RegExp(`^${PATH}: (?:${TYPES.join("|")})$`);
+
+/** Whether `entry` is a `path: type` of plain names of fields and a type of the closed vocabulary, and nothing else. */
+export const isSafeEntry = (entry: string): boolean => SAFE_ENTRY.test(entry);
 
 /**
  * The `path: type` entries of a JSON value, sorted. An array's items share the path `[]`. A field named in `maps` is a
@@ -70,8 +87,14 @@ const LITERALS = new Set([
 ]);
 
 // The parameters that make one call another kind of call: a download rather than the file's metadata, the corpus a
-// list searches, the format of an export. Their values are Google's words, never the account's.
-const KINDS = ["alt", "corpora", "mimeType"];
+// list searches, the format of an export. Their values are Google's words, never the account's: the ones the
+// Connectors' Drive adapter asks for.
+const KINDS = new Map<string, ReadonlySet<string>>([
+  ["alt", new Set(["media"])],
+  ["corpora", new Set(["user", "drive", "allDrives"])],
+  ["mimeType", new Set(["text/markdown", "text/plain"])],
+]);
+const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 
 /** The route of a call: its method and its path with each id as `:id`, and the parameters that tell its kind. */
 export function routeOf(method: string, path: string): string {
@@ -80,11 +103,32 @@ export function routeOf(method: string, path: string): string {
     .split("/")
     .map((segment) => (segment === "" || LITERALS.has(segment) ? segment : ":id"))
     .join("/");
-  const kinds = KINDS.flatMap((name) => {
+  const kinds = [...KINDS.keys()].flatMap((name) => {
     const value = url.searchParams.get(name);
     return value === null ? [] : [`${name}=${value}`];
   });
   return `${method} ${template}${kinds.length === 0 ? "" : `?${kinds.join("&")}`}`;
+}
+
+/**
+ * Whether `route` is a route as `routeOf` makes it, then a status: a method, the literal segments and `:id`, and the
+ * parameters of a kind with one of their known values, and nothing else.
+ */
+export function isSafeRoute(route: string): boolean {
+  const match = /^([A-Z]+) ([^ ?]+)(?:\?([^ ]+))? [1-5]\d\d$/.exec(route);
+  if (match === null) return false;
+  const [, method = "", template = "", query] = match;
+  const segments = template.split("/");
+  return (
+    METHODS.has(method) &&
+    segments[0] === "" &&
+    segments.slice(1).every((segment) => segment === "" || segment === ":id" || LITERALS.has(segment)) &&
+    (query === undefined ||
+      query.split("&").every((pair) => {
+        const [name = "", value = "", ...rest] = pair.split("=");
+        return rest.length === 0 && KINDS.get(name)?.has(value) === true;
+      }))
+  );
 }
 
 const sorted = (values: Iterable<string>) => [...values].sort();
