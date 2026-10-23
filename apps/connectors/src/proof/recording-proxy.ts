@@ -8,8 +8,8 @@ const HOP_HEADERS = new Set(["host", "connection", "content-length", "accept-enc
 /**
  * #260: a proxy between the Connectors' adapter and a service (the real one or a fake), for the proof: every call goes
  * on as it came, and every answer comes back as it went, with the headers the adapter reads (`content-type`,
- * `retry-after`); the proxy keeps the shape of each answer by route and status (`shape.ts`), never a value, a token or
- * an id.
+ * `retry-after`); the proxy keeps the shape of each answer by route and status (`shape.ts`), never a value, a token,
+ * an id or a header's value.
  */
 export class RecordingProxy {
   readonly shapes: Shapes = new Map();
@@ -75,7 +75,10 @@ export class RecordingProxy {
     }
   }
 
-  /** Keeps the shape of one answer under its route and status: a JSON's paths and types, any other body's type. */
+  /**
+   * Keeps the shape of one answer under its route and status: a JSON's paths and types, or that it is not JSON. The
+   * `content-type` only tells which: its value is the service's text, and the shapes go to the report.
+   */
   #record(route: string, contentType: string, body: Buffer): void {
     const type = contentType.split(";")[0]?.trim() ?? "";
     let shape: string[];
@@ -86,7 +89,7 @@ export class RecordingProxy {
         shape = ["$: invalid json"];
       }
     } else {
-      shape = [`$: ${type === "" ? "no content type" : type}`];
+      shape = ["$: not json"];
     }
     const kept = this.shapes.get(route) ?? new Set<string>();
     for (const entry of shape) kept.add(entry);

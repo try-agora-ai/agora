@@ -7,37 +7,15 @@ import type { Secrets } from "./secrets.ts";
 const ID_LIKE = /[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*/g;
 const MIN_ID_LENGTH = 16;
 
-// Where a message carries a credential the command may not know (one Google renewed, one an error echoes): an
-// `Authorization` header's value, a bearer token, and the OAuth parameters, in a query, a form or JSON.
-const CREDENTIALS: [RegExp, string][] = [
-  [/(authorization["']?\s*[:=]\s*["']?)[^\r\n"']*/gi, "$1:secret"],
-  [/(bearer\s+)[^\s"',;]+/gi, "$1:secret"],
-  [/((?:access_token|refresh_token|client_secret)["']?\s*[:=]\s*["']?)[^\s"'&,;}]+/gi, "$1:secret"],
-];
-
-/**
- * The text without any of `secrets` nor a credential it carries. Each secret is taken away whole and by each of its
- * lines, since a message may tell a token with a line break split or with the break changed; by exact value, however
- * short, since a secret's length or letters say nothing of whether it may be told.
- */
-function redact(text: string, secrets: readonly string[]): string {
-  const values = secrets.flatMap((secret) => [secret, ...secret.split(/[\r\n]+/)]).filter((value) => value !== "");
-  // The longest first, so a part does not split a whole secret that holds it.
-  const known = [...new Set(values)].sort((a, b) => b.length - a.length);
-  let redacted = known.reduce((each, secret) => each.replaceAll(secret, ":secret"), text);
-  for (const [pattern, replacement] of CREDENTIALS) redacted = redacted.replace(pattern, replacement);
-  return redacted;
-}
-
 /**
  * An error as the report may tell it: the code of the adapter's own errors, or the message of any other without its
  * secrets and with what looks like an id (of a page, a file, a request) replaced, since the report goes to an issue.
  * The secrets go first: an id taken out of the middle of a secret would leave the rest of it to be told.
  */
-function describeError(error: unknown, secrets: readonly string[]): string {
+function describeError(error: unknown, secrets: Secrets): string {
   if (error instanceof NotionApiError) return `Notion: ${error.code}`;
   if (error instanceof DriveApiError) return `Google: ${error.code}`;
-  const message = redact(error instanceof Error ? error.message : String(error), secrets);
+  const message = secrets.clean(error instanceof Error ? error.message : String(error));
   return message.replace(ID_LIKE, (match) => (match.length >= MIN_ID_LENGTH ? ":id" : match));
 }
 
@@ -68,19 +46,17 @@ export class Checklist {
 
   /**
    * Runs `look`: `true` passes, a string is the problem, an error is told by `describeError`; the problem never holds
-   * a secret of the run (`redact`).
+   * a secret of the run (`Secrets.clean`).
    */
   async check(step: Step, name: string, look: () => Promise<true | string>): Promise<boolean> {
     let outcome: true | string;
     try {
       outcome = await look();
     } catch (error) {
-      outcome = describeError(error, this.#secrets.values);
+      outcome = describeError(error, this.#secrets);
     }
     this.checks.push(
-      outcome === true
-        ? { step, name, ok: true }
-        : { step, name, ok: false, problem: redact(outcome, this.#secrets.values) },
+      outcome === true ? { step, name, ok: true } : { step, name, ok: false, problem: this.#secrets.clean(outcome) },
     );
     return outcome === true;
   }

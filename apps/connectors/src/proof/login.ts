@@ -1,11 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { dirname } from "node:path";
 import { proofEnv, secretsFile } from "./config.ts";
-import { authorizationUrl, exchangeCode, type LoginProvider, SAVED_AS, withVariable } from "./oauth-login.ts";
-import { Secrets } from "./secrets.ts";
+import { authorizationUrl, exchangeCode, type LoginProvider, SAVED_AS } from "./oauth-login.ts";
+import { emit, saveSecret } from "./output.ts";
+import { oauthCode, Secrets } from "./secrets.ts";
 
 // #260: `bun run proof:login <google|google-writer|notion>`, run once per token by the founder, at the browser where
 // the test account is signed in (docs/real-sources-proof.md). It prints the address of the consent screen, takes the
@@ -27,8 +26,12 @@ const CLIENTS: Record<LoginProvider, { id: string; secret: string; account: stri
   notion: { id: "CREDENTIALS_NOTION_CLIENT_ID", secret: "CREDENTIALS_NOTION_CLIENT_SECRET", account: "Notion" },
 };
 
+// The login prints no secret; the client's secret and every token it is given are registered all the same (`fetchToken`),
+// and everything it writes goes out by `emit`.
+const secrets = new Secrets();
+
 function fail(message: string): never {
-  process.stderr.write(`${message}\n`);
+  emit(secrets, "stderr", `${message}\n`);
   process.exit(2);
 }
 
@@ -49,8 +52,12 @@ if (missing.length > 0) {
   );
 }
 const client = { id: env[names.id] ?? "", secret: env[names.secret] ?? "" };
-// The login prints no secret; the token it is given is registered all the same, as every token answer is (`fetchToken`).
-const secrets = new Secrets([client.secret]);
+// The same endpoints the proof reads (`readProofConfig`), so a test points both at a fake.
+const tokenUrl =
+  which === "notion"
+    ? `${env.PROOF_NOTION_API_URL?.trim() || "https://api.notion.com"}/v1/oauth/token`
+    : env.PROOF_GOOGLE_TOKEN_URL?.trim() || "https://oauth2.googleapis.com/token";
+secrets.add(client.secret);
 const state = randomBytes(24).toString("base64url");
 
 const server = createServer();
@@ -64,7 +71,9 @@ const port = address !== null && typeof address === "object" ? address.port : 0;
 const redirectUri =
   which === "google-writer" ? `http://127.0.0.1:${port}/` : `http://localhost:${port}${AGORA_REDIRECT.path}`;
 
-process.stdout.write(
+emit(
+  secrets,
+  "stdout",
   [
     `Open this address in the browser signed in to the test ${names.account} account, and accept:`,
     "",
@@ -83,35 +92,29 @@ server.on("request", async (request, response) => {
     return;
   }
   const answer = (status: number, text: string) =>
-    response.writeHead(status, { "content-type": "text/plain; charset=utf-8" }).end(`${text}\n`);
+    response.writeHead(status, { "content-type": "text/plain; charset=utf-8" }).end(`${secrets.clean(text)}\n`);
   if (url.searchParams.get("state") !== state) {
     answer(400, "This answer is not for this login.");
     return;
   }
   const code = url.searchParams.get("code");
   if (code === null) {
-    answer(400, `The provider did not authorize: ${url.searchParams.get("error") ?? "no code"}.`);
-    fail(`The provider did not authorize: ${url.searchParams.get("error") ?? "no code"}.`);
+    // Only a known OAuth code of the provider's refusal: any other text of it is the provider's, never told.
+    const why = `The provider did not authorize: ${oauthCode(url.searchParams.get("error")) ?? "no known OAuth code"}.`;
+    answer(400, why);
+    fail(why);
     return;
   }
-  const exchanged = await exchangeCode(which, { client, redirectUri, code, secrets });
+  const exchanged = await exchangeCode(which, { client, redirectUri, code, tokenUrl, secrets });
   if (!exchanged.ok) {
     answer(502, "The exchange of the code failed; see the terminal.");
     fail(`The provider refused the code: ${exchanged.problem}.`);
     return;
   }
   const file = secretsFile();
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(
-    file,
-    withVariable(existsSync(file) ? readFileSync(file, "utf8") : "", SAVED_AS[which], exchanged.token),
-    {
-      mode: 0o600,
-    },
-  );
-  chmodSync(file, 0o600);
+  saveSecret(file, SAVED_AS[which], exchanged.token);
   answer(200, "Done: the token is saved on this machine. You can close this tab.");
-  process.stdout.write(`Saved ${SAVED_AS[which]} to ${file}.\n`);
+  emit(secrets, "stdout", `Saved ${SAVED_AS[which]} to ${file}.\n`);
   clearTimeout(timer);
   server.close();
   server.closeAllConnections();

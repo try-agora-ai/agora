@@ -80,8 +80,8 @@ it("what the proxy keeps holds no value of the answers nor of the calls", async 
   expect(kept).not.toContain("Handbook");
 });
 
-// fails if: an answer that is not JSON (an export, a download) breaks the proxy or is kept with its bytes
-it("an answer that is not JSON is kept by its type only", async () => {
+// fails if: an answer that is not JSON (an export, a download) breaks the proxy or is kept with its bytes or its type
+it("an answer that is not JSON is kept as one, without its bytes nor its type", async () => {
   drive = await new FakeDrive({ token: TOKEN }).start();
   proxy = await new RecordingProxy({ target: drive.url, maps: [] }).start();
 
@@ -94,7 +94,7 @@ it("an answer that is not JSON is kept by its type only", async () => {
   expect(answer.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
   expect((await answer.text()).length).toBeGreaterThan(0);
   expect([...proxy.shapes]).toEqual([
-    ["GET /drive/v3/files/:id/export?mimeType=text/markdown 200", new Set(["$: text/markdown"])],
+    ["GET /drive/v3/files/:id/export?mimeType=text/markdown 200", new Set(["$: not json"])],
   ]);
 });
 
@@ -119,4 +119,22 @@ it("an answer cut after its headers fails the call through the proxy, as the net
   // A network failure, not the client's own timeout.
   expect(failure).toBeInstanceOf(TypeError);
   expect(proxy.shapes.size).toBe(0);
+});
+
+// fails if: a header's value the service sent reaches the shapes, and so the report (the reviewer's round 3:
+// `$: text/runtimeheadercanary` on stdout and in the `--report` file)
+it("keeps no value of a header of the answer", async () => {
+  cut = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/runtimeheadercanary" }).end("");
+  });
+  cut.listen(0, "127.0.0.1");
+  await once(cut, "listening");
+  const address = cut.address();
+  if (address === null || typeof address === "string") throw new Error("not listening on a TCP port");
+  proxy = await new RecordingProxy({ target: `http://127.0.0.1:${address.port}`, maps: [] }).start();
+
+  const answer = await fetch(`${proxy.url}/v1/pages/x`);
+
+  expect(answer.headers.get("content-type")).toBe("text/runtimeheadercanary");
+  expect([...proxy.shapes]).toEqual([["GET /v1/pages/:id 200", new Set(["$: not json"])]]);
 });

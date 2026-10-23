@@ -1,4 +1,4 @@
-import { fetchToken, type Secrets } from "./secrets.ts";
+import { fetchToken, refusal, type Secrets } from "./secrets.ts";
 
 // #260: what `bun run proof:login` does once per token, for the founder to get the proof's tokens without the Ágora
 // running (docs/real-sources-proof.md): the address of the provider's consent screen, the exchange of the code it gives
@@ -43,17 +43,24 @@ export function authorizationUrl(
 /**
  * The token the code gives, the one the proof keeps: Google's refresh token, or Notion's access token; every token of
  * the answer is registered in `secrets` (`fetchToken`). Notion takes JSON with the client in Basic authentication,
- * Google a form with the client in it, as the vault sends them. A refusal is told by status and OAuth code, never by
- * the code or a token.
+ * Google a form with the client in it, as the vault sends them. A refusal is told by its status and a known OAuth code
+ * (`refusal`), never by the provider's text, and cleaned of the run's secrets.
  */
 export async function exchangeCode(
   provider: LoginProvider,
-  options: { client: { id: string; secret: string }; redirectUri: string; code: string; secrets: Secrets },
+  options: {
+    client: { id: string; secret: string };
+    redirectUri: string;
+    code: string;
+    /** The provider's token endpoint. */
+    tokenUrl: string;
+    secrets: Secrets;
+  },
 ): Promise<{ ok: true; token: string } | { ok: false; problem: string }> {
   const grant = { grant_type: "authorization_code", code: options.code, redirect_uri: options.redirectUri };
   const answer =
     provider === "notion"
-      ? await fetchToken(options.secrets, "https://api.notion.com/v1/oauth/token", {
+      ? await fetchToken(options.secrets, options.tokenUrl, {
           method: "POST",
           headers: {
             authorization: `Basic ${Buffer.from(`${options.client.id}:${options.client.secret}`).toString("base64")}`,
@@ -61,13 +68,13 @@ export async function exchangeCode(
           },
           body: JSON.stringify(grant),
         })
-      : await fetchToken(options.secrets, "https://oauth2.googleapis.com/token", {
+      : await fetchToken(options.secrets, options.tokenUrl, {
           method: "POST",
           headers: { "content-type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ ...grant, client_id: options.client.id, client_secret: options.client.secret }),
         });
   if (answer.status < 200 || answer.status > 299) {
-    return { ok: false, problem: `${answer.status} ${answer.error ?? "no OAuth error"}` };
+    return { ok: false, problem: options.secrets.clean(refusal(answer)) };
   }
   if (answer.accessToken === undefined) return { ok: false, problem: "the answer has no token" };
   if (provider === "notion") return { ok: true, token: answer.accessToken };

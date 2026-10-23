@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { NOTION_VERSION } from "../testing/fake-notion.ts";
 import { proofEnv, readProofConfig } from "./config.ts";
 import { createDriveWriter } from "./drive-writer.ts";
 import { startFakeSide } from "./fake-side.ts";
 import { createNotionWriter } from "./notion-writer.ts";
+import { emit } from "./output.ts";
 import { renderReport } from "./report.ts";
 import { runProof } from "./run.ts";
 import { Secrets } from "./secrets.ts";
@@ -21,11 +21,14 @@ import { Secrets } from "./secrets.ts";
 const POLL = { attempts: 24, waitMs: 5_000 };
 
 const { values } = parseArgs({ options: { report: { type: "string" }, check: { type: "boolean" } } });
-// Every secret of the real side, read from the configuration or obtained from a token endpoint while the command runs.
+// Every secret of the real side, read from the configuration or obtained from a token endpoint while the command runs;
+// everything the command writes goes out by `emit`, cleaned of them.
 const secrets = new Secrets();
 const config = readProofConfig(proofEnv(), secrets);
 if (!config.ok) {
-  process.stderr.write(
+  emit(
+    secrets,
+    "stderr",
     [
       "The proof against the real Notion and Google Drive cannot run:",
       ...config.problems.map((problem) => `  - ${problem}`),
@@ -37,7 +40,7 @@ if (!config.ok) {
 }
 
 if (values.check) {
-  process.stdout.write("Every variable of the proof is set. Nothing was called.\n");
+  emit(secrets, "stdout", "Every variable of the proof is set. Nothing was called.\n");
   process.exit(0);
 }
 
@@ -79,8 +82,8 @@ try {
     },
   });
   const report = renderReport(result, { date: new Date().toISOString().slice(0, 10) });
-  process.stdout.write(report);
-  if (values.report !== undefined) writeFileSync(values.report, report);
+  emit(secrets, "stdout", report);
+  if (values.report !== undefined) emit(secrets, { file: values.report }, report);
   process.exitCode = result.ok ? 0 : 1;
 } finally {
   await recorded.close();

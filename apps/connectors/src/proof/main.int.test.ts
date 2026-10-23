@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -120,8 +120,11 @@ it("with --check, says every variable is set and calls nothing", () => {
   expect(result.stderr).toBe("");
 });
 
-/** A token endpoint that renews any refresh token: into `answers[client_id]`, the access token of each client. */
-async function startTokenEndpoint(answers: Record<string, string>) {
+/**
+ * A token endpoint that renews any refresh token: into `answers[client_id]`, the access token of each client, in an
+ * answer of `contentType`.
+ */
+async function startTokenEndpoint(answers: Record<string, string>, contentType = "application/json") {
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
@@ -132,7 +135,7 @@ async function startTokenEndpoint(answers: Record<string, string>) {
       return;
     }
     response
-      .writeHead(200, { "content-type": "application/json" })
+      .writeHead(200, { "content-type": contentType })
       .end(JSON.stringify({ access_token: token, expires_in: 3599, token_type: "Bearer" }));
   });
   server.listen(0, "127.0.0.1");
@@ -148,6 +151,31 @@ async function startTokenEndpoint(answers: Record<string, string>) {
   };
 }
 
+/** The secrets file of a run against the fakes at `urls`. */
+function writeSecrets(urls: { notion: string; oauth: string; drive: string }): string {
+  const secrets = join(home, "real-sources.env");
+  writeFileSync(
+    secrets,
+    [
+      "CREDENTIALS_GOOGLE_CLIENT_ID=agora.apps.googleusercontent.com",
+      "CREDENTIALS_GOOGLE_CLIENT_SECRET=agora-client-secret",
+      "PROOF_GOOGLE_REFRESH_TOKEN=1//agora-refresh",
+      "PROOF_GOOGLE_WRITER_CLIENT_ID=writer.apps.googleusercontent.com",
+      "PROOF_GOOGLE_WRITER_CLIENT_SECRET=writer-client-secret",
+      "PROOF_GOOGLE_WRITER_REFRESH_TOKEN=1//writer-refresh",
+      "PROOF_NOTION_ACCESS_TOKEN=secret_agora-notion",
+      "PROOF_NOTION_WRITER_TOKEN=secret_notion-writer",
+      `PROOF_NOTION_ROOT_PAGE_ID=${ACME.handbook}`,
+      `PROOF_NOTION_API_URL=${urls.notion}`,
+      `PROOF_GOOGLE_TOKEN_URL=${urls.oauth}`,
+      `PROOF_GOOGLE_DRIVE_API_URL=${urls.drive}`,
+      `PROOF_GOOGLE_SHEETS_API_URL=${urls.drive}`,
+      "",
+    ].join("\n"),
+  );
+  return secrets;
+}
+
 // fails if: a token the command obtains while it runs, here the access token Google renews for the Drive writer, reaches
 // the report in part or whole (the reviewer's case, round 2: `Bearer :secret writersecondlinecanary` in the report)
 it("the report holds no part of the token Google renews for the Drive writer", async () => {
@@ -158,26 +186,7 @@ it("the report holds no part of the token Google renews for the Drive writer", a
     "writer.apps.googleusercontent.com": "ya29.syntheticwriterfirst\nwritersecondlinecanary",
   });
   try {
-    const secrets = join(home, "real-sources.env");
-    writeFileSync(
-      secrets,
-      [
-        "CREDENTIALS_GOOGLE_CLIENT_ID=agora.apps.googleusercontent.com",
-        "CREDENTIALS_GOOGLE_CLIENT_SECRET=agora-client-secret",
-        "PROOF_GOOGLE_REFRESH_TOKEN=1//agora-refresh",
-        "PROOF_GOOGLE_WRITER_CLIENT_ID=writer.apps.googleusercontent.com",
-        "PROOF_GOOGLE_WRITER_CLIENT_SECRET=writer-client-secret",
-        "PROOF_GOOGLE_WRITER_REFRESH_TOKEN=1//writer-refresh",
-        "PROOF_NOTION_ACCESS_TOKEN=secret_agora-notion",
-        "PROOF_NOTION_WRITER_TOKEN=secret_notion-writer",
-        `PROOF_NOTION_ROOT_PAGE_ID=${ACME.handbook}`,
-        `PROOF_NOTION_API_URL=${notion.url}`,
-        `PROOF_GOOGLE_TOKEN_URL=${oauth.url}`,
-        `PROOF_GOOGLE_DRIVE_API_URL=${drive.url}`,
-        `PROOF_GOOGLE_SHEETS_API_URL=${drive.url}`,
-        "",
-      ].join("\n"),
-    );
+    const secrets = writeSecrets({ notion: notion.url, oauth: oauth.url, drive: drive.url });
     // Asynchronous, since the fakes answer the command from this process.
     const command = spawn(process.execPath, [MAIN], {
       env: { HOME: home, AGORA_ENV_FILE: join(home, "none.env"), AGORA_REAL_SOURCES_FILE: secrets },
@@ -192,6 +201,36 @@ it("the report holds no part of the token Google renews for the Drive writer", a
     expect(stdout).toContain("is an invalid header value");
     expect(stdout).not.toContain("syntheticwriterfirst");
     expect(stdout).not.toContain("canary");
+  } finally {
+    oauth.close();
+    await Promise.all([notion.close(), drive.close()]);
+  }
+}, 120_000);
+
+// fails if: a value of a header the service sent reaches stdout or the `--report` file (the reviewer's round 3:
+// `$: text/runtimeheadercanary` in both)
+it("neither stdout nor the report file holds a value of a header the token endpoint sent", async () => {
+  const notion = await new FakeNotion({ token: "secret_agora-notion" }).start();
+  const drive = await new FakeDrive({ token: "ya29.agora-drive" }).start();
+  const oauth = await startTokenEndpoint(
+    { "agora.apps.googleusercontent.com": "ya29.agora-drive", "writer.apps.googleusercontent.com": "ya29.writer" },
+    "text/runtimeheadercanary",
+  );
+  try {
+    const secrets = writeSecrets({ notion: notion.url, oauth: oauth.url, drive: drive.url });
+    const report = join(home, "report.md");
+    const command = spawn(process.execPath, [MAIN, "--report", report], {
+      env: { HOME: home, AGORA_ENV_FILE: join(home, "none.env"), AGORA_REAL_SOURCES_FILE: secrets },
+    });
+    let stdout = "";
+    command.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    await once(command, "exit");
+
+    expect(stdout).toContain("### Google token");
+    expect(readFileSync(report, "utf8")).toBe(stdout);
+    expect(stdout).not.toContain("runtimeheadercanary");
   } finally {
     oauth.close();
     await Promise.all([notion.close(), drive.close()]);
