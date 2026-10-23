@@ -39,6 +39,11 @@ export const ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS = "gen_ai.usage.cache_rea
 export const ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS = "gen_ai.usage.cache_write.input_tokens";
 /** The convention has no name for the cost; ours, in US dollars, as the provider prices the call. */
 export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
+/**
+ * #315: the tokens, as the run estimates them, of the section before the agent's instructions (the date, the Room and
+ * who is in it); a count, never the section, which holds the names.
+ */
+export const ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS = "agora.run.context_section.tokens";
 
 /**
  * #250: a call of a tool of a run, by the same convention: the tool's name, a name of our code, and how many results
@@ -207,6 +212,7 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_AGORA_GEN_AI_COST_USD,
+  ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
   // A tool's call: which tool and how many results; never the query nor what it read (#250).
   ATTR_GEN_AI_TOOL_NAME,
   ATTR_AGORA_TOOL_RESULT_COUNT,

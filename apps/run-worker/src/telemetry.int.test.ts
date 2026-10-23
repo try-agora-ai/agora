@@ -247,8 +247,9 @@ async function startStackExportingTo(
 const REQUEST_SPAN = "POST /rooms/:roomId/messages";
 
 // fails if: the API's request, the Temporal hops and the model's call are not one trace, the model's span lacks the
-// model, the tokens (the cached ones among the input's) or the cost, the worker's log line is not tied to its span, or any of it carries what the person
-// wrote, the reply, their name or their email
+// model, the tokens (the cached ones among the input's), the cost or the tokens of the context's section (#315), the
+// worker's log line is not tied to its span, or any of it carries what the person wrote, the reply, their name (now
+// also in the section of the prompt) or their email
 it("a mention's run is one trace from the API's request to the model's call, without the conversation", async () => {
   // The provider counts the 2,000 cached tokens in its input; pi reports them apart, the convention counts them in.
   const { receiver, openai, api, startWorker, mention, runsDone } = await startStack({
@@ -290,6 +291,8 @@ it("a mention's run is one trace from the API's request to the model's call, wit
       "gen_ai.usage.cache_read.input_tokens": 2000,
       "gen_ai.usage.cache_write.input_tokens": 0,
       "agora.gen_ai.cost_usd": 0.007,
+      // The section names today's weekday, so its length follows the real clock of the worker.
+      "agora.run.context_section.tokens": expect.any(Number),
     },
   });
   expect(model?.durationNanos).toBeGreaterThan(0);
@@ -306,6 +309,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   });
   // The model did get the conversation: the canary is absent from the telemetry because it was kept out of it.
   expect(JSON.stringify(openai.requests)).toContain(message);
+  expect(JSON.stringify(openai.requests)).toContain(`the people ${person.name}`);
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);

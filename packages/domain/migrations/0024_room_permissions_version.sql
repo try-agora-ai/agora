@@ -1,0 +1,1 @@
+ALTER TABLE "room" ADD COLUMN "permissions_version" integer DEFAULT 0 NOT NULL;
