@@ -115,25 +115,29 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     /**
      * #305, G0: a generation of the reply begins with the version of the Room's permissions recorded on the run, read
      * from the Postgres. A Postgres that does not answer fails the activity, retried by Temporal: no generation begins
-     * without it.
+     * without it. The version goes back to the workflow, which carries it with the generation's reply to the post.
      */
-    async beginGeneration(request: RunRequest): Promise<void> {
+    async beginGeneration(request: RunRequest): Promise<{ permissionsVersion: number }> {
       const begun = await beginGeneration(deps, authOf(request), { runId: request.runId });
       if (!begun.ok) throw ApplicationFailure.nonRetryable("The run's generation could not begin", begun.error.code);
+      return begun.value;
     },
 
     /**
      * #305, G5: the post of a run whose generations began with G0. The gate compares the versions under the Room's
      * lock: the same, the reply enters as in `postReply`; another, nothing is written and the workflow generates it
      * again. `redoCount`, the redos made before this post, goes on the post's span with the decision.
+     *
+     * `reply.permissionsVersion` is the one its own generation's G0 answered, never the run's: a redone generation
+     * moves the run's, and an attempt of this post Temporal already gave up on, finishing late, would match it. A
+     * workflow from before `POST_VERSION_PATCH` carries none, and the run's is taken, as it did.
      */
     async postGatedReply(
       request: RunRequest,
-      text: string,
-      sources: RetrievedSource[],
+      reply: { text: string; sources: RetrievedSource[]; permissionsVersion?: number },
       redoCount: number,
     ): Promise<RunEnd | Redo> {
-      const posted = await postRunReply(deps, authOf(request), { runId: request.runId, text, sources });
+      const posted = await postRunReply(deps, authOf(request), { runId: request.runId, ...reply });
       if (!posted.ok) {
         if (posted.error.code === "permissions_changed") {
           markGateDecision({ decision: "redone", redoCount });

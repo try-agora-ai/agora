@@ -83,6 +83,26 @@ it("a reply generated before an unlink is not posted, and the generation begun a
   ]);
 });
 
+// fails if: the post compares the run's version, which the next generation's G0 moved, instead of the one its reply
+// was generated with, so a late post of the older reply enters the Room
+it("a late post of a reply carries its generation's version: after a newer generation began, it is not posted", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId, collectionId } = await adaAsked(deps);
+
+  const first = await beginGeneration(deps, owner, { runId });
+  if (!first.ok) throw new Error(first.error.code);
+  await unlink(deps, owner, roomId, collectionId);
+  await beginGeneration(deps, owner, { runId });
+  const late = await postRunReply(deps, owner, {
+    runId,
+    text: "We ship on Friday.",
+    permissionsVersion: first.value.permissionsVersion,
+  });
+
+  expect(late).toEqual({ ok: false, error: { code: "permissions_changed" } });
+  expect(await agentTexts(deps, owner, roomId)).toEqual([]);
+});
+
 // fails if: widening the Room's permissions during the generation lets the reply through
 it("a Collection linked during the generation stops the reply too", async () => {
   const deps = makeTestDeps();

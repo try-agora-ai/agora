@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { agentQueueWorkflowId, RUN_TASK_QUEUE, type RunRequest, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
   createTemporalRunLauncher,
@@ -11,9 +11,12 @@ import {
 } from "@agora/domain";
 import { collectionInRoom, FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
+import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { createActivities } from "../activities/index.ts";
 import type { RunSettings } from "../config.ts";
 import { defaultSettings, runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { workflowsPath } from "../worker.ts";
 
 // #305: the gate's G0 and G5. The run keeps the version of the Room's permissions it generated with, the post enters
 // only with it, and the run generates again when it changed; against Temporal's development server, with a faked
@@ -209,4 +212,92 @@ it("a change before a call to a tool redoes the generation, and the redone reply
   expect(end).toEqual({ outcome: "posted" });
   expect(await agentTexts(deps, owner, request.roomId)).toEqual(["I could not find it in the Room's Collections."]);
   expect(deps.libraryIndex.searches).toEqual([]);
+});
+
+// fails if: the post takes the run's version of the Room's permissions, which a redone generation's G0 already moved,
+// instead of the one its own text was generated with, so an attempt Temporal gave up on posts the old reply
+it("an old attempt of the post, held past its timeout while the reply was redone, posts nothing when released", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, collectionId } = await queuedRun(deps);
+  const redone = Promise.withResolvers<void>();
+  const runtime = new FakeAgentRuntime()
+    .willReply("We ship on Friday.")
+    .willReplyAfter(redone.promise, "I could not find it in the Room's Collections.");
+  const activities = createActivities({ ...deps, agentRuntime: runtime }, defaultSettings());
+  // The first attempt of the first post waits for the test, past the 30 seconds Temporal gives it; the others run.
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const oldAttempt = Promise.withResolvers<unknown>();
+  let posts = 0;
+  const worker = await Worker.create({
+    connection: env.nativeConnection,
+    namespace: env.namespace ?? "default",
+    taskQueue: RUN_TASK_QUEUE,
+    workflowsPath,
+    activities: {
+      ...activities,
+      postGatedReply: async (...args: Parameters<typeof activities.postGatedReply>) => {
+        posts++;
+        if (posts > 1) return activities.postGatedReply(...args);
+        held.resolve();
+        await release.promise;
+        const posted = activities.postGatedReply(...args);
+        posted.then(oldAttempt.resolve, oldAttempt.resolve);
+        return posted;
+      },
+    },
+  });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    const ended = env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
+    await held.promise;
+    const unlinked = await unlinkCollection(deps, owner, {
+      roomId: request.roomId,
+      eventId: randomUUID(),
+      collectionId,
+    });
+    if (!unlinked.ok) throw new Error(unlinked.error.code);
+    // The second attempt was refused and the reply is generated again: its G0 recorded the Room's new version.
+    await runtime.callStarted(2);
+    release.resolve();
+    const old = await oldAttempt.promise;
+    redone.resolve();
+    return { old, end: await ended };
+  });
+
+  expect(end).toEqual({ old: { redo: "permissions_changed" }, end: { outcome: "posted" } });
+  expect(await agentTexts(deps, owner, request.roomId)).toEqual(["I could not find it in the Room's Collections."]);
+});
+
+// fails if: a redone generation starts its cost from zero, so the redos multiply the run's cost limit
+it("two generations of US$ 0.30 under a limit of US$ 0.50 end the run at its cost limit", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, collectionId } = await queuedRun(deps);
+  const generated = Promise.withResolvers<void>();
+  const runtime = new FakeAgentRuntime()
+    .willReplyAfter(generated.promise, "We ship on Friday.", { costUsd: 0.3 })
+    .willReply("I could not find it in the Room's Collections.", { costUsd: 0.3 });
+
+  const end = await runToEnd(
+    deps,
+    runtime,
+    request,
+    async () => {
+      await runtime.callStarted(1);
+      const unlinked = await unlinkCollection(deps, owner, {
+        roomId: request.roomId,
+        eventId: randomUUID(),
+        collectionId,
+      });
+      if (!unlinked.ok) throw new Error(unlinked.error.code);
+      generated.resolve();
+    },
+    { limits: { ...defaultSettings().limits, maxCostMicroUsd: 500_000 } },
+  );
+
+  expect(end).toEqual({ outcome: "cost_limit" });
+  expect(runtime.calls).toHaveLength(2);
+  expect(await agentTexts(deps, owner, request.roomId)).toEqual([]);
 });

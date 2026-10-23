@@ -102,7 +102,7 @@ const postingActivities: RunActivities = {
     cost: { microUsd: 6000, complete: true },
   }),
   postReply: async () => ({ outcome: "posted" }),
-  beginGeneration: async () => undefined,
+  beginGeneration: async () => ({ permissionsVersion: 1 }),
   postGatedReply: async () => ({ outcome: "posted" }),
   endCancelledRun: async () => ({ outcome: "partial_posted" }),
   endRun: async (_request, outcome) => ({ outcome }),

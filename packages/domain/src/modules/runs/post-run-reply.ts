@@ -42,10 +42,11 @@ const stoppedNotice = (agentName: string) => `${agentName} was stopped before fi
  * #37: `cancelled` posts the text a cancelled run had written, followed by the fixed notice, by the same path, and
  * the run ends cancelled with `partial_posted`.
  *
- * #305, G5: the gate decides under the Room's lock, where it compares the version of the Room's permissions with the
- * one the run's generation began with (G0); a reply generated with another one writes nothing and answers
- * `permissions_changed`. The version moves only under that lock (ADR-0053), so the reply enters with the version it
- * was generated with or not at all.
+ * #305, G5: the gate decides under the Room's lock, where it compares the version of the Room's permissions with
+ * `permissionsVersion`, the one the reply's generation began with (G0), which travels with its text; a reply generated
+ * with another one writes nothing and answers `permissions_changed`. The version moves only under that lock
+ * (ADR-0053), so the reply enters with the version it was generated with or not at all. Without it, the reply is the
+ * run's last generation's, as the text of a cancelled run (#37) or a run begun before #305: the run's version is its.
  *
  * #250: `sources` are the chunks the run's searches gave the model, under their refs. Each mark of one of them in the
  * text becomes a citation of the message, and the mark points at its number; a mark of a ref the run did not
@@ -54,7 +55,7 @@ const stoppedNotice = (agentName: string) => `${agentName} was stopped before fi
 export async function postRunReply(
   deps: PostDeps,
   auth: AuthContext,
-  input: { runId: string; text: string; cancelled?: boolean; sources?: RetrievedSource[] },
+  input: { runId: string; text: string; cancelled?: boolean; sources?: RetrievedSource[]; permissionsVersion?: number },
 ): Promise<Result<Ended & { citations?: { cited: number; dropped: number } }, PostRunReplyError>> {
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
@@ -65,13 +66,14 @@ export async function postRunReply(
   if (run.status === "working") {
     const text =
       input.cancelled === true ? `${cited.text}\n\n${stoppedNotice(await agentNameOf(deps, auth, run))}` : cited.text;
-    const versions = { run: run.permissionsVersion, room: 0 };
+    const reply = { text, permissionsVersion: input.permissionsVersion ?? run.permissionsVersion };
+    const versions = { run: reply.permissionsVersion, room: 0 };
     const gate = async (tx: Tx): Promise<Result<void, { code: "held" } | { code: "permissions_changed" }>> => {
       const current = await findPermissionsVersion(tx, auth, run.roomId);
       // The Room is locked, so it is there: the run points at it, and Rooms are never deleted (ADR-0024).
       if (current === undefined) throw new Error("The Room of a run was not found under its lock");
       versions.room = current;
-      const decision = checkBeforePost(run, { text }, { permissionsVersion: current });
+      const decision = checkBeforePost(run, reply, { permissionsVersion: current });
       if (decision === "hold") return err({ code: "held" });
       if (decision === "redo") return err({ code: "permissions_changed" });
       return ok(undefined);

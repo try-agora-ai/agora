@@ -35,6 +35,12 @@ const RUN_OUTCOMES_PATCH = "run-outcomes-37";
  */
 const PERMISSIONS_GATE_PATCH = "permissions-gate-305";
 
+/**
+ * #305, the review's first round: the post carries the version its generation's G0 answered, with the reply, instead
+ * of the run's, which the next G0 moves. A run started before keeps posting with the run's.
+ */
+const POST_VERSION_PATCH = "post-generation-version-305";
+
 /** The model's turn, as both versions of the run call it. */
 function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
   const { generateReply } = proxyActivities<RunActivities>({
@@ -72,6 +78,7 @@ function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
 export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
   if (!patched(RUN_OUTCOMES_PATCH)) return runBefore37(request);
   if (!patched(PERMISSIONS_GATE_PATCH)) return runBefore305(request);
+  const carriesVersion = patched(POST_VERSION_PATCH);
   // #37: the text of a turn the workflow's cancellation stopped, posted once the run is cancelled.
   let partial = "";
   try {
@@ -91,10 +98,14 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
     try {
       for (let redoCount = 0; ; redoCount++) {
         let generated: Awaited<ReturnType<typeof generateReply>>;
+        // #305, G5: the version this generation began with, posted with its reply.
+        let generatedWith: { permissionsVersion?: number } = {};
         try {
           generated = await net.run(async () => {
             // #305, G0: each generation begins with the Room's version of its permissions recorded on the run.
-            await beginGeneration(request);
+            const begun = await beginGeneration(request);
+            // Before the patch, G0 answered nothing.
+            if (carriesVersion) generatedWith = { permissionsVersion: begun.permissionsVersion };
             return generateReply(request, { keepPartial: true });
           });
         } catch (error) {
@@ -115,7 +126,7 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
         if (generated.kind !== "permissions_changed") {
           // #250: with what it cites; #305: through the gate, which may answer that the Room's permissions changed.
           const { text, sources = [] } = generated;
-          const posted = await settled(() => postGatedReply(request, text, sources, redoCount));
+          const posted = await settled(() => postGatedReply(request, { text, sources, ...generatedWith }, redoCount));
           if (!("redo" in posted)) return posted;
         }
         // #305 (P2 of epic #3): the Room's permissions changed while it worked. The Room still sees the agent

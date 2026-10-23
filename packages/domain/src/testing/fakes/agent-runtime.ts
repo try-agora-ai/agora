@@ -96,9 +96,9 @@ export class FakeAgentRuntime implements AgentRuntime {
     return this;
   }
 
-  /** A generation that ends with `text` only when `gate` resolves. */
-  willReplyAfter(gate: Promise<void>, text: string): this {
-    this.steps.push({ kind: "gated", gate, usage: usageOf({}), text });
+  /** A generation that ends with `text`, of one call to the model with `usage`, only when `gate` resolves. */
+  willReplyAfter(gate: Promise<void>, text: string, usage: Partial<AgentUsage> = {}): this {
+    this.steps.push({ kind: "gated", gate, usage: usageOf(usage), text });
     return this;
   }
 

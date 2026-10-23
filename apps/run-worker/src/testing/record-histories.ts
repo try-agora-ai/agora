@@ -103,7 +103,7 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
       };
     },
     postReply: async () => ({ outcome: "posted" }),
-    beginGeneration: async () => undefined,
+    beginGeneration: async () => ({ permissionsVersion: 1 }),
     postGatedReply: async (request) => {
       const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
       const changes = scenario.kind === "redone" ? scenario.changes - 1 : 0;

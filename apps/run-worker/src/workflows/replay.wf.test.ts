@@ -64,6 +64,13 @@ it("the histories of the queue and of a run's endings are recorded with and with
       (name) => `before-37/development-89e301b/${name}.json`,
     ),
     ...modes.flatMap((mode) => before37.map((name) => `before-37/${mode}/${name}.json`)),
+    // #305, the review's first round: the posts through the gate before `patched("post-generation-version-305")`,
+    // which posted with the run's version, kept replaying.
+    ...modes.flatMap((mode) =>
+      ["permissions-changed", "permissions-redone", "posted"].map(
+        (name) => `before-post-version/${mode}/agent-run-${name}.json`,
+      ),
+    ),
     ...modes.flatMap((mode) => now.map((name) => `${mode}/${name}.json`)),
   ]);
 });
