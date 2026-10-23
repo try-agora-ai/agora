@@ -9,7 +9,9 @@ import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { getDocumentUpsert } from "../upserts/upserts.ts";
 import { reconnectConnector } from "./connection-state.ts";
-import { ensureConnector, listConnectorRoots, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
+import { listConnectorRoots } from "./connector-roots.ts";
+import { selectConnectorRoots } from "./connector-selection.ts";
+import { ensureConnector, readConnectorSync } from "./connectors.ts";
 import { readNotionRoots } from "./notion-roots.ts";
 import { syncNotionBatch } from "./notion-sync.ts";
 

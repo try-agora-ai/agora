@@ -11,16 +11,9 @@ import type { Deps } from "../deps.ts";
 import { fileUrl } from "../files/file-url.ts";
 import { type FileView, listFiles } from "../files/list-files.ts";
 import { storeFile } from "../files/store-file.ts";
-import {
-  ensureConnector,
-  listConnectorRoots,
-  type RootList,
-  readConnectorSync,
-  reconnectConnection,
-  refreshConnectorRoots,
-  type SyncView,
-  selectConnectorRoots,
-} from "../sync/connectors.ts";
+import { listConnectorRoots, type RootList, refreshConnectorRoots } from "../sync/connector-roots.ts";
+import { selectConnectorRoots } from "../sync/connector-selection.ts";
+import { ensureConnector, readConnectorSync, reconnectConnection, type SyncView } from "../sync/connectors.ts";
 import { enqueueUpsert, getDocumentUpsert } from "../upserts/upserts.ts";
 
 // The Connectors' internal HTTP (#244): only the API calls it, with its token. The bodies are in the Core's form
