@@ -111,29 +111,38 @@ async fn divergences_and_repairs_are_counted_and_logged_with_ids_and_versions_on
 
     let lines = String::from_utf8(stdout.0.lock().unwrap().clone()).unwrap();
     assert!(!lines.contains(CANARY), "a log line carries the canary");
-    let fields: Vec<Value> = lines
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .map(|line| line["fields"].clone())
-        .filter(|fields| fields["message"] == json!("revision repaired in the index"))
-        .collect();
-    let seen: Vec<(Value, Value, Value, Value, bool)> = fields
-        .iter()
-        .map(|f| {
-            (
-                f["kind"].clone(),
-                f["version"].clone(),
-                f["workspace_id"].clone(),
-                f["data_source_id"].clone(),
-                f["document_key"].as_str().is_some_and(|key| key.len() == 36),
-            )
-        })
-        .collect();
+    // The kind or where it was found, then the version and the ids of every line with `message`.
+    let seen = |message: &str, what: &str| -> Vec<(Value, Value, Value, Value, bool)> {
+        lines
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .map(|line| line["fields"].clone())
+            .filter(|fields| fields["message"] == json!(message))
+            .map(|f| {
+                (
+                    f[what].clone(),
+                    f["version"].clone(),
+                    f["workspace_id"].clone(),
+                    f["data_source_id"].clone(),
+                    f["document_key"].as_str().is_some_and(|key| key.len() == 36),
+                )
+            })
+            .collect()
+    };
     assert_eq!(
-        seen,
+        seen("revision repaired in the index", "kind"),
         vec![
             (json!("missing_chunks"), json!(2), json!(ws), json!(ds), true),
             (json!("stale_chunks"), json!(4), json!(ws), json!(ds), true),
+        ]
+    );
+    // The search logs the version the document has published: version 3 failed.
+    assert_eq!(
+        seen("chunks of an unpublished revision", "found_in"),
+        vec![
+            (json!("upsert"), json!(2), json!(ws), json!(ds), true),
+            (json!("search"), json!(2), json!(ws), json!(ds), true),
+            (json!("upsert"), json!(4), json!(ws), json!(ds), true),
         ]
     );
 }

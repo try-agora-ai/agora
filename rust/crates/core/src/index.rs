@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use qdrant_client::qdrant::{
     Condition, CountPointsBuilder, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, DeletePointsBuilder,
-    Distance, FieldType, Filter, KeywordIndexParamsBuilder, PointId, PointStruct, QueryPointsBuilder,
+    Distance, FieldType, Filter, KeywordIndexParamsBuilder, PointId, PointStruct, QueryPointsBuilder, Range,
     ScrollPointsBuilder, SetPayloadPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder, point_id::PointIdOptions,
     vector_output::Vector,
 };
@@ -23,6 +23,8 @@ use crate::ids::{DataSourceId, WorkspaceId};
 
 const DOCUMENT_KEY: &str = "document_key";
 const REVISION_KEY: &str = "revision";
+/// #323: the generation of the write that last wrote a point (`store::write_generation`).
+const GENERATION_KEY: &str = "generation";
 /// Points per upsert request, as in Dust: big upserts time out.
 const POINTS_PER_UPSERT: usize = 128;
 
@@ -138,6 +140,7 @@ pub struct DocumentPayload<'a> {
     pub document_id: &'a str,
     pub parents: &'a [String],
     pub revision: &'a str,
+    pub generation: i64,
 }
 
 pub struct PointCount {
@@ -214,6 +217,12 @@ impl ChunkIndex {
                 .await
                 .map_err(|e| self.start_error(e))?;
         }
+        self.client
+            .create_field_index(
+                CreateFieldIndexCollectionBuilder::new(&self.collection, GENERATION_KEY, FieldType::Integer).wait(true),
+            )
+            .await
+            .map_err(|e| self.start_error(e))?;
         Ok(())
     }
 
@@ -317,6 +326,7 @@ impl ChunkIndex {
                 payload.insert(DOCUMENT_KEY, document.document_key.to_string());
                 payload.insert("document_id", document.document_id.to_string());
                 payload.insert(REVISION_KEY, document.revision.to_string());
+                payload.insert(GENERATION_KEY, document.generation);
                 payload.insert("chunk_offset", i64::from(chunk.offset));
                 payload.insert("chunk_hash", chunk.chunk_hash);
                 payload.insert("text", chunk.text);
@@ -337,15 +347,28 @@ impl ChunkIndex {
         Ok(())
     }
 
-    /// Removes the points of every revision of the document but `revision`.
+    /// Removes the points of every revision of the document but `revision` that a write older than `generation` wrote
+    /// last. #323: a write whose lock was lost after it published can get here after a newer write of the document
+    /// published and cleaned; the points that newer write wrote, or wrote again, carry a higher generation and stay.
+    /// A point without one was written before generations existed, by a write older than any that has one.
     pub async fn delete_other_revisions(
         &self,
         workspace: WorkspaceId,
         document_key: Uuid,
         revision: &str,
+        generation: i64,
     ) -> Result<(), IndexError> {
+        let older = Range {
+            // Exact: Postgres hands out fewer than 2^53 transaction ids in the life of a cluster.
+            lt: Some(generation as f64),
+            ..Range::default()
+        };
         let mut stale = Filter::must(Self::document(workspace, document_key));
         stale.must_not = vec![Condition::matches(REVISION_KEY, revision.to_string())];
+        stale.should = vec![
+            Condition::range(GENERATION_KEY, older),
+            Condition::is_empty(GENERATION_KEY),
+        ];
         self.client
             .delete_points(DeletePointsBuilder::new(&self.collection).points(stale).wait(true))
             .await?;

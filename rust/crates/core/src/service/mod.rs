@@ -87,14 +87,13 @@ impl From<SplitError> for CoreError {
     }
 }
 
-/// What a write repaired in the index (#323): `missing_chunks` when the published revision lacked chunks there, and
-/// `stale_chunks` when another revision's were left from a write that failed.
-struct RevisionRepair {
+/// The document a divergence or a repair of its revision is about (#323), with the version of the write that found it,
+/// or the version the document has published when the search found it.
+struct RevisionOf {
     workspace: WorkspaceId,
     data_source: DataSourceId,
     document_key: Uuid,
     version: Option<i64>,
-    kind: &'static str,
 }
 
 /// Two files read at once: a 50 MB PDF can take a few hundred megabytes while its reader works.
@@ -165,25 +164,29 @@ impl Core {
     }
 
     /// #323: the ids go to the log line, never to the metric's attributes; neither carries a text or a query.
-    fn revision_divergence(&self, workspace: WorkspaceId, document_key: Uuid, found_in: &'static str, chunks: u64) {
+    fn revision_divergence(&self, of: &RevisionOf, found_in: &'static str, chunks: u64) {
         self.revision_divergences.add(1, &[KeyValue::new("found_in", found_in)]);
         tracing::info!(
-            workspace_id = %workspace,
-            document_key = %document_key,
+            workspace_id = %of.workspace,
+            data_source_id = %of.data_source,
+            document_key = %of.document_key,
+            version = of.version,
             found_in,
             chunks,
             "chunks of an unpublished revision"
         );
     }
 
-    fn revision_repair(&self, repair: &RevisionRepair) {
-        self.revision_repairs.add(1, &[KeyValue::new("kind", repair.kind)]);
+    /// `kind` is `missing_chunks` when the published revision lacked chunks in the index, and `stale_chunks` when
+    /// another revision's were left from a write that failed.
+    fn revision_repair(&self, of: &RevisionOf, kind: &'static str) {
+        self.revision_repairs.add(1, &[KeyValue::new("kind", kind)]);
         tracing::info!(
-            workspace_id = %repair.workspace,
-            data_source_id = %repair.data_source,
-            document_key = %repair.document_key,
-            version = repair.version,
-            kind = repair.kind,
+            workspace_id = %of.workspace,
+            data_source_id = %of.data_source,
+            document_key = %of.document_key,
+            version = of.version,
+            kind,
             "revision repaired in the index"
         );
     }

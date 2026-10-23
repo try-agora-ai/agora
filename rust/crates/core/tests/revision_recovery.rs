@@ -1,6 +1,10 @@
 #![cfg(test)]
 mod common;
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use common::held_delete::HeldDelete;
 use common::{TestCore, document, workspace};
 use serde_json::{Value, json};
 
@@ -164,4 +168,72 @@ async fn a_failed_write_and_its_repair_leave_the_same_document_id_of_another_wor
     assert_eq!(ours, vec![chunk(A)]);
     assert_eq!(found, vec![chunk(theirs)]);
     assert_eq!(core.indexed_texts(&other).await, vec![chunk(theirs)]);
+}
+
+/// A/v1 is published. B/v2 publishes its row, and its Postgres connection ends before its cleanup of the other
+/// revisions reaches Qdrant: the lock goes with the connection. `newer` at v3 takes the lock, publishes and cleans,
+/// and only then B's cleanup reaches Qdrant. Returns the status of B and of `newer`, the search and the index.
+async fn a_late_cleanup_after(newer: &str) -> ((u16, u16), Vec<String>, Vec<String>) {
+    let qdrant = HeldDelete::start(&common::qdrant_url()).await;
+    let core = Arc::new(TestCore::start_through(&qdrant.url).await);
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    let (status, body) = core.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+    assert_eq!(status, 200, "{body}");
+
+    qdrant.arm();
+    let late = tokio::spawn({
+        let (core, body) = (Arc::clone(&core), page(&ws, &ds, B, 2));
+        async move { core.post("/v1/documents", &body).await }
+    });
+    // A guard against a proxy that never sees the cleanup, not a wait for an order.
+    tokio::time::timeout(Duration::from_secs(30), qdrant.wait_held())
+        .await
+        .expect("B's cleanup reaches the proxy");
+    assert_eq!(core.terminate_the_lock_holder().await, 1);
+    let (newer_status, body) = core.post("/v1/documents", &page(&ws, &ds, newer, 3)).await;
+    assert_eq!(newer_status, 200, "{body}");
+    qdrant.release();
+    let (late_status, body) = late.await.expect("B's request");
+    assert_eq!(late_status, 200, "{body}");
+
+    let found = core.search("offsite", &ws, json!([{ "data_source_id": ds }])).await;
+    ((late_status, newer_status), found, core.indexed_texts(&ws).await)
+}
+
+// fails if: the cleanup of a write whose lock was lost after it published deletes a newer revision published since
+#[tokio::test]
+async fn a_late_cleanup_leaves_the_revision_published_after_it() {
+    const C: &str = "The offsite is cancelled.";
+
+    let (statuses, found, indexed) = a_late_cleanup_after(C).await;
+
+    assert_eq!(statuses, (200, 200));
+    assert_eq!(found, vec![chunk(C)]);
+    assert_eq!(indexed, vec![chunk(C)]);
+}
+
+// fails if: the late cleanup deletes the revisions it knew of, and one of them is published again since
+#[tokio::test]
+async fn a_late_cleanup_leaves_an_older_text_published_again_after_it() {
+    let (statuses, found, indexed) = a_late_cleanup_after(A).await;
+
+    assert_eq!(statuses, (200, 200));
+    assert_eq!(found, vec![chunk(A)]);
+    assert_eq!(indexed, vec![chunk(A)]);
+}
+
+// fails if: the chunks a Core older than the generations wrote are never cleaned
+#[tokio::test]
+async fn the_chunks_written_before_generations_are_cleaned_by_the_next_write() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    core.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+    core.forget_generations(&ws).await;
+
+    let (status, body) = core.post("/v1/documents", &page(&ws, &ds, B, 2)).await;
+
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(core.indexed_texts(&ws).await, vec![chunk(B)]);
 }

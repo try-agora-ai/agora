@@ -6,6 +6,7 @@
 #![cfg(test)]
 #![allow(dead_code)]
 
+pub mod held_delete;
 pub mod slow_create;
 
 use std::sync::Arc;
@@ -66,6 +67,16 @@ impl TestCore {
     }
 
     pub async fn start_with(options: Options) -> Self {
+        Self::start_on(setting("TEST_QDRANT_URL"), options).await
+    }
+
+    /// A Core that reaches Qdrant through `qdrant_url`, a proxy in front of it; the helpers that read the index go
+    /// straight to Qdrant.
+    pub async fn start_through(qdrant_url: &str) -> Self {
+        Self::start_on(qdrant_url.to_string(), Options::default()).await
+    }
+
+    async fn start_on(core_qdrant_url: String, options: Options) -> Self {
         let run = Uuid::new_v4().simple().to_string();
         let database = format!("agora_core_test_{run}");
         execute_as_admin(&format!("CREATE DATABASE {database}")).await;
@@ -76,6 +87,7 @@ impl TestCore {
             options,
             embedder.clone(),
             Arc::new(embedder),
+            core_qdrant_url,
         )
         .await
     }
@@ -94,6 +106,7 @@ impl TestCore {
             self.options,
             embedder,
             Arc::new(renamed),
+            self.qdrant_url.clone(),
         )
         .await
     }
@@ -104,10 +117,11 @@ impl TestCore {
         options: Options,
         embedder: FakeEmbedder,
         model: Arc<dyn Embedder>,
+        core_qdrant_url: String,
     ) -> Self {
         let admin_url = setting("TEST_DATABASE_ADMIN_URL");
         let qdrant_url = setting("TEST_QDRANT_URL");
-        let config = config(&database, &qdrant_url, &collection_prefix, options);
+        let config = config(&database, &core_qdrant_url, &collection_prefix, options);
         let core = Arc::new(Core::start(&config, model).await.expect("start the core"));
         let collection = core.collection().to_string();
         let app = agora_core::http::router(core, config.callers.clone());
@@ -278,6 +292,36 @@ impl TestCore {
             )
             .await
             .expect("delete the points");
+    }
+
+    /// Ends the Postgres connection that holds a document's lock, as a network failure or an administrator could: the
+    /// lock goes with it. Returns how many connections were ended.
+    pub async fn terminate_the_lock_holder(&self) -> i64 {
+        let mut db = self.connect_as_admin().await;
+        let ended: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM (SELECT pg_terminate_backend(pid, 5000) FROM pg_locks
+             WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())) AS ended",
+        )
+        .fetch_one(&mut db)
+        .await
+        .expect("end the lock holder");
+        db.close().await.expect("close the connection");
+        ended
+    }
+
+    /// Takes the generation out of every chunk of the workspace, as the chunks a Core older than #323 wrote.
+    pub async fn forget_generations(&self, workspace: &str) {
+        self.qdrant()
+            .delete_payload(
+                qdrant_client::qdrant::DeletePayloadPointsBuilder::new(
+                    &self.collection,
+                    vec!["generation".to_string()],
+                )
+                .points_selector(Self::of_workspace(workspace))
+                .wait(true),
+            )
+            .await
+            .expect("delete the generations");
     }
 
     /// Runs SQL on the test's database as the administrator, to break it on purpose.

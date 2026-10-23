@@ -4,7 +4,7 @@ use tracing::{Instrument, field};
 use uuid::Uuid;
 
 use super::text::{check_length, text_hash, truncate};
-use super::{Core, CoreError, RevisionRepair};
+use super::{Core, CoreError, RevisionOf};
 use crate::contract::{RemoveDocumentRequest, RemoveDocumentResponse, UpsertDocumentRequest, UpsertDocumentResponse};
 use crate::embedder::EmbedError;
 use crate::ids::{DataSourceId, WorkspaceId};
@@ -85,7 +85,8 @@ impl Core {
     /// #323: the chunks of the new revision go to the index next to the old ones, the row and the version are
     /// published in one transaction, and only then the other revisions leave the index. The search shows only the
     /// chunks of the revision the row published, so a write that fails at any step shows nothing of its text, and
-    /// the next write of the document cleans what it left.
+    /// the next write of the document cleans what it left. The cleanup removes only what writes older than this one
+    /// wrote: if this write lost its lock after publishing, a newer write may have published since.
     async fn write_document(
         &self,
         conn: &mut sqlx::PgConnection,
@@ -94,6 +95,7 @@ impl Core {
         let (workspace, data_source, version) = (request.workspace_id, request.data_source_id, request.version);
         let (sections, text_bytes, truncated) = truncate(request.sections, self.max_text_bytes);
         let text_hash = text_hash(self.embedder.model(), &request.title, &sections);
+        let generation = store::write_generation(conn).await?;
         let existing = store::find_active_document(conn, workspace, data_source, &request.document_id).await?;
 
         let mut write = DocumentWrite {
@@ -111,12 +113,11 @@ impl Core {
             truncated,
             chunk_count: 0,
         };
-        let repair = |kind| RevisionRepair {
+        let of = RevisionOf {
             workspace,
             data_source,
             document_key: write.id,
             version,
-            kind,
         };
 
         let mut lost_chunks = false;
@@ -126,7 +127,7 @@ impl Core {
             let points = self.index.count_points(workspace, doc.id, &text_hash).await?;
             lost_chunks = points.of_revision != u64::from(chunk_count);
             if lost_chunks {
-                self.revision_divergence(workspace, doc.id, "upsert", points.of_revision);
+                self.revision_divergence(&of, "upsert", points.of_revision);
             } else {
                 // The same text: nothing to split or embed. The parents are written to the index even when the row
                 // has them already: a move whose row write failed left them changed in Qdrant only, and this undoes it.
@@ -134,9 +135,11 @@ impl Core {
                 write.chunk_count = chunk_count;
                 publish(conn, &write, version).await?;
                 if points.all != points.of_revision {
-                    self.revision_divergence(workspace, doc.id, "upsert", points.all - points.of_revision);
-                    self.index.delete_other_revisions(workspace, doc.id, &text_hash).await?;
-                    self.revision_repair(&repair("stale_chunks"));
+                    self.revision_divergence(&of, "upsert", points.all - points.of_revision);
+                    self.index
+                        .delete_other_revisions(workspace, doc.id, &text_hash, generation)
+                        .await?;
+                    self.revision_repair(&of, "stale_chunks");
                 }
                 tracing::Span::current().record("embedder_tokens", 0);
                 return Ok(UpsertDocumentResponse {
@@ -204,15 +207,16 @@ impl Core {
             document_id: &request.document_id,
             parents: &request.parents,
             revision: &text_hash,
+            generation,
         };
         self.index.write_revision(&payload, points).await?;
         write.chunk_count = chunk_count;
         publish(conn, &write, version).await?;
         self.index
-            .delete_other_revisions(workspace, write.id, &text_hash)
+            .delete_other_revisions(workspace, write.id, &text_hash, generation)
             .await?;
         if lost_chunks {
-            self.revision_repair(&repair("missing_chunks"));
+            self.revision_repair(&of, "missing_chunks");
         }
         let reused_chunks = u32::try_from(reused_chunks).unwrap_or(u32::MAX);
         Ok(UpsertDocumentResponse {

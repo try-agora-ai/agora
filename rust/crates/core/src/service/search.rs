@@ -6,7 +6,7 @@ use tracing::{Instrument, field};
 use uuid::Uuid;
 
 use super::text::check_length;
-use super::{Core, CoreError};
+use super::{Core, CoreError, RevisionOf};
 use crate::contract::{ChunkHit, SearchRequest};
 use crate::embedder::EmbedError;
 use crate::filter::SearchFilter;
@@ -52,7 +52,7 @@ impl Core {
         let hits = self.index.search(filter, vector, u64::from(query.top_k)).await?;
         let keys: Vec<Uuid> = hits.iter().map(|hit| hit.document_key).collect();
         let documents = store::active_documents(&self.pool, filter.workspace(), &keys).await?;
-        let mut hidden: HashMap<Uuid, u64> = HashMap::new();
+        let mut hidden: HashMap<Uuid, (RevisionOf, u64)> = HashMap::new();
         let chunks = hits
             .into_iter()
             .filter_map(|hit| {
@@ -60,7 +60,13 @@ impl Core {
                 // #323: the index is written before the row publishes the revision, and cleaned after; a chunk of
                 // another revision is from a write that failed, or that the row has not published yet.
                 if hit.revision != document.text_hash {
-                    *hidden.entry(hit.document_key).or_default() += 1;
+                    let of = || RevisionOf {
+                        workspace: filter.workspace(),
+                        data_source: hit.data_source,
+                        document_key: hit.document_key,
+                        version: document.version,
+                    };
+                    hidden.entry(hit.document_key).or_insert_with(|| (of(), 0)).1 += 1;
                     return None;
                 }
                 Some(ChunkHit {
@@ -75,8 +81,8 @@ impl Core {
                 })
             })
             .collect();
-        for (document_key, chunks) in hidden {
-            self.revision_divergence(filter.workspace(), document_key, "search", chunks);
+        for (of, chunks) in hidden.values() {
+            self.revision_divergence(of, "search", *chunks);
         }
         Ok(chunks)
     }
