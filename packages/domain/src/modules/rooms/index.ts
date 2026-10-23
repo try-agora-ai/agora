@@ -2,10 +2,11 @@ export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.t
 export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { appendEvent } from "./append-event.ts";
-export { insertAccessEntry, listAccessEntries } from "./audit.repo.ts";
+export { findAccessRequest, insertAccessEntry, insertAccessRequest, listAccessEntries } from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
 export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
+export type { EntryAccess, EntryFacts, NamedCollection } from "./entry-access.ts";
 export { followMentions } from "./follow-mentions.ts";
 export { followRoom, type RoomFollow } from "./follow-room.ts";
 export { getRoom, type RoomDetail } from "./get-room.ts";
@@ -46,6 +47,7 @@ export {
   listActiveMemberIds,
   listMessagesUpTo,
   listRoomAgentIds,
+  lockRoom,
   type RoomMessage,
   type RoomView,
 } from "./rooms.repo.ts";

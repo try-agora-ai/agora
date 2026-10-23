@@ -6,6 +6,7 @@ import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { personIn } from "../../testing/people.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember, createRoom } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
@@ -58,11 +59,16 @@ it("an Owner lists the workspace's runs newest first, filtered and in pages, wit
   const launch = await createRoom(deps, owner, { name: "Launch" });
   if (!launch.ok) throw new Error(launch.error.code);
   const beaAuth = (await personIn(deps, owner.workspaceId, bea, "member")).auth;
-  const added = await addRoomMember(deps, owner, {
-    roomId: launch.value.id,
-    eventId: randomUUID(),
-    userId: beaAuth.userId,
-  });
+  const added = await addRoomMember(
+    deps,
+    owner,
+    {
+      roomId: launch.value.id,
+      eventId: randomUUID(),
+      userId: beaAuth.userId,
+    },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
 
   at("2026-03-01T10:00:00.000Z");

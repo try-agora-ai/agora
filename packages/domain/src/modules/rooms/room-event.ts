@@ -43,6 +43,15 @@ type CollectionChange = {
   payload: { collectionId: string; name: string; permissionsVersion?: number };
 };
 
+/**
+ * #303, #304: the person is in the Room suspended, without reading it, for lacking `collections` of its entry
+ * requirement, named as they were when it happened.
+ */
+type MemberSuspended = {
+  type: "member.suspended";
+  payload: { userId: string; name: string; collections: Array<{ collectionId: string; name: string }> };
+};
+
 /** An admin renamed the Room (#115): its name from this event on. */
 type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
 
@@ -113,6 +122,7 @@ type RoomEventBody =
       };
     }
   | MemberChange
+  | MemberSuspended
   | AgentChange
   | CollectionChange
   | RoomRenamed

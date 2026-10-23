@@ -1,9 +1,11 @@
 import {
+  type AccessRequestResponse,
   AddRoomMemberBody,
   ChangeRoomMemberRoleBody,
   fromPublicId,
   JoinRoomBody,
   RemoveRoomMemberBody,
+  RequestAccessBody,
   type RoomCandidatesResponse,
   RoomMemberParam,
   RoomParam,
@@ -13,16 +15,19 @@ import {
   addRoomMember,
   changeMemberRole,
   type Deps,
+  entryAccess,
   joinRoom,
   listRoomCandidates,
   removeRoomMember,
+  requestAccess,
 } from "@agora/domain";
+import { recordAccessRequest } from "@agora/telemetry";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { toRoomEventDto } from "./rooms.dto.ts";
-import { memberChangeProblem } from "./rooms.problems.ts";
+import { accessRequestProblem, memberChangeProblem, publicCollections } from "./rooms.problems.ts";
 
 /** The public ids of a member route, already checked by the schema: the conversion cannot fail here. */
 const memberIds = (param: { roomId: string; userId: string }) => ({
@@ -35,35 +40,56 @@ export const roomMemberRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>()
     .get("/:roomId/candidates", validate("param", RoomParam), async (c) => {
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
-      const result = await listRoomCandidates({ ...deps, logger: c.get("logger") }, c.get("auth"), roomId);
+      const result = await listRoomCandidates({ ...deps, logger: c.get("logger") }, c.get("auth"), roomId, entryAccess);
       if (!result.ok) return problem(c, memberChangeProblem(result.error));
       const body: RoomCandidatesResponse = {
         people: result.value.map((person) => ({
           userId: toPublicId("user", person.id),
           name: person.name,
           email: person.email,
+          missingCollections: publicCollections(person.missingCollections),
         })),
       };
       return c.json(body, 200);
     })
     // "Join Room" (#21): an Owner who reads the Room adds themself, without an admin.
     .post("/:roomId/join", validate("param", RoomParam), validate("json", JoinRoomBody), async (c) => {
-      const result = await joinRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
-        eventId: c.req.valid("json").eventId,
-      });
+      const result = await joinRoom(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        { roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "", eventId: c.req.valid("json").eventId },
+        entryAccess,
+      );
       if (!result.ok) return problem(c, memberChangeProblem(result.error));
       return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
     })
     .post("/:roomId/members", validate("param", RoomParam), validate("json", AddRoomMemberBody), async (c) => {
       const body = c.req.valid("json");
-      const result = await addRoomMember({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+      const result = await addRoomMember(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        {
+          roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+          eventId: body.eventId,
+          userId: fromPublicId("user", body.userId) ?? "",
+        },
+        entryAccess,
+      );
+      if (!result.ok) return problem(c, memberChangeProblem(result.error));
+      return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
+    })
+    // #303 (P6): an admin of the Room asks the Owners for a person's access to the Collections it requires.
+    .post("/:roomId/access-requests", validate("param", RoomParam), validate("json", RequestAccessBody), async (c) => {
+      const body = c.req.valid("json");
+      const result = await requestAccess({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
         eventId: body.eventId,
         userId: fromPublicId("user", body.userId) ?? "",
       });
-      if (!result.ok) return problem(c, memberChangeProblem(result.error));
-      return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
+      recordAccessRequest(result.ok ? (result.value.resent ? "resent" : "ok") : result.error.code);
+      if (!result.ok) return problem(c, accessRequestProblem(result.error));
+      const response: AccessRequestResponse = { collections: publicCollections(result.value.collections) };
+      return c.json(response, result.value.resent ? 200 : 201);
     })
     .patch(
       "/:roomId/members/:userId",

@@ -57,7 +57,8 @@ views {
       dela. Só entra quem tem acesso a todas essas Collections, incluindo as de
       origem do histórico (o requisito de entrada, ADR-0053). Entrar não
       muda as permissões da Room nem a versão delas; pode entrar mesmo com um
-      agent respondendo.
+      agent respondendo. Recusada, a entrada não grava nada; o admin pede acesso
+      aos Owners, que concedem pelo Access (#303, P6).
     '''
     adminRoom -> agora.web 'adiciona Maya à Room'
     agora.web -> agora.api.gateway 'POST novo membro'
@@ -69,7 +70,12 @@ views {
     agora.api.roomEngine -> agora.postgres 'member.added com seq (permissões da Room não mudam)'
     agora.api.roomEngine -> agora.redis 'após o commit'
     agora.api.gateway <- agora.redis 'Maya entra'
-    agora.web <- agora.api.gateway 'se bloqueado: "conteúdo restrito", pedir acesso'
+    agora.web <- agora.api.gateway 'se bloqueado: 409 missing_access com as Collections que faltam'
+    adminRoom -> agora.web 'Request access'
+    agora.web -> agora.api.gateway 'POST /rooms/:roomId/access-requests'
+    agora.api.gateway -> agora.api.authz 'pedido de acesso (só o admin ativo da Room; eventId idempotente)'
+    agora.api.authz -> agora.postgres 'access.requested no log de auditoria'
+    agora.api.authz -> email 'um email a cada Owner, após o commit, sem conteúdo da Room'
   }
 
   dynamic view fluxoIngestao {

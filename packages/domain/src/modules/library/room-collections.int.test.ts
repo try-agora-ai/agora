@@ -7,6 +7,7 @@ import { testWorker } from "../../testing/worker.ts";
 import { changeWorkspaceRole } from "../identity/index.ts";
 import { addRoomMember, createRoom, listRoomEvents } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
+import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
 import { listCollections } from "./list-collections.ts";
@@ -41,11 +42,16 @@ async function scenario(deps: TestDeps) {
   const member = await personIn(deps, owner.auth.workspaceId, cal, "member");
   const room = await createRoom(deps, admin.auth, { name: "Launch" });
   if (!room.ok) throw new Error(room.error.code);
-  const added = await addRoomMember(deps, admin.auth, {
-    roomId: room.value.id,
-    eventId: nextEventId(),
-    userId: member.auth.userId,
-  });
+  const added = await addRoomMember(
+    deps,
+    admin.auth,
+    {
+      roomId: room.value.id,
+      eventId: nextEventId(),
+      userId: member.auth.userId,
+    },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   const created = await createCollection(deps, owner.auth, { name: "Sales playbook", items: [] });
   if (!created.ok) throw new Error(created.error.code);
@@ -159,7 +165,12 @@ it("an Owner demoted after the session opened, without a grant, cannot link a Co
   const { ada, bea, cal, collectionId } = await scenario(deps);
   const own = await createRoom(deps, ada, { name: "Board" });
   if (!own.ok) throw new Error(own.error.code);
-  const added = await addRoomMember(deps, ada, { roomId: own.value.id, eventId: nextEventId(), userId: cal.userId });
+  const added = await addRoomMember(
+    deps,
+    ada,
+    { roomId: own.value.id, eventId: nextEventId(), userId: cal.userId },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   const before = await lastEvent(deps, cal, own.value.id);
   expect(codeOf(await changeWorkspaceRole(deps, ada, { userId: bea.userId, role: "owner" }))).toBe("ok");

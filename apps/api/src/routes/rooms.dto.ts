@@ -126,6 +126,23 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       payload: { text, mentions: mentions.map(toMentionDto), mentionSpans: (mentionSpans ?? []).map(toMentionDto) },
     };
   }
+  // #303, #304: written by the person who caused it, or by the system for the reconciliation of epic 2's data.
+  if (event.type === "member.suspended") {
+    return {
+      ...header,
+      type: event.type,
+      author:
+        event.author.type === "system" ? { type: "system" } : { type: "user", id: toPublicId("user", event.author.id) },
+      payload: {
+        userId: toPublicId("user", event.payload.userId),
+        name: event.payload.name,
+        collections: event.payload.collections.map((collection) => ({
+          collectionId: toPublicId("collection", collection.collectionId),
+          name: collection.name,
+        })),
+      },
+    };
+  }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };

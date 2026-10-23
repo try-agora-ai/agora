@@ -19,7 +19,8 @@ import {
 import { room, roomAgent, roomEvent, roomMember } from "./rooms.schema.ts";
 
 export type RoomRole = "admin" | "member";
-// Every read below takes only `active` rows; a `removed` row is the record of a past participation (ADR-0024).
+// Every read below takes only `active` rows unless it says otherwise; a `removed` row is the record of a past
+// participation (ADR-0024).
 type RoomMemberStatus = "active";
 
 export type RoomView = { id: string; name: string; createdAt: Date };
@@ -55,6 +56,24 @@ export async function insertMember(
   values: { id: string; roomId: string; userId: string; role: RoomRole; status: RoomMemberStatus; createdAt: Date },
 ): Promise<void> {
   await tx.insert(roomMember).values({ ...values, workspaceId: auth.workspaceId });
+}
+
+/**
+ * #303: puts the person in the Room suspended, without reading it, for lacking a Collection of its entry requirement;
+ * `member.suspended` tells the Room.
+ */
+export async function insertSuspendedMember(
+  tx: Tx,
+  auth: AuthContext,
+  values: { id: string; roomId: string; userId: string; createdAt: Date },
+): Promise<void> {
+  await tx.insert(roomMember).values({
+    ...values,
+    workspaceId: auth.workspaceId,
+    role: "member",
+    status: "suspended",
+    suspendedAt: values.createdAt,
+  });
 }
 
 /** The Room in the caller's workspace and the caller's membership in it (`null` when not a member). */
@@ -147,6 +166,21 @@ export async function listMembers(
   return rows.map((row) => ({ userId: row.userId, role: asRole(row.role) }));
 }
 
+/** #303: the people in the Room, active or suspended: those "Add people" does not offer. */
+export async function listParticipantIds(db: Db, auth: AuthContext, roomId: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: roomMember.userId })
+    .from(roomMember)
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.roomId, roomId),
+        inArray(roomMember.status, ["active", "suspended"]),
+      ),
+    );
+  return rows.map((row) => row.userId);
+}
+
 /**
  * #301: the people active in the Room, the oldest first: those the Room's permissions must all be readable by. A
  * suspended or removed member is not among them. Read under the Room's lock, so nobody joins in the meantime.
@@ -184,6 +218,34 @@ export async function findMembership(
   return row ? { role: asRole(row.role), status: asStatus(row.status) } : null;
 }
 
+// A person is in the Room while their participation is active or suspended (#303); only `removed` ends it.
+const liveMember = (auth: AuthContext, roomId: string, userId: string) =>
+  and(
+    inWorkspace(roomMember.workspaceId, auth),
+    eq(roomMember.roomId, roomId),
+    eq(roomMember.userId, userId),
+    inArray(roomMember.status, ["active", "suspended"]),
+  );
+
+/**
+ * #303: a person's participation in the Room, active or suspended, read in the transaction that holds the Room's lock:
+ * what tells `canJoin` the person is already in it.
+ */
+export async function findParticipation(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userId: string,
+): Promise<{ role: RoomRole; status: "active" | "suspended" } | null> {
+  const [row] = await tx
+    .select({ role: roomMember.role, status: roomMember.status })
+    .from(roomMember)
+    .where(liveMember(auth, roomId, userId));
+  if (!row) return null;
+  if (row.status !== "active" && row.status !== "suspended") throw new Error("a live participation is neither");
+  return { role: asRole(row.role), status: row.status };
+}
+
 /** How many active admins the Room has. Only meaningful under the Room's lock, where nobody else changes it. */
 export async function countAdmins(tx: Tx, auth: AuthContext, roomId: string): Promise<number> {
   const [row] = await tx
@@ -213,7 +275,10 @@ export async function updateMemberRole(
     .where(activeMember(auth, roomId, userId));
 }
 
-/** Ends the participation by marking the row, never deleting it (ADR-0024); `member.removed` tells the Room. */
+/**
+ * Ends the participation, active or suspended, by marking the row, never deleting it (ADR-0024); `member.removed`
+ * tells the Room.
+ */
 export async function markMemberRemoved(
   tx: Tx,
   auth: AuthContext,
@@ -223,17 +288,23 @@ export async function markMemberRemoved(
 ): Promise<void> {
   await tx
     .update(roomMember)
-    .set({ status: "removed", removedAt })
-    .where(activeMember(auth, roomId, userId));
+    .set({ status: "removed", removedAt, suspendedAt: null })
+    .where(liveMember(auth, roomId, userId));
 }
 
-/** The Rooms the person is an active member of, by id: the order a removal locks them in, so two never deadlock. */
+/**
+ * The Rooms the person is in, active or suspended, by id: the order a removal locks them in, so two never deadlock.
+ */
 export async function listRoomIdsOfPerson(tx: Tx, auth: AuthContext, userId: string): Promise<string[]> {
   const rows = await tx
     .select({ roomId: roomMember.roomId })
     .from(roomMember)
     .where(
-      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.userId, userId), eq(roomMember.status, "active")),
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.userId, userId),
+        inArray(roomMember.status, ["active", "suspended"]),
+      ),
     )
     .orderBy(asc(roomMember.roomId));
   return rows.map((row) => row.roomId);
@@ -525,6 +596,17 @@ function citationsOf(value: unknown): MessageCitation[] {
   });
 }
 
+/** The Collections of a stored `member.suspended`, each with its id and name. */
+function namedCollectionsOf(value: unknown): Array<{ collectionId: string; name: string }> {
+  if (!Array.isArray(value)) throw new Error("A member.suspended event has Collections that are not a list");
+  return value.map((item: { collectionId?: unknown; name?: unknown }) => {
+    if (typeof item.collectionId !== "string" || typeof item.name !== "string") {
+      throw new Error("A member.suspended event names a Collection without its id or name");
+    }
+    return { collectionId: item.collectionId, name: item.name };
+  });
+}
+
 const isRunStatus = (status: unknown): status is RunStatus =>
   status === "queued" ||
   status === "working" ||
@@ -580,6 +662,18 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const name = field("name");
     if (typeof userId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no person`);
     return { ...base, type: row.type, payload: { userId, name } };
+  }
+  if (row.type === "member.suspended") {
+    const userId = field("userId");
+    const name = field("name");
+    const collections = field("collections");
+    if (typeof userId !== "string" || typeof name !== "string")
+      throw new Error("A member.suspended event has no person");
+    return {
+      ...base,
+      type: "member.suspended",
+      payload: { userId, name, collections: namedCollectionsOf(collections) },
+    };
   }
   if (row.type === "room.renamed") {
     const name = field("name");

@@ -67,6 +67,24 @@ export async function findGrantedCollectionIds(db: Db | Tx, auth: AuthContext, u
   return rows.map((row) => row.collectionId);
 }
 
+/** #303: the Collections each of `userIds` holds an active grant to, removed ones included; one without any is left out. */
+export async function findGrantedCollectionIdsOfEach(
+  db: Db | Tx,
+  auth: AuthContext,
+  userIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db
+    .select({ userId: collectionGrant.userId, collectionId: collectionGrant.collectionId })
+    .from(collectionGrant)
+    .where(
+      and(inWorkspace(collectionGrant.workspaceId, auth), isActive, inArray(collectionGrant.userId, [...userIds])),
+    );
+  const granted = new Map<string, string[]>();
+  for (const row of rows) granted.set(row.userId, [...(granted.get(row.userId) ?? []), row.collectionId]);
+  return granted;
+}
+
 /**
  * #301: the Collections of the caller's workspace the person holds an active grant to, with those grants held
  * `FOR SHARE` until the transaction ends, so none of them is revoked under a decision made on it.

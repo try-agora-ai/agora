@@ -117,3 +117,65 @@ export async function listAccessEntries(db: Db, auth: AuthContext, collectionId:
     return { type: row.type, actorId: row.actorId, subjectId: row.subjectId, createdAt: row.createdAt };
   });
 }
+
+/**
+ * #303: appends one `access.requested` entry per Collection of an admin's request for a person's access, keyed by the
+ * request's `eventId`. The unique key on the workspace, the `eventId` and the Collection refuses a second write of
+ * the same request; the caller looks for it first, under the Room's lock, to answer a resend.
+ */
+export async function insertAccessRequest(
+  tx: Tx,
+  auth: AuthContext,
+  values: {
+    eventId: string;
+    roomId: string;
+    subjectId: string;
+    collectionIds: string[];
+    ids: string[];
+    createdAt: Date;
+  },
+): Promise<void> {
+  await tx.insert(auditEntry).values(
+    values.collectionIds.map((collectionId, index) => {
+      const id = values.ids[index];
+      if (!id) throw new Error("an access request has fewer ids than Collections");
+      return {
+        id,
+        workspaceId: auth.workspaceId,
+        type: "access.requested",
+        actorId: auth.userId,
+        roomId: values.roomId,
+        collectionId,
+        subjectId: values.subjectId,
+        eventId: values.eventId,
+        createdAt: values.createdAt,
+      };
+    }),
+  );
+}
+
+/** #303: the entries of the access request sent with `eventId`, if any: the Room, the person and each Collection. */
+export async function findAccessRequest(
+  db: Db | Tx,
+  auth: AuthContext,
+  eventId: string,
+): Promise<Array<{ roomId: string; subjectId: string; collectionId: string }>> {
+  const rows = await db
+    .select({ roomId: auditEntry.roomId, subjectId: auditEntry.subjectId, collectionId: auditEntry.collectionId })
+    .from(auditEntry)
+    .where(
+      and(
+        inWorkspace(auditEntry.workspaceId, auth),
+        eq(auditEntry.type, "access.requested"),
+        eq(auditEntry.eventId, eventId),
+      ),
+    )
+    .orderBy(asc(auditEntry.collectionId));
+  return rows.map((row) => {
+    // audit_entry_subject_check: an access request always has its Room, Collection and subject.
+    if (row.roomId === null || row.subjectId === null || row.collectionId === null) {
+      throw new Error("audit_entry has an access request without its Room, Collection or subject");
+    }
+    return { roomId: row.roomId, subjectId: row.subjectId, collectionId: row.collectionId };
+  });
+}

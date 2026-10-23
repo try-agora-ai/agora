@@ -1,3 +1,4 @@
+export { recordAccessRequest } from "./access-request-metrics.ts";
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
 export { recordConnectionReconnect, recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
 export { recordNotionCall, recordNotionCycleLag } from "./notion-metrics.ts";

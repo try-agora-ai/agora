@@ -8,6 +8,7 @@ export {
   dangerouslyListPeople,
   findPeopleNames,
   findPeopleNamesEverInWorkspace,
+  listOwners,
   listPeople,
   type Person,
   type WorkspaceView,

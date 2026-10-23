@@ -4,6 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember, postMessage, removeRoomAgent, removeRoomMember, renameRoom } from "../rooms/index.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
@@ -91,7 +92,12 @@ it("a person removed from the Room before the model's turn gets no generation, a
     { subject: "google-bea", email: "bea@acme.test", name: "Bea" },
     "member",
   );
-  const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.auth.userId });
+  const added = await addRoomMember(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), userId: member.auth.userId },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   const asked = await postMessage(deps, member.auth, { roomId, eventId: randomUUID(), text: "@Atlas sum it up" });
   if (!asked.ok) throw new Error(asked.error.code);

@@ -166,7 +166,9 @@ export function RoomConversation({
         />
       );
     }
-    return <SystemLine event={event} authorName={names.get(event.author.id) ?? "Someone"} />;
+    // #304: the reconciliation suspends as the system, with no person as the author.
+    const authorName = event.author.type === "system" ? "Someone" : (names.get(event.author.id) ?? "Someone");
+    return <SystemLine event={event} authorName={authorName} />;
   }
 
   return (

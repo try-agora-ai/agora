@@ -108,6 +108,8 @@ export const RoomEventType = z.enum([
   // #248: a Collection linked to the Room or unlinked from it.
   "collection.added",
   "collection.removed",
+  // #303, #304: a person in the Room who does not read every Collection of its entry requirement.
+  "member.suspended",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -275,6 +277,26 @@ const collectionChange = <T extends "collection.added" | "collection.removed">(t
     createdAt: z.iso.datetime(),
   });
 
+/** A Collection by id and its name when the event happened. */
+const NamedCollection = z.strictObject({ collectionId: CollectionId, name: z.string() });
+
+/**
+ * #303, #304: the person is in the Room suspended, without reading it, because they lack `collections` of its entry
+ * requirement. The author is who caused it: the person who entered the default Room on accepting an invite (#303),
+ * the Owner who revoked a grant, or the system, for the reconciliation of epic 2's data (#304).
+ */
+const MemberSuspended = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: z.uuid(),
+  type: z.literal("member.suspended"),
+  author: z.discriminatedUnion("type", [
+    z.strictObject({ type: z.literal("user"), id: UserId }),
+    z.strictObject({ type: z.literal("system") }),
+  ]),
+  payload: z.strictObject({ userId: UserId, name: z.string(), collections: z.array(NamedCollection).min(1) }),
+  createdAt: z.iso.datetime(),
+});
+
 /** An admin renamed the Room (#115): `name` is the Room's name from this event on. */
 const RoomRenamed = z.strictObject({
   seq: z.number().int().positive(),
@@ -356,6 +378,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   memberChange("member.removed"),
   memberChange("member.promoted"),
   memberChange("member.demoted"),
+  MemberSuspended,
   agentChange("agent.added"),
   agentChange("agent.removed"),
   collectionChange("collection.added"),
@@ -387,11 +410,32 @@ export type ChangeRoomMemberRoleBody = z.infer<typeof ChangeRoomMemberRoleBody>;
 export const RemoveRoomMemberBody = z.strictObject({ eventId: z.uuid() });
 export type RemoveRoomMemberBody = z.infer<typeof RemoveRoomMemberBody>;
 
-/** Response of `GET /rooms/:roomId/candidates`: the people of the workspace not in the Room, for an admin. */
+/**
+ * Response of `GET /rooms/:roomId/candidates`: the people of the workspace not in the Room, for an admin. #303:
+ * `missingCollections`, the Collections of the Room's entry requirement each one lacks; with any, they cannot join.
+ */
 export const RoomCandidatesResponse = z.strictObject({
-  people: z.array(z.strictObject({ userId: UserId, name: z.string(), email: z.string() })),
+  people: z.array(
+    z.strictObject({
+      userId: UserId,
+      name: z.string(),
+      email: z.string(),
+      missingCollections: z.array(NamedCollection),
+    }),
+  ),
 });
 export type RoomCandidatesResponse = z.infer<typeof RoomCandidatesResponse>;
+
+/**
+ * Body of `POST /rooms/:roomId/access-requests` (#303): an admin of the Room asks the Owners for a person's access to
+ * the Collections the Room requires. A resend of the same `eventId` emails nobody again.
+ */
+export const RequestAccessBody = z.strictObject({ eventId: z.uuid(), userId: UserId });
+export type RequestAccessBody = z.infer<typeof RequestAccessBody>;
+
+/** Response of `POST /rooms/:roomId/access-requests`: the Collections asked for. */
+export const AccessRequestResponse = z.strictObject({ collections: z.array(NamedCollection).min(1) });
+export type AccessRequestResponse = z.infer<typeof AccessRequestResponse>;
 
 /** Body of `POST /rooms/:roomId/agents`: an admin puts an agent of the workspace's catalog in the Room (#17). */
 export const AddRoomAgentBody = z.strictObject({ eventId: z.uuid(), agentId: AgentId });

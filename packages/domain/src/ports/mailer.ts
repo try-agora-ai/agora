@@ -1,8 +1,8 @@
-// Sending email: the sign-in link and the invite. Resend sends them (`adapters/resend/`, #134); the implementation
+// Sending email: the sign-in link, the invite and the request of access to the Owners (#303). Resend sends them (`adapters/resend/`, #134); the implementation
 // that only logs is in `adapters/log-mailer/`. No type of a provider's SDK appears here.
 
 /** What the email is for. It is what logs and counters group by: never the address or the text. */
-type EmailKind = "sign_in_link" | "invite";
+type EmailKind = "sign_in_link" | "invite" | "access_request";
 
 export type Email = {
   kind: EmailKind;

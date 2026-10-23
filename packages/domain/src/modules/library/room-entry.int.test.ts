@@ -1,0 +1,269 @@
+import { randomUUID } from "node:crypto";
+import { expect, it } from "vitest";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
+import { signIn } from "../../testing/sign-in.ts";
+import { invitePerson, resolveViewer } from "../identity/index.ts";
+import {
+  acceptInviteIntoDefaultRoom,
+  addRoomMember,
+  createRoom,
+  getRoom,
+  joinRoom,
+  listRoomCandidates,
+  listRoomEvents,
+  listRooms,
+  postMessage,
+  removeFromWorkspace,
+} from "../rooms/index.ts";
+import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
+import { createCollection } from "./create-collection.ts";
+import { entryAccess } from "./entry-requirement.ts";
+import { grantAccess } from "./grant-access.ts";
+import { linkCollection } from "./link-collection.ts";
+import { unlinkCollection } from "./unlink-collection.ts";
+
+// #303: nobody enters a Room without reading every Collection of its entry requirement (ADR-0053).
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
+const dan = { subject: "google-dan", email: "dan@acme.test", name: "Dan" };
+
+const codeOf = (result: { ok: boolean; error?: { code: string } }) => (result.ok ? "ok" : result.error?.code);
+
+async function newCollection(deps: TestDeps, owner: AuthContext, name: string) {
+  const created = await createCollection(deps, owner, { name, items: [] });
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value.id;
+}
+
+async function grant(deps: TestDeps, owner: AuthContext, collectionId: string, person: AuthContext) {
+  const granted = await grantAccess(deps, owner, { collectionId, userId: person.userId });
+  if (!granted.ok) throw new Error(granted.error.code);
+}
+
+async function link(deps: TestDeps, admin: AuthContext, roomId: string, collectionId: string) {
+  const linked = await linkCollection(deps, admin, { roomId, eventId: randomUUID(), collectionId });
+  if (!linked.ok) throw new Error(linked.error.code);
+}
+
+const add = (deps: TestDeps, admin: AuthContext, roomId: string, person: AuthContext) =>
+  addRoomMember(deps, admin, { roomId, eventId: randomUUID(), userId: person.userId }, entryAccess);
+
+async function eventTypes(deps: TestDeps, viewer: AuthContext, roomId: string) {
+  const page = await listRoomEvents(deps, viewer, { roomId, limit: 50 });
+  if (!page.ok) throw new Error(page.error.code);
+  return page.value.events.map((event) => event.type);
+}
+
+async function memberNames(deps: TestDeps, viewer: AuthContext, roomId: string) {
+  const room = await getRoom(deps, viewer, roomId);
+  if (!room.ok) throw new Error(room.error.code);
+  return room.value.members.map((member) => member.name).sort();
+}
+
+/**
+ * Ada owns the workspace and made Sales playbook and Pricing; Bea, a member with a grant to both, is the admin of
+ * Launch, which uses both. Cal has a grant to Sales playbook only, Dan to none.
+ */
+async function scenario(deps: TestDeps) {
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const admin = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  const partial = await personIn(deps, owner.auth.workspaceId, cal, "member");
+  const none = await personIn(deps, owner.auth.workspaceId, dan, "member");
+  const sales = await newCollection(deps, owner.auth, "Sales playbook");
+  const pricing = await newCollection(deps, owner.auth, "Pricing");
+  for (const collectionId of [sales, pricing]) await grant(deps, owner.auth, collectionId, admin.auth);
+  await grant(deps, owner.auth, sales, partial.auth);
+  const room = await createRoom(deps, admin.auth, { name: "Launch" });
+  if (!room.ok) throw new Error(room.error.code);
+  await link(deps, admin.auth, room.value.id, sales);
+  await link(deps, admin.auth, room.value.id, pricing);
+  return { ada: owner.auth, bea: admin.auth, cal: partial.auth, dan: none.auth, roomId: room.value.id, sales, pricing };
+}
+
+// fails if: a person without a grant to one of the Room's Collections is added, the refusal does not name the
+// Collection, or the refused addition still writes the membership or an event
+it("adding a person without a grant to one of the Room's Collections is refused with it, writing nothing", async () => {
+  const deps = makeTestDeps();
+  const { bea, cal, roomId, pricing } = await scenario(deps);
+  const before = await eventTypes(deps, bea, roomId);
+
+  expect(await add(deps, bea, roomId, cal)).toEqual({
+    ok: false,
+    error: { code: "missing_access", collections: [{ collectionId: pricing, name: "Pricing" }] },
+  });
+
+  expect(await eventTypes(deps, bea, roomId)).toEqual(before);
+  expect(await memberNames(deps, bea, roomId)).toEqual(["Bea"]);
+  expect(await listRooms(deps, cal)).toEqual([]);
+  expect(
+    deps.logger.lines
+      .filter((line) => line.msg === "room join refused")
+      .map(({ reason, userId }) => ({ reason, named: JSON.stringify({ userId }).includes("Cal") })),
+  ).toEqual([{ reason: "missing_access", named: false }]);
+});
+
+// fails if: a person with a grant to every Collection of the Room is refused once they have it
+it("a person enters once they hold a grant to every Collection of the Room", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, roomId, pricing } = await scenario(deps);
+  expect(codeOf(await add(deps, bea, roomId, cal))).toBe("missing_access");
+  await grant(deps, ada, pricing, cal);
+
+  expect(codeOf(await add(deps, bea, roomId, cal))).toBe("ok");
+  expect(await memberNames(deps, bea, roomId)).toEqual(["Bea", "Cal"]);
+});
+
+/** Ada asks Atlas in the Room and its run posts a reply there: an agent's answer in the log. */
+async function agentAnswers(deps: TestDeps, owner: AuthContext, roomId: string, agentId: string) {
+  const asked = await postMessage(deps, owner, {
+    roomId,
+    eventId: randomUUID(),
+    text: "@Atlas go",
+    ...mentionOf("@Atlas go", agentId),
+  });
+  if (!asked.ok) throw new Error(asked.error.code);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: asked.value.event.seq, agentIds: [agentId] });
+  if (!run) throw new Error("no run was queued");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  const posted = await postRunReply(deps, owner, { runId: run.runId, text: "Done." });
+  if (!posted.ok) throw new Error(posted.error.code);
+}
+
+// fails if: a Collection unlinked after an agent answered with it while linked stops counting for the entry (P9), so
+// a person without a grant to it reads the answers it fed
+it("adding a person without a grant to an unlinked Collection an agent answered with is refused (P9)", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const answered = await newCollection(deps, owner, "Answered");
+  await link(deps, owner, roomId, answered);
+  await agentAnswers(deps, owner, roomId, agentId);
+  const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: answered });
+  expect(codeOf(unlinked)).toBe("ok");
+  const person = await personIn(deps, owner.workspaceId, cal, "member");
+
+  expect(await add(deps, owner, roomId, person.auth)).toEqual({
+    ok: false,
+    error: { code: "missing_access", collections: [{ collectionId: answered, name: "Answered" }] },
+  });
+});
+
+// fails if: an Owner, who reads every Collection by role, is refused "Join Room" for holding no grant
+it("an Owner joins a Room with Collections through Join Room without any grant", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await scenario(deps);
+
+  expect(codeOf(await joinRoom(deps, ada, { roomId, eventId: randomUUID() }, entryAccess))).toBe("ok");
+  expect(await memberNames(deps, bea, roomId)).toEqual(["Ada", "Bea"]);
+});
+
+// fails if: the list of candidates leaves out who cannot enter, does not say which Collections each one lacks, or
+// says an Owner or a person with every grant lacks one
+it("the candidates of the Room carry the Collections each person lacks", async () => {
+  const deps = makeTestDeps();
+  const { bea, roomId, sales, pricing } = await scenario(deps);
+
+  const listed = await listRoomCandidates(deps, bea, roomId, entryAccess);
+  if (!listed.ok) throw new Error(listed.error.code);
+  const ordered = [
+    { collectionId: sales, name: "Sales playbook" },
+    { collectionId: pricing, name: "Pricing" },
+  ].sort((a, b) => a.collectionId.localeCompare(b.collectionId));
+  expect(listed.value.map((person) => [person.name, person.missingCollections])).toEqual([
+    ["Ada", []],
+    ["Cal", [{ collectionId: pricing, name: "Pricing" }]],
+    ["Dan", ordered],
+  ]);
+});
+
+/** `account` is invited by `owner` and accepts: they join the workspace, and its default Room. */
+async function acceptsInvite(deps: TestDeps, owner: AuthContext, account: typeof cal) {
+  const sent = await invitePerson(deps, owner, { email: account.email });
+  if (!sent.ok) throw new Error(sent.error.code);
+  const token = new URL(deps.mailer.lastLinkTo(account.email)).hash.replace(/^#token=/, "");
+  const headers = await signIn(deps, "google", account);
+  const viewer = await resolveViewer(deps, headers);
+  if (!viewer) throw new Error("not signed in");
+  const accepted = await acceptInviteIntoDefaultRoom(deps, viewer, token, entryAccess);
+  const auth = (await resolveViewer(deps, headers))?.auth;
+  return { accepted, auth };
+}
+
+async function generalOf(deps: TestDeps, owner: AuthContext) {
+  const [general] = await listRooms(deps, owner);
+  if (!general) throw new Error("the workspace has no default Room");
+  return general.id;
+}
+
+// fails if: accepting an invite fails, or puts the person in a default Room with Collections they do not read as an
+// active member who reads it, or without `member.suspended` naming what they lack; or they are offered to be added
+it("accepting an invite with Collections in General puts the person in it suspended, and the acceptance goes on", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const general = await generalOf(deps, owner.auth);
+  const sales = await newCollection(deps, owner.auth, "Sales playbook");
+  await link(deps, owner.auth, general, sales);
+
+  const { accepted, auth } = await acceptsInvite(deps, owner.auth, cal);
+
+  expect(codeOf(accepted)).toBe("ok");
+  if (!auth) throw new Error("the invitee acts in no workspace");
+  expect(await listRooms(deps, auth)).toEqual([]);
+  expect(await memberNames(deps, owner.auth, general)).toEqual(["Ada"]);
+  const page = await listRoomEvents(deps, owner.auth, { roomId: general, limit: 50 });
+  if (!page.ok) throw new Error(page.error.code);
+  expect(page.value.events.at(-1)).toMatchObject({
+    type: "member.suspended",
+    author: { type: "user", id: auth.userId },
+    payload: { userId: auth.userId, name: "Cal", collections: [{ collectionId: sales, name: "Sales playbook" }] },
+  });
+  const candidates = await listRoomCandidates(deps, owner.auth, general, entryAccess);
+  expect(candidates.ok && candidates.value.map((person) => person.name)).toEqual([]);
+  expect(codeOf(await add(deps, owner.auth, general, auth))).toBe("already_a_member");
+});
+
+// fails if: a default Room without Collections no longer takes the person in as an active member
+it("accepting an invite with no Collection in General puts the person in it as an active member, as before", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const general = await generalOf(deps, owner.auth);
+
+  const { accepted, auth } = await acceptsInvite(deps, owner.auth, cal);
+
+  expect(codeOf(accepted)).toBe("ok");
+  if (!auth) throw new Error("the invitee acts in no workspace");
+  expect((await listRooms(deps, auth)).map((room) => room.id)).toEqual([general]);
+  expect(await memberNames(deps, owner.auth, general)).toEqual(["Ada", "Cal"]);
+  expect((await eventTypes(deps, owner.auth, general)).at(-1)).toBe("member.added");
+});
+
+// fails if: removing a suspended person from the workspace leaves them in the default Room, so that, invited back
+// once nothing refuses them, their entry clashes with the participation they never left
+it("a person suspended in General leaves it with the workspace, and enters it active when invited back", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const general = await generalOf(deps, owner.auth);
+  const sales = await newCollection(deps, owner.auth, "Sales playbook");
+  await link(deps, owner.auth, general, sales);
+  const first = await acceptsInvite(deps, owner.auth, cal);
+  if (!first.auth) throw new Error("the invitee acts in no workspace");
+
+  expect(await removeFromWorkspace(deps, owner.auth, { userId: first.auth.userId })).toEqual({ ok: true, value: null });
+  expect((await eventTypes(deps, owner.auth, general)).slice(-2)).toEqual(["member.suspended", "member.removed"]);
+  const unlinked = await unlinkCollection(deps, owner.auth, {
+    roomId: general,
+    eventId: randomUUID(),
+    collectionId: sales,
+  });
+  expect(codeOf(unlinked)).toBe("ok");
+  const second = await acceptsInvite(deps, owner.auth, cal);
+
+  expect(codeOf(second.accepted)).toBe("ok");
+  expect(await memberNames(deps, owner.auth, general)).toEqual(["Ada", "Cal"]);
+});

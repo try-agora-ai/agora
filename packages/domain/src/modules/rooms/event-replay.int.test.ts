@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { changeMemberRole } from "./change-member-role.ts";
 import { createRoom } from "./create-room.ts";
@@ -38,7 +39,7 @@ async function person(deps: TestDeps, name: string, workspaceId: string): Promis
 }
 
 const add = (deps: TestDeps, actor: AuthContext, roomId: string, target: AuthContext) =>
-  addRoomMember(deps, actor, { roomId, eventId: nextEventId(), userId: target.userId });
+  addRoomMember(deps, actor, { roomId, eventId: nextEventId(), userId: target.userId }, entryAccess);
 const remove = (deps: TestDeps, actor: AuthContext, roomId: string, target: AuthContext) =>
   removeRoomMember(deps, actor, { roomId, eventId: nextEventId(), userId: target.userId });
 
@@ -91,7 +92,7 @@ async function removedWhileWaitingForTheRoomLock<T>(roomId: string, userId: stri
 /** Every write to the log of the Room, sent with a given eventId by `actor`; the target is Cy where there is one. */
 const everyWrite = (deps: TestDeps, actor: AuthContext, roomId: string, eventId: string, cy: AuthContext) => ({
   post: () => postMessage(deps, actor, { roomId, eventId, text: "Hello" }),
-  add: () => addRoomMember(deps, actor, { roomId, eventId, userId: cy.userId }),
+  add: () => addRoomMember(deps, actor, { roomId, eventId, userId: cy.userId }, entryAccess),
   promote: () => changeMemberRole(deps, actor, { roomId, eventId, userId: cy.userId, role: "admin" }),
   demote: () => changeMemberRole(deps, actor, { roomId, eventId, userId: cy.userId, role: "member" }),
   remove: () => removeRoomMember(deps, actor, { roomId, eventId, userId: actor.userId }),
@@ -139,7 +140,9 @@ it("a member who resends the eventId of another type of event, or of another per
   const deps = makeTestDeps();
   const { ada, bea, cy, roomId } = await scenario(deps);
   const added = nextEventId();
-  expect(codeOf(await addRoomMember(deps, ada, { roomId, eventId: added, userId: bea.userId }))).toBe("ok");
+  expect(codeOf(await addRoomMember(deps, ada, { roomId, eventId: added, userId: bea.userId }, entryAccess))).toBe(
+    "ok",
+  );
   const adaMessage = nextEventId();
   expect(codeOf(await postMessage(deps, ada, { roomId, eventId: adaMessage, text: "Launch on Monday" }))).toBe("ok");
   const beaMessage = nextEventId();
@@ -239,9 +242,11 @@ it("an admin removed while their resend of an addition waits for the Room's lock
     codeOf(await changeMemberRole(deps, ada, { roomId, eventId: nextEventId(), userId: bea.userId, role: "admin" })),
   ).toBe("ok");
   const addition = { roomId, eventId: nextEventId(), userId: cy.userId };
-  expect(codeOf(await addRoomMember(deps, bea, addition))).toBe("ok");
+  expect(codeOf(await addRoomMember(deps, bea, addition, entryAccess))).toBe("ok");
 
-  const resend = await removedWhileWaitingForTheRoomLock(roomId, bea.userId, () => addRoomMember(deps, bea, addition));
+  const resend = await removedWhileWaitingForTheRoomLock(roomId, bea.userId, () =>
+    addRoomMember(deps, bea, addition, entryAccess),
+  );
 
   expect(resend).toEqual({ ok: false, error: { code: "room_not_found" } });
 });
