@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { OutputCheckerError } from "../../ports/output-checker.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeOutputChecker } from "../../testing/fakes/output-checker.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { checkRunReply } from "./check-run-reply.ts";
 import type { RetrievedSource } from "./citations.ts";
@@ -39,7 +41,7 @@ async function postedRun(deps: TestDeps, person: typeof ada) {
   if (!working.ok) throw new Error(working.error.code);
   const posted = await postRunReply(deps, owner, { runId: queued.runId, text, sources: [plan] });
   if (!posted.ok) throw new Error(posted.error.code);
-  return { owner, runId: queued.runId };
+  return { owner, roomId, runId: queued.runId };
 }
 
 const input = (runId: string, lastAttempt = true) => ({ runId, text, sources: [plan], timeoutMs: 1_000, lastAttempt });
@@ -130,4 +132,32 @@ it("the classifier gets the reply and the chunks, and no log line carries either
   const lines = deps.logger.lines.filter((line) => String(line.msg).startsWith("output check"));
   expect(lines.map((line) => line.msg)).toEqual(["output check failed, trying again", "output check recorded"]);
   expect(JSON.stringify(deps.logger.lines)).not.toContain(canary);
+});
+
+// fails if: the database takes an entry without a field its type needs, which listOutputChecks then cannot read
+it("the database refuses a verdict without its score or latency, and a failure without its reason", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await postedRun(deps, ada);
+  // One run per entry, so the unique verdict per run does not refuse the second and third first; run_id has no
+  // foreign key (rooms.schema.ts).
+  const insert = (type: string, run: string, score: number | null, latencyMs: number | null, reason: string | null) =>
+    testWorker()
+      .db.$client.query(
+        `insert into audit_entry (id, workspace_id, type, actor_id, room_id, run_id, score, latency_ms, reason, created_at)
+         values (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, now())`,
+        [owner.workspaceId, type, owner.userId, roomId, run, score, latencyMs, reason],
+      )
+      .then(
+        () => "inserted",
+        (error: { code?: string }) => error.code,
+      );
+
+  const refused = [
+    await insert("output_check.passed", runId, null, 120, null),
+    await insert("output_check.flagged", randomUUID(), 0.2, null, null),
+    await insert("output_check.failed", randomUUID(), null, 120, null),
+  ];
+
+  expect(refused).toEqual(["23514", "23514", "23514"]);
+  expect(await listOutputChecks(deps, owner, { runId })).toEqual([]);
 });

@@ -243,13 +243,16 @@ export const auditEntry = pgTable(
         else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
     // #302: a verdict has its run, its latency and a score from 0 to 1; a failure, its reason and no score. Only the
-    // Output Checker's entries carry these columns.
+    // Output Checker's entries carry these columns. Each required column is tested `is not null` on its own: a CHECK
+    // passes when its expression is null, and `null >= 0` is null.
     check(
       "audit_entry_output_check_check",
       sql`case when ${table.type} in ('output_check.passed', 'output_check.flagged')
-        then ${table.runId} is not null and ${table.latencyMs} >= 0 and ${table.score} between 0 and 1 and ${table.reason} is null
+        then ${table.runId} is not null and ${table.latencyMs} is not null and ${table.latencyMs} >= 0
+          and ${table.score} is not null and ${table.score} between 0 and 1 and ${table.reason} is null
         when ${table.type} = 'output_check.failed'
-        then ${table.runId} is not null and ${table.latencyMs} >= 0 and ${table.score} is null and ${table.reason} in ('timeout', 'error')
+        then ${table.runId} is not null and ${table.latencyMs} is not null and ${table.latencyMs} >= 0
+          and ${table.score} is null and ${table.reason} is not null and ${table.reason} in ('timeout', 'error')
         else ${table.runId} is null and ${table.latencyMs} is null and ${table.score} is null and ${table.reason} is null end`,
     ),
     // #302: one verdict per run. The activity that records it may run again (a retry after its commit): the second
