@@ -56,17 +56,29 @@ it("asks the configured model for a structured verdict and reads it back", async
 // fails if: a refusal of the provider, a refusal of the model or an answer off the schema passes as a verdict, or the
 // error carries what the provider said
 it.each([
-  ["a status other than 2xx", { kind: "status", status: 429 } as const, "The Output Checker's call failed with status 429"],
+  [
+    "a status other than 2xx",
+    { kind: "status", status: 429 } as const,
+    "The Output Checker's call failed with status 429",
+  ],
   ["a refusal of the model", { kind: "refusal" } as const, "The Output Checker's model refused to answer"],
-  ["an answer off the schema", { kind: "json", text: '{"verdict":"maybe","score":2}' } as const, "The Output Checker's model answered off the schema"],
-  ["an answer that is not JSON", { kind: "json", text: "supported" } as const, "The Output Checker's model answered off the schema"],
+  [
+    "an answer off the schema",
+    { kind: "json", text: '{"verdict":"maybe","score":2}' } as const,
+    "The Output Checker's model answered off the schema",
+  ],
+  [
+    "an answer that is not JSON",
+    { kind: "json", text: "supported" } as const,
+    "The Output Checker's model answered off the schema",
+  ],
 ])("%s fails with an OutputCheckerError", async (_case, answer, message) => {
   const { checker } = await fakeOpenAi(answer);
 
   const failure = await checker.check(input, { signal: signal() }).catch((error: unknown) => error);
 
   expect(failure).toBeInstanceOf(OutputCheckerError);
-  expect((failure as Error).message).toBe(message);
+  expect(failure).toMatchObject({ message });
 });
 
 // fails if: aborting the signal does not stop a call the provider never answers
@@ -76,5 +88,5 @@ it("an aborted signal stops a call that never answers", async () => {
   const failure = await checker.check(input, { signal: AbortSignal.timeout(100) }).catch((error: unknown) => error);
 
   expect(failure).toBeInstanceOf(OutputCheckerError);
-  expect((failure as Error).message).toBe("The Output Checker's call failed without an HTTP status");
+  expect(failure).toMatchObject({ message: "The Output Checker's call failed without an HTTP status" });
 });

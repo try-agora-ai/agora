@@ -313,9 +313,23 @@ async function postedReplyOf(context: Context): Promise<{ text: string; sources:
       defaultPayloadConverter.fromPayload(payload),
     );
     // The workflow wrote them, with the types of `postReply`.
-    if (typeof text === "string" && Array.isArray(sources)) return { text, sources: sources as RetrievedSource[] };
+    if (typeof text === "string" && isSources(sources)) return { text, sources };
   }
   throw ApplicationFailure.nonRetryable("The run's history has no reply posted with sources", "ReplyNotFound");
+}
+
+/** Sources as `postReply` takes them: each chunk with its ref and its text, the rest as the run's search left it. */
+function isSources(value: unknown): value is RetrievedSource[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (source: unknown) =>
+        typeof source === "object" &&
+        source !== null &&
+        typeof Reflect.get(source, "ref") === "string" &&
+        typeof Reflect.get(source, "snippet") === "string",
+    )
+  );
 }
 
 /** What the model's turn returns for what the domain generated, built small and plain (#18, item 12). */

@@ -5,7 +5,14 @@ import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { toPublicId } from "@agora/contracts";
-import { applyMigrations, closeDb, createDb, createOpenAiModels, listOutputChecks, listRoomEvents } from "@agora/domain";
+import {
+  applyMigrations,
+  closeDb,
+  createDb,
+  createOpenAiModels,
+  listOutputChecks,
+  listRoomEvents,
+} from "@agora/domain";
 import {
   collectionInRoom,
   cookiesOf,
@@ -601,7 +608,12 @@ it("a search of the agent leaves a span, a log line and a count, never the query
 // the logs (#302, ADR-0014)
 it("the Output Checker's verdict leaves a span, a log line and a count, never the reply nor a chunk", async () => {
   const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
-    { kind: "tool_call", name: "search_library", args: { query: "when do we ship" }, usage: { input: 100, output: 10 } },
+    {
+      kind: "tool_call",
+      name: "search_library",
+      args: { query: "when do we ship" },
+      usage: { input: 100, output: 10 },
+    },
     { kind: "citing_reply", text: reply, usage: { input: 1000, output: 500 } },
     { kind: "json", text: '{"verdict":"unsupported","score":0.3}' },
   );

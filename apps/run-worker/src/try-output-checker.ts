@@ -24,9 +24,12 @@ const SAMPLES = [
   },
 ] as const;
 
+/** One line of the output, as JSON. */
+const print = (line: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(line)}\n`);
+
 const config = loadConfig();
 if (config.outputCheckerModel === undefined) {
-  console.error("OUTPUT_CHECKER_MODEL is required: the model to try");
+  process.stderr.write("OUTPUT_CHECKER_MODEL is required: the model to try\n");
   process.exit(1);
 }
 const checker = createOpenAiOutputChecker({
@@ -44,11 +47,11 @@ for (const sample of SAMPLES) {
     );
     if (answer.verdict === sample.expected) matched++;
     const latencyMs = Math.round(performance.now() - started);
-    console.log(JSON.stringify({ sample: sample.name, expected: sample.expected, ...answer, latencyMs }));
+    print({ sample: sample.name, expected: sample.expected, ...answer, latencyMs });
   } catch (error) {
     const latencyMs = Math.round(performance.now() - started);
-    console.log(JSON.stringify({ sample: sample.name, expected: sample.expected, failed: String(error), latencyMs }));
+    print({ sample: sample.name, expected: sample.expected, failed: String(error), latencyMs });
   }
 }
-console.log(JSON.stringify({ model: config.outputCheckerModel, matched, of: SAMPLES.length }));
+print({ model: config.outputCheckerModel, matched, of: SAMPLES.length });
 process.exit(matched === SAMPLES.length ? 0 : 1);

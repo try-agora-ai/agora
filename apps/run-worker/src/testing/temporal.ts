@@ -48,7 +48,11 @@ export function runWorkerFor(
     connection: env.nativeConnection,
     namespace: env.namespace ?? "default",
     deps: { ...deps, agentRuntime, ...(checker && { outputChecker: checker }) },
-    settings: { ...defaults().run, ...(checker && { outputCheck: withChecker().run.outputCheck }), ...options.settings },
+    settings: {
+      ...defaults().run,
+      ...(checker && { outputCheck: withChecker().run.outputCheck }),
+      ...options.settings,
+    },
     maxHeartbeatThrottleMs: defaults().maxHeartbeatThrottleMs,
     shutdownGraceMs: 0,
     workflows: { workflowsPath },

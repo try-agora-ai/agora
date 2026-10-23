@@ -2,12 +2,12 @@ import { type RunRequest, toPublicId } from "@agora/contracts";
 import type { RunFailure } from "@agora/domain";
 import {
   ActivityCancellationType,
-  log,
   ActivityFailure,
   ApplicationFailure,
   CancellationScope,
   CancelledFailure,
   isCancellation,
+  log,
   patched,
   proxyActivities,
   proxyLocalActivities,
@@ -132,7 +132,10 @@ async function checkInShadow(request: RunRequest): Promise<void> {
   try {
     await checkReply(request);
   } catch (error) {
-    log.warn("output check step gave up", { runId: toPublicId("run", request.runId), cancelled: isCancellation(error) });
+    log.warn("output check step gave up", {
+      runId: toPublicId("run", request.runId),
+      cancelled: isCancellation(error),
+    });
   }
 }
 

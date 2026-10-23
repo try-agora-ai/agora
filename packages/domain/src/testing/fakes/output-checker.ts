@@ -1,8 +1,8 @@
-import {
-  type OutputCheckerError,
-  type OutputCheckInput,
-  type OutputChecker,
-  type OutputCheckVerdict,
+import type {
+  OutputChecker,
+  OutputCheckerError,
+  OutputCheckInput,
+  OutputCheckVerdict,
 } from "../../ports/output-checker.ts";
 
 type Step =

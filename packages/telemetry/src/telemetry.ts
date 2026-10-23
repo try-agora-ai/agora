@@ -372,7 +372,8 @@ export async function traceOutputCheck<T extends OutputCheck>(call: () => Promis
   return tracer.startActiveSpan(SPAN_OUTPUT_CHECK, { kind: SpanKind.INTERNAL }, async (span) => {
     try {
       const check = await call();
-      const verdict = check.type === "output_check.failed" ? "failed" : check.type === "output_check.passed" ? "passed" : "flagged";
+      const verdict =
+        check.type === "output_check.failed" ? "failed" : check.type === "output_check.passed" ? "passed" : "flagged";
       span.setAttributes({
         [ATTR_AGORA_OUTPUT_CHECK_VERDICT]: verdict,
         [ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS]: check.latencyMs,

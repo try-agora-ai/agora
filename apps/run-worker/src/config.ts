@@ -22,7 +22,10 @@ const WorkerEnv = z.object({
    * #302: the OpenAI model of the Output Checker, which scores each reply posted with sources, in shadow (ADR-0052).
    * Unset, the checker is off: nothing is called and nothing is recorded.
    */
-  OUTPUT_CHECKER_MODEL: z.string().regex(/^[\w.\-:/]+$/).optional(),
+  OUTPUT_CHECKER_MODEL: z
+    .string()
+    .regex(/^[\w.\-:/]+$/)
+    .optional(),
   /**
    * #302: how long one call to the Output Checker may take; past it the call is aborted, and on the second attempt
    * recorded as failed with `timeout`. Under the 10 s of its activity (`OUTPUT_CHECK_TIMEOUT` of the workflow), so the

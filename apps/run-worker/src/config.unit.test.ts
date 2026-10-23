@@ -139,7 +139,7 @@ it("the Output Checker is on only with OUTPUT_CHECKER_MODEL, its time limit unde
   expect([off.outputCheckerModel, off.run.outputCheck]).toEqual([undefined, undefined]);
   expect([on.outputCheckerModel, on.run.outputCheck]).toEqual(["gpt-4.1-mini", { timeoutMs: 8_000 }]);
   expect(quicker.run.outputCheck).toEqual({ timeoutMs: 2_000 });
-  expect(() => loadConfig({ ...required, OUTPUT_CHECKER_MODEL: "gpt-4.1-mini", OUTPUT_CHECKER_TIMEOUT_MS: "10000" })).toThrow(
-    "OUTPUT_CHECKER_TIMEOUT_MS is invalid",
-  );
+  expect(() =>
+    loadConfig({ ...required, OUTPUT_CHECKER_MODEL: "gpt-4.1-mini", OUTPUT_CHECKER_TIMEOUT_MS: "10000" }),
+  ).toThrow("OUTPUT_CHECKER_TIMEOUT_MS is invalid");
 });

@@ -47,7 +47,12 @@ export async function checkRunReply(
     entry = { type, score: answer.score, latencyMs: elapsed(), reason: null };
   } catch {
     // ADR-0014: the error is not logged; its message could quote what the provider read.
-    entry = { type: "output_check.failed", score: null, latencyMs: elapsed(), reason: signal.aborted ? "timeout" : "error" };
+    entry = {
+      type: "output_check.failed",
+      score: null,
+      latencyMs: elapsed(),
+      reason: signal.aborted ? "timeout" : "error",
+    };
   }
   const fields = { runId: toPublicId("run", run.id), type: entry.type, latencyMs: entry.latencyMs };
   if (entry.type === "output_check.failed" && !input.lastAttempt) {

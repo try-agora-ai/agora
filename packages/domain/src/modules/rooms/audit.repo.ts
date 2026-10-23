@@ -119,8 +119,6 @@ export async function listAccessEntries(db: Db, auth: AuthContext, collectionId:
 }
 
 /** #302: how the Output Checker judged a run's posted reply (ADR-0052). */
-export type OutputCheckEntryType = "output_check.passed" | "output_check.flagged" | "output_check.failed";
-
 export type OutputCheckEntry =
   | { type: "output_check.passed" | "output_check.flagged"; score: number; latencyMs: number; reason: null }
   | { type: "output_check.failed"; score: null; latencyMs: number; reason: "timeout" | "error" };
