@@ -833,6 +833,187 @@ it("a page of Show all asked before the list changed does not come back into the
   ).toEqual(["Standup 1", "Standup 2"]);
 });
 
+// fails if: while the first page of a changed list is still loading, "Show all" pages on with the cursor of the old list
+// and adds a document the new first page already has (#298, 2nd review of #353)
+it("Show all waits for the first page of a changed list instead of paging on with the old cursor", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const firstMore = held();
+  const secondMore = held();
+  const changed = held();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        syncOf({ status: "syncing", documents: 812, truncated: 4 }),
+        syncOf({ status: "syncing", documents: 900, truncated: 2 }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [documentsPath("skipped")]: NO_DOCUMENTS,
+      [documentsPath("cut")]: [
+        {
+          status: 200,
+          body: {
+            documents: [
+              cutPage("01", "Standup 1", "Meeting notes"),
+              cutPage("02", "Standup 2", "Meeting notes"),
+              cutPage("03", "Standup 3", "Meeting notes"),
+            ],
+            nextCursor: AFTER,
+          },
+        },
+        changed.promise,
+      ],
+      [documentsPath("cut", `after=${AFTER}&limit=50`)]: [firstMore.promise, secondMore.promise],
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const cut = await screen.findByRole("list", { name: "Cut at the text limit" });
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(3));
+  fireEvent.click(screen.getByRole("button", { name: "Show all 4" }));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 2" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Show all 2" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 2" }));
+
+  await act(async () => {
+    changed.answer({
+      status: 200,
+      body: {
+        documents: [cutPage("03", "Standup 3", "Meeting notes"), cutPage("04", "Standup 4", "Meeting notes")],
+        nextCursor: null,
+      },
+    });
+  });
+  await act(async () => {
+    secondMore.answer({
+      status: 200,
+      body: { documents: [cutPage("04", "Standup 4", "Meeting notes")], nextCursor: null },
+    });
+    firstMore.answer({
+      status: 200,
+      body: { documents: [cutPage("04", "Standup 4", "Meeting notes")], nextCursor: null },
+    });
+  });
+  expect(
+    within(screen.getByRole("list", { name: "Cut at the text limit" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent?.slice(0, 9)),
+  ).toEqual(["Standup 3", "Standup 4"]);
+});
+
+// fails if: when the first page of a changed list cannot be read, "Show all" stays with the cursor of the old list
+// (#298, 2nd review of #353)
+it("a changed list that cannot be read leaves no Show all with the old cursor", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        syncOf({ status: "syncing", documents: 812, truncated: 4 }),
+        syncOf({ status: "syncing", documents: 900, truncated: 2 }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [documentsPath("skipped")]: NO_DOCUMENTS,
+      [documentsPath("cut")]: [
+        {
+          status: 200,
+          body: {
+            documents: [
+              cutPage("01", "Standup 1", "Meeting notes"),
+              cutPage("02", "Standup 2", "Meeting notes"),
+              cutPage("03", "Standup 3", "Meeting notes"),
+            ],
+            nextCursor: AFTER,
+          },
+        },
+        new Error("network down"),
+      ],
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const cut = await screen.findByRole("list", { name: "Cut at the text limit" });
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(3));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 2" })).toBeVisible();
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+});
+
+// fails if: across two syncs in a row, a page of "Show all" asked in the middle of each, with the cursor of the list
+// before it, adds documents to the list after it (#298, 2nd review of #353)
+it("Show all in the middle of two syncs in a row leaves only the newest list", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const LATER = "0199e5c2-7f3a-7b4c-8d5e-6f708192a9f2";
+  const second = held();
+  const third = held();
+  const fromFirst = held();
+  const fromSecond = [held(), held()];
+  const standups = (...numbers: number[]) => numbers.map((n) => cutPage(`0${n}`, `Standup ${n}`, "Meeting notes"));
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        syncOf({ status: "syncing", documents: 812, truncated: 4 }),
+        syncOf({ status: "syncing", documents: 900, truncated: 3 }),
+        syncOf({ status: "syncing", documents: 950, truncated: 2 }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [documentsPath("skipped")]: NO_DOCUMENTS,
+      [documentsPath("cut")]: [
+        { status: 200, body: { documents: standups(1, 2, 3), nextCursor: AFTER } },
+        second.promise,
+        third.promise,
+      ],
+      [documentsPath("cut", `after=${AFTER}&limit=50`)]: [fromFirst.promise],
+      [documentsPath("cut", `after=${LATER}&limit=50`)]: fromSecond.map((more) => more.promise),
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const cut = await screen.findByRole("list", { name: "Cut at the text limit" });
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(3));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 3" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 3" }));
+  await act(async () => {
+    second.answer({ status: 200, body: { documents: standups(1, 2, 3), nextCursor: LATER } });
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Show all 3" }));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 2" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 2" }));
+
+  await act(async () => {
+    third.answer({ status: 200, body: { documents: standups(2, 3), nextCursor: null } });
+  });
+  await act(async () => {
+    for (const more of [fromFirst, ...fromSecond]) {
+      more.answer({ status: 200, body: { documents: standups(3), nextCursor: null } });
+    }
+  });
+  expect(
+    within(screen.getByRole("list", { name: "Cut at the text limit" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent?.slice(0, 9)),
+  ).toEqual(["Standup 2", "Standup 3"]);
+});
+
 // fails if: the choice of what to sync cannot open a page to show what is under it, or lets a page under a root be
 // chosen apart from it (#298)
 it("choosing what to sync opens a page into what is under it, which follows the root's choice", async () => {

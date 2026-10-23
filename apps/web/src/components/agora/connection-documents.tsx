@@ -75,25 +75,33 @@ type Props = {
  */
 export function ConnectionDocuments({ client, connectionId, list, total, failureText, onSignedOut }: Props) {
   const [documents, setDocuments] = useState<Listed[] | null>(null);
-  const [next, setNext] = useState<string | null>(null);
+  // A cursor holds only in the generation whose first page gave it.
+  const [next, setNext] = useState<{ cursor: string; generation: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
-  // Each reading of the first page starts a generation: a page of "Show all" asked in an older one would add documents
-  // the list may no longer have, so it is dropped.
+  // While the first page of a newer generation loads, the cursor shown is an older one's.
+  const [loading, setLoading] = useState(false);
+  // Each reading of the first page starts a generation: a page of "Show all" asked in an older one, or with an older
+  // one's cursor, would add documents the list may no longer have, so it is not asked or is dropped.
   const generation = useRef(0);
 
   useEffect(() => {
     if (total === 0) return;
-    generation.current += 1;
+    const started = ++generation.current;
     setReading(false);
+    setLoading(true);
     let current = true;
     void fetchConnectionDocuments(client, connectionId, { list, limit: FIRST_PAGE }).then((result) => {
       if (!current) return;
+      setLoading(false);
       if (result.ok) {
         setDocuments(result.value.documents);
-        setNext(result.value.nextCursor);
+        setNext(result.value.nextCursor === null ? null : { cursor: result.value.nextCursor, generation: started });
         setError(null);
-      } else if (result.failure === "unauthenticated") onSignedOut();
+        return;
+      }
+      setNext(null);
+      if (result.failure === "unauthenticated") onSignedOut();
       else setError(result.failure === "refused" ? "Couldn't read this list." : failureText(result.failure));
     });
     return () => {
@@ -103,15 +111,15 @@ export function ConnectionDocuments({ client, connectionId, list, total, failure
 
   if (total === 0) return null;
 
-  async function readMore(after: string) {
-    const asked = generation.current;
+  async function readMore({ cursor, generation: asked }: { cursor: string; generation: number }) {
+    if (asked !== generation.current) return;
     setReading(true);
-    const result = await fetchConnectionDocuments(client, connectionId, { list, after, limit: NEXT_PAGE });
+    const result = await fetchConnectionDocuments(client, connectionId, { list, after: cursor, limit: NEXT_PAGE });
     if (asked !== generation.current) return;
     setReading(false);
     if (result.ok) {
       setDocuments((shown) => [...(shown ?? []), ...result.value.documents]);
-      setNext(result.value.nextCursor);
+      setNext(result.value.nextCursor === null ? null : { cursor: result.value.nextCursor, generation: asked });
     } else if (result.failure === "unauthenticated") onSignedOut();
     else setError(result.failure === "refused" ? "Couldn't read this list." : failureText(result.failure));
   }
@@ -125,7 +133,7 @@ export function ConnectionDocuments({ client, connectionId, list, total, failure
         {next !== null && (
           <Button
             variant="link"
-            disabled={reading}
+            disabled={reading || loading}
             onClick={() => void readMore(next)}
             className="h-auto p-0 text-13 text-primary"
           >
