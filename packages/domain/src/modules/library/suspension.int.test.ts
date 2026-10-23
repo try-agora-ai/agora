@@ -17,12 +17,14 @@ import {
   getRoom,
   listRoomEvents,
   listRooms,
+  lockRoom,
   postMessage,
   removeRoomMember,
   renameRoom,
 } from "../rooms/index.ts";
 import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
+import { findEntryRequirement } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
 import { listCitationStates } from "./list-citation-states.ts";
@@ -36,6 +38,12 @@ const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
 
 const codeOf = (result: { ok: boolean; error?: { code: string } }) => (result.ok ? "ok" : result.error?.code);
+
+// A failed query reaches a test wrapped by Drizzle, with Postgres's error, and its code, as the cause.
+const pgCode = (reason: unknown) =>
+  reason instanceof Error && reason.cause instanceof Object && "code" in reason.cause
+    ? reason.cause.code
+    : String(reason);
 
 async function grant(deps: TestDeps, owner: AuthContext, collectionId: string, person: AuthContext) {
   const granted = await grantAccess(deps, owner, { collectionId, userId: person.userId });
@@ -477,15 +485,21 @@ it("two revokes of the same person at once suspend them once in each Room", asyn
 // fails if: a revoke changes the person's grant before holding all of their grants, so two revokes in Collections
 // required by different Rooms each hold the grant it changed and wait for the other's (40P01, deadlock detected)
 it("two revokes of the same person in Collections of different Rooms, with a grant change between, both finish", async () => {
-  const deps = makeTestDeps();
+  let now = new Date("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock: { now: () => now } });
   const { ada, bea, cal, roomId, collectionId } = await scenario(deps);
   const pricing = await newCollection(deps, ada, "Pricing sheet");
   const notes = await newCollection(deps, ada, "Call notes");
-  // Cal's grant to Call notes comes before the one to Pricing sheet, so the first revoke meets it, held, before the
-  // grant the second revoke changes.
-  await grant(deps, ada, notes, cal);
-  await grant(deps, ada, pricing, bea);
-  await grant(deps, ada, pricing, cal);
+  // Ids follow the clock: Cal's grant to Call notes, a second later than the first, comes before the one to Pricing
+  // sheet, so the first revoke meets it, held, before the grant the second revoke changes.
+  for (const [collection, person] of [
+    [notes, cal],
+    [pricing, bea],
+    [pricing, cal],
+  ] as const) {
+    now = new Date(now.getTime() + 1_000);
+    await grant(deps, ada, collection, person);
+  }
   const second = await newRoom(deps, bea, "Pricing", [cal]);
   await link(deps, bea, second, pricing);
 
@@ -500,11 +514,6 @@ it("two revokes of the same person in Collections of different Rooms, with a gra
     },
   );
 
-  // A failed query reaches here wrapped by Drizzle, with Postgres's error, and its code, as the cause.
-  const pgCode = (reason: unknown) =>
-    reason instanceof Error && reason.cause instanceof Object && "code" in reason.cause
-      ? reason.cause.code
-      : String(reason);
   const settled = await Promise.allSettled(results);
   expect(settled.map((one) => (one.status === "fulfilled" ? codeOf(one.value) : pgCode(one.reason)))).toEqual([
     "ok",
@@ -513,6 +522,46 @@ it("two revokes of the same person in Collections of different Rooms, with a gra
   for (const id of [roomId, second]) {
     expect(codeOf(await listRoomEvents(deps, cal, { roomId: id, limit: 50 }))).toBe("room_not_found");
   }
+});
+
+// fails if: the read of a person's grants under a Room's lock holds them in the table's order instead of by id, so a
+// grant to an unlinked Collection, which locks the same grants by id, holds one the read still needs and waits for
+// one it already holds (40P01, deadlock detected)
+it("a read of the entry requirement under the Room's lock and a grant to another Collection both finish", async () => {
+  let now = new Date("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock: { now: () => now } });
+  const { ada, cal, roomId } = await scenario(deps);
+  const notes = await newCollection(deps, ada, "Call notes");
+  const pricing = await newCollection(deps, ada, "Pricing sheet");
+  const deck = await newCollection(deps, ada, "Board deck");
+  // Ids follow the clock: each grant made a second earlier gets a smaller id, while the table keeps them in the order
+  // they were written. Cal's grants lie in the reverse of their ids' order, Call notes in the middle.
+  for (const collection of [notes, pricing]) {
+    now = new Date(now.getTime() - 1_000);
+    await grant(deps, ada, collection, cal);
+  }
+
+  // A change to Cal's middle grant, in progress, holds its row; the read and the grant each meet it holding another.
+  const results = await holdingRow(
+    "select id from collection_grant where collection_id = $1 and status = 'active' for update",
+    notes,
+    async () => {
+      const read = await startAndWait(1, () =>
+        deps.db.transaction(async (tx) => {
+          await lockRoom(tx, cal, roomId);
+          return findEntryRequirement({ db: tx, logger: deps.logger }, cal, { roomId, userId: cal.userId });
+        }),
+      );
+      const granting = await startAndWait(2, () => grantAccess(deps, ada, { collectionId: deck, userId: cal.userId }));
+      return [read.pending, granting.pending];
+    },
+  );
+
+  const settled = await Promise.allSettled(results);
+  expect(settled.map((one) => (one.status === "fulfilled" ? codeOf(one.value) : pgCode(one.reason)))).toEqual([
+    "ok",
+    "ok",
+  ]);
 });
 
 /** Runs `race` while a test connection holds the row `lockSql` locks, and lets it go when `race` returns. */

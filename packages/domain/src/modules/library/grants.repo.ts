@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, type SQL } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -9,6 +9,9 @@ import { collectionGrant } from "./library.schema.ts";
 export type GrantRecord = { userId: string; grantedBy: string; grantedAt: Date };
 
 const isActive = eq(collectionGrant.status, "active");
+
+const ofPerson = (auth: AuthContext, userId: string) =>
+  and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.userId, userId));
 
 /** Whether the person holds an active grant to the Collection of the caller's workspace. */
 export async function hasActiveGrant(
@@ -33,7 +36,7 @@ export async function hasActiveGrant(
 }
 
 /**
- * #301: who of `userIds` holds an active grant to the Collection, with those grants held `FOR SHARE` until the
+ * #301: who of `userIds` holds an active grant to the Collection, with those grants held `FOR SHARE`, by id, until the
  * transaction ends: a revoke of one of them, which takes the Collection's row first, has either finished or waits.
  */
 export async function holdGrantHolders(
@@ -43,18 +46,16 @@ export async function holdGrantHolders(
   userIds: readonly string[],
 ): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
-  const rows = await tx
-    .select({ userId: collectionGrant.userId })
-    .from(collectionGrant)
-    .where(
-      and(
-        inWorkspace(collectionGrant.workspaceId, auth),
-        isActive,
-        eq(collectionGrant.collectionId, collectionId),
-        inArray(collectionGrant.userId, [...userIds]),
-      ),
-    )
-    .for("share");
+  const rows = await lockGrants(
+    tx,
+    and(
+      inWorkspace(collectionGrant.workspaceId, auth),
+      isActive,
+      eq(collectionGrant.collectionId, collectionId),
+      inArray(collectionGrant.userId, [...userIds]),
+    ),
+    "share",
+  );
   return new Set(rows.map((row) => row.userId));
 }
 
@@ -63,20 +64,16 @@ export async function findGrantedCollectionIds(db: Db | Tx, auth: AuthContext, u
   const rows = await db
     .select({ collectionId: collectionGrant.collectionId })
     .from(collectionGrant)
-    .where(and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.userId, userId)));
+    .where(ofPerson(auth, userId));
   return rows.map((row) => row.collectionId);
 }
 
 /**
  * #301: the Collections of the caller's workspace the person holds an active grant to, with those grants held
- * `FOR SHARE` until the transaction ends, so none of them is revoked under a decision made on it.
+ * `FOR SHARE`, by id, until the transaction ends, so none of them is revoked under a decision made on it.
  */
 export async function holdGrantedCollectionIds(tx: Tx, auth: AuthContext, userId: string): Promise<string[]> {
-  const rows = await tx
-    .select({ collectionId: collectionGrant.collectionId })
-    .from(collectionGrant)
-    .where(and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.userId, userId)))
-    .for("share");
+  const rows = await lockGrants(tx, ofPerson(auth, userId), "share");
   return rows.map((row) => row.collectionId);
 }
 
@@ -86,12 +83,21 @@ export async function holdGrantedCollectionIds(tx: Tx, auth: AuthContext, userId
  * the grant it changed while waiting for the other's.
  */
 export async function lockGrantsOfPerson(tx: Tx, auth: AuthContext, userId: string): Promise<void> {
-  await tx
-    .select({ id: collectionGrant.id })
+  await lockGrants(tx, ofPerson(auth, userId), "update");
+}
+
+/**
+ * The one way to lock grants (ADR-0054): by id, whatever the filter and the mode. A reader holding them `FOR SHARE`
+ * and a change taking them `FOR UPDATE` meet at the first grant both want. In the table's order, a read could hold
+ * a grant of a larger id while a change held a smaller one, each waiting for the other's (40P01).
+ */
+async function lockGrants(tx: Tx, where: SQL | undefined, mode: "share" | "update") {
+  return tx
+    .select({ collectionId: collectionGrant.collectionId, userId: collectionGrant.userId })
     .from(collectionGrant)
-    .where(and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.userId, userId)))
+    .where(where)
     .orderBy(asc(collectionGrant.id))
-    .for("update");
+    .for(mode);
 }
 
 /** The active grants of the Collection, the oldest first. */
