@@ -113,13 +113,17 @@ async function syncNode(
   const current = await findConnector(deps.db, row.workspaceId, row.id);
   if (current?.syncId !== node.syncId) return "superseded";
   // The queue's launch fails before the node is done, so the batch's next attempt reads it again.
-  const { upsertId } = await enqueueUpsert(deps, {
-    ...read.document,
-    sections,
-    version,
-    workspace_id: toPublicId("workspace", row.workspaceId),
-    data_source_id: toPublicId("dataSource", row.dataSourceId),
-  });
+  const { upsertId } = await enqueueUpsert(
+    deps,
+    {
+      ...read.document,
+      sections,
+      version,
+      workspace_id: toPublicId("workspace", row.workspaceId),
+      data_source_id: toPublicId("dataSource", row.dataSourceId),
+    },
+    { textCut: cut },
+  );
   const now = deps.clock.now();
   const owned = await asOwner(deps, node, async (tx) => {
     await markNodeDone(tx, row.workspaceId, node, { upsertId, textCut: cut, readAt });

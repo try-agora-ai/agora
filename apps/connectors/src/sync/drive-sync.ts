@@ -188,21 +188,22 @@ async function syncNode(
   const current = await findConnector(deps.db, row.workspaceId, row.id);
   if (current?.syncId !== node.syncId) return "superseded";
   // The queue's launch fails before the node is done, so the batch's next attempt reads it again.
-  const { upsertId } = await enqueueUpsert(deps, {
-    ...document,
-    sections: ceiling.sections,
-    // After the document: one taken again from an earlier upsert's payload carries that upsert's version.
-    version,
-    workspace_id: toPublicId("workspace", row.workspaceId),
-    data_source_id: toPublicId("dataSource", row.dataSourceId),
-  });
+  const textCut = cut || ceiling.cut;
+  const { upsertId } = await enqueueUpsert(
+    deps,
+    {
+      ...document,
+      sections: ceiling.sections,
+      // After the document: one taken again from an earlier upsert's payload carries that upsert's version.
+      version,
+      workspace_id: toPublicId("workspace", row.workspaceId),
+      data_source_id: toPublicId("dataSource", row.dataSourceId),
+    },
+    { textCut },
+  );
   const now = deps.clock.now();
   const owned = await asOwner(deps, node, async (tx) => {
-    const marked = await markDriveNodeDone(tx, row.workspaceId, node, {
-      upsertId,
-      textCut: cut || ceiling.cut,
-      modifiedTime,
-    });
+    const marked = await markDriveNodeDone(tx, row.workspaceId, node, { upsertId, textCut, modifiedTime });
     // A folder whose read no longer stands is read again, and puts what it holds on the work list with its parents then.
     if (!marked) return;
     await queueDriveNodes(tx, row.workspaceId, row.id, {
