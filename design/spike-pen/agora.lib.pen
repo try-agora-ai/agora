@@ -12690,7 +12690,7 @@
       "width": 1040,
       "height": 52,
       "layout": "horizontal",
-      "gap": "$spacing/4",
+      "gap": "$spacing/3",
       "padding": [
         "$spacing/2",
         "$spacing/3"
@@ -12732,7 +12732,7 @@
           "type": "frame",
           "id": "run-row-default-room",
           "name": "Room",
-          "width": 144,
+          "width": 120,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12763,7 +12763,7 @@
           "type": "frame",
           "id": "run-row-default-requester",
           "name": "Asked by",
-          "width": 128,
+          "width": 112,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12784,7 +12784,7 @@
           "type": "frame",
           "id": "run-row-default-duration",
           "name": "Duration",
-          "width": 72,
+          "width": 64,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12805,7 +12805,7 @@
           "type": "frame",
           "id": "run-row-default-steps",
           "name": "Steps",
-          "width": 48,
+          "width": 40,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12826,7 +12826,7 @@
           "type": "frame",
           "id": "run-row-default-tokens",
           "name": "Tokens",
-          "width": 104,
+          "width": 88,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12847,7 +12847,7 @@
           "type": "frame",
           "id": "run-row-default-cost",
           "name": "Cost",
-          "width": 72,
+          "width": 64,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12868,10 +12868,9 @@
           "type": "frame",
           "id": "run-row-default-state",
           "name": "State",
-          "width": 176,
-          "layout": "horizontal",
-          "gap": "$spacing/2",
-          "alignItems": "center",
+          "width": 128,
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
           "children": [
             {
               "type": "ref",
@@ -12891,6 +12890,72 @@
               "content": "step limit",
               "fontFamily": "$font/sans",
               "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-gate",
+          "name": "Gate",
+          "width": 88,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "run-row-default-gate-badge",
+              "name": "Gate",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Released"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "run-row-default-gate-none",
+              "name": "None",
+              "content": "—",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-checker",
+          "name": "Checker",
+          "width": 88,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "run-row-default-checker-badge",
+              "name": "Checker",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Not flagged"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "run-row-default-checker-none",
+              "name": "None",
+              "content": "—",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
               "fontWeight": "400",
               "fill": "$color/muted-foreground",
               "enabled": false
@@ -19776,6 +19841,511 @@
     },
     {
       "type": "frame",
+      "id": "gate-step-redone",
+      "name": "Agents / Gate step / Decision=Redone",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Gate step",
+        "variant": {
+          "Decision": "Redone"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "children": [
+        {
+          "type": "frame",
+          "id": "gate-step-redone-mark",
+          "name": "Mark",
+          "width": 24,
+          "height": 24,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "gate-step-redone-glyph",
+              "name": "Icon / Lucide / rotate-ccw",
+              "library": "lucide",
+              "icon": "rotate-ccw",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "gate-step-redone-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "frame",
+              "id": "gate-step-redone-head",
+              "name": "Head",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "gate-step-redone-title",
+                  "name": "Title",
+                  "content": "Redone",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "gate-step-redone-time",
+                  "name": "Time",
+                  "content": "14:02:11",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "gate-step-redone-reason",
+              "name": "Reason",
+              "content": "permissions changed",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 24000
+    },
+    {
+      "type": "frame",
+      "id": "gate-step-released",
+      "name": "Agents / Gate step / Decision=Released",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Gate step",
+        "variant": {
+          "Decision": "Released"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "children": [
+        {
+          "type": "frame",
+          "id": "gate-step-released-mark",
+          "name": "Mark",
+          "width": 24,
+          "height": 24,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "gate-step-released-glyph",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "gate-step-released-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "frame",
+              "id": "gate-step-released-head",
+              "name": "Head",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "gate-step-released-title",
+                  "name": "Title",
+                  "content": "Released",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "gate-step-released-time",
+                  "name": "Time",
+                  "content": "14:02:11",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "gate-step-released-reason",
+              "name": "Reason",
+              "content": "permissions changed",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 560,
+      "y": 24000
+    },
+    {
+      "type": "frame",
+      "id": "gate-step-held",
+      "name": "Agents / Gate step / Decision=Held",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Gate step",
+        "variant": {
+          "Decision": "Held"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "children": [
+        {
+          "type": "frame",
+          "id": "gate-step-held-mark",
+          "name": "Mark",
+          "width": 24,
+          "height": 24,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/destructive",
+          "children": [
+            {
+              "type": "icon",
+              "id": "gate-step-held-glyph",
+              "name": "Icon / Lucide / x",
+              "library": "lucide",
+              "icon": "x",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "gate-step-held-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "frame",
+              "id": "gate-step-held-head",
+              "name": "Head",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "gate-step-held-title",
+                  "name": "Title",
+                  "content": "Held",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "gate-step-held-time",
+                  "name": "Time",
+                  "content": "14:02:11",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "gate-step-held-reason",
+              "name": "Reason",
+              "content": "permissions changed",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 1120,
+      "y": 24000
+    },
+    {
+      "type": "frame",
+      "id": "checker-result-flagged",
+      "name": "Agents / Checker result / Result=Flagged",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Checker result",
+        "variant": {
+          "Result": "Flagged"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "checker-result-flagged-badge",
+          "name": "Result",
+          "ref": "badge-destructive",
+          "descendants": {
+            "badge-destructive-label": {
+              "content": "Flagged"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "checker-result-flagged-detail",
+          "name": "Detail",
+          "content": "Score 0.91",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "checker-result-flagged-time",
+          "name": "Time",
+          "content": "14:02:28",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 0,
+      "y": 24400
+    },
+    {
+      "type": "frame",
+      "id": "checker-result-not-flagged",
+      "name": "Agents / Checker result / Result=Not flagged",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Checker result",
+        "variant": {
+          "Result": "Not flagged"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "checker-result-not-flagged-badge",
+          "name": "Result",
+          "ref": "badge-secondary",
+          "descendants": {
+            "badge-secondary-label": {
+              "content": "Not flagged"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "checker-result-not-flagged-detail",
+          "name": "Detail",
+          "content": "Score 0.04",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "checker-result-not-flagged-time",
+          "name": "Time",
+          "content": "14:02:28",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 560,
+      "y": 24400
+    },
+    {
+      "type": "frame",
+      "id": "checker-result-error",
+      "name": "Agents / Checker result / Result=Error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Checker result",
+        "variant": {
+          "Result": "Error"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "checker-result-error-badge",
+          "name": "Result",
+          "ref": "badge-outline",
+          "descendants": {
+            "badge-outline-label": {
+              "content": "Error"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "checker-result-error-detail",
+          "name": "Detail",
+          "content": "timeout",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "checker-result-error-time",
+          "name": "Time",
+          "content": "14:02:28",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 1120,
+      "y": 24400
+    },
+    {
+      "type": "frame",
+      "id": "checker-result-none",
+      "name": "Agents / Checker result / Result=None",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Checker result",
+        "variant": {
+          "Result": "None"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "text",
+          "id": "checker-result-none-none",
+          "name": "None",
+          "content": "—",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "checker-result-none-note",
+          "name": "Note",
+          "content": "The run posted nothing, so there was nothing to check.",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 1680,
+      "y": 24400
+    },
+    {
+      "type": "frame",
       "id": "provider-mark-notion",
       "name": "Library / Provider mark / Provider=Notion",
       "reusable": true,
@@ -19806,7 +20376,7 @@
         }
       ],
       "x": 0,
-      "y": 24000
+      "y": 24800
     },
     {
       "type": "frame",
@@ -19840,7 +20410,7 @@
         }
       ],
       "x": 120,
-      "y": 24000
+      "y": 24800
     },
     {
       "type": "frame",
@@ -19876,7 +20446,7 @@
         }
       ],
       "x": 240,
-      "y": 24000
+      "y": 24800
     },
     {
       "type": "frame",
@@ -19971,7 +20541,7 @@
         }
       ],
       "x": 360,
-      "y": 24000
+      "y": 24800
     },
     {
       "type": "frame",
@@ -20057,7 +20627,7 @@
         }
       ],
       "x": 952,
-      "y": 24000
+      "y": 24800
     },
     {
       "type": "frame",
@@ -20152,7 +20722,7 @@
         }
       ],
       "x": 1544,
-      "y": 24000
+      "y": 24800
     },
     {
       "type": "frame",
@@ -20255,7 +20825,7 @@
         }
       ],
       "x": 0,
-      "y": 24400
+      "y": 25200
     },
     {
       "type": "frame",
@@ -20381,7 +20951,7 @@
         }
       ],
       "x": 1160,
-      "y": 24400
+      "y": 25200
     },
     {
       "type": "frame",
@@ -20507,7 +21077,7 @@
         }
       ],
       "x": 2320,
-      "y": 24400
+      "y": 25200
     },
     {
       "type": "frame",
@@ -20628,7 +21198,7 @@
         }
       ],
       "x": 0,
-      "y": 24800
+      "y": 25600
     },
     {
       "type": "frame",
@@ -20754,7 +21324,7 @@
         }
       ],
       "x": 1160,
-      "y": 24800
+      "y": 25600
     },
     {
       "type": "frame",
@@ -20885,7 +21455,7 @@
         }
       ],
       "x": 2320,
-      "y": 24800
+      "y": 25600
     },
     {
       "type": "frame",
@@ -21028,7 +21598,7 @@
         }
       ],
       "x": 0,
-      "y": 25200
+      "y": 26000
     },
     {
       "type": "frame",
@@ -21145,7 +21715,7 @@
         }
       ],
       "x": 1160,
-      "y": 25200
+      "y": 26000
     },
     {
       "type": "frame",
@@ -21262,7 +21832,7 @@
         }
       ],
       "x": 2320,
-      "y": 25200
+      "y": 26000
     },
     {
       "type": "frame",
@@ -21384,7 +21954,7 @@
         }
       ],
       "x": 0,
-      "y": 25600
+      "y": 26400
     },
     {
       "type": "frame",
@@ -21501,7 +22071,7 @@
         }
       ],
       "x": 1160,
-      "y": 25600
+      "y": 26400
     },
     {
       "type": "frame",
@@ -21623,7 +22193,7 @@
         }
       ],
       "x": 2320,
-      "y": 25600
+      "y": 26400
     },
     {
       "type": "frame",
@@ -21699,7 +22269,7 @@
         }
       ],
       "x": 0,
-      "y": 26000
+      "y": 26800
     },
     {
       "type": "frame",
@@ -21775,7 +22345,7 @@
         }
       ],
       "x": 1160,
-      "y": 26000
+      "y": 26800
     },
     {
       "type": "frame",
@@ -21943,7 +22513,7 @@
         }
       ],
       "x": 0,
-      "y": 26400
+      "y": 27200
     },
     {
       "type": "frame",
@@ -22106,7 +22676,7 @@
         }
       ],
       "x": 1160,
-      "y": 26400
+      "y": 27200
     },
     {
       "type": "frame",
@@ -22274,7 +22844,7 @@
         }
       ],
       "x": 0,
-      "y": 26800
+      "y": 27600
     },
     {
       "type": "frame",
@@ -22442,7 +23012,7 @@
         }
       ],
       "x": 1160,
-      "y": 26800
+      "y": 27600
     },
     {
       "type": "frame",
@@ -22599,7 +23169,7 @@
         }
       ],
       "x": 0,
-      "y": 27200
+      "y": 28000
     },
     {
       "type": "frame",
@@ -22756,7 +23326,7 @@
         }
       ],
       "x": 1160,
-      "y": 27200
+      "y": 28000
     },
     {
       "type": "frame",
@@ -22839,7 +23409,7 @@
         }
       ],
       "x": 0,
-      "y": 27600
+      "y": 28400
     },
     {
       "type": "frame",
@@ -22938,7 +23508,7 @@
         }
       ],
       "x": 480,
-      "y": 27600
+      "y": 28400
     },
     {
       "type": "frame",
@@ -23050,7 +23620,7 @@
         }
       ],
       "x": 960,
-      "y": 27600
+      "y": 28400
     },
     {
       "type": "frame",
@@ -23178,7 +23748,7 @@
         }
       ],
       "x": 0,
-      "y": 28000
+      "y": 28800
     },
     {
       "type": "frame",
@@ -23305,7 +23875,7 @@
         }
       ],
       "x": 1160,
-      "y": 28000
+      "y": 28800
     },
     {
       "type": "frame",
@@ -23426,7 +23996,7 @@
         }
       ],
       "x": 0,
-      "y": 28400
+      "y": 29200
     },
     {
       "type": "frame",
@@ -23550,7 +24120,7 @@
         }
       ],
       "x": 592,
-      "y": 28400
+      "y": 29200
     }
   ]
 }

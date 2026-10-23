@@ -23,6 +23,7 @@ const TARGETS = {
   "240-library-connections": ["connections", "status", "files", "components"],
   "241-library-collections": ["collections", "editor", "access", "components"],
   "242-room-collections": ["collections", "citations", "components"],
+  "300-gate-audit": ["runs", "detail", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
   "92-day-separator": ["screen", "components"],
@@ -474,6 +475,116 @@ test("242-room-collections citations: the card shows the passage, and a deleted 
     );
     for (const card of refsIn(deleted, "citation-card-")) {
       assert.ok(!partsOf(card).includes("Open"), `${drawing}: the deleted document offers Open on ${card.ref}`);
+    }
+  }
+});
+
+// The gate's or the checker's decision a run row shows: the label of the Badge the screen put in the cell, or the dash.
+const decisionIn = (row, part) => {
+  const badge = row.descendants?.[`${row.ref}-${part}-badge`];
+  if (badge?.enabled === false) return row.descendants[`${row.ref}-${part}-none`]?.enabled ? "—" : undefined;
+  return badge?.descendants && Object.values(badge.descendants)[0].content;
+};
+const runRows = (screen) => refsIn(screen, "run-row-");
+const gateAudit = (t) => [...bothDrawings(t, "300-gate-audit", "runs"), ...bothDrawings(t, "300-gate-audit", "detail")];
+
+// fails if: the list stops showing one of the gate's or the checker's decisions #300 asks for, or their columns
+test("300-gate-audit runs: the list shows every decision of the gate and of the checker", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "300-gate-audit", "runs")) {
+    const screen = screenNamed(screens, "Manage / Runs / Gate and checker");
+    const columns = framed(screen, "Columns")
+      .children.filter((n) => n.type === "text")
+      .map((n) => n.content);
+    assert.deepEqual(columns.slice(-3), ["State", "Gate", "Checker"], drawing);
+    const rows = runRows(screen);
+    assert.deepEqual(
+      [...new Set(rows.map((row) => decisionIn(row, "gate")))].sort(),
+      ["Held", "Redone ×1", "Redone ×2", "Released", "—"],
+      drawing,
+    );
+    assert.deepEqual(
+      [...new Set(rows.map((row) => decisionIn(row, "checker")))].sort(),
+      ["Error", "Flagged", "Not flagged", "—"],
+      drawing,
+    );
+  }
+});
+
+// fails if: a filter of #300 lists a run it should leave out, or its empty list stops saying so
+test("300-gate-audit runs: Held or redone and Flagged list only their runs, and say when there are none", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "300-gate-audit", "runs")) {
+    const open = screenNamed(screens, "Manage / Runs / Decision filter open");
+    assert.deepEqual(
+      instances(framed(open, "Popover"), "menu-item-", "label").map(([, label]) => label),
+      ["All decisions", "Held or redone", "Flagged"],
+      drawing,
+    );
+    const held = runRows(screenNamed(screens, "Manage / Runs / Held or redone"));
+    assert.deepEqual(
+      held.map((row) => decisionIn(row, "gate")),
+      ["Redone ×2", "Held", "Redone ×1"],
+      drawing,
+    );
+    const flagged = runRows(screenNamed(screens, "Manage / Runs / Flagged"));
+    assert.deepEqual(
+      flagged.map((row) => decisionIn(row, "checker")),
+      ["Flagged", "Flagged"],
+      drawing,
+    );
+    for (const [name, text] of [
+      ["Manage / Runs / Held or redone · Empty", "No held or redone runs in this period."],
+      ["Manage / Runs / Flagged · Empty", "No flagged runs in this period."],
+    ]) {
+      const empty = screenNamed(screens, name);
+      assert.deepEqual(runRows(empty), [], `${drawing}: ${name}`);
+      assert.ok(textsIn(empty).includes(text), `${drawing}: ${name}`);
+    }
+  }
+});
+
+// fails if: the detail stops listing the gate's decisions in order, each with its time and reason, or the checker's
+// score (#300)
+test("300-gate-audit detail: a run's detail lists the gate's decisions in order and the checker's result", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "300-gate-audit", "detail")) {
+    const redone = screenNamed(screens, "Manage / Runs / Detail · Redone and flagged");
+    assert.deepEqual(
+      instances(framed(redone, "Decisions"), "gate-step-", "time", "reason"),
+      [
+        ["redone", "14:02:11", "permissions changed"],
+        ["redone", "14:02:19", "citation outside the Room"],
+        ["released", "14:02:26", "posted to the Room"],
+      ],
+      drawing,
+    );
+    assert.deepEqual(instances(redone, "checker-result-", "detail"), [["flagged", "Score 0.91"]], drawing);
+    const held = screenNamed(screens, "Manage / Runs / Detail · Held");
+    assert.deepEqual(
+      instances(framed(held, "Decisions"), "gate-step-").map(([decision]) => decision),
+      ["redone", "redone", "held"],
+      drawing,
+    );
+    assert.deepEqual(
+      instances(held, "checker-result-").map(([result]) => result),
+      ["none"],
+      drawing,
+    );
+    const error = screenNamed(screens, "Manage / Runs / Detail · Released, checker error");
+    assert.deepEqual(
+      instances(error, "checker-result-", "detail"),
+      [["error", "timeout · no answer in 10 s"]],
+      drawing,
+    );
+  }
+});
+
+// fails if: a screen of #300 shows a message of the conversation or the composer, whose text P11 keeps out
+test("300-gate-audit: no screen shows a message, an answer or the composer", (t) => {
+  for (const [drawing, screens] of gateAudit(t)) {
+    for (const screen of screens) {
+      const conversation = nodesIn(screen).filter(
+        (n) => n.type === "ref" && /^agora:(message-|composer-|reply-quote|working-line-)/.test(n.ref),
+      );
+      assert.deepEqual(conversation, [], `${drawing}: ${screen.name}`);
     }
   }
 });
