@@ -26,6 +26,7 @@ import { defaultPayloadConverter } from "@temporalio/common";
 import type { RunSettings } from "../config.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "../workflows/model-failure.ts";
 import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_FAILED } from "../workflows/output-check.ts";
+import { isRetrievedSources } from "./retrieved-sources.ts";
 
 // Thin activities (skill `arquitetura`): each one calls a use case of @agora/domain and translates its outcome
 // into what Temporal understands. The workflows only know their type.
@@ -313,23 +314,9 @@ async function postedReplyOf(context: Context): Promise<{ text: string; sources:
       defaultPayloadConverter.fromPayload(payload),
     );
     // The workflow wrote them, with the types of `postReply`.
-    if (typeof text === "string" && isSources(sources)) return { text, sources };
+    if (typeof text === "string" && isRetrievedSources(sources)) return { text, sources };
   }
   throw ApplicationFailure.nonRetryable("The run's history has no reply posted with sources", "ReplyNotFound");
-}
-
-/** Sources as `postReply` takes them: each chunk with its ref and its text, the rest as the run's search left it. */
-function isSources(value: unknown): value is RetrievedSource[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (source: unknown) =>
-        typeof source === "object" &&
-        source !== null &&
-        typeof Reflect.get(source, "ref") === "string" &&
-        typeof Reflect.get(source, "snippet") === "string",
-    )
-  );
 }
 
 /** What the model's turn returns for what the domain generated, built small and plain (#18, item 12). */
