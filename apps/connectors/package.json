@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
+    "proof:sources": "node src/proof/main.ts",
+    "proof:login": "node src/proof/login.ts",
     "build": "node bundle-workflows.ts && bun build src/main.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@temporalio/*' --external=pg --external=pg-native"
   },
   "dependencies": {

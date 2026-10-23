@@ -56,7 +56,10 @@ export function createRedisClient(url: string, options: { reconnect?: boolean } 
     // ADR-0017: Valkey has no CLIENT MAINT_NOTIFICATIONS (a Redis Enterprise feature), so the handshake does not send it.
     maintNotifications: "disabled",
     socket: {
-      reconnectStrategy: options.reconnect === false ? false : (retries) => Math.min(100 * 2 ** retries, 2_000),
+      // #335: a function in both cases, never `false` itself. The library keeps one client class, for the last options
+      // it saw as JSON, which leaves functions out; options that differ rebuild it, about 20 ms of CPU each time.
+      reconnectStrategy:
+        options.reconnect === false ? () => false : (retries: number) => Math.min(100 * 2 ** retries, 2_000),
     },
   });
 }
