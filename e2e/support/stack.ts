@@ -1,12 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { rm } from "node:fs/promises";
 import { applyMigrations } from "@agora/domain";
 import { urlForDatabase } from "@agora/domain/testing";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import pg from "pg";
 import { loadTestEnv } from "../../tests/config.ts";
 import { type StackInfo, sharedStack, shareStack } from "./config.ts";
-import { composeImage, removeContainer, rustBinary, startContainer } from "./docker.ts";
+import { composeImage, removeContainer, rustBinaries, startContainer } from "./docker.ts";
 import { startFakeSources } from "./fake-sources.ts";
 import {
   answers,
@@ -115,8 +114,9 @@ export async function startStack(): Promise<() => Promise<void>> {
     const sources = await startFakeSources();
     cleanups.push(() => sources.close());
 
-    const binaries = { core: await rustBinary("core", runId), credentials: await rustBinary("credentials", runId) };
-    cleanups.push(() => rm(`${repoRoot}node_modules/.cache/e2e-rust/${runId}`, { recursive: true, force: true }));
+    const binaries = await rustBinaries(`${repoRoot}node_modules/.cache/e2e-rust/${runId}`, (cleanup) =>
+      cleanups.push(cleanup),
+    );
 
     const [corePort, vaultPort, connectorsPort, apiPort, webPort] = [
       await freePort(),

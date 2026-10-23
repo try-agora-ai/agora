@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
+import { basename } from "node:path";
 import { promisify } from "node:util";
 import { repoRoot } from "./processes.ts";
 
@@ -67,15 +68,29 @@ export async function removeContainer(name: string): Promise<void> {
 }
 
 /**
- * Builds `rust/crates/<crate>/Dockerfile` (the Core or the vault), as the image smoke test does, and copies its binary
- * to the run's cache, returning the path. The image is tagged for this run and removed once the binary is out; the
- * build cache stays, so the next run builds in seconds when nothing in rust/ changed. The binary is the image's,
- * built on Debian 12 against glibc: it runs on any Linux with a glibc as new.
+ * Builds the Core's and the vault's binaries into `dir`, the run's own, and hands `onCleanup` what removes it. The
+ * build is a parameter so the test can fail the vault's without Docker.
  */
-export async function rustBinary(crate: "core" | "credentials", runId: string): Promise<string> {
+export async function rustBinaries(
+  dir: string,
+  onCleanup: (cleanup: () => Promise<void>) => void,
+  build: (crate: "core" | "credentials", dir: string) => Promise<string> = rustBinary,
+): Promise<{ core: string; credentials: string }> {
+  // Handed over before the first build, so a vault build that fails does not leave the Core's binary behind.
+  onCleanup(() => rm(dir, { recursive: true, force: true }));
+  return { core: await build("core", dir), credentials: await build("credentials", dir) };
+}
+
+/**
+ * Builds `rust/crates/<crate>/Dockerfile` (the Core or the vault), as the image smoke test does, and copies its binary
+ * to `dir`, returning the path. The image is tagged for this run and removed once the binary is out; the build cache
+ * stays, so the next run builds in seconds when nothing in rust/ changed. The binary is the image's, built on Debian
+ * 12 against glibc: it runs on any Linux with a glibc as new.
+ */
+async function rustBinary(crate: "core" | "credentials", dir: string): Promise<string> {
+  const runId = basename(dir);
   const image = `agora-e2e-${crate}:${runId}`;
   const holder = `agora-e2e-${runId}-${crate}-binary`;
-  const dir = `${repoRoot}node_modules/.cache/e2e-rust/${runId}`;
   const binary = `${dir}/agora-${crate}`;
   await mkdir(dir, { recursive: true });
   await docker("build", "--quiet", "--file", `rust/crates/${crate}/Dockerfile`, "--tag", image, "rust");

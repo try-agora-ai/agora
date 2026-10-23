@@ -98,7 +98,7 @@ Este roteiro mostra a primeira etapa do produto funcionando de ponta a ponta: du
 
 ## Dados da demonstração da Library
 
-1. Suba o Ágora como no terminal 1 da preparação acima, e também o Core, o cofre e os Connectors: `cargo run -p agora-core` e `cargo run -p agora-credentials` em `rust/`, e `bun run --cwd apps/connectors dev`.
+1. Suba o Ágora como no terminal 1 da preparação acima e, cada um num terminal, o Core, o cofre e os Connectors: em `rust/`, `set -a && . ../.env && set +a && cargo run -p agora-core --bin agora-core` e o mesmo com `-p agora-credentials --bin agora-credentials`; na raiz, `bun run --cwd apps/connectors dev`.
 2. No lugar do `demo:seed` do terminal 3, grave os dados com `DEV_SIGN_IN=true bun run demo:seed:library`, que termina com a linha `library demo data in place`; rodar de novo não duplica nada nem falha.
 3. Ele grava os dados do `demo:seed` e a Room "Handbook questions", de Julia Reis, com Igor Santos e o Atlas; o resto do roteiro (conectar o Notion e o Drive, a Collection, o acesso de Julia e o vínculo à Room) é feito na tela, como pede a #262.
 
