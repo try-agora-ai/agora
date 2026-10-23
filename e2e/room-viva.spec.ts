@@ -291,6 +291,38 @@ test("with the model provider down, the Room says the agent couldn't respond, an
   await context.close();
 });
 
+// #314: how a model writes, with a heading, a list, emphasis, a link and a table.
+const FORMATTED = [
+  "## Launch plan",
+  "",
+  "- Release notes by **Thursday**",
+  "- Ship on Friday, see [the checklist](https://example.com/checklist)",
+  "",
+  "| Who | What |",
+  "| --- | --- |",
+  "| Julia | Release notes |",
+].join("\n");
+
+// fails if: an agent's reply shows its Markdown marks in the Room instead of the heading, the list, the link and the table
+test("an agent's reply written in Markdown reads formatted in the Room", async ({ browser }) => {
+  const { page, context } = await signedIn(browser, "Igor Santos");
+  await page.goto(await demoRoomPath(page));
+  model.willAnswer({ kind: "reply", text: FORMATTED });
+
+  await mentionAtlas(page, "monte o plano");
+
+  const reply = conversation(page).locator('[data-actor="agent"]').getByTestId("message-text").last();
+  await expect(reply.getByRole("heading", { name: "Launch plan" })).toBeVisible();
+  await expect(reply.getByRole("listitem")).toHaveText([
+    "Release notes by Thursday",
+    "Ship on Friday, see the checklist",
+  ]);
+  await expect(reply.getByRole("link", { name: "the checklist" })).toHaveAttribute("target", "_blank");
+  await expect(reply.getByRole("row")).toHaveText(["WhoWhat", "JuliaRelease notes"]);
+  expect(await reply.innerText()).not.toMatch(/\*\*|#|\|/);
+  await context.close();
+});
+
 // fails if: a person of another workspace can open the demo Room by its address
 test("a person outside the demo workspace cannot open the Room", async ({ browser }) => {
   const igor = await signedIn(browser, "Igor Santos");

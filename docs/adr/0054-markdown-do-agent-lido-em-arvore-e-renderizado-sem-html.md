@@ -1,0 +1,44 @@
+# ADR-0054: A resposta do agent é lida como Markdown numa árvore mdast e a web a renderiza nó a nó, sem HTML, com as citações lidas na mesma árvore
+
+Status: proposta
+Data: 2026-10-23
+Origem: #314
+
+## Contexto
+
+Os modelos respondem em Markdown (títulos, listas, negrito, links, tabelas), e o balão do agent mostrava esse texto cru, com `**`, `#` e `|` à vista. A #314 pede a resposta formatada, sem HTML cru, com links só `http`/`https` abrindo fora, e as marcas `:cite[n]` (ADR-0048) tratadas dentro do parser, não por troca de texto. A Dust faz o mesmo com `react-markdown` e uma diretiva do `remark-directive` para `:cite[…]`.
+
+## Decisão
+
+- A web lê o texto da mensagem de agent com `mdast-util-from-markdown` e as extensões GFM (`micromark-extension-gfm` e `mdast-util-gfm`), e o componente `MessageMarkdown` (`apps/web/src/components/agora/message-markdown.tsx`) transforma cada nó da árvore num elemento React. Nada passa por `dangerouslySetInnerHTML`.
+- HTML cru (`html` na árvore) aparece como o texto que é. Imagem aparece como a descrição (`alt`): imagens estão fora do escopo da #314, e carregar um endereço que o modelo escreveu entregaria a leitura da Room a um terceiro.
+- Um link só vira `<a>` se o endereço for `http:` ou `https:`, e abre noutra aba sem `opener` nem `Referer`, como as citações. `javascript:`, `data:` e endereço sem esquema mostram só o texto.
+- As marcas `:cite[n]` são procuradas nos nós de texto da árvore, com o mesmo `piecesOf` de antes: uma marca dentro de código continua código, e uma de número que a resposta não cita fica como está escrita.
+- Uma quebra de linha simples continua quebrando a linha (`whitespace-pre-line`), como o balão fazia antes; o CommonMark a trataria como espaço.
+- Tabela larga rola dentro do balão, que mantém a largura máxima (#111).
+- A mensagem de pessoa não muda: texto com as menções, sem Markdown.
+
+## Alternativas rejeitadas
+
+- **`react-markdown` com `remark-gfm` e `remark-directive`, como a Dust:** traz o `unified`, o `remark-rehype`, o `mdast-util-to-hast` e o `hast-util-to-jsx-runtime`, cerca de vinte pacotes novos no lockfile, para fazer a mesma tradução que o `MessageMarkdown` faz em um arquivo. A diretiva seria mais um parser para uma marca que o `piecesOf` já lê.
+- **`marked` ou `markdown-it` com um sanitizador:** produzem HTML em texto, que precisaria do `dangerouslySetInnerHTML` e de um sanitizador como o DOMPurify. A segurança passaria a depender da configuração do sanitizador, em vez de o HTML simplesmente não existir.
+- **`markdown-to-jsx` (9.10.3, MIT):** o menor, por pouco: 78 KB minificado e 28 KB com gzip, contra 114 KB e 31 KB do parser escolhido, medidos com `bun build --minify` em 2026-10-23. É um pacote novo, transforma HTML cru em elementos por padrão (precisa de opção para não fazê-lo) e segue o CommonMark com menos rigor. Os três pacotes escolhidos já estavam no lockfile, auditados e usados pelo `scripts/check-pr-body.mjs`.
+- **Trocar `:cite[n]` por um marcador no texto antes do parser:** é a troca de texto que a #314 recusa; uma marca dentro de código viraria citação.
+
+## Consequências
+
+- O pacote da web cresce com o parser: o `vite build` passou de 1.105,7 KB (305,0 KB com gzip) para 1.230,0 KB (339,4 KB com gzip), medido em 2026-10-23.
+- Um nó que o `MessageMarkdown` não conhece (de uma extensão futura) não aparece; quem acrescentar uma extensão acrescenta o nó.
+- Notas de rodapé do GFM aparecem como o texto `[^n]`, sem link.
+
+## Como é conferido
+
+`apps/web/src/components/agora/message-markdown.test.tsx` (formatação, `<script>` e `<img onerror>` como texto, link `javascript:`, citação em lista e em tabela, mensagem de pessoa, tabela larga) e a jornada "an agent's reply written in Markdown reads formatted in the Room" em `e2e/room-viva.spec.ts`. O `bun run check:deps` recusa um parser novo na web sem uma linha em `scripts/check-deps.mjs`.
+
+## Quando rever
+
+O produto pedir imagens, Markdown na mensagem de pessoa ou edição de mensagem; ou uma marca nova além de `:cite`, que justifique uma diretiva no parser.
+
+## Em linguagem simples
+
+A resposta do agent agora aparece formatada, com títulos, listas, negrito, links e tabelas. O texto é lido como uma árvore e cada parte vira um pedaço da tela; nenhum trecho vira código da página, então um `<script>` escrito na resposta aparece como texto e não roda. Os números das fontes continuam no lugar, inclusive dentro de listas e tabelas.
