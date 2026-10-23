@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 id="agora-smoke-$$"
 env_probe_dir=""
 cleanup() {
-  docker rm -f -v "$id-web" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
+  docker rm -f -v "$id-web" "$id-web-down" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
     "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" "$id-credentials" \
     "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
@@ -197,6 +197,70 @@ for name in X-Content-Type-Options X-Frame-Options Referrer-Policy; do
   [ "$(echo "$proxied" | grep -ci "^$name:")" = 1 ] ||
     { echo "/api/health through the web must carry $name exactly once" >&2; exit 1; }
 done
+
+# fails if: the proxy logs a callback's code or state, the Referer or the Authorization header, in its access log or in
+# the error line nginx writes when the API is down; or its access line loses the status, the path without the query,
+# the upstream's answer or the request ids (#321)
+echo "== web: no OAuth code, state, Referer or Authorization in the proxy's logs, answered, refused or with the API down"
+# A second web whose API address refuses connections: Valkey's host, on a port nothing listens on.
+docker run -d --name "$id-web-down" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://redis:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+web_down="http://$(docker port "$id-web-down" 8080/tcp | head -n1)"
+wait_for "home page on the web whose API is down" curl -fsS "$web_down/"
+canaries='AGORA_CODE_CANARY_321|AGORA_STATE_CANARY_321|AGORA_REFERER_CANARY_321|AGORA_BEARER_CANARY_321|AGORA_BASIC_CANARY_321'
+basic=$(printf 'AGORA_BASIC_CANARY_321:secret' | base64)
+send_canaries() { # send_canaries <url> <authorization>: prints the status, then the API's x-request-id when there is one
+  curl -s -o /dev/null -D - -w '%{http_code}\n' -H "Authorization: $2" \
+    -H 'Referer: http://web.test/connections?code=AGORA_REFERER_CANARY_321' "$1" | tr -d '\r' |
+    awk 'tolower($1) == "x-request-id:" { id = $2 } /^[0-9]{3}$/ { status = $1 } END { print status; print id }'
+}
+query='code=AGORA_CODE_CANARY_321&state=AGORA_STATE_CANARY_321'
+callbacks="/api/auth/callback/google /api/library/connections/callback"
+answered=() # <path> <status> <API's request id>, one per request answered through the web
+for path in $callbacks /api/health /library; do
+  for authorization in "Bearer AGORA_BEARER_CANARY_321" "Basic $basic"; do
+    answer=$(send_canaries "$web$path?$query" "$authorization")
+    status=$(echo "$answer" | head -n1)
+    case "$path:$status" in
+      /api/health:200 | /library:200 | /api/auth/callback/google:302 | /api/library/connections/callback:401) ;;
+      *) echo "unexpected status $status for $path through the web" >&2; exit 1 ;;
+    esac
+    answered+=("$path $status $(echo "$answer" | sed -n 2p)")
+  done
+done
+for path in $callbacks; do
+  status=$(send_canaries "$web_down$path?$query" "Basic $basic" | head -n1)
+  [ "$status" = 502 ] || { echo "the web whose API is down answered $path with $status, not 502" >&2; exit 1; }
+done
+for container in "$id-web" "$id-web-down"; do
+  for path in $callbacks; do
+    wait_for "a line of $container for $path" sh -c "docker logs '$container' 2>&1 | grep -qF '$path'"
+  done
+  if docker logs "$container" 2>&1 | grep -Eq "$canaries|$basic"; then
+    echo "the proxy's logs ($container) carry a code, a state, the Referer or the Authorization header:" >&2
+    docker logs "$container" 2>&1 | grep -E "$canaries|$basic" >&2
+    exit 1
+  fi
+done
+# What is left is enough to follow a request: the path without the query, the status, nginx's request id and, when the
+# API answers with one, its own request id, which leads to the API's line. The login's callback answers with the
+# identity library's response, which has no x-request-id.
+for line in "${answered[@]}"; do
+  read -r path status request <<<"$line"
+  if [ -z "$request" ] && [ "$path" != /library ] && [ "$path" != /api/auth/callback/google ]; then
+    echo "the API's answer to $path through the web has no x-request-id" >&2; exit 1
+  fi
+  docker logs "$id-web" 2>/dev/null | grep -F "\"api_request_id\":\"$request\"" | grep -F "\"path\":\"$path\"" |
+    grep -F "\"status\":$status," | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
+    { echo "the proxy's access line for $path must carry its status $status and the request ids" >&2; exit 1; }
+done
+# With the API down, the failure stays visible on the access line: the upstream's status and address, and nginx's id.
+for path in $callbacks; do
+  docker logs "$id-web-down" 2>/dev/null | grep -F "\"path\":\"$path\"" | grep -F '"status":502' |
+    grep -F '"upstream_status":"502"' | grep -F '"upstream_addr":"' | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
+    { echo "the proxy's access line for $path with the API down must carry 502, the upstream's status and address" >&2; exit 1; }
+done
+docker rm -f -v "$id-web-down" >/dev/null
 
 echo "== run-worker: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
