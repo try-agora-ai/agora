@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 id="agora-smoke-$$"
 env_probe_dir=""
 cleanup() {
-  docker rm -f -v "$id-web" "$id-web-down" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
+  docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
     "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" "$id-credentials" \
     "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
@@ -228,11 +228,54 @@ for path in $callbacks /api/health /library; do
     answered+=("$path $status $(echo "$answer" | sed -n 2p)")
   done
 done
-for path in $callbacks; do
+# The routes whose query carries a code, a state or a sign-in token: the OAuth callbacks and the email link.
+silenced="$callbacks /api/auth/magic-link/verify"
+for path in $silenced; do
   status=$(send_canaries "$web_down$path?$query" "Basic $basic" | head -n1)
   [ "$status" = 502 ] || { echo "the web whose API is down answered $path with $status, not 502" >&2; exit 1; }
 done
-for container in "$id-web" "$id-web-down"; do
+# fails if: the proxy logs a callback's query only when the API accepts it
+# A stand-in for the API that accepts every request as a callback would: 302 to the web, with its own request id.
+docker run -d --name "$id-fake-api" --network "$id" --network-alias fake-api --entrypoint node "agora-api:$id" -e '
+  require("node:http").createServer((req, res) => {
+    res.writeHead(302, { location: "http://web.test/connections", "x-request-id": "req_smoke_accepted" }).end();
+  }).listen(3000);' >/dev/null
+docker run -d --name "$id-web-ok" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+web_ok="http://$(docker port "$id-web-ok" 8080/tcp | head -n1)"
+wait_for "a callback accepted through the web" \
+  sh -c "curl -s -o /dev/null -w '%{http_code}' '$web_ok/api/library/connections/callback' | grep -qx 302"
+for path in $silenced; do
+  for authorization in "Bearer AGORA_BEARER_CANARY_321" "Basic $basic"; do
+    answer=$(send_canaries "$web_ok$path?$query" "$authorization")
+    [ "$(echo "$answer" | head -n1)" = 302 ] && [ "$(echo "$answer" | sed -n 2p)" = req_smoke_accepted ] ||
+      { echo "the web whose API accepts every callback answered $path with: $answer" >&2; exit 1; }
+  done
+done
+
+# fails if: a route other than the ones above stops writing its errors, so an operational failure (here nginx cannot
+# write a request body to its temporary directory) leaves no trace; or one of those routes writes its request
+echo "== web: an operational error reaches the standard error, except on the routes that carry a code, a state or a token"
+docker exec -u 0 "$id-web-ok" chmod 000 /tmp/client_temp
+post_large() { # post_large <url> [curl options]: 32 KiB, more than nginx keeps in memory, with Authorization's canary
+  local url="$1"; shift
+  head -c 32768 /dev/zero | curl -s -o /dev/null -w '%{http_code}' --data-binary @- \
+    -H "Authorization: Basic $basic" "$@" "$url"
+}
+# An error line carries the request line and the Referer, which on these routes is a page of the web itself: no
+# code, state or token passes through them (the limit is in the server's comment of nginx.conf.template).
+for path in /api/library/files /api/auth/sign-in/google; do
+  status=$(post_large "$web_ok$path")
+  [ "$status" = 500 ] || { echo "a 32 KiB body to $path with no temporary directory got $status, not 500" >&2; exit 1; }
+  wait_for "the permission error for $path on the standard error of the web" \
+    sh -c "docker logs '$id-web-ok' 2>&1 >/dev/null | grep -F 'Permission denied' | grep -qF '$path'"
+done
+for path in $silenced; do
+  status=$(post_large "$web_ok$path?$query" -H 'Referer: http://web.test/connections?code=AGORA_REFERER_CANARY_321')
+  [ "$status" = 500 ] || { echo "a 32 KiB body to $path with no temporary directory got $status, not 500" >&2; exit 1; }
+done
+
+for container in "$id-web" "$id-web-down" "$id-web-ok"; do
   for path in $callbacks; do
     wait_for "a line of $container for $path" sh -c "docker logs '$container' 2>&1 | grep -qF '$path'"
   done
@@ -255,12 +298,19 @@ for line in "${answered[@]}"; do
     { echo "the proxy's access line for $path must carry its status $status and the request ids" >&2; exit 1; }
 done
 # With the API down, the failure stays visible on the access line: the upstream's status and address, and nginx's id.
-for path in $callbacks; do
+for path in $silenced; do
   docker logs "$id-web-down" 2>/dev/null | grep -F "\"path\":\"$path\"" | grep -F '"status":502' |
     grep -F '"upstream_status":"502"' | grep -F '"upstream_addr":"' | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
     { echo "the proxy's access line for $path with the API down must carry 502, the upstream's status and address" >&2; exit 1; }
+  # Accepted, the line leads to the API's; failed inside nginx, it still says 500 with no upstream.
+  docker logs "$id-web-ok" 2>/dev/null | grep -F "\"path\":\"$path\"" | grep -F '"status":302,' |
+    grep -F '"api_request_id":"req_smoke_accepted"' | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
+    { echo "the proxy's access line for $path accepted by the API must carry 302 and the request ids" >&2; exit 1; }
+  docker logs "$id-web-ok" 2>/dev/null | grep -F "\"path\":\"$path\"" | grep -F '"status":500,' |
+    grep -F '"upstream_status":""' | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
+    { echo "the proxy's access line for $path failed inside nginx must carry 500 and nginx's request id" >&2; exit 1; }
 done
-docker rm -f -v "$id-web-down" >/dev/null
+docker rm -f -v "$id-web-down" "$id-web-ok" "$id-fake-api" >/dev/null
 
 echo "== run-worker: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \

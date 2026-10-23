@@ -29,6 +29,7 @@ ENV PORT=8080
 # API_ORIGIN (for example http://api:3000) and NGINX_RESOLVER (for example 127.0.0.11) are required at startup;
 # without them nginx does not start.
 COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY apps/web/api-proxy.conf /etc/nginx/snippets/api-proxy.conf
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
