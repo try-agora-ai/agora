@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
-import { createLogMailer } from "../../adapters/log-mailer/log-mailer.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
@@ -191,20 +190,4 @@ it("two workspaces: a request in one never emails the Owners of the other", asyn
 
   expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
   expect(deps.mailer.sent.map((email) => email.to)).toEqual(["ada@acme.test", "eve@acme.test"]);
-});
-
-// fails if: with no email provider, the request's log lines carry a message of the Room, a name or an address
-it("with the mailer that only logs, no line of the request carries the Room's messages, names or addresses", async () => {
-  const testDeps = makeTestDeps();
-  const deps = { ...testDeps, mailer: createLogMailer(testDeps.logger) };
-  const { bea, cal, roomId } = await scenario(testDeps);
-  const before = testDeps.logger.lines.length;
-
-  expect(codeOf(await requestAccess(deps, bea, { roomId, eventId: randomUUID(), userId: cal.userId }))).toBe("ok");
-
-  const lines = JSON.stringify(testDeps.logger.lines.slice(before));
-  expect(lines).toContain("access requested");
-  for (const leak of [CANARY, "Cal", "cal@acme.test", "ada@acme.test", "Sales playbook", "Launch"]) {
-    expect(lines).not.toContain(leak);
-  }
 });

@@ -9,6 +9,7 @@ import {
   RoomEvent,
   WorkspaceResponse,
 } from "@agora/contracts";
+import { createLogMailer } from "@agora/domain";
 import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -162,4 +163,32 @@ it("a member of the Room who is not its admin gets 403 for the access request", 
 
   expect((await expectJson(res, 403, Problem)).code).toBe("forbidden");
   expect(deps.mailer.sent).toEqual([]);
+});
+
+// fails if: with no email provider, as in development, a line of the request carries a message of the Room, a name or
+// an address; the canary is a word only a message of the Room has
+it("with the mailer that only logs, no line of the request carries the Room's messages, names or addresses", async () => {
+  const testDeps = makeTestDeps();
+  const app = createApp({ ...testDeps, mailer: createLogMailer(testDeps.logger) });
+  const { admin, person, roomId } = await scenario(app, testDeps);
+  const canary = "tangerine-7731";
+  const posted = await send(app, admin.session, "POST", `/rooms/${roomId}/messages`, {
+    eventId: nextEventId(),
+    text: `The ${canary} deck`,
+  });
+  expect(posted.status).toBe(201);
+  const before = testDeps.logger.lines.length;
+
+  const res = await send(app, admin.session, "POST", `/rooms/${roomId}/access-requests`, {
+    eventId: nextEventId(),
+    userId: person.userId,
+  });
+
+  expect(res.status).toBe(201);
+  const lines = JSON.stringify(testDeps.logger.lines.slice(before));
+  expect(lines).toContain("access requested");
+  expect(lines).toContain("email not sent: no provider configured");
+  for (const leak of [canary, "Cal", "cal@acme.test", "ada@acme.test", "Sales playbook", "Launch"]) {
+    expect(lines).not.toContain(leak);
+  }
 });
