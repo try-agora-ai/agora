@@ -167,14 +167,17 @@ async function startTokenEndpoint(
   };
 }
 
-/** The secrets file of a run against the fakes at `urls`. */
-function writeSecrets(urls: { notion: string; oauth: string; drive: string }): string {
+/** The secrets file of a run against the fakes at `urls`, with Ágora's OAuth client secret `clientSecret`. */
+function writeSecrets(
+  urls: { notion: string; oauth: string; drive: string },
+  clientSecret = "agora-client-secret",
+): string {
   const secrets = join(home, "real-sources.env");
   writeFileSync(
     secrets,
     [
       "CREDENTIALS_GOOGLE_CLIENT_ID=agora.apps.googleusercontent.com",
-      "CREDENTIALS_GOOGLE_CLIENT_SECRET=agora-client-secret",
+      `CREDENTIALS_GOOGLE_CLIENT_SECRET=${clientSecret}`,
       "PROOF_GOOGLE_REFRESH_TOKEN=1//agora-refresh",
       "PROOF_GOOGLE_WRITER_CLIENT_ID=writer.apps.googleusercontent.com",
       "PROOF_GOOGLE_WRITER_CLIENT_SECRET=writer-client-secret",
@@ -277,6 +280,39 @@ it("the report tells each field the real side answered with its type, in stdout 
     expect(status).toBe(1);
     expect(stdout).toContain("| `POST /token 200` | `access_token: number`<br>`refresh_token: boolean` |");
     expect(readFileSync(report, "utf8")).toBe(stdout);
+  } finally {
+    oauth.close();
+    await Promise.all([notion.close(), drive.close()]);
+  }
+}, 120_000);
+
+// fails if: a name of a field the provider answers, here the client secret echoed as a key, reaches stdout or the
+// `--report` file (the reviewer's round 5: `registeredclientcanary: boolean` in both)
+it("a field the fakes never answered is told without its name, in stdout and in the file", async () => {
+  const notion = await new FakeNotion({ token: "secret_agora-notion" }).start();
+  const drive = await new FakeDrive({ token: "ya29.agora-drive" }).start();
+  const oauth = await startTokenEndpoint(
+    { "agora.apps.googleusercontent.com": 42, "writer.apps.googleusercontent.com": "ya29.writer" },
+    { extra: { refresh_token: false, registeredclientcanary: true } },
+  );
+  try {
+    const secrets = writeSecrets({ notion: notion.url, oauth: oauth.url, drive: drive.url }, "registeredclientcanary");
+    const report = join(home, "report.md");
+    const command = spawn(process.execPath, [MAIN, "--report", report], {
+      env: { HOME: home, AGORA_ENV_FILE: join(home, "none.env"), AGORA_REAL_SOURCES_FILE: secrets },
+    });
+    let stdout = "";
+    command.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    const [status] = await once(command, "exit");
+
+    expect(status).toBe(1);
+    expect(stdout).toContain(
+      "| `POST /token 200` | `access_token: number`<br>`refresh_token: boolean`<br>1 field only the real service has, at `$` |",
+    );
+    expect(readFileSync(report, "utf8")).toBe(stdout);
+    expect(stdout).not.toContain("canary");
   } finally {
     oauth.close();
     await Promise.all([notion.close(), drive.close()]);

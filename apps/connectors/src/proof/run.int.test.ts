@@ -271,7 +271,9 @@ it("the report holds no token, id or content of the accounts", async () => {
 
   const report = renderReport(result, { date: "2026-10-22", secrets: real.side.secrets }).markdown;
   expect(report).toContain("GET /v1/pages/:id 200");
-  expect(report).toContain("request_id: string");
+  // A field only the real service answers is told as a count, never by its name (the reviewer's round 5).
+  expect(report).toContain("1 field only the real service has, at `$`");
+  expect(report).not.toContain("request_id");
   for (const secret of [real.side.notion.token, real.side.google.refreshToken, real.side.google.client.secret]) {
     expect(report).not.toContain(secret);
   }

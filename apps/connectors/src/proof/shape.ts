@@ -31,9 +31,33 @@ const typeOf = (value: unknown): ShapeType => {
 const SEGMENT = String.raw`(?:[A-Za-z_][A-Za-z0-9_]{0,63}|\*)(?:\[\])*`;
 const PATH = String.raw`(?:\$|(?:\[\])+(?:\.${SEGMENT})*|${SEGMENT}(?:\.${SEGMENT})*)`;
 const SAFE_ENTRY = new RegExp(`^${PATH}: (?:${TYPES.join("|")})$`);
+const SAFE_PATH = new RegExp(`^${PATH}$`);
 
 /** Whether `entry` is a `path: type` of plain names of fields and a type of the closed vocabulary, and nothing else. */
 export const isSafeEntry = (entry: string): boolean => SAFE_ENTRY.test(entry);
+
+/** Whether `path` is a path of an entry of the safe form (`isSafeEntry`), without its type. */
+export const isSafePath = (path: string): boolean => SAFE_PATH.test(path);
+
+/** The names of fields of a path, in order: its segments without their arrays' `[]`; `$` and a map's `*` name none. */
+export const namesOf = (path: string): string[] => path.split(".").map((segment) => segment.replace(/(?:\[\])+$/, ""));
+
+/**
+ * The names of fields the recorded answers have, on any route: the closed list of the names a report may tell, as the
+ * fakes the proof runs on answer them, so a name only a real service answers (its text, which may be anything, a
+ * secret it echoes among them) is never told.
+ */
+export function knownNames(shapes: Shapes): string[] {
+  const names = new Set<string>();
+  for (const entries of shapes.values()) {
+    for (const entry of entries) {
+      for (const name of namesOf(entry.slice(0, entry.lastIndexOf(": ")))) {
+        if (name !== "" && name !== "$" && name !== "*") names.add(name);
+      }
+    }
+  }
+  return [...names].sort();
+}
 
 /**
  * The `path: type` entries of a JSON value, sorted. An array's items share the path `[]`. A field named in `maps` is a

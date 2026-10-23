@@ -10,7 +10,7 @@ import { refreshGoogleToken } from "./google-token.ts";
 import { notionScenario } from "./notion-scenario.ts";
 import { RecordingProxy } from "./recording-proxy.ts";
 import type { Secrets } from "./secrets.ts";
-import { compareShapes, type ShapeComparison, type Shapes } from "./shape.ts";
+import { compareShapes, knownNames, type ShapeComparison, type Shapes } from "./shape.ts";
 import type { DriveWriter, NotionWriter } from "./writers.ts";
 
 // #260: the proof that the fakes tell the truth. The same steps run on the real services and on the fakes, through the
@@ -43,7 +43,8 @@ export type Check = { step: Step; name: string; ok: boolean; problem?: string };
 
 export type ProofResult = {
   ok: boolean;
-  sources: { name: string; checks: Check[]; comparison: ShapeComparison }[];
+  /** By source; `known` the names of fields its fakes answered, the only ones the report tells (`knownNames`). */
+  sources: { name: string; checks: Check[]; comparison: ShapeComparison; known: string[] }[];
 };
 
 /**
@@ -185,6 +186,7 @@ export async function runProof(options: Options & { real: ProofSide; recorded: P
           .map((check) => ({ ...check, name: `on the fakes: ${check.name}` })),
       ],
       comparison: compareShapes(real.shapes[key], recorded.shapes[key]),
+      known: knownNames(recorded.shapes[key]),
     });
     const sources = [source("Google token", "token"), source("Notion", "notion"), source("Google Drive", "drive")];
     const ok = sources.every((each) => each.comparison.ok && each.checks.every((check) => check.ok));

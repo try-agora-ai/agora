@@ -8,9 +8,13 @@ import { Secrets } from "./secrets.ts";
 
 const secrets = new Secrets(["registeredcanary"]);
 
-/** One source with `checks` and a route both sides answered, with `onlyReal` and `onlyRecorded`. */
+/**
+ * One source with `checks`, the names of fields its fakes answer (`known`), and a route both sides answered, with
+ * `onlyReal` and `onlyRecorded`.
+ */
 function result(options: {
   checks?: ProofResult["sources"][number]["checks"];
+  known?: string[];
   route?: string;
   onlyReal?: string[];
   onlyRecorded?: string[];
@@ -21,6 +25,7 @@ function result(options: {
       {
         name: "Google token",
         checks: options.checks ?? [],
+        known: options.known ?? ["access_token", "refresh_token", "files", "id", "results", "properties"],
         comparison: {
           ok: false,
           routes: [
@@ -49,7 +54,8 @@ it("a field named like a credential is told with its type", () => {
 });
 
 // fails if: a name of a field that is not a plain name (a key that is the account's or the service's text, a token
-// among them), a type out of the closed vocabulary, or a route out of the proof's own form reaches the report
+// among them), a type out of the closed vocabulary, or a route out of the proof's own form reaches the report; a name
+// the fakes never answered is told by the count of the next test
 it("an entry or a route out of the safe forms is told as such, without its text", () => {
   const report = rendered(
     result({
@@ -64,7 +70,7 @@ it("an entry or a route out of the safe forms is told as such, without its text"
   );
 
   expect(report).toContain(
-    "| `a route out of the safe form` | `$: not json`<br>`an entry out of the safe form`<br>`results[].properties.*: object` | — |",
+    "| `a route out of the safe form` | `$: not json`<br>`an entry out of the safe form`<br>`results[].properties.*: object`<br>1 field only the real service has, at `$` | — |",
   );
   expect(report).not.toContain("canary");
 });
@@ -76,4 +82,41 @@ it("a check's problem is told without the run's secrets", () => {
   );
 
   expect(report).toContain("| renewal | Google renews | **failed**: Bearer :secret |");
+});
+
+// fails if: a name of a field only the real service answers, which is the service's text and may be anything (a secret
+// it echoes as a key, the account's words), reaches the report, instead of a count at the last name the fakes know
+it("a field the fakes never answered is told as a count at the path they know, without its name", () => {
+  const report = rendered(
+    result({
+      onlyReal: [
+        "$: object",
+        "quarterlyplanofacme: boolean",
+        "results[].ownersalaryreview: object",
+        "results[].ownersalaryreview.amount: number",
+        "results[].bonusnotes: string",
+        "results[].id: number",
+      ],
+    }),
+  );
+
+  expect(report).toContain(
+    "| `POST /token 200` | `$: object`<br>`results[].id: number`<br>1 field only the real service has, at `$`<br>2 fields only the real service has, at `results[]` | — |",
+  );
+  expect(report).not.toMatch(/quarterlyplan|salary|amount|bonus/);
+});
+
+// fails if: a name the fakes know that is a secret of the run reaches the report (cleaned only as a name, the defense
+// behind the closed list), or the cleaning touches a type
+it("a known name that is a secret of the run is cleaned, and a type is never cleaned", () => {
+  const report = renderReport(
+    result({
+      known: ["registeredcanary", "refresh_token"],
+      onlyReal: ["registeredcanary: string", "refresh_token: boolean"],
+    }),
+    { date: "2026-10-23", secrets: new Secrets(["registeredcanary", "boolean"]) },
+  ).markdown;
+
+  expect(report).toContain("| `POST /token 200` | `an entry out of the safe form`<br>`refresh_token: boolean` | — |");
+  expect(report).not.toContain("canary");
 });

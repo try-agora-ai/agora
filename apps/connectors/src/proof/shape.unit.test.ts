@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compareShapes, isSafeEntry, isSafeRoute, routeOf, shapeOf } from "./shape.ts";
+import { compareShapes, isSafeEntry, isSafeRoute, knownNames, routeOf, shapeOf } from "./shape.ts";
 
 // fails if: a value, a property's name or a title of the account goes into the shape, which goes to the report
 it("a shape is the paths and the types of an answer, without its values", () => {
@@ -128,4 +128,15 @@ it("what only the recorded answers have is told, and does not fail the proof", (
     onlyReal: [],
     onlyRecorded: [],
   });
+});
+
+// fails if: the names the report may tell are not every name of a field the recorded answers have, on any route, and
+// only those: a map's `*`, the root `$` or an array's `[]` taken for a name, or a name of the real side's let in
+it("the names a report may tell are the names of fields the recorded answers have", () => {
+  const recorded = new Map([
+    ["POST /token 200", new Set(["$: object", "access_token: string"])],
+    ["POST /v1/search 200", new Set(["[][].values: array", "results[].properties.*.title[]: object"])],
+  ]);
+
+  expect(knownNames(recorded)).toEqual(["access_token", "properties", "results", "title", "values"]);
 });
