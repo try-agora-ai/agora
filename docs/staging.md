@@ -64,7 +64,7 @@ Para conferir: convidar um endereço próprio em Members; o email chega, e o log
 
 ### Por que `NGINX_RESOLVER`
 
-O nginx resolve o nome de um `proxy_pass` uma vez só, ao subir. Depois de um redeploy, a API pode ganhar outro endereço na rede privada, e a web continuaria chamando o antigo até ser reiniciada. Por isso o destino fica numa variável do nginx e ele pergunta de novo ao `resolver` a cada 10 s. O endereço do DNS vem de `NGINX_RESOLVER` para a imagem não depender do Railway: `127.0.0.11` numa rede do Docker (é o que o `scripts/smoke-images.sh` usa), `[fd12::10]` na rede privada do Railway. O Railway não promete que esse endereço nunca muda: se a web passar a responder 502 em `/api` depois de um deploy, confira o DNS interno na documentação de Private Networking.
+O nginx resolve o nome de um `proxy_pass` uma vez só, ao subir. Depois de um redeploy, a API pode ganhar outro endereço na rede privada, e a web continuaria chamando o antigo até ser reiniciada. Por isso o destino fica numa variável do nginx e ele pergunta de novo ao `resolver` a cada 10 s. O endereço do DNS vem de `NGINX_RESOLVER` para a imagem não depender do Railway: `127.0.0.11` numa rede do Docker (é o que o `scripts/smoke-images.sh` usa), `[fd12::10]` na rede privada do Railway. O Railway não promete que esse endereço nunca muda: se a web passar a responder 502 em `/api` depois de um deploy, confira o DNS interno na documentação de Private Networking. O 502 aparece no log da web como uma linha JSON com `"status":502` e o `upstream_status` e o `upstream_addr` da tentativa; o nginx não escreve a linha de erro com a requisição, que levaria a query e o Referer (#321).
 
 ## Valkey
 
