@@ -66,7 +66,26 @@ it("a run in a Room without a Collection offers no tool and says nothing of cita
   await generate(deps, runtime, owner, runId);
 
   expect(runtime.toolsOffered).toEqual([[]]);
-  expect(runtime.calls.map((call) => call.systemPrompt)).toEqual(["Answer in one sentence."]);
+  const [prompt] = runtime.calls.map((call) => call.systemPrompt);
+  expect(prompt?.endsWith("\n\nAnswer in one sentence.")).toBe(true);
+  expect(["search_library", ":cite", "Collection"].filter((word) => prompt?.includes(word))).toEqual([]);
+});
+
+// fails if: a run that can search is not told to search before stating something of the sources, nor to say so
+// when the search did not find it, and makes it up instead (#315)
+it("a run in a Room with a Collection is told to search before stating anything of the documents, and to say when it found nothing", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, launchPlan);
+  const runtime = new FakeAgentRuntime().willReply("I did not find it in the Room's Collections.");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(runtime.calls[0]?.systemPrompt).toContain(
+    "Before you state anything that should come from the Room's documents, search them with search_library. When " +
+      "the search does not bring the answer, say that you did not find it in the Room's Collections, and do not " +
+      "make it up.",
+  );
 });
 
 // fails if: a Room with a Collection does not offer search_library, the instructions do not say how to cite, or the

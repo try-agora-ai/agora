@@ -1,10 +1,15 @@
 // The loop that turns a conversation into an agent's reply (#18). The implementation wraps a third-party agent
 // library; no type of it appears here, and this port knows nothing of Temporal.
 
-/** What a run sends to the model: the agent's instructions and the Room's messages, each prefixed by its author. */
+/**
+ * What a run sends to the model: the section of when and where it is and the agent's instructions, and the Room's
+ * messages, each prefixed by when it was written and its author.
+ */
 export type AgentRuntimeInput = {
   systemPrompt: string;
-  /** In the Room's order, as `[Name]: text`. The last one is the request. */
+  /** #315: the estimated tokens of the section of the context in `systemPrompt`, the count the telemetry may keep. */
+  contextSectionTokens?: number | undefined;
+  /** In the Room's order, as `[Mon 2026-01-05 09:00] [Name]: text`, in UTC. The last one is the request. */
   messages: string[];
   /** The model's id as the model providers list it (`agent_version.model`). */
   model: string;

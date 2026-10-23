@@ -47,6 +47,7 @@ export {
   startAgentWriting,
   stopAgentWriting,
 } from "./room-live.ts";
+export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
   findEventBySeq,
   findEventsBySeqs,
