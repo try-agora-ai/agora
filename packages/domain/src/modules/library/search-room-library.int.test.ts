@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { collectionInRoom } from "../../testing/library.ts";
+import { collectionInRoom, connectedCollectionInRoom } from "../../testing/library.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { createRoom, listRooms } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
@@ -128,4 +128,78 @@ it("a person of another workspace finds nothing through this workspace's Room", 
 
   expect(await search(deps, outsider, launchId, "Friday")).toEqual({ kind: "no_collection" });
   expect(deps.libraryIndex.searches).toEqual([]);
+});
+
+// fails if: the cut by time is applied after the search, or not sent to the Core, so the older of two documents with
+// the same text is found by a search that asked only for recent ones (#319)
+it("between two documents with the same text, a search cut by time finds only the one edited after the cut", async () => {
+  const deps = makeTestDeps();
+  const { owner, launchId } = await twoRooms(deps);
+  await collectionInRoom(deps, owner, launchId, {
+    name: "Launch",
+    source: { name: "Acme Notion", kind: "notion" },
+    documents: [
+      {
+        documentId: "page-old",
+        title: "Launch plan, March",
+        text: "We ship on Friday.",
+        updatedAt: new Date("2026-09-01T10:00:00.000Z"),
+      },
+      {
+        documentId: "page-new",
+        title: "Launch plan, October",
+        text: "We ship on Friday.",
+        updatedAt: new Date("2026-10-20T10:00:00.000Z"),
+      },
+    ],
+  });
+  const cut = new Date("2026-10-16T10:00:00.000Z");
+
+  const searched = await searchRoomLibrary(deps, owner, {
+    roomId: launchId,
+    query: "ship",
+    topK: 8,
+    updatedAfter: cut,
+  });
+
+  expect(titlesOf(searched)).toEqual(["Launch plan, October"]);
+  expect(deps.libraryIndex.searches.map((search) => search.updatedAfter)).toEqual([cut]);
+});
+
+// fails if: a hit does not say when its document changed nor where it is: its Connection and its ancestors (#319)
+it("each hit says when its document changed, its Connection and the titles of its ancestors", async () => {
+  const deps = makeTestDeps();
+  const { owner, launchId } = await twoRooms(deps);
+  const { notion, drive } = await connectedCollectionInRoom(deps, owner, launchId);
+  deps.libraryIndex.addNode(notion, { id: "page-product", title: "Product", kind: "notion_page" });
+  deps.libraryIndex.addDocument(notion, {
+    documentId: "page-launch",
+    title: "Launch plan",
+    text: "We ship on Friday.",
+    parents: ["page-launch", "page-product"],
+    updatedAt: new Date("2026-10-20T10:00:00.000Z"),
+  });
+  deps.libraryIndex.addDocument(drive, { documentId: "doc-budget", title: "Budget", text: "Paid on Friday." });
+
+  const searched = await search(deps, owner, launchId, "Friday");
+
+  expect(
+    searched.kind === "found" &&
+      searched.hits
+        .map((hit) => ({ title: hit.title, updatedAt: hit.updatedAt, connection: hit.connection, path: hit.path }))
+        .sort((a, b) => a.title.localeCompare(b.title)),
+  ).toEqual([
+    {
+      title: "Budget",
+      updatedAt: new Date("2026-10-01T09:00:00.000Z"),
+      connection: "Google Drive (agora-admin@acme.test)",
+      path: [],
+    },
+    {
+      title: "Launch plan",
+      updatedAt: new Date("2026-10-20T10:00:00.000Z"),
+      connection: "Notion (Product wiki)",
+      path: ["Product"],
+    },
+  ]);
 });
