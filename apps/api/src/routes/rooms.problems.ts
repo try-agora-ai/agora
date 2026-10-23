@@ -1,3 +1,4 @@
+import { toPublicId } from "@agora/contracts";
 import type {
   addRoomAgent,
   addRoomMember,
@@ -142,6 +143,15 @@ export function roomCollectionProblem(error: RoomCollectionError): ProblemInput<
         code: "already_a_member",
         title: "Already in the Room",
         detail: "The Room already uses this Collection.",
+      };
+    // #301: the admin sees who needs access first; the web names them from `userIds`.
+    case "members_without_access":
+      return {
+        status: 409,
+        code: "members_without_access",
+        title: "Members without access",
+        detail: `${error.userIds.length === 1 ? "A member" : `${error.userIds.length} members`} of the Room cannot read this Collection.`,
+        userIds: error.userIds.map((userId) => toPublicId("user", userId)),
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;

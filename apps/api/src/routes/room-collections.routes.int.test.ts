@@ -46,8 +46,8 @@ async function ownerOf(app: App, deps: TestDeps, account: typeof ada, name: stri
 }
 
 /**
- * Ada owns Acme and the Collection Sales playbook, with a grant to Bea; Bea is the admin of Launch, and Cal an ordinary
- * member of it.
+ * Ada owns Acme and the Collection Sales playbook, with a grant to Bea and to Cal; Bea is the admin of Launch, and Cal
+ * an ordinary member of it. Since #301 a Collection is linked only when every active member of the Room reads it.
  */
 async function scenario(app: App, deps: TestDeps) {
   const owner = await ownerOf(app, deps, ada, "Acme");
@@ -73,9 +73,10 @@ async function scenario(app: App, deps: TestDeps) {
     201,
     CollectionResponse,
   );
-  expect((await send(app, owner.session, "PUT", `/collections/${collection.id}/grants/${admin.userId}`)).status).toBe(
-    204,
-  );
+  for (const person of [admin, member]) {
+    const granted = await send(app, owner.session, "PUT", `/collections/${collection.id}/grants/${person.userId}`);
+    expect(granted.status).toBe(204);
+  }
   return { owner, admin, member, roomId: room.id, collectionId: collection.id };
 }
 
@@ -96,7 +97,7 @@ it("an admin with a grant links a Collection: 201 with the event, the members re
   const event = await expectJson(await link(app, admin.session, roomId, collectionId), 201, RoomEvent);
   expect({ type: event.type, payload: event.payload }).toEqual({
     type: "collection.added",
-    payload: { collectionId, name: "Sales playbook" },
+    payload: { collectionId, name: "Sales playbook", permissionsVersion: 1 },
   });
 
   const [frame] = await sse.events(1);
@@ -255,4 +256,37 @@ it("the Room's Collections and the ones to add say the kinds of Connection of th
   expect(
     offered.collections.map(({ name, connectionKinds, itemCount }) => ({ name, connectionKinds, itemCount })),
   ).toEqual([{ name: "Sales playbook", connectionKinds: ["google_drive"], itemCount: 1 }]);
+});
+
+// fails if: a link that would leave an active member without access is not answered 409 members_without_access with
+// who lacks it (by public id), the answer does not follow the contract, it still writes the link, or a person of
+// another workspace learns about the Room from it instead of a 404
+it("a link with an active member without access answers 409 members_without_access with the member; outsiders get 404", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, admin, member, roomId, collectionId } = await scenario(app, deps);
+  const dan = await signIn(deps, "google", { subject: "google-dan", email: "dan@acme.test", name: "Dan" });
+  await joinWorkspace(deps, dan, owner.workspaceId, "member");
+  const danId = await userIdOf(app, dan);
+  const added = await send(app, admin.session, "POST", `/rooms/${roomId}/members`, {
+    eventId: nextEventId(),
+    userId: danId,
+  });
+  expect(added.status).toBe(201);
+  const outsider = await ownerOf(app, deps, zed, "Globex");
+
+  const refused = await expectJson(await link(app, admin.session, roomId, collectionId), 409, Problem);
+  expect({ code: refused.code, userIds: refused.userIds }).toEqual({
+    code: "members_without_access",
+    userIds: [danId],
+  });
+  expect((await expectJson(await link(app, outsider.session, roomId, collectionId), 404, Problem)).code).toBe(
+    "not_found",
+  );
+  const listed = await expectJson(
+    await app.request(`/rooms/${roomId}/collections`, { headers: member.session }),
+    200,
+    RoomCollectionListResponse,
+  );
+  expect(listed.collections).toEqual([]);
 });
