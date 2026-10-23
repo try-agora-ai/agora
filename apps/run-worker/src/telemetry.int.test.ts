@@ -539,6 +539,8 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
               source_url: "https://www.notion.so/acme/launch-plan",
               source_kind: "notion",
               chunk_offset: 0,
+              updated_at_ms: 1_760_000_000_000,
+              path: ["zzcanary-path"],
             },
           ],
         }),
@@ -557,11 +559,12 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
 
 // fails if: a call of the agent's search leaves no span with the tool, its count of results and the run's id, its log
 // line lacks them, its calls are not counted, or the query, a chunk or a title reaches the telemetry or the logs
-// (#250, ADR-0014)
+// (#250, ADR-0014); or the span lacks the top-k of gpt-4.1 and the cut by time, or the place of the chunk reaches the
+// telemetry (#319)
 it("a search of the agent leaves a span, a log line and a count, never the query, a chunk nor a title", async () => {
   const query = "zzcanary-search-query";
   const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
-    { kind: "tool_call", name: "search_library", args: { query }, usage: { input: 100, output: 10 } },
+    { kind: "tool_call", name: "search_library", args: { query, period: "1w" }, usage: { input: 100, output: 10 } },
     { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
   );
   const { dataSourceId } = await collectionInRoom(deps, owner, roomId, {
@@ -585,6 +588,8 @@ it("a search of the agent leaves a span, a log line and a count, never the query
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.name": "search_library",
       "agora.tool.result_count": 1,
+      "agora.tool.top_k": 32,
+      "agora.tool.time_cut": true,
       "agora.run.id": runId,
     },
   });
@@ -602,6 +607,8 @@ it("a search of the agent leaves a span, a log line and a count, never the query
   expect(core.searches.map((search) => search.authorization)).toEqual([`Bearer ${CORE_TOKEN}`]);
   expect(JSON.stringify(core.searches)).toContain(query);
   expect(JSON.stringify(openai.requests)).toContain("zzcanary-chunk-text");
+  expect(JSON.stringify(openai.requests)).toContain("zzcanary-path");
+  expect(JSON.stringify(core.searches)).toContain("updated_after_ms");
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);

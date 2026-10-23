@@ -4,6 +4,30 @@ import { z } from "zod";
 
 const ms = (fallback: number) => z.coerce.number().int().min(1).max(2_147_483_647).default(fallback);
 
+/** #319: the Core takes between 1 and 100 chunks in a search. */
+const topK = z.coerce.number().int().min(1).max(100);
+
+/**
+ * #319, ADR-0048: how many chunks a search asks for on each model, as `model=k` separated by commas: Dust's
+ * `recommendedTopK` for the same models, 32 chunks of up to 512 tokens, 16 384 tokens a search.
+ */
+const SEARCH_TOP_K_BY_MODEL = "gpt-5=32,gpt-5-mini=32,gpt-4.1=32";
+
+/** `model=k,model=k` as a record; a pair that is not one, a k out of range or a model twice is refused. */
+const topKByModel = z.string().transform((text, context) => {
+  const byModel: Record<string, number> = {};
+  for (const pair of text.split(",")) {
+    const [model = "", k = "", ...rest] = pair.split("=").map((part) => part.trim());
+    const parsed = topK.safeParse(k);
+    if (model === "" || rest.length > 0 || !parsed.success || Object.hasOwn(byModel, model)) {
+      context.addIssue({ code: "custom", message: "expected model=k pairs, k from 1 to 100, each model once" });
+      return z.NEVER;
+    }
+    byModel[model] = parsed.data;
+  }
+  return byModel;
+});
+
 const WorkerEnv = z.object({
   /** ADR-0004: the worker and the API are one service for data, through @agora/domain: the same database. */
   API_DATABASE_URL: z.string().min(1),
@@ -68,6 +92,12 @@ const WorkerEnv = z.object({
   RUN_MAX_DURATION_MS: ms(2_700_000),
   /** #18 decision: the budget of the conversation sent to the model, in tokens. */
   RUN_CONTEXT_TOKENS: z.coerce.number().int().min(1).default(16_000),
+  /**
+   * #319: how many chunks a search asks for on a model RUN_SEARCH_TOP_K_BY_MODEL does not name: half of what the
+   * known ones get, as Dust gives 16 to its model of small context (ADR-0048).
+   */
+  RUN_SEARCH_TOP_K: topK.default(16),
+  RUN_SEARCH_TOP_K_BY_MODEL: topKByModel.prefault(SEARCH_TOP_K_BY_MODEL),
   /** A run queued or working longer than this raises the alert "run stuck". */
   RUN_STUCK_AFTER_MS: ms(600_000),
   RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
@@ -134,6 +164,7 @@ export function loadConfig(env: Env = process.env) {
       modelMaxAttempts: parsed.RUN_MODEL_MAX_ATTEMPTS,
       modelRetryInitialMs: parsed.RUN_MODEL_RETRY_INITIAL_MS,
       contextTokens: parsed.RUN_CONTEXT_TOKENS,
+      searchTopK: { fallback: parsed.RUN_SEARCH_TOP_K, byModel: parsed.RUN_SEARCH_TOP_K_BY_MODEL },
       limits: {
         maxSteps: parsed.RUN_MAX_STEPS,
         maxActiveMs: parsed.RUN_MAX_ACTIVE_MS,

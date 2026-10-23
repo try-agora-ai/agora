@@ -10,8 +10,8 @@ const required = {
 // fails if: the starting values of #18 (items 9 and 11), of #20 (the limits, and 4 attempts waiting from 2 seconds),
 // of #22 (the daily cost alert) and of #37 (60 seconds of a silent stream) are not the ones the worker runs with when
 // nothing is set, or a run left queued without its workflow waits longer than a few seconds to be launched again
-// (ADR-0034)
-it("with only the required variables, a run uses the starting values of #18, #20, #22 and #37", () => {
+// (ADR-0034), or a search does not ask for 32 chunks on the models the worker knows and 16 on any other (#319, ADR-0048)
+it("with only the required variables, a run uses the starting values of #18, #20, #22, #37 and #319", () => {
   expect(loadConfig(required)).toEqual({
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
     redisUrl: "redis://cache.internal:6379",
@@ -30,12 +30,30 @@ it("with only the required variables, a run uses the starting values of #18, #20
       modelMaxAttempts: 4,
       modelRetryInitialMs: 2_000,
       contextTokens: 16_000,
+      searchTopK: { fallback: 16, byModel: { "gpt-5": 32, "gpt-5-mini": 32, "gpt-4.1": 32 } },
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       maxDurationMs: 2_700_000,
       permissionsMaxRedos: 2,
       dailyCostAlertMicroUsd: 20_000_000,
     },
   });
+});
+
+// fails if: the number of chunks of a search is not read by model from the environment, or a list the worker cannot
+// read starts it with numbers nobody chose (#319)
+it("reads how many chunks a search asks for, by model and for any other, from the environment", () => {
+  const config = loadConfig({
+    ...required,
+    RUN_SEARCH_TOP_K: "12",
+    RUN_SEARCH_TOP_K_BY_MODEL: "gpt-5=40, gpt-4.1=24",
+  });
+
+  expect(config.run.searchTopK).toEqual({ fallback: 12, byModel: { "gpt-5": 40, "gpt-4.1": 24 } });
+  for (const broken of ["gpt-5", "gpt-5=0", "gpt-5=101", "gpt-5=32,gpt-5=16", "=32"]) {
+    expect(() => loadConfig({ ...required, RUN_SEARCH_TOP_K_BY_MODEL: broken })).toThrow(
+      "RUN_SEARCH_TOP_K_BY_MODEL is invalid",
+    );
+  }
 });
 
 // fails if: the worker starts without the model's key or the database, or the error does not name what is missing

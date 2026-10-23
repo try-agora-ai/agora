@@ -53,6 +53,9 @@ export const ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS = "agora.run.context_section.
 export const GEN_AI_OPERATION_EXECUTE_TOOL = "execute_tool";
 export const ATTR_GEN_AI_TOOL_NAME = "gen_ai.tool.name";
 export const ATTR_AGORA_TOOL_RESULT_COUNT = "agora.tool.result_count";
+/** #319: how many chunks a search asked the Core for, and whether it was cut by time; never the period itself. */
+export const ATTR_AGORA_TOOL_TOP_K = "agora.tool.top_k";
+export const ATTR_AGORA_TOOL_TIME_CUT = "agora.tool.time_cut";
 /** A tool's name: an identifier of our code (`search_library`). */
 export const TOOL_NAME = /^[a-z][a-z0-9_]*$/;
 
@@ -221,9 +224,12 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_AGORA_GEN_AI_COST_USD,
   ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
-  // A tool's call: which tool and how many results; never the query nor what it read (#250).
+  // A tool's call: which tool and how many results; never the query nor what it read (#250). A search's top-k and
+  // whether it was cut by time (#319).
   ATTR_GEN_AI_TOOL_NAME,
   ATTR_AGORA_TOOL_RESULT_COUNT,
+  ATTR_AGORA_TOOL_TOP_K,
+  ATTR_AGORA_TOOL_TIME_CUT,
 ]);
 
 /** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */

@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
-import { collectionInRoom } from "../../testing/library.ts";
+import { collectionInRoom, connectedCollectionInRoom } from "../../testing/library.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { unlinkCollection } from "../library/index.ts";
 import { changeRunState } from "./change-run-state.ts";
@@ -11,6 +11,7 @@ import { generateRunReply } from "./generate-run-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import type { RunLimits } from "./run-budget.ts";
+import type { SearchTopK } from "./tool-gateway.ts";
 
 // #250: the run's tools, as the Tool Gateway builds them: `search_library` only in a Room with a Collection, each
 // chunk under a ref of the run, and each call to a tool a step of the run's limits (ADR-0036).
@@ -21,10 +22,20 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
 const LIMITS: RunLimits = { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 };
 
-const generate = (deps: TestDeps, agentRuntime: FakeAgentRuntime, auth: AuthContext, runId: string, limits = LIMITS) =>
+const TOP_K: SearchTopK = { fallback: 8, byModel: {} };
+
+const generate = (
+  deps: TestDeps,
+  agentRuntime: FakeAgentRuntime,
+  auth: AuthContext,
+  runId: string,
+  limits = LIMITS,
+  searchTopK = TOP_K,
+) =>
   generateRunReply({ ...deps, agentRuntime }, auth, {
     runId,
     contextTokens: 1000,
+    searchTopK,
     signal: new AbortController().signal,
     limits,
     spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
@@ -33,9 +44,14 @@ const generate = (deps: TestDeps, agentRuntime: FakeAgentRuntime, auth: AuthCont
     onProgress: () => undefined,
   });
 
-/** Ada's Room with Atlas and a run queued for her request. */
-async function queuedRun(deps: TestDeps) {
-  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas when do we ship?");
+/** Ada's Room with Atlas, on `model`, and a run queued for her request. */
+async function queuedRun(deps: TestDeps, model?: string) {
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(
+    deps,
+    ada,
+    "@Atlas when do we ship?",
+    model === undefined ? {} : { model },
+  );
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");
   return { owner, roomId, runId: run.runId };
@@ -242,4 +258,111 @@ it("a chunk whose source gives an address that is not http or https is cited wit
   const reply = await generate(deps, runtime, owner, runId);
 
   expect(reply.ok && reply.value.kind === "finished" && reply.value.sources?.map((s) => s.sourceUrl)).toEqual([null]);
+});
+
+// fails if: the number of chunks a search asks for is not the one configured for the run's model, or a model with no
+// number of its own does not get the default (#319)
+it.each([
+  ["test-small", 3],
+  ["test-large", 8],
+])("a run on %s searches for the number of chunks configured for it, %i", async (model, topK) => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps, model);
+  await collectionInRoom(deps, owner, roomId, launchPlan);
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "ship" }, () => "Friday.");
+
+  await generate(deps, runtime, owner, runId, LIMITS, { fallback: 8, byModel: { "test-small": 3 } });
+
+  expect(deps.libraryIndex.searches.map((search) => search.topK)).toEqual([topK]);
+});
+
+/** Two documents with the same text: one edited at its source a month before the clock, the other two days before. */
+const twoVersions = {
+  name: "Launch",
+  source: { name: "Acme Notion", kind: "notion" as const },
+  documents: [
+    {
+      documentId: "page-old",
+      title: "Launch plan, November",
+      text: "We ship on Friday.",
+      updatedAt: new Date("2025-12-01T10:00:00.000Z"),
+    },
+    {
+      documentId: "page-new",
+      title: "Launch plan, December",
+      text: "We ship on Friday.",
+      updatedAt: new Date("2025-12-30T10:00:00.000Z"),
+    },
+  ],
+};
+
+const titlesIn = (output: string) => [...output.matchAll(/title="([^"]+)"/g)].map((match) => match[1]);
+
+// fails if: the period the agent asks for is not turned into a cut of the Core's filter one week before the clock, so
+// "since last week" also brings the older document (#319)
+it("a search for the last week finds only the document edited in it, and the Core gets the cut", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, twoVersions);
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "ship", period: "1w" }, (output) =>
+    titlesIn(output).join(","),
+  );
+
+  const reply = await generate(deps, runtime, owner, runId);
+
+  expect(reply.ok && reply.value.kind === "finished" && reply.value.text).toBe("Launch plan, December");
+  expect(deps.libraryIndex.searches.map((search) => search.updatedAfter)).toEqual([
+    new Date("2025-12-25T00:00:00.000Z"),
+  ]);
+});
+
+// fails if: a search without a period is cut anyway, or a period the tool cannot read searches every date
+it.each([
+  [undefined, "Launch plan, December,Launch plan, November", 1],
+  ["last week", "The period is not valid", 0],
+])("a search with the period %s", async (period, said, searches) => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, twoVersions);
+  const args = period === undefined ? { query: "ship" } : { query: "ship", period };
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", args, (output) =>
+    output.startsWith("<chunk") ? titlesIn(output).sort().join(",") : output,
+  );
+
+  const reply = await generate(deps, runtime, owner, runId);
+
+  expect(reply.ok && reply.value.kind === "finished" && reply.value.text).toContain(said);
+  expect(deps.libraryIndex.searches).toHaveLength(searches);
+  expect(deps.libraryIndex.searches[0]?.updatedAfter).toBeUndefined();
+});
+
+// fails if: a chunk does not tell the model when its document changed and where it is, or that reaches the logs (#319)
+it("each chunk says when its document changed, its Connection and its path, and the logs say none of it", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await queuedRun(deps);
+  const { notion } = await connectedCollectionInRoom(deps, owner, roomId);
+  deps.libraryIndex.addNode(notion, { id: "page-zebrafolder", title: "Zebrafolder", kind: "notion_page" });
+  deps.libraryIndex.addDocument(notion, {
+    documentId: "page-launch",
+    title: "Launch plan",
+    text: "We ship on Friday.",
+    parents: ["page-launch", "page-zebrafolder"],
+    updatedAt: new Date("2025-12-30T10:00:00.000Z"),
+  });
+  let output = "";
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "ship" }, (read) => {
+    output = read;
+    return "Friday.";
+  });
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(output.split("\n")[0]?.replace(/ref="[a-z0-9]{3}"/, 'ref="…"')).toBe(
+    '<chunk ref="…" title="Launch plan" source="notion" updated="2025-12-30T10:00:00.000Z" ' +
+      'connection="Notion (Product wiki)" path="Zebrafolder">',
+  );
+  const logged = JSON.stringify(deps.logger.lines);
+  expect(logged).not.toContain("Zebrafolder");
+  expect(logged).not.toContain("Product wiki");
+  expect(logged).not.toContain("2025-12-30");
 });

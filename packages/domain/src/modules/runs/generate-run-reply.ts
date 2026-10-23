@@ -9,7 +9,7 @@ import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
-import { runTools } from "./tool-gateway.ts";
+import { runTools, type SearchTopK, topKFor } from "./tool-gateway.ts";
 
 /**
  * The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20); or that `signal`
@@ -68,6 +68,8 @@ export async function generateRunReply(
 type GenerateInput = {
   runId: string;
   contextTokens: number;
+  /** #319: how many chunks a search of the run asks for, by the run's model. */
+  searchTopK: SearchTopK;
   signal: AbortSignal;
   limits: RunLimits;
   spent: RunSpent;
@@ -106,6 +108,7 @@ async function generate(
   const { tools, instructions } = await runTools(deps, auth, {
     runId: input.runId,
     roomId: run.roomId,
+    topK: topKFor(input.searchTopK, context.value.model),
     received,
     permissionsVersion: run.permissionsVersion,
     onPermissionsChanged: (current) => {
