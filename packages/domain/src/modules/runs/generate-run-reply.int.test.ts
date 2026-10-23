@@ -4,7 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
-import { addRoomMember, postMessage, removeRoomAgent, removeRoomMember } from "../rooms/index.ts";
+import { addRoomMember, postMessage, removeRoomAgent, removeRoomMember, renameRoom } from "../rooms/index.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 
@@ -39,7 +39,20 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
   });
 
   expect(agentRuntime.calls).toEqual([
-    { systemPrompt: "Answer in one sentence.", model: "test-small", messages: ["[Ada]: @Atlas the secret is 42"] },
+    {
+      systemPrompt: [
+        "Context of this conversation:",
+        "- Today is Thursday, 2026-01-01. Every time here is in UTC.",
+        '- You are Atlas, an agent in the Room "General".',
+        "- In the Room: the people Ada; the agents Atlas.",
+        "- Each message below starts with the day and time it was written, then who wrote it.",
+        "",
+        "Answer in one sentence.",
+      ].join("\n"),
+      model: "test-small",
+      messages: ["[Thu 2026-01-01 00:00] [Ada]: @Atlas the secret is 42"],
+      contextSectionTokens: 68,
+    },
   ]);
   expect(reply).toEqual({
     ok: true,
@@ -116,4 +129,29 @@ it("an agent taken out of the Room before the model's turn is not called", async
 
   expect(reply).toEqual({ ok: false, error: { code: "agent_not_in_room" } });
   expect(agentRuntime.calls).toEqual([]);
+});
+
+// fails if: the Room's name, a member's name or a message, all now in the prompt (#315), reaches the logs
+it("nothing of the prompt is logged: not the Room's name, a member's name nor a message", async () => {
+  const deps = makeTestDeps();
+  const zz = { subject: "google-zz", email: "zz@acme.test", name: "Zzcanary Person" };
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, zz, "@Atlas zzcanary message");
+  const renamed = await renameRoom(deps, owner, { roomId, eventId: randomUUID(), name: "Zzcanary Room" });
+  if (!renamed.ok) throw new Error(renamed.error.code);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const agentRuntime = new FakeAgentRuntime().willReply("Done.", { inputTokens: 30, outputTokens: 12 });
+
+  const reply = await generateRunReply({ ...deps, agentRuntime }, owner, {
+    runId: run?.runId ?? "",
+    contextTokens: 1000,
+    signal: new AbortController().signal,
+    ...budget,
+  });
+
+  expect(reply.ok && reply.value.kind).toBe("finished");
+  const prompt = JSON.stringify(agentRuntime.calls);
+  expect(["Zzcanary Room", "Zzcanary Person", "zzcanary message"].filter((canary) => !prompt.includes(canary))).toEqual(
+    [],
+  );
+  expect(JSON.stringify(deps.logger.lines).toLowerCase()).not.toContain("zzcanary");
 });
