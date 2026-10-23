@@ -45,8 +45,9 @@ const stoppedNotice = (agentName: string) => `${agentName} was stopped before fi
  * #305, G5: the gate decides under the Room's lock, where it compares the version of the Room's permissions with
  * `permissionsVersion`, the one the reply's generation began with (G0), which travels with its text; a reply generated
  * with another one writes nothing and answers `permissions_changed`. The version moves only under that lock
- * (ADR-0053), so the reply enters with the version it was generated with or not at all. Without it, the reply is the
- * run's last generation's, as the text of a cancelled run (#37) or a run begun before #305: the run's version is its.
+ * (ADR-0053), so the reply enters with the version it was generated with or not at all. The partial text of a
+ * cancelled run (#37) carries its generation's too. Without one, the post was scheduled by a workflow from before the
+ * version travelled with the text, or by a run begun before #305, and the run's version is taken, as it was.
  *
  * #250: `sources` are the chunks the run's searches gave the model, under their refs. Each mark of one of them in the
  * text becomes a citation of the message, and the mark points at its number; a mark of a ref the run did not

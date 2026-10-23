@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { agentQueueWorkflowId, RUN_TASK_QUEUE, type RunRequest, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
@@ -10,6 +11,7 @@ import {
   unlinkCollection,
 } from "@agora/domain";
 import { collectionInRoom, FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
+import { CancelledFailure } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -23,6 +25,9 @@ import { workflowsPath } from "../worker.ts";
 // model and a faked Core.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
+
+/** The workflow that schedules the post through the gate as the run's workflow did before `postGatedReplyV2`. */
+const beforeV2PostPath = fileURLToPath(new URL("../testing/before-v2-post.ts", import.meta.url));
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
@@ -236,12 +241,12 @@ it("an old attempt of the post, held past its timeout while the reply was redone
     workflowsPath,
     activities: {
       ...activities,
-      postGatedReply: async (...args: Parameters<typeof activities.postGatedReply>) => {
+      postGatedReplyV2: async (...args: Parameters<typeof activities.postGatedReplyV2>) => {
         posts++;
-        if (posts > 1) return activities.postGatedReply(...args);
+        if (posts > 1) return activities.postGatedReplyV2(...args);
         held.resolve();
         await release.promise;
-        const posted = activities.postGatedReply(...args);
+        const posted = activities.postGatedReplyV2(...args);
         posted.then(oldAttempt.resolve, oldAttempt.resolve);
         return posted;
       },
@@ -300,4 +305,96 @@ it("two generations of US$ 0.30 under a limit of US$ 0.50 end the run at its cos
   expect(end).toEqual({ outcome: "cost_limit" });
   expect(runtime.calls).toHaveLength(2);
   expect(await agentTexts(deps, owner, request.roomId)).toEqual([]);
+});
+
+// fails if: the partial text of a cancelled run is posted with the run's version of the Room's permissions, which an
+// attempt of G0 Temporal gave up on moved when it finished late, instead of the one its own generation began with
+it("a cancelled run's partial text, generated before a Collection left the Room, is not posted", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, collectionId } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willWriteUntilAborted("We ship on Friday.");
+  const activities = createActivities({ ...deps, agentRuntime: runtime }, defaultSettings());
+  // The first attempt of G0 waits for the test, past the 30 seconds Temporal gives it; the retry begins the generation.
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const oldAttempt = Promise.withResolvers<unknown>();
+  let begins = 0;
+  const worker = await Worker.create({
+    connection: env.nativeConnection,
+    namespace: env.namespace ?? "default",
+    taskQueue: RUN_TASK_QUEUE,
+    workflowsPath,
+    activities: {
+      ...activities,
+      beginGeneration: async (...args: Parameters<typeof activities.beginGeneration>) => {
+        begins++;
+        if (begins > 1) return activities.beginGeneration(...args);
+        held.resolve();
+        await release.promise;
+        const begun = activities.beginGeneration(...args);
+        begun.then(oldAttempt.resolve, oldAttempt.resolve);
+        return begun;
+      },
+    },
+  });
+
+  const result = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+    await held.promise;
+    // The retry of G0 recorded the Room's version, and the generation writes with it.
+    await runtime.partialWritten();
+    const unlinked = await unlinkCollection(deps, owner, {
+      roomId: request.roomId,
+      eventId: randomUUID(),
+      collectionId,
+    });
+    if (!unlinked.ok) throw new Error(unlinked.error.code);
+    // The old attempt records the Room's new version on the run, though no generation began with it.
+    release.resolve();
+    await oldAttempt.promise;
+    await expect
+      .poll(async () => (await handle.describe()).raw.pendingActivities?.[0]?.lastHeartbeatTime ?? null, {
+        timeout: 10_000,
+      })
+      .not.toBeNull();
+    await handle.cancel();
+    return handle.result().catch((error: unknown) => error);
+  });
+
+  expect(result).toMatchObject({ cause: expect.any(CancelledFailure) });
+  expect(await agentTexts(deps, owner, request.roomId)).toEqual([]);
+});
+
+// fails if: the worker reads the post of a workflow scheduled before `postGatedReplyV2` with the new arguments, so
+// an activity scheduled before the deploy fails on the new worker instead of posting
+it("a post through the gate scheduled with the arguments from before the generation's version still posts", async () => {
+  const deps = makeTestDeps();
+  const { request, owner } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime();
+  const activities = createActivities({ ...deps, agentRuntime: runtime }, defaultSettings());
+  await activities.markRunWorking(request);
+  await activities.beginGeneration(request);
+  const taskQueue = `before-v2-post-${randomUUID()}`;
+  const worker = await Worker.create({
+    connection: env.nativeConnection,
+    namespace: env.namespace ?? "default",
+    taskQueue,
+    workflowsPath: beforeV2PostPath,
+    activities,
+  });
+
+  const end = await worker.runUntil(
+    env.client.workflow
+      .execute("postGatedReplyBeforeV2", {
+        taskQueue,
+        workflowId: `before-v2-post-${request.runId}`,
+        args: [request, "We ship on Friday.", [], 0],
+      })
+      .catch((error: unknown) => error),
+  );
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(await agentTexts(deps, owner, request.roomId)).toEqual(["We ship on Friday."]);
 });

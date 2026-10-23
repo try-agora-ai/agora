@@ -92,6 +92,28 @@ const authOf = (request: RunRequest): AuthContext => ({
 /** The run's writing signal (#19, item 2), by the ids the request carries. */
 const writingOf = (request: RunRequest) => ({ roomId: request.roomId, agentId: request.agentId, runId: request.runId });
 
+/** #305, G5: both versions of the post through the gate; `reportEnd` reports the run that ended. */
+async function postThroughGate(
+  deps: ActivityDeps,
+  reportEnd: (request: RunRequest) => Promise<void>,
+  request: RunRequest,
+  reply: { text: string; sources: RetrievedSource[]; permissionsVersion?: number },
+  redoCount: number,
+): Promise<RunEnd | Redo> {
+  const posted = await postRunReply(deps, authOf(request), { runId: request.runId, ...reply });
+  if (!posted.ok) {
+    if (posted.error.code === "permissions_changed") {
+      markGateDecision({ decision: "redone", redoCount });
+      return { redo: "permissions_changed" };
+    }
+    throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
+  }
+  if (posted.value.outcome === "posted" && !posted.value.resent) markGateDecision({ decision: "released", redoCount });
+  if (posted.value.citations) recordReplyCitations(posted.value.citations);
+  await reportEnd(request);
+  return { outcome: posted.value.outcome };
+}
+
 export function createActivities(deps: ActivityDeps, settings: RunSettings) {
   /**
    * #22: the run just ended: its metrics, and the alert of its workspace's daily cost. #233: and how it ended, on the
@@ -129,27 +151,28 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
      * again. `redoCount`, the redos made before this post, goes on the post's span with the decision.
      *
      * `reply.permissionsVersion` is the one its own generation's G0 answered, never the run's: a redone generation
-     * moves the run's, and an attempt of this post Temporal already gave up on, finishing late, would match it. A
-     * workflow from before `POST_VERSION_PATCH` carries none, and the run's is taken, as it did.
+     * moves the run's, and an attempt of this post Temporal already gave up on, finishing late, would match it.
+     */
+    async postGatedReplyV2(
+      request: RunRequest,
+      reply: { text: string; sources: RetrievedSource[]; permissionsVersion: number },
+      redoCount: number,
+    ): Promise<RunEnd | Redo> {
+      return await postThroughGate(deps, reportEnd, request, reply, redoCount);
+    },
+
+    /**
+     * #305: the post as a workflow from before `POST_VERSION_PATCH` schedules it, with no version: the run's is taken,
+     * as it was. An activity scheduled before the deploy reaches this worker with these arguments. It goes with the
+     * runs started before that deploy, once none of them is open.
      */
     async postGatedReply(
       request: RunRequest,
-      reply: { text: string; sources: RetrievedSource[]; permissionsVersion?: number },
+      text: string,
+      sources: RetrievedSource[],
       redoCount: number,
     ): Promise<RunEnd | Redo> {
-      const posted = await postRunReply(deps, authOf(request), { runId: request.runId, ...reply });
-      if (!posted.ok) {
-        if (posted.error.code === "permissions_changed") {
-          markGateDecision({ decision: "redone", redoCount });
-          return { redo: "permissions_changed" };
-        }
-        throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
-      }
-      if (posted.value.outcome === "posted" && !posted.value.resent)
-        markGateDecision({ decision: "released", redoCount });
-      if (posted.value.citations) recordReplyCitations(posted.value.citations);
-      await reportEnd(request);
-      return { outcome: posted.value.outcome };
+      return await postThroughGate(deps, reportEnd, request, { text, sources }, redoCount);
     },
 
     /** The run works, and the Room sees its agent writing. */
@@ -178,9 +201,17 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     /**
      * #37: the run's workflow was cancelled while it worked. What the agent had written enters the Room with the
      * notice, or, with nothing written, the run ends with nothing posted; either way it ends cancelled.
+     *
+     * #305, G5: `permissionsVersion` is the one the generation that wrote `text` began with, never the run's, which an
+     * attempt of G0 Temporal gave up on may still move. A workflow from before `POST_VERSION_PATCH` passes none, and
+     * the run's is taken, as it was.
      */
-    async endCancelledRun(request: RunRequest, text: string): Promise<RunEnd> {
-      const ended = await endCancelledRun(deps, authOf(request), { runId: request.runId, text });
+    async endCancelledRun(request: RunRequest, text: string, permissionsVersion?: number): Promise<RunEnd> {
+      const ended = await endCancelledRun(deps, authOf(request), {
+        runId: request.runId,
+        text,
+        ...(permissionsVersion !== undefined && { permissionsVersion }),
+      });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The cancelled run could not end", ended.error.code);
       await reportEnd(request);
       return { outcome: ended.value.outcome };

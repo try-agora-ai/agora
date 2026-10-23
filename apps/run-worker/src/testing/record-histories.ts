@@ -104,10 +104,14 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
     },
     postReply: async () => ({ outcome: "posted" }),
     beginGeneration: async () => ({ permissionsVersion: 1 }),
-    postGatedReply: async (request) => {
+    postGatedReplyV2: async (request) => {
       const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
       const changes = scenario.kind === "redone" ? scenario.changes - 1 : 0;
       return count(posts, request.runId) <= changes ? { redo: "permissions_changed" } : { outcome: "posted" };
+    },
+    // Only a run started before `postGatedReplyV2` schedules it, and none is recorded here.
+    postGatedReply: async () => {
+      throw new Error("A run recorded now posts through postGatedReplyV2");
     },
     endCancelledRun: async () => ({ outcome: "partial_posted" }),
     endRun: async (_request, outcome) => ({ outcome }),

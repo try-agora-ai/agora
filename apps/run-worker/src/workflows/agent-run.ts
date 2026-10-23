@@ -17,7 +17,7 @@ import type { RunActivities, RunEnd } from "../activities/index.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
-const { markRunWorking, postReply, endRun, endCancelledRun, beginGeneration, postGatedReply } =
+const { markRunWorking, postReply, endRun, endCancelledRun, beginGeneration, postGatedReply, postGatedReplyV2 } =
   proxyActivities<RunActivities>({
     startToCloseTimeout: "30 seconds",
   });
@@ -36,8 +36,9 @@ const RUN_OUTCOMES_PATCH = "run-outcomes-37";
 const PERMISSIONS_GATE_PATCH = "permissions-gate-305";
 
 /**
- * #305, the review's first round: the post carries the version its generation's G0 answered, with the reply, instead
- * of the run's, which the next G0 moves. A run started before keeps posting with the run's.
+ * #305, the review's first and second rounds: the post (`postGatedReplyV2`) and the partial text of a cancelled run
+ * carry the version their generation's G0 answered, instead of the run's, which a later G0, or an attempt of one
+ * Temporal gave up on, moves. A run started before keeps posting with the run's, by `postGatedReply`.
  */
 const POST_VERSION_PATCH = "post-generation-version-305";
 
@@ -79,8 +80,10 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
   if (!patched(RUN_OUTCOMES_PATCH)) return runBefore37(request);
   if (!patched(PERMISSIONS_GATE_PATCH)) return runBefore305(request);
   const carriesVersion = patched(POST_VERSION_PATCH);
-  // #37: the text of a turn the workflow's cancellation stopped, posted once the run is cancelled.
+  // #37: the text of a turn the workflow's cancellation stopped, posted once the run is cancelled; #305: with the
+  // version its generation began with.
   let partial = "";
+  let partialVersion: number | undefined;
   try {
     const settings = await runSettings();
     const generateReply = modelTurn(settings);
@@ -99,13 +102,13 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
       for (let redoCount = 0; ; redoCount++) {
         let generated: Awaited<ReturnType<typeof generateReply>>;
         // #305, G5: the version this generation began with, posted with its reply.
-        let generatedWith: { permissionsVersion?: number } = {};
+        let generatedWith: number | undefined;
         try {
           generated = await net.run(async () => {
             // #305, G0: each generation begins with the Room's version of its permissions recorded on the run.
             const begun = await beginGeneration(request);
             // Before the patch, G0 answered nothing.
-            if (carriesVersion) generatedWith = { permissionsVersion: begun.permissionsVersion };
+            if (carriesVersion) generatedWith = begun.permissionsVersion;
             return generateReply(request, { keepPartial: true });
           });
         } catch (error) {
@@ -118,6 +121,7 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
           // and what it wrote stays out of the Room, as for every failure (ADR-0036).
           if (!workflowCancelled()) return await settled(() => endRun(request, "timeout"));
           partial = generated.text;
+          partialVersion = generatedWith;
           throw new CancelledFailure("The run was cancelled");
         }
         if (generated.kind === "ended") return await settled(() => endRun(request, generated.outcome));
@@ -126,7 +130,12 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
         if (generated.kind !== "permissions_changed") {
           // #250: with what it cites; #305: through the gate, which may answer that the Room's permissions changed.
           const { text, sources = [] } = generated;
-          const posted = await settled(() => postGatedReply(request, { text, sources, ...generatedWith }, redoCount));
+          const permissionsVersion = generatedWith;
+          const posted = await settled(() =>
+            permissionsVersion === undefined
+              ? postGatedReply(request, text, sources, redoCount)
+              : postGatedReplyV2(request, { text, sources, permissionsVersion }, redoCount),
+          );
           if (!("redo" in posted)) return posted;
         }
         // #305 (P2 of epic #3): the Room's permissions changed while it worked. The Room still sees the agent
@@ -144,7 +153,9 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
     // run may still be queued, cancelled before it started working.
     await CancellationScope.nonCancellable(async () => {
       await markRunWorking(request);
-      await endCancelledRun(request, partial);
+      await (partialVersion === undefined
+        ? endCancelledRun(request, partial)
+        : endCancelledRun(request, partial, partialVersion));
     });
     // The workflow ends cancelled, as Temporal was asked.
     throw error;

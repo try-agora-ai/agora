@@ -104,6 +104,7 @@ const postingActivities: RunActivities = {
   postReply: async () => ({ outcome: "posted" }),
   beginGeneration: async () => ({ permissionsVersion: 1 }),
   postGatedReply: async () => ({ outcome: "posted" }),
+  postGatedReplyV2: async () => ({ outcome: "posted" }),
   endCancelledRun: async () => ({ outcome: "partial_posted" }),
   endRun: async (_request, outcome) => ({ outcome }),
 };
