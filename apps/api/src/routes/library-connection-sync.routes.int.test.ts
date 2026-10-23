@@ -1,4 +1,6 @@
 import {
+  ConnectionChildListResponse,
+  ConnectionDocumentListResponse,
   ConnectionRootListResponse,
   ConnectionSyncResponse,
   fromPublicId,
@@ -104,6 +106,7 @@ it("an Owner lists the roots, selects one and reads the sync it started", async 
     startedAt: "2026-01-01T00:00:00.000Z",
     finishedAt: null,
     errorCode: null,
+    needsReconnectingSince: null,
   };
   expect(selected).toEqual(syncing);
   expect(read).toEqual(syncing);
@@ -265,4 +268,129 @@ it("an Owner of another workspace gets 404 for the roots, the selection and the 
     expect((await expectJson(response, 404, Problem)).code).toBe("not_found");
   }
   expect(deps.librarySources.connectors).toEqual([]);
+});
+
+const children = (app: App, session: Headers, connection: string, node: { id: string; kind: string }) =>
+  app.request(
+    `/library/connections/${connection}/children?${new URLSearchParams({ nodeId: node.id, kind: node.kind })}`,
+    {
+      headers: session,
+    },
+  );
+const documents = (app: App, session: Headers, connection: string, query: Record<string, string>) =>
+  app.request(`/library/connections/${connection}/documents?${new URLSearchParams(query)}`, { headers: session });
+
+// fails if: the choice of what to sync cannot open a root into what is under it, a member opens it, or an Owner of
+// another workspace learns the Connection exists (#298)
+it("an Owner opens a root into what is under it; a member is refused, and another workspace gets 404", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner.session, grace);
+  const other = await ownerOf(app, deps, linus, "Globex");
+  const connection = await connectNotion(app, deps, owner.session);
+  const holidays = { id: "notion-0f3c1e2a-3333-4c1a-9a1e-000000000003", kind: "page" as const, title: "Holidays" };
+  deps.librarySources.willListChildren(fromPublicId("connection", connection) ?? "", handbook.id, [holidays, tasks]);
+
+  const opened = await expectJson(
+    await children(app, owner.session, connection, handbook),
+    200,
+    ConnectionChildListResponse,
+  );
+  const refused = await expectJson(await children(app, member.session, connection, handbook), 403, Problem);
+  const elsewhere = await expectJson(await children(app, other.session, connection, handbook), 404, Problem);
+  const unseen = await expectJson(
+    await children(app, owner.session, connection, { id: "notion-0f3c1e2a-9999-4c1a-9a1e-000000000009", kind: "page" }),
+    404,
+    Problem,
+  );
+
+  expect(opened).toEqual({ children: [holidays, tasks] });
+  expect([refused.code, elsewhere.code, unseen.code]).toEqual(["forbidden", "not_found", "node_not_found"]);
+});
+
+// fails if: the Connection's page cannot list its cut and skipped documents by name and the place they sit in, page by
+// page, a member reads them, or an Owner of another workspace learns the Connection exists (#298)
+it("an Owner reads the cut and the skipped of a Connection, named by the Core, page by page; others are refused", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner.session, grace);
+  const other = await ownerOf(app, deps, linus, "Globex");
+  const connection = await connectNotion(app, deps, owner.session);
+  await expectJson(await roots(app, owner.session, connection), 200, ConnectionRootListResponse);
+  const me = await expectJson(await app.request("/me", { headers: owner.session }), 200, MeResponse);
+  const dataSourceId = await deps.libraryIndex.ensureDataSource(
+    fromPublicId("workspace", me.workspace?.id ?? "") ?? "",
+    {
+      connectionId: connection,
+      name: "Notion",
+      kind: "notion",
+    },
+  );
+  const page = (n: number) => `notion-0f3c1e2a-4444-4c1a-9a1e-00000000000${n}`;
+  deps.libraryIndex.addNode(dataSourceId, { id: handbook.id, title: "Handbook", kind: "page" });
+  deps.libraryIndex.addNode(dataSourceId, {
+    id: page(1),
+    title: "All-hands 2025",
+    kind: "page",
+    parentId: handbook.id,
+  });
+  deps.libraryIndex.addNode(dataSourceId, { id: page(2), title: "API reference", kind: "page", parentId: handbook.id });
+  deps.librarySources.willListDocuments(fromPublicId("connection", connection) ?? "", [
+    { id: page(1), kind: "page", parentId: handbook.id, name: null, reason: "cut" },
+    { id: page(2), kind: "page", parentId: handbook.id, name: null, reason: "cut" },
+    { id: page(3), kind: "page", parentId: null, name: null, reason: "cut" },
+  ]);
+
+  const first = await expectJson(
+    await documents(app, owner.session, connection, { list: "cut", limit: "2" }),
+    200,
+    ConnectionDocumentListResponse,
+  );
+  const second = await expectJson(
+    await documents(app, owner.session, connection, { list: "cut", limit: "2", after: first.nextCursor ?? "" }),
+    200,
+    ConnectionDocumentListResponse,
+  );
+  const skipped = await expectJson(
+    await documents(app, owner.session, connection, { list: "skipped" }),
+    200,
+    ConnectionDocumentListResponse,
+  );
+  const refused = await expectJson(await documents(app, member.session, connection, { list: "cut" }), 403, Problem);
+  const elsewhere = await expectJson(await documents(app, other.session, connection, { list: "cut" }), 404, Problem);
+
+  expect(first.documents).toEqual([
+    { id: page(1), kind: "page", title: "All-hands 2025", parentTitle: "Handbook", reason: "cut" },
+    { id: page(2), kind: "page", title: "API reference", parentTitle: "Handbook", reason: "cut" },
+  ]);
+  expect(second).toEqual({
+    documents: [{ id: page(3), kind: "page", title: null, parentTitle: null, reason: "cut" }],
+    nextCursor: null,
+  });
+  expect(skipped).toEqual({ documents: [], nextCursor: null });
+  expect([refused.code, elsewhere.code]).toEqual(["forbidden", "not_found"]);
+});
+
+// fails if: a Connection that needs reconnecting does not say since when (#298)
+it("a Connection that needs reconnecting says since when", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const connection = await connectNotion(app, deps, owner.session);
+  await expectJson(await roots(app, owner.session, connection), 200, ConnectionRootListResponse);
+  deps.librarySources.needReconnecting(
+    fromPublicId("connection", connection) ?? "",
+    "provider_unauthorized",
+    new Date("2026-10-16T11:02:00.000Z"),
+  );
+
+  const read = await expectJson(await sync(app, owner.session, connection), 200, ConnectionSyncResponse);
+
+  expect(read).toMatchObject({
+    connectionState: "needs_reconnecting",
+    reconnectReason: "provider_unauthorized",
+    needsReconnectingSince: "2026-10-16T11:02:00.000Z",
+  });
 });

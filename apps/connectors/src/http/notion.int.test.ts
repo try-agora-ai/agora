@@ -363,7 +363,8 @@ it("a 429 longer than the client waits is slept by the workflow, durably, and lo
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 6, failed: 0 });
 });
 
-// fails if: a page past the ceiling of text is not cut, or is not counted as cut in the state
+// fails if: a page past the ceiling of text is not cut, is not counted as cut in the state, or is not listed among the
+// cut (#298)
 it("a page past the ceiling of text is indexed cut, and counted among the cut in the state", async () => {
   const service = connectors();
   await ensureConnector(service);
@@ -378,6 +379,16 @@ it("a page past the ceiling of text is indexed cut, and counted among the cut in
   const bytes = (document?.sections ?? []).reduce((sum, section) => sum + Buffer.byteLength(section.content ?? ""), 0);
   expect(bytes).toBe(2_000_000);
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 1, truncated: 1 });
+  // #298: the Connection's page lists it by node, which the Core names; Notion's sync skips nothing.
+  const listed = async (list: string) =>
+    ConnectorsContract.DocumentListResponse.parse(
+      await (await service.app.request(`/v1/connectors/documents?${query()}&list=${list}`, { headers: auth })).json(),
+    );
+  expect(await listed("cut")).toEqual({
+    documents: [{ node_id: node(archive), kind: "page", parent_id: null, name: null, reason: "cut" }],
+    next_cursor: null,
+  });
+  expect(await listed("skipped")).toEqual({ documents: [], next_cursor: null });
 });
 
 // fails if: the roots are not those at the top of what the integration sees, or a root it does not see is selected
@@ -398,6 +409,34 @@ it("lists the roots the integration sees and refuses to select one it does not",
   expect(refused.status).toBe(422);
   expect(await refused.json()).toMatchObject({ code: "root_not_found" });
   expect(service.started.syncs).toEqual([]);
+});
+
+// fails if: the choice of what to sync cannot open a page to see the pages and databases under it, or another workspace
+// reads them through this connector (#298)
+it("opens a page into the pages and databases under it, a database into nothing, and only for its workspace", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  const children = (nodeId: string, kind: string, workspace = workspaceA) =>
+    service.app.request(`/v1/connectors/children?${query(workspace)}&node_id=${nodeId}&kind=${kind}`, {
+      headers: auth,
+    });
+
+  const handbook = await children(node(ACME.handbook), "page");
+  const holidays = await children(node(ACME.holidays), "page");
+  const tasks = await children(databaseNode(ACME.tasks), "database");
+  const other = await children(node(ACME.handbook), "page", workspaceB);
+
+  expect([handbook.status, holidays.status, tasks.status, other.status]).toEqual([200, 200, 200, 404]);
+  expect(ConnectorsContract.ChildListResponse.parse(await handbook.json())).toEqual({
+    children: [
+      { node_id: node(ACME.holidays), kind: "page", title: "Holidays" },
+      { node_id: databaseNode(ACME.tasks), kind: "database", title: "Tasks" },
+    ],
+  });
+  expect(ConnectorsContract.ChildListResponse.parse(await holidays.json())).toEqual({
+    children: [{ node_id: node(ACME.regional), kind: "page", title: "Regional holidays" }],
+  });
+  expect(ConnectorsContract.ChildListResponse.parse(await tasks.json())).toEqual({ children: [] });
 });
 
 // fails if: another workspace reads the roots or the sync of this workspace's connector, or selects for it

@@ -12,15 +12,20 @@ export type FileView = {
   status: "queued" | "indexed" | "truncated" | "failed";
   textBytes: number | null;
   failureCode: string | null;
+  /** #298: the API's user who sent it, bare; null for a file sent before it was kept. */
+  uploadedBy: string | null;
   createdAt: Date;
 };
 
-/** The files of a Connection, in its workspace only, with the state of each one's trip to the Core. */
+/**
+ * The files of a Connection, in its workspace only, with the state of each one's trip to the Core; with `fileIds`
+ * (#298), only those among them.
+ */
 export async function listFiles(
   deps: Pick<Deps, "db">,
-  input: { workspaceId: string; connectionId: string },
+  input: { workspaceId: string; connectionId: string; fileIds?: string[] | undefined },
 ): Promise<FileView[]> {
-  const rows = await findFilesOfConnection(deps.db, input.workspaceId, input.connectionId);
+  const rows = await findFilesOfConnection(deps.db, input.workspaceId, input.connectionId, input.fileIds);
   return rows.map(({ textCut, extractionFailureCode, status, failureCode, ...file }) => {
     // #249: the Core gave no text, so there is no upsert; the reason is the file's state.
     if (extractionFailureCode !== null) return { ...file, status: "failed", failureCode: extractionFailureCode };

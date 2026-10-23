@@ -3,6 +3,7 @@ import {
   InviteSentResponse,
   LibraryFileListResponse,
   LibraryFileResponse,
+  MemberResponse,
   MeResponse,
   Problem,
   WorkspaceResponse,
@@ -250,4 +251,56 @@ it("the log says a file was sent, with its size and type, and never its name nor
   const sent = deps.logger.lines.filter((line) => line.msg === "library file sent");
   expect(sent.map(({ sizeBytes, kind }) => ({ sizeBytes, kind }))).toEqual([{ sizeBytes: 29, kind: "md" }]);
   expect(JSON.stringify(deps.logger.lines)).not.toMatch(/canary/i);
+});
+
+// fails if: Files does not say who sent each file, nor who connected it with the first file and when; or another
+// workspace sees them (#298)
+it("each file says who sent it, Files says who connected it with the first file, and another workspace sees none", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const promoted = await memberOf(app, deps, owner.session, grace);
+  const graceId = (await expectJson(await app.request("/me", { headers: promoted.session }), 200, MeResponse)).user.id;
+  const adaId = (await expectJson(await app.request("/me", { headers: owner.session }), 200, MeResponse)).user.id;
+  await expectJson(
+    await app.request(`/members/${graceId}/role`, {
+      method: "PUT",
+      headers: { ...Object.fromEntries(owner.session), "content-type": "application/json" },
+      body: JSON.stringify({ role: "owner" }),
+    }),
+    200,
+    MemberResponse,
+  );
+  const first = await expectJson(
+    await upload(app, owner.session, { name: "Plan.md", body: "# Plan" }),
+    202,
+    LibraryFileResponse,
+  );
+  await expectJson(
+    await upload(app, promoted.session, { name: "Notes.md", body: "# Notes" }),
+    202,
+    LibraryFileResponse,
+  );
+  const other = await ownerOf(app, deps, linus, "Globex");
+
+  const listed = await expectJson(
+    await app.request("/library/files", { headers: owner.session }),
+    200,
+    LibraryFileListResponse,
+  );
+  const elsewhere = await expectJson(
+    await app.request("/library/files", { headers: other.session }),
+    200,
+    LibraryFileListResponse,
+  );
+
+  expect(listed.files.map((file) => [file.name, file.uploadedBy])).toEqual([
+    ["Notes.md", { id: graceId, name: "Grace" }],
+    ["Plan.md", { id: adaId, name: "Ada" }],
+  ]);
+  expect({ connectedBy: listed.connectedBy, connectedAt: listed.connectedAt }).toEqual({
+    connectedBy: { id: adaId, name: "Ada" },
+    connectedAt: first.createdAt,
+  });
+  expect(elsewhere).toEqual({ files: [], connectedBy: null, connectedAt: null });
 });

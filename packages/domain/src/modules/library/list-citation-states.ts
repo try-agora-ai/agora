@@ -1,14 +1,20 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
+import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findEventsBySeqs, type MessageCitation, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
-import { type ConnectionAccount, listConnectionAccounts } from "./connections.repo.ts";
+import { type ConnectionAccount, findFilesConnection, listConnectionAccounts } from "./connections.repo.ts";
 
 /**
- * What a citation is now (#285): where its document is, and whether it left its source. Read when asked, never kept in
- * the event, because the log of the Room does not change.
+ * What a citation is now (#285): where its document is, and whether it left its source; and, for a file sent, who sent
+ * it (#298). Read when asked, never kept in the event, because the log of the Room does not change.
  */
-export type CitationState = { number: number; location: string | null; deletedAtSource: boolean };
+export type CitationState = {
+  number: number;
+  location: string | null;
+  deletedAtSource: boolean;
+  uploadedBy: string | null;
+};
 
 /** The Core answers for at most this many ids at a time (ADR-0045). */
 const FIND_LIMIT = 256;
@@ -47,11 +53,47 @@ async function documentsStillIndexed(
 }
 
 /**
+ * #298: the name of who sent each file among `fileIds`, by file, as the workspace knows them: the Connectors give only
+ * the workspace's files, and the names only of people who were in it. One call for the files of all the replies.
+ */
+async function uploadersOf(
+  deps: Pick<Deps, "db" | "librarySources">,
+  auth: AuthContext,
+  fileIds: string[],
+): Promise<Map<string, string>> {
+  if (fileIds.length === 0) return new Map();
+  const connection = await findFilesConnection(deps.db, auth);
+  if (!connection) return new Map();
+  const files = [];
+  // The Connectors take at most 256 ids in one lookup.
+  for (let start = 0; start < fileIds.length; start += FIND_LIMIT) {
+    files.push(
+      ...(await deps.librarySources.listFiles(
+        auth.workspaceId,
+        connection.id,
+        fileIds.slice(start, start + FIND_LIMIT),
+      )),
+    );
+  }
+  const names = await findPeopleNamesEverInWorkspace(
+    deps.db,
+    auth,
+    files.flatMap((file) => (file.uploadedBy === null ? [] : [file.uploadedBy])),
+  );
+  return new Map(
+    files.flatMap((file) => {
+      const name = file.uploadedBy === null ? undefined : names.get(file.uploadedBy);
+      return name === undefined ? [] : [[file.id, name] as const];
+    }),
+  );
+}
+
+/**
  * #285: the state of the citations of the agents' replies among `seqs`, for whoever reads the Room; anyone else gets
  * `room_not_found`. The Core is asked once per data source cited, whatever the number of replies and citations.
  */
 export async function listCitationStates(
-  deps: Pick<Deps, "db" | "logger" | "libraryIndex">,
+  deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "librarySources">,
   auth: AuthContext,
   input: { roomId: string; seqs: number[] },
 ): Promise<Result<Array<{ seq: number; citations: CitationState[] }>, RoomNotFound>> {
@@ -79,6 +121,10 @@ export async function listCitationStates(
     ),
   );
   const accounts = await listConnectionAccounts(deps.db, auth, [...byDataSource.keys()]);
+  const fileIds = cited.flatMap((message) =>
+    message.citations.flatMap((citation) => (citation.fileId === null ? [] : [citation.fileId])),
+  );
+  const uploaders = await uploadersOf(deps, auth, [...new Set(fileIds)]);
   return ok(
     cited.map((message) => ({
       seq: message.seq,
@@ -86,6 +132,7 @@ export async function listCitationStates(
         number: citation.number,
         location: locationOf(accounts.get(citation.dataSourceId)),
         deletedAtSource: !indexed.get(citation.dataSourceId)?.has(citation.documentId),
+        uploadedBy: citation.fileId === null ? null : (uploaders.get(citation.fileId) ?? null),
       })),
     })),
   );

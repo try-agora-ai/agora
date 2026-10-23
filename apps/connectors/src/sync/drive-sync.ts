@@ -161,7 +161,7 @@ async function syncNode(
   if (node.kind === "file") {
     const read = await readFileNode(deps, row, drive, node);
     if (!read.ok && "skip" in read) {
-      const skip = { reason: read.skip, modifiedTime: read.modifiedTime };
+      const skip = { reason: read.skip, name: read.name, modifiedTime: read.modifiedTime };
       return (await asOwner(deps, node, (tx) => markDriveNodeSkipped(tx, row.workspaceId, node, skip)))
         ? "done"
         : "superseded";

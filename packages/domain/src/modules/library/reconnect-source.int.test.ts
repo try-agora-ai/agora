@@ -51,7 +51,14 @@ it("reconnecting Notion with an account of another Notion workspace is refused a
 
   const result = await reconnectAs(deps, owner.auth, connectionId, otherWiki);
 
-  expect(result).toEqual({ ok: false, error: { code: "reconnect_other_workspace", reconnect: "notion" } });
+  expect(result).toEqual({
+    ok: false,
+    error: {
+      code: "reconnect_other_workspace",
+      reconnect: "notion",
+      refused: { name: "Other wiki", email: "admin@other.test" },
+    },
+  });
   expect(
     deps.connectionCredentials.credentials.map(({ connectionId, account, status }) => ({
       connectionId,

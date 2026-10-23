@@ -73,5 +73,5 @@ it("five files sent at the same time to a workspace without the Connection of th
   ]);
   expect(new Set(deps.librarySources.received.map((file) => `${file.connectionId} ${file.dataSourceId}`)).size).toBe(1);
   const listed = await listLibraryFiles(deps, owner.auth);
-  expect(listed.ok && listed.value.length).toBe(5);
+  expect(listed.ok && listed.value.files.length).toBe(5);
 });

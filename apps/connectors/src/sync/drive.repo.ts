@@ -16,6 +16,8 @@ export type DriveNodeToSync = {
   kind: DriveNodeRow["kind"];
   parents: string[];
   skipReason?: SkipReason | undefined;
+  /** #298: the name of a file skipped, for the Connection's page; only with `skipReason`. */
+  skippedName?: string | undefined;
 };
 
 // Rows per insert of the work list, and ids per read: Postgres takes at most 65,535 parameters in one statement, and
@@ -86,6 +88,7 @@ async function insertDriveNodes(
           syncId: nodes.syncId,
           status: item.skipReason === undefined ? ("pending" as const) : ("skipped" as const),
           skipReason: item.skipReason ?? null,
+          skippedName: item.skipReason === undefined ? null : (item.skippedName ?? null),
           createdAt: nodes.now,
         })),
       )
@@ -97,6 +100,7 @@ async function insertDriveNodes(
           syncId: sql`excluded.sync_id`,
           status: sql`excluded.status`,
           skipReason: sql`excluded.skip_reason`,
+          skippedName: sql`excluded.skipped_name`,
           failureCode: null,
         },
         setWhere,
@@ -209,11 +213,11 @@ export async function markDriveNodeSkipped(
   tx: Tx,
   workspaceId: string,
   node: NodeRead,
-  skip: { reason: SkipReason; modifiedTime: Date | null },
+  skip: { reason: SkipReason; name: string; modifiedTime: Date | null },
 ): Promise<void> {
   await tx
     .update(driveNode)
-    .set({ status: "skipped", skipReason: skip.reason, modifiedTime: skip.modifiedTime })
+    .set({ status: "skipped", skipReason: skip.reason, skippedName: skip.name, modifiedTime: skip.modifiedTime })
     .where(pendingOn(workspaceId, node));
 }
 
@@ -240,7 +244,13 @@ export async function markDriveNodesRemoving(
   )}]::text[]`;
   const rows = await tx
     .update(driveNode)
-    .set({ status: "removing", failureCode: null, skipReason: null, removedAt: nextRemovedAt(removal.now) })
+    .set({
+      status: "removing",
+      failureCode: null,
+      skipReason: null,
+      skippedName: null,
+      removedAt: nextRemovedAt(removal.now),
+    })
     .where(
       and(
         eq(driveNode.workspaceId, workspaceId),
@@ -266,7 +276,13 @@ export async function markUnreachedDriveNodesRemoving(
 ): Promise<number> {
   const rows = await tx
     .update(driveNode)
-    .set({ status: "removing", failureCode: null, skipReason: null, removedAt: nextRemovedAt(sync.now) })
+    .set({
+      status: "removing",
+      failureCode: null,
+      skipReason: null,
+      skippedName: null,
+      removedAt: nextRemovedAt(sync.now),
+    })
     .where(
       and(
         eq(driveNode.workspaceId, workspaceId),
@@ -367,6 +383,7 @@ export async function settleDriveRemoval(
               status: "pending" as const,
               failureCode: null,
               skipReason: null,
+              skippedName: null,
               syncId: sql`coalesce(${syncOf}, ${driveNode.syncId})`,
             }
           : {}),
@@ -390,7 +407,7 @@ export async function requeueMarkedDriveNodes(
 ): Promise<number> {
   const rows = await tx
     .update(driveNode)
-    .set({ status: "pending", syncId, failureCode: null, skipReason: null })
+    .set({ status: "pending", syncId, failureCode: null, skipReason: null, skippedName: null })
     .where(
       and(
         eq(driveNode.workspaceId, workspaceId),
@@ -482,6 +499,53 @@ export async function countDriveDocuments(
     failed: row?.failed ?? 0,
     skipped: { unsupported_type: row?.unsupported_type ?? 0, too_large: row?.too_large ?? 0 },
   };
+}
+
+/** #298: a document of a connector's page: cut at the ceiling of text, or a file its sync skipped. */
+export type ListedNode = {
+  id: string;
+  nodeId: string;
+  kind: string;
+  parentId: string | null;
+  name: string | null;
+  reason: "cut" | SkipReason;
+};
+
+/**
+ * #298: a page of the connector's documents cut at the ceiling, counted as `countDriveDocuments` counts them, or of the
+ * files its sync skipped, by the row's id after `after`; one more than `limit`, so the caller knows another page is left.
+ */
+export async function listDriveNodes(
+  db: Db,
+  workspaceId: string,
+  connectorId: string,
+  page: { list: "cut" | "skipped"; after: string | undefined; limit: number },
+): Promise<ListedNode[]> {
+  const held = sql`case when n.status = 'done' and own.status <> 'queued' then own.status else last.status end`;
+  const listed =
+    page.list === "skipped"
+      ? sql`n.status = 'skipped'`
+      : sql`n.status in ('done', 'pending') and ${held} in ('indexed', 'truncated') and (n.text_cut or ${held} = 'truncated')`;
+  const { rows } = await db.execute<ListedNode>(sql`
+    select n.id, n.node_id as "nodeId", n.kind, n.parents[2] as "parentId",
+      case when n.status = 'skipped' then n.skipped_name end as name,
+      case when n.status = 'skipped' then n.skip_reason else 'cut' end as reason
+    from ${driveNode} as n
+    join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
+    left join ${documentUpsert} as own on own.workspace_id = n.workspace_id and own.id = n.upsert_id
+    left join lateral (
+      select u.status from ${documentUpsert} as u
+      where u.workspace_id = n.workspace_id and u.data_source_id = c.data_source_id and u.document_id = n.node_id
+        and u.status <> 'queued' and u.created_at > coalesce(n.removed_at, '-infinity')
+      order by u.created_at desc, u.id desc
+      limit 1
+    ) as last on true
+    where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId} and ${listed}
+      ${page.after === undefined ? sql`` : sql`and n.id > ${page.after}`}
+    order by n.id
+    limit ${page.limit + 1}
+  `);
+  return rows;
 }
 
 /**

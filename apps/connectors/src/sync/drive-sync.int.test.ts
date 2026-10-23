@@ -1,7 +1,9 @@
-import { toPublicId } from "@agora/contracts";
+import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import type { z } from "zod";
 import { closeDb, type Db } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
+import { createApp } from "../http/app.ts";
 import type { DriveApi } from "../ports/drive-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import type { UpsertWorkflowInput } from "../ports/upsert-launcher.ts";
@@ -9,7 +11,7 @@ import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../t
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
-import { getDocumentUpsert } from "../upserts/upserts.ts";
+import { getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
 import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
 import { syncDriveBatch } from "./drive-sync.ts";
 
@@ -18,6 +20,7 @@ import { syncDriveBatch } from "./drive-sync.ts";
 // Notion's sync.
 
 const DRIVE_TOKEN = "ya29.drive-token-of-the-sync-tests";
+const API_TOKEN = "token-the-api-uses-on-the-connectors-0000";
 const workspaceId = "0199e5c2-0000-7000-8000-0000000000a1";
 const connectorId = "0199e5c2-0000-7000-8000-0000000000c2";
 const credentialId = "0199e5c2-0000-7000-8000-0000000000e2";
@@ -330,4 +333,66 @@ it("a file gone from Drive after its folder was listed is counted as failed, and
   );
   expect(failed.rows).toEqual([{ failure_code: "drive_not_found" }]);
   expect(await upsertOf(deps, node(ACME_DRIVE.vacation))).toBe("queued");
+});
+
+/** The cut or the skipped documents of a connector, page after page, through the API's route (#298). */
+async function documentsOf(deps: Deps, list: "cut" | "skipped", options: { workspace?: string; limit?: number } = {}) {
+  const app = createApp(deps, { apiToken: API_TOKEN });
+  const pages: z.infer<typeof ConnectorsContract.DocumentListResponse>[] = [];
+  let after: string | null = null;
+  do {
+    const query = new URLSearchParams({
+      workspace_id: toPublicId("workspace", options.workspace ?? workspaceId),
+      connection_id: toPublicId("connection", connectorId),
+      list,
+      limit: String(options.limit ?? 50),
+      ...(after === null ? {} : { after }),
+    });
+    const res = await app.request(`/v1/connectors/documents?${query}`, {
+      headers: { authorization: `Bearer ${API_TOKEN}` },
+    });
+    if (res.status !== 200) return { status: res.status, pages };
+    const page = ConnectorsContract.DocumentListResponse.parse(await res.json());
+    pages.push(page);
+    after = page.next_cursor;
+  } while (after !== null);
+  return { status: 200, pages };
+}
+
+// fails if: the Connection's page cannot list the files skipped with their name and reason, or the documents cut, page
+// by page; or another workspace reads them (#298)
+it("the skipped files are listed with their name and reason and the cut ones by node, page by page, in their workspace only", async () => {
+  drive.addSheet({
+    id: "1BigSheet00000000000000000sheet",
+    name: "Big",
+    parentId: ACME_DRIVE.handbook,
+    tabs: { Only: [["Row"], ...Array.from({ length: 50_001 }, (_, index) => [`r${index + 1}`])] },
+  });
+  const launched: UpsertWorkflowInput[] = [];
+  const { deps, syncs } = await service({ launch: async (input) => void launched.push(input) });
+  const sync = await select(deps, syncs, [handbook]);
+  expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+  for (const upsert of launched) await sendUpsert(deps, { ...upsert, attempt: 1 });
+
+  const skipped = await documentsOf(deps, "skipped", { limit: 3 });
+  const cut = await documentsOf(deps, "cut");
+  const other = await documentsOf(deps, "skipped", { workspace: "0199e5c2-0000-7000-8000-0000000000a2" });
+
+  expect(skipped.pages.map((page) => page.documents.length)).toEqual([3, 1]);
+  const holidays = node(ACME_DRIVE.holidays);
+  expect(
+    skipped.pages
+      .flatMap((page) => page.documents)
+      .sort((a, b) => a.node_id.localeCompare(b.node_id))
+      .map(({ node_id, name, reason, parent_id }) => [node_id, name, reason, parent_id]),
+  ).toEqual([
+    [node(ACME_DRIVE.allHands), "all-hands.m4a", "unsupported_type", holidays],
+    [node(ACME_DRIVE.deploy), "deploy.py", "unsupported_type", holidays],
+    [node(ACME_DRIVE.scan), "Scanned archive.pdf", "too_large", holidays],
+    [node(ACME_DRIVE.photo), "team.png", "unsupported_type", handbook],
+  ]);
+  expect(cut.pages.flatMap((page) => page.documents)).toEqual([
+    { node_id: node("1BigSheet00000000000000000sheet"), kind: "file", parent_id: handbook, name: null, reason: "cut" },
+  ]);
+  expect(other.status).toBe(404);
 });

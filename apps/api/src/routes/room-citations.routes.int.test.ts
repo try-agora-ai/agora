@@ -63,6 +63,7 @@ async function citedFile(app: App, deps: TestDeps) {
     name: "memo.md",
     kind: "md",
     content: new TextEncoder().encode("The review is on Thursday."),
+    uploadedBy: auth.userId,
   });
   await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
   await postRunReply(deps, auth, {
@@ -141,7 +142,7 @@ it("the citations of replies read with their state for who reads the Room, and 4
   const states = await expectJson(await app.request(path, { headers: session }), 200, CitationStatesResponse);
   // The file's data source is not in the Core: the document is no longer anywhere the agent could find it.
   expect(states).toEqual({
-    messages: [{ seq: replySeq, citations: [{ number: 1, location: null, deletedAtSource: true }] }],
+    messages: [{ seq: replySeq, citations: [{ number: 1, location: null, deletedAtSource: true, uploadedBy: null }] }],
   });
   expect((await expectJson(await app.request(path, { headers: beaSession }), 404, Problem)).code).toBe("not_found");
 });

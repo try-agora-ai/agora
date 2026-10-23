@@ -59,6 +59,34 @@ function foundIn(trees: BlockTree[]): FoundNode[] {
   });
 }
 
+/** The title a `child_page` or `child_database` block carries. */
+function blockTitle(block: BlockTree["block"]): string {
+  const content = block[block.type];
+  const title = typeof content === "object" && content !== null && "title" in content ? content.title : undefined;
+  return typeof title === "string" ? title : "";
+}
+
+/**
+ * #298: the pages and databases among a page's blocks, at any depth, in reading order, each with the title its block
+ * carries: what the choice of what to sync shows under the page, as the integration sees it now.
+ */
+export async function listPageChildren(
+  api: NotionApi,
+  nodeId: string,
+): Promise<{ nodeId: string; kind: "page" | "database"; title: string }[]> {
+  const childrenIn = (trees: BlockTree[]): { nodeId: string; kind: "page" | "database"; title: string }[] =>
+    trees.flatMap(({ block, children }) => {
+      if (block.type === "child_page")
+        return [{ nodeId: pageNodeId(block.id), kind: "page" as const, title: blockTitle(block) || "Untitled" }];
+      if (block.type === "child_database") {
+        const title = blockTitle(block) || "Untitled Database";
+        return [{ nodeId: databaseNodeId(block.id), kind: "database" as const, title }];
+      }
+      return childrenIn(children);
+    });
+  return childrenIn(await blockTree(api, notionIdOf(nodeId), 0, new Set()));
+}
+
 const updatedAt = (time: string): number => {
   const ms = Date.parse(time);
   return Number.isNaN(ms) ? 0 : ms;

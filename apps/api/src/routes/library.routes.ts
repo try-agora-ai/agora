@@ -1,5 +1,9 @@
 import {
   ConnectionCallbackQuery,
+  ConnectionChildListQuery,
+  type ConnectionChildListResponse,
+  ConnectionDocumentListQuery,
+  type ConnectionDocumentListResponse,
   type ConnectionErrorCode,
   type ConnectionListResponse,
   ConnectionParam,
@@ -12,6 +16,7 @@ import {
   type LibraryFileResponse,
   NodeListQuery,
   type NodeListResponse,
+  type ReconnectRefusedQuery,
   SelectConnectionRootsBody,
   StartConnectionBody,
   type StartConnectionResponse,
@@ -23,7 +28,9 @@ import {
   completeConnection,
   type Deps,
   getConnectionSync,
-  type LibraryFile,
+  type LibraryFileView,
+  listConnectionChildren,
+  listConnectionDocuments,
   listConnectionRoots,
   listConnections,
   listLibraryDataSources,
@@ -53,6 +60,7 @@ type LibraryError =
   | { code: "data_source_not_found" }
   | { code: "connection_not_found" }
   | { code: "root_not_found" }
+  | { code: "node_not_found" }
   | { code: "source_unavailable" }
   | { code: "provider_unavailable" }
   | { code: "file_too_large" }
@@ -69,7 +77,10 @@ const tooLarge = (c: Context, maxBytes: number) =>
     detail: `file: Send a file of at most ${Math.floor(maxBytes / (1024 * 1024))} MB.`,
   });
 
-const toLibraryFileDto = (file: LibraryFile): LibraryFileResponse => ({
+const toPersonDto = (person: { id: string; name: string | null } | null) =>
+  person === null ? null : { id: toPublicId("user", person.id), name: person.name };
+
+const toLibraryFileDto = (file: LibraryFileView): LibraryFileResponse => ({
   id: toPublicId("file", file.id),
   name: file.name,
   kind: file.kind,
@@ -78,6 +89,7 @@ const toLibraryFileDto = (file: LibraryFile): LibraryFileResponse => ({
   textBytes: file.textBytes,
   failureCode: file.failureCode,
   createdAt: file.createdAt.toISOString(),
+  uploadedBy: toPersonDto(file.uploadedBy),
 });
 
 const toConnectionDto = (connection: SourceConnectionView) => ({
@@ -103,6 +115,7 @@ const toSyncDto = (sync: SourceSync): ConnectionSyncResponse => ({
   startedAt: sync.startedAt?.toISOString() ?? null,
   finishedAt: sync.finishedAt?.toISOString() ?? null,
   errorCode: sync.errorCode,
+  needsReconnectingSince: sync.needsReconnectingSince?.toISOString() ?? null,
 });
 
 /** The bare id of the Connection of the route; the schema already checked its prefix. */
@@ -111,6 +124,20 @@ const connectionIdOf = (param: { connectionId: string }) => fromPublicId("connec
 /** The web's page of the Connections, where the return from the provider sends the browser. */
 const connectionsPage = (deps: Deps, query: Record<string, string>) =>
   `${deps.webOrigin}/library/connections?${new URLSearchParams(query)}`;
+
+/**
+ * The query of the return that did not connect: its code and, for a reconnection refused for another Notion workspace,
+ * the account refused (#298), for the Owner to see which one it was. Never a token: the vault keeps none of it.
+ */
+function returnErrorQuery(error: CompleteConnectionError): Record<string, string> & ReconnectRefusedQuery {
+  const query = { error: connectionErrorCode(error) };
+  if (error.code !== "reconnect_other_workspace") return query;
+  return {
+    ...query,
+    ...(error.refused.name === null ? {} : { refused_name: error.refused.name }),
+    ...(error.refused.email === null ? {} : { refused_email: error.refused.email }),
+  };
+}
 
 function connectionErrorCode(error: CompleteConnectionError): ConnectionErrorCode {
   switch (error.code) {
@@ -139,6 +166,13 @@ function libraryProblem(c: Context, deps: Deps, error: LibraryError) {
     case "data_source_not_found":
     case "connection_not_found":
       return problem(c, { status: 404, code: "not_found", title: "Not found" });
+    case "node_not_found":
+      return problem(c, {
+        status: 404,
+        code: "node_not_found",
+        title: "The source does not show this node",
+        detail: "Open a node listed for the Connection.",
+      });
     case "root_not_found":
       return problem(c, {
         status: 422,
@@ -207,7 +241,11 @@ export const libraryRoutes = (deps: Deps) =>
     .get("/files", async (c) => {
       const result = await listLibraryFiles(deps, c.get("auth"));
       if (!result.ok) return libraryProblem(c, deps, result.error);
-      const body: LibraryFileListResponse = { files: result.value.map(toLibraryFileDto) };
+      const body: LibraryFileListResponse = {
+        files: result.value.files.map(toLibraryFileDto),
+        connectedBy: toPersonDto(result.value.connectedBy),
+        connectedAt: result.value.connectedAt?.toISOString() ?? null,
+      };
       return c.json(body, 200);
     })
     .post("/connections/start", validate("json", StartConnectionBody), async (c) => {
@@ -223,7 +261,7 @@ export const libraryRoutes = (deps: Deps) =>
       if (result.ok && result.value.reconnected) recordConnectionReconnect(result.value.provider, "reconnected");
       if (!result.ok && result.error.reconnect) recordConnectionReconnect(result.error.reconnect, result.error.code);
       const query: Record<string, string> = !result.ok
-        ? { error: connectionErrorCode(result.error) }
+        ? returnErrorQuery(result.error)
         : result.value.reconnected
           ? { reconnected: toPublicId("connection", result.value.connectionId) }
           : { connected: toPublicId("connection", result.value.connectionId) };
@@ -247,6 +285,37 @@ export const libraryRoutes = (deps: Deps) =>
       const body: ConnectionRootListResponse = { roots: result.value };
       return c.json(body, 200);
     })
+    // #298: what is under a node of the source, opened in the choice of what to sync.
+    .get(
+      "/connections/:connectionId/children",
+      validate("param", ConnectionParam),
+      validate("query", ConnectionChildListQuery),
+      async (c) => {
+        const query = c.req.valid("query");
+        const result = await listConnectionChildren(deps, c.get("auth"), {
+          connectionId: connectionIdOf(c.req.valid("param")),
+          node: { id: query.nodeId, kind: query.kind },
+        });
+        if (!result.ok) return libraryProblem(c, deps, result.error);
+        const body: ConnectionChildListResponse = { children: result.value };
+        return c.json(body, 200);
+      },
+    )
+    // #298: the documents cut at the ceiling of text, or the files the sync skipped, a page at a time.
+    .get(
+      "/connections/:connectionId/documents",
+      validate("param", ConnectionParam),
+      validate("query", ConnectionDocumentListQuery),
+      async (c) => {
+        const result = await listConnectionDocuments(deps, c.get("auth"), {
+          connectionId: connectionIdOf(c.req.valid("param")),
+          ...c.req.valid("query"),
+        });
+        if (!result.ok) return libraryProblem(c, deps, result.error);
+        const body: ConnectionDocumentListResponse = result.value;
+        return c.json(body, 200);
+      },
+    )
     .put(
       "/connections/:connectionId/selection",
       validate("param", ConnectionParam),

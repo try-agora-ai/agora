@@ -37,7 +37,7 @@ export type ConnectionCredentials = {
   /**
    * The reconnection (#255): exchanges `code` at the provider and puts the tokens and the account that granted them in
    * the Connection's credential, which stays the same and becomes active again. With `sameAccount`, an account other
-   * than the credential's is refused with `account_mismatch`, and the credential keeps its tokens. `code_refused` and
+   * than the credential's is refused with `account_mismatch`, which names it (#298), and the credential keeps its tokens. `code_refused` and
    * `provider_unavailable` as in `connect`; `credential_not_found` when the credential is gone. `grant` names the
    * authorization the tokens kept now came from: a renewal keeps it, and each reconnection takes the next one, so it is
    * what `invalidate` names and how the newer of two reconnections is told.
@@ -52,7 +52,8 @@ export type ConnectionCredentials = {
   }): Promise<
     Result<
       { account: ConnectedAccount; grant: number },
-      { code: "account_mismatch" | "code_refused" | "provider_unavailable" | "credential_not_found" }
+      | { code: "account_mismatch"; account: ConnectedAccount }
+      | { code: "code_refused" | "provider_unavailable" | "credential_not_found" }
     >
   >;
   /**

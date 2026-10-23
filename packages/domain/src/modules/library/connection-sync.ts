@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { SourceRoot, SourceSync } from "../../ports/library-sources.ts";
+import type { SourceChild, SourceDocument, SourceRoot, SourceSync } from "../../ports/library-sources.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageLibrary } from "../policy/index.ts";
 import { findSyncedConnection, type SyncedConnectionRecord, setConnectionDataSource } from "./connections.repo.ts";
@@ -18,6 +18,7 @@ type ConnectionError = { code: "forbidden" } | { code: "connection_not_found" };
 const NOT_STARTED: SourceSync = {
   connectionState: "authorized",
   reconnectReason: null,
+  needsReconnectingSince: null,
   status: "not_started",
   selection: [],
   documents: 0,
@@ -118,4 +119,77 @@ export async function getConnectionSync(
   const connection = await sourceConnection(deps, auth, input.connectionId);
   if (!connection.ok) return connection;
   return ok((await deps.librarySources.readSync(auth.workspaceId, connection.value.id)) ?? NOT_STARTED);
+}
+
+/**
+ * #298: what is under a node of the Connection's source, as its account sees it now, for the choice of what to sync:
+ * the pages and databases under a page of Notion, the folders of a folder or a shared drive of Google Drive.
+ */
+export async function listConnectionChildren(
+  deps: SyncDeps,
+  auth: AuthContext,
+  input: { connectionId: string; node: { id: string; kind: SourceRoot["kind"] } },
+): Promise<Result<SourceChild[], ConnectionError | { code: "source_unavailable" } | { code: "node_not_found" }>> {
+  const connection = await sourceConnection(deps, auth, input.connectionId);
+  if (!connection.ok) return connection;
+  await ensureConnector(deps, auth, connection.value);
+  return deps.librarySources.listChildren(auth.workspaceId, connection.value.id, input.node);
+}
+
+/** A document cut or skipped, named: by the Core, or by the Connectors for a file the Core never had. */
+export type ListedSourceDocument = Omit<SourceDocument, "name" | "parentId"> & {
+  title: string | null;
+  parentTitle: string | null;
+};
+
+/** The Core answers for at most this many ids at a time (ADR-0045); a page has at most 100, and as many parents. */
+const FIND_LIMIT = 256;
+
+/**
+ * #298: a page of the Connection's documents cut at the ceiling of text, or of the files its sync skipped, each with
+ * its title and the title of the node it sits in, never its text. The Connectors keep the nodes and the reasons; the
+ * Core, the titles of what it indexed, asked once for the page. A title the Core does not have yet is null.
+ */
+export async function listConnectionDocuments(
+  deps: SyncDeps,
+  auth: AuthContext,
+  input: { connectionId: string; list: "cut" | "skipped"; after?: string | undefined; limit: number },
+): Promise<Result<{ documents: ListedSourceDocument[]; nextCursor: string | null }, ConnectionError>> {
+  const connection = await sourceConnection(deps, auth, input.connectionId);
+  if (!connection.ok) return connection;
+  const { dataSourceId } = connection.value;
+  const page =
+    dataSourceId === null
+      ? undefined
+      : await deps.librarySources.listDocuments(auth.workspaceId, connection.value.id, {
+          list: input.list,
+          after: input.after,
+          limit: input.limit,
+        });
+  if (dataSourceId === null || page === undefined) return ok({ documents: [], nextCursor: null });
+  const ids = [
+    ...new Set(
+      page.documents.flatMap((document) => [
+        ...(document.name === null ? [document.id] : []),
+        ...(document.parentId === null ? [] : [document.parentId]),
+      ]),
+    ),
+  ];
+  const titles = new Map<string, string>();
+  for (let start = 0; start < ids.length; start += FIND_LIMIT) {
+    const nodes = await deps.libraryIndex.findNodes(
+      auth.workspaceId,
+      dataSourceId,
+      ids.slice(start, start + FIND_LIMIT),
+    );
+    for (const node of nodes ?? []) titles.set(node.id, node.title);
+  }
+  return ok({
+    documents: page.documents.map(({ name, parentId, ...document }) => ({
+      ...document,
+      title: name ?? titles.get(document.id) ?? null,
+      parentTitle: parentId === null ? null : (titles.get(parentId) ?? null),
+    })),
+    nextCursor: page.nextCursor,
+  });
 }
