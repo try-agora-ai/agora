@@ -1,8 +1,10 @@
 import { toPublicId } from "@agora/contracts";
+import { testWorkerConnections } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
-import { closeDb, type Db } from "../db/db.ts";
+import { closeDb, createDb, type Db } from "../db/db.ts";
 import { listFiles } from "../files/list-files.ts";
 import { storeFile } from "../files/store-file.ts";
 import type { UpsertLauncher, UpsertWorkflowInput } from "../ports/upsert-launcher.ts";
@@ -343,6 +345,143 @@ it("the recovery launches each upsert in its own workspace, with two workspaces"
     [toPublicId("workspace", workspaceId), "Friday, as planned."],
     [toPublicId("workspace", otherWorkspaceId), "Monday, as planned."],
   ]);
+});
+
+/** A Temporal that never answers: every launch is recorded and fails, so the upsert stays unconfirmed. */
+class UnreachableLauncher implements UpsertLauncher {
+  readonly launched: string[] = [];
+  launch(input: UpsertWorkflowInput): Promise<void> {
+    this.launched.push(input.upsertId);
+    return Promise.reject(new Error("14 UNAVAILABLE: Temporal is out of reach"));
+  }
+  readonly close = nothingToClose;
+}
+
+/** A round that failed, by the database's reason, so the assertion shows it. */
+const failure = (error: Error): string =>
+  `failed: ${error.cause instanceof Error ? error.cause.message : error.message}`;
+
+/** Ten minutes: the ceiling of the wait between two recoveries of the same upsert. */
+const CEILING_MS = 10 * 60_000;
+/** More rounds than 30 s doubled can count in a float8 (2^1010 · 30 s passes its largest value). */
+const MANY_ROUNDS = 1_011;
+
+/**
+ * The deps of a replica whose launches all fail, with a clock that only moves when the test calls `at`; and `fail`,
+ * which runs `rounds` rounds of the recovery, each a ceiling after the last, and returns what each one did.
+ */
+function unreachableReplica() {
+  const launcher = new UnreachableLauncher();
+  let offsetMs = 0;
+  const base = Date.now();
+  const deps = {
+    ...testDeps({ db, bucket, coreUrl: core.url, launcher }),
+    clock: { now: () => new Date(base + offsetMs) },
+  };
+  return {
+    launcher,
+    deps,
+    at: (ms: number) => {
+      offsetMs = ms;
+      return deps;
+    },
+    elapsedMs: () => offsetMs,
+    async fail(rounds: number) {
+      const done: Array<{ launched: number; uncertain: number }> = [];
+      for (let round = 0; round < rounds; round++) {
+        offsetMs += CEILING_MS;
+        done.push(await recoverUpsertLaunches(deps));
+      }
+      return done;
+    },
+  };
+}
+
+// fails if: the wait before the next recovery of an upsert whose launch failed many times overflows, so the round
+// fails, or grows past the ten-minute ceiling
+it("an upsert whose launch failed more than a thousand times is still recovered, ten minutes apart", async () => {
+  const dying = new DyingLauncher();
+  void enqueueUpsert(testDeps({ db, bucket, coreUrl: core.url, launcher: dying }), documentOf("Friday, as planned."));
+  const { upsertId } = await dying.reached;
+  const replica = unreachableReplica();
+
+  const rounds = await replica.fail(MANY_ROUNDS).catch(failure);
+  expect(rounds).toEqual(Array.from({ length: MANY_ROUNDS }, () => ({ launched: 0, uncertain: 1 })));
+  const last = replica.elapsedMs();
+  const early = await recoverUpsertLaunches(replica.at(last + CEILING_MS - 1));
+  const due = await recoverUpsertLaunches(replica.at(last + CEILING_MS));
+
+  expect(early).toEqual({ launched: 0, uncertain: 0 });
+  expect(due).toEqual({ launched: 0, uncertain: 1 });
+  expect(new Set(replica.launcher.launched)).toEqual(new Set([upsertId]));
+});
+
+// fails if: an upsert recovered many times makes the round fail, and with it the recovery of another workspace's
+it("an upsert recovered more than a thousand times keeps no other workspace's upsert from being launched", async () => {
+  const otherWorkspaceId = "0199e5c2-0000-7000-8000-0000000000a2";
+  const dyingA = new DyingLauncher();
+  void enqueueUpsert(testDeps({ db, bucket, coreUrl: core.url, launcher: dyingA }), documentOf("Friday, as planned."));
+  const many = await dyingA.reached;
+  const replica = unreachableReplica();
+  await replica.fail(MANY_ROUNDS - 1);
+  const dyingB = new DyingLauncher();
+  void enqueueUpsert(
+    testDeps({ db, bucket, coreUrl: core.url, launcher: dyingB }),
+    documentOf("Monday, as planned.", { workspaceId: otherWorkspaceId, documentId: "notion-page-2" }),
+  );
+  const healthy = await dyingB.reached;
+  const recording = new RecordingLauncher();
+  const restarted = { ...replica.at(replica.elapsedMs() + CEILING_MS), launcher: recording };
+  const worker = await upsertWorkerFor(env, restarted);
+
+  const { recovered, result } = await worker.runUntil(async () => {
+    const recovered = await recoverUpsertLaunches(restarted).catch(failure);
+    const handle = env.client.workflow.getHandle(upsertWorkflowId(healthy.upsertId));
+    return { recovered, result: await handle.result().catch(() => "never launched") };
+  });
+
+  expect(recovered).toEqual({ launched: 2, uncertain: 0 });
+  expect(recording.launched.toSorted()).toEqual([many.upsertId, healthy.upsertId].toSorted());
+  expect(result).toEqual({ status: "indexed", textBytes: 24 });
+});
+
+// fails if: a round waits for a row another replica holds locked, instead of skipping it and recovering the rest
+it("a round skips an upsert another replica holds locked and recovers the others", async () => {
+  const dyingA = new DyingLauncher();
+  const dyingB = new DyingLauncher();
+  void enqueueUpsert(testDeps({ db, bucket, coreUrl: core.url, launcher: dyingA }), documentOf("Friday, as planned."));
+  void enqueueUpsert(
+    testDeps({ db, bucket, coreUrl: core.url, launcher: dyingB }),
+    documentOf("Monday, as planned.", { documentId: "notion-page-2" }),
+  );
+  const [held, free] = await Promise.all([dyingA.reached, dyingB.reached]);
+  // A round that waits for a lock fails after 2 s instead of hanging until the test's timeout.
+  const url = new URL(testWorkerConnections().databaseUrl);
+  url.searchParams.set("options", "-c lock_timeout=2000");
+  const recording = new RecordingLauncher();
+  const replica = { ...restartedAfter(60_000), db: createDb({ url: url.toString(), max: 2 }), launcher: recording };
+  const holder = testDb();
+  const locked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  try {
+    // The other replica: it took the row in a transaction still open.
+    const holding = holder.transaction(async (tx) => {
+      await tx.execute(sql`select id from document_upsert where id = ${held.upsertId} for update`);
+      locked.resolve();
+      await release.promise;
+    });
+    await locked.promise;
+
+    const recovered = await recoverUpsertLaunches(replica).catch(failure);
+    release.resolve();
+    await holding;
+
+    expect(recovered).toEqual({ launched: 1, uncertain: 0 });
+    expect(recording.launched).toEqual([free.upsertId]);
+  } finally {
+    release.resolve();
+    await Promise.all([closeDb(replica.db), closeDb(holder)]);
+  }
 });
 
 // fails if: a service that starts again after a crash leaves for later, or never, the upserts the crash left unlaunched

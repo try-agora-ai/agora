@@ -120,11 +120,17 @@ export async function dangerouslyClaimUnconfirmedLaunches(
   input: { now: Date; limit: number; leaseMs: number; maxLeaseMs: number },
 ): Promise<Array<{ id: string; workspaceId: string }>> {
   const now = input.now.toISOString();
+  // The doublings that reach the ceiling: past them the wait stays at it, and a count that keeps growing never takes the
+  // power past what a float8 holds (2^1024), which would fail the whole round, every workspace's rows with it.
+  const doublings = Math.max(0, Math.ceil(Math.log2(input.maxLeaseMs / input.leaseMs)));
   const { rows } = await db.execute<{ id: string; workspace_id: string }>(sql`
     update ${documentUpsert}
     set launch_recoveries = launch_recoveries + 1,
         next_recovery_at = ${now}::timestamptz
-          + least(${input.leaseMs}::float8 * power(2, launch_recoveries), ${input.maxLeaseMs}::float8)
+          + least(
+              ${input.leaseMs}::float8 * power(2, least(launch_recoveries, ${doublings}::integer)),
+              ${input.maxLeaseMs}::float8
+            )
           * interval '1 millisecond'
     where id in (
       select id from ${documentUpsert}
