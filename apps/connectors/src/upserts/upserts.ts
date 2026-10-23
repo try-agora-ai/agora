@@ -23,10 +23,10 @@ type UpsertFailureCode = CoreFailureCode | "upsert_not_found" | "payload_missing
 
 /**
  * #288: the failure code of an upsert the Core refused because it already applied a newer write of the document. The
- * row ends `failed` with it, but it is no failure of the document: the counts leave such an upsert out, as one that
- * says nothing of what the Core holds.
+ * row ends `failed` with it, but it is no failure of the document: the counts take the newer write the Core accepted in
+ * its place (#337).
  */
-export const SUPERSEDED = "superseded";
+const SUPERSEDED = "superseded";
 
 /**
  * An upsert that just reached its end, for the metrics (#244, observability): never its text nor its title. A
@@ -85,6 +85,7 @@ export async function enqueueUpsert(
       payloadKey,
       status: "queued",
       textCut: options.textCut,
+      version: versioned.version,
       createdAt: now,
     });
     await options.alongside?.(tx, upsertId);

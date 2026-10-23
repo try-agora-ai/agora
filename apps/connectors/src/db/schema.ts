@@ -49,6 +49,11 @@ export const documentUpsert = pgTable(
      * row keeps it) and in the rows from before it.
      */
     textCut: boolean("text_cut"),
+    /**
+     * #337: the version the upsert goes to the Core with, as its payload keeps it (#288), so a node counts by the
+     * highest write the Core accepted, whatever order the writes went on the queue in. Null in the rows from before it.
+     */
+    version: bigint("version", { mode: "number" }),
     /** Why it failed, as a code: never the Core's message, which may quote the document. */
     failureCode: text("failure_code"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),

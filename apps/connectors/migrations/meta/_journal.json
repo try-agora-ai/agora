@@ -78,6 +78,13 @@
       "when": 1792765455790,
       "tag": "0010_upsert_text_cut",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792768676165,
+      "tag": "0011_upsert_version",
+      "breakpoints": true
     }
   ]
 }
