@@ -20,6 +20,7 @@ export { resendInvite, revokeInvite } from "./manage-invite.ts";
 export {
   dangerouslyRestoreMember,
   findActiveRole,
+  findActiveRoles,
   findAgentManager,
   findOldestOwnerOtherThan,
   holdActiveMembership,

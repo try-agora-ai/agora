@@ -3,8 +3,18 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 // OpenAI's Responses API faked at the network edge for the demo and its end-to-end test (#23): the real run worker,
 // with its real agent runtime (pi) and provider SDK, points OPENAI_BASE_URL here. No real model is ever called.
 
-/** A chunk the agent's search gave the model (#250, ADR-0048), as the tool's result carries it. */
-export type ReadChunk = { ref: string; title: string; source: string; text: string };
+/**
+ * A chunk the agent's search gave the model (#250, ADR-0048), as the tool's result carries it, its values unescaped.
+ * #319: its Connection and path, `null` when the tag leaves them out.
+ */
+export type ReadChunk = {
+  ref: string;
+  title: string;
+  source: string;
+  connection: string | null;
+  path: string | null;
+  text: string;
+};
 
 /** What the fake answers to one request. */
 export type FakeModelAnswer =
@@ -18,7 +28,24 @@ export type FakeModelAnswer =
   /** An error status, as a provider that is down answers (503) or one that refuses the request (401). */
   | { kind: "status"; status: number };
 
-const CHUNK = /<chunk ref="([^"]+)" title="([^"]*)" source="([^"]+)">\n([\s\S]*?)\n<\/chunk>/g;
+// The tool gateway escapes `&` and `"` in a value and leaves `>` as it is: a value ends only at its closing quote, so
+// the tag is read attribute by attribute, never up to the first `>` (a path "Sales > Enterprise" holds one).
+const CHUNK = /<chunk((?:\s+[a-z]+="[^"]*")*)>\n([\s\S]*?)\n<\/chunk>/g;
+const ATTRIBUTE = /([a-z]+)="([^"]*)"/g;
+
+const unquoted = (value: string) => value.replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+
+function chunkOf(attributes: string, text: string): ReadChunk {
+  const read = new Map([...attributes.matchAll(ATTRIBUTE)].map(([, name = "", value = ""]) => [name, unquoted(value)]));
+  return {
+    ref: read.get("ref") ?? "",
+    title: read.get("title") ?? "",
+    source: read.get("source") ?? "",
+    connection: read.get("connection") ?? null,
+    path: read.get("path") ?? null,
+    text,
+  };
+}
 
 /** The chunks in the results of the tools a request carries back to the model: its `function_call_output` items. */
 function chunksOf(body: unknown): ReadChunk[] {
@@ -33,12 +60,7 @@ function chunksOf(body: unknown): ReadChunk[] {
     return Array.isArray(output) ? output.map((part: unknown) => JSON.stringify(part)) : [];
   });
   return outputs.flatMap((output) =>
-    [...output.matchAll(CHUNK)].map(([, ref = "", title = "", source = "", text = ""]) => ({
-      ref,
-      title: title.replaceAll("&quot;", '"').replaceAll("&amp;", "&"),
-      source,
-      text,
-    })),
+    [...output.matchAll(CHUNK)].map(([, attributes = "", text = ""]) => chunkOf(attributes, text)),
   );
 }
 

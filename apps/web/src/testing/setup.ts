@@ -1,6 +1,13 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
+
+// #340: a findBy or waitFor on a screen waits for CPU, not for a timer or a chain of fake answers: React renders the
+// whole App and the query runs again on every DOM change. The longest wait of Manage.runs, Work.agents and
+// Work.profile-menu took 0.21 s on an idle machine, 0.55 s with half the cores busy, and with the tests pinned to the
+// E-cores beside a busy loop on each, 1.6 s at nice 10 (where the 1 s default fails) and 3.5 s at nice 12. The test
+// limit in vite.config.ts rises with it, so a screen that never shows still fails here, with what it rendered.
+configure({ asyncUtilTimeout: 5_000 });
 
 // Each test renders the build that ships, as `vite build` makes it; a test of the development build stubs `DEV` back.
 // `unstubEnvs` in the configuration restores the real values after each test.

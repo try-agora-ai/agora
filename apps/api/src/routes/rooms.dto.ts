@@ -150,7 +150,13 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       return {
         ...base,
         type: event.type,
-        payload: { collectionId: toPublicId("collection", event.payload.collectionId), name: event.payload.name },
+        payload: {
+          collectionId: toPublicId("collection", event.payload.collectionId),
+          name: event.payload.name,
+          ...(event.payload.permissionsVersion === undefined
+            ? {}
+            : { permissionsVersion: event.payload.permissionsVersion }),
+        },
       };
     default:
       return {
