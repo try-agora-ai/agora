@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, DataSourceId, FileId, RoomId, RunId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, DataSourceId, EventId, FileId, RoomId, RunId, UserId } from "./ids.ts";
 
 const RoomName = z
   .string()
@@ -11,7 +11,7 @@ export const CreateRoomBody = z.strictObject({ name: RoomName });
 export type CreateRoomBody = z.infer<typeof CreateRoomBody>;
 
 /** Body of `PATCH /rooms/:roomId`: an admin renames the Room (#115). `eventId` as in a message. */
-export const RenameRoomBody = z.strictObject({ eventId: z.uuid(), name: RoomName });
+export const RenameRoomBody = z.strictObject({ eventId: EventId, name: RoomName });
 export type RenameRoomBody = z.infer<typeof RenameRoomBody>;
 
 export const RoomParam = z.strictObject({ roomId: RoomId });
@@ -162,7 +162,7 @@ function mentionProblem(message: {
  */
 export const PostMessageBody = z
   .strictObject({
-    eventId: z.uuid(),
+    eventId: EventId,
     text: z
       .string()
       .trim()
@@ -214,7 +214,7 @@ const Citation = z.discriminatedUnion("sourceKind", [
  */
 const MessagePosted = z.strictObject({
   seq: z.number().int().positive(),
-  eventId: z.uuid(),
+  eventId: EventId,
   type: z.literal("message.posted"),
   author: z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("user"), id: UserId }),
@@ -238,7 +238,7 @@ const MessagePosted = z.strictObject({
 const memberChange = <T extends "member.added" | "member.removed" | "member.promoted" | "member.demoted">(type: T) =>
   z.strictObject({
     seq: z.number().int().positive(),
-    eventId: z.uuid(),
+    eventId: EventId,
     type: z.literal(type),
     author: z.strictObject({ type: z.literal("user"), id: UserId }),
     payload: z.strictObject({ userId: UserId, name: z.string() }),
@@ -252,7 +252,7 @@ const memberChange = <T extends "member.added" | "member.removed" | "member.prom
 const agentChange = <T extends "agent.added" | "agent.removed">(type: T) =>
   z.strictObject({
     seq: z.number().int().positive(),
-    eventId: z.uuid(),
+    eventId: EventId,
     type: z.literal(type),
     author: z.strictObject({ type: z.literal("user"), id: UserId }),
     payload: z.strictObject({ agentId: AgentId, name: z.string() }),
@@ -266,7 +266,7 @@ const agentChange = <T extends "agent.added" | "agent.removed">(type: T) =>
 const collectionChange = <T extends "collection.added" | "collection.removed">(type: T) =>
   z.strictObject({
     seq: z.number().int().positive(),
-    eventId: z.uuid(),
+    eventId: EventId,
     type: z.literal(type),
     author: z.strictObject({ type: z.literal("user"), id: UserId }),
     payload: z.strictObject({
@@ -287,7 +287,7 @@ const NamedCollection = z.strictObject({ collectionId: CollectionId, name: z.str
  */
 const MemberSuspended = z.strictObject({
   seq: z.number().int().positive(),
-  eventId: z.uuid(),
+  eventId: EventId,
   type: z.literal("member.suspended"),
   author: z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("user"), id: UserId }),
@@ -300,7 +300,7 @@ const MemberSuspended = z.strictObject({
 /** An admin renamed the Room (#115): `name` is the Room's name from this event on. */
 const RoomRenamed = z.strictObject({
   seq: z.number().int().positive(),
-  eventId: z.uuid(),
+  eventId: EventId,
   type: z.literal("room.renamed"),
   author: z.strictObject({ type: z.literal("user"), id: UserId }),
   payload: z.strictObject({ name: z.string() }),
@@ -344,7 +344,7 @@ const CancelledRun = z.strictObject({
  */
 const RunStateChanged = z.strictObject({
   seq: z.number().int().positive(),
-  eventId: z.uuid(),
+  eventId: EventId,
   type: z.literal("run.state_changed"),
   author: z.strictObject({ type: z.literal("system") }),
   payload: z.discriminatedUnion("status", [
@@ -364,7 +364,7 @@ const RunStateChanged = z.strictObject({
  */
 const RunDismissed = z.strictObject({
   seq: z.number().int().positive(),
-  eventId: z.uuid(),
+  eventId: EventId,
   type: z.literal("run.dismissed"),
   author: z.strictObject({ type: z.literal("user"), id: UserId }),
   payload: z.strictObject({ runId: RunId, agentId: AgentId }),
@@ -397,17 +397,17 @@ export const RoomEventsResponse = z.strictObject({
 export type RoomEventsResponse = z.infer<typeof RoomEventsResponse>;
 
 /** Body of `POST /rooms/:roomId/members`: an admin adds a person of the workspace. `eventId` as in a message. */
-export const AddRoomMemberBody = z.strictObject({ eventId: z.uuid(), userId: UserId });
+export const AddRoomMemberBody = z.strictObject({ eventId: EventId, userId: UserId });
 export type AddRoomMemberBody = z.infer<typeof AddRoomMemberBody>;
 
 export const RoomMemberParam = z.strictObject({ roomId: RoomId, userId: UserId });
 
 /** Body of `PATCH /rooms/:roomId/members/:userId`: "Make admin" (`admin`) or "Remove admin role" (`member`). */
-export const ChangeRoomMemberRoleBody = z.strictObject({ eventId: z.uuid(), role: RoomRole });
+export const ChangeRoomMemberRoleBody = z.strictObject({ eventId: EventId, role: RoomRole });
 export type ChangeRoomMemberRoleBody = z.infer<typeof ChangeRoomMemberRoleBody>;
 
 /** Body of `DELETE /rooms/:roomId/members/:userId`: "Remove from Room", or "Leave Room" for oneself. */
-export const RemoveRoomMemberBody = z.strictObject({ eventId: z.uuid() });
+export const RemoveRoomMemberBody = z.strictObject({ eventId: EventId });
 export type RemoveRoomMemberBody = z.infer<typeof RemoveRoomMemberBody>;
 
 /**
@@ -430,7 +430,7 @@ export type RoomCandidatesResponse = z.infer<typeof RoomCandidatesResponse>;
  * Body of `POST /rooms/:roomId/access-requests` (#303): an admin of the Room asks the Owners for a person's access to
  * the Collections the Room requires. A resend of the same `eventId` emails nobody again.
  */
-export const RequestAccessBody = z.strictObject({ eventId: z.uuid(), userId: UserId });
+export const RequestAccessBody = z.strictObject({ eventId: EventId, userId: UserId });
 export type RequestAccessBody = z.infer<typeof RequestAccessBody>;
 
 /** Response of `POST /rooms/:roomId/access-requests`: the Collections asked for. */
@@ -438,20 +438,20 @@ export const AccessRequestResponse = z.strictObject({ collections: z.array(Named
 export type AccessRequestResponse = z.infer<typeof AccessRequestResponse>;
 
 /** Body of `POST /rooms/:roomId/agents`: an admin puts an agent of the workspace's catalog in the Room (#17). */
-export const AddRoomAgentBody = z.strictObject({ eventId: z.uuid(), agentId: AgentId });
+export const AddRoomAgentBody = z.strictObject({ eventId: EventId, agentId: AgentId });
 export type AddRoomAgentBody = z.infer<typeof AddRoomAgentBody>;
 
 export const RoomAgentParam = z.strictObject({ roomId: RoomId, agentId: AgentId });
 
 /** Body of `DELETE /rooms/:roomId/agents/:agentId`: an admin takes the agent out of the Room. */
-export const RemoveRoomAgentBody = z.strictObject({ eventId: z.uuid() });
+export const RemoveRoomAgentBody = z.strictObject({ eventId: EventId });
 export type RemoveRoomAgentBody = z.infer<typeof RemoveRoomAgentBody>;
 
 /** Body of `POST /rooms/:roomId/read`: the last seq the person saw in the Room (#17). The stored one only grows. */
 export const MarkRoomReadBody = z.strictObject({ seq: z.number().int().min(0) });
 export type MarkRoomReadBody = z.infer<typeof MarkRoomReadBody>;
 /** Body of `POST /rooms/:roomId/join` (#21): an Owner who reads the Room adds themself. `eventId` as in a message. */
-export const JoinRoomBody = z.strictObject({ eventId: z.uuid() });
+export const JoinRoomBody = z.strictObject({ eventId: EventId });
 export type JoinRoomBody = z.infer<typeof JoinRoomBody>;
 
 /**
@@ -499,7 +499,7 @@ export const RoomRunParam = z.strictObject({ roomId: RoomId, runId: RunId });
  * Body of `POST /rooms/:roomId/runs/:runId/dismiss` (#20): who asked for a run that stopped or failed, or an admin of
  * the Room, dismisses its line for everyone in the Room. `eventId` as in a message.
  */
-export const DismissRunBody = z.strictObject({ eventId: z.uuid() });
+export const DismissRunBody = z.strictObject({ eventId: EventId });
 
 /**
  * Response of `POST /rooms/:roomId/runs/:runId/retry` (#233): the run "Try again" launched for the same message, the

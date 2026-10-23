@@ -10,7 +10,7 @@ import {
   WorkspaceResponse,
 } from "@agora/contracts";
 import { createLogMailer } from "@agora/domain";
-import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { holdingPerson, joinWorkspace, makeTestDeps, signIn, startAndWait } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -75,7 +75,15 @@ async function scenario(app: App, deps: TestDeps) {
   expect(linked.status).toBe(201);
   const outsider = await signIn(deps, "google", zed);
   expect((await send(app, outsider, "POST", "/workspaces", { name: "Globex" })).status).toBe(201);
-  return { ada: adaSession, admin, person, outsider, roomId: room.id, collectionId: collection.id };
+  return {
+    ada: adaSession,
+    admin,
+    person,
+    outsider,
+    roomId: room.id,
+    collectionId: collection.id,
+    workspaceId: acme.id,
+  };
 }
 
 const salesPlaybook = (collectionId: string) => [{ collectionId, name: "Sales playbook" }];
@@ -192,3 +200,56 @@ it("with the mailer that only logs, no line of the request carries the Room's me
     expect(lines).not.toContain(leak);
   }
 });
+
+// fails if: one eventId spelled in capitals in one Room and in lowercase in another, sent at once for the same person,
+// takes the lock of the request twice: both answer 201 and the Owner gets two emails, or the second ends in a 500 at
+// the unique key instead of 409 event_id_conflict, whether the Rooms use the same Collection or different ones
+it.each([
+  ["the same Collection", false],
+  ["different Collections", true],
+])(
+  "one eventId in capitals and in lowercase, sent at once for two Rooms with %s, is taken once",
+  async (_, distinct) => {
+    const deps = makeTestDeps();
+    const app = createApp(deps);
+    const { ada: owner, admin, person, roomId, collectionId, workspaceId } = await scenario(app, deps);
+    let otherCollectionId = collectionId;
+    if (distinct) {
+      const pricing = await expectJson(
+        await send(app, owner, "POST", "/collections", { name: "Pricing", items: [] }),
+        201,
+        CollectionResponse,
+      );
+      expect((await send(app, owner, "PUT", `/collections/${pricing.id}/grants/${admin.userId}`)).status).toBe(204);
+      otherCollectionId = pricing.id;
+    }
+    const renewals = await expectJson(
+      await send(app, admin.session, "POST", "/rooms", { name: "Renewals" }),
+      201,
+      RoomCreatedResponse,
+    );
+    const linked = await send(app, admin.session, "POST", `/rooms/${renewals.id}/collections`, {
+      eventId: nextEventId(),
+      collectionId: otherCollectionId,
+    });
+    expect(linked.status).toBe(201);
+    const eventId = "abcdefab-1234-4123-8123-abcdefabcdef";
+    const ask = async (room: string, spelling: string) =>
+      send(app, admin.session, "POST", `/rooms/${room}/access-requests`, { eventId: spelling, userId: person.userId });
+    const cal = {
+      workspaceId: fromPublicId("workspace", workspaceId) ?? "",
+      userId: fromPublicId("user", person.userId) ?? "",
+    };
+
+    const [first, second] = await holdingPerson(cal, async () => [
+      await startAndWait(1, () => ask(roomId, eventId)),
+      await startAndWait(2, () => ask(renewals.id, eventId.toUpperCase())),
+    ]);
+
+    expect(await expectJson(await first.pending, 201, AccessRequestResponse)).toEqual({
+      collections: salesPlaybook(collectionId),
+    });
+    expect((await expectJson(await second.pending, 409, Problem)).code).toBe("event_id_conflict");
+    expect(deps.mailer.sent.map((email) => email.to)).toEqual(["ada@acme.test"]);
+  },
+);

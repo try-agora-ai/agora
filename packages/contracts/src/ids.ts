@@ -42,6 +42,13 @@ export function fromPublicId(kind: IdKind, publicId: string): string | undefined
 const publicIdSchema = (kind: IdKind) =>
   z.string().regex(patternOf(kind), { error: `Expected a ${kind} id (${PREFIXES[kind]}_…)` });
 
+/**
+ * The `eventId` a client generates for a change and keeps for every retry. It is lowered here, once, at the edge: the
+ * database compares UUIDs in any case, but a lock or a key built from its text would take two spellings of one
+ * eventId for two (#303).
+ */
+export const EventId = z.uuid().toLowerCase();
+
 export const UserId = publicIdSchema("user");
 export const WorkspaceId = publicIdSchema("workspace");
 export const RoomId = publicIdSchema("room");
