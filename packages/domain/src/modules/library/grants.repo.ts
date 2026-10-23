@@ -80,6 +80,20 @@ export async function holdGrantedCollectionIds(tx: Tx, auth: AuthContext, userId
   return rows.map((row) => row.collectionId);
 }
 
+/**
+ * #304: locks every active grant of the person, by id, until the transaction ends. A change to one of their grants
+ * takes it before changing any (ADR-0054), so two changes of the same person take turns here instead of each holding
+ * the grant it changed while waiting for the other's.
+ */
+export async function lockGrantsOfPerson(tx: Tx, auth: AuthContext, userId: string): Promise<void> {
+  await tx
+    .select({ id: collectionGrant.id })
+    .from(collectionGrant)
+    .where(and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.userId, userId)))
+    .orderBy(asc(collectionGrant.id))
+    .for("update");
+}
+
 /** The active grants of the Collection, the oldest first. */
 export async function listGrantRecords(db: Db | Tx, auth: AuthContext, collectionId: string): Promise<GrantRecord[]> {
   return db
