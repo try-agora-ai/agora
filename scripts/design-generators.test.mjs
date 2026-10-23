@@ -488,6 +488,39 @@ const shownParts = (instance) => {
     ({ ...node, ...override(node) }).enabled === false ? [] : [node.name, ...(node.children ?? []).flatMap(walk)];
   return walk(component);
 };
+// Every text an instance shows, in order: those of its component in the versioned library and of the instances nested
+// in it, with what the library and the screen wrote over them, leaving out what is turned off or fully transparent.
+// The screen names a node by the ids of the nested instances it is in and its own ("agora:a/agora:b"); the library,
+// by its id inside the nested component. Frames add nothing to the name.
+const shownTexts = (instance) => {
+  const component = (ref) => {
+    const found = library.find((n) => n.id === ref.replace(/^agora:/, ""));
+    assert.ok(found, `no component ${ref} in the library`);
+    return found;
+  };
+  const visit = (node, refs, layers) => {
+    const path = [...refs, node.id];
+    const written = ({ depth, prefix, descendants }) =>
+      descendants?.[
+        path
+          .slice(depth)
+          .map((id) => `${prefix}${id}`)
+          .join("/")
+      ];
+    // The innermost layer first, so what the screen wrote wins over what the library did.
+    const shown = Object.assign({}, node, ...layers.toReversed().map(written));
+    if (shown.enabled === false || shown.opacity === 0) return [];
+    if (shown.type === "text") return [shown.content];
+    if (shown.type === "ref") {
+      const nested = [...layers, { depth: path.length, prefix: "", descendants: shown.descendants }];
+      return component(shown.ref).children.flatMap((c) => visit(c, path, nested));
+    }
+    return (shown.children ?? []).flatMap((c) => visit(c, refs, layers));
+  };
+  return component(instance.ref).children.flatMap((c) =>
+    visit(c, [], [{ depth: 0, prefix: "agora:", descendants: instance.descendants }]),
+  );
+};
 const ROOM_ACCESS_FILES = ["access", "collections", "suspension"];
 
 // fails if: Add people lets an admin add someone without access to every Collection of the Room, or stops naming what
@@ -577,7 +610,8 @@ test("299-room-access: no screen says that people without access read the answer
   }
 });
 
-// fails if: the Members panel stops marking a suspended member for the admin and the others, or the conversation stops
+// fails if: the Members panel stops marking a suspended member for the admin and the others (the row, its visible
+// "Suspended" badge or the admin's menu), or the conversation stops
 // saying who was suspended and who is back (#299; #3, P5)
 test("299-room-access suspension: everyone left in the Room sees who is suspended and who is back", (t) => {
   for (const [drawing, screens] of bothDrawings(t, "299-room-access", "suspension")) {
@@ -593,6 +627,8 @@ test("299-room-access suspension: everyone left in the Room sees who is suspende
         `${drawing}: ${name}`,
       );
       assert.equal(shownParts(suspended[0]).includes("Row menu"), menu, `${drawing}: ${name}`);
+      // The mark, not only the dimmed name, says the member is suspended (#299; #3, P5; review 1 of #350).
+      assert.deepEqual(shownTexts(suspended[0]), ["BL", "Bruno Lima", "Suspended", "Member"], `${drawing}: ${name}`);
     }
     const conversation = framed(screenNamed(screens, "Room / Conversation / Suspended and back"), "Conversation");
     assert.deepEqual(
