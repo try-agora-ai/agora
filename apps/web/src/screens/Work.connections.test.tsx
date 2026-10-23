@@ -773,6 +773,66 @@ it("the page of a Connection lists the cut and the skipped with why, and Show al
   ]);
 });
 
+// fails if: a page of "Show all" asked before the sync changed the list, answered after, puts back documents the list
+// no longer has (#298, review of #353)
+it("a page of Show all asked before the list changed does not come back into the new list", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const stale = held();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        syncOf({ status: "syncing", documents: 812, truncated: 4 }),
+        syncOf({ status: "syncing", documents: 900, truncated: 2 }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [documentsPath("skipped")]: NO_DOCUMENTS,
+      [documentsPath("cut")]: [
+        {
+          status: 200,
+          body: {
+            documents: [
+              cutPage("01", "Standup 1", "Meeting notes"),
+              cutPage("02", "Standup 2", "Meeting notes"),
+              cutPage("03", "Standup 3", "Meeting notes"),
+            ],
+            nextCursor: AFTER,
+          },
+        },
+        {
+          status: 200,
+          body: {
+            documents: [cutPage("01", "Standup 1", "Meeting notes"), cutPage("02", "Standup 2", "Meeting notes")],
+            nextCursor: null,
+          },
+        },
+      ],
+      [documentsPath("cut", `after=${AFTER}&limit=50`)]: stale.promise,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const cut = await screen.findByRole("list", { name: "Cut at the text limit" });
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(3));
+  fireEvent.click(screen.getByRole("button", { name: "Show all 4" }));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 2" })).toBeVisible();
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(2));
+
+  await act(async () => {
+    stale.answer({ status: 200, body: { documents: [cutPage("04", "Standup 4", "Meeting notes")], nextCursor: null } });
+  });
+  expect(
+    within(screen.getByRole("list", { name: "Cut at the text limit" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent?.slice(0, 9)),
+  ).toEqual(["Standup 1", "Standup 2"]);
+});
+
 // fails if: the choice of what to sync cannot open a page to show what is under it, or lets a page under a root be
 // chosen apart from it (#298)
 it("choosing what to sync opens a page into what is under it, which follows the root's choice", async () => {

@@ -1,5 +1,5 @@
 import type { ConnectionDocumentListResponse } from "@agora/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type ApiClient, type ApiFailure, fetchConnectionDocuments } from "@/lib/api.ts";
 import { countText } from "@/lib/connections.ts";
@@ -78,9 +78,14 @@ export function ConnectionDocuments({ client, connectionId, list, total, failure
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  // Each reading of the first page starts a generation: a page of "Show all" asked in an older one would add documents
+  // the list may no longer have, so it is dropped.
+  const generation = useRef(0);
 
   useEffect(() => {
     if (total === 0) return;
+    generation.current += 1;
+    setReading(false);
     let current = true;
     void fetchConnectionDocuments(client, connectionId, { list, limit: FIRST_PAGE }).then((result) => {
       if (!current) return;
@@ -99,8 +104,10 @@ export function ConnectionDocuments({ client, connectionId, list, total, failure
   if (total === 0) return null;
 
   async function readMore(after: string) {
+    const asked = generation.current;
     setReading(true);
     const result = await fetchConnectionDocuments(client, connectionId, { list, after, limit: NEXT_PAGE });
+    if (asked !== generation.current) return;
     setReading(false);
     if (result.ok) {
       setDocuments((shown) => [...(shown ?? []), ...result.value.documents]);
