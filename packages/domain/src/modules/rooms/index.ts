@@ -37,9 +37,13 @@ export {
   type RunStatus,
 } from "./room-event.ts";
 export { renewAgentWriting, renewPresence, signalTyping, startAgentWriting, stopAgentWriting } from "./room-live.ts";
+export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
+  findCollectionsAnsweredWith,
   findEventBySeq,
   findEventsBySeqs,
+  incrementPermissionsVersion,
+  listActiveMemberIds,
   listMessagesUpTo,
   listRoomAgentIds,
   type RoomMessage,

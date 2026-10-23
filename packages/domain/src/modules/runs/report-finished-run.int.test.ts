@@ -44,6 +44,7 @@ async function runThatCost(
   await generateRunReply({ ...deps, agentRuntime: runtime }, scene.owner, {
     runId,
     contextTokens: 10_000,
+    searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
     spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
@@ -115,6 +116,7 @@ it("a cancelled run is reported as cancelled, with what it spent before it stopp
   await generateRunReply({ ...deps, agentRuntime: runtime }, scene.owner, {
     runId,
     contextTokens: 10_000,
+    searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
     spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },

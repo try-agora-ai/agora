@@ -20,6 +20,7 @@ impl Core {
             "core.search",
             top_k = query.top_k,
             slices = filter.slice_count(),
+            cut_by_time = filter.cut_by_time(),
             chunk_count = field::Empty,
             embedder_tokens = field::Empty,
         );
@@ -78,6 +79,8 @@ impl Core {
                     source_url: document.source_url.clone(),
                     source_kind: document.source_kind,
                     chunk_offset: hit.chunk_offset,
+                    updated_at_ms: document.updated_at_ms,
+                    path: document.path.clone(),
                 })
             })
             .collect();

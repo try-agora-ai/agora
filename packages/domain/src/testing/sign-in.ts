@@ -9,11 +9,14 @@ export const cookiesOf = (response: Response): string =>
     .map((cookie) => cookie.split(";")[0])
     .join("; ");
 
-type SignInDeps = Pick<ReturnType<typeof makeTestDeps>, "identity" | "logger"> & { oauth: FakeOAuthProviders };
+type SignInDeps = Pick<ReturnType<typeof makeTestDeps>, "identity" | "logger" | "webOrigin"> & {
+  oauth: FakeOAuthProviders;
+};
 
 /**
  * Runs the whole login through the identity port, the provider faked: the person approves at the provider and
- * comes back. Returns the headers of a browser holding the session.
+ * comes back. Returns the headers of a browser holding the session, on a page of the app: the app's origin goes
+ * with them, as a browser sends it with every change the page asks for (ADR-0055).
  */
 export async function signIn(deps: SignInDeps, provider: SignInProvider, account: FakeAccount): Promise<Headers> {
   const start = await deps.identity.startSignIn(
@@ -36,5 +39,5 @@ export async function signIn(deps: SignInDeps, provider: SignInProvider, account
       `signIn: the callback opened no session; it answered ${callback.status} to ${callback.headers.get("location")}`,
     );
   }
-  return new Headers({ cookie });
+  return new Headers({ cookie, origin: deps.webOrigin });
 }

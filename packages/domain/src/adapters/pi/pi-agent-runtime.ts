@@ -52,15 +52,16 @@ const userMessage = (text: string): UserMessage => ({
 });
 
 /**
- * #250: our tool as pi's, its arguments an object of required strings. A tool that throws gives the model an error
- * result with a fixed text: the error's message may quote what the tool read, and the reply goes on without it.
+ * #250: our tool as pi's, its arguments an object of strings, required unless optional (#319). A tool that throws
+ * gives the model an error result with a fixed text: the error's message may quote what the tool read, and the reply
+ * goes on without it.
  */
 function piToolOf(tool: AgentTool, fallback: AbortSignal): PiTool {
   const properties = Object.fromEntries(
-    Object.entries(tool.parameters).map(([name, parameter]) => [
-      name,
-      Type.String({ description: parameter.description }),
-    ]),
+    Object.entries(tool.parameters).map(([name, parameter]) => {
+      const text = Type.String({ description: parameter.description });
+      return [name, parameter.optional ? Type.Optional(text) : text];
+    }),
   );
   return {
     name: tool.name,

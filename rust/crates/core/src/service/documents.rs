@@ -131,7 +131,10 @@ impl Core {
             } else {
                 // The same text: nothing to split or embed. The parents are written to the index even when the row
                 // has them already: a move whose row write failed left them changed in Qdrant only, and this undoes it.
-                self.index.set_parents(workspace, doc.id, &request.parents).await?;
+                // #319: the date too, which an edit that kept the text still moves, and which the cut by time reads.
+                self.index
+                    .set_parents_and_date(workspace, doc.id, &request.parents, request.updated_at_ms)
+                    .await?;
                 write.chunk_count = chunk_count;
                 publish(conn, &write, version).await?;
                 if points.all != points.of_revision {
@@ -208,6 +211,7 @@ impl Core {
             parents: &request.parents,
             revision: &text_hash,
             generation,
+            updated_at_ms: request.updated_at_ms,
         };
         self.index.write_revision(&payload, points).await?;
         write.chunk_count = chunk_count;

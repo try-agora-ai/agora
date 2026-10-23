@@ -18,7 +18,7 @@ use qdrant_client::qdrant::{
 use qdrant_client::{Payload, Qdrant};
 use uuid::Uuid;
 
-use crate::filter::{DATA_SOURCE_KEY, PARENTS_KEY, SearchFilter, WORKSPACE_KEY};
+use crate::filter::{DATA_SOURCE_KEY, PARENTS_KEY, SearchFilter, UPDATED_AT_KEY, WORKSPACE_KEY};
 use crate::ids::{DataSourceId, WorkspaceId};
 
 const DOCUMENT_KEY: &str = "document_key";
@@ -141,6 +141,8 @@ pub struct DocumentPayload<'a> {
     pub parents: &'a [String],
     pub revision: &'a str,
     pub generation: i64,
+    /// When the document last changed at its source, in milliseconds since the Unix epoch.
+    pub updated_at_ms: i64,
 }
 
 pub struct PointCount {
@@ -220,6 +222,13 @@ impl ChunkIndex {
         self.client
             .create_field_index(
                 CreateFieldIndexCollectionBuilder::new(&self.collection, GENERATION_KEY, FieldType::Integer).wait(true),
+            )
+            .await
+            .map_err(|e| self.start_error(e))?;
+        // #319: the cut by time is a range on this key, inside the search.
+        self.client
+            .create_field_index(
+                CreateFieldIndexCollectionBuilder::new(&self.collection, UPDATED_AT_KEY, FieldType::Integer).wait(true),
             )
             .await
             .map_err(|e| self.start_error(e))?;
@@ -327,6 +336,7 @@ impl ChunkIndex {
                 payload.insert("document_id", document.document_id.to_string());
                 payload.insert(REVISION_KEY, document.revision.to_string());
                 payload.insert(GENERATION_KEY, document.generation);
+                payload.insert(UPDATED_AT_KEY, document.updated_at_ms);
                 payload.insert("chunk_offset", i64::from(chunk.offset));
                 payload.insert("chunk_hash", chunk.chunk_hash);
                 payload.insert("text", chunk.text);
@@ -397,15 +407,17 @@ impl ChunkIndex {
         })
     }
 
-    /// Changes the parents of every chunk of a document, without touching the vectors.
-    pub async fn set_parents(
+    /// Changes the parents and the date of every chunk of a document, without touching the vectors.
+    pub async fn set_parents_and_date(
         &self,
         workspace: WorkspaceId,
         document_key: Uuid,
         parents: &[String],
+        updated_at_ms: i64,
     ) -> Result<(), IndexError> {
         let mut payload = Payload::new();
         payload.insert(PARENTS_KEY, parents.to_vec());
+        payload.insert(UPDATED_AT_KEY, updated_at_ms);
         self.client
             .set_payload(
                 SetPayloadPointsBuilder::new(&self.collection, payload)
