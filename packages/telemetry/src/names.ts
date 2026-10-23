@@ -169,6 +169,13 @@ export const ATTR_AGORA_ROOM_COLLECTION_CHANGE = "agora.room_collection.change";
 export const ATTR_AGORA_ROOM_COLLECTION_RESULT = "agora.room_collection.result";
 
 /**
+ * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
+ * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.
+ */
+export const METRIC_HTTP_ORIGIN_REFUSAL = "agora.http.origin.refusal";
+export const ATTR_AGORA_ORIGIN_REFUSAL_REASON = "agora.origin.refusal_reason";
+
+/**
  * #250: the calls of the tools of the runs, by tool and by result (`found`, `empty`, `failed`), and the citations of
  * the replies and the marks of refs the run never received, dropped from them, by count only. Never the run, the Room,
  * the workspace, the query nor a chunk (ADR-0014).
