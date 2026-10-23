@@ -258,7 +258,8 @@ const agentChange = <T extends "agent.added" | "agent.removed">(type: T) =>
   });
 /**
  * A Collection linked to the Room or unlinked from it by an admin (#248), with the Collection's name when it happened;
- * the author is the admin.
+ * the author is the admin. #301: the version of the Room's permissions the change made; the events written before
+ * #301 have none.
  */
 const collectionChange = <T extends "collection.added" | "collection.removed">(type: T) =>
   z.strictObject({
@@ -266,7 +267,11 @@ const collectionChange = <T extends "collection.added" | "collection.removed">(t
     eventId: z.uuid(),
     type: z.literal(type),
     author: z.strictObject({ type: z.literal("user"), id: UserId }),
-    payload: z.strictObject({ collectionId: CollectionId, name: z.string() }),
+    payload: z.strictObject({
+      collectionId: CollectionId,
+      name: z.string(),
+      permissionsVersion: z.number().int().positive().optional(),
+    }),
     createdAt: z.iso.datetime(),
   });
 

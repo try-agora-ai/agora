@@ -16,3 +16,4 @@ export { canRetryRun } from "./can-retry-run.ts";
 export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeRuns } from "./can-see-runs.ts";
+export { type CollectionAccessFacts, missingCollections } from "./missing-collections.ts";

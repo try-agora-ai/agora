@@ -38,8 +38,11 @@ export {
 } from "./room-event.ts";
 export { renewAgentWriting, renewPresence, signalTyping, startAgentWriting, stopAgentWriting } from "./room-live.ts";
 export {
+  findCollectionsAnsweredWith,
   findEventBySeq,
   findEventsBySeqs,
+  incrementPermissionsVersion,
+  listActiveMemberIds,
   listMessagesUpTo,
   listRoomAgentIds,
   type RoomMessage,

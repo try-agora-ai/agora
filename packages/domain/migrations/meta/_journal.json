@@ -169,6 +169,13 @@
       "when": 1792529348727,
       "tag": "0023_connection_full_load_pending",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792728641957,
+      "tag": "0024_room_permissions_version",
+      "breakpoints": true
     }
   ]
 }

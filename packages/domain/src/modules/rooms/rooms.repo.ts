@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, lt, lte, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -135,6 +135,21 @@ export async function listMembers(
     )
     .orderBy(asc(roomMember.createdAt), asc(roomMember.id));
   return rows.map((row) => ({ userId: row.userId, role: asRole(row.role) }));
+}
+
+/**
+ * #301: the people active in the Room, the oldest first: those the Room's permissions must all be readable by. A
+ * suspended or removed member is not among them. Read under the Room's lock, so nobody joins in the meantime.
+ */
+export async function listActiveMemberIds(tx: Tx, auth: AuthContext, roomId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ userId: roomMember.userId })
+    .from(roomMember)
+    .where(
+      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.status, "active")),
+    )
+    .orderBy(asc(roomMember.createdAt), asc(roomMember.id));
+  return rows.map((row) => row.userId);
 }
 
 const activeMember = (auth: AuthContext, roomId: string, userId: string) =>
@@ -383,6 +398,20 @@ export async function incrementLastSeq(tx: Tx, auth: AuthContext, roomId: string
   return row.lastSeq;
 }
 
+/**
+ * #301: adds one to the version of the Room's permissions and returns the new value. Only the writers of
+ * `collection.added` and `collection.removed` call it, in the `change` of `appendEvent`, under the Room's lock.
+ */
+export async function incrementPermissionsVersion(tx: Tx, auth: AuthContext, roomId: string): Promise<number> {
+  const [row] = await tx
+    .update(room)
+    .set({ permissionsVersion: sql`${room.permissionsVersion} + 1` })
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .returning({ permissionsVersion: room.permissionsVersion });
+  if (!row) throw new Error("incrementPermissionsVersion: the locked Room row was not found");
+  return row.permissionsVersion;
+}
+
 export async function findLastSeq(db: Db | Tx, auth: AuthContext, roomId: string): Promise<number> {
   const [row] = await db
     .select({ lastSeq: room.lastSeq })
@@ -529,6 +558,10 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const name = field("name");
     if (typeof collectionId !== "string" || typeof name !== "string") {
       throw new Error(`A ${row.type} event has no Collection`);
+    }
+    const permissionsVersion = field("permissionsVersion");
+    if (typeof permissionsVersion === "number") {
+      return { ...base, type: row.type, payload: { collectionId, name, permissionsVersion } };
     }
     return { ...base, type: row.type, payload: { collectionId, name } };
   }
@@ -684,6 +717,49 @@ export async function listEvents(
     .limit(page.limit);
   const events = rows.map(toRoomEvent);
   return fromTheEnd ? events.reverse() : events;
+}
+
+/**
+ * #301 (#3, P9): the Collections unlinked from the Room after an agent answered there while they were linked: a
+ * `message.posted` by an agent between a `collection.added` and the next `collection.removed` of the same
+ * Collection. Each of them still counts in the Room's entry requirement; one linked and unlinked with no answer in
+ * between does not. The Collections linked now are not here: `room_collection` says which they are.
+ */
+export async function findCollectionsAnsweredWith(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string[]> {
+  const ofRoom = and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId));
+  const collectionId = sql<string>`${roomEvent.payload}->>'collectionId'`;
+  const changes = db.$with("collection_changes").as(
+    db
+      .select({
+        collectionId: collectionId.as("collection_id"),
+        type: roomEvent.type,
+        seq: roomEvent.seq,
+        nextSeq: sql<
+          number | null
+        >`lead(${roomEvent.seq}) over (partition by ${collectionId} order by ${roomEvent.seq})`.as("next_seq"),
+      })
+      .from(roomEvent)
+      .where(and(ofRoom, inArray(roomEvent.type, ["collection.added", "collection.removed"]))),
+  );
+  const answer = db
+    .select({ seq: roomEvent.seq })
+    .from(roomEvent)
+    .where(
+      and(
+        ofRoom,
+        eq(roomEvent.type, "message.posted"),
+        eq(roomEvent.authorType, "agent"),
+        gt(roomEvent.seq, changes.seq),
+        lt(roomEvent.seq, changes.nextSeq),
+      ),
+    );
+  const rows = await db
+    .with(changes)
+    .selectDistinct({ collectionId: changes.collectionId })
+    .from(changes)
+    .where(and(eq(changes.type, "collection.added"), isNotNull(changes.nextSeq), exists(answer)))
+    .orderBy(asc(changes.collectionId));
+  return rows.map((row) => row.collectionId);
 }
 
 /** A message of the log as a run reads it: who wrote it and its text. */
