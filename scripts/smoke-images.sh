@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 id="agora-smoke-$(date +%s)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 env_probe_dir=""
 cleanup() {
-  docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
+  docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
     "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" "$id-credentials" \
     "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
@@ -260,8 +260,8 @@ done
 echo "== web: an operational error reaches the standard error with neither the client's address nor the request"
 docker exec -u 0 "$id-web-ok" chmod 000 /tmp/client_temp
 post_large() { # post_large <url>: 32 KiB, more than nginx keeps in memory, with the Authorization and Referer canaries
-  head -c 32768 /dev/zero | curl -s -o /dev/null -w '%{http_code}' --data-binary @- -H "Authorization: Basic $basic" \
-    -H 'Referer: http://web.test/connections?code=AGORA_REFERER_CANARY_321' "$1"
+  head -c 32768 /dev/zero | curl -s -m 5 -o /dev/null -w '%{http_code}' --data-binary @- -H "Authorization: Basic $basic" \
+    -H 'Referer: http://web.test/connections?code=AGORA_REFERER_CANARY_321' "$1" || true # a timeout prints 000
 }
 denied=0
 for path in /api/library/files /api/auth/sign-in/google $secret_routes; do
@@ -317,7 +317,58 @@ for path in $secret_routes; do
     grep -F '"upstream_status":""' | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
     { echo "the proxy's access line for $path failed inside nginx must carry 500 and nginx's request id" >&2; exit 1; }
 done
-docker rm -f -v "$id-web-down" "$id-web-ok" "$id-fake-api" >/dev/null
+
+# fails if: nginx waits on the error filter, so a paused filter stops the whole proxy; the errors written while it is
+# paused are lost; a reload leaves nginx stuck; or the filter or nginx dies and the container stays running, without its
+# errors or without serving (#321)
+echo "== web: the error filter paused, the proxy reloaded, the filter and nginx killed"
+permission_errors() { docker logs "$1" 2>&1 >/dev/null | grep -cF 'Permission denied' || true; }
+filter=$(docker exec "$id-web-ok" pgrep -f error-log-filter | head -n1)
+[ -n "$filter" ] || { echo "no error-log-filter process in the web container" >&2; exit 1; }
+docker exec "$id-web-ok" kill -STOP "$filter"
+# 400 errors are more than a pipe holds: a proxy that writes its errors to the filter through one blocks before the end.
+for _ in $(seq 1 400); do
+  status=$(post_large "$web_ok/api/library/files")
+  [ "$status" = 500 ] || { echo "with the error filter paused, a 32 KiB body got $status, not 500" >&2; exit 1; }
+done
+[ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$web_ok/")" = 200 ] ||
+  { echo "with the error filter paused, the web stopped serving its home page" >&2; exit 1; }
+docker exec "$id-web-ok" kill -CONT "$filter"
+denied=$((denied + 400))
+wait_for "the $denied permission errors, the ones written while the filter was paused included" sh -c \
+  "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -ge $denied ]"
+# Docker sends the signal to the container's first process, which must pass it on to nginx.
+docker kill -s HUP "$id-web-ok" >/dev/null
+wait_for "nginx reloaded after HUP" sh -c "docker logs '$id-web-ok' 2>&1 | grep -qF 'reconfiguring'"
+status=$(post_large "$web_ok/api/library/files")
+[ "$status" = 500 ] || { echo "after HUP, a 32 KiB body got $status, not 500" >&2; exit 1; }
+denied=$((denied + 1))
+wait_for "the permission error written after HUP" sh -c \
+  "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -ge $denied ]"
+[ "$(permission_errors "$id-web-ok")" = "$denied" ] ||
+  { echo "the web wrote $(permission_errors "$id-web-ok") permission errors, not $denied" >&2; exit 1; }
+expect_exit_with_error() { # expect_exit_with_error <container> <what killed it>
+  local code
+  code=$(timeout 20 docker wait "$1") ||
+    { echo "the web container kept running after $2; it must exit for whoever runs it to restart it" >&2; exit 1; }
+  [ "$code" != 0 ] || { echo "the web container exited with 0 after $2, not with an error" >&2; exit 1; }
+}
+docker exec "$id-web-ok" kill "$filter"
+expect_exit_with_error "$id-web-ok" "its error filter died"
+docker run -d --name "$id-web-dies" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+web_dies="http://$(docker port "$id-web-dies" 8080/tcp | head -n1)"
+wait_for "home page on the web whose nginx will be killed" curl -fsS "$web_dies/"
+docker exec "$id-web-dies" sh -c 'kill -KILL "$(cat /tmp/nginx.pid)"'
+expect_exit_with_error "$id-web-dies" "nginx died"
+# fails if: the first process does not pass docker stop's signal on to nginx, which Docker then kills after the timeout
+docker run -d --name "$id-web-stops" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+wait_for "home page on the web that will be stopped" curl -fsS "http://$(docker port "$id-web-stops" 8080/tcp | head -n1)/"
+docker stop -t 20 "$id-web-stops" >/dev/null
+code=$(docker inspect -f '{{.State.ExitCode}}' "$id-web-stops")
+[ "$code" = 0 ] || { echo "docker stop ended the web container with $code; nginx must get the signal and exit 0" >&2; exit 1; }
+docker rm -f -v "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-fake-api" >/dev/null
 
 echo "== run-worker: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \

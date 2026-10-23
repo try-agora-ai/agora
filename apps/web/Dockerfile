@@ -30,7 +30,12 @@ ENV PORT=8080
 # without them nginx does not start.
 COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
 # Cuts the client's address and the request off nginx's error lines before the standard error (ADR-0014, #321).
-COPY --chmod=755 apps/web/error-log-filter.sh /docker-entrypoint.d/40-agora-error-log-filter.sh
+COPY --chmod=755 apps/web/error-log-filter.sh /usr/local/bin/agora-error-log-filter.sh
+# Runs the filter beside the image's own entrypoint, and exits when either of them dies.
+COPY --chmod=755 apps/web/entrypoint.sh /usr/local/bin/agora-entrypoint.sh
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/agora-entrypoint.sh"]
+# A new ENTRYPOINT clears the base image's CMD.
+CMD ["nginx", "-g", "daemon off;"]
