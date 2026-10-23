@@ -588,3 +588,60 @@ test("300-gate-audit: no screen shows a message, an answer or the composer", (t)
     }
   }
 });
+
+// The only texts a screen of #300 may show (P11): labels, columns, reasons, sample names, times, scores and the
+// figures of a run. A sentence of a message or of an answer is none of these, so it fails the test below.
+const GATE_AUDIT_TEXTS = new Set([
+  // the header, the tabs, the filters, the columns, the decisions and the notes
+  ...["", "—", "Agora", "Acme", "Manage", "Members", "Runs", "Sign out", "Load more", "Today", "Last 7 days"],
+  ...["All agents", "All decisions", "All rooms", "All runs", "All states", "Held or redone", "Flagged"],
+  ...["Agent", "Room", "Asked by", "Started", "Duration", "Steps", "Tokens", "Cost", "Estimated cost", "State"],
+  ...["Gate", "Checker", "Done", "Working", "Failed", "Held", "Redone", "Redone ×1", "Redone ×2", "Released"],
+  ...["Error", "Not flagged", "No flagged runs in this period.", "No held or redone runs in this period."],
+  "Every run of an agent in Acme: who asked for it, what it cost and what the gate and the checker decided about its answer. Costs are estimates, from the tokens the model's provider reports and the model's prices.",
+  'Each answer is checked before it reaches the Room. When a check fails, the answer is written again, up to 2 times, and the Room keeps seeing "Atlas is writing…".',
+  'Each answer is checked before it reaches the Room. When a check fails, the answer is written again, up to 2 times, and the Room keeps seeing "Echo is writing…".',
+  "Reads the answer after it's posted and records what it finds. For now it only observes: it never holds or releases an answer.",
+  "The run posted nothing, so there was nothing to check.",
+  "Only decisions, times and scores are kept here. The text of the answer is never shown.",
+  // the reasons of the gate, of a failed run and of the checker
+  ...["permissions changed", "citation outside the Room", "posted to the Room", "model refused", "step limit"],
+  ...["permissions changed · no redos left, nothing was posted", "timeout", "timeout · no answer in 10 s"],
+  // sample names: agents, people and their initials, Rooms
+  ...["Atlas", "Echo", "Scribe", "Ana Souza", "Bruno Lima", "Carla Dias", "Diego Rocha", "Elisa Prado"],
+  ...["AC", "AS", "AN", "general", "hiring", "launch-plan", "design-review", "research"],
+  // the placeholders of the library components the screens place
+  ...["Badge", "Button", "Menu item", "Select", "Tab"],
+]);
+const GATE_AUDIT_FIGURES = [
+  /^\d{2}:\d{2}:\d{2}$/, // a time
+  /^Oct \d{1,2}, \d{2}:\d{2}:\d{2}$/, // a run's start
+  /^Score \d\.\d{2}$/, // the checker's score
+  /^\$\d+\.\d{2,4}$/, // a cost
+  /^(\d+m )?\d+s$|^\d+m$/, // a duration
+  /^\d+$/, // steps
+  /^\d+(\.\d)?k? \/ \d+(\.\d)?k?$/, // tokens in / out
+  /^run_[0-9A-Z]{16}$/, // a run's id
+  /^v\d · gpt-4\.1(-mini|-nano)?$/, // an agent's version and model
+  /^\d+ runs · Oct \d{1,2}( – Oct \d{1,2})?$/, // the count of the list
+];
+const allowedGateAuditText = (text) =>
+  GATE_AUDIT_TEXTS.has(text) || GATE_AUDIT_FIGURES.some((figure) => figure.test(text));
+
+// fails if: a screen of #300, or a library component it places, shows a text that is not a label, a column, a
+// reason, a sample name, a time or a score, such as the text of an answer (review 1 of #352)
+test("300-gate-audit: every text a screen shows is a label, a reason, a sample name, a time or a score", (t) => {
+  for (const [drawing, screens] of gateAudit(t)) {
+    for (const screen of screens) {
+      const placed = nodesIn(screen)
+        .filter((n) => n.type === "ref")
+        .map((n) => library.find((c) => c.id === n.ref.slice("agora:".length)));
+      const texts = [...textsIn(screen), ...placed.flatMap((component) => textsIn(component))];
+      assert.deepEqual(
+        texts.filter((text) => !allowedGateAuditText(text)),
+        [],
+        `${drawing}: ${screen.name}`,
+      );
+    }
+  }
+});
