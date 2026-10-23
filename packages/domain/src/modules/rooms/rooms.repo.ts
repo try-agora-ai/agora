@@ -422,6 +422,24 @@ export async function incrementPermissionsVersion(tx: Tx, auth: AuthContext, roo
   return row.permissionsVersion;
 }
 
+/**
+ * #305: the current version of the Room's permissions; undefined when the Room is not in the workspace. Under the
+ * Room's lock it is the version no other change can move until the transaction ends (G5); without it, what the
+ * Postgres has now (G0, ADR-0053: no cache).
+ */
+export async function findPermissionsVersion(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+): Promise<number | undefined> {
+  const [row] = await db
+    .select({ permissionsVersion: room.permissionsVersion })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .limit(1);
+  return row?.permissionsVersion;
+}
+
 export async function findLastSeq(db: Db | Tx, auth: AuthContext, roomId: string): Promise<number> {
   const [row] = await db
     .select({ lastSeq: room.lastSeq })

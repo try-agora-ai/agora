@@ -41,7 +41,7 @@ views {
     agora.runWorker.gate.g4 -> agora.postgres 'versão vigente e recortes'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'G5: post atômico'
     agora.runWorker.gate.g5 -> agora.api.roomEngine 'append condicional à v4 (CAS), idempotente por run_id' {
-      notes 'Se a versão mudou depois do G4, o append é recusado: o run reavalia com a versão nova e regenera se usou Collection que saiu da Room.'
+      notes 'Se a versão mudou, o append é recusado e o run refaz a geração com a versão nova, até 2 vezes, enquanto a Room vê "is writing…"; esgotadas, o run termina failed com permissions_changed (ADR-0056).'
     }
     agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua em paralelo, não bloqueia o post'
     agora.classifier -> jev 'há afirmação sem apoio nos itens permitidos?'

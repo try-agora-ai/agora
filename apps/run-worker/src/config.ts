@@ -41,6 +41,9 @@ const WorkerEnv = z.object({
   // in the model's turn, not the waits between its attempts.
   RUN_MAX_STEPS: z.coerce.number().int().min(1).max(10_000).default(64),
   RUN_MAX_ACTIVE_MS: ms(1_800_000),
+  // #305 (P2 of epic #3): how many times a run generates its reply again when the Room's permissions changed while it
+  // worked, within the same limits; past them, it ends failed with `permissions_changed`.
+  RUN_PERMISSIONS_MAX_REDOS: z.coerce.number().int().min(0).max(10).default(2),
   // In dollars here, a whole number of millionths of a dollar from then on (ADR-0036). Rounded here and not by the
   // domain's helper: `instrument.ts` loads this file before the worker, and importing @agora/domain would load `pg`
   // before its instrumentation.
@@ -137,6 +140,7 @@ export function loadConfig(env: Env = process.env) {
         maxCostMicroUsd: parsed.RUN_MAX_COST_USD,
       },
       maxDurationMs: parsed.RUN_MAX_DURATION_MS,
+      permissionsMaxRedos: parsed.RUN_PERMISSIONS_MAX_REDOS,
       dailyCostAlertMicroUsd: parsed.RUN_DAILY_COST_ALERT_USD,
     },
   };

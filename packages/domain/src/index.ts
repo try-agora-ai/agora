@@ -108,6 +108,7 @@ export {
 } from "./modules/rooms/index.ts";
 export {
   afterWork,
+  beginGeneration,
   changeRunState,
   dismissRun,
   endCancelledRun,
@@ -126,6 +127,7 @@ export {
   reportFinishedRun,
   reportStuckRuns,
   retryRun,
+  runSpentSoFar,
   type WorkspaceRun,
 } from "./modules/runs/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";

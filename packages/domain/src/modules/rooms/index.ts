@@ -42,6 +42,7 @@ export {
   findCollectionsAnsweredWith,
   findEventBySeq,
   findEventsBySeqs,
+  findPermissionsVersion,
   incrementPermissionsVersion,
   listActiveMemberIds,
   listMessagesUpTo,

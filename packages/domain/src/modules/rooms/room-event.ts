@@ -53,7 +53,14 @@ type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
 export type RunStatus = "queued" | "working" | "done" | "failed" | "limit_reached" | "cancelled";
 
 const RUN_LIMITS = ["step_limit", "active_time_limit", "cost_limit"] as const;
-const RUN_FAILURES = ["model_unavailable", "model_refused", "timeout", "unexpected_error"] as const;
+// #305: `permissions_changed`, the Room's permissions changed through every redo of the reply.
+const RUN_FAILURES = [
+  "model_unavailable",
+  "model_refused",
+  "timeout",
+  "unexpected_error",
+  "permissions_changed",
+] as const;
 const RUN_CANCELLATIONS = ["partial_posted", "nothing_posted"] as const;
 
 /** The limit a run stopped at (#20). */

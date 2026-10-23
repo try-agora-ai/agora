@@ -42,6 +42,11 @@ const SCENARIOS = {
   "model-refused": { kind: "refused" },
   // #37: the workflow cancelled during the model's turn, after the agent wrote a little.
   cancelled: { kind: "cancelled" },
+  // #305: the Room's permissions changed before a tool in the first generation and before the post of the second;
+  // the third is posted.
+  "permissions-redone": { kind: "redone", changes: 2 },
+  // #305: they changed at every post, past the redos: the run ends failed with nothing posted.
+  "permissions-changed": { kind: "redone", changes: Number.POSITIVE_INFINITY },
 } as const;
 type Scenario = keyof typeof SCENARIOS;
 
@@ -63,6 +68,14 @@ function requestOf(mode: number, scenario: number): RunRequest {
 }
 
 function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
+  // #305: how many generations and posts each run made so far, for the scenarios whose permissions change.
+  const generations = new Map<string, number>();
+  const posts = new Map<string, number>();
+  const count = (counts: Map<string, number>, runId: string) => {
+    const made = (counts.get(runId) ?? 0) + 1;
+    counts.set(runId, made);
+    return made;
+  };
   return {
     runSettings: async () => ({ ...settings }),
     markRunWorking: async () => undefined,
@@ -70,7 +83,11 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
       const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
       if (scenario.kind === "refused") throw ApplicationFailure.nonRetryable("refused", MODEL_REFUSED);
       if (scenario.kind === "cancelled") return untilCancelled();
-      if (scenario.kind !== "reply") return scenario;
+      // #305: the first generation of a run whose permissions change is stopped before a tool.
+      if (scenario.kind === "redone" && count(generations, request.runId) === 1) {
+        return { kind: "permissions_changed" };
+      }
+      if (scenario.kind !== "reply" && scenario.kind !== "redone") return scenario;
       const usage = {
         inputTokens: 1000,
         outputTokens: 500,
@@ -86,6 +103,12 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
       };
     },
     postReply: async () => ({ outcome: "posted" }),
+    beginGeneration: async () => undefined,
+    postGatedReply: async (request) => {
+      const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
+      const changes = scenario.kind === "redone" ? scenario.changes - 1 : 0;
+      return count(posts, request.runId) <= changes ? { redo: "permissions_changed" } : { outcome: "posted" };
+    },
     endCancelledRun: async () => ({ outcome: "partial_posted" }),
     endRun: async (_request, outcome) => ({ outcome }),
   };
@@ -160,7 +183,15 @@ async function write(client: Client, dir: string, file: string, workflowId: stri
 }
 
 async function record(env: TestWorkflowEnvironment, mode: Mode) {
-  const names: Scenario[] = ["posted", "limit-reached", "requester-lost-access", "model-refused", "cancelled"];
+  const names: Scenario[] = [
+    "posted",
+    "limit-reached",
+    "requester-lost-access",
+    "model-refused",
+    "cancelled",
+    "permissions-redone",
+    "permissions-changed",
+  ];
   const requests = names.map((name, index) => ({
     name,
     request: requestOf(mode === "with-interceptors" ? 1 : 2, index),

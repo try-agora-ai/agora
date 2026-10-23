@@ -178,6 +178,14 @@ export const ATTR_AGORA_TOOL_RESULT = "agora.tool.result";
 export const METRIC_RUN_CITATION_COUNT = "agora.run.citation.count";
 export const METRIC_RUN_CITATION_DROPPED = "agora.run.citation.dropped";
 
+/**
+ * #305: what the Room Output Gate decided on a post (`released`, `redone`), on the span of the post and in a counter by
+ * decision, and how many times the run had been redone by then, on the span only. Codes and a count, never the reply.
+ */
+export const METRIC_GATE_DECISION_COUNT = "agora.gate.decision.count";
+export const ATTR_AGORA_GATE_DECISION = "agora.gate.decision";
+export const ATTR_AGORA_GATE_REDO_COUNT = "agora.gate.redo_count";
+
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";

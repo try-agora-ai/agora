@@ -237,3 +237,21 @@ it("a run's span leaves with the run it repeats and how it ended, only as a run'
     {},
   ]);
 });
+
+// fails if: the gate's decision on a post leaves as anything but a code, or its count of redos as anything but a whole
+// number (#305)
+it("the span of a post leaves with the gate's decision as a code and the redos as a count", () => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+
+  const posted = tracer.startSpan("RunActivity:postReply");
+  posted.setAttributes({ "agora.gate.decision": "redone", "agora.gate.redo_count": 2 });
+  posted.end();
+  const tampered = tracer.startSpan("RunActivity:postReply");
+  tampered.setAttributes({ "agora.gate.decision": `redone ${canary}`, "agora.gate.redo_count": canary });
+  tampered.end();
+
+  expect(exported().map((span) => span.attributes)).toEqual([
+    { "agora.gate.decision": "redone", "agora.gate.redo_count": 2 },
+    {},
+  ]);
+});

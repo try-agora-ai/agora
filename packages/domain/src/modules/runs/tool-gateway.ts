@@ -5,6 +5,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import type { SearchHit } from "../../ports/library-index.ts";
 import { hasRoomCollections, searchRoomLibrary } from "../library/index.ts";
+import { findPermissionsVersion } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 
 // #250: the Tool Gateway, small for now: it builds the tools of a run. The only one is `search_library` (D15 of epic
@@ -25,6 +26,12 @@ const CITATION_INSTRUCTIONS = [
   "When the search does not bring the answer, say that you did not find it in the Room's Collections, and do not",
   "make it up.",
 ].join(" ");
+
+/**
+ * #305: what a tool gives back once the Room's permissions changed during the generation. Fixed, and nothing of the
+ * Room: the model is not called again, and the reply is generated anew.
+ */
+const PERMISSIONS_CHANGED = "The Room's permissions changed while you worked: nothing was searched.";
 
 /** A short ref, as Dust gives its chunks: three letters or digits, few tokens for the model to copy. */
 const REF_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -65,11 +72,23 @@ export type RunTools = { tools: AgentTool[]; instructions: string | null };
  *
  * `step` is asked before each call: a call to a tool is a step of the run's limits (ADR-0036), and a no means the run
  * reached one, so the tool does not run.
+ *
+ * #305: before that, each call compares the version of the Room's permissions with the one the generation began with
+ * (`permissionsVersion`, G0), read from the Postgres. Another one, and the tool does not run: it gives back a fixed
+ * notice, and `onPermissionsChanged` hears it, so the generation stops before calling the model again. A run begun
+ * before #305 has no version and is not compared.
  */
 export async function runTools(
   deps: Pick<Deps, "db" | "logger" | "libraryIndex">,
   auth: AuthContext,
-  input: { runId: string; roomId: string; received: RetrievedSource[]; step: () => boolean },
+  input: {
+    runId: string;
+    roomId: string;
+    received: RetrievedSource[];
+    step: () => boolean;
+    permissionsVersion: number | null;
+    onPermissionsChanged: (current: number) => void;
+  },
 ): Promise<RunTools> {
   if (!(await hasRoomCollections(deps.db, auth, input.roomId))) return { tools: [], instructions: null };
   const refs = new Set(input.received.map((source) => source.ref));
@@ -101,6 +120,15 @@ export async function runTools(
         });
         return output;
       };
+      if (input.permissionsVersion !== null) {
+        const current = await findPermissionsVersion(deps.db, auth, input.roomId);
+        // The run points at its Room by a foreign key, and Rooms are never deleted (ADR-0024).
+        if (current === undefined) throw new Error("The Room of a run was not found");
+        if (current !== input.permissionsVersion) {
+          input.onPermissionsChanged(current);
+          return logged({ content: PERMISSIONS_CHANGED, resultCount: 0 }, "permissions_changed");
+        }
+      }
       if (!input.step()) {
         return logged({ content: "The run reached its limit: no search was made.", resultCount: 0 }, "limit_reached");
       }

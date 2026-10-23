@@ -42,11 +42,23 @@ it("the histories of the queue and of a run's endings are recorded with and with
     "agent-run-posted",
     "agent-run-requester-lost-access",
   ];
-  const now = ["agent-queue-continued", ...before37.slice(0, 1), "agent-run-cancelled", ...before37.slice(1)];
+  const before305 = ["agent-run-cancelled", ...before37.slice(1)];
+  const now = [
+    "agent-queue-continued",
+    ...before37.slice(0, 1),
+    "agent-run-cancelled",
+    ...before37.slice(1, 3),
+    // #305: redone twice, before a tool and at the post, then posted; and redone past the redos, ending failed.
+    "agent-run-permissions-changed",
+    "agent-run-permissions-redone",
+    ...before37.slice(3),
+  ];
   expect(recorded).toEqual([
     // #196: the queue continued as new with two runs waiting, as development had it at 1fa8fcb, before the state
     // carried each run's trace: the queue now takes that state as it was.
     ...modes.map((mode) => `before-196/${mode}/agent-queue-continued.json`),
+    // #305: the runs' workflow as #37 left it, before `patched("permissions-gate-305")`, kept replaying.
+    ...modes.flatMap((mode) => before305.map((name) => `before-305/${mode}/${name}.json`)),
     // #37: the runs' workflow as development had it before #37's `patched("run-outcomes-37")`, kept replaying.
     ...["agent-run-cancelled", "agent-run-model-refused", "agent-run-posted"].map(
       (name) => `before-37/development-89e301b/${name}.json`,

@@ -4,6 +4,7 @@ import {
   AgentRuntimeError,
   type AuthContext,
   afterWork,
+  beginGeneration,
   changeRunState,
   type Deps,
   endCancelledRun,
@@ -17,8 +18,9 @@ import {
   type RunSpent,
   renewAgentWriting,
   reportFinishedRun,
+  runSpentSoFar,
 } from "@agora/domain";
-import { markRunEnd, recordFinishedRun, recordReplyCitations } from "@agora/telemetry";
+import { markGateDecision, markRunEnd, recordFinishedRun, recordReplyCitations } from "@agora/telemetry";
 import { ApplicationFailure, CancelledFailure, Context } from "@temporalio/activity";
 import type { RunSettings } from "../config.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "../workflows/model-failure.ts";
@@ -57,7 +59,9 @@ type GeneratedReply =
   | { kind: "reply"; text: string; usage: KnownUsage; cost: RunCost; sources?: RetrievedSource[] }
   | { kind: "limit_reached"; limit: RunLimit }
   | { kind: "ended"; outcome: EndedBeforeReply }
-  | { kind: "cancelled"; text: string; usage: { known: false }; cost: RunCost };
+  | { kind: "cancelled"; text: string; usage: { known: false }; cost: RunCost }
+  /** #305: the Room's permissions changed before a call to a tool: nothing to post, the reply is generated again. */
+  | { kind: "permissions_changed" };
 
 /**
  * What the model's turn keeps in its heartbeat for the next attempt: what the run spent (ADR-0036), how many calls to
@@ -70,6 +74,9 @@ type Heartbeat = RunSpent & { unknownUsageCalls: number; callOpen: boolean };
  * failed. Never the reply itself.
  */
 export type RunEnd = { outcome: RunOutcome };
+
+/** #305: the gate refused the post because the Room's permissions changed; the run is still working, nothing posted. */
+type Redo = { redo: "permissions_changed" };
 
 export type ActivityDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "libraryIndex"> & {
   agentRuntime: AgentRuntime;
@@ -103,6 +110,42 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     /** The worker's settings for a run, recorded in the history by a local activity: the workflow reads no config. */
     async runSettings(): Promise<RunSettings> {
       return { ...settings };
+    },
+
+    /**
+     * #305, G0: a generation of the reply begins with the version of the Room's permissions recorded on the run, read
+     * from the Postgres. A Postgres that does not answer fails the activity, retried by Temporal: no generation begins
+     * without it.
+     */
+    async beginGeneration(request: RunRequest): Promise<void> {
+      const begun = await beginGeneration(deps, authOf(request), { runId: request.runId });
+      if (!begun.ok) throw ApplicationFailure.nonRetryable("The run's generation could not begin", begun.error.code);
+    },
+
+    /**
+     * #305, G5: the post of a run whose generations began with G0. The gate compares the versions under the Room's
+     * lock: the same, the reply enters as in `postReply`; another, nothing is written and the workflow generates it
+     * again. `redoCount`, the redos made before this post, goes on the post's span with the decision.
+     */
+    async postGatedReply(
+      request: RunRequest,
+      text: string,
+      sources: RetrievedSource[],
+      redoCount: number,
+    ): Promise<RunEnd | Redo> {
+      const posted = await postRunReply(deps, authOf(request), { runId: request.runId, text, sources });
+      if (!posted.ok) {
+        if (posted.error.code === "permissions_changed") {
+          markGateDecision({ decision: "redone", redoCount });
+          return { redo: "permissions_changed" };
+        }
+        throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
+      }
+      if (posted.value.outcome === "posted" && !posted.value.resent)
+        markGateDecision({ decision: "released", redoCount });
+      if (posted.value.citations) recordReplyCitations(posted.value.citations);
+      await reportEnd(request);
+      return { outcome: posted.value.outcome };
     },
 
     /** The run works, and the Room sees its agent writing. */
@@ -176,7 +219,9 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       const fields = { runId: `run_${request.runId}`, attempt: context.info.attempt };
       // The source of the counter of attempts after the first of the model's turn (#37, observability).
       if (context.info.attempt > 1) deps.logger.info("run model call retried", fields);
-      let { spent, unknownUsageCalls } = leftBy(before);
+      // #305: a redone generation is a new turn, with no heartbeat: it starts from what the run recorded, so the redos
+      // share the run's limits. The greater of the two, as the record of an attempt may lag behind its heartbeat.
+      let { spent, unknownUsageCalls } = atLeast(leftBy(before), await runSpentSoFar(deps, authOf(request), request));
       let spentAt = deps.clock.now().getTime();
       let callOpen = false;
       const details = (now: RunSpent): Heartbeat => ({ ...now, unknownUsageCalls, callOpen });
@@ -273,6 +318,7 @@ function replyOf(generated: Awaited<ReturnType<typeof generateRunReply>>, cost: 
   }
   const reply = generated.value;
   if (reply.kind === "limit_reached") return { kind: "limit_reached", limit: reply.limit };
+  if (reply.kind === "permissions_changed") return { kind: "permissions_changed" };
   // Only the signal aborts a reply, and an attempt stopped by it returned before.
   if (reply.kind === "aborted") throw new Error("A reply was aborted with no cancellation and no silent stream");
   const { usage } = reply;
@@ -323,6 +369,21 @@ function leftBy(heartbeat: Heartbeat): { spent: RunSpent; unknownUsageCalls: num
   return {
     spent: { steps, activeMs, costMicroUsd },
     unknownUsageCalls: heartbeat.unknownUsageCalls + (heartbeat.callOpen ? 1 : 0),
+  };
+}
+
+/** Each of what the run spent, the greater of the two. */
+function atLeast(
+  a: { spent: RunSpent; unknownUsageCalls: number },
+  b: { spent: RunSpent; unknownUsageCalls: number },
+): { spent: RunSpent; unknownUsageCalls: number } {
+  return {
+    spent: {
+      steps: Math.max(a.spent.steps, b.spent.steps),
+      activeMs: Math.max(a.spent.activeMs, b.spent.activeMs),
+      costMicroUsd: Math.max(a.spent.costMicroUsd, b.spent.costMicroUsd),
+    },
+    unknownUsageCalls: Math.max(a.unknownUsageCalls, b.unknownUsageCalls),
   };
 }
 

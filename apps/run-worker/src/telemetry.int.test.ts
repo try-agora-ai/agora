@@ -407,11 +407,17 @@ it("a run tried again carries agora.run.retry_of in its spans and logs, and the 
   expect([...new Set(without)].sort()).toEqual([
     "RunActivity:runSettings",
     "RunWorkflow:agentRunWorkflow",
+    "StartActivity:beginGeneration",
     "StartActivity:generateReply",
     "StartActivity:markRunWorking",
-    "StartActivity:postReply",
+    "StartActivity:postGatedReply",
     "StartActivity:runSettings",
   ]);
+  // #305: the post's span says what the gate decided, and how many times the run was redone before it.
+  expect(ofRetry.find((span) => span.name === "RunActivity:postGatedReply")?.attributes).toMatchObject({
+    "agora.gate.decision": "released",
+    "agora.gate.redo_count": 0,
+  });
   const ofFailed = receiver.spans.filter((span) => span.attributes["agora.run.id"] === failed);
   expect(ofFailed.filter((span) => "agora.run.retry_of" in span.attributes).map((span) => span.name)).toEqual([]);
   expect(api.stdout.find((line) => line.msg === "run created" && line.retryOf === failed)).toMatchObject({
