@@ -136,7 +136,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     },
 
     /**
-     * #302, ADR-0052: the Output Checker scores the reply the run posted, in shadow, and records its verdict in the log
+     * #302, ADR-0057: the Output Checker scores the reply the run posted, in shadow, and records its verdict in the log
      * of audit. It gets ids only: the reply and its sources are read from the input of the run's `postReply`, in the
      * workflow's history, so they enter the history once. A failure on the first attempt is retried; on the last it
      * is recorded, and the workflow goes on as if nothing happened.
@@ -252,6 +252,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
         const generated = await generateRunReply(deps, authOf(request), {
           runId: request.runId,
           contextTokens: settings.contextTokens,
+          searchTopK: settings.searchTopK,
           signal,
           limits: settings.limits,
           spent,

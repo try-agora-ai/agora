@@ -12,7 +12,7 @@ import { listOutputChecks } from "./list-output-checks.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 
-// #302: the Output Checker's verdict on a run's posted reply, in the log of audit of the run's workspace (ADR-0052).
+// #302: the Output Checker's verdict on a run's posted reply, in the log of audit of the run's workspace (ADR-0057).
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 

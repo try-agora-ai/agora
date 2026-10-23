@@ -1,0 +1,17 @@
+{
+  "refresh": {
+    "access_token": "<the access token>",
+    "token_type": "Bearer",
+    "refresh_token": "<the refresh token>",
+    "expires_in": 3599,
+    "scope": "https://www.googleapis.com/auth/drive.readonly"
+  },
+  "invalid_grant": {
+    "error": "invalid_grant",
+    "error_description": "Token has been expired or revoked."
+  },
+  "invalid_client": {
+    "error": "invalid_client",
+    "error_description": "Unauthorized"
+  }
+}

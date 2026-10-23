@@ -198,7 +198,8 @@ async function startStackExportingTo(
     mention: async (text: string) => {
       const posted = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/messages`, {
         method: "POST",
-        headers: { cookie: cookiesOf(signedIn), "content-type": "application/json" },
+        // The browser on a page of the app: its origin goes with every change (ADR-0055).
+        headers: { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1", "content-type": "application/json" },
         body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentionOf(text, agentId)) }),
       });
       return posted.status;
@@ -207,7 +208,7 @@ async function startStackExportingTo(
     retry: async (runId: string) => {
       const retried = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/runs/${runId}/retry`, {
         method: "POST",
-        headers: { cookie: cookiesOf(signedIn) },
+        headers: { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1" },
       });
       return retried.status;
     },
@@ -253,8 +254,9 @@ async function startStackExportingTo(
 const REQUEST_SPAN = "POST /rooms/:roomId/messages";
 
 // fails if: the API's request, the Temporal hops and the model's call are not one trace, the model's span lacks the
-// model, the tokens (the cached ones among the input's) or the cost, the worker's log line is not tied to its span, or any of it carries what the person
-// wrote, the reply, their name or their email
+// model, the tokens (the cached ones among the input's), the cost or the tokens of the context's section (#315), the
+// worker's log line is not tied to its span, or any of it carries what the person wrote, the reply, their name (now
+// also in the section of the prompt) or their email
 it("a mention's run is one trace from the API's request to the model's call, without the conversation", async () => {
   // The provider counts the 2,000 cached tokens in its input; pi reports them apart, the convention counts them in.
   const { receiver, openai, api, startWorker, mention, runsDone } = await startStack({
@@ -296,6 +298,8 @@ it("a mention's run is one trace from the API's request to the model's call, wit
       "gen_ai.usage.cache_read.input_tokens": 2000,
       "gen_ai.usage.cache_write.input_tokens": 0,
       "agora.gen_ai.cost_usd": 0.007,
+      // The section names today's weekday, so its length follows the real clock of the worker.
+      "agora.run.context_section.tokens": expect.any(Number),
     },
   });
   expect(model?.durationNanos).toBeGreaterThan(0);
@@ -312,6 +316,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   });
   // The model did get the conversation: the canary is absent from the telemetry because it was kept out of it.
   expect(JSON.stringify(openai.requests)).toContain(message);
+  expect(JSON.stringify(openai.requests)).toContain(`the people ${person.name}`);
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);
@@ -535,6 +540,8 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
               source_url: "https://www.notion.so/acme/launch-plan",
               source_kind: "notion",
               chunk_offset: 0,
+              updated_at_ms: 1_760_000_000_000,
+              path: ["zzcanary-path"],
             },
           ],
         }),
@@ -553,11 +560,12 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
 
 // fails if: a call of the agent's search leaves no span with the tool, its count of results and the run's id, its log
 // line lacks them, its calls are not counted, or the query, a chunk or a title reaches the telemetry or the logs
-// (#250, ADR-0014)
+// (#250, ADR-0014); or the span lacks the top-k of gpt-4.1 and the cut by time, or the place of the chunk reaches the
+// telemetry (#319)
 it("a search of the agent leaves a span, a log line and a count, never the query, a chunk nor a title", async () => {
   const query = "zzcanary-search-query";
   const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
-    { kind: "tool_call", name: "search_library", args: { query }, usage: { input: 100, output: 10 } },
+    { kind: "tool_call", name: "search_library", args: { query, period: "1w" }, usage: { input: 100, output: 10 } },
     { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
   );
   const { dataSourceId } = await collectionInRoom(deps, owner, roomId, {
@@ -581,6 +589,8 @@ it("a search of the agent leaves a span, a log line and a count, never the query
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.name": "search_library",
       "agora.tool.result_count": 1,
+      "agora.tool.top_k": 32,
+      "agora.tool.time_cut": true,
       "agora.run.id": runId,
     },
   });
@@ -598,6 +608,8 @@ it("a search of the agent leaves a span, a log line and a count, never the query
   expect(core.searches.map((search) => search.authorization)).toEqual([`Bearer ${CORE_TOKEN}`]);
   expect(JSON.stringify(core.searches)).toContain(query);
   expect(JSON.stringify(openai.requests)).toContain("zzcanary-chunk-text");
+  expect(JSON.stringify(openai.requests)).toContain("zzcanary-path");
+  expect(JSON.stringify(core.searches)).toContain("updated_after_ms");
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);

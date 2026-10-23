@@ -1,6 +1,6 @@
 import { type OutputChecker, OutputCheckerError, type OutputCheckVerdict } from "../../ports/output-checker.ts";
 
-// #302, ADR-0052: the Output Checker on an OpenAI model (P4 of #3: the provider that already gets the Rooms' content),
+// #302, ADR-0057: the Output Checker on an OpenAI model (P4 of #3: the provider that already gets the Rooms' content),
 // called over HTTP on the Responses API, with a structured output: no SDK, so no dependency. The Jev replaces this
 // file, not the port.
 

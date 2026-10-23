@@ -17,7 +17,7 @@ export type OutputCheckOutcome = OutputCheckEntry & {
 };
 
 /**
- * #302, ADR-0052: the Output Checker, in shadow, scores the reply the run posted against the chunks its searches gave
+ * #302, ADR-0057: the Output Checker, in shadow, scores the reply the run posted against the chunks its searches gave
  * the model, and the verdict goes to the log of audit: `output_check.passed` (supported), `output_check.flagged`
  * (unsupported), or `output_check.failed` when it errs or outlasts `timeoutMs`. Nothing of it reaches the Room, and
  * the run is not touched: it is done, posted, before this starts.

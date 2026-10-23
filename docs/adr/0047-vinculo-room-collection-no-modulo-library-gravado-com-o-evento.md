@@ -1,6 +1,6 @@
 # ADR-0047: O vínculo entre Room e Collection é uma tabela do módulo `library`, gravada na transação do evento da Room, e remover uma Collection vinculada é recusado
 
-Status: proposta
+Status: proposta; emendada (ADR-0053)
 Data: 2026-10-19
 Origem: #248. Aplica o épico #2 ("Decisões já tomadas": o admin da Room só vincula Collections a que tem grant; vazamento aceito até o épico 3), o ADR-0010, o ADR-0026 (ordem de travas), o ADR-0030 e o ADR-0045.
 

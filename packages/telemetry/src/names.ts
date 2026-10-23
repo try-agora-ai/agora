@@ -39,6 +39,11 @@ export const ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS = "gen_ai.usage.cache_rea
 export const ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS = "gen_ai.usage.cache_write.input_tokens";
 /** The convention has no name for the cost; ours, in US dollars, as the provider prices the call. */
 export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
+/**
+ * #315: the tokens, as the run estimates them, of the section before the agent's instructions (the date, the Room and
+ * who is in it); a count, never the section, which holds the names.
+ */
+export const ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS = "agora.run.context_section.tokens";
 
 /**
  * #250: a call of a tool of a run, by the same convention: the tool's name, a name of our code, and how many results
@@ -48,6 +53,9 @@ export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
 export const GEN_AI_OPERATION_EXECUTE_TOOL = "execute_tool";
 export const ATTR_GEN_AI_TOOL_NAME = "gen_ai.tool.name";
 export const ATTR_AGORA_TOOL_RESULT_COUNT = "agora.tool.result_count";
+/** #319: how many chunks a search asked the Core for, and whether it was cut by time; never the period itself. */
+export const ATTR_AGORA_TOOL_TOP_K = "agora.tool.top_k";
+export const ATTR_AGORA_TOOL_TIME_CUT = "agora.tool.time_cut";
 /** A tool's name: an identifier of our code (`search_library`). */
 export const TOOL_NAME = /^[a-z][a-z0-9_]*$/;
 
@@ -164,6 +172,13 @@ export const ATTR_AGORA_ROOM_COLLECTION_CHANGE = "agora.room_collection.change";
 export const ATTR_AGORA_ROOM_COLLECTION_RESULT = "agora.room_collection.result";
 
 /**
+ * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
+ * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.
+ */
+export const METRIC_HTTP_ORIGIN_REFUSAL = "agora.http.origin.refusal";
+export const ATTR_AGORA_ORIGIN_REFUSAL_REASON = "agora.origin.refusal_reason";
+
+/**
  * #250: the calls of the tools of the runs, by tool and by result (`found`, `empty`, `failed`), and the citations of
  * the replies and the marks of refs the run never received, dropped from them, by count only. Never the run, the Room,
  * the workspace, the query nor a chunk (ADR-0014).
@@ -174,7 +189,7 @@ export const METRIC_RUN_CITATION_COUNT = "agora.run.citation.count";
 export const METRIC_RUN_CITATION_DROPPED = "agora.run.citation.dropped";
 
 /**
- * #302: the Output Checker's step, in shadow (ADR-0052): a span named `output_check` with how it judged the reply
+ * #302: the Output Checker's step, in shadow (ADR-0057): a span named `output_check` with how it judged the reply
  * (`passed`, `flagged`, `failed`), its score, its latency and, for a failure, why (`timeout`, `error`); and the
  * verdicts recorded, counted by verdict, with a histogram of their latency. Never the reply nor a chunk, nor the run,
  * the Room or the workspace in a metric (ADR-0014): the span carries the run's id, as every span of a run.
@@ -214,9 +229,13 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_AGORA_GEN_AI_COST_USD,
-  // A tool's call: which tool and how many results; never the query nor what it read (#250).
+  ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
+  // A tool's call: which tool and how many results; never the query nor what it read (#250). A search's top-k and
+  // whether it was cut by time (#319).
   ATTR_GEN_AI_TOOL_NAME,
   ATTR_AGORA_TOOL_RESULT_COUNT,
+  ATTR_AGORA_TOOL_TOP_K,
+  ATTR_AGORA_TOOL_TIME_CUT,
   // The Output Checker's verdict, as codes and numbers; never the reply nor the chunks it read (#302).
   ATTR_AGORA_OUTPUT_CHECK_VERDICT,
   ATTR_AGORA_OUTPUT_CHECK_SCORE,

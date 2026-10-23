@@ -1,5 +1,5 @@
 // #302: the Output Checker, the classifier that asks whether a posted reply says something the chunks the run
-// received do not support. In shadow (ADR-0052): it only scores and records, never holds nor releases a reply. The
+// received do not support. In shadow (ADR-0057): it only scores and records, never holds nor releases a reply. The
 // implementation wraps a provider's model; no type of it appears here, and swapping the provider swaps the adapter
 // only (P4 of #3: OpenAI now, the Jev later).
 

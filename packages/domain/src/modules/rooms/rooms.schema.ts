@@ -36,6 +36,11 @@ export const room = pgTable(
     // because pg returns bigint as text, and "10" would sort before "9".
     lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
     /**
+     * #301: the version of the Room's permissions, its set of Collections. Incremented with each `collection.added`
+     * and `collection.removed`, in the same transaction, under this row's lock; never by people joining or leaving.
+     */
+    permissionsVersion: integer("permissions_version").notNull().default(0),
+    /**
      * The workspace's default Room (#115): created with the workspace, everyone who joins the workspace joins it.
      * A trigger in migration 0007 refuses to delete it or to take the mark off.
      */
@@ -177,7 +182,7 @@ export const roomEvent = pgTable(
  * The log of audit (glossary): who did what in the workspace, only ever appended to; a trigger in the migration
  * refuses any update or delete. Its types: `owner.room_opened` (#21), an Owner opened a Room they are not a member of;
  * `access.granted` and `access.revoked` (#245), an Owner granted or revoked a person's access to a Collection
- * (ADR-0045); `output_check.passed`, `output_check.flagged` and `output_check.failed` (#302, ADR-0052), the Output
+ * (ADR-0045); `output_check.passed`, `output_check.flagged` and `output_check.failed` (#302, ADR-0057), the Output
  * Checker's verdict on a run's posted reply, in shadow. Ids, codes and numbers only, never the content of a message.
  */
 export const auditEntry = pgTable(

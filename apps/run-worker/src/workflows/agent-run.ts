@@ -124,7 +124,7 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
 }
 
 /**
- * #302, ADR-0052: the Output Checker scores the reply already in the Room, in shadow: whatever it answers, and whether
+ * #302, ADR-0057: the Output Checker scores the reply already in the Room, in shadow: whatever it answers, and whether
  * it answers at all, the run stays as it ended. Its failures are recorded by its step; one that never got there is
  * only logged, with the run's id.
  */
