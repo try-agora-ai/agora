@@ -277,6 +277,8 @@ export default function App({
       user={me.user}
       workspace={me.workspace}
       initialPath={path}
+      initialSearch={location.search}
+      navigate={navigate}
       failureText={textOf}
       onSignedOut={signedOut}
       onSignOut={endSession}

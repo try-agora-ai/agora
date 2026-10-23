@@ -10,7 +10,7 @@ Telas da [issue #240](https://github.com/try-agora-ai/agora/issues/240), do épi
 | `status.pen` | A página da Connection do Notion: sincronizando (`Notion · Syncing`), sincronizada (`Notion · Synced`), com erro (`Notion · Sync error`), precisando reconectar (`Notion · Needs reconnecting`), a confirmação antes de reconectar (`Reconnect Notion`) e a reconexão recusada por ser de outro workspace do Notion (`Reconnect refused`) |
 | `files.pen` | A Connection Files: sem arquivos (`No files`), arrastando (`Dragging`), enviando (`Uploading`), na fila, indexado, indexado e cortado e falhou (`Uploaded`), acima de 50 MB (`Over 50 MB`) e tipo não suportado (`Unsupported type`) |
 
-Os PNG ficam em `png/<tela>.png` (escala 1, 1440 × 900), e os dos componentes novos da biblioteca em `png/components/` (escala 2).
+Os PNG ficam em `png/<tela>.png` (escala 1, 1440 × 900), e os dos componentes novos da biblioteca em `png/components/` (escala 2). As capturas do app que implementa as telas (#257) ficam em `app/<tela>.png`, com o nome do PNG sem o sufixo "pending founder approval".
 
 ## Estados da issue e onde estão
 

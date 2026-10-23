@@ -1,0 +1,222 @@
+import { ChevronLeft, FileQuestion, ListChecks, RefreshCw } from "lucide-react";
+import { type ReactNode, useCallback, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useConnectionSync } from "@/hooks/use-connection-sync.ts";
+import { useReading } from "@/hooks/use-reading.ts";
+import { type ApiClient, type ApiFailure, fetchConnectionRoots, fetchConnections } from "@/lib/api.ts";
+import {
+  agoText,
+  andList,
+  type Connection,
+  connectedByText,
+  countText,
+  goAuthorize,
+  momentText,
+  PROVIDER_NAMES,
+  type ProviderReturn,
+  returnErrorText,
+  rootsText,
+  syncErrorText,
+} from "@/lib/connections.ts";
+import { ConnectDialog } from "./connect-dialog.tsx";
+import { Notice } from "./notice.tsx";
+import { ProviderMark } from "./provider-mark.tsx";
+import { SyncSelectionDialog } from "./sync-selection-dialog.tsx";
+import { SyncSummary } from "./sync-summary.tsx";
+import { WorkEmptyState } from "./work-empty-state.tsx";
+
+type Props = {
+  client: ApiClient;
+  connectionId: string;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  onBack: () => void;
+  /** Leaves the web for the provider's authorization, to reconnect (#255). */
+  navigate: (url: string) => void;
+  /** What the provider's return said, when a reconnection of this Connection landed here (#255). */
+  providerReturn: ProviderReturn | null;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
+};
+
+/** "Page not found", as for an address of nothing: a Connection that is gone looks like one that never was. */
+export function ConnectionNotFound({ action }: { action: ReactNode }) {
+  return (
+    <div className="flex h-svh flex-col items-center justify-center px-7">
+      <WorkEmptyState
+        icon={FileQuestion}
+        title="Page not found"
+        description="Check the address, or go back to Library."
+      >
+        {action}
+      </WorkEmptyState>
+    </div>
+  );
+}
+
+/**
+ * The page of a Connection to Notion or Google Drive (#257), as `status.pen` draws it (design/240-library-connections,
+ * decision 3): who connected it, the actions, the notice of its state, the summary with the counts, read again while
+ * it syncs, and what it syncs.
+ */
+export function ConnectionPage({
+  client,
+  connectionId,
+  failureText,
+  onSignedOut,
+  onBack,
+  navigate,
+  providerReturn,
+  banner,
+}: Props) {
+  const [editing, setEditing] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  const { sync, failure, replace } = useConnectionSync(client, connectionId, onSignedOut);
+  // Who connected it and its account: read again after a reading that failed, as the sync is.
+  const readConnections = useCallback(() => fetchConnections(client), [client]);
+  const listed = useReading(readConnections, (_, failed) => failed !== null, onSignedOut);
+  const connection: Connection | null | "not-found" =
+    listed.value === null ? null : (listed.value.connections.find((one) => one.id === connectionId) ?? "not-found");
+  const loadError = listed.failure === null ? null : failureText(listed.failure.failure);
+  // The names of what it syncs: the roots its account sees, read again after the selection changes. Without them the
+  // page says how many it syncs, so a refusal is not followed.
+  const readRoots = useCallback(() => fetchConnectionRoots(client, connectionId), [client, connectionId]);
+  const rootsReading = useReading(
+    readRoots,
+    (_, failed) => failed !== null && failed.failure !== "refused",
+    onSignedOut,
+  );
+  const roots = rootsReading.value?.roots ?? null;
+
+  const back = (
+    <Button variant="outline" onClick={onBack}>
+      Go to Connections
+    </Button>
+  );
+  if (connection === "not-found" || failure === "not-found") return <ConnectionNotFound action={back} />;
+
+  const provider = connection === null ? null : PROVIDER_NAMES[connection.kind];
+  const now = new Date();
+  const started = sync?.startedAt ? new Date(sync.startedAt) : null;
+  const finished = sync?.finishedAt ? new Date(sync.finishedAt) : null;
+  const needsReconnecting = sync?.connectionState === "needs_reconnecting";
+  const state = needsReconnecting
+    ? ("needs-reconnecting" as const)
+    : sync?.status === "syncing"
+      ? ("syncing" as const)
+      : sync?.status === "synced"
+        ? ("synced" as const)
+        : sync?.status === "error"
+          ? ("sync-error" as const)
+          : null;
+  const line = (() => {
+    if (sync === null) return "";
+    if (state === "syncing") {
+      const when = started ? momentText(started, now) : "just now";
+      return `Started ${when}. The counts grow as documents are read.`;
+    }
+    if (state === "sync-error") return finished ? `Last tried ${momentText(finished, now)}.` : "";
+    if (state === null) return "Nothing syncs yet: choose what to sync.";
+    return finished ? `Last synced ${agoText(finished, now)}.` : "";
+  })();
+  const synced = (() => {
+    if (sync === null || sync.selection.length === 0) return null;
+    const chosen = roots?.filter((root) => sync.selection.includes(root.id)) ?? [];
+    // The names come from the roots the account sees; one it no longer sees keeps the count only.
+    if (chosen.length !== sync.selection.length) {
+      const count = sync.selection.length;
+      return `Syncs ${countText(count)} ${count === 1 ? "item" : "items"} with everything under them.`;
+    }
+    return `Syncs ${rootsText(chosen)} with everything under them: ${andList(chosen.map((root) => root.title))}.`;
+  })();
+  const returnedError =
+    providerReturn?.kind === "error" && providerReturn.attempt?.connectionId === connectionId ? providerReturn : null;
+
+  return (
+    <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
+      <Button variant="link" onClick={onBack} className="h-auto self-start p-0 text-13 text-muted-foreground">
+        <ChevronLeft aria-hidden />
+        Connections
+      </Button>
+      {connection === null ? (
+        loadError === null ? (
+          <Skeleton className="h-14" />
+        ) : (
+          <p role="alert">{loadError}</p>
+        )
+      ) : (
+        <header className="flex items-center gap-4">
+          <ProviderMark provider={connection.kind} />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h1 className="truncate text-lg leading-normal font-semibold">{provider}</h1>
+            <p className="text-13 leading-5 text-muted-foreground">{connectedByText(connection)}</p>
+          </div>
+          <Button variant="outline" onClick={() => setEditing(true)}>
+            <ListChecks aria-hidden />
+            Edit selection
+          </Button>
+          {needsReconnecting && (
+            <Button onClick={() => setReconnecting(true)}>
+              <RefreshCw aria-hidden />
+              Reconnect
+            </Button>
+          )}
+        </header>
+      )}
+      {banner}
+      {connection !== null && returnedError !== null && (
+        <Notice>{returnErrorText(returnedError.code, returnedError.attempt, connection)}</Notice>
+      )}
+      {connection !== null && needsReconnecting && returnedError === null && (
+        <Notice>{`${provider} stopped accepting the access of ${connection.account.email ?? connection.account.name ?? "the connected account"}. What was synced stays searchable, but nothing new syncs until an Owner reconnects.`}</Notice>
+      )}
+      {connection !== null && !needsReconnecting && sync?.status === "error" && (
+        <Notice>{syncErrorText(sync.errorCode, connection.kind)}</Notice>
+      )}
+      {sync === null && failure === "failed" && (
+        <p role="alert" className="text-13 leading-5 text-destructive">
+          Couldn't read how the sync stands. Agora tries again in a few seconds.
+        </p>
+      )}
+      {sync === null && failure === null && <Skeleton className="h-32" />}
+      {sync !== null && (
+        <SyncSummary
+          state={state}
+          line={line}
+          documents={sync.documents}
+          truncated={sync.truncated}
+          skipped={sync.skipped.unsupportedType + sync.skipped.tooLarge}
+        />
+      )}
+      {synced !== null && <p className="text-sm leading-normal">{synced}</p>}
+      {editing && connection !== null && (
+        <SyncSelectionDialog
+          client={client}
+          connection={connection}
+          failureText={failureText}
+          onSignedOut={onSignedOut}
+          onClose={() => setEditing(false)}
+          onSaved={(next) => {
+            replace(next);
+            setEditing(false);
+            rootsReading.reread();
+          }}
+        />
+      )}
+      <ConnectDialog
+        target={reconnecting && connection !== null ? { kind: "reconnect", connection } : null}
+        onClose={() => setReconnecting(false)}
+        onContinue={() =>
+          connection === null
+            ? Promise.resolve(null)
+            : goAuthorize(
+                client,
+                { provider: connection.kind, connectionId: connection.id },
+                { navigate, onSignedOut, failureText },
+              )
+        }
+      />
+    </div>
+  );
+}

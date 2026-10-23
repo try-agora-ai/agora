@@ -7,6 +7,7 @@ import { CollectionEditor } from "@/components/agora/collection-editor.tsx";
 import { CollectionList } from "@/components/agora/collection-list.tsx";
 import { CollectionPage } from "@/components/agora/collection-page.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
+import { connectionsPageOf } from "@/components/agora/connections-area.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
@@ -17,10 +18,11 @@ import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
+import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { AGENTS_PATH, COLLECTIONS_PATH, collectionPath, roomPath, routeOf } from "@/lib/route.ts";
+import { AGENTS_PATH, COLLECTIONS_PATH, CONNECTIONS_PATH, collectionPath, roomPath, routeOf } from "@/lib/route.ts";
 
 type Props = {
   client: ApiClient;
@@ -29,6 +31,10 @@ type Props = {
   workspace: NonNullable<MeResponse["workspace"]>;
   /** The address the page was opened at; a Room's address opens that Room. */
   initialPath: string;
+  /** The query of that address: on Library → Connections, the provider's return (#247). */
+  initialSearch: string;
+  /** Leaves the web for a provider's authorization (#257). */
+  navigate: (url: string) => void;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   /** The session ended while the page was open. */
   onSignedOut: () => void;
@@ -57,12 +63,15 @@ export function Work({
   user,
   workspace,
   initialPath,
+  initialSearch,
+  navigate,
   failureText,
   onSignedOut,
   onSignOut,
   onOpenManage,
 }: Props) {
-  const [path, setPath] = useState(initialPath);
+  const { providerReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
+  const [path, setPath] = useState(landing);
   const [rooms, setRooms] = useState<RoomListResponse["rooms"] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -225,6 +234,7 @@ export function Work({
   }, [client, roomId, user.id, workspace.id, failureText, onSignedOut, roomReads]);
 
   function go(next: string) {
+    dismiss();
     window.history.pushState(null, "", next);
     setPath(next);
   }
@@ -341,8 +351,19 @@ export function Work({
         return null;
     }
   })();
+  const connectionsPage = connectionsPageOf({
+    route,
+    role: workspace.role,
+    client,
+    failureText,
+    onSignedOut,
+    navigate,
+    providerReturn,
+    go,
+    banner,
+  });
   const notFound = route.kind === "room-not-found" || room?.kind === "not-found";
-  const library = route.kind === "agents" || collectionsPage !== null;
+  const library = route.kind === "agents" || collectionsPage !== null || connectionsPage !== null;
   const newRoom = (variant: "default" | "outline") => (
     <Button variant={variant} onClick={() => setCreatingRoom(true)}>
       New room
@@ -358,8 +379,9 @@ export function Work({
         library={
           library
             ? {
-                page: route.kind === "agents" ? "agents" : "collections",
+                page: route.kind === "agents" ? "agents" : connectionsPage !== null ? "connections" : "collections",
                 onOpenAgents: () => go(AGENTS_PATH),
+                onOpenConnections: () => go(CONNECTIONS_PATH),
                 onOpenCollections: () => go(COLLECTIONS_PATH),
               }
             : undefined
@@ -402,6 +424,7 @@ export function Work({
           <AgentCatalog client={client} failureText={failureText} onSignedOut={onSignedOut} banner={banner} />
         )}
         {collectionsPage}
+        {connectionsPage}
         {!library && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader context="Work" title="Work" />

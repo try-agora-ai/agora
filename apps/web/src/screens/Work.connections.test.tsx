@@ -1,0 +1,672 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
+
+const NOTION = {
+  id: "connection_0199e5c2-7f3a-7b4c-8d5e-6f708192a5c1",
+  kind: "notion",
+  name: "Notion",
+  state: "authorized",
+  connectedBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a5d1", name: "Ana Lima" },
+  connectedAt: "2026-10-03T12:00:00.000Z",
+  account: { id: "notion-workspace-1", name: "Acme HQ", email: "agora-admin@acme.com" },
+};
+const NOT_STARTED = {
+  connectionState: "authorized",
+  reconnectReason: null,
+  status: "not_started",
+  selection: [],
+  documents: 0,
+  truncated: 0,
+  failed: 0,
+  skipped: { unsupportedType: 0, tooLarge: 0 },
+  startedAt: null,
+  finishedAt: null,
+  errorCode: null,
+};
+const ROOTS = {
+  status: 200,
+  body: {
+    roots: [
+      { id: "notion-0199e5c2-7f3a-7b4c-8d5e-6f708192a6c1", kind: "page", title: "Product wiki", selected: false },
+      {
+        id: "notion-database-0199e5c2-7f3a-7b4c-8d5e-6f708192a6c2",
+        kind: "database",
+        title: "Meeting notes",
+        selected: false,
+      },
+    ],
+  },
+};
+const NO_FILES = { status: 200, body: { files: [] } };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// fails if: the return from the provider does not land on the new Connection, with who connected it and when. The
+// design keeps the row Connecting while what it syncs is chosen; closed without choosing, it is the Connection.
+it("the return from OAuth shows the Connection with Connected by", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+      [`/api/library/connections/${NOTION.id}/roots`]: ROOTS,
+      "/api/library/files": NO_FILES,
+    },
+    `/library/connections?connected=${NOTION.id}`,
+  );
+
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  const row = await screen.findByRole("listitem", { name: "Notion" });
+  expect(await within(row).findByText("Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com")).toBeVisible();
+});
+
+const NO_CONNECTIONS = { status: 200, body: { connections: [] } };
+
+// fails if: Connect does not ask the API where to authorize, or the browser does not go there
+it("Connect Notion warns to use a dedicated account and leads the browser to the provider", async () => {
+  const authorizationUrl = "https://oauth.fake.test/notion/authorize?state=s1";
+  const { api, visited } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+      "POST /api/library/connections/start": { status: 200, body: { authorizationUrl } },
+    },
+    "/library/connections",
+  );
+
+  fireEvent.click(
+    within(await screen.findByRole("listitem", { name: "Notion" })).getByRole("button", { name: "Connect" }),
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Connect Notion" });
+  expect(within(dialog).getByRole("note")).toHaveTextContent(
+    "Use a dedicated account, like agora-admin@acme.com, not your own.",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Notion" }));
+
+  await screen.findByText("Opening Notion…");
+  expect(api.bodies).toEqual([{ provider: "notion" }]);
+  expect(visited).toEqual([authorizationUrl]);
+});
+
+/** Goes to authorize `provider` from the list, and leaves the page as the browser does. */
+async function leaveToAuthorize(provider: "Notion" | "Google Drive") {
+  const { visited } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+      "POST /api/library/connections/start": {
+        status: 200,
+        body: { authorizationUrl: "https://oauth.fake.test/authorize?state=s1" },
+      },
+    },
+    "/library/connections",
+  );
+  fireEvent.click(
+    within(await screen.findByRole("listitem", { name: provider })).getByRole("button", { name: "Connect" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: `Continue to ${provider === "Notion" ? "Notion" : "Google"}` }),
+  );
+  await screen.findByText(/^Opening /);
+  expect(visited).toHaveLength(1);
+  cleanup();
+}
+
+// fails if: a refused or expired authorization shows nothing, or reads as connected
+it.each([
+  {
+    code: "oauth_denied",
+    text: "Notion didn't give Agora access, so nothing was connected. Connect again and choose Allow access.",
+  },
+  {
+    code: "oauth_state_invalid",
+    text: "The connection to Notion expired before it finished, so nothing was connected. Connect again to start over.",
+  },
+])("the return with $code says why nothing was connected, and Notion stays to connect", async ({ code, text }) => {
+  await leaveToAuthorize("Notion");
+
+  window.history.replaceState(null, "", `/library/connections?error=${code}`);
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+    },
+    `/library/connections?error=${code}`,
+  );
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(text);
+  const notion = await screen.findByRole("listitem", { name: "Notion" });
+  expect(within(notion).getByRole("button", { name: "Connect" })).toBeVisible();
+  expect(`${window.location.pathname}${window.location.search}`).toBe("/library/connections");
+});
+
+const SYNCING = { ...NOT_STARTED, status: "syncing", startedAt: "2026-10-22T12:40:00.000Z" };
+type Reply = { status: number; body: unknown };
+
+// fails if: the return does not lead to choosing what to sync, or the choice does not reach the API
+it("back from Notion, the row is Connecting until the roots come, and Start syncing sends what was chosen", async () => {
+  let roots: (reply: Reply) => void = () => undefined;
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+      [`/api/library/connections/${NOTION.id}/roots`]: new Promise<Reply>((resolve) => {
+        roots = resolve;
+      }),
+      "/api/library/files": NO_FILES,
+      [`PUT /api/library/connections/${NOTION.id}/selection`]: { status: 202, body: SYNCING },
+    },
+    `/library/connections?connected=${NOTION.id}`,
+  );
+
+  const row = await screen.findByRole("listitem", { name: "Notion" });
+  expect(await within(row).findByText("Back from Notion. Finishing the connection…")).toBeVisible();
+  expect(within(row).getByText("Connecting")).toBeVisible();
+  roots(ROOTS);
+
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search pages and databases" }), {
+    target: { value: "meet" },
+  });
+  expect(within(dialog).queryByRole("checkbox", { name: "Product wiki" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Meeting notes" }));
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search pages and databases" }), {
+    target: { value: "" },
+  });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Product wiki" }));
+  expect(within(dialog).getByText(/^2 selected: 1 page and 1 database\./)).toHaveTextContent(
+    "2 selected: 1 page and 1 database. Only what agora-admin@acme.com can see in Notion shows here; share more with it in Notion to add it.",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start syncing" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/connections/${NOTION.id}`));
+  expect(api.bodies).toEqual([
+    {
+      rootIds: ["notion-database-0199e5c2-7f3a-7b4c-8d5e-6f708192a6c2", "notion-0199e5c2-7f3a-7b4c-8d5e-6f708192a6c1"],
+    },
+  ]);
+});
+
+const DRIVE = {
+  ...NOTION,
+  id: "connection_0199e5c2-7f3a-7b4c-8d5e-6f708192a5c2",
+  kind: "google_drive",
+  name: "Google Drive",
+  connectedBy: { id: NOTION.connectedBy.id, name: "Carla Dias" },
+  connectedAt: "2026-10-14T12:00:00.000Z",
+  account: { id: "drive-permission-1", name: "Agora admin", email: "agora-admin@acme.com" },
+};
+
+// fails if: the Drive's choice does not say that only folders can be roots (founder's decision, #257)
+it("choosing what to sync from Google Drive lists folders and shared drives and says loose files are not synced", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [DRIVE] } },
+      [`/api/library/connections/${DRIVE.id}/sync`]: { status: 200, body: NOT_STARTED },
+      [`/api/library/connections/${DRIVE.id}/roots`]: {
+        status: 200,
+        body: {
+          roots: [
+            { id: "gdrive-board", kind: "folder", title: "Board", selected: false },
+            { id: "gdrive-marketing", kind: "shared_drive", title: "Marketing", selected: true },
+          ],
+        },
+      },
+      "/api/library/files": NO_FILES,
+    },
+    `/library/connections?connected=${DRIVE.id}`,
+  );
+
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Google Drive" });
+  expect(within(dialog).getByRole("checkbox", { name: "Marketing" })).toBeChecked();
+  expect(within(dialog).getByRole("listitem", { name: "Board" })).toHaveTextContent("Folder");
+  expect(within(dialog).getByRole("listitem", { name: "Marketing" })).toHaveTextContent("Shared drive");
+  expect(within(dialog).getByText(/^1 selected: 1 shared drive\./)).toHaveTextContent(
+    "1 selected: 1 shared drive. Only folders and shared drives can be chosen: files at the top of My Drive aren't synced, so put them in a folder.",
+  );
+  expect(
+    within(screen.getByRole("listitem", { name: "Google Drive", hidden: true })).getByText(
+      "Back from Google. Finishing the connection…",
+    ),
+  ).toBeInTheDocument();
+});
+
+const SELECTED_ROOTS = {
+  status: 200,
+  body: { roots: ROOTS.body.roots.map((root) => ({ ...root, selected: true })) },
+};
+const syncOf = (overrides: Record<string, unknown>) => ({
+  status: 200,
+  body: { ...NOT_STARTED, selection: SELECTED_ROOTS.body.roots.map((root) => root.id), ...overrides },
+});
+
+// fails if: the page of a Connection does not show its counts, or stops reading the state while it syncs
+it("the page of a syncing Connection shows the counts and follows them until it is synced", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(new Date("2026-10-22T12:45:00.000Z"));
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        syncOf({ status: "syncing", documents: 812, truncated: 1, skipped: { unsupportedType: 3, tooLarge: 1 } }),
+        syncOf({
+          status: "synced",
+          documents: 1284,
+          truncated: 3,
+          skipped: { unsupportedType: 10, tooLarge: 2 },
+          finishedAt: "2026-10-22T12:40:00.000Z",
+        }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Notion" })).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com")).toBeVisible();
+  const summary = await screen.findByRole("region", { name: "Sync" });
+  expect(within(summary).getByText("Syncing")).toBeVisible();
+  expect(within(summary).getByText("The counts grow as documents are read.", { exact: false })).toBeVisible();
+  expect(within(summary).getByRole("list").textContent).toBe(
+    "812documents synced1cut at the text limit4skipped for their type or size",
+  );
+  expect(
+    await screen.findByText("Syncs 1 page and 1 database with everything under them: Product wiki and Meeting notes."),
+  ).toBeVisible();
+
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(await within(summary).findByText("Synced")).toBeVisible();
+  expect(within(summary).getByText("Last synced 5 min ago.")).toBeVisible();
+  expect(within(summary).getByRole("list").textContent).toBe(
+    "1,284documents synced3cut at the text limit12skipped for their type or size",
+  );
+});
+
+const NEEDS_RECONNECTING = syncOf({
+  connectionState: "needs_reconnecting",
+  reconnectReason: "provider_unauthorized",
+  status: "synced",
+  documents: 1284,
+  finishedAt: "2026-10-16T14:02:00.000Z",
+});
+
+// fails if: a Connection that needs reconnecting does not offer Reconnect, or a refused reconnection says nothing
+it("a Connection that needs reconnecting offers Reconnect, and a Notion account of another workspace is refused on its page", async () => {
+  const authorizationUrl = "https://oauth.fake.test/notion/authorize?state=s2";
+  const { api, visited } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: NEEDS_RECONNECTING,
+      "/api/library/files": NO_FILES,
+      [`POST /api/library/connections/${NOTION.id}/reconnect`]: { status: 200, body: { authorizationUrl } },
+    },
+    "/library/connections",
+  );
+
+  const row = await screen.findByRole("listitem", { name: "Notion" });
+  expect(await within(row).findByText("Needs reconnecting")).toBeVisible();
+  fireEvent.click(within(row).getByRole("button", { name: "Reconnect" }));
+  const dialog = await screen.findByRole("dialog", { name: "Reconnect Notion" });
+  expect(dialog).toHaveTextContent("Sign in with an account of Acme HQ, the Notion workspace this Connection syncs.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Notion" }));
+  await screen.findByText("Opening Notion…");
+  expect(api.requests).toContain(`POST /api/library/connections/${NOTION.id}/reconnect`);
+  expect(visited).toEqual([authorizationUrl]);
+  cleanup();
+
+  window.history.replaceState(null, "", "/library/connections?error=reconnect_other_workspace");
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: NEEDS_RECONNECTING,
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+    },
+    "/library/connections?error=reconnect_other_workspace",
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Notion" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/library/connections/${NOTION.id}`);
+  const notices = await screen.findAllByRole("alert");
+  // As the design's Reconnect refused: the refusal in place of the notice of needing to reconnect, not under it.
+  expect(notices.map((notice) => notice.textContent)).toEqual([
+    "The account you signed in with is in another Notion workspace, not Acme HQ, so the Connection wasn't changed. Reconnect with an account of Acme HQ.",
+  ]);
+  expect(screen.getByRole("button", { name: "Reconnect" })).toBeVisible();
+});
+
+const SERVER_ERROR = {
+  status: 500,
+  body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" },
+};
+
+// fails if: a reading of the state that failed is never made again, or a failed sync does not say so
+it("after a failed reading the page reads the state again, and a failed sync says Agora tries again on its own", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        SERVER_ERROR,
+        syncOf({
+          status: "error",
+          errorCode: "source_unavailable",
+          documents: 1284,
+          finishedAt: "2026-10-21T21:10:00.000Z",
+        }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn't read how the sync stands. Agora tries again in a few seconds.",
+  );
+  await vi.advanceTimersByTimeAsync(5_000);
+
+  const summary = await screen.findByRole("region", { name: "Sync" });
+  expect(within(summary).getByText("Sync error")).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "The last sync failed: Notion didn't answer in time. Agora tries again on its own, and what was synced stays searchable.",
+  );
+  expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
+});
+
+const AS_MEMBER = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } };
+
+// fails if: Library shows Connections to a member, or an Owner does not reach it from the sidebar
+it("an Owner finds Connections in Library, between Agents and Collections", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+      "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
+      "/api/agents/models": { status: 200, body: { models: [] } },
+    },
+    "/library/agents",
+  );
+
+  const library = within(await screen.findByRole("navigation", { name: "Sidebar" })).getByRole("list", {
+    name: "Library",
+  });
+  expect(
+    within(library)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Agents", "Connections", "Collections"]);
+  fireEvent.click(within(library).getByRole("link", { name: "Connections" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
+  expect(window.location.pathname).toBe("/library/connections");
+});
+
+// fails if: a member sees Connect or the upload, or learns that a Connection exists
+it.each(["/library/connections", "/library/connections/files", `/library/connections/${NOTION.id}`])(
+  "a member at %s reads Page not found, with no Connect and no upload",
+  async (path) => {
+    const { api } = renderApp({ "/api/me": AS_MEMBER, "/api/rooms": NO_ROOMS }, path);
+
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Upload files" })).toBeNull();
+    expect(screen.queryByLabelText("Choose files to upload")).toBeNull();
+    expect(within(sidebar()).queryByRole("link", { name: "Connections" })).toBeNull();
+    expect(api.requests.filter((request) => request.includes("/library/"))).toEqual([]);
+  },
+);
+
+// fails if: Edit selection keeps what was undone in a closed dialog, or the saved selection does not show
+it("Edit selection opens with what syncs, forgets what was undone when closed, and saving starts the sync", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: syncOf({
+        status: "synced",
+        documents: 40,
+        finishedAt: "2026-10-22T09:00:00.000Z",
+      }),
+      [`/api/library/connections/${NOTION.id}/roots`]: [
+        SELECTED_ROOTS,
+        SELECTED_ROOTS,
+        SELECTED_ROOTS,
+        {
+          status: 200,
+          body: { roots: [{ ...SELECTED_ROOTS.body.roots[0] }, { ...SELECTED_ROOTS.body.roots[1], selected: false }] },
+        },
+      ],
+      [`PUT /api/library/connections/${NOTION.id}/selection`]: {
+        ...syncOf({
+          status: "syncing",
+          selection: [SELECTED_ROOTS.body.roots[0]?.id],
+          startedAt: "2026-10-22T09:30:00.000Z",
+        }),
+        status: 202,
+      },
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit selection" }));
+  let dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Meeting notes" }));
+  expect(within(dialog).getByRole("checkbox", { name: "Meeting notes" })).not.toBeChecked();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit selection" }));
+  dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  expect(within(dialog).getByRole("checkbox", { name: "Meeting notes" })).toBeChecked();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Meeting notes" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start syncing" }));
+
+  const summary = await screen.findByRole("region", { name: "Sync" });
+  expect(await within(summary).findByText("Syncing")).toBeVisible();
+  expect(await screen.findByText("Syncs 1 page with everything under them: Product wiki.")).toBeVisible();
+  expect(api.bodies).toEqual([{ rootIds: [SELECTED_ROOTS.body.roots[0]?.id] }]);
+});
+
+// fails if: the error of a failed Connect is still there when the dialog opens again
+it("a Connect the API refused says why, and the dialog opens again without the old error", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+      "POST /api/library/connections/start": {
+        status: 503,
+        body: {
+          type: "about:blank",
+          title: "The connection could not be started",
+          status: 503,
+          code: "provider_unavailable",
+        },
+      },
+    },
+    "/library/connections",
+  );
+
+  const connect = async () => {
+    fireEvent.click(
+      within(await screen.findByRole("listitem", { name: "Google Drive" })).getByRole("button", { name: "Connect" }),
+    );
+    return screen.findByRole("dialog", { name: "Connect Google Drive" });
+  };
+  let dialog = await connect();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Google" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Google Drive couldn't be reached. Try again in a few minutes.",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  dialog = await connect();
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Continue to Google" })).toBeEnabled();
+});
+
+/** A reply the test holds until it answers it. */
+function held() {
+  let answer: (reply: Reply) => void = () => undefined;
+  const promise = new Promise<Reply>((resolve) => {
+    answer = resolve;
+  });
+  return { promise, answer: (reply: Reply) => answer(reply) };
+}
+
+// fails if: an Owner cannot take out the last root a Connection syncs, or nothing says that saving stops the sync
+it("taking out every root says the sync stops, and Stop syncing saves an empty selection", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: syncOf({ status: "synced", documents: 40 }),
+      [`/api/library/connections/${NOTION.id}/roots`]: [SELECTED_ROOTS, SELECTED_ROOTS, ROOTS],
+      [`PUT /api/library/connections/${NOTION.id}/selection`]: { status: 202, body: NOT_STARTED },
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit selection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Product wiki" }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Meeting notes" }));
+  expect(within(dialog).getByText(/^Nothing selected/)).toHaveTextContent(
+    "Nothing selected. Saving stops the sync, and agents no longer find what was synced from Notion.",
+  );
+  expect(within(dialog).queryByRole("button", { name: "Start syncing" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Stop syncing" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(api.bodies).toEqual([{ rootIds: [] }]);
+  expect(
+    within(screen.getByRole("region", { name: "Sync" })).getByText("Nothing syncs yet: choose what to sync."),
+  ).toBeVisible();
+});
+
+// fails if: a reading slower than the polling interval is thrown away by the next one, or a second reading is asked meanwhile
+it("a slow reading of the sync is shown when it answers, and the next is asked five seconds after it", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const slow = held();
+  const path = `/api/library/connections/${NOTION.id}/sync`;
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [path]: [
+        syncOf({ status: "syncing", documents: 812 }),
+        slow.promise,
+        syncOf({ status: "synced", documents: 1284, finishedAt: "2026-10-22T12:40:00.000Z" }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const summary = await screen.findByRole("region", { name: "Sync" });
+  expect(within(summary).getByText("812")).toBeVisible();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(6_000);
+  });
+  expect(api.requests.filter((request) => request === `GET ${path}`)).toHaveLength(2);
+
+  await act(async () => {
+    slow.answer(syncOf({ status: "syncing", documents: 900 }));
+  });
+  expect(within(summary).getByText("900")).toBeVisible();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4_000);
+  });
+  expect(api.requests.filter((request) => request === `GET ${path}`)).toHaveLength(2);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  expect(await within(summary).findByText("Synced")).toBeVisible();
+  expect(api.requests.filter((request) => request === `GET ${path}`)).toHaveLength(3);
+});
+
+// fails if: the Connection's name, Edit selection and Reconnect never come back after a reading of it that failed
+it("after a failed reading of the Connection the page reads it again and offers Reconnect", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": [SERVER_ERROR, { status: 200, body: { connections: [NOTION] } }],
+      [`/api/library/connections/${NOTION.id}/sync`]: [SERVER_ERROR, NEEDS_RECONNECTING],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  await screen.findByText("Couldn't read how the sync stands. Agora tries again in a few seconds.");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Notion" })).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Sync" })).getByText("Needs reconnecting")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Reconnect" })).toBeVisible();
+});
+
+// fails if: a reading of the sync asked before the selection was saved, answered after, puts back the state before it
+it("a reading of the sync asked before saving the selection does not undo what saving answered", async () => {
+  const old = held();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: old.promise,
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [`PUT /api/library/connections/${NOTION.id}/selection`]: {
+        ...syncOf({ status: "syncing", documents: 10, startedAt: "2026-10-22T09:30:00.000Z" }),
+        status: 202,
+      },
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit selection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Meeting notes" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start syncing" }));
+  const summary = await screen.findByRole("region", { name: "Sync" });
+  expect(within(summary).getByText("Syncing")).toBeVisible();
+
+  await act(async () => {
+    old.answer(syncOf({ status: "synced", documents: 40, finishedAt: "2026-10-22T09:00:00.000Z" }));
+  });
+  expect(within(summary).getByText("Syncing")).toBeVisible();
+  expect(within(summary).getByText("10")).toBeVisible();
+});

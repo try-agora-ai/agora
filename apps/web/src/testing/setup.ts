@@ -11,8 +11,10 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  // Work remembers the last Room opened in the browser; each test starts as a first visit.
+  // Work remembers the last Room opened in the browser, and where the tab went to authorize a Connection (#257); each
+  // test starts as a first visit.
   window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 // jsdom parses its default stylesheet on the first getComputedStyle of each process, 0.1 to 0.2 s with the machine idle.
