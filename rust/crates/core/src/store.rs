@@ -323,6 +323,9 @@ pub async fn find_nodes(
 
 pub struct HitDocument {
     pub external_id: String,
+    /// The revision the row published: a chunk of any other one is from a write that is not, or no longer, the
+    /// document's (#323).
+    pub text_hash: String,
     pub title: String,
     pub source_url: Option<String>,
     pub source_kind: DataSourceKind,
@@ -332,6 +335,7 @@ pub struct HitDocument {
 struct HitRecord {
     id: Uuid,
     external_id: String,
+    text_hash: String,
     title: String,
     source_url: Option<String>,
     kind: String,
@@ -345,7 +349,7 @@ pub async fn active_documents(
     keys: &[Uuid],
 ) -> Result<HashMap<Uuid, HitDocument>, StoreError> {
     let records: Vec<HitRecord> = sqlx::query_as(
-        "SELECT d.id, d.external_id, d.title, d.source_url, s.kind
+        "SELECT d.id, d.external_id, d.text_hash, d.title, d.source_url, s.kind
          FROM document d JOIN data_source s ON s.workspace_id = d.workspace_id AND s.id = d.data_source_id
          WHERE d.workspace_id = $1 AND d.id = ANY($2) AND d.status = 'active'",
     )
@@ -361,6 +365,7 @@ pub async fn active_documents(
                 r.id,
                 HitDocument {
                     external_id: r.external_id,
+                    text_hash: r.text_hash,
                     title: r.title,
                     source_url: r.source_url,
                     source_kind,

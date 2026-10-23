@@ -226,6 +226,60 @@ impl TestCore {
             .expect("connect to the test's database")
     }
 
+    fn qdrant(&self) -> qdrant_client::Qdrant {
+        qdrant_client::Qdrant::from_url(&self.qdrant_url)
+            .skip_compatibility_check()
+            .build()
+            .expect("Qdrant client")
+    }
+
+    fn of_workspace(workspace: &str) -> qdrant_client::qdrant::Filter {
+        qdrant_client::qdrant::Filter::must([qdrant_client::qdrant::Condition::matches(
+            "workspace_id",
+            workspace.to_string(),
+        )])
+    }
+
+    /// The texts of every chunk the index holds for the workspace, sorted, to read what a search would hide.
+    pub async fn indexed_texts(&self, workspace: &str) -> Vec<String> {
+        let page = self
+            .qdrant()
+            .scroll(
+                qdrant_client::qdrant::ScrollPointsBuilder::new(&self.collection)
+                    .filter(Self::of_workspace(workspace))
+                    .limit(1024)
+                    .with_payload(true),
+            )
+            .await
+            .expect("scroll the collection");
+        let mut texts: Vec<String> = page
+            .result
+            .iter()
+            .map(|point| {
+                point
+                    .payload
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect();
+        texts.sort();
+        texts
+    }
+
+    /// Deletes every chunk of the workspace from the index, as a write that failed between the two stores could.
+    pub async fn forget_indexed_chunks(&self, workspace: &str) {
+        self.qdrant()
+            .delete_points(
+                qdrant_client::qdrant::DeletePointsBuilder::new(&self.collection)
+                    .points(Self::of_workspace(workspace))
+                    .wait(true),
+            )
+            .await
+            .expect("delete the points");
+    }
+
     /// Runs SQL on the test's database as the administrator, to break it on purpose.
     pub async fn execute_as_admin(&self, sql: &str) {
         let (server, _) = self.admin_url.rsplit_once('/').expect("admin URL");

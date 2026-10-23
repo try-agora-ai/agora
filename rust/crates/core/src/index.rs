@@ -10,9 +10,10 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use qdrant_client::qdrant::{
-    Condition, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, DeletePointsBuilder, Distance, FieldType,
-    Filter, KeywordIndexParamsBuilder, PointId, PointStruct, QueryPointsBuilder, ScrollPointsBuilder,
-    SetPayloadPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder, point_id::PointIdOptions, vector_output::Vector,
+    Condition, CountPointsBuilder, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, DeletePointsBuilder,
+    Distance, FieldType, Filter, KeywordIndexParamsBuilder, PointId, PointStruct, QueryPointsBuilder,
+    ScrollPointsBuilder, SetPayloadPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder, point_id::PointIdOptions,
+    vector_output::Vector,
 };
 use qdrant_client::{Payload, Qdrant};
 use uuid::Uuid;
@@ -139,8 +140,14 @@ pub struct DocumentPayload<'a> {
     pub revision: &'a str,
 }
 
+pub struct PointCount {
+    pub of_revision: u64,
+    pub all: u64,
+}
+
 pub struct IndexHit {
     pub document_key: Uuid,
+    pub revision: String,
     pub data_source: DataSourceId,
     pub chunk_offset: u32,
     pub text: String,
@@ -293,9 +300,9 @@ impl ChunkIndex {
         }
     }
 
-    /// Writes the chunks of one revision, then removes the points of every other revision of the document. A point's
-    /// id comes from the document, the revision and the offset, so writing the same revision again overwrites it.
-    pub async fn replace_document(
+    /// Writes the chunks of one revision, next to the other revisions of the document. A point's id comes from the
+    /// document, the revision and the offset, so writing the same revision again overwrites it.
+    pub async fn write_revision(
         &self,
         document: &DocumentPayload<'_>,
         chunks: Vec<ChunkPoint>,
@@ -327,12 +334,44 @@ impl ChunkIndex {
                 .upsert_points(UpsertPointsBuilder::new(&self.collection, batch).wait(true))
                 .await?;
         }
-        let mut stale = Filter::must(Self::document(document.workspace, document.document_key));
-        stale.must_not = vec![Condition::matches(REVISION_KEY, document.revision.to_string())];
+        Ok(())
+    }
+
+    /// Removes the points of every revision of the document but `revision`.
+    pub async fn delete_other_revisions(
+        &self,
+        workspace: WorkspaceId,
+        document_key: Uuid,
+        revision: &str,
+    ) -> Result<(), IndexError> {
+        let mut stale = Filter::must(Self::document(workspace, document_key));
+        stale.must_not = vec![Condition::matches(REVISION_KEY, revision.to_string())];
         self.client
             .delete_points(DeletePointsBuilder::new(&self.collection).points(stale).wait(true))
             .await?;
         Ok(())
+    }
+
+    /// How many points the document has in the index: of `revision`, and of every revision.
+    pub async fn count_points(
+        &self,
+        workspace: WorkspaceId,
+        document_key: Uuid,
+        revision: &str,
+    ) -> Result<PointCount, IndexError> {
+        let count = |filter: Filter| async {
+            let response = self
+                .client
+                .count(CountPointsBuilder::new(&self.collection).filter(filter).exact(true))
+                .await?;
+            Ok::<_, IndexError>(response.result.map_or(0, |result| result.count))
+        };
+        let mut of_revision = Self::document(workspace, document_key);
+        of_revision.push(Condition::matches(REVISION_KEY, revision.to_string()));
+        Ok(PointCount {
+            of_revision: count(Filter::must(of_revision)).await?,
+            all: count(Filter::must(Self::document(workspace, document_key))).await?,
+        })
     }
 
     /// Changes the parents of every chunk of a document, without touching the vectors.
@@ -394,6 +433,7 @@ impl ChunkIndex {
             let document_key = text(DOCUMENT_KEY)
                 .and_then(|key| Uuid::parse_str(&key).ok())
                 .ok_or_else(broken)?;
+            let revision = text(REVISION_KEY).ok_or_else(broken)?;
             let data_source = text(DATA_SOURCE_KEY)
                 .and_then(|id| DataSourceId::parse(&id))
                 .ok_or_else(broken)?;
@@ -405,6 +445,7 @@ impl ChunkIndex {
             let chunk_text = text("text").ok_or_else(broken)?;
             hits.push(IndexHit {
                 document_key,
+                revision,
                 data_source,
                 chunk_offset,
                 text: chunk_text,

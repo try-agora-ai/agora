@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Instant;
 
 use opentelemetry::KeyValue;
@@ -51,10 +52,17 @@ impl Core {
         let hits = self.index.search(filter, vector, u64::from(query.top_k)).await?;
         let keys: Vec<Uuid> = hits.iter().map(|hit| hit.document_key).collect();
         let documents = store::active_documents(&self.pool, filter.workspace(), &keys).await?;
-        Ok(hits
+        let mut hidden: HashMap<Uuid, u64> = HashMap::new();
+        let chunks = hits
             .into_iter()
             .filter_map(|hit| {
                 let document = documents.get(&hit.document_key)?;
+                // #323: the index is written before the row publishes the revision, and cleaned after; a chunk of
+                // another revision is from a write that failed, or that the row has not published yet.
+                if hit.revision != document.text_hash {
+                    *hidden.entry(hit.document_key).or_default() += 1;
+                    return None;
+                }
                 Some(ChunkHit {
                     text: hit.text,
                     score: hit.score,
@@ -66,6 +74,10 @@ impl Core {
                     chunk_offset: hit.chunk_offset,
                 })
             })
-            .collect())
+            .collect();
+        for (document_key, chunks) in hidden {
+            self.revision_divergence(filter.workspace(), document_key, "search", chunks);
+        }
+        Ok(chunks)
     }
 }
