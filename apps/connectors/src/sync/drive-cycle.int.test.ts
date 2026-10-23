@@ -464,6 +464,10 @@ it("a launch that fails for a file moved inside the selection is launched again 
   refusals = 1;
   expect(await drain(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
   await ownService.deliver();
+  // The refused launch left the moved file's document on the queue, unlaunched: the Core still has its old parents.
+  expect(core.search("30 days of vacation")).toEqual([
+    { document_id: vacation, kind: "file", parents: [vacation, handbook] },
+  ]);
   const deps = ownService.deps;
   expect(await recoverUpsertLaunches({ ...deps, clock: { now: () => new Date(Date.now() + 60_000) } })).toEqual({
     launched: 1,
