@@ -14,8 +14,10 @@ import { storeFile } from "../files/store-file.ts";
 import {
   ensureConnector,
   listConnectorRoots,
+  type RootList,
   readConnectorSync,
   reconnectConnection,
+  refreshConnectorRoots,
   type SyncView,
   selectConnectorRoots,
 } from "../sync/connectors.ts";
@@ -65,6 +67,17 @@ const toSyncResponse = (sync: SyncView): z.infer<typeof ConnectorsContract.SyncR
   started_at: sync.startedAt?.toISOString() ?? null,
   finished_at: sync.finishedAt?.toISOString() ?? null,
   error_code: sync.errorCode,
+});
+
+const toRootListResponse = (list: RootList): z.infer<typeof ConnectorsContract.RootListResponse> => ({
+  roots: list.roots.map((root) => ({
+    node_id: root.nodeId,
+    kind: root.kind,
+    title: root.title,
+    selected: root.selected,
+  })),
+  read_at: list.readAt?.toISOString() ?? null,
+  reading: list.reading,
 });
 
 /** The bare ids of a connector's query, or undefined when they are not a workspace's and a Connection's. */
@@ -188,15 +201,16 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       if (!key) return problem(c, 400, "invalid_request", "Invalid query");
       const roots = await listConnectorRoots(deps, key);
       if (!roots.ok) return connectorProblem(c, roots.error.code);
-      const body: z.infer<typeof ConnectorsContract.RootListResponse> = {
-        roots: roots.value.map((root) => ({
-          node_id: root.nodeId,
-          kind: root.kind,
-          title: root.title,
-          selected: root.selected,
-        })),
-      };
-      return c.json(body);
+      return c.json(toRootListResponse(roots.value));
+    })
+    // #318: an Owner asks for the roots to be read again; the answer is the list as kept, with the read under way.
+    .post("/connectors/roots/refresh", async (c) => {
+      const body = ConnectorsContract.RootsRefreshRequest.safeParse(await c.req.json().catch(() => undefined));
+      const key = body.success ? connectorKey(body.data) : undefined;
+      if (!body.success || !key) return problem(c, 400, "invalid_request", "Invalid refresh");
+      const roots = await refreshConnectorRoots(deps, key);
+      if (!roots.ok) return connectorProblem(c, roots.error.code);
+      return c.json(toRootListResponse(roots.value), 202);
     })
     .put("/connectors/selection", async (c) => {
       const body = ConnectorsContract.SelectionRequest.safeParse(await c.req.json().catch(() => undefined));

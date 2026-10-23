@@ -1,6 +1,6 @@
 import { Client, Connection, WorkflowExecutionAlreadyStartedError, WorkflowNotFoundError } from "@temporalio/client";
-import type { SyncLauncher, SyncProvider, SyncResumer } from "../ports/sync-launcher.ts";
-import { CONNECTORS_TASK_QUEUE, syncWorkflowId } from "../queues.ts";
+import type { RootsReader, SyncLauncher, SyncProvider, SyncResumer } from "../ports/sync-launcher.ts";
+import { CONNECTORS_TASK_QUEUE, rootsReadWorkflowId, syncWorkflowId } from "../queues.ts";
 import { reconnectedSignal } from "../workflows/signals.ts";
 
 export type TemporalSyncLauncherOptions = { address: string; namespace: string; apiKey?: string | undefined };
@@ -9,10 +9,12 @@ export type TemporalSyncLauncherOptions = { address: string; namespace: string; 
 const WORKFLOWS: Record<SyncProvider, string> = { notion: "notionSyncWorkflow", google_drive: "driveSyncWorkflow" };
 
 /**
- * Starts each sync's workflow on the Connectors' task queue (#251, #253), and wakes one up when its Connection was
- * reconnected (#255).
+ * Starts each sync's workflow on the Connectors' task queue (#251, #253), wakes one up when its Connection was
+ * reconnected (#255), and starts the reads of a Notion connector's roots (#318).
  */
-export function createTemporalSyncLauncher(options: TemporalSyncLauncherOptions): SyncLauncher & SyncResumer {
+export function createTemporalSyncLauncher(
+  options: TemporalSyncLauncherOptions,
+): SyncLauncher & SyncResumer & RootsReader {
   // Connects on the first launch, as the upsert launcher: the service answers its health check before Temporal does.
   let client: Promise<{ connection: Connection; client: Client }> | undefined;
   const connect = () => {
@@ -37,6 +39,20 @@ export function createTemporalSyncLauncher(options: TemporalSyncLauncherOptions)
           workflowId: syncWorkflowId(input.syncId),
           // A launch repeated with the same id is the same sync; it never runs twice (skill `arquitetura`).
           workflowIdReusePolicy: "REJECT_DUPLICATE",
+          args: [input],
+        });
+      } catch (error) {
+        if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
+      }
+    },
+    async read(input) {
+      const { client: temporal } = await connect();
+      try {
+        await temporal.workflow.start("notionRootsWorkflow", {
+          taskQueue: CONNECTORS_TASK_QUEUE,
+          workflowId: rootsReadWorkflowId(input.readId),
+          // A read that runs is joined; one that failed or was terminated, which left its id on the connector, runs again.
+          workflowIdReusePolicy: "ALLOW_DUPLICATE_FAILED_ONLY",
           args: [input],
         });
       } catch (error) {

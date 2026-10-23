@@ -14,6 +14,9 @@ type StoredFile = LibraryFile & { workspaceId: string; connectionId: string; dat
 type ConnectorInput = Parameters<LibrarySources["ensureConnector"]>[0];
 type Root = Omit<SourceRoot, "selected">;
 
+/** #318: when the fake Connectors read every Connection's roots. */
+export const ROOTS_READ_AT = new Date("2026-10-23T09:00:00.000Z");
+
 /**
  * The Connectors faked in memory: what reached them is in `received`, and a file's trip to the Core ends when the
  * test says so, with `finish`. A file belongs to one workspace and Connection, as in the Connectors.
@@ -24,6 +27,8 @@ export class FakeLibrarySources implements LibrarySources {
   readonly connectors: ConnectorInput[] = [];
   private readonly files: StoredFile[] = [];
   private readonly roots = new Map<string, Root[]>();
+  /** #318: the Connections whose roots an Owner asked to read again, in order. */
+  readonly refreshes: string[] = [];
   private readonly syncs = new Map<string, SourceSync>();
   private unavailable = false;
   /** The Connections whose reconnection reached the Connectors (#255), in order. */
@@ -130,7 +135,19 @@ export class FakeLibrarySources implements LibrarySources {
     const connector = this.connectorOf(workspaceId, connectionId);
     if (this.unavailable) return err({ code: "source_unavailable" as const });
     const selection = this.syncs.get(connector.connectionId)?.selection ?? [];
-    return ok((this.roots.get(connectionId) ?? []).map((root) => ({ ...root, selected: selection.includes(root.id) })));
+    return ok({
+      roots: (this.roots.get(connectionId) ?? []).map((root) => ({ ...root, selected: selection.includes(root.id) })),
+      readAt: ROOTS_READ_AT,
+      reading: this.refreshes.includes(connectionId),
+    });
+  }
+
+  /** #318: the read asked for stays under way: the roots answer as they were. */
+  async refreshRoots(workspaceId: string, connectionId: string) {
+    this.connectorOf(workspaceId, connectionId);
+    if (this.unavailable) return err({ code: "source_unavailable" as const });
+    this.refreshes.push(connectionId);
+    return this.listRoots(workspaceId, connectionId);
   }
 
   async selectRoots(workspaceId: string, connectionId: string, rootIds: string[]) {

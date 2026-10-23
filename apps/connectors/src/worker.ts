@@ -8,6 +8,7 @@ import {
 import { type NativeConnection, Worker } from "@temporalio/worker";
 import { createDriveSyncActivities } from "./activities/drive-sync.ts";
 import { createUpsertActivities } from "./activities/index.ts";
+import { createNotionRootsActivities } from "./activities/notion-roots.ts";
 import { createSyncActivities } from "./activities/sync.ts";
 import type { Deps } from "./deps.ts";
 import { CONNECTORS_TASK_QUEUE, UPSERT_TASK_QUEUE } from "./queues.ts";
@@ -48,7 +49,8 @@ export function createUpsertWorker(options: WorkerOptions): Promise<Worker> {
 }
 
 /**
- * The worker of the Connectors' own queue (#251): the syncs of the connectors, of Notion and of Google Drive (#253).
+ * The worker of the Connectors' own queue (#251): the syncs of the connectors, of Notion and of Google Drive (#253),
+ * and the reads of Notion's roots (#318).
  * One sync's batches run one after the other, within the source's limit of requests; `concurrency` is how many syncs
  * read their sources at a time.
  */
@@ -57,8 +59,12 @@ export function createSyncWorker(options: WorkerOptions): Promise<Worker> {
     connection: options.connection,
     namespace: options.namespace,
     taskQueue: CONNECTORS_TASK_QUEUE,
-    // The activities of both sources' syncs: their names do not overlap.
-    activities: Object.assign(createSyncActivities(options.deps), createDriveSyncActivities(options.deps)),
+    // The activities of both sources' syncs and of the reads of Notion's roots (#318): their names do not overlap.
+    activities: Object.assign(
+      createSyncActivities(options.deps),
+      createDriveSyncActivities(options.deps),
+      createNotionRootsActivities(options.deps),
+    ),
     maxConcurrentActivityTaskExecutions: options.concurrency,
     interceptors: {
       ...("workflowsPath" in options.workflows ? { workflowModules: workflowInterceptorModules } : {}),

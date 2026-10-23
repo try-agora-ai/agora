@@ -66,6 +66,9 @@ async function connectNotion(app: App, deps: TestDeps, session: Headers): Promis
 
 const roots = (app: App, session: Headers, connection: string) =>
   app.request(`/library/connections/${connection}/roots`, { headers: session });
+// #318: the Owner asks for the roots to be read again.
+const refresh = (app: App, session: Headers, connection: string) =>
+  app.request(`/library/connections/${connection}/roots/refresh`, { method: "POST", headers: session });
 const select = (app: App, session: Headers, connection: string, rootIds: string[]) =>
   sendJson(app, session, "PUT", `/library/connections/${connection}/selection`, { rootIds });
 const sync = (app: App, session: Headers, connection: string) =>
@@ -91,6 +94,8 @@ it("an Owner lists the roots, selects one and reads the sync it started", async 
       { ...handbook, selected: false },
       { ...tasks, selected: false },
     ],
+    readAt: "2026-10-23T09:00:00.000Z",
+    reading: false,
   });
   const syncing = {
     connectionState: "authorized",
@@ -119,12 +124,33 @@ it("a member is refused the roots, the selection and the sync, with the code of 
 
   for (const response of [
     await roots(app, member.session, connection),
+    await refresh(app, member.session, connection),
     await select(app, member.session, connection, [handbook.id]),
     await sync(app, member.session, connection),
   ]) {
     expect((await expectJson(response, 403, Problem)).code).toBe("forbidden");
   }
   expect(deps.librarySources.connectors).toEqual([]);
+});
+
+// fails if: an Owner's refresh does not reach the Connectors, or does not answer the roots with the read under way
+it("an Owner asks for the roots to be read again and gets them as last read, with the read under way", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const connection = await connectNotion(app, deps, owner.session);
+
+  const refreshed = await expectJson(await refresh(app, owner.session, connection), 202, ConnectionRootListResponse);
+
+  expect(refreshed).toEqual({
+    roots: [
+      { ...handbook, selected: false },
+      { ...tasks, selected: false },
+    ],
+    readAt: "2026-10-23T09:00:00.000Z",
+    reading: true,
+  });
+  expect(deps.librarySources.refreshes).toEqual([fromPublicId("connection", connection)]);
 });
 
 // fails if: an Owner of another workspace learns the Connection exists
@@ -137,6 +163,7 @@ it("an Owner of another workspace gets 404 for the roots, the selection and the 
 
   for (const response of [
     await roots(app, outsider.session, connection),
+    await refresh(app, outsider.session, connection),
     await select(app, outsider.session, connection, [handbook.id]),
     await sync(app, outsider.session, connection),
   ]) {
@@ -222,6 +249,8 @@ it("an Owner lists the folders and shared drives of a Google Drive Connection, s
       { ...driveFolder, selected: false },
       { ...sharedDrive, selected: false },
     ],
+    readAt: "2026-10-23T09:00:00.000Z",
+    reading: false,
   });
   expect(selected).toMatchObject({
     status: "syncing",

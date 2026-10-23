@@ -188,3 +188,18 @@ export async function listRoots(
   }
   return rootsAmong(candidates);
 }
+
+/**
+ * #318: whether the integration sees the root now: Notion gives the page or the database, out of the trash. A
+ * selection checks this for each root it adds, in place of following the whole search again.
+ */
+export async function seesNow(api: NotionApi, root: { nodeId: string; kind: "page" | "database" }): Promise<boolean> {
+  try {
+    const id = notionIdOf(root.nodeId);
+    const object = root.kind === "page" ? await api.page(id) : await api.database(id);
+    return !object.in_trash;
+  } catch (error) {
+    if (error instanceof NotionApiError && error.code === "not_found") return false;
+    throw error;
+  }
+}

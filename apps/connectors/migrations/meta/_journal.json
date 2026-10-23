@@ -71,6 +71,13 @@
       "when": 1792700521846,
       "tag": "0009_core_write_version",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792752783515,
+      "tag": "0010_notion_roots",
+      "breakpoints": true
     }
   ]
 }

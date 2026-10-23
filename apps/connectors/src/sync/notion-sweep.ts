@@ -8,6 +8,7 @@ import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
 import { nextCoreVersion } from "../upserts/upserts.repo.ts";
 import { pausedFor } from "./connection-state.ts";
+import { requestRootsRead } from "./notion-roots.ts";
 import { notionFor, notionInterruption, type SyncFailure } from "./notion-sync.ts";
 import {
   type ConnectorRow,
@@ -220,13 +221,16 @@ export async function sweepNotionBatch(
 }
 
 /**
- * The sweep ended: one log line with how many documents it checked and took out, and the time it took: ids and numbers
- * only (ADR-0014).
+ * The sweep ended: the roots are read again, and one log line says how many documents it checked and took out, and the
+ * time it took: ids and numbers only (ADR-0014).
  */
-export function endNotionSweep(
-  deps: Pick<Deps, "clock" | "logger">,
+export async function endNotionSweep(
+  deps: Pick<Deps, "db" | "clock" | "logger" | "rootsReader">,
   input: SyncWorkflowInput & { startedAtMs: number; checked: number; removed: number },
-): void {
+): Promise<void> {
+  // #318: the roots are read again at the sweep's pace, so what was shared with the integration since shows in the
+  // dialog without a refresh.
+  await requestRootsRead(deps, input);
   deps.logger.info("notion sweep finished", {
     workspaceId: toPublicId("workspace", input.workspaceId),
     connectionId: toPublicId("connection", input.connectorId),

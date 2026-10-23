@@ -86,8 +86,16 @@ const SourceRootResponse = z.strictObject({
   selected: z.boolean(),
 });
 
-/** Response of `GET /library/connections/:connectionId/roots`, by title. */
-export const ConnectionRootListResponse = z.strictObject({ roots: z.array(SourceRootResponse) });
+/**
+ * Response of `GET /library/connections/:connectionId/roots` and of `POST …/roots/refresh` (#318), by title: the roots
+ * as last read, when that read began (null until the first one ends), and whether a read is under way. Google Drive's
+ * are read on each request.
+ */
+export const ConnectionRootListResponse = z.strictObject({
+  roots: z.array(SourceRootResponse),
+  readAt: z.iso.datetime().nullable(),
+  reading: z.boolean(),
+});
 export type ConnectionRootListResponse = z.infer<typeof ConnectionRootListResponse>;
 
 /**

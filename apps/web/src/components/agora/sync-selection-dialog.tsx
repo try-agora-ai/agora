@@ -37,6 +37,9 @@ const selectedText = (roots: Root[]) =>
  * syncs everything under it, also what is added there later (#2). The API lists only the roots, so the list is flat:
  * nothing under a root opens. Mounted for one opening: what was picked does not outlive it.
  */
+/** How long the dialog waits before it asks again for roots whose first read is under way (#318). */
+const FIRST_READ_WAIT_MS = 1_000;
+
 export function SyncSelectionDialog({ client, connection, failureText, onSignedOut, onClose, onSaved }: Props) {
   const provider = PROVIDER_NAMES[connection.kind];
   const [roots, setRoots] = useState<Root[] | null>(null);
@@ -50,11 +53,18 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
   const unavailable = `${provider} didn't answer. Try again in a few minutes.`;
 
   useEffect(() => {
-    // `reads` is what asks for the roots again, after "Try again".
+    // `reads` is what asks for the roots again, after "Try again" or while their first read is under way.
     void reads;
     let current = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
     void fetchConnectionRoots(client, connection.id).then((result) => {
       if (!current) return;
+      // #318: Notion's roots are read in the background; until the first read ends there is nothing to choose from,
+      // and the dialog waits to open, as it waits for any answer, instead of saying Notion shares nothing.
+      if (result.ok && result.value.readAt === null && result.value.reading) {
+        again = setTimeout(() => setReads((count) => count + 1), FIRST_READ_WAIT_MS);
+        return;
+      }
       if (result.ok) {
         setRoots(result.value.roots);
         setChosen(result.value.roots.filter((root) => root.selected).map((root) => root.id));
@@ -66,6 +76,7 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
     });
     return () => {
       current = false;
+      clearTimeout(again);
     };
   }, [client, connection.id, failureText, onSignedOut, reads, unavailable]);
 
