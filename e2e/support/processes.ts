@@ -28,7 +28,18 @@ export function freePort(): Promise<number> {
  * The last lines of its output are kept for the error that names it.
  */
 export function startService(name: string, dir: string, args: string[], env: Record<string, string>): Service {
-  const child = spawn(process.execPath, args, {
+  return startProgram(name, process.execPath, dir, args, env);
+}
+
+/** Starts `program <args>` as `startService` starts Node: a native binary, such as the Core's (#261). */
+export function startProgram(
+  name: string,
+  program: string,
+  dir: string,
+  args: string[],
+  env: Record<string, string>,
+): Service {
+  const child = spawn(program, args, {
     cwd: new URL(dir, `file://${repoRoot}`).pathname,
     env: { ...machineEnv(), ...env },
     detached: true,
@@ -54,6 +65,16 @@ export async function waitUntil(service: Service, ready: () => Promise<boolean>,
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   throw new Error(`${service.name} was not ready after ${timeoutMs} ms:\n${service.output()}`);
+}
+
+/** Resolves once `ready` says so, or rejects naming `what` after `timeoutMs`: for what is not a process of the run. */
+export async function waitFor(what: string, ready: () => Promise<boolean>, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await ready()) return;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`${what} was not ready after ${timeoutMs} ms`);
 }
 
 /** Whether `url` answers at all, with any status. */

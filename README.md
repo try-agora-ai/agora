@@ -96,6 +96,12 @@ Este roteiro mostra a primeira etapa do produto funcionando de ponta a ponta: du
   - **No checkout principal, ou num git worktree com infraestrutura própria** (`bun run worktree:env --own-infra`): `bun run infra:down`. No worktree, `bun run worktree:remove-infra` apaga também os containers e o volume dele.
   - **Num git worktree com a infraestrutura compartilhada** (o padrão do `bun run worktree:env`): não rode `bun run infra:down`. O `.env` desse worktree aponta para o `compose.yaml` do checkout principal, e o comando derrubaria os containers que o checkout principal e os outros worktrees usam ([`docs/ORCHESTRATION.md`](docs/ORCHESTRATION.md)). Quem derruba é quem trabalha no checkout principal.
 
+## Dados da demonstração da Library
+
+1. Suba o Ágora como no terminal 1 da preparação acima e, cada um num terminal, o Core, o cofre e os Connectors: em `rust/`, `set -a && . ../.env && set +a && cargo run -p agora-core --bin agora-core` e o mesmo com `-p agora-credentials --bin agora-credentials`; na raiz, `bun run --cwd apps/connectors dev`.
+2. No lugar do `demo:seed` do terminal 3, grave os dados com `DEV_SIGN_IN=true bun run demo:seed:library`, que termina com a linha `library demo data in place`; rodar de novo não duplica nada nem falha.
+3. Ele grava os dados do `demo:seed` e a Room "Handbook questions", de Julia Reis, com Igor Santos e o Atlas; o resto do roteiro (conectar o Notion e o Drive, a Collection, o acesso de Julia e o vínculo à Room) é feito na tela, como pede a #262.
+
 ## Como testar
 
 Os testes de integração usam Postgres e Valkey de verdade, os mesmos do `docker compose`. Um teste (`packages/domain/src/platform/redis.int.test.ts`) falha se o `TEST_REDIS_URL` apontar para um Redis. O setup cria um banco de teste por worker do Vitest a partir das migrations reais; o banco de desenvolvimento não é tocado. Os nomes dos bancos e o prefixo das chaves levam um id da execução, e cada execução apaga os seus bancos no fim: dois worktrees podem rodar a suíte ao mesmo tempo no mesmo Postgres e no mesmo Valkey. Os bancos de uma execução interrompida são apagados pela próxima do mesmo pacote.
@@ -127,9 +133,10 @@ bun run verify                                    # o que o CI roda: lint, front
 | `bun run core:schemas` | Gera de novo o JSON Schema do contrato do Core e, dele, o Zod de `packages/contracts/src/core.generated.ts`. Precisa do `cargo` (ou de `CARGO=<programa>` que faça o papel dele). |
 | `bun run check:core-schemas` | Falha quando `rust/crates/core/src/contract.rs` ou `ids.rs` mudaram depois da última geração, ou quando o Zod gerado foi editado. Não precisa de Rust. |
 | `bun run check:dust` | Confere o aviso de copyright e o commit de origem nos arquivos derivados da Dust, listados em `rust/dust-derived.txt`, e o `LICENSE-DUST` de cada crate. |
-| `bun run test:scripts` | Testes dos scripts de `scripts/` e das peças de `e2e/support/` (o provedor de modelos simulado e o controle dos processos), em `node:test`. |
-| `bun run test:e2e` | As jornadas de ponta a ponta no navegador (`e2e/`, Playwright): os sete passos da demonstração, o provedor de modelos fora do ar e a pessoa de fora do workspace. Sobe tudo sozinho, num banco próprio, com o Temporal de teste e o run worker de verdade, e derruba no fim; precisa de `bun run infra:up` e, uma vez por máquina, do navegador: `npx playwright install --only-shell chromium`. Leva cerca de um minuto e fica fora do `bun run verify`. |
+| `bun run test:scripts` | Testes dos scripts de `scripts/` e das peças de `e2e/support/` (o provedor de modelos simulado, o OAuth simulado e o controle dos processos), em `node:test`. |
+| `bun run test:e2e` | As jornadas de ponta a ponta no navegador (`e2e/`, Playwright): os sete passos da demonstração, o provedor de modelos fora do ar, a pessoa de fora do workspace e os seis passos da demonstração da Library (#261). Sobe tudo sozinho, em bancos próprios, com o Temporal de teste, o run worker, o Core, o cofre e os Connectors de verdade, e o OAuth, o Notion e o Drive simulados (ADR-0041), e derruba no fim; precisa de `bun run infra:up`, do Docker (constrói o Core e o cofre e sobe um Qdrant e um S3 do próprio teste) e, uma vez por máquina, do navegador: `npx playwright install --only-shell chromium`. Leva cerca de três minutos (a primeira vez, mais o build do Core e do cofre) e fica fora do `bun run verify`. |
 | `bun run demo:seed` | Grava os dados fictícios da demonstração (workspace Northwind, três pessoas, o agent Atlas e uma Room com mensagens). Pede `DEV_SIGN_IN=true` e `NODE_ENV=development`; rodar de novo não muda nada. |
+| `bun run demo:seed:library` | Grava os dados do `demo:seed` e a Room "Handbook questions" da demonstração da Library (#262), de Julia Reis, com Igor Santos e o Atlas. Pede `DEV_SIGN_IN=true` e `NODE_ENV=development`; rodar de novo não muda nada. |
 | `bun run demo:model` | Provedor de modelos simulado da demonstração, que fala a API da OpenAI e responde sempre o mesmo texto depois de `DEMO_MODEL_DELAY_MS`. |
 | `node scripts/figma-comments.mjs list <file-key> <section.json>` | Lista, em JSON, os threads abertos de comentário do Figma na seção descrita pelo recorte, com as respostas. Lê o token de `~/.config/agora/figma-token` (ou do arquivo em `FIGMA_TOKEN_FILE`) e nunca o imprime. Como montar o recorte está em [`docs/DESIGN.md`](docs/DESIGN.md). |
 | `node scripts/figma-comments.mjs reply <file-key> <section.json> <root-comment-id> <message.txt>` | Responde a um thread aberto da mesma seção com o texto do arquivo. Recusa comentário de outra seção, resposta, thread resolvido e texto vazio, e nunca repete um POST que falhou. |
@@ -159,7 +166,7 @@ packages/
     migrations/   SQL das migrations, gerado pelo Drizzle Kit e revisado.
 rust/             Workspace Cargo: o Core (núcleo de dados, crates/core) e o cofre de credenciais (crates/credentials).
 tests/            Setup compartilhado dos testes de integração.
-e2e/              Jornadas de ponta a ponta no navegador (Playwright) e o provedor de modelos simulado da demonstração.
+e2e/              Jornadas de ponta a ponta no navegador (Playwright), o provedor de modelos simulado da demonstração e as fontes simuladas da Library.
 scripts/          Comando de desenvolvimento e checagens.
 docs/             Mapa da documentação, decisões de arquitetura (adr/) e glossário.
 architecture/     Modelo de arquitetura em LikeC4.

@@ -116,7 +116,8 @@ jobs:
   e2e:
     name: End-to-end journeys
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The first build of the Core and the vault (#261) takes most of it: the runner starts without their build cache.
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
@@ -157,7 +158,8 @@ jobs:
       # The browser of the Playwright version in bun.lock, with the system libraries it needs.
       - name: Install Chromium
         run: npx playwright install --with-deps --only-shell chromium
-      - name: The seven steps of the demo, the provider down and a person from outside
+      # Docker, which the runner has, builds the Core and the vault and runs the journeys' own Qdrant and S3 (#261).
+      - name: The demos of the epics Room viva and Library na Room, the provider down and a person from outside
         run: bun run test:e2e
       - name: Keep the traces of a failed journey
         if: failure()
