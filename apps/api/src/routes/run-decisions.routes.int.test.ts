@@ -192,3 +192,26 @@ it("a member of the workspace and an Owner of another one get 404 for a run's de
   expect((await app.request(`/runs/run_${runId}`)).status).toBe(401);
   await expectJson(await app.request(`/runs/run_${runId}`, { headers: acme.session }), 200, WorkspaceRunResponse);
 });
+
+// fails if: the list or the detail says a run started when it was asked for, or gives a start to a run still queued
+it("a run started when it left the queue, and one still queued has no start, in the list and in the detail", async () => {
+  let now = new Date("2026-03-01T10:00:00.000Z");
+  const deps = makeTestDeps({ clock: { now: () => now } });
+  const app = createApp(deps);
+  const acme = await workspaceWithRuns(app, deps, ada, "Acme", 2);
+  const [startedId = "", queuedId = ""] = acme.runIds;
+  now = new Date("2026-03-01T10:05:00.000Z");
+  await changeRunState(deps, acme.auth, { runId: startedId, status: "working" });
+  const runOf = async (runId: string) =>
+    (await expectJson(await app.request(`/runs/run_${runId}`, { headers: acme.session }), 200, WorkspaceRunResponse))
+      .run;
+
+  const list = await expectJson(await app.request("/runs", { headers: acme.session }), 200, WorkspaceRunsResponse);
+
+  expect(Object.fromEntries(list.runs.map((run) => [run.id, [run.createdAt, run.startedAt]]))).toEqual({
+    [`run_${startedId}`]: ["2026-03-01T10:00:00.000Z", "2026-03-01T10:05:00.000Z"],
+    [`run_${queuedId}`]: ["2026-03-01T10:00:00.000Z", null],
+  });
+  expect((await runOf(startedId)).startedAt).toBe("2026-03-01T10:05:00.000Z");
+  expect((await runOf(queuedId)).startedAt).toBe(null);
+});

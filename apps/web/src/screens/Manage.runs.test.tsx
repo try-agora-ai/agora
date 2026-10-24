@@ -30,6 +30,7 @@ const run = (n: number, overrides: Record<string, unknown> = {}) => ({
   status: "done",
   outcome: "posted",
   createdAt: "2026-10-16T10:00:00.000Z",
+  startedAt: "2026-10-16T10:00:00.000Z",
   finishedAt: "2026-10-16T10:01:12.000Z",
   durationMs: 72_000,
   activeMs: 60_000,
@@ -256,7 +257,14 @@ it("a member does not see Runs and gets Work at its address", async () => {
 // fails if: the Owner cannot tell a run "Try again" launched from the run it repeats (#233), or the failed one loses
 // why it failed
 it("a run tried again shows why it failed and that it was tried again, and the new run that it is a retry", async () => {
-  const retry = run(3, { status: "queued", outcome: null, finishedAt: null, durationMs: null, retryOf: FAILED.id });
+  const retry = run(3, {
+    status: "queued",
+    outcome: null,
+    startedAt: null,
+    finishedAt: null,
+    durationMs: null,
+    retryOf: FAILED.id,
+  });
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -280,7 +288,14 @@ it("a run tried again shows why it failed and that it was tried again, and the n
 // tried it again (review of #235)
 it("a retry that failed and was tried again shows both links", async () => {
   const first = run(4, { retriedBy: FAILED.id });
-  const last = run(5, { status: "queued", outcome: null, finishedAt: null, durationMs: null, retryOf: FAILED.id });
+  const last = run(5, {
+    status: "queued",
+    outcome: null,
+    startedAt: null,
+    finishedAt: null,
+    durationMs: null,
+    retryOf: FAILED.id,
+  });
   renderApp(
     {
       "/api/me": SIGNED_IN,

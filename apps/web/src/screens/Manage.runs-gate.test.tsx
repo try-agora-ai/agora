@@ -33,6 +33,7 @@ const run = (n: number, overrides: Record<string, unknown> = {}) => ({
   status: "done",
   outcome: "posted",
   createdAt: at(14, 1, 58),
+  startedAt: at(14, 1, 58),
   finishedAt: at(14, 3, 10),
   durationMs: 72_000,
   activeMs: 60_000,
@@ -62,6 +63,7 @@ const HELD = run(3, {
   outcome: "permissions_changed",
   requesterName: "Carla Dias",
   createdAt: at(11, 20, 3),
+  startedAt: at(11, 20, 3),
   costMicroUsd: 69_400,
   gate: { decision: "held", redoCount: 2 },
   checker: null,
@@ -307,4 +309,77 @@ it("a detail that cannot be loaded says so", async () => {
 
   const sheet = await screen.findByRole("dialog", { name: "Atlas" });
   expect(await within(sheet).findByRole("alert")).toHaveTextContent("Couldn't load the run. Try again.");
+});
+
+// fails if: the Sheet keeps the row the list had when the detail brings the run as it is now
+it("a run's detail shows the run as the detail brings it, not as the list had it", async () => {
+  const listed = run(6, {
+    status: "working",
+    outcome: null,
+    finishedAt: null,
+    durationMs: null,
+    costMicroUsd: 19_600,
+    gate: null,
+    checker: null,
+  });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([listed]),
+      [`/api/runs/${listed.id}`]: detail({
+        run: { ...listed, status: "done", outcome: "posted", costMicroUsd: 81_200 },
+        gate: [{ decision: "released", reason: null, at: at(14, 2, 26) }],
+        checker: null,
+      }),
+    },
+    "/manage/runs",
+  );
+  await waitFor(() => expect(rows()).toHaveLength(1));
+
+  fireEvent.click(screen.getByRole("button", { name: /Atlas/ }));
+
+  const sheet = await screen.findByRole("dialog", { name: "Atlas" });
+  await waitFor(() => expect(within(sheet).getByRole("list", { name: "Gate decisions" })).toBeVisible());
+  expect(within(sheet).getByText("Done")).toBeVisible();
+  expect(within(sheet).queryByText("Working")).toBeNull();
+  const facts = [...sheet.querySelectorAll("dt, dd")].map((cell) => cell.textContent);
+  expect(facts.slice(-2)).toEqual(["Cost", "$0.0812"]);
+});
+
+const startedOf = async (listed: ReturnType<typeof run>) => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([listed]),
+      [`/api/runs/${listed.id}`]: detail({ run: listed, gate: [], checker: null }),
+    },
+    "/manage/runs",
+  );
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: /Atlas/ }));
+  const sheet = await screen.findByRole("dialog", { name: "Atlas" });
+  await waitFor(() => expect(within(sheet).getByRole("region", { name: "Gate" })).toBeVisible());
+  const facts = [...sheet.querySelectorAll("dt, dd")].map((cell) => cell.textContent);
+  return facts[facts.indexOf("Started") + 1];
+};
+
+// fails if: Started shows when the run was asked for instead of when it left the agent's queue
+it("a run's detail says it started when it left the queue, not when it was asked for", async () => {
+  expect(await startedOf(run(7, { createdAt: at(10, 0, 0), startedAt: at(10, 5, 0) }))).toBe("Oct 16, 10:05:00");
+});
+
+// fails if: a run still in the agent's queue shows a start it has not had
+it("a run still in the queue has not started, and its detail says so with a dash", async () => {
+  const queued = run(8, {
+    status: "queued",
+    outcome: null,
+    startedAt: null,
+    finishedAt: null,
+    durationMs: null,
+    gate: null,
+    checker: null,
+  });
+  expect(await startedOf(queued)).toBe("—");
 });

@@ -82,6 +82,8 @@ const WorkspaceRunDto = z.strictObject({
   status: RunStatus,
   outcome: RunOutcome.nullable(),
   createdAt: z.iso.datetime(),
+  /** #311: when it left the agent's queue and began to work; `null` while it waits there. */
+  startedAt: z.iso.datetime().nullable(),
   finishedAt: z.iso.datetime().nullable(),
   /** From when it was asked for to its end, its wait in the agent's queue included. */
   durationMs: z.number().int().min(0).nullable(),

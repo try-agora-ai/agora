@@ -84,7 +84,12 @@ function Section({ title, description, children }: { title: string; description:
  * reason; and the checker's verdict. Ids, times, words and scores only, never the text of a message (epic #3, P11).
  * Built from the Sheet's parts, as AgentProfile, because its overlay takes no class.
  */
-export function RunDetail({ run, decisions, onClose }: Props) {
+export function RunDetail({ run: listed, decisions: given, onClose }: Props) {
+  // A detail of the run opened before lasts until the new one starts loading: it is not this run's.
+  const decisions: RunDecisions =
+    given.kind === "loaded" && given.detail.run.id !== listed?.id ? { kind: "loading" } : given;
+  // The list's row shows at once; the detail, once loaded, brings the run as it is now.
+  const run = decisions.kind === "loaded" ? decisions.detail.run : listed;
   return (
     <Sheet open={run !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogPortal>
@@ -118,7 +123,9 @@ export function RunDetail({ run, decisions, onClose }: Props) {
                 <dt className="text-muted-foreground">Asked by</dt>
                 <dd>{run.requesterName}</dd>
                 <dt className="text-muted-foreground">Started</dt>
-                <dd>{`${DAY.format(new Date(run.createdAt))}, ${time(run.createdAt)}`}</dd>
+                <dd>
+                  {run.startedAt === null ? "—" : `${DAY.format(new Date(run.startedAt))}, ${time(run.startedAt)}`}
+                </dd>
                 <dt className="text-muted-foreground">Agent</dt>
                 <dd>{`v${run.agentVersion} · ${run.model}`}</dd>
                 <dt className="text-muted-foreground">Cost</dt>
