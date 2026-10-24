@@ -4,29 +4,33 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { insertAccessEntry } from "../rooms/index.ts";
-import { type ChangeRefusal, holdCollectionForChange } from "./collection-access.ts";
+import type { ChangeRefusal } from "./collection-access.ts";
 import { logGrantChange } from "./grant-log.ts";
+import { withRoomsRequiring } from "./grant-rooms.ts";
 import { countActiveGrants, hasActiveGrant, insertGrant } from "./grants.repo.ts";
+import { announceRoomAccess, applyRoomAccess } from "./room-access.ts";
 
 type GrantError = ChangeRefusal | { code: "person_not_found" };
 
 /**
  * An Owner grants a person of the workspace access to a Collection (#245), with an entry in the log of audit in the
- * same transaction. Granting to someone who already has it changes nothing and writes nothing.
+ * same transaction. Granting to someone who already has it changes nothing and writes nothing. #304 (#3, E4, P1, P7):
+ * in the same transaction, the person comes back, with `member.reinstated`, to every Room they were suspended in whose
+ * entry requirement includes the Collection and which they now read whole; a Room that still asks another Collection
+ * they lack keeps them suspended.
  */
 export async function grantAccess(
-  deps: Pick<Deps, "db" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
   input: { collectionId: string; userId: string },
-): Promise<Result<{ granted: boolean }, GrantError>> {
+): Promise<Result<{ granted: boolean; reinstated: number }, GrantError>> {
   const now = deps.clock.now();
-  const outcome = await deps.db.transaction(async (tx) => {
-    // The Collection row is locked: two grants to it take turns, so the second one sees the first.
-    const held = await holdCollectionForChange(tx, auth, input.collectionId);
-    if (!held.ok) return held;
+  const outcome = await withRoomsRequiring<
+    { activeGrants: number; applied: Awaited<ReturnType<typeof applyRoomAccess>> } | null | "person_not_found"
+  >(deps, auth, input, "suspended", async (tx, roomIds) => {
     // The workspace row is already held, so a removal of the person in progress finished before this read.
-    if (!(await findActiveRole(tx, auth, input.userId))) return err({ code: "person_not_found" as const });
-    if (await hasActiveGrant(tx, auth, input.collectionId, input.userId)) return ok({ activeGrants: null });
+    if (!(await findActiveRole(tx, auth, input.userId))) return ok("person_not_found");
+    if (await hasActiveGrant(tx, auth, input.collectionId, input.userId)) return ok(null);
     await insertGrant(tx, auth, { id: uuidv7(now), ...input, now });
     await insertAccessEntry(tx, auth, {
       id: uuidv7(now),
@@ -35,11 +39,18 @@ export async function grantAccess(
       subjectId: input.userId,
       createdAt: now,
     });
-    return ok({ activeGrants: await countActiveGrants(tx, auth) });
+    const applied = await applyRoomAccess(tx, deps, auth, {
+      userId: input.userId,
+      roomIds,
+      author: { type: "user", id: auth.userId },
+      grantedCollectionId: input.collectionId,
+    });
+    return ok({ activeGrants: await countActiveGrants(tx, auth), applied });
   });
   if (!outcome.ok) return outcome;
-  const { activeGrants } = outcome.value;
-  if (activeGrants === null) return ok({ granted: false });
-  logGrantChange(deps, auth, "grant", { ...input, activeGrants });
-  return ok({ granted: true });
+  if (outcome.value === "person_not_found") return err({ code: "person_not_found" });
+  if (outcome.value === null) return ok({ granted: false, reinstated: 0 });
+  logGrantChange(deps, auth, "grant", { ...input, activeGrants: outcome.value.activeGrants });
+  const { reinstated } = await announceRoomAccess(deps, auth, outcome.value.applied);
+  return ok({ granted: true, reinstated });
 }

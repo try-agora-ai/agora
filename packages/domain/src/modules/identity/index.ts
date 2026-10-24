@@ -18,6 +18,7 @@ export { invitePerson } from "./invite-person.ts";
 export { listMembers, type MemberView } from "./list-members.ts";
 export { resendInvite, revokeInvite } from "./manage-invite.ts";
 export {
+  dangerouslyListWorkspaceOwners,
   dangerouslyRestoreMember,
   findActiveRole,
   findActiveRoles,

@@ -52,8 +52,11 @@ export type RealtimeReady = z.infer<typeof RealtimeReady>;
 export const RealtimeRoomEvent = z.strictObject({ roomId: RoomId, event: RoomEvent });
 export type RealtimeRoomEvent = z.infer<typeof RealtimeRoomEvent>;
 
-/** `event: room.ended`: the person stopped being an active member, and the stream sends nothing more of the Room. */
-export const RealtimeRoomEnded = z.strictObject({ roomId: RoomId, reason: z.enum(["not_a_member"]) });
+/**
+ * `event: room.ended`: the person stopped being an active member, and the stream sends nothing more of the Room:
+ * `suspended` when they lost access to a Collection it requires (#304), `not_a_member` otherwise.
+ */
+export const RealtimeRoomEnded = z.strictObject({ roomId: RoomId, reason: z.enum(["not_a_member", "suspended"]) });
 export type RealtimeRoomEnded = z.infer<typeof RealtimeRoomEnded>;
 
 /**
