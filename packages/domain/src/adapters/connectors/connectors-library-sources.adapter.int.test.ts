@@ -456,3 +456,60 @@ it("reads what is under a node of the source, and tells apart the source down an
     `/v1/connectors/children?workspace_id=workspace_${WORKSPACE}&connection_id=connection_${CONNECTION}&node_id=${ROOT}&kind=page`,
   ]);
 });
+
+// fails if: a removal goes without the token or out of the Connectors' form, a file another workspace has is not told
+// apart, or the Connectors down end in an error instead of `source_unavailable` (#316)
+it("asks the Connectors to remove a Connection or a file, and tells apart a file not found and the Connectors down", async () => {
+  const connectors = await fakeConnectors({
+    "POST /v1/connections/remove": { status: 200, body: { removed: true } },
+    [`POST /v1/files/file_${FILE}/remove`]: { status: 200, body: { removed: false } },
+  });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+
+  expect(
+    await sources.removeConnection({ workspaceId: WORKSPACE, connectionId: CONNECTION, dataSourceId: SOURCE }),
+  ).toEqual({ ok: true, value: undefined });
+  expect(await sources.removeFile(WORKSPACE, FILE)).toEqual({ ok: true, value: undefined });
+  expect(connectors.received).toEqual([
+    {
+      method: "POST",
+      url: "/v1/connections/remove",
+      authorization: `Bearer ${TOKEN}`,
+      form: undefined,
+      json: {
+        workspace_id: `workspace_${WORKSPACE}`,
+        connection_id: `connection_${CONNECTION}`,
+        data_source_id: `datasource_${SOURCE}`,
+      },
+    },
+    {
+      method: "POST",
+      url: `/v1/files/file_${FILE}/remove`,
+      authorization: `Bearer ${TOKEN}`,
+      form: undefined,
+      json: { workspace_id: `workspace_${WORKSPACE}` },
+    },
+  ]);
+
+  const unknown = await fakeConnectors({});
+  expect(await createConnectorsLibrarySources({ url: unknown.url, token: TOKEN }).removeFile(WORKSPACE, FILE)).toEqual({
+    ok: false,
+    error: { code: "file_not_found" },
+  });
+  const down = await fakeConnectors({
+    "POST /v1/connections/remove": { status: 503, body: { code: "unavailable" } },
+    [`POST /v1/files/file_${FILE}/remove`]: { status: 503, body: { code: "unavailable" } },
+  });
+  const downSources = createConnectorsLibrarySources({ url: down.url, token: TOKEN });
+  expect(
+    await downSources.removeConnection({ workspaceId: WORKSPACE, connectionId: CONNECTION, dataSourceId: SOURCE }),
+  ).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  expect(await downSources.removeFile(WORKSPACE, FILE)).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  const closed = await fakeConnectors({});
+  await closers.splice(-1)[0]?.();
+  const nowhere = createConnectorsLibrarySources({ url: closed.url, token: TOKEN });
+  expect(await nowhere.removeFile(WORKSPACE, FILE)).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  expect(
+    await nowhere.removeConnection({ workspaceId: WORKSPACE, connectionId: CONNECTION, dataSourceId: SOURCE }),
+  ).toEqual({ ok: false, error: { code: "source_unavailable" } });
+});

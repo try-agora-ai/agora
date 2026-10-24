@@ -10,6 +10,7 @@ import type {
   SourceRoot,
   SourceSync,
 } from "../../ports/library-sources.ts";
+import type { FakeLibraryIndex } from "./library-index.ts";
 
 type StoreFileInput = Parameters<LibrarySources["storeFile"]>[0];
 type StoredFile = LibraryFile & { workspaceId: string; connectionId: string; dataSourceId: string };
@@ -40,6 +41,16 @@ export class FakeLibrarySources implements LibrarySources {
   /** #298: the cut and skipped documents of each Connection, each with the cursor that pages after it. */
   private readonly documents = new Map<string, Array<SourceDocument & { cursor: string }>>();
   private connectorsDown = false;
+  /** #316: the Connections whose removal reached the Connectors, once each. */
+  readonly removedConnections: Array<Parameters<LibrarySources["removeConnection"]>[0]> = [];
+  private readonly removedFiles = new Set<string>();
+  private removalsDown = false;
+  /** #316: the faked Core behind the Connectors, which a removal takes the content out of, as they do. */
+  private readonly index: FakeLibraryIndex | undefined;
+
+  constructor(index?: FakeLibraryIndex) {
+    this.index = index;
+  }
 
   async storeFile(input: StoreFileInput): Promise<LibraryFile> {
     this.received.push(input);
@@ -66,6 +77,7 @@ export class FakeLibrarySources implements LibrarySources {
     return this.files
       .filter((file) => file.workspaceId === workspaceId && file.connectionId === connectionId)
       .filter((file) => fileIds === undefined || fileIds.includes(file.id))
+      .filter((file) => !this.removedFiles.has(file.id))
       .reverse()
       .map((file) => this.toFile(file));
   }
@@ -145,6 +157,41 @@ export class FakeLibrarySources implements LibrarySources {
       documents: shown.map(({ cursor: _, ...document }) => document),
       nextCursor: start + page.limit < listed.length ? (shown.at(-1)?.cursor ?? null) : null,
     };
+  }
+
+  /** #316: the Connectors stop answering the removals, as when they, or the Core behind them, are down. */
+  failRemovals(): void {
+    this.removalsDown = true;
+  }
+
+  /** #316: the Connectors answer the removals again. */
+  answerRemovals(): void {
+    this.removalsDown = false;
+  }
+
+  async removeConnection(input: Parameters<LibrarySources["removeConnection"]>[0]) {
+    if (this.removalsDown) return err({ code: "source_unavailable" as const });
+    const known = this.removedConnections.some(
+      (each) => each.workspaceId === input.workspaceId && each.connectionId === input.connectionId,
+    );
+    if (!known) this.removedConnections.push(input);
+    this.index?.removeDataSource(input.dataSourceId);
+    for (const file of this.files) {
+      if (file.workspaceId === input.workspaceId && file.connectionId === input.connectionId) {
+        this.removedFiles.add(file.id);
+      }
+    }
+    return ok(undefined);
+  }
+
+  async removeFile(workspaceId: string, fileId: string) {
+    if (this.removalsDown) return err({ code: "source_unavailable" as const });
+    const file = this.files.find((candidate) => candidate.id === fileId && candidate.workspaceId === workspaceId);
+    if (!file) return err({ code: "file_not_found" as const });
+    this.removedFiles.add(file.id);
+    // The file's document in the Core carries its public id (ADR-0046).
+    if (this.index?.has(file.dataSourceId)) this.index.removeDocument(file.dataSourceId, `file_${file.id}`);
+    return ok(undefined);
   }
 
   /** The Connectors stop answering the reconnection, as when they are down. */

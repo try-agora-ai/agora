@@ -8,6 +8,7 @@ export {
   insertAccessEntry,
   insertAccessRequest,
   insertOutputCheckEntry,
+  insertRemovalEntry,
   listAccessEntries,
   listOutputCheckEntries,
   type OutputCheckEntry,

@@ -4,6 +4,9 @@ import { FileId, UserId } from "./ids.ts";
 // The files an Owner sends to the Library (#246): Library → Connections → Files. MD and TXT (#246); PDF, DOCX, PPTX and
 // CSV, whose text the Core extracts (#249).
 
+/** #316: the file of `DELETE /library/files/{fileId}`. */
+export const LibraryFileParam = z.strictObject({ fileId: FileId });
+
 /** Form of `POST /library/files`: the file, in the part named `file`. Its type and size are checked by the API. */
 export const UploadLibraryFileForm = z.object({ file: z.file() });
 

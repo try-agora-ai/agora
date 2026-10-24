@@ -70,6 +70,53 @@ export async function setConnectionDataSource(
     );
 }
 
+/** #316: a Connection of the workspace as its removal reads it, removed ones included. */
+export type ConnectionForRemoval = {
+  id: string;
+  removed: boolean;
+  dataSourceId: string | null;
+  credentialId: string | null;
+};
+
+/**
+ * #316: the Connection `connectionId` of the caller's workspace, removed or not, locked until the transaction ends: two
+ * removals of it take turns, and the second sees it removed. Locked after the workspace and before the Collections.
+ */
+export async function lockConnectionForRemoval(
+  tx: Tx,
+  auth: AuthContext,
+  connectionId: string,
+): Promise<ConnectionForRemoval | undefined> {
+  const [row] = await tx
+    .select({
+      id: connection.id,
+      status: connection.status,
+      dataSourceId: connection.dataSourceId,
+      credentialId: connection.credentialId,
+    })
+    .from(connection)
+    .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId)))
+    .for("update");
+  return (
+    row && {
+      id: row.id,
+      removed: row.status === "removed",
+      dataSourceId: row.dataSourceId,
+      credentialId: row.credentialId,
+    }
+  );
+}
+
+/** #316: marks the Connection removed; the row stays (ADR-0024). */
+export async function markConnectionRemoved(tx: Tx, auth: AuthContext, connectionId: string, now: Date): Promise<void> {
+  await tx
+    .update(connection)
+    .set({ status: "removed", removedAt: now })
+    .where(
+      and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), eq(connection.status, "active")),
+    );
+}
+
 /**
  * Keeps the hash of a new OAuth state of the caller, for `provider`, until `expiresAt`; with `connectionId`, the flow
  * reconnects that Connection (#255).

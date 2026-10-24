@@ -152,6 +152,25 @@ export type LibrarySources = {
   /** How the sync stands; `undefined` while the Connection has no connector. */
   readSync(workspaceId: string, connectionId: string): Promise<SourceSync | undefined>;
   /**
+   * #316: an Owner removed the Connection. Its connector stops, so nothing reads the source again; its files, if it is
+   * the files', leave the list; and its data source leaves the Core with every document. Repeating it is safe and
+   * finishes what an earlier call left. `source_unavailable` when the Connectors, or the Core behind them, could not do
+   * it now.
+   */
+  removeConnection(input: {
+    workspaceId: string;
+    connectionId: string;
+    dataSourceId: string;
+  }): Promise<Result<void, SourceUnavailable>>;
+  /**
+   * #316: an Owner removed the file: it leaves the Core, then the list. Repeating it is safe. `file_not_found` when
+   * the workspace never had such a file; `source_unavailable` when the Connectors, or the Core, could not do it now.
+   */
+  removeFile(
+    workspaceId: string,
+    fileId: string,
+  ): Promise<Result<void, SourceUnavailable | { code: "file_not_found" }>>;
+  /**
    * An Owner reconnected the Connection (#255): its connector no longer needs reconnecting, and its cycles go on from
    * where they stopped; with `accountChanged`, another account than the one last loaded (Google Drive), which stays
    * asked for until the Connectors take it, its sync loads everything again. A Connection without a connector yet has

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, countDistinct, eq, inArray, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -108,6 +108,25 @@ export async function countRoomsUsing(db: Db | Tx, auth: AuthContext, collection
     .from(roomCollection)
     .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.collectionId, collectionId)));
   return row?.n ?? 0;
+}
+
+/** #316: how many Rooms use any of the Collections, and how many of them are linked to a Room. */
+export async function countRoomsUsingAny(
+  db: Db | Tx,
+  auth: AuthContext,
+  collectionIds: string[],
+): Promise<{ roomCount: number; collectionCount: number }> {
+  if (collectionIds.length === 0) return { roomCount: 0, collectionCount: 0 };
+  const [row] = await db
+    .select({
+      roomCount: countDistinct(roomCollection.roomId),
+      collectionCount: countDistinct(roomCollection.collectionId),
+    })
+    .from(roomCollection)
+    .where(
+      and(inWorkspace(roomCollection.workspaceId, auth), isActive, inArray(roomCollection.collectionId, collectionIds)),
+    );
+  return { roomCount: row?.roomCount ?? 0, collectionCount: row?.collectionCount ?? 0 };
 }
 
 export async function insertRoomCollection(

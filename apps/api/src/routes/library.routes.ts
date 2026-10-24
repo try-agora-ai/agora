@@ -13,6 +13,7 @@ import {
   DataSourceParam,
   fromPublicId,
   type LibraryFileListResponse,
+  LibraryFileParam,
   type LibraryFileResponse,
   NodeListQuery,
   type NodeListResponse,
@@ -37,6 +38,8 @@ import {
   listLibraryFiles,
   listLibraryNodes,
   refreshConnectionRoots,
+  removeConnection,
+  removeLibraryFile,
   type SourceConnectionView,
   type SourceRootList,
   type SourceSync,
@@ -45,7 +48,7 @@ import {
   startReconnection,
   uploadLibraryFile,
 } from "@agora/domain";
-import { recordConnectionReconnect, recordLibraryUpload } from "@agora/telemetry";
+import { recordConnectionReconnect, recordLibraryRemoval, recordLibraryUpload } from "@agora/telemetry";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { factory } from "../http/factory.ts";
@@ -66,7 +69,9 @@ type LibraryError =
   | { code: "source_unavailable" }
   | { code: "provider_unavailable" }
   | { code: "file_too_large" }
-  | { code: "file_type_not_supported" };
+  | { code: "file_type_not_supported" }
+  | { code: "file_not_found" }
+  | { code: "source_in_use"; roomCount: number; collectionCount: number };
 
 // Room for the parts and the headers of the form around the file itself.
 const FORM_OVERHEAD_BYTES = 64 * 1024;
@@ -78,6 +83,21 @@ const tooLarge = (c: Context, maxBytes: number) =>
     title: "The file is too large",
     detail: `file: Send a file of at most ${Math.floor(maxBytes / (1024 * 1024))} MB.`,
   });
+
+const count = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
+
+/** #316: what became of a removal, for its metric: removed, or the code of why not. */
+const removalOutcome = (result: { ok: true } | { ok: false; error: { code: string } }) => {
+  if (result.ok) return "removed" as const;
+  switch (result.error.code) {
+    case "forbidden":
+    case "source_in_use":
+    case "source_unavailable":
+      return result.error.code;
+    default:
+      return "not_found" as const;
+  }
+};
 
 const toPersonDto = (person: { id: string; name: string | null } | null) =>
   person === null ? null : { id: toPublicId("user", person.id), name: person.name };
@@ -173,7 +193,18 @@ function libraryProblem(c: Context, deps: Deps, error: LibraryError) {
       });
     case "data_source_not_found":
     case "connection_not_found":
+    case "file_not_found":
       return problem(c, { status: 404, code: "not_found", title: "Not found" });
+    // #316: the web says how many Rooms and Collections would lose the content, and what to do first.
+    case "source_in_use":
+      return problem(c, {
+        status: 409,
+        code: "source_in_use",
+        title: "Rooms use this content",
+        detail: `It feeds ${count(error.collectionCount, "Collection")} linked to ${count(error.roomCount, "Room")}. Unlink them first.`,
+        roomCount: error.roomCount,
+        collectionCount: error.collectionCount,
+      });
     case "node_not_found":
       return problem(c, {
         status: 404,
@@ -255,6 +286,14 @@ export const libraryRoutes = (deps: Deps) =>
         connectedAt: result.value.connectedAt?.toISOString() ?? null,
       };
       return c.json(body, 200);
+    })
+    // #316: an Owner removes a file sent; it leaves the search, the list and the Collections that chose it.
+    .delete("/files/:fileId", validate("param", LibraryFileParam), async (c) => {
+      const fileId = fromPublicId("file", c.req.valid("param").fileId) ?? "";
+      const result = await removeLibraryFile(deps, c.get("auth"), fileId);
+      recordLibraryRemoval("file", removalOutcome(result));
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      return c.body(null, 204);
     })
     .post("/connections/start", validate("json", StartConnectionBody), async (c) => {
       const result = await startConnection(deps, c.get("auth"), c.req.valid("json"));
@@ -350,6 +389,13 @@ export const libraryRoutes = (deps: Deps) =>
       });
       if (!result.ok) return libraryProblem(c, deps, result.error);
       return c.json(toSyncDto(result.value), 200);
+    })
+    // #316: an Owner removes a Connection; its sync stops, its content leaves the search and its credential the vault.
+    .delete("/connections/:connectionId", validate("param", ConnectionParam), async (c) => {
+      const result = await removeConnection(deps, c.get("auth"), connectionIdOf(c.req.valid("param")));
+      recordLibraryRemoval("connection", removalOutcome(result));
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      return c.body(null, 204);
     })
     .get("/connections", async (c) => {
       const result = await listConnections(deps, c.get("auth"));

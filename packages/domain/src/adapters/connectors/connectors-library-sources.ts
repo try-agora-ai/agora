@@ -21,6 +21,8 @@ type RootsRefreshRequest = ReturnType<typeof ConnectorsContract.RootsRefreshRequ
 type SelectionRequest = ReturnType<typeof ConnectorsContract.SelectionRequest.parse>;
 type SyncResponse = ReturnType<typeof ConnectorsContract.SyncResponse.parse>;
 type ReconnectedRequest = ReturnType<typeof ConnectorsContract.ReconnectedRequest.parse>;
+type ConnectionRemovalRequest = ReturnType<typeof ConnectorsContract.ConnectionRemovalRequest.parse>;
+type FileRemovalRequest = ReturnType<typeof ConnectorsContract.FileRemovalRequest.parse>;
 
 /** The Connectors could not be asked: the connection failed (fetch's `TypeError`) or the deadline passed. */
 function unreachable(error: unknown): boolean {
@@ -263,6 +265,46 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
         );
         if (answer.ok) return ok(undefined);
         return err({ code: "source_unavailable" as const });
+      } catch (error) {
+        if (!unreachable(error)) throw error;
+        return err({ code: "source_unavailable" as const });
+      }
+    },
+
+    // #316: the Owner sees the removal fail and tries again, rather than a 500, when the Connectors or the Core are down.
+    async removeConnection(input) {
+      const body: ConnectionRemovalRequest = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        connection_id: toPublicId("connection", input.connectionId),
+        data_source_id: toPublicId("dataSource", input.dataSourceId),
+      };
+      try {
+        const answer = await send(
+          "/v1/connections/remove",
+          { method: "POST", body: JSON.stringify(body) },
+          ConnectorsContract.RemovalResponse,
+        );
+        if (answer.ok) return ok(undefined);
+        if (answer.status === 503) return err({ code: "source_unavailable" as const });
+        throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+      } catch (error) {
+        if (!unreachable(error)) throw error;
+        return err({ code: "source_unavailable" as const });
+      }
+    },
+
+    async removeFile(workspaceId, fileId) {
+      const body: FileRemovalRequest = { workspace_id: toPublicId("workspace", workspaceId) };
+      try {
+        const answer = await send(
+          `/v1/files/${toPublicId("file", fileId)}/remove`,
+          { method: "POST", body: JSON.stringify(body) },
+          ConnectorsContract.RemovalResponse,
+        );
+        if (answer.ok) return ok(undefined);
+        if (answer.status === 404) return err({ code: "file_not_found" as const });
+        if (answer.status === 503) return err({ code: "source_unavailable" as const });
+        throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
       } catch (error) {
         if (!unreachable(error)) throw error;
         return err({ code: "source_unavailable" as const });

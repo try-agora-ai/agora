@@ -194,6 +194,26 @@ export async function holdAccessRequest(tx: Tx, auth: AuthContext, eventId: stri
   return findAccessRequest(tx, auth, eventId);
 }
 
+/**
+ * #316: appends the removal of a Connection or of a file by the caller, once: the unique key on the workspace and the
+ * removed one leaves a repetition, or a retry after the commit, without a second entry.
+ */
+export async function insertRemovalEntry(
+  db: Db | Tx,
+  auth: AuthContext,
+  values: { id: string; createdAt: Date } & ({ connectionId: string } | { fileId: string }),
+): Promise<void> {
+  await db
+    .insert(auditEntry)
+    .values({
+      ...values,
+      workspaceId: auth.workspaceId,
+      type: "connectionId" in values ? "connection.removed" : "file.removed",
+      actorId: auth.userId,
+    })
+    .onConflictDoNothing();
+}
+
 /** #302: how the Output Checker judged a run's posted reply (ADR-0057). */
 export type OutputCheckEntry =
   | { type: "output_check.passed" | "output_check.flagged"; score: number; latencyMs: number; reason: null }

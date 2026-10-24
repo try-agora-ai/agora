@@ -25,6 +25,8 @@ export { listRoomCollections } from "./list-room-collections.ts";
 export { openCitedFile } from "./open-cited-file.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
+export { removeConnection } from "./remove-connection.ts";
+export { removeLibraryFile } from "./remove-library-file.ts";
 export { renameCollection } from "./rename-collection.ts";
 export { requestAccess } from "./request-access.ts";
 export { revokeAccess } from "./revoke-access.ts";
