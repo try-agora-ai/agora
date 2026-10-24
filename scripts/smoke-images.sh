@@ -753,9 +753,11 @@ echo "$found" | grep -q '"document_id":"smoke-page"' ||
 # inside that data source finds it, or a text past the Core's ceiling is not listed as indexed and cut (#246)
 echo "== connectors: a file sent is indexed and found in its data source; one past the ceiling is cut; a PDF is extracted"
 connection=connection_0199e5c2-0000-7000-8000-0000000000c1
+# #298: who sent the file, as the API names the person it authenticated.
+uploader=user_0199e5c2-0000-7000-8000-0000000000d1
 send_file() { # send_file <name> <kind>, the file's text on the standard input
   curl -fsS -X POST "$connectors/v1/files" -H "authorization: Bearer $connectors_token" -F "file=@-" \
-    -F "metadata={\"workspace_id\":\"$workspace\",\"connection_id\":\"$connection\",\"data_source_id\":\"$data_source\",\"name\":\"$1\",\"kind\":\"$2\"}"
+    -F "metadata={\"workspace_id\":\"$workspace\",\"connection_id\":\"$connection\",\"data_source_id\":\"$data_source\",\"name\":\"$1\",\"kind\":\"$2\",\"uploaded_by\":\"$uploader\"}"
 }
 file_id_of() { sed -E 's/.*"file_id":"([^"]+)".*/\1/'; }
 plan=$(printf '# Plan\nThe lighthouse keeper counts herons at dawn.\n' | send_file Plan.md md | file_id_of)

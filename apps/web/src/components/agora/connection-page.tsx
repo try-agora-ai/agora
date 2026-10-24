@@ -11,6 +11,7 @@ import {
   type Connection,
   connectedByText,
   countText,
+  dayText,
   goAuthorize,
   momentText,
   PROVIDER_NAMES,
@@ -20,6 +21,7 @@ import {
   syncErrorText,
 } from "@/lib/connections.ts";
 import { ConnectDialog } from "./connect-dialog.tsx";
+import { ConnectionDocuments } from "./connection-documents.tsx";
 import { Notice } from "./notice.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 import { SyncSelectionDialog } from "./sync-selection-dialog.tsx";
@@ -166,10 +168,10 @@ export function ConnectionPage({
       )}
       {banner}
       {connection !== null && returnedError !== null && (
-        <Notice>{returnErrorText(returnedError.code, returnedError.attempt, connection)}</Notice>
+        <Notice>{returnErrorText(returnedError.code, returnedError.attempt, connection, returnedError.refused)}</Notice>
       )}
       {connection !== null && needsReconnecting && returnedError === null && (
-        <Notice>{`${provider} stopped accepting the access of ${connection.account.email ?? connection.account.name ?? "the connected account"}. What was synced stays searchable, but nothing new syncs until an Owner reconnects.`}</Notice>
+        <Notice>{`${provider} stopped accepting the access of ${connection.account.email ?? connection.account.name ?? "the connected account"}${sync?.needsReconnectingSince ? ` on ${dayText(new Date(sync.needsReconnectingSince), now)}` : ""}. What was synced stays searchable, but nothing new syncs until an Owner reconnects.`}</Notice>
       )}
       {connection !== null && !needsReconnecting && sync?.status === "error" && (
         <Notice>{syncErrorText(sync.errorCode, connection.kind)}</Notice>
@@ -190,6 +192,26 @@ export function ConnectionPage({
         />
       )}
       {synced !== null && <p className="text-sm leading-normal">{synced}</p>}
+      {sync !== null && (
+        <>
+          <ConnectionDocuments
+            client={client}
+            connectionId={connectionId}
+            list="cut"
+            total={sync.truncated}
+            failureText={failureText}
+            onSignedOut={onSignedOut}
+          />
+          <ConnectionDocuments
+            client={client}
+            connectionId={connectionId}
+            list="skipped"
+            total={sync.skipped.unsupportedType + sync.skipped.tooLarge}
+            failureText={failureText}
+            onSignedOut={onSignedOut}
+          />
+        </>
+      )}
       {editing && connection !== null && (
         <SyncSelectionDialog
           client={client}

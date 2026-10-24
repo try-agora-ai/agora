@@ -8,6 +8,7 @@ const WORKSPACE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
 const CONNECTION = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const SOURCE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5";
 const FILE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
+const ANA = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1";
 
 type Received = {
   method: string;
@@ -26,6 +27,7 @@ const storedFile = {
   text_bytes: 9,
   failure_code: null,
   created_at: "2026-10-19T12:00:00.000Z",
+  uploaded_by: `user_${ANA}`,
 };
 
 /** The Connectors faked at the network edge: answers each path with its status and body, and keeps what it received. */
@@ -76,8 +78,8 @@ afterEach(async () => {
   await Promise.all(closers.splice(0).map((close) => close()));
 });
 
-// fails if: the file leaves without the token, without metadata the Connectors accept, or with other bytes; or the
-// answer keeps the Connectors' prefixes
+// fails if: the file leaves without the token, without metadata the Connectors accept (who sent it included, #298), or
+// with other bytes; or the answer keeps the Connectors' prefixes
 it("sends the file and its metadata in the Connectors' form, and returns the stored file in the domain's ids", async () => {
   const connectors = await fakeConnectors({ "POST /v1/files": { status: 202, body: storedFile } });
   const sources = createConnectorsLibrarySources({ url: `${connectors.url}/`, token: TOKEN });
@@ -89,6 +91,7 @@ it("sends the file and its metadata in the Connectors' form, and returns the sto
     name: "Plan.md",
     kind: "md",
     content: new TextEncoder().encode("# Plan\nFriday."),
+    uploadedBy: ANA,
   });
 
   expect(stored).toEqual({
@@ -99,6 +102,7 @@ it("sends the file and its metadata in the Connectors' form, and returns the sto
     status: "truncated",
     textBytes: 9,
     failureCode: null,
+    uploadedBy: ANA,
     createdAt: new Date("2026-10-19T12:00:00.000Z"),
   });
   const [request] = connectors.received;
@@ -118,21 +122,26 @@ it("sends the file and its metadata in the Connectors' form, and returns the sto
       data_source_id: `datasource_${SOURCE}`,
       name: "Plan.md",
       kind: "md",
+      uploaded_by: `user_${ANA}`,
     },
     text: "# Plan\nFriday.",
   });
 });
 
-// fails if: the list is asked for another workspace or Connection, or comes back in the Connectors' ids
-it("lists the files of the Connection in its workspace, in the domain's ids", async () => {
+// fails if: the list is asked for another workspace or Connection, or comes back in the Connectors' ids; or a lookup
+// by ids (#298) does not name them
+it("lists the files of the Connection in its workspace, in the domain's ids, all or only some by id", async () => {
   const connectors = await fakeConnectors({ "GET /v1/files": { status: 200, body: { files: [storedFile] } } });
   const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
 
   const files = await sources.listFiles(WORKSPACE, CONNECTION);
+  await sources.listFiles(WORKSPACE, CONNECTION, [FILE, "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2"]);
 
-  expect(files.map((file) => [file.id, file.status])).toEqual([[FILE, "truncated"]]);
+  expect(files.map((file) => [file.id, file.status, file.uploadedBy])).toEqual([[FILE, "truncated", ANA]]);
+  const query = `workspace_id=workspace_${WORKSPACE}&connection_id=connection_${CONNECTION}`;
   expect(connectors.received.map((request) => [request.method, request.url, request.authorization])).toEqual([
-    ["GET", `/v1/files?workspace_id=workspace_${WORKSPACE}&connection_id=connection_${CONNECTION}`, `Bearer ${TOKEN}`],
+    ["GET", `/v1/files?${query}`, `Bearer ${TOKEN}`],
+    ["GET", `/v1/files?${query}&file_ids=file_${FILE}%2Cfile_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2`, `Bearer ${TOKEN}`],
   ]);
 });
 
@@ -154,6 +163,7 @@ it("rejects when the Connectors refuse, with the status and code and without the
       name: "Canary.md",
       kind: "md",
       content: new Uint8Array([1]),
+      uploadedBy: ANA,
     })
     .then(
       () => "stored",
@@ -188,6 +198,7 @@ const syncing = {
   started_at: "2026-10-19T12:00:00.000Z",
   finished_at: null,
   error_code: null,
+  needs_reconnecting_since: null,
 };
 
 // fails if: the connector is asked for without the token, or with ids out of the Connectors' form (#251)
@@ -246,6 +257,7 @@ it("lists and refreshes the roots, selects and reads the sync in the domain's fo
     startedAt: new Date("2026-10-19T12:00:00.000Z"),
     finishedAt: null,
     errorCode: null,
+    needsReconnectingSince: null,
   };
   const roots = [{ id: ROOT, kind: "page", title: "Handbook", selected: true }];
   expect(await sources.listRoots(WORKSPACE, CONNECTION)).toEqual({
@@ -324,7 +336,12 @@ it("tells the Connectors a Connection was reconnected, reads one that needs it, 
     "POST /v1/connectors/reconnected": { status: 204, body: null },
     "GET /v1/connectors/sync": {
       status: 200,
-      body: { ...syncing, connection_state: "needs_reconnecting", reconnect_reason: "provider_unauthorized" },
+      body: {
+        ...syncing,
+        connection_state: "needs_reconnecting",
+        reconnect_reason: "provider_unauthorized",
+        needs_reconnecting_since: "2026-10-16T11:02:00.000Z",
+      },
     },
   });
   const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
@@ -333,6 +350,7 @@ it("tells the Connectors a Connection was reconnected, reads one that needs it, 
   expect(await sources.readSync(WORKSPACE, CONNECTION)).toMatchObject({
     connectionState: "needs_reconnecting",
     reconnectReason: "provider_unauthorized",
+    needsReconnectingSince: new Date("2026-10-16T11:02:00.000Z"),
   });
   expect(connectors.received[0]).toEqual({
     method: "POST",
@@ -355,4 +373,86 @@ it("tells the Connectors a Connection was reconnected, reads one that needs it, 
     ok: false,
     error: { code: "source_unavailable" },
   });
+});
+
+// fails if: a page of the cut or skipped documents is asked for another workspace, Connection or list, comes back in the
+// Connectors' form, or a Connection without a connector is a failure instead of none (#298)
+it("reads a page of the cut or skipped documents of a Connection, and a Connection without a connector has none", async () => {
+  const skipped = {
+    node_id: "gdrive-1TeamPhoto",
+    kind: "file",
+    parent_id: "gdrive-1Handbook",
+    name: "team.png",
+    reason: "unsupported_type",
+  };
+  const after = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+  const connectors = await fakeConnectors({
+    "GET /v1/connectors/documents": { status: 200, body: { documents: [skipped], next_cursor: after } },
+  });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+  const missing = await fakeConnectors({
+    "GET /v1/connectors/documents": { status: 404, body: { code: "not_found" } },
+  });
+
+  const page = await sources.listDocuments(WORKSPACE, CONNECTION, { list: "skipped", after, limit: 20 });
+  const none = await createConnectorsLibrarySources({ url: missing.url, token: TOKEN }).listDocuments(
+    WORKSPACE,
+    CONNECTION,
+    { list: "cut", limit: 50 },
+  );
+
+  expect(page).toEqual({
+    documents: [
+      {
+        id: "gdrive-1TeamPhoto",
+        kind: "file",
+        parentId: "gdrive-1Handbook",
+        name: "team.png",
+        reason: "unsupported_type",
+      },
+    ],
+    nextCursor: after,
+  });
+  expect(none).toBeUndefined();
+  expect(connectors.received.map(({ method, url }) => [method, url])).toEqual([
+    [
+      "GET",
+      `/v1/connectors/documents?workspace_id=workspace_${WORKSPACE}&connection_id=connection_${CONNECTION}&list=skipped&limit=20&after=${after}`,
+    ],
+  ]);
+});
+
+// fails if: what is under a node is asked without its kind, comes back in the Connectors' form, or the source down and
+// a node not seen are not told apart (#298)
+it("reads what is under a node of the source, and tells apart the source down and a node not seen", async () => {
+  const connectors = await fakeConnectors({
+    "GET /v1/connectors/children": {
+      status: 200,
+      body: {
+        children: [
+          { node_id: "notion-database-1a2b3c4d-00d1-4000-8000-0000000000d1", kind: "database", title: "Tasks" },
+        ],
+      },
+    },
+  });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+  const down = await fakeConnectors({
+    "GET /v1/connectors/children": { status: 503, body: { code: "source_unavailable" } },
+  });
+  const unseen = await fakeConnectors({ "GET /v1/connectors/children": { status: 404, body: { code: "not_found" } } });
+
+  const node = { id: ROOT, kind: "page" as const };
+  expect(await sources.listChildren(WORKSPACE, CONNECTION, node)).toEqual({
+    ok: true,
+    value: [{ id: "notion-database-1a2b3c4d-00d1-4000-8000-0000000000d1", kind: "database", title: "Tasks" }],
+  });
+  expect(
+    await createConnectorsLibrarySources({ url: down.url, token: TOKEN }).listChildren(WORKSPACE, CONNECTION, node),
+  ).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  expect(
+    await createConnectorsLibrarySources({ url: unseen.url, token: TOKEN }).listChildren(WORKSPACE, CONNECTION, node),
+  ).toEqual({ ok: false, error: { code: "node_not_found" } });
+  expect(connectors.received.map(({ url }) => url)).toEqual([
+    `/v1/connectors/children?workspace_id=workspace_${WORKSPACE}&connection_id=connection_${CONNECTION}&node_id=${ROOT}&kind=page`,
+  ]);
 });

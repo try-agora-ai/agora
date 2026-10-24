@@ -66,10 +66,11 @@ impl Vault {
             .oauth
             .exchange(request.provider, &request.code, &request.redirect_uri, now_ms())
             .await?;
-        if request.same_account && granted.account.id != current.account.id {
-            return Err(VaultError::AccountMismatch);
-        }
+        // Checked first, so an account refused is one whose fields are within bounds to send back (#298).
         check_account(&granted.account)?;
+        if request.same_account && granted.account.id != current.account.id {
+            return Err(VaultError::AccountMismatch(granted.account));
+        }
         let tokens = self.seal(
             request.workspace_id,
             current.connection,

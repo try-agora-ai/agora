@@ -99,6 +99,13 @@
       "when": 1792809910004,
       "tag": "0013_notion_roots",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792815642727,
+      "tag": "0014_connection_details",
+      "breakpoints": true
     }
   ]
 }

@@ -44,6 +44,7 @@ const toSourceSync = (sync: SyncResponse): SourceSync => ({
   startedAt: sync.started_at === null ? null : new Date(sync.started_at),
   finishedAt: sync.finished_at === null ? null : new Date(sync.finished_at),
   errorCode: sync.error_code,
+  needsReconnectingSince: sync.needs_reconnecting_since === null ? null : new Date(sync.needs_reconnecting_since),
 });
 
 /** The roots the Connectors answered, in the domain's form, or the source unavailable they told. */
@@ -78,6 +79,7 @@ function toLibraryFile(file: StoredFile): LibraryFile {
     status: file.status,
     textBytes: file.text_bytes,
     failureCode: file.failure_code,
+    uploadedBy: file.uploaded_by === null ? null : (fromPublicId("user", file.uploaded_by) ?? null),
     createdAt: new Date(file.created_at),
   };
 }
@@ -122,6 +124,7 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
         data_source_id: toPublicId("dataSource", input.dataSourceId),
         name: input.name,
         kind: input.kind,
+        uploaded_by: toPublicId("user", input.uploadedBy),
       };
       const form = new FormData();
       form.set("metadata", JSON.stringify(metadata));
@@ -130,11 +133,9 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
       return toLibraryFile(await call("/v1/files", { method: "POST", body: form }, ConnectorsContract.StoredFile));
     },
 
-    async listFiles(workspaceId, connectionId) {
-      const query = new URLSearchParams({
-        workspace_id: toPublicId("workspace", workspaceId),
-        connection_id: toPublicId("connection", connectionId),
-      });
+    async listFiles(workspaceId, connectionId, fileIds) {
+      const query = connectorQuery(workspaceId, connectionId);
+      if (fileIds !== undefined) query.set("file_ids", fileIds.map((id) => toPublicId("file", id)).join(","));
       const answer = await call(`/v1/files?${query}`, { method: "GET" }, ConnectorsContract.FileListResponse);
       return answer.files.map(toLibraryFile);
     },
@@ -193,6 +194,49 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
         throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
       }
       return ok(toSourceSync(answer.value));
+    },
+
+    async listChildren(workspaceId, connectionId, node) {
+      const query = connectorQuery(workspaceId, connectionId);
+      query.set("node_id", node.id);
+      query.set("kind", node.kind);
+      const answer = await send(
+        `/v1/connectors/children?${query}`,
+        { method: "GET" },
+        ConnectorsContract.ChildListResponse,
+      );
+      if (!answer.ok) {
+        if (answer.code === "source_unavailable") return err({ code: "source_unavailable" as const });
+        // The account does not see the node, or the Connection has no connector to see it with.
+        if (answer.status === 404) return err({ code: "node_not_found" as const });
+        throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+      }
+      return ok(answer.value.children.map((child) => ({ id: child.node_id, kind: child.kind, title: child.title })));
+    },
+
+    async listDocuments(workspaceId, connectionId, page) {
+      const query = connectorQuery(workspaceId, connectionId);
+      query.set("list", page.list);
+      query.set("limit", String(page.limit));
+      if (page.after !== undefined) query.set("after", page.after);
+      const answer = await send(
+        `/v1/connectors/documents?${query}`,
+        { method: "GET" },
+        ConnectorsContract.DocumentListResponse,
+      );
+      // No connector yet: nothing was selected, so nothing was cut nor skipped.
+      if (!answer.ok && answer.status === 404) return undefined;
+      if (!answer.ok) throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+      return {
+        documents: answer.value.documents.map((document) => ({
+          id: document.node_id,
+          kind: document.kind,
+          parentId: document.parent_id,
+          name: document.name,
+          reason: document.reason,
+        })),
+        nextCursor: answer.value.next_cursor,
+      };
     },
 
     async readSync(workspaceId, connectionId) {

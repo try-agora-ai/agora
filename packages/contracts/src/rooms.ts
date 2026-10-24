@@ -37,8 +37,9 @@ export const CitationStatesQuery = z.strictObject({
 /**
  * #285: response of `GET /rooms/:roomId/citations`: what each citation of the replies asked for is now, read when
  * asked and never kept in the event. `location`: where the document is (the workspace of Notion, the Google account of
- * Drive), `null` for a file sent. `deletedAtSource`: the document left its source, and the citation opens nothing. A
- * seq that is not an agent's reply with citations is left out.
+ * Drive), `null` for a file sent. `deletedAtSource`: the document left its source, and the citation opens nothing.
+ * `uploadedBy` (#298): the name of who sent a file, null for any other document or when not known. A seq that is not
+ * an agent's reply with citations is left out.
  */
 export const CitationStatesResponse = z.strictObject({
   messages: z.array(
@@ -49,6 +50,7 @@ export const CitationStatesResponse = z.strictObject({
           number: z.number().int().positive(),
           location: z.string().nullable(),
           deletedAtSource: z.boolean(),
+          uploadedBy: z.string().nullable(),
         }),
       ),
     }),

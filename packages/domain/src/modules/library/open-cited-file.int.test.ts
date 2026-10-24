@@ -30,6 +30,7 @@ async function citedFile(deps: TestDeps) {
     name: "memo.md",
     kind: "md",
     content: new TextEncoder().encode("The review is on Thursday."),
+    uploadedBy: owner.userId,
   });
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");

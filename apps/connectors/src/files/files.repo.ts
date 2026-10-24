@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
 import { documentUpsert, uploadedFile } from "../db/schema.ts";
 
@@ -16,8 +16,16 @@ export async function insertFailedFile(
   await db.insert(uploadedFile).values(row);
 }
 
-/** The files of a Connection, the newest first, each with how its upsert stands. */
-export async function findFilesOfConnection(db: Db, workspaceId: string, connectionId: string) {
+/**
+ * The files of a Connection, the newest first, each with how its upsert stands; with `fileIds` (#298), only those among
+ * them.
+ */
+export async function findFilesOfConnection(
+  db: Db,
+  workspaceId: string,
+  connectionId: string,
+  fileIds?: string[] | undefined,
+) {
   return (
     db
       .select({
@@ -25,6 +33,7 @@ export async function findFilesOfConnection(db: Db, workspaceId: string, connect
         name: uploadedFile.name,
         kind: uploadedFile.kind,
         sizeBytes: uploadedFile.sizeBytes,
+        uploadedBy: uploadedFile.uploadedBy,
         createdAt: uploadedFile.createdAt,
         textCut: uploadedFile.textCut,
         extractionFailureCode: uploadedFile.extractionFailureCode,
@@ -38,7 +47,13 @@ export async function findFilesOfConnection(db: Db, workspaceId: string, connect
         documentUpsert,
         and(eq(documentUpsert.id, uploadedFile.upsertId), eq(documentUpsert.workspaceId, uploadedFile.workspaceId)),
       )
-      .where(and(eq(uploadedFile.workspaceId, workspaceId), eq(uploadedFile.connectionId, connectionId)))
+      .where(
+        and(
+          eq(uploadedFile.workspaceId, workspaceId),
+          eq(uploadedFile.connectionId, connectionId),
+          fileIds === undefined ? undefined : inArray(uploadedFile.id, fileIds),
+        ),
+      )
       .orderBy(desc(uploadedFile.createdAt), desc(uploadedFile.id))
   );
 }

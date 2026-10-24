@@ -155,6 +155,25 @@ it("a credential the vault no longer gives pauses the sync where it is, and the 
   ]);
 });
 
+// fails if: the page cannot say since when the Connection needs reconnecting (#298), the time is not the first refusal's,
+// or a reconnection leaves it behind
+it("the connector keeps since when it needs reconnecting, a later refusal does not move it, and a reconnection clears it", async () => {
+  const { deps, sync } = await service();
+  expect(await syncNotionBatch(deps, sync)).toEqual({ ok: true, value: "more" });
+  const at = (iso: string): Deps => ({ ...deps, clock: { now: () => new Date(iso) } });
+  const since = async () => (await readConnectorSync(deps, { workspaceId, connectorId }))?.needsReconnectingSince;
+
+  vault.revoke(credential);
+  expect(await syncNotionBatch(at("2026-10-16T11:02:00.000Z"), sync)).toEqual({ ok: true, value: "paused" });
+  notion.refuseToken();
+  await listConnectorRoots(at("2026-10-17T09:00:00.000Z"), { workspaceId, connectorId });
+  const marked = await since();
+  expect(await reconnectConnector(deps, { workspaceId, connectorId })).toEqual({ ok: true });
+
+  expect(marked).toEqual(new Date("2026-10-16T11:02:00.000Z"));
+  expect(await since()).toBeNull();
+});
+
 // fails if: a token Notion refuses ends the sync instead of pausing it, or is told with the vault's reason
 it("a token Notion refuses pauses the sync the same way, for the provider's refusal", async () => {
   const { deps, sync } = await service();

@@ -10,6 +10,8 @@ import {
   CollectionGrantListResponse,
   CollectionListResponse,
   CollectionResponse,
+  ConnectionChildListResponse,
+  ConnectionDocumentListResponse,
   ConnectionListResponse,
   ConnectionRootListResponse,
   ConnectionSyncResponse,
@@ -45,14 +47,68 @@ import { hc } from "hono/client";
 /** Where the API answers: on the same origin as the web, under /api. */
 const API_BASE = "/api";
 
+/**
+ * #298: a `fetch` that tells how much of the body went out as it goes, which `fetch` itself cannot: the upload of a
+ * file shows it in percent.
+ */
+type ProgressFetch = (onProgress: (sent: number, total: number) => void) => typeof fetch;
+
 export type ApiClientOptions = {
   /** Only tests pass it: the network faked at the edge. */
   fetch?: typeof fetch;
+  /** Only tests pass it: the uploads faked at the edge, telling the progress the test says. */
+  progressFetch?: ProgressFetch;
 };
+
+/** The headers of an XMLHttpRequest's answer, as `fetch` gives them. */
+function headersOf(raw: string): Headers {
+  const headers = new Headers();
+  for (const line of raw.trim().split(/\r?\n/)) {
+    const colon = line.indexOf(":");
+    if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
+  }
+  return headers;
+}
+
+/** The browser's XMLHttpRequest, whose `upload` tells the bytes sent, behind the shape of `fetch`. */
+const xhrFetch: ProgressFetch = (onProgress) => (input, init) =>
+  new Promise<Response>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(init?.method ?? "GET", input instanceof Request ? input.url : String(input));
+    new Headers(init?.headers).forEach((value, name) => {
+      xhr.setRequestHeader(name, value);
+    });
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded, event.total);
+    };
+    xhr.onload = () =>
+      resolve(
+        new Response(xhr.status === 204 ? null : xhr.responseText, {
+          status: xhr.status,
+          headers: headersOf(xhr.getAllResponseHeaders()),
+        }),
+      );
+    // As `fetch` does: the network failing is a TypeError, which the callers read as the API unreachable.
+    xhr.onerror = () => reject(new TypeError("The request failed"));
+    xhr.onabort = () => reject(new TypeError("The request was aborted"));
+    const body = init?.body ?? null;
+    // The client sends a form here; a stream, which XMLHttpRequest cannot send, would be a change of the caller.
+    if (body instanceof ReadableStream) {
+      reject(new TypeError("A stream is not sent with its progress"));
+      return;
+    }
+    xhr.send(body);
+  });
+
+// The way each client sends a file: `hc` gives a proxy where nothing else can be kept.
+const progressFetches = new WeakMap<object, ProgressFetch>();
 
 /** Typed client derived from the API routes, with no code generation. */
 export function createApiClient(options: ApiClientOptions = {}) {
-  return hc<AppType>(API_BASE, options.fetch ? { fetch: options.fetch } : {});
+  const client = hc<AppType>(API_BASE, options.fetch ? { fetch: options.fetch } : {});
+  const plain = options.fetch;
+  progressFetches.set(client, options.progressFetch ?? (plain === undefined ? xhrFetch : () => plain));
+  return client;
 }
 export type ApiClient = ReturnType<typeof createApiClient>;
 
@@ -811,6 +867,60 @@ export const startReconnection = (client: ApiClient, connectionId: string) =>
 export const fetchLibraryFiles = (client: ApiClient) =>
   read(() => client.library.files.$get(), 200, LibraryFileListResponse);
 
-/** Sends one file to the Library. A file too large (413) or of a type it does not take (415) is a refusal. */
-export const uploadLibraryFile = (client: ApiClient, file: File) =>
-  decided(() => client.library.files.$post({ form: { file } }), 202, LibraryFileResponse, [403, 413, 415, 503]);
+/**
+ * Sends one file to the Library, telling how much of it went out as it goes (#298). A file too large (413) or of a type
+ * it does not take (415) is a refusal.
+ */
+export const uploadLibraryFile = (
+  client: ApiClient,
+  file: File,
+  onProgress: (sent: number, total: number) => void = () => undefined,
+) =>
+  decided(
+    () =>
+      client.library.files.$post({ form: { file } }, { fetch: (progressFetches.get(client) ?? xhrFetch)(onProgress) }),
+    202,
+    LibraryFileResponse,
+    [403, 413, 415, 503],
+  );
+
+/** #298: what is under a node of the Connection's source, opened in the choice of what to sync. */
+export const fetchConnectionChildren = (
+  client: ApiClient,
+  connectionId: string,
+  node: { id: string; kind: ConnectionChildListResponse["children"][number]["kind"] },
+) =>
+  decided(
+    () =>
+      client.library.connections[":connectionId"].children.$get({
+        param: { connectionId },
+        query: { nodeId: node.id, kind: node.kind },
+      }),
+    200,
+    ConnectionChildListResponse,
+    [403, 404, 503],
+  );
+
+/**
+ * #298: a page of the Connection's documents cut at the text limit, or of the files its sync skipped, after the
+ * `nextCursor` of the page before.
+ */
+export const fetchConnectionDocuments = (
+  client: ApiClient,
+  connectionId: string,
+  page: { list: "cut" | "skipped"; after?: string; limit: number },
+) =>
+  decided(
+    () =>
+      client.library.connections[":connectionId"].documents.$get({
+        param: { connectionId },
+        query: {
+          list: page.list,
+          ...(page.after === undefined ? {} : { after: page.after }),
+          limit: String(page.limit),
+        },
+      }),
+    200,
+    ConnectionDocumentListResponse,
+    [403, 404],
+  );

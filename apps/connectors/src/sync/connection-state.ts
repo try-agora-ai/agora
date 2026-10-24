@@ -18,11 +18,15 @@ type Paused = "paused" | "reconnected";
  * unless an Owner reconnected it since. One log line per change of state, with ids and the reason (ADR-0014).
  */
 export async function needReconnecting(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: Pick<Deps, "db" | "logger" | "clock">,
   row: ConnectorRow,
   reason: ReconnectReason,
 ): Promise<Paused> {
-  const marked = await markNeedsReconnecting(deps.db, row.workspaceId, row.id, { reason, seen: row.reconnections });
+  const marked = await markNeedsReconnecting(deps.db, row.workspaceId, row.id, {
+    reason,
+    seen: row.reconnections,
+    now: deps.clock.now(),
+  });
   if (marked === "marked") {
     deps.logger.info("connection needs reconnecting", {
       workspaceId: toPublicId("workspace", row.workspaceId),
@@ -42,7 +46,7 @@ export async function needReconnecting(
  * connector has sent the reconnection's signal already, which ends the wait at once.
  */
 export async function pausedFor(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: Pick<Deps, "db" | "logger" | "clock">,
   row: ConnectorRow,
   reason: ReconnectReason,
 ): Promise<"paused"> {

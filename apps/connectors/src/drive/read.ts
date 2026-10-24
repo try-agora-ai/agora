@@ -19,7 +19,13 @@ import { sheetText } from "./sheets.ts";
 export type DriveDocument = Omit<CoreUpsertRequest, "workspace_id" | "data_source_id">;
 
 /** A node found in a folder: a folder or a file, not read yet, or a file to skip with the reason. */
-export type FoundNode = { nodeId: string; kind: "folder" | "file"; skipReason?: SkipReason | undefined };
+export type FoundNode = {
+  nodeId: string;
+  kind: "folder" | "file";
+  skipReason?: SkipReason | undefined;
+  /** #298: the name of a file to skip, which the Connection's page lists. */
+  skippedName?: string | undefined;
+};
 
 const NODE_PREFIX = "gdrive-";
 
@@ -79,12 +85,32 @@ export async function listDriveRoots(
   return [...roots.values()].sort((a, b) => a.title.localeCompare(b.title) || a.nodeId.localeCompare(b.nodeId));
 }
 
+/**
+ * #298: the folders a shared drive or a folder holds, by title: what the choice of what to sync shows under it, as the
+ * account sees it now. A folder is listed in its own drive, which Drive gives with the folder.
+ */
+export async function listFolderChildren(
+  api: DriveApi,
+  node: { nodeId: string; kind: "folder" | "shared_drive" },
+): Promise<{ nodeId: string; kind: "folder"; title: string }[]> {
+  const id = driveIdOf(node.nodeId);
+  const driveId = node.kind === "shared_drive" ? id : (await api.file(id)).driveId;
+  const items = await all((token) => api.children(id, driveId, token));
+  return items
+    .filter((item) => {
+      const kind = driveItemOf(item);
+      return "kind" in kind && kind.kind === "folder";
+    })
+    .map((folder) => ({ nodeId: driveNodeId(folder.id), kind: "folder" as const, title: folder.name }))
+    .sort((a, b) => a.title.localeCompare(b.title) || a.nodeId.localeCompare(b.nodeId));
+}
+
 /** What a folder holds, each item as the sync takes it. */
 function foundIn(children: DriveFile[]): FoundNode[] {
   return children.map((child) => {
     const item = driveItemOf(child);
     const nodeId = driveNodeId(child.id);
-    if ("skip" in item) return { nodeId, kind: "file", skipReason: item.skip };
+    if ("skip" in item) return { nodeId, kind: "file", skipReason: item.skip, skippedName: titleOf(child.name) };
     return { nodeId, kind: item.kind === "folder" ? "folder" : "file" };
   });
 }
@@ -132,7 +158,7 @@ export async function readFolder(
 export type FileRead =
   | { ok: true; document: DriveDocument; cut: boolean; modifiedTime: Date | null }
   | { ok: true; unchanged: true; modifiedTime: Date }
-  | { ok: false; skip: SkipReason; modifiedTime: Date | null }
+  | { ok: false; skip: SkipReason; name: string; modifiedTime: Date | null }
   | { ok: false; failure: "no_extractable_text" | "file_unreadable" | "not_text" | "core_unavailable" };
 
 const DOWNLOADED: Record<Exclude<DriveFileKind, "google_doc" | "google_slides" | "google_sheet">, FileKind> = {
@@ -187,9 +213,10 @@ export async function readFile(
   if (file.trashed) throw new DriveApiError("not_found", "The file is in the trash");
   const modifiedTime = versionOf(file.modifiedTime);
   const item = driveItemOf(file);
-  if ("skip" in item) return { ok: false, skip: item.skip, modifiedTime };
+  const name = titleOf(file.name);
+  if ("skip" in item) return { ok: false, skip: item.skip, name, modifiedTime };
   // A file that became a folder (a shortcut replaced, say) is not one the sync reads as a file.
-  if (item.kind === "folder") return { ok: false, skip: "unsupported_type", modifiedTime };
+  if (item.kind === "folder") return { ok: false, skip: "unsupported_type", name, modifiedTime };
   if (modifiedTime !== null && modifiedTime.getTime() === node.version?.getTime()) {
     return { ok: true, unchanged: true, modifiedTime };
   }
@@ -198,7 +225,7 @@ export async function readFile(
     text = await textOf(deps, api, node.workspaceId, file, item.kind);
   } catch (error) {
     if (error instanceof DriveApiError && error.code === "too_large") {
-      return { ok: false, skip: "too_large", modifiedTime };
+      return { ok: false, skip: "too_large", name, modifiedTime };
     }
     throw error;
   }

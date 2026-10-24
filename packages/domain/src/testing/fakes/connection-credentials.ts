@@ -117,7 +117,7 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     const granted = await this.exchange(input);
     if (!granted.ok) return granted;
     if (input.sameAccount && granted.value.id !== credential.account.id) {
-      return err({ code: "account_mismatch" as const });
+      return err({ code: "account_mismatch" as const, account: granted.value });
     }
     credential.account = granted.value;
     credential.status = "active";
