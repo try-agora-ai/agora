@@ -16,13 +16,16 @@ export async function seeded() {
   return { deps, app: createApp(deps) };
 }
 
-/** Signs in as the person with `email` through the routes, as the sign-in page does; returns the cookie. */
+/**
+ * Signs in as the person with `email` through the routes, as the sign-in page does; returns the cookie and the app's
+ * origin, which the browser sends with every change (ADR-0055).
+ */
 export async function signInAs(app: App, email: string) {
   const { people } = await expectJson(await app.request("/auth/people"), 200, SignInPeopleResponse);
   const person = people.find((candidate) => candidate.email === email);
   const response = await app.request(`/auth/sign-in-as/${person?.id}`);
   expect(response.status).toBe(302);
-  return { cookie: cookiesOf(response) };
+  return { cookie: cookiesOf(response), origin: "http://web.test" };
 }
 
 export async function roomsOf(app: App, headers: { cookie: string }) {

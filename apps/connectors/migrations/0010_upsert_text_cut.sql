@@ -1,0 +1,1 @@
+ALTER TABLE "document_upsert" ADD COLUMN "text_cut" boolean;

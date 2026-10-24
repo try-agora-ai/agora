@@ -49,8 +49,11 @@ export {
 } from "./room-live.ts";
 export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
+  findCollectionsAnsweredWith,
   findEventBySeq,
   findEventsBySeqs,
+  incrementPermissionsVersion,
+  listActiveMemberIds,
   listMessagesUpTo,
   listRoomAgentIds,
   type RoomMessage,

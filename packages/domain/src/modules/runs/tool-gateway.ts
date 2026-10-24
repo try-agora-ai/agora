@@ -4,7 +4,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import type { SearchHit } from "../../ports/library-index.ts";
-import { hasRoomCollections, searchRoomLibrary } from "../library/index.ts";
+import { hasRoomCollections, type RoomLibraryHit, searchRoomLibrary } from "../library/index.ts";
 import { endAgentStep, startAgentStep } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 
@@ -13,8 +13,36 @@ import type { RetrievedSource } from "./citations.ts";
 
 const SEARCH_LIBRARY = "search_library";
 
-/** How many chunks a search gives the model: enough to answer, few enough for the context. A starting value. */
-const SEARCH_TOP_K = 8;
+/**
+ * #319: how many chunks a search gives the model, by the model's id (`agent_version.model`), and for a model with no
+ * number of its own. The run worker's configuration holds them; the starting values are justified in ADR-0048.
+ */
+export type SearchTopK = { fallback: number; byModel: Record<string, number> };
+
+export const topKFor = (searchTopK: SearchTopK, model: string): number =>
+  Object.hasOwn(searchTopK.byModel, model) ? (searchTopK.byModel[model] ?? searchTopK.fallback) : searchTopK.fallback;
+
+/**
+ * #319: a period back from now, as Dust's `relativeTimeFrame`: a whole number and a unit, hours, days, weeks, months
+ * of 30 days or years of 365 days. Up to four digits: ten thousand years is no cut at all.
+ */
+const PERIOD = /^([1-9][0-9]{0,3})([hdwmy])$/;
+const HOUR_MS = 3_600_000;
+const PERIOD_UNIT_MS: Record<string, number> = {
+  h: HOUR_MS,
+  d: 24 * HOUR_MS,
+  w: 7 * 24 * HOUR_MS,
+  m: 30 * 24 * HOUR_MS,
+  y: 365 * 24 * HOUR_MS,
+};
+
+/** The instant `period` goes back to from `now`, or null when it is not a period. */
+function periodStart(period: string, now: Date): Date | null {
+  const [, count, unit] = PERIOD.exec(period.trim()) ?? [];
+  const unitMs = unit === undefined ? undefined : PERIOD_UNIT_MS[unit];
+  if (count === undefined || unitMs === undefined) return null;
+  return new Date(now.getTime() - Number(count) * unitMs);
+}
 
 /** What the run tells the model when it can search: how to mark what it cites (D15 of epic #2), and when to search. */
 const CITATION_INSTRUCTIONS = [
@@ -56,6 +84,22 @@ function webAddressOf(url: string | null): string | null {
 
 const quoted = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
+/**
+ * #319: the opening tag of a chunk: its ref and title, the kind of its source, when its document last changed there,
+ * and where it is, its Connection and the titles of its ancestors. A Connection or a path the hit lacks is left out.
+ */
+function chunkTag(ref: string, kind: RetrievedSource["sourceKind"], hit: RoomLibraryHit): string {
+  const attributes = [
+    `ref="${ref}"`,
+    `title="${quoted(hit.title)}"`,
+    `source="${kind}"`,
+    `updated="${hit.updatedAt.toISOString()}"`,
+    ...(hit.connection === null ? [] : [`connection="${quoted(hit.connection)}"`]),
+    ...(hit.path.length === 0 ? [] : [`path="${quoted(hit.path.join(" / "))}"`]),
+  ];
+  return `<chunk ${attributes.join(" ")}>`;
+}
+
 /** The tools of a run, and what its instructions gain with them; none in a Room without a Collection. */
 export type RunTools = { tools: AgentTool[]; instructions: string | null };
 
@@ -65,12 +109,20 @@ export type RunTools = { tools: AgentTool[]; instructions: string | null };
  * call. Each chunk returned gets a ref unique in the run, kept in `received` with the chunk.
  *
  * `step` is asked before each call: a call to a tool is a step of the run's limits (ADR-0036), and a no means the run
- * reached one, so the tool does not run.
+ * reached one, so the tool does not run. #319: each search asks for `topK` chunks, and an optional `period` back from
+ * the clock cuts it to the documents changed in it, in the Core's filter.
  */
 export async function runTools(
   deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "redis" | "clock">,
   auth: AuthContext,
-  input: { runId: string; roomId: string; agentId: string; received: RetrievedSource[]; step: () => boolean },
+  input: {
+    runId: string;
+    roomId: string;
+    agentId: string;
+    topK: number;
+    received: RetrievedSource[];
+    step: () => boolean;
+  },
 ): Promise<RunTools> {
   if (!(await hasRoomCollections(deps.db, auth, input.roomId))) return { tools: [], instructions: null };
   const refs = new Set(input.received.map((source) => source.ref));
@@ -92,12 +144,22 @@ export async function runTools(
     name: SEARCH_LIBRARY,
     description:
       "Searches the documents of the Collections of this Room and returns the chunks closest to the query, each " +
-      "with a ref to cite it by. Ask in the words the documents would use.",
-    parameters: { query: { description: "What to look for, in a sentence or a few words." } },
+      "with a ref to cite it by, the date its document last changed at its source, and where it is. Ask in the words " +
+      "the documents would use.",
+    parameters: {
+      query: { description: "What to look for, in a sentence or a few words." },
+      period: {
+        description:
+          "Only documents changed at their source within this period before now: a number and a unit, h for hours, " +
+          "d for days, w for weeks, m for months, y for years (24h, 7d, 2w, 3m, 1y). Leave it out to search every date.",
+        optional: true,
+      },
+    },
     async execute(args): Promise<AgentToolOutput> {
       const startedAt = performance.now();
       const logged = (output: AgentToolOutput, outcome: string): AgentToolOutput => {
-        // ADR-0014: the tool, its duration and how many chunks came; never the query, a title nor a chunk.
+        // ADR-0014: the tool, its duration and how many chunks came; never the query, a title, a date, a place nor a
+        // chunk.
         deps.logger.info("run tool called", {
           runId: toPublicId("run", input.runId),
           tool: SEARCH_LIBRARY,
@@ -110,6 +172,19 @@ export async function runTools(
       if (!input.step()) {
         return logged({ content: "The run reached its limit: no search was made.", resultCount: 0 }, "limit_reached");
       }
+      const period = args.period?.trim() ?? "";
+      const updatedAfter = period === "" ? undefined : periodStart(period, deps.clock.now());
+      if (updatedAfter === null) {
+        return logged(
+          {
+            content:
+              "The period is not valid: write a number and a unit, as 7d or 2w, or leave it out. No search was made.",
+            resultCount: 0,
+          },
+          "invalid_period",
+        );
+      }
+      const search = { topK: input.topK, cutByTime: updatedAfter !== undefined };
       // Counted before the wait, so a search starting meanwhile joins this step instead of starting another.
       searches++;
       if (searches === 1) {
@@ -121,7 +196,8 @@ export async function runTools(
         searched = await searchRoomLibrary(deps, auth, {
           roomId: input.roomId,
           query: args.query ?? "",
-          topK: SEARCH_TOP_K,
+          topK: input.topK,
+          updatedAfter,
         });
       } finally {
         searches--;
@@ -129,11 +205,13 @@ export async function runTools(
       }
       if (searched.kind === "no_collection") {
         return logged(
-          { content: "No content available: the Room has no Collection now.", resultCount: 0 },
+          { content: "No content available: the Room has no Collection now.", resultCount: 0, search },
           "no_collection",
         );
       }
-      if (searched.hits.length === 0) return logged({ content: "Nothing was found.", resultCount: 0 }, "empty");
+      if (searched.hits.length === 0) {
+        return logged({ content: "Nothing was found.", resultCount: 0, search }, "empty");
+      }
       const chunks = searched.hits.map((hit) => {
         const source: RetrievedSource = {
           ref: uniqueRef(),
@@ -146,9 +224,9 @@ export async function runTools(
           dataSourceId: hit.dataSourceId,
         };
         input.received.push(source);
-        return `<chunk ref="${source.ref}" title="${quoted(source.title)}" source="${source.sourceKind}">\n${hit.text}\n</chunk>`;
+        return `${chunkTag(source.ref, source.sourceKind, hit)}\n${hit.text}\n</chunk>`;
       });
-      return logged({ content: chunks.join("\n\n"), resultCount: chunks.length }, "found");
+      return logged({ content: chunks.join("\n\n"), resultCount: chunks.length, search }, "found");
     },
   };
   return { tools: [searchLibrary], instructions: CITATION_INSTRUCTIONS };
