@@ -130,6 +130,78 @@ it("an Owner demoted and promoted again comes back to the Room with member.reins
   });
 });
 
+/** Ada makes a Room with Bea in it, linked to a new Collection of its own when `collection` is given. */
+async function roomWithBea(deps: TestDeps, owner: AuthContext, member: AuthContext, name: string, collection?: string) {
+  const room = await createRoom(deps, owner, { name });
+  if (!room.ok) throw new Error(room.error.code);
+  const roomId = room.value.id;
+  const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.userId });
+  if (!added.ok) throw new Error(added.error.code);
+  if (collection === undefined) return { roomId, collectionId: undefined };
+  const created = await createCollection(deps, owner, { name: collection, items: [] });
+  if (!created.ok) throw new Error(created.error.code);
+  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: created.value.id });
+  if (!linked.ok) throw new Error(linked.error.code);
+  return { roomId, collectionId: created.value.id };
+}
+
+// fails if: the demotion or the promotion leaves out any Room the person is in (only the first or the last Room of
+// the list changes), or touches a Room that asks no Collection
+it("a demoted Owner is suspended in each Room whose Collection they lack, and comes back to each on promotion", async () => {
+  const deps = makeTestDeps();
+  const owner = (await ownerOfNewWorkspace(deps, ada)).auth;
+  const other = (await personIn(deps, owner.workspaceId, bea, "owner")).auth;
+  const launch = await roomWithBea(deps, owner, other, "Launch", "Sales playbook");
+  const lounge = await roomWithBea(deps, owner, other, "Lounge");
+  const pricing = await roomWithBea(deps, owner, other, "Pricing", "Price list");
+  const readable = async () =>
+    Promise.all(
+      [launch, lounge, pricing].map(async ({ roomId }) =>
+        codeOf(await listRoomEvents(deps, other, { roomId, limit: 50 })),
+      ),
+    );
+
+  await demote(deps, owner, other);
+
+  expect(await readable()).toEqual(["room_not_found", "ok", "room_not_found"]);
+  expect(await accessLines(deps, owner, launch.roomId)).toEqual([
+    {
+      type: "member.suspended",
+      author: { type: "user", id: owner.userId },
+      payload: {
+        userId: other.userId,
+        name: "Bea",
+        collections: [{ collectionId: launch.collectionId, name: "Sales playbook" }],
+      },
+    },
+  ]);
+  expect(await accessLines(deps, owner, pricing.roomId)).toEqual([
+    {
+      type: "member.suspended",
+      author: { type: "user", id: owner.userId },
+      payload: {
+        userId: other.userId,
+        name: "Bea",
+        collections: [{ collectionId: pricing.collectionId, name: "Price list" }],
+      },
+    },
+  ]);
+  expect(await accessLines(deps, owner, lounge.roomId)).toEqual([]);
+
+  const promoted = await changeWorkspaceRole(deps, owner, { userId: other.userId, role: "owner" });
+  if (!promoted.ok) throw new Error(promoted.error.code);
+
+  expect(await readable()).toEqual(["ok", "ok", "ok"]);
+  for (const { roomId } of [launch, pricing]) {
+    expect((await accessLines(deps, owner, roomId)).at(-1)).toEqual({
+      type: "member.reinstated",
+      author: { type: "user", id: owner.userId },
+      payload: { userId: other.userId, name: "Bea", collections: [] },
+    });
+  }
+  expect(await accessLines(deps, owner, lounge.roomId)).toEqual([]);
+});
+
 // fails if: a demotion in one workspace suspends anyone in a Room of another workspace
 it("a demotion in one workspace leaves the Rooms of another workspace as they were", async () => {
   const deps = makeTestDeps();
