@@ -65,6 +65,14 @@ it("rejects a PORT that is not a number", () => {
   expect(() => loadConfig({ ...valid, PORT: "abc" })).toThrow("PORT");
 });
 
+// fails if: a test that starts the API as a process has to pick a port before the API takes it (#367), or a server
+// outside development listens on a port nobody configured
+it("PORT=0 lets the system pick the port in development only", () => {
+  expect(loadConfig({ ...valid, NODE_ENV: "development", PORT: "0" }).port).toBe(0);
+  expect(() => loadConfig({ ...valid, PORT: "0" })).toThrow("PORT");
+  expect(() => loadConfig({ ...valid, NODE_ENV: "test", PORT: "0" })).toThrow("PORT");
+});
+
 it("uses the defaults when only the required variables are set", () => {
   expect(loadConfig(valid)).toEqual({
     host: "::",

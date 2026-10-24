@@ -84,7 +84,8 @@ pub struct StartError {
 #[derive(Debug)]
 enum StartCause {
     DidNotAnswer,
-    NotCreated,
+    /// What Qdrant did not create in time: the collection, or the index of a key.
+    NotCreated(String),
     Failed(IndexError),
 }
 
@@ -93,9 +94,9 @@ impl fmt::Display for StartError {
         let address = &self.address;
         match &self.cause {
             StartCause::DidNotAnswer => write!(f, "qdrant at {address} did not answer"),
-            StartCause::NotCreated => write!(
+            StartCause::NotCreated(what) => write!(
                 f,
-                "qdrant at {address} did not create the collection within {}s",
+                "qdrant at {address} did not create {what} within {}s",
                 CREATION_WAIT.as_secs()
             ),
             StartCause::Failed(error) => write!(f, "qdrant at {address}: {}", error.0),
@@ -118,9 +119,11 @@ fn public_address(url: &str) -> String {
     }
 }
 
-/// How long the start waits for a collection whose creation the client stopped waiting for. Qdrant applies
-/// collection creations one at a time and finishes the ones whose caller left (#273): with many Cores starting at
-/// once on a loaded machine, a creation waited more than the client's 5 s deadline, and finished later.
+/// How long the start waits for a collection or a field index whose creation the client stopped waiting for. Qdrant
+/// applies them one at a time and finishes the ones whose caller left (#273): with many Cores starting at once on a
+/// loaded machine, a creation waited more than the client's 5 s deadline, and finished later. Measured with two test
+/// suites at once and half the cores busy (#367): a collection took up to 7.2 s, a field index up to 3.1 s and a whole
+/// start up to 14.8 s, so 60 s holds a machine four times as loaded and still ends a Qdrant that stopped applying.
 const CREATION_WAIT: Duration = Duration::from_secs(60);
 const CREATION_POLL: Duration = Duration::from_millis(200);
 
@@ -203,36 +206,64 @@ impl ChunkIndex {
         }
         // Qdrant keeps each workspace's points together and searches only the filter's workspace.
         let by_workspace = KeywordIndexParamsBuilder::default().is_tenant(true); // glossary-ignore: Qdrant's API name
-        self.client
-            .create_field_index(
-                CreateFieldIndexCollectionBuilder::new(&self.collection, WORKSPACE_KEY, FieldType::Keyword)
-                    .field_index_params(by_workspace)
-                    .wait(true),
-            )
-            .await
-            .map_err(|e| self.start_error(e))?;
+        self.ensure_field_index(
+            CreateFieldIndexCollectionBuilder::new(&self.collection, WORKSPACE_KEY, FieldType::Keyword)
+                .field_index_params(by_workspace),
+            WORKSPACE_KEY,
+        )
+        .await?;
         for key in [DATA_SOURCE_KEY, PARENTS_KEY, DOCUMENT_KEY, REVISION_KEY] {
-            self.client
-                .create_field_index(
-                    CreateFieldIndexCollectionBuilder::new(&self.collection, key, FieldType::Keyword).wait(true),
-                )
+            self.ensure_field_index(
+                CreateFieldIndexCollectionBuilder::new(&self.collection, key, FieldType::Keyword),
+                key,
+            )
+            .await?;
+        }
+        self.ensure_field_index(
+            CreateFieldIndexCollectionBuilder::new(&self.collection, GENERATION_KEY, FieldType::Integer),
+            GENERATION_KEY,
+        )
+        .await?;
+        // #319: the cut by time is a range on this key, inside the search.
+        self.ensure_field_index(
+            CreateFieldIndexCollectionBuilder::new(&self.collection, UPDATED_AT_KEY, FieldType::Integer),
+            UPDATED_AT_KEY,
+        )
+        .await
+    }
+
+    /// Creates the index of `key`, waiting for it when the client stopped waiting before Qdrant answered (#367): as
+    /// with a collection, a loaded Qdrant finishes the creation after its caller left, and qdrant-client's one retry
+    /// can outlive the deadline too.
+    async fn ensure_field_index(
+        &self,
+        request: CreateFieldIndexCollectionBuilder,
+        key: &str,
+    ) -> Result<(), StartError> {
+        let Err(error) = self.client.create_field_index(request.wait(true)).await else {
+            return Ok(());
+        };
+        if !outlived_deadline(&error) {
+            return Err(self.start_error(error));
+        }
+        let waited = Instant::now();
+        loop {
+            let info = self
+                .client
+                .collection_info(&self.collection)
                 .await
                 .map_err(|e| self.start_error(e))?;
+            if info.result.is_some_and(|c| c.payload_schema.contains_key(key)) {
+                return Ok(());
+            }
+            if waited.elapsed() >= CREATION_WAIT {
+                return Err(StartError {
+                    address: self.address.clone(),
+                    cause: StartCause::NotCreated(format!("the index of {key}")),
+                });
+            }
+            tokio::time::sleep(CREATION_POLL).await;
         }
-        self.client
-            .create_field_index(
-                CreateFieldIndexCollectionBuilder::new(&self.collection, GENERATION_KEY, FieldType::Integer).wait(true),
-            )
-            .await
-            .map_err(|e| self.start_error(e))?;
-        // #319: the cut by time is a range on this key, inside the search.
-        self.client
-            .create_field_index(
-                CreateFieldIndexCollectionBuilder::new(&self.collection, UPDATED_AT_KEY, FieldType::Integer).wait(true),
-            )
-            .await
-            .map_err(|e| self.start_error(e))?;
-        Ok(())
     }
 
     /// After a creation that failed: whether the collection exists, waiting for it when the client stopped waiting
@@ -255,7 +286,7 @@ impl ChunkIndex {
             if waited.elapsed() >= CREATION_WAIT {
                 return Err(StartError {
                     address: self.address.clone(),
-                    cause: StartCause::NotCreated,
+                    cause: StartCause::NotCreated("the collection".to_string()),
                 });
             }
             tokio::time::sleep(CREATION_POLL).await;

@@ -1,11 +1,12 @@
-//! A TCP proxy in front of Qdrant's gRPC port that holds the first collection creation for longer than the client's
-//! deadline, as a loaded Qdrant did (#273). It reads the HTTP/2 frames the client sends and, from the HEADERS of the
-//! request whose message is a `CreateCollection`, holds everything that client sends, in order, so the HPACK state of
-//! both ends stays in step. The client's reset of that request is dropped, and so is its closing of the connection:
-//! Qdrant still gets the whole creation, late, and finishes it after the client stopped waiting.
+//! A TCP proxy in front of Qdrant's gRPC port that holds the first creation of one kind, a collection or a field
+//! index, for longer than the client's deadline, as a loaded Qdrant did (#273, #367). It reads the HTTP/2 frames the
+//! client sends and, from the HEADERS of the request whose message is that creation, holds everything that client
+//! sends, in order, so the HPACK state of both ends stays in step. The client's reset of that request is dropped, and
+//! so is its closing of the connection: Qdrant still gets the whole creation, late, and finishes it after the client
+//! stopped waiting.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use tokio::net::TcpListener;
@@ -20,14 +21,36 @@ const HEADERS: u8 = 0x1;
 const RST_STREAM: u8 = 0x3;
 const END_STREAM: u8 = 0x1;
 
+/// The creation the proxy holds.
+#[derive(Clone, Copy)]
+pub enum Creation {
+    Collection,
+    FieldIndex,
+}
+
+impl Creation {
+    /// How many requests of the kind the proxy holds: qdrant-client sends a field index once more, on a new
+    /// connection, after the first outlived the deadline, and a collection only once.
+    fn attempts(self) -> usize {
+        match self {
+            Self::Collection => 1,
+            Self::FieldIndex => 2,
+        }
+    }
+}
+
 pub struct SlowCreate {
     pub url: String,
-    held: Arc<AtomicBool>,
+    held: Arc<AtomicUsize>,
     accept: JoinHandle<()>,
 }
 
 impl SlowCreate {
     pub async fn start(qdrant_url: &str, delay: Duration) -> Self {
+        Self::holding(qdrant_url, Creation::Collection, delay).await
+    }
+
+    pub async fn holding(qdrant_url: &str, holds: Creation, delay: Duration) -> Self {
         let upstream = reqwest::Url::parse(qdrant_url).expect("Qdrant URL");
         let upstream = format!(
             "{}:{}",
@@ -36,7 +59,7 @@ impl SlowCreate {
         );
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let url = format!("http://{}/", listener.local_addr().expect("address"));
-        let held = Arc::new(AtomicBool::new(false));
+        let held = Arc::new(AtomicUsize::new(0));
         let accept = tokio::spawn({
             let held = held.clone();
             async move {
@@ -48,16 +71,16 @@ impl SlowCreate {
                     let (client_read, client_write) = client.into_split();
                     let (server_read, server_write) = server.into_split();
                     connections.spawn(copy(server_read, client_write));
-                    connections.spawn(forward_client(client_read, server_write, held.clone(), delay));
+                    connections.spawn(forward_client(client_read, server_write, held.clone(), holds, delay));
                 }
             }
         });
         Self { url, held, accept }
     }
 
-    /// Whether a collection creation went through the proxy and was held.
+    /// Whether a creation of the kind went through the proxy and was held.
     pub fn held_a_creation(&self) -> bool {
-        self.held.load(Ordering::SeqCst)
+        self.held.load(Ordering::SeqCst) > 0
     }
 }
 
@@ -109,20 +132,30 @@ async fn copy(from: OwnedReadHalf, to: OwnedWriteHalf) {
     }
 }
 
-/// Whether the payload of a DATA frame is a gRPC `CreateCollection` message: field 1, the collection name, followed
-/// by field 10, the vectors config. Checking the existence of a collection sends the name alone, and creating a field
-/// index sends field 2 after it.
-fn is_create_collection(payload: &[u8]) -> bool {
+/// Whether the payload of a DATA frame is the gRPC message of the creation: field 1, the collection name, followed by
+/// field 10, the vectors config, in a `CreateCollection`, and by field 2, `wait`, in a `CreateFieldIndexCollection`.
+/// Checking the existence of a collection sends the name alone.
+fn is_creation(holds: Creation, payload: &[u8]) -> bool {
     let Some(message) = payload.get(5..) else {
         return false;
     };
+    let next_tag = match holds {
+        Creation::Collection => 0x52,
+        Creation::FieldIndex => 0x10,
+    };
     match message {
-        [0x0a, name_len, rest @ ..] => rest.get(usize::from(*name_len)) == Some(&0x52),
+        [0x0a, name_len, rest @ ..] => rest.get(usize::from(*name_len)) == Some(&next_tag),
         _ => false,
     }
 }
 
-async fn forward_client(from: OwnedReadHalf, to: OwnedWriteHalf, held: Arc<AtomicBool>, delay: Duration) {
+async fn forward_client(
+    from: OwnedReadHalf,
+    to: OwnedWriteHalf,
+    held: Arc<AtomicUsize>,
+    holds: Creation,
+    delay: Duration,
+) {
     let mut inbox = Vec::new();
     let mut preface_seen = false;
     // A request whose HEADERS wait here until its first DATA frame says what it is.
@@ -181,7 +214,9 @@ async fn forward_client(from: OwnedReadHalf, to: OwnedWriteHalf, held: Arc<Atomi
                 waiting.extend_from_slice(&frame);
                 if kind == DATA && stream == request {
                     deciding = None;
-                    if is_create_collection(&frame[FRAME_HEADER_LEN..]) && !held.swap(true, Ordering::SeqCst) {
+                    if is_creation(holds, &frame[FRAME_HEADER_LEN..])
+                        && held.fetch_add(1, Ordering::SeqCst) < holds.attempts()
+                    {
                         creation = Some((request, Instant::now() + delay));
                     } else {
                         ready.append(&mut waiting);
@@ -189,7 +224,7 @@ async fn forward_client(from: OwnedReadHalf, to: OwnedWriteHalf, held: Arc<Atomi
                 }
                 continue;
             }
-            if kind == HEADERS && flags & END_STREAM == 0 && !held.load(Ordering::SeqCst) {
+            if kind == HEADERS && flags & END_STREAM == 0 && held.load(Ordering::SeqCst) < holds.attempts() {
                 deciding = Some(stream);
                 waiting.extend_from_slice(&frame);
                 continue;

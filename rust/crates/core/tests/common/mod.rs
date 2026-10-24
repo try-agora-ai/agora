@@ -408,6 +408,14 @@ pub fn qdrant_url() -> String {
 /// Starts a Core, with a database of its own, against the Qdrant at `qdrant_url`, and returns how the start ended:
 /// the name of its collection, then dropped, or the error.
 pub async fn start(qdrant_url: &str) -> Result<String, String> {
+    start_reading_indexes(qdrant_url)
+        .await
+        .map(|(collection, _)| collection)
+}
+
+/// Starts a Core as `start` does and returns, with the name of its collection, the payload keys Qdrant indexed in it,
+/// sorted.
+pub async fn start_reading_indexes(qdrant_url: &str) -> Result<(String, Vec<String>), String> {
     let run = Uuid::new_v4().simple().to_string();
     let database = format!("agora_core_test_{run}");
     execute_as_admin(&format!("CREATE DATABASE {database}")).await;
@@ -417,14 +425,21 @@ pub async fn start(qdrant_url: &str) -> Result<String, String> {
         .map(|core| core.collection().to_string())
         .map_err(|error| error.to_string());
     execute_as_admin(&format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)")).await;
-    if let Ok(collection) = &started {
-        let qdrant = qdrant_client::Qdrant::from_url(&setting("TEST_QDRANT_URL"))
-            .skip_compatibility_check()
-            .build()
-            .expect("Qdrant client");
-        qdrant.delete_collection(collection).await.expect("drop the collection");
-    }
-    started
+    let Ok(collection) = started else {
+        return started.map(|collection| (collection, Vec::new()));
+    };
+    let qdrant = qdrant_client::Qdrant::from_url(&setting("TEST_QDRANT_URL"))
+        .skip_compatibility_check()
+        .build()
+        .expect("Qdrant client");
+    let info = qdrant.collection_info(&collection).await.expect("collection info");
+    let mut indexed: Vec<String> = info.result.expect("collection").payload_schema.into_keys().collect();
+    indexed.sort();
+    qdrant
+        .delete_collection(&collection)
+        .await
+        .expect("drop the collection");
+    Ok((collection, indexed))
 }
 
 /// Starts a Core as `start` does and returns the error the start ends with.
