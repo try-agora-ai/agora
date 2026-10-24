@@ -174,7 +174,8 @@ export function AddPeopleDialog({
           </FieldDescription>
         </Field>
         {notice !== null && <Notice variant="info">{notice}</Notice>}
-        <div className="flex max-h-[min(344px,40vh)] flex-col gap-2 overflow-y-auto">
+        {/* access.pen has no cap: this one keeps the dialog on screen and still fits the design's four rows (342 px) at 900 px. */}
+        <div className="flex max-h-[min(400px,45vh)] flex-col gap-1 overflow-y-auto">
           <div className="flex flex-col gap-1">
             <p className="text-xs leading-normal font-medium text-muted-foreground">
               {`People in ${workspaceName} workspace`.toUpperCase()}

@@ -36,13 +36,13 @@ export function CollectionRefusedDialog({ refusal, roomName, onClose }: Props) {
       size="medium"
       closeOnly
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <ul className="flex flex-col gap-0.5">
             {members.slice(0, SHOWN).map((member) => (
               <li key={member.userId} className="flex items-center gap-3 px-2 py-1.5">
                 <Avatar kind="person" name={member.name} />
-                <span className="truncate text-sm leading-normal">{member.name}</span>
+                <span className="truncate text-sm leading-normal font-medium">{member.name}</span>
               </li>
             ))}
           </ul>

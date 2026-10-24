@@ -34,7 +34,8 @@ export function CandidateRow({ name, email, state, missing, onToggle, onRequest,
       <label
         className={cn(
           "flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-          blocked ? "cursor-default" : "cursor-pointer hover:bg-muted",
+          // The row's gap is all that separates the texts from what sits beside them (pen.dev: padding 8, gap 12).
+          blocked ? "cursor-default pr-0" : "cursor-pointer hover:bg-muted",
         )}
       >
         <input
