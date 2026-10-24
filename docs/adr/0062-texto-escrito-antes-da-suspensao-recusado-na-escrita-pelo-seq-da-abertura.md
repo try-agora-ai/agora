@@ -32,7 +32,7 @@ A web guarda no outbox o que a pessoa escreveu e a Room ainda não guardou (#13)
 
 ## Como é conferido
 
-- `apps/api/src/routes/room-suspension.routes.int.test.ts` › "a message written in an opening read before the author's suspension is refused after the return, and only it": a recusa com o `seq` de antes da suspensão, e a aceitação com o `seq` de depois do retorno, sem `openedAtSeq`, de outro membro e em outra Room.
+- `apps/api/src/routes/room-suspension.routes.int.test.ts` › "a message written in an opening read before the author's suspension is refused after the return" (a recusa com o `seq` de antes da suspensão; a aceitação com o de depois do retorno e sem `openedAtSeq`) e "only the author's own suspension in that Room refuses a message written in an opening read before it" (outro membro, outra Room).
 - `apps/web/src/screens/Work.test.tsx` › "a message written before a suspension is never sent after it, in the order …": o roteiro da 4ª rodada do #364, nas ordens histórico → 404, 404 → histórico e histórico → nova abertura → 404.
 
 ## Quando rever
