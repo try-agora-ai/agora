@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "f78a559af00722246e20d46d33630afcf4410b33622b406be7c6a41b7fcae233",
+  "x-agora-source-sha256": "f2d19eaa884e3996477b7e89d33957fa77393fd3668e2f02026cd06d8868398f",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -14,6 +14,14 @@
         },
         "document_id": {
           "type": "string"
+        },
+        "path": {
+          "description": "left out.",
+          "items": {
+            "type": "string"
+          },
+          "title": "319: the titles of the document's ancestors the index has, the root first; an ancestor it does not have is",
+          "type": "array"
         },
         "score": {
           "format": "float",
@@ -30,9 +38,24 @@
         },
         "title": {
           "type": "string"
+        },
+        "updated_at_ms": {
+          "format": "int64",
+          "title": "319: when the document last changed at its source, in milliseconds since the Unix epoch.",
+          "type": "integer"
         }
       },
-      "required": ["text", "score", "document_id", "data_source_id", "title", "source_kind", "chunk_offset"],
+      "required": [
+        "text",
+        "score",
+        "document_id",
+        "data_source_id",
+        "title",
+        "source_kind",
+        "chunk_offset",
+        "updated_at_ms",
+        "path"
+      ],
       "type": "object"
     },
     "CreateDataSourceRequest": {
@@ -395,6 +418,12 @@
           "maxItems": 256,
           "minItems": 1,
           "type": "array"
+        },
+        "updated_after_ms": {
+          "description": "epoch (Dust's `timestamp.gt`). Applied inside the search, as the slices are.",
+          "format": "int64",
+          "title": "319: only chunks of documents last changed at their source after this instant, in milliseconds since the Unix",
+          "type": ["integer", "null"]
         },
         "workspace_id": {
           "$ref": "#/$defs/WorkspaceId"

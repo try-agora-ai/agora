@@ -53,6 +53,9 @@ export const ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS = "agora.run.context_section.
 export const GEN_AI_OPERATION_EXECUTE_TOOL = "execute_tool";
 export const ATTR_GEN_AI_TOOL_NAME = "gen_ai.tool.name";
 export const ATTR_AGORA_TOOL_RESULT_COUNT = "agora.tool.result_count";
+/** #319: how many chunks a search asked the Core for, and whether it was cut by time; never the period itself. */
+export const ATTR_AGORA_TOOL_TOP_K = "agora.tool.top_k";
+export const ATTR_AGORA_TOOL_TIME_CUT = "agora.tool.time_cut";
 /** A tool's name: an identifier of our code (`search_library`). */
 export const TOOL_NAME = /^[a-z][a-z0-9_]*$/;
 
@@ -111,13 +114,25 @@ export const GEN_AI_TOKEN_TYPE_INPUT = "input";
 export const GEN_AI_TOKEN_TYPE_OUTPUT = "output";
 
 /**
- * #244: the metrics of the Connectors' upsert queue. The only attribute is how the upsert ended, a code of our own;
- * never the document's text, title or key.
+ * #244: the metrics of the Connectors' upsert queue. The attributes are how the upsert ended and, when it failed, the
+ * code of its reason, codes of our own; never the document's text, title or key.
  */
 export const METRIC_UPSERT_COUNT = "agora.upsert.count";
 export const METRIC_UPSERT_ATTEMPTS = "agora.upsert.attempts";
 export const METRIC_UPSERT_QUEUE_DURATION = "agora.upsert.queue.duration";
 export const ATTR_AGORA_UPSERT_STATUS = "agora.upsert.status";
+/** #325: why an upsert failed for good, on its count: a code of our own or of the Core's, never the Core's message. */
+export const ATTR_AGORA_UPSERT_FAILURE_CODE = "agora.upsert.failure_code";
+
+/**
+ * #325: the recovery of upsert launches. The upserts it launched again, by result (`launched`, `uncertain`), and the
+ * queued upserts whose launch Temporal has not confirmed, by number and by the age of the oldest in seconds: counts of
+ * the whole queue, never a workspace nor an upsert (ADR-0014).
+ */
+export const METRIC_UPSERT_LAUNCH_RECOVERIES = "agora.upsert.launch.recoveries";
+export const ATTR_AGORA_UPSERT_LAUNCH_RESULT = "agora.upsert.launch.result";
+export const METRIC_UPSERT_LAUNCH_UNCONFIRMED = "agora.upsert.launch.unconfirmed";
+export const METRIC_UPSERT_LAUNCH_UNCONFIRMED_AGE = "agora.upsert.launch.unconfirmed.age";
 
 /**
  * #251: the calls the Connectors make to Notion, by result (`ok`, `rate_limited`, `unauthorized`, `not_found`,
@@ -169,6 +184,13 @@ export const ATTR_AGORA_ROOM_COLLECTION_CHANGE = "agora.room_collection.change";
 export const ATTR_AGORA_ROOM_COLLECTION_RESULT = "agora.room_collection.result";
 
 /**
+ * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
+ * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.
+ */
+export const METRIC_HTTP_ORIGIN_REFUSAL = "agora.http.origin.refusal";
+export const ATTR_AGORA_ORIGIN_REFUSAL_REASON = "agora.origin.refusal_reason";
+
+/**
  * #250: the calls of the tools of the runs, by tool and by result (`found`, `empty`, `failed`), and the citations of
  * the replies and the marks of refs the run never received, dropped from them, by count only. Never the run, the Room,
  * the workspace, the query nor a chunk (ADR-0014).
@@ -206,9 +228,12 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_AGORA_GEN_AI_COST_USD,
   ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
-  // A tool's call: which tool and how many results; never the query nor what it read (#250).
+  // A tool's call: which tool and how many results; never the query nor what it read (#250). A search's top-k and
+  // whether it was cut by time (#319).
   ATTR_GEN_AI_TOOL_NAME,
   ATTR_AGORA_TOOL_RESULT_COUNT,
+  ATTR_AGORA_TOOL_TOP_K,
+  ATTR_AGORA_TOOL_TIME_CUT,
 ]);
 
 /** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */

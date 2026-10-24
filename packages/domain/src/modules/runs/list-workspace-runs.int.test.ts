@@ -178,6 +178,7 @@ it("what a run spent only grows across attempts, and every attempt's tokens are 
     generateRunReply({ ...deps, agentRuntime: runtime }, owner, {
       runId,
       contextTokens: 10_000,
+      searchTopK: { fallback: 8, byModel: {} },
       signal: new AbortController().signal,
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       spent,

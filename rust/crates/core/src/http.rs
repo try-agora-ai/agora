@@ -232,16 +232,19 @@ async fn search(State(state): State<AppState>, body: Bytes) -> Result<Response, 
         ));
     }
     let request: SearchRequest = serde_json::from_value(json).map_err(|error| ApiError::invalid(error.to_string()))?;
-    let filter = SearchFilter::new(request.filter.workspace_id, request.filter.slices.clone()).map_err(
-        |FilterError::Empty| {
-            ApiError::new(
-                StatusCode::BAD_REQUEST,
-                ErrorCode::FilterEmpty,
-                "The filter allows nothing",
-                Some("filter.slices needs at least one slice, and descends_from at least one node".to_string()),
-            )
-        },
-    )?;
+    let filter = SearchFilter::new(
+        request.filter.workspace_id,
+        request.filter.slices.clone(),
+        request.filter.updated_after_ms,
+    )
+    .map_err(|FilterError::Empty| {
+        ApiError::new(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::FilterEmpty,
+            "The filter allows nothing",
+            Some("filter.slices needs at least one slice, and descends_from at least one node".to_string()),
+        )
+    })?;
     let chunks = state.core.search(&request, filter).await?;
     Ok(ok(StatusCode::OK, SearchResponse { chunks }))
 }

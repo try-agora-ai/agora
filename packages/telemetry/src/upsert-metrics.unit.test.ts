@@ -1,7 +1,7 @@
 import { metrics } from "@opentelemetry/api";
 import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import { expect, it } from "vitest";
-import { recordUpsertEnd } from "./upsert-metrics.ts";
+import { recordUpsertEnd, recordUpsertLaunchRecovery } from "./upsert-metrics.ts";
 
 // #244: the metrics of the upsert queue: upserts by how they ended, their attempts and their time in the queue.
 
@@ -52,5 +52,31 @@ it("an upsert that ended is counted by its status, with its attempts and its tim
       { attributes: { "agora.upsert.status": "indexed" }, value: 1.5 },
       { attributes: { "agora.upsert.status": "failed" }, value: 0.5 },
     ],
+  });
+});
+
+// fails if: a round of the recovery of launches does not count what it launched and what stayed uncertain, or the
+// upserts whose launch is unconfirmed are not measured by number and by the age of the oldest, in seconds (#325)
+it("a round of the recovery counts its launches by result, and measures the unconfirmed launches left", async () => {
+  recordUpsertLaunchRecovery({ launched: 2, uncertain: 1, unconfirmed: 4, oldestUnconfirmedMs: 90_000 });
+  recordUpsertLaunchRecovery({ launched: 1, uncertain: 0, unconfirmed: 3, oldestUnconfirmedMs: 120_000 });
+
+  expect(await collected()).toMatchObject({
+    "agora.upsert.launch.recoveries": [
+      { attributes: { "agora.upsert.launch.result": "launched" }, value: 3 },
+      { attributes: { "agora.upsert.launch.result": "uncertain" }, value: 1 },
+    ],
+    "agora.upsert.launch.unconfirmed": [{ attributes: {}, value: 3 }],
+    "agora.upsert.launch.unconfirmed.age": [{ attributes: {}, value: 120 }],
+  });
+});
+
+// fails if: an upsert that failed for good is counted without the code of its reason (#325)
+it("an upsert that failed is counted by the code of its reason", async () => {
+  recordUpsertEnd({ status: "failed", failureCode: "core_unauthorized", attempts: 1, queueMs: 100 });
+
+  expect((await collected())["agora.upsert.count"]).toContainEqual({
+    attributes: { "agora.upsert.status": "failed", "agora.upsert.failure_code": "core_unauthorized" },
+    value: 1,
   });
 });
