@@ -28,7 +28,23 @@ FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5
 ENV PORT=8080
 # API_ORIGIN (for example http://api:3000) and NGINX_RESOLVER (for example 127.0.0.11) are required at startup;
 # without them nginx does not start.
+# The largest file the Library takes, the API's LIBRARY_UPLOAD_MAX_BYTES: set the same value on both services.
+ENV LIBRARY_UPLOAD_MAX_BYTES=52428800
 COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY apps/web/api-proxy.conf /etc/nginx/snippets/api-proxy.conf
+COPY --chmod=755 apps/web/library-upload-limit.envsh /docker-entrypoint.d/15-library-upload-limit.envsh
+# #321: socat receives nginx's errors on a local UDP port, so they never touch the disk (entrypoint.sh). BusyBox's nc
+# answers only the first sender, and every nginx worker sends from its own port.
+USER root
+RUN apk add --no-cache socat~1.8
+USER 101
+# Cuts the client's address and the request off nginx's error lines before the standard error (ADR-0014, #321).
+COPY --chmod=755 apps/web/error-log-filter.sh /usr/local/bin/agora-error-log-filter.sh
+# Runs the error reader beside the image's own entrypoint, and exits when either of them dies.
+COPY --chmod=755 apps/web/entrypoint.sh /usr/local/bin/agora-entrypoint.sh
 COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/agora-entrypoint.sh"]
+# A new ENTRYPOINT clears the base image's CMD.
+CMD ["nginx", "-g", "daemon off;"]

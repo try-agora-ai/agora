@@ -18,4 +18,4 @@ export {
   workflowSpans,
 } from "./telemetry.ts";
 export { recordReplyCitations } from "./tool-metrics.ts";
-export { recordUpsertEnd } from "./upsert-metrics.ts";
+export { recordUpsertEnd, recordUpsertLaunchRecovery } from "./upsert-metrics.ts";

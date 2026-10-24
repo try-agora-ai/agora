@@ -302,6 +302,8 @@ export class FakeNotion {
 
   /** Whether the integration sees the object: neither it nor a page or database above it was unshared. */
   #visible(id: string | undefined): boolean {
+    // #337: the walk up looks each object up by id, so a search over thousands of pages took seconds per page of it.
+    if (this.#unshared.size === 0) return true;
     for (let current = id, depth = 0; current !== undefined && depth < 64; depth++) {
       if (this.#unshared.has(current)) return false;
       const object =

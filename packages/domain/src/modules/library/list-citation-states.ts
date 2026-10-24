@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { findEventsBySeqs, type MessageCitation, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
-import { type ConnectionAccount, listConnectionAccounts } from "./connections.repo.ts";
+import { listConnectionAccounts, locationOf } from "./connections.repo.ts";
 
 /**
  * What a citation is now (#285): where its document is, and whether it left its source. Read when asked, never kept in
@@ -12,16 +12,6 @@ export type CitationState = { number: number; location: string | null; deletedAt
 
 /** The Core answers for at most this many ids at a time (ADR-0045). */
 const FIND_LIMIT = 256;
-
-/**
- * Where a document of the Connection is, as the Connection's account names it: the workspace of Notion, the Google
- * account of Drive (glossary, "conectado por"). A file sent says nothing more than that it is a file.
- */
-function locationOf(account: ConnectionAccount | undefined): string | null {
-  if (account?.kind === "notion") return account.accountName;
-  if (account?.kind === "google_drive") return account.accountEmail ?? account.accountName;
-  return null;
-}
 
 /**
  * The documents among `documentIds` that the data source still has in the Core. The Connectors take out of the Core

@@ -19,7 +19,7 @@ export { removeCollection } from "./remove-collection.ts";
 export { renameCollection } from "./rename-collection.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
-export { searchRoomLibrary } from "./search-room-library.ts";
+export { type RoomLibraryHit, searchRoomLibrary } from "./search-room-library.ts";
 export { setCollectionItems } from "./set-collection-items.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
