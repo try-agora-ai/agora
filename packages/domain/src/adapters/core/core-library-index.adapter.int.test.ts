@@ -192,6 +192,8 @@ it("searches with the filter of the slices and returns the chunks in the ids of 
             source_url: "https://www.notion.so/acme/launch-plan",
             source_kind: "notion",
             chunk_offset: 0,
+            updated_at_ms: 1_760_000_000_000,
+            path: ["Product", "Launch"],
           },
         ],
       },
@@ -213,6 +215,8 @@ it("searches with the filter of the slices and returns the chunks in the ids of 
       title: "Launch plan",
       sourceUrl: "https://www.notion.so/acme/launch-plan",
       sourceKind: "notion",
+      updatedAt: new Date("2025-10-09T08:53:20.000Z"),
+      path: ["Product", "Launch"],
     },
   ]);
   expect(core.received.map((request) => [request.url, request.body])).toEqual([
@@ -230,6 +234,31 @@ it("searches with the filter of the slices and returns the chunks in the ids of 
         },
       },
     ],
+  ]);
+});
+
+// fails if: the cut by time is left out of the Core's filter, so the Core returns what the agent asked to leave out (#319)
+it("a search cut by time sends the cut inside the Core's filter", async () => {
+  const core = await fakeCore({ "/v1/search": { status: 200, body: { chunks: [] } } });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  await index.search(WORKSPACE, {
+    query: "when do we ship",
+    topK: 8,
+    slices: [{ dataSourceId: SOURCE }],
+    updatedAfter: new Date("2026-10-16T12:00:00.000Z"),
+  });
+
+  expect(core.received.map((request) => request.body)).toEqual([
+    {
+      query: "when do we ship",
+      top_k: 8,
+      filter: {
+        workspace_id: `workspace_${WORKSPACE}`,
+        slices: [{ data_source_id: `datasource_${SOURCE}` }],
+        updated_after_ms: 1_792_152_000_000,
+      },
+    },
   ]);
 });
 

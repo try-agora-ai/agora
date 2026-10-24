@@ -117,7 +117,10 @@ impl Core {
         if let Some(doc) = existing.as_ref().filter(|doc| doc.text_hash == text_hash) {
             // The same text: nothing to split or embed. The parents are written to the index even when the row has
             // them already: a move whose row write failed left them changed in Qdrant only, and this write undoes it.
-            self.index.set_parents(workspace, doc.id, &request.parents).await?;
+            // #319: the date too, which an edit that kept the text still moves, and which the cut by time reads there.
+            self.index
+                .set_parents_and_date(workspace, doc.id, &request.parents, request.updated_at_ms)
+                .await?;
             let chunk_count = u32::try_from(doc.chunk_count).unwrap_or(0);
             write.chunk_count = chunk_count;
             store::write_document(conn, &write).await?;
@@ -186,6 +189,7 @@ impl Core {
             document_id: &request.document_id,
             parents: &request.parents,
             revision: &text_hash,
+            updated_at_ms: request.updated_at_ms,
         };
         // Qdrant first: until the row says this revision, a search shows the chunks of the row it reads (or none).
         self.index.replace_document(&payload, points).await?;
