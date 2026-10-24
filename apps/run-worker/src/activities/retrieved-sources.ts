@@ -4,6 +4,8 @@ const SOURCE_KINDS: unknown[] = ["notion", "google_drive", "file"] satisfies Ret
 
 const isText = (value: unknown) => typeof value === "string";
 const isTextOrNull = (value: unknown) => value === null || typeof value === "string";
+// #307: absent in the sources of a reply generated before G2 labelled them.
+const isTextsOrAbsent = (value: unknown) => value === undefined || (Array.isArray(value) && value.every(isText));
 
 /** Sources as `postReply` takes them: every field of `RetrievedSource`, so the type says only what was checked. */
 export function isRetrievedSources(value: unknown): value is RetrievedSource[] {
@@ -20,7 +22,8 @@ export function isRetrievedSources(value: unknown): value is RetrievedSource[] {
         isTextOrNull(field("fileId")) &&
         isText(field("snippet")) &&
         isText(field("documentId")) &&
-        isText(field("dataSourceId"))
+        isText(field("dataSourceId")) &&
+        isTextsOrAbsent(field("collectionIds"))
       );
     })
   );

@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "f2d19eaa884e3996477b7e89d33957fa77393fd3668e2f02026cd06d8868398f",
+  "x-agora-source-sha256": "763a12aa8a73c735572a4a6bbaedf3a34608d09ca496443b3883ec9860599b83",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -14,6 +14,14 @@
         },
         "document_id": {
           "type": "string"
+        },
+        "parents": {
+          "description": "`descends_from` matches them: the Platform labels each chunk with the Collections that cover it.",
+          "items": {
+            "type": "string"
+          },
+          "title": "307: the ids of the nodes the document descends from at its source, itself first, as a slice's",
+          "type": "array"
         },
         "path": {
           "description": "left out.",
@@ -54,7 +62,8 @@
         "source_kind",
         "chunk_offset",
         "updated_at_ms",
-        "path"
+        "path",
+        "parents"
       ],
       "type": "object"
     },

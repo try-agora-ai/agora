@@ -56,6 +56,8 @@ export const ATTR_AGORA_TOOL_RESULT_COUNT = "agora.tool.result_count";
 /** #319: how many chunks a search asked the Core for, and whether it was cut by time; never the period itself. */
 export const ATTR_AGORA_TOOL_TOP_K = "agora.tool.top_k";
 export const ATTR_AGORA_TOOL_TIME_CUT = "agora.tool.time_cut";
+/** #307: how many results of the call the Room Output Gate left out (G2): a count, never which. */
+export const ATTR_AGORA_TOOL_RESULT_DROPPED = "agora.tool.result_dropped";
 /** A tool's name: an identifier of our code (`search_library`). */
 export const TOOL_NAME = /^[a-z][a-z0-9_]*$/;
 
@@ -214,6 +216,8 @@ export const METRIC_RUN_CITATION_DROPPED = "agora.run.citation.dropped";
 export const METRIC_GATE_DECISION_COUNT = "agora.gate.decision.count";
 export const ATTR_AGORA_GATE_DECISION = "agora.gate.decision";
 export const ATTR_AGORA_GATE_REDO_COUNT = "agora.gate.redo_count";
+/** #307: the results of the runs' tool calls that G2 left out, none of the Room's Collections covering them, by tool. */
+export const METRIC_GATE_TOOL_RESULT_DROPPED = "agora.gate.tool_result.dropped";
 
 /**
  * #302: the Output Checker's step, in shadow (ADR-0057): a span named `output_check` with how it judged the reply
@@ -263,6 +267,8 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_AGORA_TOOL_RESULT_COUNT,
   ATTR_AGORA_TOOL_TOP_K,
   ATTR_AGORA_TOOL_TIME_CUT,
+  // How many of its results the Room Output Gate left out (#307).
+  ATTR_AGORA_TOOL_RESULT_DROPPED,
   // The Output Checker's verdict, as codes and numbers; never the reply nor the chunks it read (#302).
   ATTR_AGORA_OUTPUT_CHECK_VERDICT,
   ATTR_AGORA_OUTPUT_CHECK_SCORE,

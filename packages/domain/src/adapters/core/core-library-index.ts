@@ -139,6 +139,7 @@ export function createCoreLibraryIndex(
         sourceKind: chunk.source_kind,
         updatedAt: new Date(chunk.updated_at_ms),
         path: chunk.path,
+        parents: chunk.parents,
       }));
     },
   };

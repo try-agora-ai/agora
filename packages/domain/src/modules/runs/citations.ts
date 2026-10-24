@@ -18,7 +18,21 @@ export type RetrievedSource = {
   snippet: string;
   documentId: string;
   dataSourceId: string;
+  /**
+   * #307, G2: the Room's Collections that covered the chunk at the version of the generation that received it. Absent
+   * in the sources of a reply generated before #307, which a post scheduled then may still carry.
+   */
+  collectionIds?: string[];
 };
+
+/**
+ * #307: the Collections the cited `sources` came from, sorted and each once: the run's origins, written with its post.
+ * Null when a source has no label, one generated before #307, so the origins are not known.
+ */
+export function originsOf(sources: RetrievedSource[]): string[] | null {
+  if (sources.some((source) => source.collectionIds === undefined)) return null;
+  return [...new Set(sources.flatMap((source) => source.collectionIds ?? []))].sort();
+}
 
 /** One mark: one ref, or several split by commas. A space before it goes with it when the whole mark goes. */
 const MARK = /([ \t]*):cite\[([^\]\n]*)\]/g;
@@ -55,7 +69,8 @@ export function citeSources(
       if (number === undefined) {
         number = citations.length + 1;
         numbers.set(ref, number);
-        const { ref: _ref, ...rest } = source;
+        // #307: the Collections a chunk came from stay on the run, not in the Room's event.
+        const { ref: _ref, collectionIds: _collectionIds, ...rest } = source;
         citations.push({ number, ...rest });
       }
       if (!kept.includes(number)) kept.push(number);

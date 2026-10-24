@@ -46,13 +46,15 @@ export type AgentTool = {
 };
 
 /**
- * What the model reads back (`content`), and how many results it holds. Only `resultCount` and `search` may be
- * measured: #319, how many chunks a search asked for and whether it was cut by time.
+ * What the model reads back (`content`), and how many results it holds. Only `resultCount`, `search` and `dropped`
+ * may be measured: #319, how many chunks a search asked for and whether it was cut by time; #307, how many results
+ * the Room Output Gate left out (G2).
  */
 export type AgentToolOutput = {
   content: string;
   resultCount: number;
   search?: { topK: number; cutByTime: boolean } | undefined;
+  dropped?: number | undefined;
 };
 
 /** The usage of one call to the model, or of every call in one reply, summed. */
