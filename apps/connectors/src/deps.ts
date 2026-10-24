@@ -62,4 +62,6 @@ export type Deps = {
    * (`recordNotionCycleLag` of `@agora/telemetry`).
    */
   recordNotionCycleLag: (lagMs: number) => void;
+  /** #317: counts a sync that became delayed, by provider and reason (`recordSyncDelayed` of `@agora/telemetry`). */
+  recordSyncDelayed: (provider: string, reason: string) => void;
 };

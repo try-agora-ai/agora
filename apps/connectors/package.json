@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "proof:sources": "node src/proof/main.ts",
     "proof:login": "node src/proof/login.ts",
+    "histories:record": "node src/testing/record-histories.ts",
     "build": "node bundle-workflows.ts && bun build src/main.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@temporalio/*' --external=pg --external=pg-native"
   },
   "dependencies": {
@@ -30,6 +31,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@temporalio/common": "catalog:",
     "@temporalio/testing": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",

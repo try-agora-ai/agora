@@ -199,6 +199,8 @@ const syncing = {
   finished_at: null,
   error_code: null,
   needs_reconnecting_since: null,
+  delayed_code: null,
+  delayed_since: null,
 };
 
 // fails if: the connector is asked for without the token, or with ids out of the Connectors' form (#251)
@@ -258,6 +260,8 @@ it("lists and refreshes the roots, selects and reads the sync in the domain's fo
     finishedAt: null,
     errorCode: null,
     needsReconnectingSince: null,
+    delayedCode: null,
+    delayedSince: null,
   };
   const roots = [{ id: ROOT, kind: "page", title: "Handbook", selected: true }];
   expect(await sources.listRoots(WORKSPACE, CONNECTION)).toEqual({
@@ -326,6 +330,23 @@ it("asks a file's address by its id in its workspace, and a file the Connectors 
     method: "GET",
     url: `/v1/files/file_${FILE}/url?workspace_id=workspace_${WORKSPACE}`,
     authorization: `Bearer ${TOKEN}`,
+  });
+});
+
+// fails if: a sync the Connectors say is delayed (#317) is read as one nothing delays, or without since when
+it("reads a delayed sync with the code and since when", async () => {
+  const connectors = await fakeConnectors({
+    "GET /v1/connectors/sync": {
+      status: 200,
+      body: { ...syncing, delayed_code: "notion_unavailable", delayed_since: "2026-10-24T10:00:00.000Z" },
+    },
+  });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+
+  expect(await sources.readSync(WORKSPACE, CONNECTION)).toMatchObject({
+    status: "syncing",
+    delayedCode: "notion_unavailable",
+    delayedSince: new Date("2026-10-24T10:00:00.000Z"),
   });
 });
 

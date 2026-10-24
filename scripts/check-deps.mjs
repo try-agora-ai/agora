@@ -93,7 +93,8 @@ export const BOUNDARIES = {
       "pg",
       "zod",
     ],
-    devDependencies: [...TOOLS, "@temporalio/testing", "@types/pg", "drizzle-kit"],
+    // #317: `historyToJSON`, for the histories the replay of the syncs' workflows reads.
+    devDependencies: [...TOOLS, "@temporalio/common", "@temporalio/testing", "@types/pg", "drizzle-kit"],
   },
   "apps/web": {
     dependencies: [

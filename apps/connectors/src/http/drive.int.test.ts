@@ -8,11 +8,29 @@ import { closeDb, type Db } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
-import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import {
+  CORE_TOKEN,
+  FAST_SYNC_RETRY,
+  LONG_DELAY_SYNC_RETRY,
+  removeTestBucket,
+  SYNC_RETRY,
+  testBucket,
+  testDb,
+  testDeps,
+} from "../testing/deps.ts";
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
-import { firstTimer, historyText, startTemporal, syncWorkerFor, upsertWorkerFor } from "../testing/temporal.ts";
+import {
+  canceledTimers,
+  failedActivities,
+  firstTimer,
+  historyText,
+  openTimers,
+  startTemporal,
+  syncWorkerFor,
+  upsertWorkerFor,
+} from "../testing/temporal.ts";
 import { createApp } from "./app.ts";
 
 // #253: the API asks the Connectors for a Google Drive Connection's roots and selection; the sync reads the selected
@@ -36,6 +54,10 @@ const node = (id: string) => `gdrive-${id}`;
 let env: TestWorkflowEnvironment;
 let upsertLauncher: UpsertLauncher;
 let realSyncLauncher: ReturnType<typeof createTemporalSyncLauncher>;
+/** #317: the syncs of a test of a delay, whose batches give up after two attempts. */
+let fastSyncLauncher: ReturnType<typeof createTemporalSyncLauncher>;
+/** #317: the syncs of a test of a delay cut short, whose batches give up after two attempts and then sleep 10 minutes. */
+let longDelaySyncLauncher: ReturnType<typeof createTemporalSyncLauncher>;
 let bucket: Awaited<ReturnType<typeof testBucket>>;
 let db: Db;
 let core: FakeCore;
@@ -45,7 +67,9 @@ beforeAll(async () => {
   env = await startTemporal();
   const address = { address: env.address, namespace: env.namespace ?? "default" };
   upsertLauncher = createTemporalUpsertLauncher(address);
-  realSyncLauncher = createTemporalSyncLauncher(address);
+  realSyncLauncher = createTemporalSyncLauncher({ ...address, retry: SYNC_RETRY });
+  fastSyncLauncher = createTemporalSyncLauncher({ ...address, retry: FAST_SYNC_RETRY });
+  longDelaySyncLauncher = createTemporalSyncLauncher({ ...address, retry: LONG_DELAY_SYNC_RETRY });
   bucket = await testBucket();
 });
 beforeEach(async () => {
@@ -62,6 +86,8 @@ afterAll(async () => {
   await removeTestBucket(bucket);
   await upsertLauncher?.close();
   await realSyncLauncher?.close();
+  await fastSyncLauncher?.close();
+  await longDelaySyncLauncher?.close();
   await env?.teardown();
 });
 
@@ -75,7 +101,7 @@ afterEach(async () => {
 });
 
 /** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
-function connectors(options: { driveCycleMs?: number } = {}) {
+function connectors(options: { driveCycleMs?: number; fastRetry?: boolean; longDelay?: boolean } = {}) {
   vault.keep({
     workspaceId: toPublicId("workspace", workspaceA),
     credentialId: toPublicId("credential", credentialId),
@@ -103,7 +129,12 @@ function connectors(options: { driveCycleMs?: number } = {}) {
       launch: async (input) => {
         started.syncs.push(input.syncId);
         startedSyncs.push(input.syncId);
-        await realSyncLauncher.launch(input);
+        const launcher = options.longDelay
+          ? longDelaySyncLauncher
+          : options.fastRetry
+            ? fastSyncLauncher
+            : realSyncLauncher;
+        await launcher.launch(input);
       },
       close: () => Promise.resolve(),
     },
@@ -666,6 +697,98 @@ it("a file deleted in Drive leaves the search in the next cycle", async () => {
   expect(core.search("parking badge")).toEqual([]);
   expect(core.search("30 days of vacation")).toHaveLength(1);
   expect(await readSync(service)).toMatchObject({ status: "synced", documents: 10, failed: 0 });
+});
+
+// fails if: a file whose upsert failed for the Core down stays failed until someone edits it in Drive, instead of going
+// back to the Core in a cycle after the Core is back (#317)
+it("files whose upserts failed with the Core down are indexed in a cycle after the Core is back", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS });
+  await ensureConnector(service);
+  core.upsertsDown();
+
+  const failed = await running(service, async () => {
+    await selectAndLoad(service, [handbook]);
+    const state = await readSync(service);
+    core.upsertsBack();
+    await expect.poll(async () => (await readSync(service)).documents, { timeout: 30_000, interval: 100 }).toBe(11);
+    return state;
+  });
+
+  expect(failed).toMatchObject({ status: "synced", documents: 0, failed: 11 });
+  expect(core.search("30 days of vacation")).toHaveLength(1);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 11, failed: 0, delayed_code: null });
+});
+
+// fails if: Google down during the cycles past the batch's attempts ends the synced sync in error, and its cycles with
+// it, instead of a delay that ends by itself once Google answers again (#317)
+it("Google down during the cycles past the batch's attempts delays the synced sync, whose cycles go on once Google is back", async () => {
+  const service = connectors({ driveCycleMs: FAST_CYCLE_MS, fastRetry: true });
+  await ensureConnector(service);
+
+  const delayed = await running(service, async () => {
+    await selectAndLoad(service, [handbook]);
+    drive.goDown();
+    await expect
+      .poll(async () => (await readSync(service)).delayed_code, { timeout: 30_000, interval: 50 })
+      .toBe("drive_unavailable");
+    const state = await readSync(service);
+    drive.delete(ACME_DRIVE.parking);
+    drive.comeBack();
+    await expect.poll(() => core.removed, { timeout: 30_000, interval: 100 }).toEqual([node(ACME_DRIVE.parking)]);
+    await expect.poll(async () => (await readSync(service)).delayed_code, { timeout: 10_000, interval: 50 }).toBeNull();
+    return state;
+  });
+
+  const handle = env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? ""));
+  expect(new Set(await failedActivities(handle))).toEqual(new Set(["findDriveChanges"]));
+  expect(delayed).toMatchObject({
+    status: "synced",
+    error_code: null,
+    delayed_code: "drive_unavailable",
+    documents: 11,
+  });
+  expect(await readSync(service)).toMatchObject({
+    status: "synced",
+    error_code: null,
+    delayed_code: null,
+    delayed_since: null,
+    documents: 10,
+  });
+});
+
+// fails if: a reconnection while the sync is delayed waits for the delay's sleep, up to an hour, instead of taking the
+// step again at once (#317)
+it("a reconnection while the sync is delayed cuts the delay's sleep short, and the sync takes its step again at once", async () => {
+  const service = connectors({ longDelay: true });
+  await ensureConnector(service);
+  expect((await select(service, [handbook])).status).toBe(202);
+  drive.goDown();
+  const syncId = service.started.syncs[0] ?? "";
+  const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+
+  const delayed = await running(service, async () => {
+    await expect
+      .poll(async () => (await readSync(service)).delayed_code, { timeout: 30_000, interval: 50 })
+      .toBe("drive_unavailable");
+    const state = await readSync(service);
+    // The delay is recorded before its wait's timer starts: a signal sent in between never meets the wait.
+    await expect.poll(() => openTimers(handle), { timeout: 30_000, interval: 50 }).toBe(1);
+    drive.comeBack();
+    await realSyncLauncher.resume({ syncId });
+    // The delay sleeps 10 minutes: the sync reaches synced well before only if the signal ended its sleep.
+    await expect.poll(async () => (await readSync(service)).status, { timeout: 20_000, interval: 100 }).toBe("synced");
+    return state;
+  });
+
+  expect(delayed).toMatchObject({ status: "syncing", delayed_code: "drive_unavailable" });
+  expect(await canceledTimers(handle)).toBe(1);
+  expect(await readSync(service)).toMatchObject({
+    status: "synced",
+    error_code: null,
+    delayed_code: null,
+    delayed_since: null,
+    documents: 11,
+  });
 });
 
 /** The node ids of the documents the Core took out, in any order. */
