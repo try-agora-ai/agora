@@ -215,6 +215,7 @@ const WRITE_ROUTES = [
   "POST /library/files",
   "POST /library/connections/start",
   "POST /library/connections/:connectionId/reconnect",
+  "POST /library/connections/:connectionId/roots/refresh",
   "PUT /library/connections/:connectionId/selection",
 ];
 
