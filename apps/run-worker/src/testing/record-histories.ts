@@ -49,6 +49,9 @@ const SCENARIOS = {
   "permissions-redone": { kind: "redone", changes: 2 },
   // #305: they changed at every post, past the redos: the run ends failed with nothing posted.
   "permissions-changed": { kind: "redone", changes: Number.POSITIVE_INFINITY },
+  // #308: the reply cited a document outside the Room's slices at every post, past the redos: the run ends failed
+  // with `held_by_gate`, nothing posted.
+  "citation-held": { kind: "cited-outside" },
 } as const;
 type Scenario = keyof typeof SCENARIOS;
 
@@ -107,7 +110,7 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
       if (scenario.kind === "redone" && count(generations, request.runId) === 1) {
         return { kind: "permissions_changed" };
       }
-      if (scenario.kind !== "reply" && scenario.kind !== "redone") return scenario;
+      if (scenario.kind !== "reply" && scenario.kind !== "redone" && scenario.kind !== "cited-outside") return scenario;
       const usage = {
         inputTokens: 1000,
         outputTokens: 500,
@@ -121,18 +124,24 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
         usage: { known: true, ...usage, costUsd: 0.006 },
         cost: { microUsd: 6000, complete: true },
       } as const;
-      return "cited" in scenario ? { ...reply, text: "Friday :cite[k3x].", sources: [{ ...SOURCE }] } : reply;
+      const cites = "cited" in scenario || scenario.kind === "cited-outside";
+      return cites ? { ...reply, text: "Friday :cite[k3x].", sources: [{ ...SOURCE }] } : reply;
     },
     postReply: async () => ({ outcome: "posted" }),
     beginGeneration: async () => ({ permissionsVersion: 1 }),
-    postGatedReplyV2: async (request) => {
+    beginRedoneGeneration: async () => ({ permissionsVersion: 1 }),
+    postGatedReplyV3: async (request) => {
       const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
+      if (scenario.kind === "cited-outside") return { redo: "citation_outside_room" };
       const changes = scenario.kind === "redone" ? scenario.changes - 1 : 0;
       return count(posts, request.runId) <= changes ? { redo: "permissions_changed" } : { outcome: "posted" };
     },
-    // Only a run started before `postGatedReplyV2` schedules it, and none is recorded here.
+    // Only a run started before `postGatedReplyV3` schedules these, and none is recorded here.
+    postGatedReplyV2: async () => {
+      throw new Error("A run recorded now posts through postGatedReplyV3");
+    },
     postGatedReply: async () => {
-      throw new Error("A run recorded now posts through postGatedReplyV2");
+      throw new Error("A run recorded now posts through postGatedReplyV3");
     },
     endCancelledRun: async () => ({ outcome: "partial_posted" }),
     endRun: async (_request, outcome) => ({ outcome }),
@@ -218,6 +227,7 @@ async function record(env: TestWorkflowEnvironment, mode: Mode) {
     "permissions-redone",
     "permissions-changed",
     "posted-cited",
+    "citation-held",
   ];
   const requests = names.map((name, index) => ({
     name,

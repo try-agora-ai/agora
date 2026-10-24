@@ -277,3 +277,53 @@ function toOutputCheckEntry(row: {
   }
   throw new Error("audit_entry has an output check without its score or reason");
 }
+
+/** #308: why the gate had a run's reply generated again, or held it back. */
+type GateReason = "permissions_changed" | "citation_outside_room";
+
+/** #308: a decision of the Room Output Gate on a run's reply (ADR-0060): ids, a number and a code, never the text. */
+export type GateEntry =
+  | { type: "gate.released"; redoCount: null; reason: null }
+  | { type: "gate.redone"; redoCount: number; reason: GateReason }
+  | { type: "gate.held"; redoCount: null; reason: GateReason };
+
+/**
+ * Appends the gate's entry for the run, acting for whoever asked for it; false when the run has it already (a release
+ * or a hold, once per run; a redo, once per number), and nothing is written.
+ */
+export async function insertGateEntry(
+  db: Db | Tx,
+  auth: AuthContext,
+  values: GateEntry & { id: string; roomId: string; runId: string; createdAt: Date },
+): Promise<boolean> {
+  const inserted = await db
+    .insert(auditEntry)
+    .values({ ...values, workspaceId: auth.workspaceId, actorId: auth.userId })
+    // Either of the gate's unique keys: audit_entry_workspace_id_run_id_gate_end_key or …_redo_count_gate_redone_key.
+    .onConflictDoNothing()
+    .returning({ id: auditEntry.id });
+  return inserted.length > 0;
+}
+
+/** The gate's entries for the run, in the order they happened. */
+export async function listGateEntries(db: Db, auth: AuthContext, runId: string): Promise<GateEntry[]> {
+  const rows = await db
+    .select({ type: auditEntry.type, redoCount: auditEntry.redoCount, reason: auditEntry.reason })
+    .from(auditEntry)
+    .where(and(inWorkspace(auditEntry.workspaceId, auth), like(auditEntry.type, "gate.%"), eq(auditEntry.runId, runId)))
+    // In the order they happen, also within one instant: the redos by number, then the release or the hold.
+    .orderBy(asc(auditEntry.createdAt), sql`${auditEntry.redoCount} asc nulls last`, asc(auditEntry.id));
+  return rows.map(toGateEntry);
+}
+
+const isGateReason = (reason: string | null): reason is GateReason =>
+  reason === "permissions_changed" || reason === "citation_outside_room";
+
+/** audit_entry_gate_check: a redo has its number and reason, a hold its reason, a release neither. */
+function toGateEntry(row: { type: string; redoCount: number | null; reason: string | null }): GateEntry {
+  const { type, redoCount, reason } = row;
+  if (type === "gate.released") return { type, redoCount: null, reason: null };
+  if (type === "gate.redone" && redoCount !== null && isGateReason(reason)) return { type, redoCount, reason };
+  if (type === "gate.held" && isGateReason(reason)) return { type, redoCount: null, reason };
+  throw new Error("audit_entry has a decision of the gate without its number or reason");
+}

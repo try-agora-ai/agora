@@ -128,6 +128,7 @@ export {
   endCancelledRun,
   endRunWithoutReply,
   generateRunReply,
+  listGateDecisions,
   listOutputChecks,
   listRunsNeedingAttention,
   listWorkspaceRuns,

@@ -19,10 +19,19 @@ import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure
 import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_TIMEOUT } from "./output-check.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
-const { markRunWorking, postReply, endRun, endCancelledRun, beginGeneration, postGatedReply, postGatedReplyV2 } =
-  proxyActivities<RunActivities>({
-    startToCloseTimeout: "30 seconds",
-  });
+const {
+  markRunWorking,
+  postReply,
+  endRun,
+  endCancelledRun,
+  beginGeneration,
+  beginRedoneGeneration,
+  postGatedReply,
+  postGatedReplyV2,
+  postGatedReplyV3,
+} = proxyActivities<RunActivities>({
+  startToCloseTimeout: "30 seconds",
+});
 
 /**
  * #37 changed the steps of a run. The Run Worker is deployed on staging (#189): a run started before the change
@@ -51,10 +60,22 @@ const POST_VERSION_PATCH = "post-generation-version-305";
  */
 const OUTPUT_CHECK_PATCH = "output-check-302";
 
+/**
+ * #308 added G4 to the post and the log of audit to the redos: the post (`postGatedReplyV3`) says why the gate refused
+ * it, a redone generation begins by recording the redo (`beginRedoneGeneration`), and a run whose last refusal was a
+ * citation outside the Room ends `held_by_gate`. The marker is written at the first post or redo, so a run that ends
+ * before either keeps the history it had; a run started before posts by `postGatedReplyV2`, which reads every refusal
+ * as `permissions_changed`, and begins every generation by `beginGeneration`.
+ */
+const CITATION_GATE_PATCH = "citation-gate-308";
+
 const { checkReply } = proxyActivities<RunActivities>({
   startToCloseTimeout: OUTPUT_CHECK_TIMEOUT,
   retry: { maximumAttempts: OUTPUT_CHECK_ATTEMPTS },
 });
+
+/** #308: why the gate had a generation done again (the activities' `RedoReason`, which the workflow imports only as a type). */
+type RedoReason = "permissions_changed" | "citation_outside_room";
 
 /** The model's turn, as both versions of the run call it. */
 function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
@@ -89,6 +110,9 @@ function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
  * it (G5). When the Room's permissions changed, before a tool or at the post, the reply is generated again, up to
  * `permissionsMaxRedos` times, within the run's limits and total time; past them, the run ends failed with
  * `permissions_changed`, nothing posted.
+ *
+ * #308: the post also checks each citation against the Room's slices now (G4); one outside is redone the same way, and
+ * a run whose last refusal was one ends failed with `held_by_gate`. Each redo is recorded as its generation begins.
  */
 export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
   if (!patched(RUN_OUTCOMES_PATCH)) return runBefore37(request);
@@ -113,14 +137,20 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
         () => undefined,
       );
     try {
+      // #308: why the gate refused the generation before, which the next one records as it begins.
+      let refusedFor: RedoReason | undefined;
       for (let redoCount = 0; ; redoCount++) {
         let generated: Awaited<ReturnType<typeof generateReply>>;
         // #305, G5: the version this generation began with, posted with its reply.
         let generatedWith: number | undefined;
+        const redo = refusedFor === undefined ? undefined : { count: redoCount, reason: refusedFor };
         try {
           generated = await net.run(async () => {
             // #305, G0: each generation begins with the Room's version of its permissions recorded on the run.
-            const begun = await beginGeneration(request);
+            const begun =
+              redo !== undefined && patched(CITATION_GATE_PATCH)
+                ? await beginRedoneGeneration(request, redo)
+                : await beginGeneration(request);
             // Before the patch, G0 answered nothing.
             if (carriesVersion) generatedWith = begun.permissionsVersion;
             return generateReply(request, { keepPartial: true });
@@ -141,24 +171,31 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
         if (generated.kind === "ended") return await settled(() => endRun(request, generated.outcome));
         // #20: a run at one of its limits posts nothing; the Room sees it stopped.
         if (generated.kind === "limit_reached") return await settled(() => endRun(request, generated.limit));
-        if (generated.kind !== "permissions_changed") {
-          // #250: with what it cites; #305: through the gate, which may answer that the Room's permissions changed.
+        if (generated.kind === "permissions_changed") refusedFor = "permissions_changed";
+        else {
+          // #250: with what it cites; #305: through the gate, which may answer that the Room's permissions changed;
+          // #308: or that the reply cites outside the Room's slices.
           const { text, sources = [] } = generated;
           const permissionsVersion = generatedWith;
           const posted = await settled(() =>
             permissionsVersion === undefined
               ? postGatedReply(request, text, sources, redoCount)
-              : postGatedReplyV2(request, { text, sources, permissionsVersion }, redoCount),
+              : patched(CITATION_GATE_PATCH)
+                ? postGatedReplyV3(request, { text, sources, permissionsVersion }, redoCount)
+                : postGatedReplyV2(request, { text, sources, permissionsVersion }, redoCount),
           );
           if (!("redo" in posted)) {
             await scoreInShadow(request, settings, posted, sources);
             return posted;
           }
+          refusedFor = posted.redo;
         }
-        // #305 (P2 of epic #3): the Room's permissions changed while it worked. The Room still sees the agent
-        // writing while the reply is generated again, within the same limits; past the redos, nothing is posted.
+        // #305 (P2 of epic #3): the Room's permissions changed while it worked, or (#308) the reply cited outside the
+        // Room. The Room still sees the agent writing while the reply is generated again, within the same limits; past
+        // the redos, nothing is posted.
         if (redoCount >= settings.permissionsMaxRedos) {
-          return await settled(() => endRun(request, "permissions_changed"));
+          const outcome = refusedFor === "citation_outside_room" ? "held_by_gate" : "permissions_changed";
+          return await settled(() => endRun(request, outcome));
         }
       }
     } finally {

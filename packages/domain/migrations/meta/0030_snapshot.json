@@ -1,5 +1,5 @@
 {
-  "id": "4e1f759e-aae5-4e73-a17b-b15da9964fd9",
+  "id": "fd1a473a-1211-4153-8e72-58cc699513ba",
   "prevId": "394c4afa-9100-4480-96d8-54a4d55d4077",
   "version": "7",
   "dialect": "postgresql",
@@ -2039,18 +2039,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "connection_id": {
-          "name": "connection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "file_id": {
-          "name": "file_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "score": {
           "name": "score",
           "type": "double precision",
@@ -2066,6 +2054,12 @@
         "reason": {
           "name": "reason",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "redo_count": {
+          "name": "redo_count",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -2158,50 +2152,6 @@
           "method": "btree",
           "with": {}
         },
-        "audit_entry_workspace_id_connection_id_removed_key": {
-          "name": "audit_entry_workspace_id_connection_id_removed_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "connection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"audit_entry\".\"type\" = 'connection.removed'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "audit_entry_workspace_id_file_id_removed_key": {
-          "name": "audit_entry_workspace_id_file_id_removed_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "file_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"audit_entry\".\"type\" = 'file.removed'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "audit_entry_workspace_id_run_id_output_check_key": {
           "name": "audit_entry_workspace_id_run_id_output_check_key",
           "columns": [
@@ -2220,6 +2170,56 @@
           ],
           "isUnique": true,
           "where": "\"audit_entry\".\"type\" like 'output_check.%'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_entry_workspace_id_run_id_gate_end_key": {
+          "name": "audit_entry_workspace_id_run_id_gate_end_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"audit_entry\".\"type\" in ('gate.released', 'gate.held')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_entry_workspace_id_run_id_redo_count_gate_redone_key": {
+          "name": "audit_entry_workspace_id_run_id_redo_count_gate_redone_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "redo_count",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"audit_entry\".\"type\" = 'gate.redone'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2278,11 +2278,11 @@
       "checkConstraints": {
         "audit_entry_type_check": {
           "name": "audit_entry_type_check",
-          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'connection.removed', 'file.removed')"
+          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held')"
         },
         "audit_entry_subject_check": {
           "name": "audit_entry_subject_check",
-          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" in ('connection.removed', 'file.removed')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
+          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
         },
         "audit_entry_event_id_check": {
           "name": "audit_entry_event_id_check",
@@ -2290,15 +2290,11 @@
         },
         "audit_entry_output_check_check": {
           "name": "audit_entry_output_check_check",
-          "value": "case when \"audit_entry\".\"type\" in ('output_check.passed', 'output_check.flagged')\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"latency_ms\" is not null and \"audit_entry\".\"latency_ms\" >= 0\n          and \"audit_entry\".\"score\" is not null and \"audit_entry\".\"score\" between 0 and 1 and \"audit_entry\".\"reason\" is null\n        when \"audit_entry\".\"type\" = 'output_check.failed'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"latency_ms\" is not null and \"audit_entry\".\"latency_ms\" >= 0\n          and \"audit_entry\".\"score\" is null and \"audit_entry\".\"reason\" is not null and \"audit_entry\".\"reason\" in ('timeout', 'error')\n        else \"audit_entry\".\"run_id\" is null and \"audit_entry\".\"latency_ms\" is null and \"audit_entry\".\"score\" is null and \"audit_entry\".\"reason\" is null end"
+          "value": "case when \"audit_entry\".\"type\" in ('output_check.passed', 'output_check.flagged')\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"latency_ms\" is not null and \"audit_entry\".\"latency_ms\" >= 0\n          and \"audit_entry\".\"score\" is not null and \"audit_entry\".\"score\" between 0 and 1 and \"audit_entry\".\"reason\" is null\n        when \"audit_entry\".\"type\" = 'output_check.failed'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"latency_ms\" is not null and \"audit_entry\".\"latency_ms\" >= 0\n          and \"audit_entry\".\"score\" is null and \"audit_entry\".\"reason\" is not null and \"audit_entry\".\"reason\" in ('timeout', 'error')\n        when \"audit_entry\".\"type\" like 'gate.%' then \"audit_entry\".\"latency_ms\" is null and \"audit_entry\".\"score\" is null\n        else \"audit_entry\".\"run_id\" is null and \"audit_entry\".\"latency_ms\" is null and \"audit_entry\".\"score\" is null and \"audit_entry\".\"reason\" is null end"
         },
-        "audit_entry_connection_id_check": {
-          "name": "audit_entry_connection_id_check",
-          "value": "(\"audit_entry\".\"type\" = 'connection.removed') = (\"audit_entry\".\"connection_id\" is not null)"
-        },
-        "audit_entry_file_id_check": {
-          "name": "audit_entry_file_id_check",
-          "value": "(\"audit_entry\".\"type\" = 'file.removed') = (\"audit_entry\".\"file_id\" is not null)"
+        "audit_entry_gate_check": {
+          "name": "audit_entry_gate_check",
+          "value": "case when \"audit_entry\".\"type\" = 'gate.released'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"reason\" is null and \"audit_entry\".\"redo_count\" is null\n        when \"audit_entry\".\"type\" = 'gate.redone'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"redo_count\" is not null and \"audit_entry\".\"redo_count\" >= 1\n          and \"audit_entry\".\"reason\" is not null and \"audit_entry\".\"reason\" in ('permissions_changed', 'citation_outside_room')\n        when \"audit_entry\".\"type\" = 'gate.held'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"redo_count\" is null\n          and \"audit_entry\".\"reason\" is not null and \"audit_entry\".\"reason\" in ('permissions_changed', 'citation_outside_room')\n        else \"audit_entry\".\"redo_count\" is null end"
         }
       },
       "isRLSEnabled": false
@@ -3279,7 +3275,7 @@
         },
         "run_outcome_check": {
           "name": "run_outcome_check",
-          "value": "\"run\".\"outcome\" is null or (\"run\".\"status\" = 'done' and \"run\".\"outcome\" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (\"run\".\"status\" = 'limit_reached' and \"run\".\"outcome\" in ('step_limit', 'active_time_limit', 'cost_limit')) or (\"run\".\"status\" = 'failed' and \"run\".\"outcome\" in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed')) or (\"run\".\"status\" = 'cancelled' and \"run\".\"outcome\" in ('partial_posted', 'nothing_posted'))"
+          "value": "\"run\".\"outcome\" is null or (\"run\".\"status\" = 'done' and \"run\".\"outcome\" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (\"run\".\"status\" = 'limit_reached' and \"run\".\"outcome\" in ('step_limit', 'active_time_limit', 'cost_limit')) or (\"run\".\"status\" = 'failed' and \"run\".\"outcome\" in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (\"run\".\"status\" = 'cancelled' and \"run\".\"outcome\" in ('partial_posted', 'nothing_posted'))"
         },
         "run_reason_check": {
           "name": "run_reason_check",

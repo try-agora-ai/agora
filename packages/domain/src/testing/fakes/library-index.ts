@@ -55,10 +55,13 @@ export class FakeLibraryIndex implements LibraryIndex {
     this.pageSize = pageSize;
   }
 
-  /** Adds a data source to the workspace and returns its id. */
-  addDataSource(workspaceId: string, source: { name: string; kind: DataSourceKind }): string {
-    const id = uuidv7(new Date());
-    this.dataSources.push({ id, workspaceId, ...source, nodes: [], documents: [] });
+  /**
+   * Adds a data source to the workspace and returns its id; `id`, for a scene whose sources a test writes by hand
+   * (#308: a reply cites only what the Room's Collections cover).
+   */
+  addDataSource(workspaceId: string, source: { name: string; kind: DataSourceKind; id?: string }): string {
+    const { id = uuidv7(new Date()), name, kind } = source;
+    this.dataSources.push({ id, workspaceId, name, kind, nodes: [], documents: [] });
     return id;
   }
 

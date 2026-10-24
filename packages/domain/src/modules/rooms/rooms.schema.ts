@@ -217,8 +217,13 @@ export const auditEntry = pgTable(
     score: doublePrecision("score"),
     /** How long the Output Checker took to answer, or to fail. */
     latencyMs: integer("latency_ms"),
-    /** Why the Output Checker gave no verdict: `timeout` or `error`. */
+    /**
+     * Why the Output Checker gave no verdict: `timeout` or `error`. #308: why the gate redid or held the run's reply:
+     * `permissions_changed` or `citation_outside_room`.
+     */
     reason: text("reason"),
+    /** #308: which redo of the run's reply a `gate.redone` is, from 1: one entry per redo, whoever repeats it. */
+    redoCount: integer("redo_count"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -256,7 +261,7 @@ export const auditEntry = pgTable(
     ),
     check(
       "audit_entry_type_check",
-      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'connection.removed', 'file.removed')`,
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed')`,
     ),
     // Each type carries what it is about, and only that.
     check(
@@ -281,7 +286,22 @@ export const auditEntry = pgTable(
         when ${table.type} = 'output_check.failed'
         then ${table.runId} is not null and ${table.latencyMs} is not null and ${table.latencyMs} >= 0
           and ${table.score} is null and ${table.reason} is not null and ${table.reason} in ('timeout', 'error')
+        when ${table.type} like 'gate.%' then ${table.latencyMs} is null and ${table.score} is null
         else ${table.runId} is null and ${table.latencyMs} is null and ${table.score} is null and ${table.reason} is null end`,
+    ),
+    // #308: a decision of the gate has its run; a redo, its number and why; a hold, why; a release, neither. Only the
+    // gate's entries carry `redo_count`.
+    check(
+      "audit_entry_gate_check",
+      sql`case when ${table.type} = 'gate.released'
+        then ${table.runId} is not null and ${table.reason} is null and ${table.redoCount} is null
+        when ${table.type} = 'gate.redone'
+        then ${table.runId} is not null and ${table.redoCount} is not null and ${table.redoCount} >= 1
+          and ${table.reason} is not null and ${table.reason} in ('permissions_changed', 'citation_outside_room')
+        when ${table.type} = 'gate.held'
+        then ${table.runId} is not null and ${table.redoCount} is null
+          and ${table.reason} is not null and ${table.reason} in ('permissions_changed', 'citation_outside_room')
+        else ${table.redoCount} is null end`,
     ),
     // #316: the Connection or the file removed, on its own type only.
     check(
@@ -301,5 +321,13 @@ export const auditEntry = pgTable(
     uniqueIndex("audit_entry_workspace_id_run_id_output_check_key")
       .on(table.workspaceId, table.runId)
       .where(sql`${table.type} like 'output_check.%'`),
+    // #308: a run's reply is released or held once, never both; each redo is written once. The steps that write them
+    // may run again (a retry after the commit): the second insert finds the first and writes nothing.
+    uniqueIndex("audit_entry_workspace_id_run_id_gate_end_key")
+      .on(table.workspaceId, table.runId)
+      .where(sql`${table.type} in ('gate.released', 'gate.held')`),
+    uniqueIndex("audit_entry_workspace_id_run_id_redo_count_gate_redone_key")
+      .on(table.workspaceId, table.runId, table.redoCount)
+      .where(sql`${table.type} = 'gate.redone'`),
   ],
 );

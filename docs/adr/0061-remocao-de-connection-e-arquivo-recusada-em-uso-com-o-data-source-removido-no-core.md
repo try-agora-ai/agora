@@ -1,4 +1,4 @@
-# ADR-0060: Remover uma Connection ou um arquivo é recusado quando uma Room usa o conteúdo; senão a API marca e audita numa transação, e os Connectors param o sync e tiram do Core, que passa a recusar o data source removido
+# ADR-0061: Remover uma Connection ou um arquivo é recusado quando uma Room usa o conteúdo; senão a API marca e audita numa transação, e os Connectors param o sync e tiram do Core, que passa a recusar o data source removido
 
 Status: proposta
 Data: 2026-10-24
