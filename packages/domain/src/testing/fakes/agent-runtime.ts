@@ -31,8 +31,16 @@ type Step =
       write: (outputs: string[]) => string;
     };
 
-/** A call to a tool; `before` runs first, as whatever happens in the world while the model thinks. */
-type ToolCall = { tool: string; args: Record<string, string>; before?: () => Promise<void> };
+/**
+ * A call to a tool; `before` runs first, as whatever happens in the world while the model thinks, and `after` once the
+ * tool answered, as whatever happens while the model writes on what it got.
+ */
+type ToolCall = {
+  tool: string;
+  args: Record<string, string>;
+  before?: () => Promise<void>;
+  after?: () => Promise<void>;
+};
 
 const usageOf = (usage: Partial<AgentUsage>): AgentUsage => ({
   inputTokens: 0,
@@ -96,9 +104,9 @@ export class FakeAgentRuntime implements AgentRuntime {
     return this;
   }
 
-  /** A generation that ends with `text` only when `gate` resolves. */
-  willReplyAfter(gate: Promise<void>, text: string): this {
-    this.steps.push({ kind: "gated", gate, usage: usageOf({}), text });
+  /** A generation that ends with `text`, of one call to the model with `usage`, only when `gate` resolves. */
+  willReplyAfter(gate: Promise<void>, text: string, usage: Partial<AgentUsage> = {}): this {
+    this.steps.push({ kind: "gated", gate, usage: usageOf(usage), text });
     return this;
   }
 
@@ -183,6 +191,7 @@ export class FakeAgentRuntime implements AgentRuntime {
         for (const notify of this.modelCalled) notify();
         if (!afterModelCall(step.usage)) return { kind: "stopped", usage: times(step.usage, index + 1) };
         outputs.push((await tool.execute(call.args, signal)).content);
+        await call.after?.();
         if (!mayCallModelAgain()) return { kind: "stopped", usage: times(step.usage, index + 1) };
       }
       callModel(1, step.usage);

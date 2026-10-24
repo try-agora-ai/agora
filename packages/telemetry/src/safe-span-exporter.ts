@@ -4,6 +4,8 @@ import {
   ALLOWED_EVENT,
   ALLOWED_EVENT_ATTRIBUTES,
   ALLOWED_SPAN_ATTRIBUTES,
+  ATTR_AGORA_GATE_DECISION,
+  ATTR_AGORA_GATE_REDO_COUNT,
   ATTR_AGORA_RUN_ID,
   ATTR_AGORA_RUN_OUTCOME,
   ATTR_AGORA_RUN_RETRY_OF,
@@ -45,16 +47,20 @@ const CODE = /^[a-z_]+$/;
 
 /**
  * #233: how a run ended, as codes, and the run it repeats, as a run's id: the reason of a failure is told by the span
- * of the run, never by the Room. Anything else under these names stays in the process.
+ * of the run, never by the Room. #305: and what the gate decided on its post. Anything else under these names stays in
+ * the process.
  */
 function runEndOf(attributes: Attributes): Attributes {
   const kept: Attributes = {};
   const retryOf = attributes[ATTR_AGORA_RUN_RETRY_OF];
   if (typeof retryOf === "string" && RUN_ID.test(retryOf)) kept[ATTR_AGORA_RUN_RETRY_OF] = retryOf;
-  for (const key of [ATTR_AGORA_RUN_STATUS, ATTR_AGORA_RUN_OUTCOME]) {
+  // #305: the gate's decision on a post is a code too, and its redos a whole count.
+  for (const key of [ATTR_AGORA_RUN_STATUS, ATTR_AGORA_RUN_OUTCOME, ATTR_AGORA_GATE_DECISION]) {
     const value = attributes[key];
     if (typeof value === "string" && CODE.test(value)) kept[key] = value;
   }
+  const redos = attributes[ATTR_AGORA_GATE_REDO_COUNT];
+  if (typeof redos === "number" && Number.isInteger(redos) && redos >= 0) kept[ATTR_AGORA_GATE_REDO_COUNT] = redos;
   return kept;
 }
 

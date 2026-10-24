@@ -33,6 +33,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
       searchTopK: { fallback: 16, byModel: { "gpt-5": 32, "gpt-5-mini": 32, "gpt-4.1": 32 } },
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       maxDurationMs: 2_700_000,
+      permissionsMaxRedos: 2,
       dailyCostAlertMicroUsd: 20_000_000,
     },
   });
@@ -76,6 +77,12 @@ it("reads a run's limits from the environment", () => {
 
   expect(config.run.limits).toEqual({ maxSteps: 2, maxActiveMs: 60_000, maxCostMicroUsd: 250_000 });
   expect(config.run.maxDurationMs).toBe(120_000);
+});
+
+// fails if: the number of redos after the Room's permissions changed is fixed in code, or accepts a negative one (#305)
+it("reads how many times a run is redone after the Room's permissions changed from the environment", () => {
+  expect(loadConfig({ ...required, RUN_PERMISSIONS_MAX_REDOS: "5" }).run.permissionsMaxRedos).toBe(5);
+  expect(() => loadConfig({ ...required, RUN_PERMISSIONS_MAX_REDOS: "-1" })).toThrow(ConfigError);
 });
 
 // fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:

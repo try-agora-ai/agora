@@ -1,6 +1,6 @@
 # ADR-0040: O run que falhou ou parou num limite mostra "couldn't respond", com uma frase por limite e Try again, que lança um run novo uma vez só, e o motivo técnico sai da Room
 
-Status: proposta
+Status: proposta; emendada (ADR-0056)
 Data: 2026-10-17
 Origem: #233 (decisões do fundador em 2026-10-17: a Room mostra "Atlas couldn't respond" com "Try again", sem expor o motivo técnico; e, depois da pesquisa sobre a Dust, o card de limite com uma frase curta por tipo de limite). Emenda o ADR-0036 e o ADR-0037.
 
@@ -46,6 +46,7 @@ Pela #20 e pelos ADR-0036 e ADR-0037, um run que falha ou que esbarra num limite
 
 ## Consequências
 
+- Emenda do ADR-0056 (#305): o run que esgota as refeituras porque as permissões da Room mudaram termina `failed` com `permissions_changed` e mostra a mesma linha "<agent> couldn't respond", sem frase, com Try again e Dismiss; o motivo fica fora da Room, como os demais.
 - Migration `0016_run_retry`: coluna `retry_of` (anulável, sem reescrever a tabela), índice único `(workspace_id, id)` para a chave estrangeira, índice único em `retry_of` e o índice único de (Room, mensagem, agent) recriado como parcial, na mesma transação. Os runs anteriores ficam com `retry_of` vazio.
 - Contrato: o `run.state_changed` de `failed` e a resposta de `GET /rooms/:roomId/runs/attention` para o run que falhou perdem `reason`; o de `limit_reached` fica como estava, com o limite; o queued ganha `retryOf` opcional; `GET /runs` ganha `retryOf` e `retriedBy`; há `RetryRunResponse` e o código de problema `run_not_retryable`. A web é o único cliente e sai no mesmo deploy.
 - Os spans feitos no sandbox do Temporal (o do workflow e os `StartActivity:*`) e a local activity `runSettings`, que não recebe o pedido, saem sem `agora.run.retry_of`; levam `agora.run.id`, que liga ao resto do run.

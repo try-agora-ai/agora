@@ -21,6 +21,12 @@ const withChecker = () =>
 export const defaultSettings = (): RunSettings => defaults().run;
 
 /**
+ * How often the worker sends a heartbeat at most, as the run worker sets it: a cancellation reaches an activity only
+ * in the answer to one, and Temporal's default makes it take some 22 seconds.
+ */
+export const heartbeatThrottleMs = (): number => defaults().maxHeartbeatThrottleMs;
+
+/**
  * Temporal's development server for a test file: the SDK's local environment, the same server binary as
  * `temporal server start-dev` (skill `testes`, "Workflow").
  */

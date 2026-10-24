@@ -4,6 +4,7 @@ import {
   AgentRuntimeError,
   type AuthContext,
   afterWork,
+  beginGeneration,
   changeRunState,
   checkRunReply,
   type Deps,
@@ -19,8 +20,15 @@ import {
   type RunSpent,
   renewAgentWriting,
   reportFinishedRun,
+  runSpentSoFar,
 } from "@agora/domain";
-import { markRunEnd, recordFinishedRun, recordReplyCitations, traceOutputCheck } from "@agora/telemetry";
+import {
+  markGateDecision,
+  markRunEnd,
+  recordFinishedRun,
+  recordReplyCitations,
+  traceOutputCheck,
+} from "@agora/telemetry";
 import { ApplicationFailure, CancelledFailure, Context } from "@temporalio/activity";
 import { defaultPayloadConverter } from "@temporalio/common";
 import type { RunSettings } from "../config.ts";
@@ -62,7 +70,9 @@ type GeneratedReply =
   | { kind: "reply"; text: string; usage: KnownUsage; cost: RunCost; sources?: RetrievedSource[] }
   | { kind: "limit_reached"; limit: RunLimit }
   | { kind: "ended"; outcome: EndedBeforeReply }
-  | { kind: "cancelled"; text: string; usage: { known: false }; cost: RunCost };
+  | { kind: "cancelled"; text: string; usage: { known: false }; cost: RunCost }
+  /** #305: the Room's permissions changed before a call to a tool: nothing to post, the reply is generated again. */
+  | { kind: "permissions_changed" };
 
 /**
  * What the model's turn keeps in its heartbeat for the next attempt: what the run spent (ADR-0036), how many calls to
@@ -75,6 +85,9 @@ type Heartbeat = RunSpent & { unknownUsageCalls: number; callOpen: boolean };
  * failed. Never the reply itself.
  */
 export type RunEnd = { outcome: RunOutcome };
+
+/** #305: the gate refused the post because the Room's permissions changed; the run is still working, nothing posted. */
+type Redo = { redo: "permissions_changed" };
 
 export type ActivityDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "libraryIndex"> & {
   agentRuntime: AgentRuntime;
@@ -91,6 +104,28 @@ const authOf = (request: RunRequest): AuthContext => ({
 
 /** The run's writing signal (#19, item 2), by the ids the request carries. */
 const writingOf = (request: RunRequest) => ({ roomId: request.roomId, agentId: request.agentId, runId: request.runId });
+
+/** #305, G5: both versions of the post through the gate; `reportEnd` reports the run that ended. */
+async function postThroughGate(
+  deps: ActivityDeps,
+  reportEnd: (request: RunRequest) => Promise<void>,
+  request: RunRequest,
+  reply: { text: string; sources: RetrievedSource[]; permissionsVersion?: number },
+  redoCount: number,
+): Promise<RunEnd | Redo> {
+  const posted = await postRunReply(deps, authOf(request), { runId: request.runId, ...reply });
+  if (!posted.ok) {
+    if (posted.error.code === "permissions_changed") {
+      markGateDecision({ decision: "redone", redoCount });
+      return { redo: "permissions_changed" };
+    }
+    throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
+  }
+  if (posted.value.outcome === "posted" && !posted.value.resent) markGateDecision({ decision: "released", redoCount });
+  if (posted.value.citations) recordReplyCitations(posted.value.citations);
+  await reportEnd(request);
+  return { outcome: posted.value.outcome };
+}
 
 export function createActivities(deps: ActivityDeps, settings: RunSettings) {
   /**
@@ -110,6 +145,47 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     /** The worker's settings for a run, recorded in the history by a local activity: the workflow reads no config. */
     async runSettings(): Promise<RunSettings> {
       return { ...settings };
+    },
+
+    /**
+     * #305, G0: a generation of the reply begins with the version of the Room's permissions recorded on the run, read
+     * from the Postgres. A Postgres that does not answer fails the activity, retried by Temporal: no generation begins
+     * without it. The version goes back to the workflow, which carries it with the generation's reply to the post.
+     */
+    async beginGeneration(request: RunRequest): Promise<{ permissionsVersion: number }> {
+      const begun = await beginGeneration(deps, authOf(request), { runId: request.runId });
+      if (!begun.ok) throw ApplicationFailure.nonRetryable("The run's generation could not begin", begun.error.code);
+      return begun.value;
+    },
+
+    /**
+     * #305, G5: the post of a run whose generations began with G0. The gate compares the versions under the Room's
+     * lock: the same, the reply enters as in `postReply`; another, nothing is written and the workflow generates it
+     * again. `redoCount`, the redos made before this post, goes on the post's span with the decision.
+     *
+     * `reply.permissionsVersion` is the one its own generation's G0 answered, never the run's: a redone generation
+     * moves the run's, and an attempt of this post Temporal already gave up on, finishing late, would match it.
+     */
+    async postGatedReplyV2(
+      request: RunRequest,
+      reply: { text: string; sources: RetrievedSource[]; permissionsVersion: number },
+      redoCount: number,
+    ): Promise<RunEnd | Redo> {
+      return await postThroughGate(deps, reportEnd, request, reply, redoCount);
+    },
+
+    /**
+     * #305: the post as a workflow from before `POST_VERSION_PATCH` schedules it, with no version: the run's is taken,
+     * as it was. An activity scheduled before the deploy reaches this worker with these arguments. It goes with the
+     * runs started before that deploy, once none of them is open.
+     */
+    async postGatedReply(
+      request: RunRequest,
+      text: string,
+      sources: RetrievedSource[],
+      redoCount: number,
+    ): Promise<RunEnd | Redo> {
+      return await postThroughGate(deps, reportEnd, request, { text, sources }, redoCount);
     },
 
     /** The run works, and the Room sees its agent writing. */
@@ -137,7 +213,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
 
     /**
      * #302, ADR-0057: the Output Checker scores the reply the run posted, in shadow, and records its verdict in the log
-     * of audit. It gets ids only: the reply and its sources are read from the input of the run's `postReply`, in the
+     * of audit. It gets ids only: the reply and its sources are read from the input of the run's post, in the
      * workflow's history, so they enter the history once. A failure on the first attempt is retried; on the last it
      * is recorded, and the workflow goes on as if nothing happened.
      */
@@ -167,9 +243,17 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     /**
      * #37: the run's workflow was cancelled while it worked. What the agent had written enters the Room with the
      * notice, or, with nothing written, the run ends with nothing posted; either way it ends cancelled.
+     *
+     * #305, G5: `permissionsVersion` is the one the generation that wrote `text` began with, never the run's, which an
+     * attempt of G0 Temporal gave up on may still move. A workflow from before `POST_VERSION_PATCH` passes none, and
+     * the run's is taken, as it was.
      */
-    async endCancelledRun(request: RunRequest, text: string): Promise<RunEnd> {
-      const ended = await endCancelledRun(deps, authOf(request), { runId: request.runId, text });
+    async endCancelledRun(request: RunRequest, text: string, permissionsVersion?: number): Promise<RunEnd> {
+      const ended = await endCancelledRun(deps, authOf(request), {
+        runId: request.runId,
+        text,
+        ...(permissionsVersion !== undefined && { permissionsVersion }),
+      });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The cancelled run could not end", ended.error.code);
       await reportEnd(request);
       return { outcome: ended.value.outcome };
@@ -212,7 +296,9 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       const fields = { runId: `run_${request.runId}`, attempt: context.info.attempt };
       // The source of the counter of attempts after the first of the model's turn (#37, observability).
       if (context.info.attempt > 1) deps.logger.info("run model call retried", fields);
-      let { spent, unknownUsageCalls } = leftBy(before);
+      // #305: a redone generation is a new turn, with no heartbeat: it starts from what the run recorded, so the redos
+      // share the run's limits. The greater of the two, as the record of an attempt may lag behind its heartbeat.
+      let { spent, unknownUsageCalls } = atLeast(leftBy(before), await runSpentSoFar(deps, authOf(request), request));
       let spentAt = deps.clock.now().getTime();
       let callOpen = false;
       const details = (now: RunSpent): Heartbeat => ({ ...now, unknownUsageCalls, callOpen });
@@ -301,24 +387,34 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
 }
 
 /**
- * #302: the reply the run posted and the sources it cited from, as the workflow handed them to `postReply`: its
- * history is where the run keeps them (ADR-0035), and the Output Checker's step gets ids only.
+ * #302: the reply the run posted and the sources it cited from, as the workflow handed them to the post: its history is
+ * where the run keeps them (ADR-0035), and the Output Checker's step gets ids only. #305: the post goes through the
+ * gate, and a redone run scheduled one per generation; only the last entered the Room.
  */
 async function postedReplyOf(context: Context): Promise<{ text: string; sources: RetrievedSource[] }> {
   const execution = context.info.workflowExecution;
   if (execution === undefined) throw new Error("The Output Checker's step ran outside a workflow");
   const history = await context.client.workflow.getHandle(execution.workflowId, execution.runId).fetchHistory();
+  let posted: { text: string; sources: RetrievedSource[] } | undefined;
   for (const event of history.events ?? []) {
     const scheduled = event.activityTaskScheduledEventAttributes;
-    if (scheduled?.activityType?.name !== "postReply") continue;
-    const [, text, sources] = (scheduled.input?.payloads ?? []).map((payload) =>
-      defaultPayloadConverter.fromPayload(payload),
-    );
-    // The workflow wrote them, with the types of `postReply`.
-    if (typeof text === "string" && isRetrievedSources(sources)) return { text, sources };
+    const name = scheduled?.activityType?.name;
+    if (name !== "postReply" && name !== "postGatedReply" && name !== "postGatedReplyV2") continue;
+    const input = (scheduled?.input?.payloads ?? []).map((payload) => defaultPayloadConverter.fromPayload(payload));
+    // The workflow wrote them, with the types of each post: `postGatedReplyV2` takes them in one object.
+    const [text, sources] = name === "postGatedReplyV2" ? replyFields(input[1]) : [input[1], input[2]];
+    if (typeof text === "string" && isRetrievedSources(sources)) posted = { text, sources };
   }
-  throw ApplicationFailure.nonRetryable("The run's history has no reply posted with sources", "ReplyNotFound");
+  if (posted === undefined) {
+    throw ApplicationFailure.nonRetryable("The run's history has no reply posted with sources", "ReplyNotFound");
+  }
+  return posted;
 }
+
+const replyFields = (reply: unknown): [unknown, unknown] =>
+  typeof reply === "object" && reply !== null && "text" in reply && "sources" in reply
+    ? [reply.text, reply.sources]
+    : [undefined, undefined];
 
 /** What the model's turn returns for what the domain generated, built small and plain (#18, item 12). */
 function replyOf(generated: Awaited<ReturnType<typeof generateRunReply>>, cost: RunCost): GeneratedReply {
@@ -330,6 +426,7 @@ function replyOf(generated: Awaited<ReturnType<typeof generateRunReply>>, cost: 
   }
   const reply = generated.value;
   if (reply.kind === "limit_reached") return { kind: "limit_reached", limit: reply.limit };
+  if (reply.kind === "permissions_changed") return { kind: "permissions_changed" };
   // Only the signal aborts a reply, and an attempt stopped by it returned before.
   if (reply.kind === "aborted") throw new Error("A reply was aborted with no cancellation and no silent stream");
   const { usage } = reply;
@@ -380,6 +477,21 @@ function leftBy(heartbeat: Heartbeat): { spent: RunSpent; unknownUsageCalls: num
   return {
     spent: { steps, activeMs, costMicroUsd },
     unknownUsageCalls: heartbeat.unknownUsageCalls + (heartbeat.callOpen ? 1 : 0),
+  };
+}
+
+/** Each of what the run spent, the greater of the two. */
+function atLeast(
+  a: { spent: RunSpent; unknownUsageCalls: number },
+  b: { spent: RunSpent; unknownUsageCalls: number },
+): { spent: RunSpent; unknownUsageCalls: number } {
+  return {
+    spent: {
+      steps: Math.max(a.spent.steps, b.spent.steps),
+      activeMs: Math.max(a.spent.activeMs, b.spent.activeMs),
+      costMicroUsd: Math.max(a.spent.costMicroUsd, b.spent.costMicroUsd),
+    },
+    unknownUsageCalls: Math.max(a.unknownUsageCalls, b.unknownUsageCalls),
   };
 }
 

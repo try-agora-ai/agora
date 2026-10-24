@@ -39,6 +39,8 @@ export type RunRecord = {
   outcome: RunOutcome | null;
   /** #233: the run this one repeats, launched by "Try again"; empty for a run a mention asked for. */
   retryOf: string | null;
+  /** #305: the version of the Room's permissions its generation began with; empty for a run begun before #305. */
+  permissionsVersion: number | null;
 };
 
 const runColumns = {
@@ -53,6 +55,7 @@ const runColumns = {
   createdAt: run.createdAt,
   outcome: run.outcome,
   retryOf: run.retryOf,
+  permissionsVersion: run.permissionsVersion,
 };
 
 /** The status of a run row; shared with `workspace-runs.repo.ts`, which reads the same table. */
@@ -177,6 +180,23 @@ export async function transitionRun(
 }
 
 /**
+ * #305, G0: the version of the Room's permissions the run's generation begins with, written again at each one; false
+ * when the run is not in the workspace.
+ */
+export async function recordPermissionsVersion(
+  db: Db,
+  auth: AuthContext,
+  input: { runId: string; permissionsVersion: number },
+): Promise<boolean> {
+  const rows = await db
+    .update(run)
+    .set({ permissionsVersion: input.permissionsVersion })
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, input.runId)))
+    .returning({ id: run.id });
+  return rows.length > 0;
+}
+
+/**
  * Keeps what the run spent at the end of one attempt of its model's turn (#22). `spent` is the run's whole, carried
  * from attempt to attempt by the heartbeat (ADR-0036): it only grows, so `greatest` keeps a late write of an attempt
  * Temporal already gave up on from lowering it. The tokens are this attempt's own, added. The calls whose usage is
@@ -198,6 +218,30 @@ export async function recordRunSpent(
       outputTokens: sql`${run.outputTokens} + ${input.outputTokens}`,
     })
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, input.runId)));
+}
+
+/**
+ * #305: what the run spent so far, as the attempts of its model's turns recorded it (`recordRunSpent`); undefined when
+ * the run is not in the workspace.
+ */
+export async function findRunSpent(
+  db: Db,
+  auth: AuthContext,
+  runId: string,
+): Promise<{ spent: RunSpent; unknownUsageCalls: number } | undefined> {
+  const [row] = await db
+    .select({
+      steps: run.steps,
+      activeMs: run.activeMs,
+      costMicroUsd: run.costMicroUsd,
+      unknownUsageCalls: run.unknownUsageCalls,
+    })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)))
+    .limit(1);
+  if (!row) return undefined;
+  const { unknownUsageCalls, ...spent } = row;
+  return { spent, unknownUsageCalls };
 }
 
 /** A place in the order of runs by when they were asked for, then by id: where a sweep across workspaces stopped. */

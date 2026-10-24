@@ -1,3 +1,4 @@
+export { beginGeneration } from "./begin-generation.ts";
 export { changeRunState } from "./change-run-state.ts";
 export { checkRunReply } from "./check-run-reply.ts";
 export type { RetrievedSource } from "./citations.ts";
@@ -15,5 +16,6 @@ export { reportFinishedRun } from "./report-finished-run.ts";
 export { postMessageAndRequestRuns } from "./request-runs.ts";
 export { retryRun } from "./retry-run.ts";
 export { afterWork, type RunSpent } from "./run-budget.ts";
+export { runSpentSoFar } from "./run-spent.ts";
 export type { RunOutcome } from "./runs.repo.ts";
 export { reportStuckRuns } from "./stuck-runs.ts";
