@@ -1,5 +1,6 @@
 //! A TCP proxy in front of Qdrant's gRPC port that, once armed, holds the next deletion by filter until the test
-//! releases it, while every other request, on the same HTTP/2 connection or another, goes through (#323). It forwards
+//! releases it, or, while set to refuse, ends every connection that carries one (#324), while every other request, on the
+//! same HTTP/2 connection or another, goes through (#323). It forwards
 //! every HEADERS frame in order, so the HPACK state of both ends stays in step, and holds only the DATA frames of the
 //! deletion's stream: Qdrant has the request open and waits for its body.
 
@@ -18,6 +19,7 @@ const DATA: u8 = 0x0;
 pub struct HeldDelete {
     pub url: String,
     armed: Arc<AtomicBool>,
+    refusing: Arc<AtomicBool>,
     held: Arc<Notify>,
     release: Arc<Notify>,
     accept: JoinHandle<()>,
@@ -33,9 +35,11 @@ impl HeldDelete {
         );
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let url = format!("http://{}/", listener.local_addr().expect("address"));
-        let (armed, held, release) = (Arc::default(), Arc::new(Notify::new()), Arc::new(Notify::new()));
+        let (armed, refusing) = (Arc::default(), Arc::default());
+        let (held, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
         let accept = tokio::spawn({
-            let (armed, held, release) = (Arc::clone(&armed), Arc::clone(&held), Arc::clone(&release));
+            let (armed, refusing) = (Arc::clone(&armed), Arc::clone(&refusing));
+            let (held, release) = (Arc::clone(&held), Arc::clone(&release));
             async move {
                 let mut connections = tokio::task::JoinSet::new();
                 while let Ok((client, _)) = listener.accept().await {
@@ -47,6 +51,7 @@ impl HeldDelete {
                     connections.spawn(copy(server_read, client_write));
                     let gate = Gate {
                         armed: Arc::clone(&armed),
+                        refusing: Arc::clone(&refusing),
                         held: Arc::clone(&held),
                         release: Arc::clone(&release),
                     };
@@ -57,6 +62,7 @@ impl HeldDelete {
         Self {
             url,
             armed,
+            refusing,
             held,
             release,
             accept,
@@ -66,6 +72,16 @@ impl HeldDelete {
     /// The next deletion by filter is held.
     pub fn arm(&self) {
         self.armed.store(true, Ordering::SeqCst);
+    }
+
+    /// Every deletion by filter fails until `accept`: the proxy ends the connection that carries it before Qdrant
+    /// reads it. Not only the next one: the Qdrant client sends a request again once on a new connection.
+    pub fn refuse(&self) {
+        self.refusing.store(true, Ordering::SeqCst);
+    }
+
+    pub fn accept(&self) {
+        self.refusing.store(false, Ordering::SeqCst);
     }
 
     /// Returns once a deletion is held.
@@ -88,6 +104,7 @@ impl Drop for HeldDelete {
 
 struct Gate {
     armed: Arc<AtomicBool>,
+    refusing: Arc<AtomicBool>,
     held: Arc<Notify>,
     release: Arc<Notify>,
 }
@@ -207,6 +224,10 @@ async fn forward_client(from: OwnedReadHalf, to: OwnedWriteHalf, gate: Gate) {
             if kind == DATA && holding == Some(stream) {
                 held.extend_from_slice(&frame);
                 continue;
+            }
+            if kind == DATA && is_delete_by_filter(&frame[FRAME_HEADER_LEN..]) && gate.refusing.load(Ordering::SeqCst) {
+                // Dropping both halves toward Qdrant ends the connection; the client sees its stream fail.
+                return;
             }
             if kind == DATA
                 && is_delete_by_filter(&frame[FRAME_HEADER_LEN..])

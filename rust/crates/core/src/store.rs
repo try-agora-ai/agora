@@ -250,7 +250,8 @@ pub async fn record_document_version(
     Ok(())
 }
 
-/// Marks the active document as removed and returns its key, or `None` when there was none (ADR-0024).
+/// Marks the active document as removed and returns its key, or `None` when there was none (ADR-0024). #324: the
+/// same statement records the cleanup of its chunks as pending, so a removal that fails after it does not lose it.
 pub async fn mark_document_removed(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
@@ -258,14 +259,71 @@ pub async fn mark_document_removed(
     external_id: &str,
 ) -> Result<Option<Uuid>, StoreError> {
     sqlx::query_scalar(
-        "UPDATE document SET status = 'removed', removed_at = now(), updated_at = now()
-         WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3 AND status = 'active'
-         RETURNING id",
+        "WITH removed AS (
+           UPDATE document SET status = 'removed', removed_at = now(), updated_at = now()
+           WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3 AND status = 'active'
+           RETURNING id, workspace_id, data_source_id)
+         INSERT INTO pending_index_cleanup (id, workspace_id, data_source_id, document_id)
+         SELECT $4, workspace_id, data_source_id, id FROM removed
+         RETURNING document_id",
     )
     .bind(workspace.uuid())
     .bind(data_source.uuid())
     .bind(external_id)
+    .bind(Uuid::now_v7())
     .fetch_optional(conn)
+    .await
+}
+
+#[derive(sqlx::FromRow)]
+pub struct PendingCleanup {
+    pub id: Uuid,
+    /// The removed row's id, the key of its chunks in Qdrant.
+    pub document_key: Uuid,
+    /// How long the cleanup has waited since the removal marked the row.
+    pub waited_ms: i64,
+}
+
+/// #324: the cleanups still pending for the removed rows of a document, by its source id.
+pub async fn pending_index_cleanups(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+) -> Result<Vec<PendingCleanup>, StoreError> {
+    sqlx::query_as(
+        "SELECT p.id, p.document_id AS document_key,
+                (extract(epoch FROM now() - p.created_at) * 1000)::bigint AS waited_ms
+         FROM pending_index_cleanup p
+         JOIN document d ON d.id = p.document_id AND d.workspace_id = p.workspace_id
+         WHERE p.workspace_id = $1 AND p.data_source_id = $2 AND d.external_id = $3
+         ORDER BY p.id",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(external_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// #324: called once Qdrant confirmed the deletion of the removed row's chunks.
+pub async fn finish_index_cleanup(conn: &mut PgConnection, workspace: WorkspaceId, id: Uuid) -> Result<(), StoreError> {
+    sqlx::query("DELETE FROM pending_index_cleanup WHERE workspace_id = $1 AND id = $2")
+        .bind(workspace.uuid())
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// #324: how many cleanups are pending and the age in seconds of the oldest, across every workspace on purpose: it
+/// feeds two gauges without ids, and reads no document.
+pub async fn dangerously_pending_index_cleanups(pool: &PgPool) -> Result<(i64, f64), StoreError> {
+    sqlx::query_as(
+        "SELECT count(*), coalesce(extract(epoch FROM now() - min(created_at)), 0)::double precision
+         FROM pending_index_cleanup",
+    )
+    .fetch_one(pool)
     .await
 }
 

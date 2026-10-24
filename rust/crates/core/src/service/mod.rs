@@ -13,7 +13,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use opentelemetry::KeyValue;
-use opentelemetry::metrics::{Counter, Histogram};
+use opentelemetry::metrics::{Counter, Gauge, Histogram};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio::sync::Semaphore;
@@ -25,7 +25,7 @@ use crate::extract::ExtractError;
 use crate::ids::{DataSourceId, WorkspaceId};
 use crate::index::{ChunkIndex, IndexError};
 use crate::split::{SplitError, Tokenizer};
-use crate::store::StoreError;
+use crate::store::{self, StoreError};
 
 #[derive(Debug)]
 pub enum CoreError {
@@ -110,6 +110,8 @@ pub struct Core {
     extraction_failures: Counter<u64>,
     revision_divergences: Counter<u64>,
     revision_repairs: Counter<u64>,
+    pending_cleanups: Gauge<u64>,
+    oldest_pending_cleanup: Gauge<f64>,
     /// Extractions running at once: each holds a file of up to 50 MB and what its reader makes of it.
     extractions: Arc<Semaphore>,
 }
@@ -148,6 +150,15 @@ impl Core {
             .u64_counter("core.revision.repairs")
             .with_description("Writes that put back the published revision's chunks or removed the others (#323)")
             .build();
+        let pending_cleanups = opentelemetry::global::meter("agora-core")
+            .u64_gauge("core.index_cleanup.pending")
+            .with_description("Removed documents whose chunks Qdrant has not confirmed deleted yet (#324)")
+            .build();
+        let oldest_pending_cleanup = opentelemetry::global::meter("agora-core")
+            .f64_gauge("core.index_cleanup.oldest_age")
+            .with_unit("s")
+            .with_description("How long the oldest pending cleanup of a removed document has waited (#324)")
+            .build();
         Ok(Self {
             pool,
             index,
@@ -159,6 +170,8 @@ impl Core {
             extraction_failures,
             revision_divergences,
             revision_repairs,
+            pending_cleanups,
+            oldest_pending_cleanup,
             extractions: Arc::new(Semaphore::new(EXTRACTIONS_AT_ONCE)),
         })
     }
@@ -189,6 +202,18 @@ impl Core {
             kind,
             "revision repaired in the index"
         );
+    }
+
+    /// #324: measured when a removal marks a document or a cleanup ends, finished or failed; between two, the age is
+    /// the one measured last.
+    async fn measure_pending_cleanups(&self) {
+        match store::dangerously_pending_index_cleanups(&self.pool).await {
+            Ok((pending, oldest_age)) => {
+                self.pending_cleanups.record(u64::try_from(pending).unwrap_or(0), &[]);
+                self.oldest_pending_cleanup.record(oldest_age, &[]);
+            }
+            Err(error) => tracing::warn!(error = %CoreError::from(error), "pending cleanups not measured"),
+        }
     }
 
     pub fn collection(&self) -> &str {

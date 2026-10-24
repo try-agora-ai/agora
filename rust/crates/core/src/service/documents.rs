@@ -67,7 +67,18 @@ impl Core {
         request: UpsertDocumentRequest,
     ) -> Result<UpsertDocumentResponse, CoreError> {
         let (workspace, data_source, version) = (request.workspace_id, request.data_source_id, request.version);
-        if superseded(conn, workspace, data_source, &request.document_id, version).await? {
+        let superseded = superseded(conn, workspace, data_source, &request.document_id, version).await?;
+        // #324: a removal of the document that failed before its cleanup left its chunks; the restored document has
+        // another key, which the cleanup does not reach. Before the write: a write whose connection ends during its
+        // own cleanup in Qdrant has published, and answers so (#323).
+        let cleanups = self
+            .finish_index_cleanups(conn, workspace, data_source, &request.document_id)
+            .await;
+        if !matches!(cleanups, Ok(0)) {
+            self.measure_pending_cleanups().await;
+        }
+        cleanups?;
+        if superseded {
             tracing::Span::current().record("superseded", true);
             return Ok(UpsertDocumentResponse {
                 document_id: request.document_id,
@@ -250,6 +261,7 @@ impl Core {
         store::lock_document(&mut conn, workspace, data_source, &request.document_id).await?;
         let result = self.remove_in_order(&mut conn, request).await;
         let _ = sqlx::Connection::close(conn).await;
+        self.measure_pending_cleanups().await;
         result
     }
 
@@ -259,25 +271,54 @@ impl Core {
         request: RemoveDocumentRequest,
     ) -> Result<RemoveDocumentResponse, CoreError> {
         let (workspace, data_source) = (request.workspace_id, request.data_source_id);
-        if superseded(conn, workspace, data_source, &request.document_id, request.version).await? {
+        let external_id = request.document_id.as_str();
+        if superseded(conn, workspace, data_source, external_id, request.version).await? {
+            // #324: the repetition of a removal that failed before its cleanup may arrive after a newer write.
+            self.finish_index_cleanups(conn, workspace, data_source, external_id)
+                .await?;
             return Ok(RemoveDocumentResponse {
                 removed: false,
                 superseded: true,
             });
         }
-        let removed = store::mark_document_removed(conn, workspace, data_source, &request.document_id).await?;
+        // Postgres first: from here on the search drops the document's chunks, even if Qdrant fails below, and the
+        // cleanup of its chunks stays pending until Qdrant confirms it (#324).
+        let removed = store::mark_document_removed(conn, workspace, data_source, external_id).await?;
         // Kept even when there was no document: an older upsert that arrives after this removal stays out.
         if let Some(version) = request.version {
-            store::record_document_version(conn, workspace, data_source, &request.document_id, version).await?;
+            store::record_document_version(conn, workspace, data_source, external_id, version).await?;
         }
-        // Postgres first: from here on the search drops the document's chunks, even if Qdrant fails below.
-        if let Some(key) = removed {
-            self.index.delete_document(workspace, key).await?;
-        }
+        self.finish_index_cleanups(conn, workspace, data_source, external_id)
+            .await?;
         Ok(RemoveDocumentResponse {
             removed: removed.is_some(),
             superseded: false,
         })
+    }
+
+    /// #324: deletes from Qdrant the chunks of the document's removed rows whose cleanup is pending, this removal's
+    /// and any an earlier one left when it failed after marking its row, under the document's lock. Each cleanup is
+    /// finished only once Qdrant confirmed it, so a failure here leaves it pending for the next write.
+    async fn finish_index_cleanups(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        workspace: WorkspaceId,
+        data_source: DataSourceId,
+        external_id: &str,
+    ) -> Result<usize, CoreError> {
+        let pending = store::pending_index_cleanups(conn, workspace, data_source, external_id).await?;
+        for cleanup in &pending {
+            self.index.delete_document(workspace, cleanup.document_key).await?;
+            store::finish_index_cleanup(conn, workspace, cleanup.id).await?;
+            tracing::info!(
+                workspace_id = %workspace,
+                data_source_id = %data_source,
+                document_key = %cleanup.document_key,
+                waited_ms = cleanup.waited_ms,
+                "index cleanup finished"
+            );
+        }
+        Ok(pending.len())
     }
 }
 
