@@ -47,6 +47,8 @@ it("the histories of the queue and of a run's endings are recorded with and with
     "agent-queue-continued",
     ...before37.slice(0, 1),
     "agent-run-cancelled",
+    // #308: a reply citing outside the Room's slices at every post, past the redos, ending held_by_gate.
+    "agent-run-citation-held",
     ...before37.slice(1, 3),
     // #305: redone twice, before a tool and at the post, then posted; and redone past the redos, ending failed.
     "agent-run-permissions-changed",
@@ -65,6 +67,13 @@ it("the histories of the queue and of a run's endings are recorded with and with
     // #305: the runs' workflow as development had it before `patched("permissions-gate-305")`, #302's step included,
     // kept replaying.
     ...modes.flatMap((mode) => before305.map((name) => `before-305/${mode}/${name}.json`)),
+    // #308: the runs' workflow as development had it before `patched("citation-gate-308")`: the posts by
+    // `postGatedReplyV2` and the redos begun by `beginGeneration`, kept replaying.
+    ...modes.flatMap((mode) =>
+      ["permissions-changed", "permissions-redone", "posted-cited", "posted"].map(
+        (name) => `before-308/${mode}/agent-run-${name}.json`,
+      ),
+    ),
     // #37: the runs' workflow as development had it before #37's `patched("run-outcomes-37")`, kept replaying.
     ...["agent-run-cancelled", "agent-run-model-refused", "agent-run-posted"].map(
       (name) => `before-37/development-89e301b/${name}.json`,

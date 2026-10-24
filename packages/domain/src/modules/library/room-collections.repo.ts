@@ -146,3 +146,29 @@ export async function markRoomCollectionRemoved(
     .returning({ id: roomCollection.id });
   return rows.length > 0;
 }
+
+/**
+ * #308, G4: the active Collections linked to the Room, their rows held in share mode until the transaction ends, after
+ * the Room's row (ADR-0026, order of locks). A change of a Collection's items holds its row for update first
+ * (`holdCollectionForChange`), so the post that holds them and that change take turns: the post reads the items as
+ * the change left them, or the change waits for the post.
+ */
+export async function holdRoomCollections(tx: Tx, auth: AuthContext, roomId: string): Promise<void> {
+  await tx
+    .select({ id: collection.id })
+    .from(collection)
+    .innerJoin(
+      roomCollection,
+      and(eq(roomCollection.workspaceId, collection.workspaceId), eq(roomCollection.collectionId, collection.id)),
+    )
+    .where(
+      and(
+        inWorkspace(collection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        eq(collection.status, "active"),
+      ),
+    )
+    .orderBy(asc(collection.id))
+    .for("share", { of: collection });
+}

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { collectionInRoom } from "../../testing/library.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { listRoomEvents } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
@@ -39,9 +40,17 @@ const memo: RetrievedSource = {
   dataSourceId: DATA_SOURCE,
 };
 
-/** Ada's Room with Atlas and a run of her request, working: the model's turn is over. */
+/**
+ * Ada's Room with Atlas and a run of her request, working: the model's turn is over. The Room has a Collection of the
+ * whole data source the sources come from: the gate posts only citations its slices cover (#308).
+ */
 async function workingRun(deps: TestDeps) {
   const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  await collectionInRoom(deps, owner, roomId, {
+    name: "Acme",
+    source: { name: "Acme Notion", kind: "notion", id: DATA_SOURCE },
+    documents: [],
+  });
   const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!queued) throw new Error("no run was queued");
   const working = await changeRunState(deps, owner, { runId: queued.runId, status: "working" });

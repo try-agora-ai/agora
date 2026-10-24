@@ -4,11 +4,14 @@ export { addRoomMember } from "./add-room-member.ts";
 export { appendEvent } from "./append-event.ts";
 export {
   findAccessRequest,
+  type GateEntry,
   holdAccessRequest,
   insertAccessEntry,
   insertAccessRequest,
+  insertGateEntry,
   insertOutputCheckEntry,
   listAccessEntries,
+  listGateEntries,
   listOutputCheckEntries,
   type OutputCheckEntry,
 } from "./audit.repo.ts";

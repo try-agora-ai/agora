@@ -23,6 +23,11 @@ export type RetrievedSource = {
    * in the sources of a reply generated before #307, which a post scheduled then may still carry.
    */
   collectionIds?: string[];
+  /**
+   * #308, G4: the nodes the document descends from, itself first, as the Core returned them: what the post checks the
+   * citation against the Room's slices with. Absent in the sources of a reply generated before #308.
+   */
+  parents?: string[];
 };
 
 /**
@@ -69,8 +74,8 @@ export function citeSources(
       if (number === undefined) {
         number = citations.length + 1;
         numbers.set(ref, number);
-        // #307: the Collections a chunk came from stay on the run, not in the Room's event.
-        const { ref: _ref, collectionIds: _collectionIds, ...rest } = source;
+        // #307: the Collections a chunk came from stay on the run, not in the Room's event; #308: its parents too.
+        const { ref: _ref, collectionIds: _collectionIds, parents: _parents, ...rest } = source;
         citations.push({ number, ...rest });
       }
       if (!kept.includes(number)) kept.push(number);

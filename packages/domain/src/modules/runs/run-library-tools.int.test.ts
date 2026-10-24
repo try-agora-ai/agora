@@ -105,7 +105,8 @@ it("a run in a Room with a Collection is told to search before stating anything 
 });
 
 // fails if: a Room with a Collection does not offer search_library, the instructions do not say how to cite, or the
-// chunk the reply marks does not come back with the reply, under its ref and labelled with its Collection (#307)
+// chunk the reply marks does not come back with the reply, under its ref and labelled with its Collection (#307) and
+// with the nodes its document descends from (#308)
 it("a run in a Room with a Collection offers search_library, and the chunk the reply marks comes back with it", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, runId } = await queuedRun(deps);
@@ -132,6 +133,7 @@ it("a run in a Room with a Collection offers search_library, and the chunk the r
       documentId: "page-launch-plan",
       dataSourceId,
       collectionIds: [collectionId],
+      parents: ["page-launch-plan"],
     },
   ]);
 });
