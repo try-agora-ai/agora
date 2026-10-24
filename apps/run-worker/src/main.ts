@@ -14,7 +14,7 @@ import {
   reportStuckRuns,
   systemClock,
 } from "@agora/domain";
-import { exportLog, shutdownTelemetry, traceFields } from "@agora/telemetry";
+import { exportLog, shutdownTelemetry, traceFields, traceHeaders } from "@agora/telemetry";
 import { NativeConnection } from "@temporalio/worker";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createRunWorker, workflowsPath } from "./worker.ts";
@@ -50,8 +50,8 @@ const deps = {
   clock: systemClock,
   logger,
   agentRuntime: createPiAgentRuntime({ apiKey: config.openai.apiKey, baseUrl: config.openai.baseUrl }),
-  // #250: the agent's search in the Room's Collections.
-  libraryIndex: createCoreLibraryIndex(config.core),
+  // #250: the agent's search in the Room's Collections; #332: in the run's trace, with its id.
+  libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
   // #302: the Output Checker in shadow, on the same provider and key as the agents' model; off without its model.
   ...(config.outputCheckerModel !== undefined && {
     outputChecker: createOpenAiOutputChecker({

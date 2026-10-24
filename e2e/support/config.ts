@@ -10,6 +10,11 @@ export type StackInfo = {
   webUrl: string;
   /** Where the spec changes the fake Notion while the Connectors keep it in sync (#261). */
   sourcesControlUrl: string;
+  /**
+   * Where the Core sends its spans, on 127.0.0.1 (#332): nothing listens there until a spec starts its receiver on
+   * this port, so the Core's spans before that are dropped.
+   */
+  coreTelemetryPort: number;
   /** The environment of the run worker, except where its model provider is: the test starts the worker. */
   workerEnv: Record<string, string>;
 };

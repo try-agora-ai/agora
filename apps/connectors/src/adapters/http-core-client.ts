@@ -1,7 +1,13 @@
 import { CoreContract } from "@agora/contracts";
 import type { CoreClient, CoreFailureCode, ExtractFailureCode } from "../ports/core-client.ts";
 
-export type HttpCoreClientOptions = { url: string; token: string; timeoutMs: number };
+export type HttpCoreClientOptions = {
+  url: string;
+  token: string;
+  timeoutMs: number;
+  /** #332: the headers that carry the caller's trace to the Core at the moment of each call (`traceHeaders`). */
+  traceHeaders?: () => Record<string, string>;
+};
 
 /**
  * The Core's internal API over HTTP (ADR-0042), with the Connectors' token. The bodies are checked against the types
@@ -15,7 +21,11 @@ export function createHttpCoreClient(options: HttpCoreClientOptions): CoreClient
       try {
         response = await fetch(`${base}/v1/documents`, {
           method: "POST",
-          headers: { authorization: `Bearer ${options.token}`, "content-type": "application/json" },
+          headers: {
+            ...options.traceHeaders?.(),
+            authorization: `Bearer ${options.token}`,
+            "content-type": "application/json",
+          },
           body: JSON.stringify(CoreContract.UpsertDocumentRequest.parse(request)),
           signal: AbortSignal.timeout(options.timeoutMs),
         });
@@ -38,7 +48,11 @@ export function createHttpCoreClient(options: HttpCoreClientOptions): CoreClient
       try {
         response = await fetch(`${base}/v1/documents/remove`, {
           method: "POST",
-          headers: { authorization: `Bearer ${options.token}`, "content-type": "application/json" },
+          headers: {
+            ...options.traceHeaders?.(),
+            authorization: `Bearer ${options.token}`,
+            "content-type": "application/json",
+          },
           body: JSON.stringify(CoreContract.RemoveDocumentRequest.parse(request)),
           signal: AbortSignal.timeout(options.timeoutMs),
         });
@@ -60,7 +74,11 @@ export function createHttpCoreClient(options: HttpCoreClientOptions): CoreClient
         // The file as it was sent, its type in the query: a JSON body would grow it by a third (ADR-0042).
         response = await fetch(`${base}/v1/extract?${new URLSearchParams({ kind })}`, {
           method: "POST",
-          headers: { authorization: `Bearer ${options.token}`, "content-type": "application/octet-stream" },
+          headers: {
+            ...options.traceHeaders?.(),
+            authorization: `Bearer ${options.token}`,
+            "content-type": "application/octet-stream",
+          },
           body: new Uint8Array(bytes),
           signal: AbortSignal.timeout(options.timeoutMs),
         });
