@@ -17,6 +17,7 @@ import {
   nodesByNodeId,
   requeueNodes,
 } from "./sync.repo.ts";
+import { ConnectorMoved, syncRead } from "./watched-api.ts";
 
 // #252: the incremental cycle of a synced Notion connector. Without webhooks (epic #2), the cycle asks Notion for the
 // pages edited since its cursor, the most recent first, and puts back on the sync's work list those inside the
@@ -62,7 +63,7 @@ export async function findNotionChanges(
   if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
   const startedAt = deps.clock.now();
   const since = row.changesSince ?? startedAt;
-  const notion = await notionFor(deps, row);
+  const notion = await notionFor(deps, row, syncRead(input));
   if (!notion.ok) {
     if (notion.error.code !== "credential_invalid") return notion;
     return { ok: true, value: await pausedFor(deps, row, "credential_invalid") };
@@ -103,6 +104,7 @@ export async function findNotionChanges(
       return [{ nodeId, kind: "page" as const, parents }];
     });
   } catch (error) {
+    if (error instanceof ConnectorMoved) return { ok: true, value: "superseded" };
     if (!(error instanceof NotionApiError)) throw error;
     if (error.code === "unauthorized") return { ok: true, value: await pausedFor(deps, row, "provider_unauthorized") };
     return notionInterruption(error);

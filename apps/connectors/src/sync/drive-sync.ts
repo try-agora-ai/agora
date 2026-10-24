@@ -22,6 +22,7 @@ import {
   queueDriveNodes,
 } from "./drive.repo.ts";
 import { type ConnectorRow, findConnector, finishConnectorSync, lockSyncOwner } from "./sync.repo.ts";
+import { ConnectorMoved, type ReadOwner, syncRead, watched } from "./watched-api.ts";
 
 // #253: the initial load of a Google Drive connector, one batch of its work list at a time, as Notion's (ADR-0049). A
 // shared drive or a folder is read with what it holds, and a file with its text; its document goes on the upsert
@@ -72,15 +73,17 @@ export function driveInterruption(
 
 /**
  * Drive's API with the access token of the connector's credential, read from the vault for each batch: the vault
- * renews it, and nothing of it is kept. `credential_invalid` is the vault's answer for a credential Google no longer
- * takes, or one that is gone.
+ * renews it, and nothing of it is kept. Each call waits for the connector to say the read is still `owner`'s, and throws
+ * `ConnectorMoved` otherwise (#316). `credential_invalid` is the vault's answer for a credential Google no longer takes,
+ * or one that is gone.
  */
 export async function driveFor(
-  deps: Pick<Deps, "vault" | "drive">,
+  deps: Pick<Deps, "db" | "vault" | "drive">,
   row: ConnectorRow,
+  owner: ReadOwner,
 ): Promise<{ ok: true; value: DriveApi } | { ok: false; error: SyncFailure }> {
   const token = await deps.vault.accessToken(row.workspaceId, row.credentialId);
-  if (token.ok) return { ok: true, value: deps.drive(token.value) };
+  if (token.ok) return { ok: true, value: watched(deps, owner, deps.drive(token.value)) };
   if (token.error.code === "vault_unavailable")
     return { ok: false, error: { code: "vault_unavailable", retryable: true } };
   return { ok: false, error: { code: "credential_invalid", retryable: false } };
@@ -233,7 +236,7 @@ export async function syncDriveBatch(
   if (nodes.length === 0) return { ok: true, value: "done" };
   // Until an Owner reconnects, the batch does not ask the vault again for a credential it knows does not work.
   if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
-  const drive = await driveFor(deps, row);
+  const drive = await driveFor(deps, row, syncRead(input));
   if (!drive.ok) {
     if (drive.error.code !== "credential_invalid") return drive;
     return { ok: true, value: await pauseFor(deps, row, "credential_invalid") };
@@ -244,6 +247,7 @@ export async function syncDriveBatch(
       if (synced === "superseded") return { ok: true, value: "superseded" };
       if (synced !== "done") return { ok: false, error: { code: synced.retry, retryable: true } };
     } catch (error) {
+      if (error instanceof ConnectorMoved) return { ok: true, value: "superseded" };
       if (!(error instanceof DriveApiError)) throw error;
       if (error.code === "not_found") {
         const owned = await asOwner(deps, node, (tx) =>

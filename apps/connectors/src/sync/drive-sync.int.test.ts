@@ -463,3 +463,38 @@ it("a Connection removed during a batch reads nothing more of Drive (#316)", asy
   expect(callsAfterTheRemoval).toBe(callsAfterTheBatch);
   expect(core.removedDataSources).toEqual([toPublicId("dataSource", dataSourceId)]);
 });
+
+// fails if: the read of a folder goes on asking Drive for its children after the removal of its Connection answered
+it("a Connection removed while a folder is read asks Drive for nothing more once the removal answered (#316)", async () => {
+  let removal: Response | undefined;
+  let callsAtTheRemoval = 0;
+  const { deps, syncs } = await service({
+    wrap: (api) => ({
+      ...api,
+      // The Owner removes the Connection once Drive gave the folder, before its children are listed.
+      file: async (fileId) => {
+        const file = await api.file(fileId);
+        if (removal === undefined) {
+          removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+            method: "POST",
+            headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+            body: JSON.stringify({
+              workspace_id: toPublicId("workspace", workspaceId),
+              connection_id: toPublicId("connection", connectorId),
+              data_source_id: toPublicId("dataSource", dataSourceId),
+            }),
+          });
+          callsAtTheRemoval = drive.calls.length;
+        }
+        return file;
+      },
+    }),
+  });
+  const sync = await select(deps, syncs, [handbook]);
+
+  const batch = await syncDriveBatch(deps, sync);
+
+  expect(removal?.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(drive.calls.slice(callsAtTheRemoval)).toEqual([]);
+});

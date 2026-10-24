@@ -24,6 +24,7 @@ import {
   settleRemoval,
   sweepCandidates,
 } from "./sync.repo.ts";
+import { ConnectorMoved, syncRead } from "./watched-api.ts";
 
 // #252: the sweep of a synced Notion connector. Without webhooks (epic #2), nothing tells the Connectors that a page
 // was deleted, put in the trash, unshared with the integration or moved out of the selection: the sweep asks Notion
@@ -184,7 +185,7 @@ export async function sweepNotionBatch(
   if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
   const nodes = await sweepCandidates(deps.db, row.workspaceId, row.id, parseCursor(input.after), BATCH_SIZE);
   if (nodes.length === 0) return { ok: true, value: { next: null, checked: 0, removed: 0, startedAtMs } };
-  const notion = await notionFor(deps, row);
+  const notion = await notionFor(deps, row, syncRead(input));
   if (!notion.ok) {
     if (notion.error.code !== "credential_invalid") return notion;
     return { ok: true, value: await pausedFor(deps, row, "credential_invalid") };
@@ -197,6 +198,7 @@ export async function sweepNotionBatch(
     try {
       fate = await fateOf(deps, notion.value, row, node);
     } catch (error) {
+      if (error instanceof ConnectorMoved) return { ok: true, value: "superseded" };
       if (!(error instanceof NotionApiError)) throw error;
       if (error.code === "unauthorized")
         return { ok: true, value: await pausedFor(deps, row, "provider_unauthorized") };
