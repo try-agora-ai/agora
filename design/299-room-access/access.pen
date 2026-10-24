@@ -1,0 +1,1863 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "rJnnH",
+      "x": 0,
+      "y": 0,
+      "name": "Room / Add people / Missing access · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "KxZp6",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "iKNzG",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "i1aVNR",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "P1WMnY",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "SXQYE",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "hSnfA",
+                      "name": "Room item / general",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rYOGE",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "b2xP7o",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "general",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Nw6uq",
+                      "name": "Room item / launch-plan",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "QU1sX",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "jPoce",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "launch-plan",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GnXiW",
+                      "name": "Room item / research",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "gF2Av",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ImAlR",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "research",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "BDsiJ",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "CgTYH",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "T0Lb1",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Avatar",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "CD"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "zHVs7",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Carla Dias",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "zOeBx",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "E8mgj",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "P8eO8",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-yes-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-yes-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-yes-online-no-members": {
+                      "type": "frame",
+                      "id": "vxEUB",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "n8dW2",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Collections",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "layers",
+                              "name": "Icon / Lucide / layers",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        },
+                        {
+                          "id": "NeQtz",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "fill": "$agora:color/secondary",
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "y0ukM",
+                  "name": "Conversation",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "rIzGl",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch review is on Thursday. Who else should be in here?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "XNACr",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Carla Dias",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "I'll add Diego and Bruno, they own the pricing part."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "CD"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "v5T8IO",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "TdEHb",
+              "name": "Separator",
+              "width": 1,
+              "height": "fill_container",
+              "fill": "$agora:color/border"
+            },
+            {
+              "type": "frame",
+              "id": "M5UCic",
+              "name": "Members panel",
+              "width": 344,
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "JpQQu",
+                  "type": "ref",
+                  "ref": "agora:side-panel-header-members",
+                  "name": "Side panel header"
+                },
+                {
+                  "id": "jguAA",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Add people",
+                  "descendants": {
+                    "agora:button-outline-leading": {
+                      "enabled": true,
+                      "icon": "user-plus",
+                      "name": "Icon / Lucide / user-plus"
+                    },
+                    "agora:button-outline-label": {
+                      "content": "Add people"
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "k9jkI8",
+                  "name": "Members",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "IxH2W",
+                      "type": "ref",
+                      "ref": "agora:member-row-default",
+                      "name": "Carla Dias",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:member-row-default-avatar/agora:avatar-person-initials": {
+                          "content": "CD"
+                        },
+                        "agora:member-row-default-name": {
+                          "content": "Carla Dias (you)"
+                        },
+                        "agora:member-row-default-role": {
+                          "content": "Admin"
+                        },
+                        "agora:member-row-default-menu": {
+                          "enabled": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "vuUFe",
+                      "type": "ref",
+                      "ref": "agora:member-row-default",
+                      "name": "Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:member-row-default-avatar/agora:avatar-person-initials": {
+                          "content": "AS"
+                        },
+                        "agora:member-row-default-name": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:member-row-default-role": {
+                          "content": "Member"
+                        },
+                        "agora:member-row-default-menu": {
+                          "enabled": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "ZkfBC",
+          "x": 0,
+          "y": 0,
+          "name": "Scrim",
+          "opacity": 0.5,
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/foreground"
+        },
+        {
+          "id": "wjXEY",
+          "type": "ref",
+          "ref": "agora:dialog-form-medium-default",
+          "name": "Dialog",
+          "x": 440,
+          "y": 110,
+          "descendants": {
+            "agora:dialog-form-medium-default-title": {
+              "content": "Add people"
+            },
+            "agora:dialog-form-medium-default-description": {
+              "content": "Add members to launch-plan."
+            },
+            "agora:dialog-form-medium-default-body": {
+              "type": "frame",
+              "id": "X6cJx",
+              "name": "Body",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "C3EtNy",
+                  "type": "ref",
+                  "ref": "agora:form-field-default",
+                  "name": "Search",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:form-field-default-label": {
+                      "content": "Search"
+                    },
+                    "agora:form-field-default-value": {
+                      "content": "Search people by name or email"
+                    },
+                    "agora:form-field-default-message": {
+                      "content": "Only admins can add members. Everyone added sees the whole conversation."
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "Hsycn",
+                  "name": "People",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Z3dOhy",
+                      "name": "Label",
+                      "fill": "$agora:color/muted-foreground",
+                      "content": "PEOPLE IN ACME WORKSPACE",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "yOJQI",
+                      "name": "Requirement",
+                      "fill": "$agora:color/muted-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "launch-plan uses Product docs and Sales playbook. Only people with access to both can join.",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "id": "NinUj",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-checked",
+                      "name": "Diego Rocha",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-checked-avatar/agora:avatar-person-initials": {
+                          "content": "DR"
+                        },
+                        "agora:candidate-row-checked-name": {
+                          "content": "Diego Rocha"
+                        },
+                        "agora:candidate-row-checked-email": {
+                          "content": "diego@acme.com"
+                        }
+                      }
+                    },
+                    {
+                      "id": "Gn4bt",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-unchecked",
+                      "name": "Elisa Prado",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-unchecked-avatar/agora:avatar-person-initials": {
+                          "content": "EP"
+                        },
+                        "agora:candidate-row-unchecked-name": {
+                          "content": "Elisa Prado"
+                        },
+                        "agora:candidate-row-unchecked-email": {
+                          "content": "elisa@acme.com"
+                        }
+                      }
+                    },
+                    {
+                      "id": "iNRCr",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-missing-access",
+                      "name": "Bruno Lima",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-missing-access-avatar/agora:avatar-person-initials": {
+                          "content": "BL"
+                        },
+                        "agora:candidate-row-missing-access-name": {
+                          "content": "Bruno Lima"
+                        },
+                        "agora:candidate-row-missing-access-email": {
+                          "content": "bruno@acme.com"
+                        },
+                        "agora:candidate-row-missing-access-missing-text": {
+                          "content": "No access to Sales playbook"
+                        }
+                      }
+                    },
+                    {
+                      "id": "ElvLC",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-missing-access",
+                      "name": "Hugo Martins",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-missing-access-avatar/agora:avatar-person-initials": {
+                          "content": "HM"
+                        },
+                        "agora:candidate-row-missing-access-name": {
+                          "content": "Hugo Martins"
+                        },
+                        "agora:candidate-row-missing-access-email": {
+                          "content": "hugo@acme.com"
+                        },
+                        "agora:candidate-row-missing-access-missing-text": {
+                          "content": "No access to Product docs and Sales playbook"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "agora:dialog-form-medium-default-primary/agora:button-default-label": {
+              "content": "Add 1 member"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "NwYqs",
+      "x": 1600,
+      "y": 0,
+      "name": "Room / Add people / Access requested · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "F227Rt",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "j8LBA",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "lAHTG",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "LVbKX",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "wRjHd",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "O20eQE",
+                      "name": "Room item / general",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "pmknT",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "zq4D0",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "general",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ArkeW",
+                      "name": "Room item / launch-plan",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Ul9cC",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "E5IR9d",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "launch-plan",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "L17jgk",
+                      "name": "Room item / research",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "z4ylcE",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "fVf7Q",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "research",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "x50avp",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "v0kfn",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "JHqBi",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Avatar",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "CD"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "F17A4",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Carla Dias",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "f1G3D",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "k13bN",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "fZFGF",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-yes-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-yes-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-yes-online-no-members": {
+                      "type": "frame",
+                      "id": "qt3pB",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "Ch3x9",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Collections",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "layers",
+                              "name": "Icon / Lucide / layers",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        },
+                        {
+                          "id": "vVvGg",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "fill": "$agora:color/secondary",
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "RtFez",
+                  "name": "Conversation",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "I9Pkg",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch review is on Thursday. Who else should be in here?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "hk7EY",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Carla Dias",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "I'll add Diego and Bruno, they own the pricing part."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "CD"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "mpd6W",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "p64179",
+              "name": "Separator",
+              "width": 1,
+              "height": "fill_container",
+              "fill": "$agora:color/border"
+            },
+            {
+              "type": "frame",
+              "id": "i4Lc8",
+              "name": "Members panel",
+              "width": 344,
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "Pq6ht",
+                  "type": "ref",
+                  "ref": "agora:side-panel-header-members",
+                  "name": "Side panel header"
+                },
+                {
+                  "id": "DfBI2",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Add people",
+                  "descendants": {
+                    "agora:button-outline-leading": {
+                      "enabled": true,
+                      "icon": "user-plus",
+                      "name": "Icon / Lucide / user-plus"
+                    },
+                    "agora:button-outline-label": {
+                      "content": "Add people"
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "R0aPpB",
+                  "name": "Members",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "uAUGp",
+                      "type": "ref",
+                      "ref": "agora:member-row-default",
+                      "name": "Carla Dias",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:member-row-default-avatar/agora:avatar-person-initials": {
+                          "content": "CD"
+                        },
+                        "agora:member-row-default-name": {
+                          "content": "Carla Dias (you)"
+                        },
+                        "agora:member-row-default-role": {
+                          "content": "Admin"
+                        },
+                        "agora:member-row-default-menu": {
+                          "enabled": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "y3rUMc",
+                      "type": "ref",
+                      "ref": "agora:member-row-default",
+                      "name": "Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:member-row-default-avatar/agora:avatar-person-initials": {
+                          "content": "AS"
+                        },
+                        "agora:member-row-default-name": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:member-row-default-role": {
+                          "content": "Member"
+                        },
+                        "agora:member-row-default-menu": {
+                          "enabled": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "hSM6r",
+          "x": 0,
+          "y": 0,
+          "name": "Scrim",
+          "opacity": 0.5,
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/foreground"
+        },
+        {
+          "id": "aksqi",
+          "type": "ref",
+          "ref": "agora:dialog-form-medium-default",
+          "name": "Dialog",
+          "x": 440,
+          "y": 80,
+          "descendants": {
+            "agora:dialog-form-medium-default-title": {
+              "content": "Add people"
+            },
+            "agora:dialog-form-medium-default-description": {
+              "content": "Add members to launch-plan."
+            },
+            "agora:dialog-form-medium-default-body": {
+              "type": "frame",
+              "id": "q031t9",
+              "name": "Body",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "LvYBO",
+                  "type": "ref",
+                  "ref": "agora:form-field-default",
+                  "name": "Search",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:form-field-default-label": {
+                      "content": "Search"
+                    },
+                    "agora:form-field-default-value": {
+                      "content": "Search people by name or email"
+                    },
+                    "agora:form-field-default-message": {
+                      "content": "Only admins can add members. Everyone added sees the whole conversation."
+                    }
+                  }
+                },
+                {
+                  "id": "SAJ2r",
+                  "type": "ref",
+                  "ref": "agora:notice-info",
+                  "name": "Notice",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:notice-info-text": {
+                      "content": "We emailed the Owners. Bruno Lima can join once they have access to Sales playbook."
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "o0dAP",
+                  "name": "People",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rpdnJ",
+                      "name": "Label",
+                      "fill": "$agora:color/muted-foreground",
+                      "content": "PEOPLE IN ACME WORKSPACE",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "HV6mn",
+                      "name": "Requirement",
+                      "fill": "$agora:color/muted-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "launch-plan uses Product docs and Sales playbook. Only people with access to both can join.",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "id": "ATDAO",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-checked",
+                      "name": "Diego Rocha",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-checked-avatar/agora:avatar-person-initials": {
+                          "content": "DR"
+                        },
+                        "agora:candidate-row-checked-name": {
+                          "content": "Diego Rocha"
+                        },
+                        "agora:candidate-row-checked-email": {
+                          "content": "diego@acme.com"
+                        }
+                      }
+                    },
+                    {
+                      "id": "I5trHx",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-unchecked",
+                      "name": "Elisa Prado",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-unchecked-avatar/agora:avatar-person-initials": {
+                          "content": "EP"
+                        },
+                        "agora:candidate-row-unchecked-name": {
+                          "content": "Elisa Prado"
+                        },
+                        "agora:candidate-row-unchecked-email": {
+                          "content": "elisa@acme.com"
+                        }
+                      }
+                    },
+                    {
+                      "id": "rmXPl",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-requested",
+                      "name": "Bruno Lima",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-requested-avatar/agora:avatar-person-initials": {
+                          "content": "BL"
+                        },
+                        "agora:candidate-row-requested-name": {
+                          "content": "Bruno Lima"
+                        },
+                        "agora:candidate-row-requested-email": {
+                          "content": "bruno@acme.com"
+                        },
+                        "agora:candidate-row-requested-missing-text": {
+                          "content": "No access to Sales playbook"
+                        }
+                      }
+                    },
+                    {
+                      "id": "BtgeU",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-missing-access",
+                      "name": "Hugo Martins",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-missing-access-avatar/agora:avatar-person-initials": {
+                          "content": "HM"
+                        },
+                        "agora:candidate-row-missing-access-name": {
+                          "content": "Hugo Martins"
+                        },
+                        "agora:candidate-row-missing-access-email": {
+                          "content": "hugo@acme.com"
+                        },
+                        "agora:candidate-row-missing-access-missing-text": {
+                          "content": "No access to Product docs and Sales playbook"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "agora:dialog-form-medium-default-primary/agora:button-default-label": {
+              "content": "Add 1 member"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Nx2V4",
+      "x": 3200,
+      "y": 0,
+      "name": "Room / Add people / Refused after choosing · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "Qk7et",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "type": "frame",
+              "id": "PhxPg",
+              "name": "Sidebar",
+              "width": 272,
+              "height": "fill_container",
+              "fill": "$agora:color/sidebar",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "QrRBi",
+                  "name": "Wordmark",
+                  "fill": "$agora:color/sidebar-foreground",
+                  "content": "Agora",
+                  "fontFamily": "Instrument Serif",
+                  "fontSize": 38
+                },
+                {
+                  "type": "frame",
+                  "id": "oILeZ",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "AGSnJ",
+                      "name": "Label",
+                      "opacity": 0.64,
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Rooms",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "eJzvf",
+                      "name": "Room item / general",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "KSe0t",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "niCB2",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "general",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "R6VUs",
+                      "name": "Room item / launch-plan",
+                      "width": "fill_container",
+                      "height": 36,
+                      "fill": "$agora:color/sidebar-accent",
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "vNz4o",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "s4gyyU",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "launch-plan",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "aJ6ma",
+                      "name": "Room item / research",
+                      "width": "fill_container",
+                      "height": 36,
+                      "cornerRadius": "$agora:radius/lg",
+                      "gap": "$agora:spacing/2",
+                      "padding": "$agora:spacing/2",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "EroAo",
+                          "name": "Icon / Lucide / hash",
+                          "width": 18,
+                          "height": 18,
+                          "icon": "hash",
+                          "library": "lucide",
+                          "fill": "$agora:color/sidebar-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "SP1Ue",
+                          "name": "Name",
+                          "fill": "$agora:color/sidebar-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "research",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "CvVHi",
+                  "name": "Spacer",
+                  "width": "fill_container",
+                  "height": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "f5pmT",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": "$agora:spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "wlQxY",
+                      "type": "ref",
+                      "ref": "agora:avatar-person",
+                      "name": "Avatar",
+                      "descendants": {
+                        "agora:avatar-person-initials": {
+                          "content": "CD"
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "p8AZa",
+                      "name": "Name",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Carla Dias",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "j11XTV",
+                      "name": "Sign out",
+                      "fill": "$agora:color/sidebar-foreground",
+                      "content": "Sign out",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Q2TPJ",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "bSGLm",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-yes-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-yes-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-yes-online-no-members": {
+                      "type": "frame",
+                      "id": "KLBu1",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "mBTMU",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Collections",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "layers",
+                              "name": "Icon / Lucide / layers",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        },
+                        {
+                          "id": "xzw4l",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "fill": "$agora:color/secondary",
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "ZFdKJ",
+                  "name": "Conversation",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "eXLD1",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "The launch review is on Thursday. Who else should be in here?"
+                        }
+                      }
+                    },
+                    {
+                      "id": "W1HpC",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Carla Dias",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "I'll add Diego and Bruno, they own the pricing part."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "CD"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "bFuTm",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "lhrW2",
+              "name": "Separator",
+              "width": 1,
+              "height": "fill_container",
+              "fill": "$agora:color/border"
+            },
+            {
+              "type": "frame",
+              "id": "Q6oU5",
+              "name": "Members panel",
+              "width": 344,
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "padding": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "WXprT",
+                  "type": "ref",
+                  "ref": "agora:side-panel-header-members",
+                  "name": "Side panel header"
+                },
+                {
+                  "id": "mth4c",
+                  "type": "ref",
+                  "ref": "agora:button-outline",
+                  "name": "Add people",
+                  "descendants": {
+                    "agora:button-outline-leading": {
+                      "enabled": true,
+                      "icon": "user-plus",
+                      "name": "Icon / Lucide / user-plus"
+                    },
+                    "agora:button-outline-label": {
+                      "content": "Add people"
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "V4Bkot",
+                  "name": "Members",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "jZTvx",
+                      "type": "ref",
+                      "ref": "agora:member-row-default",
+                      "name": "Carla Dias",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:member-row-default-avatar/agora:avatar-person-initials": {
+                          "content": "CD"
+                        },
+                        "agora:member-row-default-name": {
+                          "content": "Carla Dias (you)"
+                        },
+                        "agora:member-row-default-role": {
+                          "content": "Admin"
+                        },
+                        "agora:member-row-default-menu": {
+                          "enabled": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "EE2jl",
+                      "type": "ref",
+                      "ref": "agora:member-row-default",
+                      "name": "Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:member-row-default-avatar/agora:avatar-person-initials": {
+                          "content": "AS"
+                        },
+                        "agora:member-row-default-name": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:member-row-default-role": {
+                          "content": "Member"
+                        },
+                        "agora:member-row-default-menu": {
+                          "enabled": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "o1ahO",
+          "x": 0,
+          "y": 0,
+          "name": "Scrim",
+          "opacity": 0.5,
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/foreground"
+        },
+        {
+          "id": "Q77yd",
+          "type": "ref",
+          "ref": "agora:dialog-form-medium-submit-error",
+          "name": "Dialog",
+          "x": 440,
+          "y": 90,
+          "descendants": {
+            "agora:dialog-form-medium-submit-error-title": {
+              "content": "Add people"
+            },
+            "agora:dialog-form-medium-submit-error-description": {
+              "content": "Add members to launch-plan."
+            },
+            "agora:dialog-form-medium-submit-error-body": {
+              "type": "frame",
+              "id": "i3HOX",
+              "name": "Body",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/4",
+              "children": [
+                {
+                  "id": "cU6OK",
+                  "type": "ref",
+                  "ref": "agora:form-field-default",
+                  "name": "Search",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:form-field-default-label": {
+                      "content": "Search"
+                    },
+                    "agora:form-field-default-value": {
+                      "content": "Search people by name or email"
+                    },
+                    "agora:form-field-default-message": {
+                      "content": "Only admins can add members. Everyone added sees the whole conversation."
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "xJm5Q",
+                  "name": "People",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "QtxhH",
+                      "name": "Label",
+                      "fill": "$agora:color/muted-foreground",
+                      "content": "PEOPLE IN ACME WORKSPACE",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "p5n4vB",
+                      "name": "Requirement",
+                      "fill": "$agora:color/muted-foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "launch-plan uses Product docs and Sales playbook. Only people with access to both can join.",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 12
+                    },
+                    {
+                      "id": "KHJeK",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-unchecked",
+                      "name": "Diego Rocha",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-unchecked-avatar/agora:avatar-person-initials": {
+                          "content": "DR"
+                        },
+                        "agora:candidate-row-unchecked-name": {
+                          "content": "Diego Rocha"
+                        },
+                        "agora:candidate-row-unchecked-email": {
+                          "content": "diego@acme.com"
+                        }
+                      }
+                    },
+                    {
+                      "id": "v8aVp",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-missing-access",
+                      "name": "Elisa Prado",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-missing-access-avatar/agora:avatar-person-initials": {
+                          "content": "EP"
+                        },
+                        "agora:candidate-row-missing-access-name": {
+                          "content": "Elisa Prado"
+                        },
+                        "agora:candidate-row-missing-access-email": {
+                          "content": "elisa@acme.com"
+                        },
+                        "agora:candidate-row-missing-access-missing-text": {
+                          "content": "No access to Sales playbook"
+                        }
+                      }
+                    },
+                    {
+                      "id": "jvbAS",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-missing-access",
+                      "name": "Bruno Lima",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-missing-access-avatar/agora:avatar-person-initials": {
+                          "content": "BL"
+                        },
+                        "agora:candidate-row-missing-access-name": {
+                          "content": "Bruno Lima"
+                        },
+                        "agora:candidate-row-missing-access-email": {
+                          "content": "bruno@acme.com"
+                        },
+                        "agora:candidate-row-missing-access-missing-text": {
+                          "content": "No access to Sales playbook"
+                        }
+                      }
+                    },
+                    {
+                      "id": "H2wLu",
+                      "type": "ref",
+                      "ref": "agora:candidate-row-missing-access",
+                      "name": "Hugo Martins",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:candidate-row-missing-access-avatar/agora:avatar-person-initials": {
+                          "content": "HM"
+                        },
+                        "agora:candidate-row-missing-access-name": {
+                          "content": "Hugo Martins"
+                        },
+                        "agora:candidate-row-missing-access-email": {
+                          "content": "hugo@acme.com"
+                        },
+                        "agora:candidate-row-missing-access-missing-text": {
+                          "content": "No access to Product docs and Sales playbook"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "agora:dialog-form-medium-submit-error-note": {
+              "content": "Elisa Prado lost access to Sales playbook, so they weren't added."
+            },
+            "agora:dialog-form-medium-submit-error-primary": {
+              "opacity": 0.5
+            },
+            "agora:dialog-form-medium-submit-error-primary/agora:button-default-label": {
+              "content": "Add members"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "4ad73524-8b30-4a61-a420-1f627f5daac0"
+}
