@@ -6,7 +6,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
 import { appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
 import { checkBeforePost } from "./check-before-post.ts";
-import { citeSources, type RetrievedSource } from "./citations.ts";
+import { citeSources, markedSources, originsOf, type RetrievedSource } from "./citations.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
@@ -64,6 +64,8 @@ export async function postRunReply(
   const ending = ENDINGS[input.cancelled === true ? "cancelled" : "finished"];
   let resent = true;
   const cited = citeSources(input.text, input.sources ?? []);
+  // #307: the Collections of the sources the reply cites, by G2's labels; a reply citing nothing came from none.
+  const origins = originsOf(markedSources(input.text, input.sources ?? []));
   if (run.status === "working") {
     const text =
       input.cancelled === true ? `${cited.text}\n\n${stoppedNotice(await agentNameOf(deps, auth, run))}` : cited.text;
@@ -111,6 +113,7 @@ export async function postRunReply(
             to: ending.status,
             at: deps.clock.now(),
             outcome: ending.outcome,
+            originCollectionIds: origins,
           });
           return moved ? ok(undefined) : err({ code: "run_not_in_state" });
         },

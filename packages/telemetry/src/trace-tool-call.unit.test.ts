@@ -49,6 +49,27 @@ it("a search's span says how many chunks it asked for and whether it was cut by 
   });
 });
 
+// fails if: a search whose chunks the Room Output Gate left out does not say how many on its span, or that number
+// does not leave through the safe exporter (#307)
+it("a search's span says how many results the gate left out", async () => {
+  await traceToolCall("search_library", async () => ({
+    content: canary,
+    resultCount: 1,
+    search: { topK: 8, cutByTime: false },
+    dropped: 2,
+  }));
+
+  const [span] = memory.getFinishedSpans();
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": "search_library",
+    "agora.tool.result_count": 1,
+    "agora.tool.top_k": 8,
+    "agora.tool.time_cut": false,
+    "agora.tool.result_dropped": 2,
+  });
+});
+
 // fails if: a tool that throws leaves a span that looks like success, or carries the error's message
 it("a tool that throws leaves its span failed, with the error's type only", async () => {
   const failure = await traceToolCall("search_library", async () => {

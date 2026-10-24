@@ -30,6 +30,7 @@ import {
   type Span,
   type SpanProcessor,
 } from "@opentelemetry/sdk-trace-node";
+import { countDroppedToolResults } from "./gate-metrics.ts";
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
   ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS,
@@ -42,6 +43,7 @@ import {
   ATTR_AGORA_RUN_RETRY_OF,
   ATTR_AGORA_RUN_STATUS,
   ATTR_AGORA_TOOL_RESULT_COUNT,
+  ATTR_AGORA_TOOL_RESULT_DROPPED,
   ATTR_AGORA_TOOL_TIME_CUT,
   ATTR_AGORA_TOOL_TOP_K,
   ATTR_ERROR_TYPE,
@@ -333,10 +335,14 @@ export async function traceRequest(
  * #250: runs `call`, a call of the tool `tool` by a run's agent, in its span, named and described by the generative AI
  * convention: the tool, how many results it gave the model and the call's duration; never the arguments nor what it
  * read (ADR-0014). It is counted by its result too. #319: a search adds how many chunks it asked for and whether it
- * was cut by time.
+ * was cut by time. #307: and how many results the Room Output Gate left out (G2), counted by tool.
  */
 export async function traceToolCall<
-  T extends { resultCount: number; search?: { topK: number; cutByTime: boolean } | undefined },
+  T extends {
+    resultCount: number;
+    search?: { topK: number; cutByTime: boolean } | undefined;
+    dropped?: number | undefined;
+  },
 >(tool: string, call: () => Promise<T>): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
   return tracer.startActiveSpan(
@@ -352,6 +358,11 @@ export async function traceToolCall<
         if (output.search) {
           span.setAttribute(ATTR_AGORA_TOOL_TOP_K, output.search.topK);
           span.setAttribute(ATTR_AGORA_TOOL_TIME_CUT, output.search.cutByTime);
+        }
+        // #307: how many results G2 left out, counted too.
+        if (output.dropped !== undefined) {
+          span.setAttribute(ATTR_AGORA_TOOL_RESULT_DROPPED, output.dropped);
+          countDroppedToolResults(tool, output.dropped);
         }
         recordToolCall(tool, output.resultCount > 0 ? "found" : "empty");
         return output;
