@@ -311,7 +311,7 @@ it("a detail that cannot be loaded says so", async () => {
   expect(await within(sheet).findByRole("alert")).toHaveTextContent("Couldn't load the run. Try again.");
 });
 
-// fails if: the Sheet keeps the row the list had when the detail brings the run as it is now
+// fails if: any field of the Sheet keeps the row the list had when the detail brings the run as it is now
 it("a run's detail shows the run as the detail brings it, not as the list had it", async () => {
   const listed = run(6, {
     status: "working",
@@ -319,7 +319,7 @@ it("a run's detail shows the run as the detail brings it, not as the list had it
     finishedAt: null,
     durationMs: null,
     costMicroUsd: 19_600,
-    gate: null,
+    gate: { decision: "held", redoCount: 2 },
     checker: null,
   });
   renderApp(
@@ -328,7 +328,22 @@ it("a run's detail shows the run as the detail brings it, not as the list had it
       ...FILTERS,
       [runsUrl()]: page([listed]),
       [`/api/runs/${listed.id}`]: detail({
-        run: { ...listed, status: "done", outcome: "posted", costMicroUsd: 81_200 },
+        run: {
+          ...listed,
+          agentName: "Atlas Prime",
+          agentVersion: 4,
+          model: "gpt-4.1-mini",
+          roomId: ROOM_B.id,
+          roomName: ROOM_B.name,
+          requesterName: "Carla Dias",
+          status: "done",
+          outcome: "posted",
+          startedAt: at(14, 2, 5),
+          finishedAt: at(14, 3, 10),
+          durationMs: 65_000,
+          costMicroUsd: 81_200,
+          gate: { decision: "released", redoCount: 0 },
+        },
         gate: [{ decision: "released", reason: null, at: at(14, 2, 26) }],
         checker: null,
       }),
@@ -339,12 +354,27 @@ it("a run's detail shows the run as the detail brings it, not as the list had it
 
   fireEvent.click(screen.getByRole("button", { name: /Atlas/ }));
 
-  const sheet = await screen.findByRole("dialog", { name: "Atlas" });
+  const sheet = await screen.findByRole("dialog");
   await waitFor(() => expect(within(sheet).getByRole("list", { name: "Gate decisions" })).toBeVisible());
+  expect(within(sheet).getByRole("heading", { level: 2, name: "Atlas Prime" })).toBeVisible();
   expect(within(sheet).getByText("Done")).toBeVisible();
   expect(within(sheet).queryByText("Working")).toBeNull();
+  expect(within(sheet).getByText(ROOM_B.name)).toBeVisible();
+  expect(within(sheet).queryByText(ROOM_A.name)).toBeNull();
   const facts = [...sheet.querySelectorAll("dt, dd")].map((cell) => cell.textContent);
-  expect(facts.slice(-2)).toEqual(["Cost", "$0.0812"]);
+  expect(facts).toEqual([
+    "Asked by",
+    "Carla Dias",
+    "Started",
+    "Oct 16, 14:02:05",
+    "Agent",
+    "v4 · gpt-4.1-mini",
+    "Cost",
+    "$0.0812",
+  ]);
+  expect(within(sheet).getByText(/the Room keeps seeing "Atlas Prime is writing…"\./)).toBeVisible();
+  // The list's row was held, which would say the run posted nothing; the detail's posted it.
+  expect(within(sheet).getByRole("region", { name: "Checker" })).toHaveTextContent(/releases an answer\.—$/);
 });
 
 const startedOf = async (listed: ReturnType<typeof run>) => {
