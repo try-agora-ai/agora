@@ -192,6 +192,8 @@ it("searches with the filter of the slices and returns the chunks in the ids of 
             source_url: "https://www.notion.so/acme/launch-plan",
             source_kind: "notion",
             chunk_offset: 0,
+            updated_at_ms: 1_760_000_000_000,
+            path: ["Product", "Launch"],
           },
         ],
       },
@@ -213,6 +215,8 @@ it("searches with the filter of the slices and returns the chunks in the ids of 
       title: "Launch plan",
       sourceUrl: "https://www.notion.so/acme/launch-plan",
       sourceKind: "notion",
+      updatedAt: new Date("2025-10-09T08:53:20.000Z"),
+      path: ["Product", "Launch"],
     },
   ]);
   expect(core.received.map((request) => [request.url, request.body])).toEqual([
@@ -233,6 +237,31 @@ it("searches with the filter of the slices and returns the chunks in the ids of 
   ]);
 });
 
+// fails if: the cut by time is left out of the Core's filter, so the Core returns what the agent asked to leave out (#319)
+it("a search cut by time sends the cut inside the Core's filter", async () => {
+  const core = await fakeCore({ "/v1/search": { status: 200, body: { chunks: [] } } });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  await index.search(WORKSPACE, {
+    query: "when do we ship",
+    topK: 8,
+    slices: [{ dataSourceId: SOURCE }],
+    updatedAfter: new Date("2026-10-16T12:00:00.000Z"),
+  });
+
+  expect(core.received.map((request) => request.body)).toEqual([
+    {
+      query: "when do we ship",
+      top_k: 8,
+      filter: {
+        workspace_id: `workspace_${WORKSPACE}`,
+        slices: [{ data_source_id: `datasource_${SOURCE}` }],
+        updated_after_ms: 1_792_152_000_000,
+      },
+    },
+  ]);
+});
+
 // fails if: a refusal of the search comes back as no chunks, or with the Core's detail, which may quote the query
 it("a refused search fails with the status and the code, never the Core's detail", async () => {
   const core = await fakeCore({ "/v1/search": problem(400, "filter_empty") });
@@ -243,4 +272,36 @@ it("a refused search fails with the status and the code, never the Core's detail
     .catch((error: unknown) => String(error));
 
   expect(failure).toBe("CoreError: The Core answered 400 filter_empty");
+});
+
+// fails if: a call to the Core leaves without the trace headers of the caller, so its spans open in a trace of their
+// own instead of under the run's tool (#332)
+it("sends with every call the trace headers the caller gives at that moment", async () => {
+  const core = await fakeCore({
+    "/v1/data-sources/list": { status: 200, body: { data_sources: [] } },
+    "/v1/search": { status: 200, body: { chunks: [] } },
+  });
+  let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+  const index = createCoreLibraryIndex({
+    url: core.url,
+    token: TOKEN,
+    traceHeaders: () => ({ traceparent, baggage: "agora.run.id=run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6" }),
+  });
+
+  await index.listDataSources(WORKSPACE);
+  traceparent = "00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01";
+  await index.search(WORKSPACE, { query: "plan", topK: 5, slices: [{ dataSourceId: SOURCE }] });
+
+  expect(core.received.map((request) => [request.url, request.headers.traceparent, request.headers.baggage])).toEqual([
+    [
+      "/v1/data-sources/list",
+      "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+      "agora.run.id=run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+    ],
+    [
+      "/v1/search",
+      "00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01",
+      "agora.run.id=run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+    ],
+  ]);
 });

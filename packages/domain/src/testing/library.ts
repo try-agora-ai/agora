@@ -11,7 +11,7 @@ import type { makeTestDeps } from "./deps.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
-type IndexedDocument = { documentId: string; title: string; text: string; sourceUrl?: string };
+type IndexedDocument = { documentId: string; title: string; text: string; sourceUrl?: string; updatedAt?: Date };
 
 /**
  * #250: a data source of the faked Core with `documents`, each one chunk, and a Collection of the whole data source

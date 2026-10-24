@@ -118,7 +118,8 @@ export async function startStack(): Promise<() => Promise<void>> {
       cleanups.push(cleanup),
     );
 
-    const [corePort, vaultPort, connectorsPort, apiPort, webPort] = [
+    const [corePort, coreTelemetryPort, vaultPort, connectorsPort, apiPort, webPort] = [
+      await freePort(),
       await freePort(),
       await freePort(),
       await freePort(),
@@ -136,6 +137,10 @@ export async function startStack(): Promise<() => Promise<void>> {
       CORE_DATABASE_URL: databaseUrls.core,
       QDRANT_URL: `http://127.0.0.1:${qdrant[6334]}`,
       CORE_CALLER_TOKENS: `api=${TOKENS.coreApi},connectors=${TOKENS.coreConnectors},run-worker=${TOKENS.coreRunWorker}`,
+      // #332: the Core's spans, to the receiver a spec starts on this port, sent every 200 ms instead of every 5 s.
+      OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${coreTelemetryPort}`,
+      OTEL_SERVICE_NAME: "agora-core",
+      OTEL_BSP_SCHEDULE_DELAY: "200",
     });
     services.push(core);
     const vault = startProgram("credentials", binaries.credentials, ".", [], {
@@ -234,6 +239,7 @@ export async function startStack(): Promise<() => Promise<void>> {
     const info: StackInfo = {
       webUrl,
       sourcesControlUrl: sources.controlUrl,
+      coreTelemetryPort,
       workerEnv: {
         // The test waits for the line "run worker started", at level info.
         LOG_LEVEL: "info",

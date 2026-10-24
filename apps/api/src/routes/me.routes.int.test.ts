@@ -40,7 +40,8 @@ const AUTHENTICATED_ROUTES = [
 const request = (app: ReturnType<typeof createApp>, route: (typeof AUTHENTICATED_ROUTES)[number], cookie?: string) =>
   app.request(route.path, {
     method: route.method,
-    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    // A cookie comes from a browser on the app, which sends its origin with every change (ADR-0055).
+    headers: { "content-type": "application/json", ...(cookie ? { cookie, origin: "http://web.test" } : {}) },
     ...(route.body ? { body: JSON.stringify(route.body) } : {}),
   });
 

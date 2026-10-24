@@ -1,4 +1,4 @@
-import type { MeResponse, RoomListResponse, RoomResponse } from "@agora/contracts";
+import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
@@ -19,6 +19,7 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
+import type { ListedRoom } from "@/lib/api.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -72,7 +73,7 @@ export function Work({
 }: Props) {
   const { providerReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
-  const [rooms, setRooms] = useState<RoomListResponse["rooms"] | null>(null);
+  const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
   const [creatingRoom, setCreatingRoom] = useState(false);
@@ -106,28 +107,25 @@ export function Work({
   // When this tab last saw each Room join its list (created, or joined by an Owner, #21) or leave it.
   const membership = useRef(new Map<string, { member: boolean; at: number }>());
   /** The list the API answered for a request made at `askedAt`, with the changes it could not know yet. */
-  const fromList = useCallback(
-    (listed: RoomListResponse["rooms"], askedAt: number, shown: RoomListResponse["rooms"]) => {
-      const after = (at: number | null | undefined) => at !== undefined && (at === null || at > askedAt);
-      const changedSince = (id: string, member: boolean) => {
-        const fact = membership.current.get(id);
-        return fact?.member === member && after(fact.at);
-      };
-      const fresh = listed
-        .filter((other) => !changedSince(other.id, false))
-        .map((other) => {
-          const fact = known.current.get(other.id);
-          return fact && after(fact.at) ? { ...other, mentioned: fact.mentioned } : other;
-        });
-      // A Room created or joined since is newer than the list: it stays first, as it was put there. One left since
-      // stays out.
-      const addedSince = shown.filter(
-        (other) => changedSince(other.id, true) && !fresh.some((listedRoom) => listedRoom.id === other.id),
-      );
-      return [...addedSince, ...fresh];
-    },
-    [],
-  );
+  const fromList = useCallback((listed: ListedRoom[], askedAt: number, shown: ListedRoom[]) => {
+    const after = (at: number | null | undefined) => at !== undefined && (at === null || at > askedAt);
+    const changedSince = (id: string, member: boolean) => {
+      const fact = membership.current.get(id);
+      return fact?.member === member && after(fact.at);
+    };
+    const fresh = listed
+      .filter((other) => !changedSince(other.id, false))
+      .map((other) => {
+        const fact = known.current.get(other.id);
+        return fact && after(fact.at) ? { ...other, mentioned: fact.mentioned } : other;
+      });
+    // A Room created or joined since is newer than the list: it stays first, as it was put there. One left since
+    // stays out.
+    const addedSince = shown.filter(
+      (other) => changedSince(other.id, true) && !fresh.some((listedRoom) => listedRoom.id === other.id),
+    );
+    return [...addedSince, ...fresh];
+  }, []);
   const seen = useCallback(
     async (id: string, seq: number) => {
       const reading = { mentioned: false, at: null };

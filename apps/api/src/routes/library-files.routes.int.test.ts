@@ -88,6 +88,24 @@ it("an Owner sends a Markdown file and it is listed as queued; a member is refus
   ]);
 });
 
+// fails if: the body limit leaves no room for the form, and a file of exactly the limit is refused (#326)
+it("an Owner sends a file of exactly the limit, and it reaches the Connectors", async () => {
+  const deps = makeTestDeps({ libraryUpload: { maxBytes: 1024, kinds: ["md", "txt"] } });
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const sent = await expectJson(
+    await upload(app, owner.session, { name: "Full.txt", body: "x".repeat(1024) }),
+    202,
+    LibraryFileResponse,
+  );
+
+  expect(sent.sizeBytes).toBe(1024);
+  expect(deps.librarySources.received.map((file) => [file.name, file.content.byteLength])).toEqual([
+    ["Full.txt", 1024],
+  ]);
+});
+
 // fails if: a file past the limit, of a type outside the list, or not text reaches the Connectors, or is refused
 // without its code
 it.each([

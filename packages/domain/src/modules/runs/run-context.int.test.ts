@@ -5,14 +5,15 @@ import { personIn } from "../../testing/people.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { editAgent } from "../agents/index.ts";
-import { addRoomMember, postMessage } from "../rooms/index.ts";
+import { addRoomMember, createRoom, postMessage } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { buildRunContext } from "./run-context.ts";
 
 // #18, item 5: what a run sends to the model is the agent's instructions and the Room's messages up to the request,
-// in order, each prefixed by its author's name.
+// in order, each prefixed by its author's name. #315: and, before the instructions, where and when it is (the date,
+// the agent, the Room and who is in it), and each message with the day and time it was written, in UTC.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -21,6 +22,26 @@ const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 
 const LARGE_BUDGET = 100_000;
+
+/** The section before the instructions in a run asked on 2026-01-01 (the test clock) in Ada's default Room. */
+const CONTEXT_OF_ADA_AND_BEA = [
+  "Context of this conversation:",
+  "- Today is Thursday, 2026-01-01. Every time here is in UTC.",
+  '- You are Atlas, an agent in the Room "General".',
+  "- In the Room: the people Ada, Bea; the agents Atlas.",
+  "- Each message below starts with the day and time it was written, then who wrote it.",
+].join("\n");
+
+/** A clock the test moves forward by hand. */
+function movableClock(iso: string) {
+  let now = new Date(iso).getTime();
+  return {
+    now: () => new Date(now),
+    advance(ms: number) {
+      now += ms;
+    },
+  };
+}
 
 /** Ada's Room with Atlas, Bea as a member, and the messages written in order after Ada's first one. */
 async function conversation(deps: TestDeps) {
@@ -40,8 +61,9 @@ async function conversation(deps: TestDeps) {
   return { ...scene, bea: member.auth, post };
 }
 
-// fails if: a message written after the request reaches the model, a message loses its author, or the order changes
-it("the context has the instructions and the messages up to the request, each with its author's name", async () => {
+// fails if: a message written after the request reaches the model, a message loses its author or its time, the order
+// changes, or the section of the date, the Room and its members is missing or comes after the instructions
+it("the context has the date, the Room and its members, the instructions, and the messages up to the request, each with its time and author", async () => {
   const deps = makeTestDeps();
   const { owner, bea: beaAuth, roomId, agentId, post } = await conversation(deps);
   await post(beaAuth, "and the release notes?");
@@ -54,9 +76,14 @@ it("the context has the instructions and the messages up to the request, each wi
   expect(context).toEqual({
     ok: true,
     value: {
-      systemPrompt: "Answer in one sentence.",
+      systemPrompt: `${CONTEXT_OF_ADA_AND_BEA}\n\nAnswer in one sentence.`,
       model: "test-small",
-      messages: ["[Ada]: we ship on Friday", "[Bea]: and the release notes?", "[Ada]: @Atlas sum it up"],
+      messages: [
+        "[Thu 2026-01-01 00:00] [Ada]: we ship on Friday",
+        "[Thu 2026-01-01 00:00] [Bea]: and the release notes?",
+        "[Thu 2026-01-01 00:00] [Ada]: @Atlas sum it up",
+      ],
+      contextSectionTokens: 70,
     },
   });
 });
@@ -71,25 +98,31 @@ it("the context uses the agent's version of when the run was asked for, not a la
 
   const context = await buildRunContext(deps, owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
 
-  expect(context.ok && context.value.systemPrompt).toBe("Answer in one sentence.");
+  expect(context.ok && context.value.systemPrompt.endsWith("\n\nAnswer in one sentence.")).toBe(true);
+  expect(context.ok && context.value.systemPrompt).not.toContain("Answer in French.");
 });
 
-// fails if: a long conversation is sent whole, the oldest messages are kept instead of the newest, or the request is
-// dropped when it alone is over the budget
-it("over the budget, the newest messages that fit go, and the request always goes", async () => {
+// fails if: a long conversation is sent whole, the oldest messages are kept instead of the newest, the request is
+// dropped when it alone is over the budget, or the section of the context does not count in the budget
+it("over the budget, the newest messages that fit go after the context's section, and the request always goes", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId, post } = await conversation(deps);
-  await post(owner, "a".repeat(40)); // "[Ada]: " + 40 characters = 47 characters, 12 tokens at 4 a token
-  await post(owner, "b".repeat(40));
-  const requestSeq = await post(owner, "c".repeat(40));
+  // "[Thu 2026-01-01 00:00] [Ada]: " + 42 characters = 72 characters, 18 tokens at 4 a token
+  await post(owner, "a".repeat(42));
+  await post(owner, "b".repeat(42));
+  const requestSeq = await post(owner, "c".repeat(42));
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   const runId = run?.runId ?? "";
 
-  const fitsTwo = await buildRunContext(deps, owner, { runId, contextTokens: 24 });
+  // The section is 70 tokens (the first test): 70 + 2 × 18 fits two messages, one token less fits only the request.
+  const fitsTwo = await buildRunContext(deps, owner, { runId, contextTokens: 106 });
+  const fitsOne = await buildRunContext(deps, owner, { runId, contextTokens: 105 });
   const fitsNone = await buildRunContext(deps, owner, { runId, contextTokens: 1 });
 
-  expect(fitsTwo.ok && fitsTwo.value.messages).toEqual([`[Ada]: ${"b".repeat(40)}`, `[Ada]: ${"c".repeat(40)}`]);
-  expect(fitsNone.ok && fitsNone.value.messages).toEqual([`[Ada]: ${"c".repeat(40)}`]);
+  const at = "[Thu 2026-01-01 00:00] [Ada]: ";
+  expect(fitsTwo.ok && fitsTwo.value.messages).toEqual([`${at}${"b".repeat(42)}`, `${at}${"c".repeat(42)}`]);
+  expect(fitsOne.ok && fitsOne.value.messages).toEqual([`${at}${"c".repeat(42)}`]);
+  expect(fitsNone.ok && fitsNone.value.messages).toEqual([`${at}${"c".repeat(42)}`]);
 });
 
 // fails if: a conversation longer than one page of the log loses its oldest messages within the budget
@@ -116,8 +149,11 @@ it("a conversation longer than a page of the log is read whole when it fits", as
 
   const messages = context.ok ? context.value.messages : [];
   expect(messages).toHaveLength(121);
-  expect(messages.slice(0, 2)).toEqual(["[Ada]: we ship on Friday", "[Ada]: m1"]);
-  expect(messages.at(-1)).toBe("[Ada]: m120");
+  expect(messages.slice(0, 2)).toEqual([
+    "[Thu 2026-01-01 00:00] [Ada]: we ship on Friday",
+    expect.stringMatching(/ \[Ada\]: m1$/),
+  ]);
+  expect(messages.at(-1)).toBe("[Thu 2026-01-01 00:00] [Ada]: m120");
 });
 
 // fails if: a run of one workspace can be read by someone acting in another
@@ -145,8 +181,69 @@ it("an agent's earlier reply goes in the context under the agent's name", async 
   const context = await buildRunContext(deps, owner, { runId: next?.runId ?? "", contextTokens: LARGE_BUDGET });
 
   expect(context.ok && context.value.messages).toEqual([
-    "[Ada]: we ship on Friday",
-    `[${ATLAS.name}]: Friday it is.`,
-    "[Ada]: @Atlas and the notes?",
+    "[Thu 2026-01-01 00:00] [Ada]: we ship on Friday",
+    `[Thu 2026-01-01 00:00] [${ATLAS.name}]: Friday it is.`,
+    "[Thu 2026-01-01 00:00] [Ada]: @Atlas and the notes?",
   ]);
+});
+
+// fails if: a run asked today about "yesterday" cannot tell which messages were written yesterday: the date of today or
+// the day of a message is missing, wrong, or not in UTC
+it("a run asked today gets today's date and each message with the day it was written, so yesterday is known", async () => {
+  const clock = movableClock("2026-01-05T09:00:00.000Z"); // a Monday
+  const deps = makeTestDeps({ clock });
+  const { owner, roomId, agentId, post } = await conversation(deps);
+  clock.advance(25.5 * 3_600_000);
+  const requestSeq = await post(owner, "@Atlas what did we agree yesterday?");
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+
+  const context = await buildRunContext(deps, owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
+
+  expect(context.ok && context.value.systemPrompt).toContain(
+    "- Today is Tuesday, 2026-01-06. Every time here is in UTC.",
+  );
+  expect(context.ok && context.value.messages).toEqual([
+    "[Mon 2026-01-05 09:00] [Ada]: we ship on Friday",
+    "[Tue 2026-01-06 10:30] [Ada]: @Atlas what did we agree yesterday?",
+  ]);
+});
+
+// fails if: someone of another Room or of another workspace (a name, a
+// Room's name or a message) reaches the context
+it("the context names only this Room and its members: nothing of another Room or of another workspace", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas sum it up");
+  const carol = await personIn(
+    deps,
+    owner.workspaceId,
+    { subject: "google-carol", email: "carol@acme.test", name: "Zzcarol" },
+    "member",
+  );
+  const other = await createRoom(deps, owner, { name: "Zzother Room" });
+  if (!other.ok) throw new Error(other.error.code);
+  const added = await addRoomMember(deps, owner, {
+    roomId: other.value.id,
+    eventId: randomUUID(),
+    userId: carol.auth.userId,
+  });
+  if (!added.ok) throw new Error(added.error.code);
+  const posted = await postMessage(deps, owner, {
+    roomId: other.value.id,
+    eventId: randomUUID(),
+    text: "zzmessage of the other Room",
+  });
+  if (!posted.ok) throw new Error(posted.error.code);
+  const globex = await roomWithAgent(deps, linus, "zzmessage of Globex");
+  await queueRuns(deps, globex.owner, {
+    roomId: globex.roomId,
+    triggerSeq: globex.requestSeq,
+    agentIds: [globex.agentId],
+  });
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+
+  const context = await buildRunContext(deps, owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
+
+  expect(context.ok && context.value.systemPrompt).toContain("- In the Room: the people Ada; the agents Atlas.");
+  const everything = JSON.stringify(context).toLowerCase();
+  expect(["zz", "linus", "globex"].filter((canary) => everything.includes(canary))).toEqual([]);
 });

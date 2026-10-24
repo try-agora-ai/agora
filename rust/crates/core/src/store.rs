@@ -326,6 +326,9 @@ pub struct HitDocument {
     pub title: String,
     pub source_url: Option<String>,
     pub source_kind: DataSourceKind,
+    pub updated_at_ms: i64,
+    /// The titles of its active ancestors in the data source, the root first.
+    pub path: Vec<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -335,17 +338,26 @@ struct HitRecord {
     title: String,
     source_url: Option<String>,
     kind: String,
+    updated_at_ms: i64,
+    path: Vec<String>,
 }
 
 /// The active documents among `keys`: a chunk whose document was removed is not returned, even before Qdrant
-/// forgets it.
+/// forgets it. #319: with the date of each at its source and the titles of its ancestors, which `parents` holds
+/// nearest first after the document itself; each is read by the index of active ids, `document_active_external_id`.
 pub async fn active_documents(
     pool: &PgPool,
     workspace: WorkspaceId,
     keys: &[Uuid],
 ) -> Result<HashMap<Uuid, HitDocument>, StoreError> {
     let records: Vec<HitRecord> = sqlx::query_as(
-        "SELECT d.id, d.external_id, d.title, d.source_url, s.kind
+        "SELECT d.id, d.external_id, d.title, d.source_url, s.kind,
+                (extract(epoch FROM d.source_updated_at) * 1000)::bigint AS updated_at_ms,
+                ARRAY(SELECT a.title
+                      FROM unnest(d.parents[2:]) WITH ORDINALITY AS p(id, n)
+                      JOIN document a ON a.workspace_id = d.workspace_id AND a.data_source_id = d.data_source_id
+                                     AND a.external_id = p.id AND a.status = 'active'
+                      ORDER BY p.n DESC) AS path
          FROM document d JOIN data_source s ON s.workspace_id = d.workspace_id AND s.id = d.data_source_id
          WHERE d.workspace_id = $1 AND d.id = ANY($2) AND d.status = 'active'",
     )
@@ -364,6 +376,8 @@ pub async fn active_documents(
                     title: r.title,
                     source_url: r.source_url,
                     source_kind,
+                    updated_at_ms: r.updated_at_ms,
+                    path: r.path,
                 },
             ))
         })

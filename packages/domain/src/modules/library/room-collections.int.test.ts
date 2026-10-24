@@ -32,7 +32,8 @@ const codeOf = (result: { ok: boolean; error?: { code: string } }) => (result.ok
 
 /**
  * Ada owns the workspace and made the Collection Sales playbook; Bea, a member of the workspace, is the admin of
- * Launch, and Cal an ordinary member of it.
+ * Launch, and Cal an ordinary member of it, with a grant to Sales playbook: since #301 a Collection is linked only
+ * when every active member of the Room reads it (room-permissions.int.test.ts covers the refusal).
  */
 async function scenario(deps: TestDeps) {
   const owner = await ownerOfNewWorkspace(deps, ada);
@@ -48,6 +49,7 @@ async function scenario(deps: TestDeps) {
   if (!added.ok) throw new Error(added.error.code);
   const created = await createCollection(deps, owner.auth, { name: "Sales playbook", items: [] });
   if (!created.ok) throw new Error(created.error.code);
+  await grant(deps, owner.auth, created.value.id, member.auth);
   return {
     ada: owner.auth,
     bea: admin.auth,
@@ -89,7 +91,7 @@ it("an admin with a grant links a Collection; the Room lists it and the log reco
   expect(await collectionsSeenBy(deps, cal, roomId)).toEqual(["Sales playbook"]);
   expect(await lastEvent(deps, cal, roomId)).toEqual({
     type: "collection.added",
-    payload: { collectionId, name: "Sales playbook" },
+    payload: { collectionId, name: "Sales playbook", permissionsVersion: 1 },
     author: bea.userId,
   });
 });
@@ -222,7 +224,7 @@ it("an admin unlinks a Collection: the log records collection.removed and the Ro
   expect(await collectionsSeenBy(deps, cal, roomId)).toEqual([]);
   expect(await lastEvent(deps, cal, roomId)).toEqual({
     type: "collection.removed",
-    payload: { collectionId, name: "Sales playbook" },
+    payload: { collectionId, name: "Sales playbook", permissionsVersion: 2 },
     author: bea.userId,
   });
   expect(codeOf(await unlink(bea))).toBe("collection_not_in_room");
@@ -260,7 +262,7 @@ it("whoever does not read the Room gets room_not_found, and another workspace's 
 // fails if: a link and a removal of the same Collection at the same time leave a removed Collection linked to a Room
 it("a link and a removal at the same time end with either the link refused or the removal refused", async () => {
   const deps = makeTestDeps();
-  const { ada, bea, roomId } = await scenario(deps);
+  const { ada, bea, cal, roomId } = await scenario(deps);
   const outcomes = new Set<string>();
 
   for (let i = 0; i < 10; i += 1) {
@@ -268,6 +270,7 @@ it("a link and a removal at the same time end with either the link refused or th
     if (!created.ok) throw new Error(created.error.code);
     const collectionId = created.value.id;
     await grant(deps, ada, collectionId, bea);
+    await grant(deps, ada, collectionId, cal);
     const [linked, removed] = await Promise.all([
       link(deps, bea, roomId, collectionId),
       removeCollection(deps, ada, collectionId),
@@ -348,7 +351,7 @@ it("a link waiting for the Room while the Collection is renamed records the new 
   expect(await collectionsSeenBy(deps, cal, roomId)).toEqual(["Updated playbook"]);
   expect(await lastEvent(deps, cal, roomId)).toEqual({
     type: "collection.added",
-    payload: { collectionId, name: "Updated playbook" },
+    payload: { collectionId, name: "Updated playbook", permissionsVersion: 1 },
     author: bea.userId,
   });
 });
@@ -371,7 +374,7 @@ it("an unlink waiting for the Room while the Collection is renamed records the n
   expect(codeOf(await pending)).toBe("ok");
   expect(await lastEvent(deps, cal, roomId)).toEqual({
     type: "collection.removed",
-    payload: { collectionId, name: "Updated playbook" },
+    payload: { collectionId, name: "Updated playbook", permissionsVersion: 2 },
     author: bea.userId,
   });
 });

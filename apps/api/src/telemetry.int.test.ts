@@ -239,7 +239,13 @@ it(
       headers: client,
       redirect: "manual",
     });
-    const session = { ...client, cookie: cookiesOf(signedIn), "content-type": "application/json" };
+    // The browser on a page of the app: its origin goes with every change (ADR-0055).
+    const session = {
+      ...client,
+      cookie: cookiesOf(signedIn),
+      origin: "http://127.0.0.1",
+      "content-type": "application/json",
+    };
     const workspace = await fetch(`${api.url}/workspaces`, {
       method: "POST",
       headers: session,
@@ -282,7 +288,7 @@ it(
     const signedIn = await fetch(`${api.url}/auth/sign-in-as/${toPublicId("user", person.userId)}?returnTo=/`, {
       redirect: "manual",
     });
-    const session = { cookie: cookiesOf(signedIn), "content-type": "application/json" };
+    const session = { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1", "content-type": "application/json" };
     const post = (path: string, body: unknown) =>
       fetch(`${api.url}${path}`, { method: "POST", headers: session, body: JSON.stringify(body) });
     const workspace = await expectJson(await post("/workspaces", { name: "Acme" }), 201, WorkspaceResponse);

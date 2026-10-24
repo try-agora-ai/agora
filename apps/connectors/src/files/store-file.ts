@@ -90,7 +90,7 @@ export async function storeFile(
       sections: text.sections,
       updated_at_ms: now.getTime(),
     },
-    (tx, upsertId) => insertFile(tx, { ...row, upsertId, textCut: text.cut }),
+    { alongside: (tx, upsertId) => insertFile(tx, { ...row, upsertId, textCut: text.cut }) },
   );
   return { ok: true, value: { ...view, status: "queued", failureCode: null } };
 }

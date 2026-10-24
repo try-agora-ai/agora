@@ -135,8 +135,23 @@ async function read<T>(request: () => Promise<Response>, accepted: number, schem
 
 export const fetchMe = (client: ApiClient) => read(() => client.me.$get(), 200, MeResponse);
 
-/** The Rooms the person is a member of, the most recent activity first. */
-export const fetchRooms = (client: ApiClient) => read(() => client.rooms.$get(), 200, RoomListResponse);
+/** A Room of the person's list in Work. */
+export type ListedRoom = Omit<Extract<RoomListResponse["rooms"][number], { access: "member" }>, "access">;
+
+/**
+ * The Rooms the person is a member of, the most recent activity first. #304: the Rooms they are suspended in are left
+ * out until their "No access" mark is drawn and approved (#310); opening one reads as a Room not found.
+ */
+export async function fetchRooms(client: ApiClient): Promise<ApiResult<{ rooms: ListedRoom[] }>> {
+  const result = await read(() => client.rooms.$get(), 200, RoomListResponse);
+  if (!result.ok) return result;
+  const rooms = result.value.rooms.flatMap((room) =>
+    room.access === "member"
+      ? [{ id: room.id, name: room.name, createdAt: room.createdAt, mentioned: room.mentioned }]
+      : [],
+  );
+  return { ok: true, value: { rooms } };
+}
 
 /** Creates a Room with the person as its admin. A refusal carries the message to show. */
 export async function createRoom(

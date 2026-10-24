@@ -144,6 +144,8 @@ model {
         autorização e o catálogo de agents. Um único escritor por Room garante
         ordem total das mensagens. As regras de negócio moram num pacote de
         domínio compartilhado com o Run Worker; aqui fica só o transporte (DEC-059).
+        Toda mudança que chega com cookie só roda se o Origin for o da web, a
+        origem de BETTER_AUTH_URL; ausente, null ou outro valor dá 403 (ADR-0055).
       '''
       style {
         icon tech:typescript
@@ -168,8 +170,10 @@ model {
           Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
           ser membro, que não entra na presença nem no "digitando", não pode ser
-          mencionado e é cortado assim que perde o cargo (#21). Todo HTTP e SSE da web
-          passa por aqui.
+          mencionado e é cortado assim que perde o cargo (#21). O stream de quem é
+          suspenso termina com room.ended (motivo suspended) antes do próprio
+          member.suspended, pela mesma foto que lê a página (#304, ADR-0054). Todo HTTP
+          e SSE da web passa por aqui.
         '''
       }
 
@@ -206,14 +210,19 @@ model {
           member.removed. Threads e edições são relações. Idempotência por eventId.
           canJoin, canChangeRoomPermissions e suspensão são decididos dentro do
           escritor único da Room, sob o lock curto do append (nenhum run segura esse
-          lock); leituras dentro dele vão ao Postgres, não ao cache. O append de
+          lock); leituras dentro dele vão ao Postgres. O append de
           resposta de agent e de rascunho do Metis publicado pela pessoa é
           condicional à versão das permissões (compare-and-set).
           Agents entram na Room por room_agent (agent.added, agent.removed); as menções
           vêm por id, nunca lidas do texto, e são conferidas dentro do escritor único
           (agent na Room e não arquivado, pessoa ativa), recusando a mensagem inteira (#17).
           As Collections vinculadas entram pelo mesmo escritor (collection.added,
-          collection.removed), chamado pela Library (#248).
+          collection.removed), chamado pela Library (#248); cada um incrementa a
+          versão das permissões (room.permissions_version) na mesma transação e a
+          leva no payload (#301, ADR-0053).
+          member.suspended e member.reinstated são escritos na transação do grant,
+          que já trava a Room, pelo mesmo escritor (#304, ADR-0054); a linha do
+          membro fica suspended, com o papel, e as políticas de membro exigem active.
           Publica no Redis só após o commit.
           O Owner lê toda Room do workspace sem ser membro; cada abertura grava
           owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
@@ -255,10 +264,16 @@ model {
           há grupos na v1 (DEC-061). Guarda só collection_id. No código, os grants
           ficam no módulo library do domínio, com a Collection (ADR-0045); conceder e
           retirar gravam access.granted e access.revoked no log de auditoria.
-          Responde se uma pessoa acessa todas as Collections que a Room declara
-          (inclusive as de origem do histórico). Entradas e saídas não mudam as
+          Responde ao admin da Room, e a quem a lê sobre si, o requisito de entrada: as
+          Collections vinculadas e as desvinculadas que tiveram resposta de agent
+          postada enquanto vinculadas, calculado na hora sob a trava da Room, sem
+          tabela nem cache; e quais delas faltam à pessoa (#301, ADR-0053). Entradas e saídas não mudam as
           permissões da Room. Revogar ou conceder grava access.revoked ou
-          access.granted na mesma transação (outbox) e emite o evento após o commit.
+          access.granted e, na mesma transação, sem outbox nem job, suspende a pessoa
+          ou a devolve nas Rooms cujo requisito de entrada inclui a Collection,
+          travando workspace, Rooms (por id) e Collection, nessa ordem; se outra Room
+          passou a pedir a Collection no meio, recomeça (#304, ADR-0054). Um comando
+          de reconciliação suspende os dados antigos (D14).
         '''
         metadata {
           origem 'Porte da lógica de permissões do front da Dust (~2 mil linhas), MIT'
@@ -280,15 +295,19 @@ model {
           origens de fora da Room. Num rascunho do Metis, origem de fora não impede
           a publicação se a pessoa aprovou explicitamente; a aprovação fica
           registrada: quem, quando e quais origens (DEC-054).
-          Mantém o índice Collection→Rooms e aplica suspensão e reativação: o job de
-          suspensão reconfere cada Room sob o lock dela.
+          Decide a suspensão e o retorno pelo requisito de entrada (missingCollections)
+          dentro da transação do grant, sob o lock de cada Room, sem job (#304,
+          ADR-0054); o run de quem foi suspenso continua (canRunAnswerFor), e o de
+          quem foi removido para.
           canJoin, canChangeRoomPermissions e suspensão são decididos dentro do
           escritor único da Room, sob o lock curto do append (nenhum run segura esse
-          lock); leituras dentro dele vão ao Postgres, não ao cache; linhas de grant
-          lidas com FOR SHARE (ou SERIALIZABLE). Toda decisão gera AuditEvent.
-          O conjunto de Collections permitidas de cada Room (IDs e versão) fica em
-          cache no Redis, chaveado pela versão, e só é recalculado quando o admin muda
-          as permissões da Room. O cache não guarda o conteúdo das Collections.
+          lock); leituras dentro dele vão ao Postgres; linhas de grant lidas com
+          FOR SHARE. Toda decisão gera AuditEvent.
+          A versão das permissões é uma coluna da Room, incrementada a cada vínculo
+          e desvínculo de Collection; não há cache no Redis do conjunto permitido:
+          quem precisa dele lê do Postgres pela chave da Room (ADR-0053). Ampliar as
+          permissões exige que todo membro ativo leia a Collection; o suspenso não
+          conta, e a recusa members_without_access lista quem falta (#301).
           As regras são um pacote TypeScript compartilhado, usado in-process pela API
           e pelo Run Worker. Testes de propriedade das regras de acesso nascem antes
           do código.
@@ -445,10 +464,8 @@ model {
         g0 = etapa 'G0 · Permissões da Room' {
           #gate #e3
           description '''
-            Lê do Postgres a versão vigente das permissões da Room (nunca do cache) e,
-            no Redis, o conjunto de Collections permitidas dessa versão: o cache guarda
-            só o conjunto da versão, imutável, com TTL só para limpeza. No miss, lê o
-            conjunto declarado do log no Postgres e repovoa; Postgres indisponível →
+            Lê do Postgres a versão vigente das permissões da Room e o conjunto de
+            Collections dela, sem cache no Redis (ADR-0053); Postgres indisponível →
             o run não segue (falha fechada). Roda como local activity e aplica as
             regras do Policy Kernel sem chamar a API: duas leituras curtas. Emite a
             capability do run. A versão gravada no run só avança depois que as origens
@@ -545,7 +562,9 @@ model {
         na Dust, não garante ordem entre itens do mesmo documento; quem a garante é o
         Core, pela versão de cada escrita (#288, ADR-0042). Registra o fim de
         cada documento: indexado, cortado pelo teto do Core ou falhou com o motivo
-        (ADR-0044).
+        (ADR-0044). O documento gravado cujo lançamento o Temporal não confirmou
+        (processo que caiu antes, erro ou resposta perdida) é relançado com o
+        mesmo id por uma recuperação que roda em cada réplica (#325, ADR-0044).
       '''
       metadata {
         origem 'Padrão da upsert queue da Dust (bucket + workflow), MIT'
@@ -697,7 +716,7 @@ model {
   agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
   agora.runWorker -> observability 'traces, logs e métricas dos runs por OTLP/HTTP, no trace da API, com agora.run.id e sem conteúdo das Rooms (#173, #22)'
   agora.connectors -> observability 'OTLP/HTTP'
-  agora.core -> observability 'OTLP/HTTP'
+  agora.core -> observability 'traces por OTLP/HTTP, no trace de quem chama e com agora.run.id quando a chamada vem de um run, sem consulta nem trecho (#332)'
   agora.oauth -> observability 'OTLP/HTTP'
   agora.classifier -> observability 'OTLP/HTTP'
 
@@ -745,9 +764,9 @@ model {
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.oauth 'reconexão: troca o código na credencial da Connection, com a mesma conta no Notion, e marca inválida pela versão a de um Owner rebaixado (#255, ADR-0051)'
   agora.api.library -> agora.connectors 'avisa que um Owner reconectou a Connection e lê se ela precisa de reconexão (#255, ADR-0051)'
-  agora.api.library -> agora.connectors 'envia arquivos com quem enviou e lista o estado de cada um (HTTP interno, com token; ADR-0046, ADR-0053)'
+  agora.api.library -> agora.connectors 'envia arquivos com quem enviou e lista o estado de cada um (HTTP interno, com token; ADR-0046, ADR-0058)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'
-  agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes e os filhos de um nó, grava a seleção, lê o estado do sync e pagina os cortados e ignorados (HTTP interno, com token; ADR-0049, ADR-0053)'
+  agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes e os filhos de um nó, grava a seleção, lê o estado do sync e pagina os cortados e ignorados (HTTP interno, com token; ADR-0049, ADR-0058)'
   agora.web -> agora.blob 'abre o arquivo citado pelo endereço assinado por 5 minutos (ADR-0048)'
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
@@ -776,7 +795,7 @@ model {
   agora.runWorker.toolGateway -> agora.oauth 'credenciais de serviço'
   agora.runWorker.toolGateway -[dados]-> agora.postgres 'tools e escopo do agent@versão'
   agora.runWorker.retrievalTools -[dados]-> agora.postgres 'recortes das Collections permitidas'
-  agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias)'
+  agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias), com traceparent e o id do run no baggage (#332)'
   agora.runWorker.gate.g4 -[async]-> agora.classifier 'v1 em modo sombra: pontua fora do caminho crítico e só registra; ao sair da sombra passa a ser síncrono (segura ou alerta, nunca libera)'
   agora.runWorker.gate.g5 -> agora.api.roomEngine 'post atômico, condicional à versão (CAS) e idempotente por run_id'
   agora.runWorker.runExecutor -[dados]-> agora.postgres 'runs, steps, rótulos, ações pendentes'

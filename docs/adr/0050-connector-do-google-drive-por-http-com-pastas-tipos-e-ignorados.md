@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-19
-Origem: #253. Emendado pela #254 (2026-10-20): o ciclo incremental pela Changes API, as exclusões e o cursor perdido. Emendado pela #293 (2026-10-22): a ordem de travas. Emendado pela #288 (2026-10-22): a versão de cada escrita no Core. Emendado pela #298 (2026-10-23, ADR-0053): o nome do arquivo ignorado fica no `drive_node` enquanto ele está ignorado. Aplica o épico #2 ("Decisões já tomadas": Google Docs, Slides e Sheets, PDF, DOCX, PPTX, TXT, MD e CSV; até 50 MB por arquivo; teto de cerca de 2 MB de texto; Sheets linearizadas até 50 mil linhas; imagem, áudio e código fora; sem limite de documentos; OAuth com `drive.readonly`), o ADR-0042 (extração e linearização no Core), o ADR-0044 e o ADR-0049 (o caminho de data source, connector, seleção de raízes e sync do Notion).
+Origem: #253. Emendado pela #254 (2026-10-20): o ciclo incremental pela Changes API, as exclusões e o cursor perdido. Emendado pela #293 (2026-10-22): a ordem de travas. Emendado pela #288 (2026-10-22): a versão de cada escrita no Core. Emendado pela #298 (2026-10-23, ADR-0058): o nome do arquivo ignorado fica no `drive_node` enquanto ele está ignorado. Aplica o épico #2 ("Decisões já tomadas": Google Docs, Slides e Sheets, PDF, DOCX, PPTX, TXT, MD e CSV; até 50 MB por arquivo; teto de cerca de 2 MB de texto; Sheets linearizadas até 50 mil linhas; imagem, áudio e código fora; sem limite de documentos; OAuth com `drive.readonly`), o ADR-0042 (extração e linearização no Core), o ADR-0044 e o ADR-0049 (o caminho de data source, connector, seleção de raízes e sync do Notion).
 
 ## Contexto
 

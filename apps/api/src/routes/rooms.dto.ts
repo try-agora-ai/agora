@@ -126,6 +126,28 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       payload: { text, mentions: mentions.map(toMentionDto), mentionSpans: (mentionSpans ?? []).map(toMentionDto) },
     };
   }
+  // #304: a suspension or a return, by who changed the access, or by the system for the reconciliation.
+  if (event.type === "member.suspended" || event.type === "member.reinstated") {
+    if (event.author.type === "agent") throw new Error(`A ${event.type} event has an agent as its author`);
+    const author =
+      event.author.type === "system"
+        ? { type: "system" as const }
+        : { type: event.author.type, id: toPublicId("user", event.author.id) };
+    const { userId, name, collections } = event.payload;
+    return {
+      ...header,
+      type: event.type,
+      author,
+      payload: {
+        userId: toPublicId("user", userId),
+        name,
+        collections: collections.map((one) => ({
+          collectionId: toPublicId("collection", one.collectionId),
+          name: one.name,
+        })),
+      },
+    };
+  }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
@@ -150,7 +172,13 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       return {
         ...base,
         type: event.type,
-        payload: { collectionId: toPublicId("collection", event.payload.collectionId), name: event.payload.name },
+        payload: {
+          collectionId: toPublicId("collection", event.payload.collectionId),
+          name: event.payload.name,
+          ...(event.payload.permissionsVersion === undefined
+            ? {}
+            : { permissionsVersion: event.payload.permissionsVersion }),
+        },
       };
     default:
       return {

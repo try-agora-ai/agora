@@ -1,7 +1,8 @@
 import { and, asc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
-import { connector, documentUpsert, driveCursor, driveNode } from "../db/schema.ts";
+import { connector, driveCursor, driveNode } from "../db/schema.ts";
 import type { SkipReason } from "../drive/file-types.ts";
+import { awaitsWrite, countedWrite } from "./sync.repo.ts";
 
 // The only functions that touch `drive_node` (#253) and `drive_cursor` (#254). Each one is limited to the workspace it
 // is given. The connector's own row, and the lock that holds a sync as its owner, are in sync.repo.ts, shared with
@@ -420,38 +421,28 @@ export async function requeueMarkedDriveNodes(
   return rows.length;
 }
 
-/** How many documents the sync `syncId` put on the queue are still on their way to the Core. */
+/** How many documents the sync `syncId` read are still waiting for a write that may change how they count. */
 export async function countQueuedDriveUpserts(
   db: Db,
   workspaceId: string,
   connectorId: string,
   syncId: string,
 ): Promise<number> {
-  const [row] = await db
-    .select({ queued: sql<number>`count(*)::int` })
-    .from(driveNode)
-    .innerJoin(
-      documentUpsert,
-      and(eq(documentUpsert.workspaceId, driveNode.workspaceId), eq(documentUpsert.id, driveNode.upsertId)),
-    )
-    .where(
-      and(
-        eq(driveNode.workspaceId, workspaceId),
-        eq(driveNode.connectorId, connectorId),
-        eq(driveNode.syncId, syncId),
-        eq(driveNode.status, "done"),
-        eq(documentUpsert.status, "queued"),
-      ),
-    );
-  return row?.queued ?? 0;
+  const { rows } = await db.execute<{ queued: number }>(sql`
+    select count(*)::int as queued
+    from ${driveNode} as n
+    join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
+    where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId} and n.sync_id = ${syncId}
+      and n.status = 'done' and ${awaitsWrite}
+  `);
+  return rows[0]?.queued ?? 0;
 }
 
 /**
- * How a connector's documents stand, by the nodes it reached and how their upserts ended: a document counts once the
- * Core indexed it, and one on the queue for the first time does not count yet. A node counts by its own upsert once
- * that ended; while that is on the queue, or a cycle put the node back on the work list (#254), it counts by the
- * version the Core has, its last upsert that ended since a cycle last took it out. One taken out does not count. The
- * skipped files count by reason.
+ * How a connector's documents stand, by the nodes it reached and the write each one counts by (`countedWrite`, as for
+ * Notion): a document counts once the Core accepted a write of it, and one with none accepted yet does not count. A
+ * node a cycle put back on the work list (#254) counts by the writes before. One taken out does not count. The skipped
+ * files count by reason.
  */
 export async function countDriveDocuments(
   db: Db,
@@ -464,8 +455,7 @@ export async function countDriveDocuments(
   failed: number;
   skipped: Record<SkipReason, number>;
 }> {
-  const held = sql`case when n.status = 'done' and own.status <> 'queued' then own.status else last.status end`;
-  const indexed = sql`n.status in ('done', 'pending') and ${held} in ('indexed', 'truncated')`;
+  const indexed = sql`n.status in ('done', 'pending') and w.status in ('indexed', 'truncated')`;
   const { rows } = await db.execute<{
     documents: number;
     truncated: number;
@@ -475,20 +465,14 @@ export async function countDriveDocuments(
   }>(sql`
     select
       count(*) filter (where ${indexed})::int as documents,
-      count(*) filter (where ${indexed} and (n.text_cut or ${held} = 'truncated'))::int as truncated,
-      count(*) filter (where n.status = 'failed' or (n.status = 'done' and own.status = 'failed'))::int as failed,
+      -- The rows from before #337 do not say whether the text was cut, and take the node's.
+      count(*) filter (where ${indexed} and (w.status = 'truncated' or coalesce(w.text_cut, n.text_cut)))::int as truncated,
+      count(*) filter (where n.status = 'failed' or (n.status = 'done' and w.status = 'failed'))::int as failed,
       count(*) filter (where n.status = 'skipped' and n.skip_reason = 'unsupported_type')::int as unsupported_type,
       count(*) filter (where n.status = 'skipped' and n.skip_reason = 'too_large')::int as too_large
     from ${driveNode} as n
     join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
-    left join ${documentUpsert} as own on own.workspace_id = n.workspace_id and own.id = n.upsert_id
-    left join lateral (
-      select u.status from ${documentUpsert} as u
-      where u.workspace_id = n.workspace_id and u.data_source_id = c.data_source_id and u.document_id = n.node_id
-        and u.status <> 'queued' and u.created_at > coalesce(n.removed_at, '-infinity')
-      order by u.created_at desc, u.id desc
-      limit 1
-    ) as last on true
+    ${countedWrite}
     where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId}
       ${options.syncId === undefined ? sql`` : sql`and n.sync_id = ${options.syncId}`}
   `);
@@ -521,25 +505,18 @@ export async function listDriveNodes(
   connectorId: string,
   page: { list: "cut" | "skipped"; after: string | undefined; limit: number },
 ): Promise<ListedNode[]> {
-  const held = sql`case when n.status = 'done' and own.status <> 'queued' then own.status else last.status end`;
   const listed =
     page.list === "skipped"
       ? sql`n.status = 'skipped'`
-      : sql`n.status in ('done', 'pending') and ${held} in ('indexed', 'truncated') and (n.text_cut or ${held} = 'truncated')`;
+      : sql`n.status in ('done', 'pending') and w.status in ('indexed', 'truncated')
+          and (w.status = 'truncated' or coalesce(w.text_cut, n.text_cut))`;
   const { rows } = await db.execute<ListedNode>(sql`
     select n.id, n.node_id as "nodeId", n.kind, n.parents[2] as "parentId",
       case when n.status = 'skipped' then n.skipped_name end as name,
       case when n.status = 'skipped' then n.skip_reason else 'cut' end as reason
     from ${driveNode} as n
     join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
-    left join ${documentUpsert} as own on own.workspace_id = n.workspace_id and own.id = n.upsert_id
-    left join lateral (
-      select u.status from ${documentUpsert} as u
-      where u.workspace_id = n.workspace_id and u.data_source_id = c.data_source_id and u.document_id = n.node_id
-        and u.status <> 'queued' and u.created_at > coalesce(n.removed_at, '-infinity')
-      order by u.created_at desc, u.id desc
-      limit 1
-    ) as last on true
+    ${countedWrite}
     where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId} and ${listed}
       ${page.after === undefined ? sql`` : sql`and n.id > ${page.after}`}
     order by n.id

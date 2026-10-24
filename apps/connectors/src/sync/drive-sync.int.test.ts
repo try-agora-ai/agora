@@ -11,7 +11,7 @@ import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../t
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
-import { getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
+import { getDocumentUpsert, recoverUpsertLaunches, sendUpsert } from "../upserts/upserts.ts";
 import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
 import { syncDriveBatch } from "./drive-sync.ts";
 
@@ -218,8 +218,9 @@ it("a newer selection waits for an older batch that checked it owns the sync to 
   );
 });
 
-// fails if: a node counts as done before its upsert was launched, so the batch's next attempt skips the file
-it("a launch of an upsert that fails leaves the folder for the batch's next attempt", async () => {
+// fails if: a file whose upsert's launch failed is never launched, so its document never reaches the Core (#325: the
+// sync goes on, and the recovery launches the upsert again)
+it("a launch of an upsert that fails does not stop the sync, and the recovery launches the file's upsert", async () => {
   let refusals = 1;
   const { deps, syncs } = await service({
     launch: async () => {
@@ -228,8 +229,11 @@ it("a launch of an upsert that fails leaves the folder for the batch's next atte
   });
   const sync = await select(deps, syncs, [handbook]);
 
-  await expect(syncDriveBatch(deps, sync)).rejects.toThrow("Temporal refused the launch");
   expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+  expect(await recoverUpsertLaunches({ ...deps, clock: { now: () => new Date(Date.now() + 60_000) } })).toEqual({
+    launched: 1,
+    uncertain: 0,
+  });
 
   expect(await upsertOf(deps, handbook)).toBe("queued");
   expect(await upsertOf(deps, node(ACME_DRIVE.vacation))).toBe("queued");

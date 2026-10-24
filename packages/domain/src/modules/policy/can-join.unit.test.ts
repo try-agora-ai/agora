@@ -31,6 +31,11 @@ it.each<{ name: string; person: JoinPerson; expected: JoinDecision }>([
     person: { workspaceId: "w1", membership: { role: "admin", status: "active" } },
     expected: { allowed: false, reason: "already_a_member" },
   },
+  {
+    name: "a suspended member (#304)",
+    person: { workspaceId: "w1", membership: { role: "member", status: "suspended" } },
+    expected: { allowed: false, reason: "already_a_member" },
+  },
 ])("$name", ({ person, expected }) => {
   expect(canJoin(person, room)).toEqual(expected);
 });

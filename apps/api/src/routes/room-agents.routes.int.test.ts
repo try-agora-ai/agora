@@ -254,7 +254,7 @@ it("the list marks the Room for the person mentioned until they mark it read", a
 
   // Ada also has the workspace's default Room (#115), where nobody was mentioned.
   const marks = async (session: typeof bea.session) =>
-    (await listRooms(app, session)).map((room) => [room.name, room.mentioned]).sort();
+    (await listRooms(app, session)).map((room) => [room.name, room.access === "member" && room.mentioned]).sort();
   expect(await marks(bea.session)).toEqual([["Launch", true]]);
   expect(await marks(ada.session)).toEqual([
     ["General", false],

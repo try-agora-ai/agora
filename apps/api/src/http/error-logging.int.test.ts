@@ -167,7 +167,12 @@ it("an error in the not-found handler uses the fixed unmatched path", async () =
   const res = await app.request(`/missing/${canary}`);
 
   expect((await expectJson(res, 500, Problem)).code).toBe("internal_error");
-  expect(deps.logger.lines).toEqual([expect.objectContaining({ msg: "unhandled error", path: "unmatched" })]);
+  // The origin check (ADR-0055) sits between requestContext and the not-found handler, so the error is answered
+  // inside the chain and the request gets its closing line, as when a route throws.
+  expect(deps.logger.lines).toEqual([
+    expect.objectContaining({ msg: "unhandled error", path: "unmatched" }),
+    expect.objectContaining({ msg: "request completed", path: "unmatched", status: 500 }),
+  ]);
   expect(linesContainingCanary(deps.logger.lines)).toEqual([]);
 });
 

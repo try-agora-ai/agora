@@ -28,7 +28,19 @@ const bare = (kind: "dataSource", id: string): string => {
   return uuid;
 };
 
-export function createCoreLibraryIndex(options: { url: string; token: string } | undefined): LibraryIndex {
+export function createCoreLibraryIndex(
+  options:
+    | {
+        url: string;
+        token: string;
+        /**
+         * #332: the headers that carry the caller's trace, and its run's id, to the Core at the moment of each call
+         * (`traceHeaders` of `@agora/telemetry`); the domain does not import the telemetry.
+         */
+        traceHeaders?: () => Record<string, string>;
+      }
+    | undefined,
+): LibraryIndex {
   // The configuration accepts an address ending in a slash; the Core matches its paths exactly, so `//v1/…` is a 404.
   const base = options?.url.replace(/\/+$/, "");
   /** The parsed answer; `undefined` when the Core says the workspace has no such data source. */
@@ -37,7 +49,11 @@ export function createCoreLibraryIndex(options: { url: string; token: string } |
     if (!options) throw new CoreError("The Core is not configured: set CORE_URL and CORE_API_TOKEN");
     const response = await fetch(`${base}${path}`, {
       method: "POST",
-      headers: { authorization: `Bearer ${options.token}`, "content-type": "application/json" },
+      headers: {
+        ...options.traceHeaders?.(),
+        authorization: `Bearer ${options.token}`,
+        "content-type": "application/json",
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -110,6 +126,7 @@ export function createCoreLibraryIndex(options: { url: string; token: string } |
             data_source_id: toPublicId("dataSource", slice.dataSourceId),
             ...(slice.nodeIds === undefined ? {} : { descends_from: slice.nodeIds }),
           })),
+          ...(input.updatedAfter === undefined ? {} : { updated_after_ms: input.updatedAfter.getTime() }),
         },
       };
       const answer = answered(await post("/v1/search", body, CoreContract.SearchResponse));
@@ -120,6 +137,8 @@ export function createCoreLibraryIndex(options: { url: string; token: string } |
         title: chunk.title,
         sourceUrl: chunk.source_url ?? null,
         sourceKind: chunk.source_kind,
+        updatedAt: new Date(chunk.updated_at_ms),
+        path: chunk.path,
       }));
     },
   };

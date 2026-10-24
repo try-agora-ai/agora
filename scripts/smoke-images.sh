@@ -5,10 +5,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-id="agora-smoke-$$"
+# #335: random, not the PID, which is 3 in every reviewer's sandbox: two smokes at once would share their containers.
+id="agora-smoke-$(date +%s)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 env_probe_dir=""
 cleanup() {
-  docker rm -f -v "$id-web" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
+  docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-web-filter-dies" "$id-web-slow" "$id-web-refused" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
     "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" "$id-credentials" \
     "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
@@ -145,6 +146,79 @@ problem=$(curl -s "$web/api/realtime?room=room_smoke")
 echo "$problem" | grep -q '"status":401' ||
   { echo "/api/realtime through the web must reach the API's /realtime and get its 401; got: $problem" >&2; exit 1; }
 
+# fails if: the proxy refuses a body the Library takes (#326), lets one byte past the Library's limit reach the API,
+# answers it with something the screen cannot read, writes the file's name in its logs, or raises the other routes'
+# limit. Without a session the API answers 401 from the Library's route: the body went through the proxy. The sizes are
+# of the whole body, the form around the file included, because that is what nginx measures.
+upload() { # upload <path> <bytes>: POSTs a form of exactly <bytes> through the web; prints the body, bytes sent, status
+  local opening closing
+  opening=$'--smoke326\r\nContent-Disposition: form-data; name="file"; filename="Quarterly-plan-326.txt"\r\n'
+  opening+=$'Content-Type: text/plain\r\n\r\n'
+  closing=$'\r\n--smoke326--\r\n'
+  { printf '%s' "$opening"; head -c $(($2 - ${#opening} - ${#closing})) /dev/zero | tr '\0' x; printf '%s' "$closing"; } |
+    curl -s -w '\n%{size_upload}\n%{http_code}' -X POST "$web/api$1" \
+      -H 'Content-Type: multipart/form-data; boundary=smoke326' --data-binary @-
+}
+expect_upload() { # expect_upload <path> <bytes> <status> <who answers: api or proxy>
+  local answer status sent body
+  answer=$(upload "$1" "$2")
+  status=$(echo "$answer" | tail -n1)
+  sent=$(echo "$answer" | tail -n2 | head -n1)
+  body=$(echo "$answer" | sed '$d' | sed '$d')
+  [ "$status" = "$3" ] || { echo "POST /api$1 with $2 bytes through the web: expected $3, got $status: $body" >&2; exit 1; }
+  if [ "$4" = api ]; then
+    [ "$sent" = "$2" ] || { echo "POST /api$1 sent $sent bytes instead of $2" >&2; exit 1; }
+    echo "$body" | grep -q '"requestId"' || { echo "POST /api$1 with $2 bytes: the API did not answer: $body" >&2; exit 1; }
+  elif [ "$3" = 413 ] && [ "$1" = /library/files ]; then
+    echo "$body" | grep -q '"code":"payload_too_large"' && ! echo "$body" | grep -q '"requestId"' ||
+      { echo "POST /api$1 with $2 bytes: the proxy must refuse with the problem, alone: $body" >&2; exit 1; }
+  fi
+}
+echo "== web: the Library's upload limit"
+mib=$((1024 * 1024))
+expect_upload /library/files $((2 * mib)) 401 api
+# The API's limit for a file (50 MB unless set) and the room it leaves for the form around it.
+expect_upload /library/files $((50 * mib + 64 * 1024)) 401 api
+expect_upload /library/files $((50 * mib + 64 * 1024 + 1)) 413 proxy
+expect_upload /workspaces $((2 * mib)) 413 proxy
+if docker logs "$id-web" 2>&1 | grep -q "Quarterly-plan-326"; then
+  echo "the web's logs carry the name of an uploaded file" >&2; exit 1
+fi
+# fails if: the web takes a LIBRARY_UPLOAD_MAX_BYTES the API refuses, and so a sum that overflows and turns the limit
+# off (client_max_body_size 0), refuses one the API takes, or keeps running after refusing: started as it is deployed,
+# through entrypoint.sh, the container must end with an error. The API's ceiling is Number.MAX_SAFE_INTEGER.
+echo "== web: the Library's upload limit follows LIBRARY_UPLOAD_MAX_BYTES"
+web_config() { # web_config <LIBRARY_UPLOAD_MAX_BYTES>: prints the config nginx would run with, or the startup error
+  # The base image's entrypoint, which entrypoint.sh runs: entrypoint.sh itself ends with 1 whenever nginx ends.
+  docker run --rm --entrypoint /docker-entrypoint.sh -e API_ORIGIN=http://api:3000 -e NGINX_RESOLVER=127.0.0.11 \
+    -e LIBRARY_UPLOAD_MAX_BYTES="$1" "agora-web:$id" nginx -T 2>&1
+}
+for refused in 50MB 18446744073709486080 9007199254740992; do
+  docker run -d --name "$id-web-refused" -e API_ORIGIN=http://api:3000 -e NGINX_RESOLVER=127.0.0.11 \
+    -e LIBRARY_UPLOAD_MAX_BYTES="$refused" "agora-web:$id" >/dev/null
+  # docker wait prints the exit status. Waited on from outside, so a web that ignores its stop signal cannot hang this.
+  status=$(timeout 60 docker wait "$id-web-refused") || status="still running after 60 s"
+  output=$(docker logs "$id-web-refused" 2>&1)
+  docker rm -f -v "$id-web-refused" >/dev/null
+  if [ "$status" = 0 ] || [ "$status" = "still running after 60 s" ]; then
+    echo "the web ran with LIBRARY_UPLOAD_MAX_BYTES=$refused, which the API refuses (status $status): $output" >&2
+    exit 1
+  fi
+  echo "$output" | grep -q "LIBRARY_UPLOAD_MAX_BYTES" ||
+    { echo "the web's startup error for $refused must name LIBRARY_UPLOAD_MAX_BYTES; got: $output" >&2; exit 1; }
+done
+output=$(web_config 9007199254740991) ||
+  { echo "the web refused LIBRARY_UPLOAD_MAX_BYTES=9007199254740991, which the API takes: $output" >&2; exit 1; }
+echo "$output" | grep -q "client_max_body_size 9007199254806527;" ||
+  { echo "the web's limit for 9007199254740991 must be 9007199254806527 bytes; got: $output" >&2; exit 1; }
+docker rm -f -v "$id-web" >/dev/null
+docker run -d --name "$id-web" --network "$id" -p 127.0.0.1::8080 -e API_ORIGIN=http://api:3000 \
+  -e NGINX_RESOLVER=127.0.0.11 -e LIBRARY_UPLOAD_MAX_BYTES=$((3 * mib)) "agora-web:$id" >/dev/null
+web="http://$(docker port "$id-web" 8080/tcp | head -n1)"
+wait_for "home page on the web with a limit of 3 MB" curl -fsS "$web/"
+expect_upload /library/files $((3 * mib + 64 * 1024)) 401 api
+expect_upload /library/files $((3 * mib + 64 * 1024 + 1)) 413 proxy
+
 # fails if: nginx keeps the address it resolved at startup and loses the API after it is redeployed elsewhere
 echo "== web: finds the API again after it comes back on another address"
 old_ip=$(api_ip)
@@ -197,6 +271,253 @@ for name in X-Content-Type-Options X-Frame-Options Referrer-Policy; do
   [ "$(echo "$proxied" | grep -ci "^$name:")" = 1 ] ||
     { echo "/api/health through the web must carry $name exactly once" >&2; exit 1; }
 done
+
+# fails if: the proxy logs a callback's code or state, the Referer or the Authorization header, in its access log or in
+# the error line nginx writes when the API is down; or its access line loses the status, the path without the query,
+# the upstream's answer or the request ids (#321)
+echo "== web: no OAuth code, state, Referer or Authorization in the proxy's logs, answered, refused or with the API down"
+# A second web whose API address refuses connections: Valkey's host, on a port nothing listens on.
+docker run -d --name "$id-web-down" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://redis:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+web_down="http://$(docker port "$id-web-down" 8080/tcp | head -n1)"
+wait_for "home page on the web whose API is down" curl -fsS "$web_down/"
+canaries='AGORA_CODE_CANARY_321|AGORA_STATE_CANARY_321|AGORA_REFERER_CANARY_321|AGORA_BEARER_CANARY_321|AGORA_BASIC_CANARY_321'
+basic=$(printf 'AGORA_BASIC_CANARY_321:secret' | base64)
+send_canaries() { # send_canaries <url> <authorization>: prints the status, then the API's x-request-id when there is one
+  curl -s -o /dev/null -D - -w '%{http_code}\n' -H "Authorization: $2" \
+    -H 'Referer: http://web.test/connections?code=AGORA_REFERER_CANARY_321' "$1" | tr -d '\r' |
+    awk 'tolower($1) == "x-request-id:" { id = $2 } /^[0-9]{3}$/ { status = $1 } END { print status; print id }'
+}
+query='code=AGORA_CODE_CANARY_321&state=AGORA_STATE_CANARY_321'
+callbacks="/api/auth/callback/google /api/library/connections/callback"
+answered=() # <path> <status> <API's request id>, one per request answered through the web
+for path in $callbacks /api/health /library; do
+  for authorization in "Bearer AGORA_BEARER_CANARY_321" "Basic $basic"; do
+    answer=$(send_canaries "$web$path?$query" "$authorization")
+    status=$(echo "$answer" | head -n1)
+    case "$path:$status" in
+      /api/health:200 | /library:200 | /api/auth/callback/google:302 | /api/library/connections/callback:401) ;;
+      *) echo "unexpected status $status for $path through the web" >&2; exit 1 ;;
+    esac
+    answered+=("$path $status $(echo "$answer" | sed -n 2p)")
+  done
+done
+# The routes whose query carries a code, a state or a sign-in token: the OAuth callbacks and the email link.
+secret_routes="$callbacks /api/auth/magic-link/verify"
+for path in $secret_routes; do
+  status=$(send_canaries "$web_down$path?$query" "Basic $basic" | head -n1)
+  [ "$status" = 502 ] || { echo "the web whose API is down answered $path with $status, not 502" >&2; exit 1; }
+done
+# fails if: the proxy logs a callback's query only when the API accepts it
+# A stand-in for the API that accepts every request as a callback would: 302 to the web, with its own request id.
+docker run -d --name "$id-fake-api" --network "$id" --network-alias fake-api --entrypoint node "agora-api:$id" -e '
+  require("node:http").createServer((req, res) => {
+    res.writeHead(302, { location: "http://web.test/connections", "x-request-id": "req_smoke_accepted" }).end();
+  }).listen(3000);' >/dev/null
+docker run -d --name "$id-web-ok" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+web_ok="http://$(docker port "$id-web-ok" 8080/tcp | head -n1)"
+wait_for "a callback accepted through the web" \
+  sh -c "curl -s -o /dev/null -w '%{http_code}' '$web_ok/api/library/connections/callback' | grep -qx 302"
+# Every file written in the container from here on is checked below: none may hold a request's secrets (#321).
+# BusyBox's find compares whole seconds: after a second's wait, any later write is in a second past the marker's.
+marker=$(docker exec "$id-web-ok" mktemp)
+sleep 1
+files_since_marker() { # files_since_marker <container>: the regular files written after the marker, the marker aside
+  docker exec -u 0 "$1" find / -xdev -type f -newer "$marker" ! -path "$marker"
+}
+for path in $secret_routes; do
+  for authorization in "Bearer AGORA_BEARER_CANARY_321" "Basic $basic"; do
+    answer=$(send_canaries "$web_ok$path?$query" "$authorization")
+    [ "$(echo "$answer" | head -n1)" = 302 ] && [ "$(echo "$answer" | sed -n 2p)" = req_smoke_accepted ] ||
+      { echo "the web whose API accepts every callback answered $path with: $answer" >&2; exit 1; }
+  done
+done
+
+# fails if: a route stops writing its errors, so an operational failure (here nginx cannot write a request body to its
+# temporary directory) leaves no trace; or an error line keeps what nginx appends to it: the client's address, the
+# server, the request line with its query, the Host and the Referer (ADR-0014)
+echo "== web: an operational error reaches the standard error with neither the client's address nor the request"
+docker exec -u 0 "$id-web-ok" chmod 000 /tmp/client_temp
+post_large() { # post_large <url>: 32 KiB, more than nginx keeps in memory, with the Authorization and Referer canaries
+  head -c 32768 /dev/zero | curl -s -m 5 -o /dev/null -w '%{http_code}' --data-binary @- -H "Authorization: Basic $basic" \
+    -H 'Referer: http://web.test/connections?code=AGORA_REFERER_CANARY_321' "$1" || true # a timeout prints 000
+}
+denied=0
+for path in /api/library/files /api/auth/sign-in/google $secret_routes; do
+  status=$(post_large "$web_ok$path?$query")
+  [ "$status" = 500 ] || { echo "a 32 KiB body to $path with no temporary directory got $status, not 500" >&2; exit 1; }
+  denied=$((denied + 1))
+  wait_for "the permission error for $path on the standard error of the web" sh -c \
+    "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -ge $denied ]"
+done
+errors=$(docker logs "$id-web-ok" 2>&1 >/dev/null | grep -F 'Permission denied')
+if [ "$(echo "$errors" | grep -cE '\[crit\] .*\(13: Permission denied\)$')" != "$denied" ]; then
+  echo "each permission error must end at nginx's message, with nothing appended after it:" >&2
+  echo "$errors" >&2; exit 1
+fi
+# fails if: the raw error, with the code, the state, the Referer and the client's address, is kept in a file in the
+# container, even one the filter reads and empties (#321)
+no_secrets_in_files() { # no_secrets_in_files <container> <when>
+  local kept written
+  # -xdev keeps to the container's own filesystem: /proc, /sys and /dev are other mounts.
+  kept=$(docker exec -u 0 "$1" find / -xdev -type f -exec grep -lE "$canaries|$basic" {} + || true) # grep exits 1 on no match
+  [ -z "$kept" ] || { echo "a file in the web container keeps a request's code, state, Referer or Authorization $2:" >&2
+    echo "$kept" >&2; exit 1; }
+  # The client's address and the rest of the raw error line have no canary: no file may be written at all.
+  written=$(files_since_marker "$1")
+  [ -z "$written" ] || { echo "the web container wrote files $2:" >&2; echo "$written" >&2; exit 1; }
+}
+no_secrets_in_files "$id-web-ok" "after answering and failing requests"
+
+for container in "$id-web" "$id-web-down" "$id-web-ok"; do
+  for path in $callbacks; do
+    wait_for "a line of $container for $path" sh -c "docker logs '$container' 2>&1 | grep -qF '$path'"
+  done
+  if docker logs "$container" 2>&1 | grep -Eq "$canaries|$basic"; then
+    echo "the proxy's logs ($container) carry a code, a state, the Referer or the Authorization header:" >&2
+    docker logs "$container" 2>&1 | grep -E "$canaries|$basic" >&2
+    exit 1
+  fi
+  if docker logs "$container" 2>&1 >/dev/null | grep -Eq '(client|server|request|host|referrer|upstream): '; then
+    echo "the proxy's errors ($container) carry the client's address or the request:" >&2
+    docker logs "$container" 2>&1 >/dev/null | grep -E '(client|server|request|host|referrer|upstream): ' >&2
+    exit 1
+  fi
+done
+# What is left is enough to follow a request: the path without the query, the status, nginx's request id and, when the
+# API answers with one, its own request id, which leads to the API's line. The login's callback answers with the
+# identity library's response, which has no x-request-id.
+for line in "${answered[@]}"; do
+  read -r path status request <<<"$line"
+  if [ -z "$request" ] && [ "$path" != /library ] && [ "$path" != /api/auth/callback/google ]; then
+    echo "the API's answer to $path through the web has no x-request-id" >&2; exit 1
+  fi
+  docker logs "$id-web" 2>/dev/null | grep -F "\"api_request_id\":\"$request\"" | grep -F "\"path\":\"$path\"" |
+    grep -F "\"status\":$status," | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
+    { echo "the proxy's access line for $path must carry its status $status and the request ids" >&2; exit 1; }
+done
+# With the API down, the failure stays visible on the access line: the upstream's status and address, and nginx's id.
+for path in $secret_routes; do
+  docker logs "$id-web-down" 2>/dev/null | grep -F "\"path\":\"$path\"" | grep -F '"status":502' |
+    grep -F '"upstream_status":"502"' | grep -F '"upstream_addr":"' | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
+    { echo "the proxy's access line for $path with the API down must carry 502, the upstream's status and address" >&2; exit 1; }
+  # Accepted, the line leads to the API's; failed inside nginx, it still says 500 with no upstream.
+  docker logs "$id-web-ok" 2>/dev/null | grep -F "\"path\":\"$path\"" | grep -F '"status":302,' |
+    grep -F '"api_request_id":"req_smoke_accepted"' | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
+    { echo "the proxy's access line for $path accepted by the API must carry 302 and the request ids" >&2; exit 1; }
+  docker logs "$id-web-ok" 2>/dev/null | grep -F "\"path\":\"$path\"" | grep -F '"status":500,' |
+    grep -F '"upstream_status":""' | grep -Eq '"request_id":"[0-9a-f]{32}"' ||
+    { echo "the proxy's access line for $path failed inside nginx must carry 500 and nginx's request id" >&2; exit 1; }
+done
+
+# fails if: nginx waits on the error reader, so a paused reader stops the whole proxy; the errors pile up in a file while
+# it is paused; the reader stops receiving after a pause or a reload; a reload leaves nginx stuck; or the reader, its
+# filter or nginx dies and the container stays running, without its errors or without serving (#321)
+echo "== web: the error reader paused, the proxy reloaded, the reader, its filter and nginx killed"
+permission_errors() { docker logs "$1" 2>&1 >/dev/null | grep -cF 'Permission denied' || true; }
+reader=$(docker exec "$id-web-ok" pgrep -o -x socat || true)
+[ -n "$reader" ] || { echo "no error reader (socat) in the web container" >&2; exit 1; }
+docker exec "$id-web-ok" kill -STOP "$reader"
+# 400 errors are more than a pipe or a socket's buffer holds: a proxy that waits on the reader blocks before the end.
+for _ in $(seq 1 400); do
+  status=$(post_large "$web_ok/api/library/files")
+  [ "$status" = 500 ] || { echo "with the error reader paused, a 32 KiB body got $status, not 500" >&2; exit 1; }
+done
+[ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$web_ok/")" = 200 ] ||
+  { echo "with the error reader paused, the web stopped serving its home page" >&2; exit 1; }
+# Nothing grows without a bound: what the reader has not taken waits in the socket's buffer, which the kernel limits, and
+# what does not fit is dropped.
+no_secrets_in_files "$id-web-ok" "while the error reader was paused"
+docker exec "$id-web-ok" kill -CONT "$reader"
+# The errors sent while it was paused reach the standard error up to what the socket's buffer held; the rest is lost, by
+# design. Whatever comes after the pause arrives.
+paused=$(permission_errors "$id-web-ok")
+[ "$paused" -le $((denied + 400)) ] || { echo "the web wrote $paused permission errors, more than $((denied + 400))" >&2; exit 1; }
+status=$(post_large "$web_ok/api/library/files")
+[ "$status" = 500 ] || { echo "after the pause, a 32 KiB body got $status, not 500" >&2; exit 1; }
+wait_for "the permission error written after the pause" sh -c \
+  "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -gt $paused ]"
+# Docker sends the signal to the container's first process, which must pass it on to nginx.
+docker kill -s HUP "$id-web-ok" >/dev/null
+wait_for "nginx reloaded after HUP" sh -c "docker logs '$id-web-ok' 2>&1 | grep -qF 'reconfiguring'"
+before_reload=$(permission_errors "$id-web-ok")
+status=$(post_large "$web_ok/api/library/files")
+[ "$status" = 500 ] || { echo "after HUP, a 32 KiB body got $status, not 500" >&2; exit 1; }
+wait_for "the permission error written after HUP" sh -c \
+  "[ \$(docker logs '$id-web-ok' 2>&1 >/dev/null | grep -cF 'Permission denied') -gt $before_reload ]"
+errors=$(docker logs "$id-web-ok" 2>&1 >/dev/null | grep -F 'Permission denied')
+[ "$(echo "$errors" | grep -cvE '\[crit\] .*\(13: Permission denied\)$')" = 0 ] ||
+  { echo "after the pause and the reload, an error line kept more than nginx's message:" >&2; echo "$errors" >&2; exit 1; }
+no_secrets_in_files "$id-web-ok" "after the pause and the reload"
+expect_exit_with_error() { # expect_exit_with_error <container> <what killed it>
+  local code
+  code=$(timeout 20 docker wait "$1") ||
+    { echo "the web container kept running after $2; it must exit for whoever runs it to restart it" >&2; exit 1; }
+  [ "$code" != 0 ] || { echo "the web container exited with 0 after $2, not with an error" >&2; exit 1; }
+}
+docker exec "$id-web-ok" kill "$reader"
+expect_exit_with_error "$id-web-ok" "its error reader died"
+docker run -d --name "$id-web-dies" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+web_dies="http://$(docker port "$id-web-dies" 8080/tcp | head -n1)"
+wait_for "home page on the web whose nginx will be killed" curl -fsS "$web_dies/"
+docker exec "$id-web-dies" sh -c 'kill -KILL "$(cat /tmp/nginx.pid)"'
+expect_exit_with_error "$id-web-dies" "nginx died"
+docker run -d --name "$id-web-filter-dies" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+wait_for "home page on the web whose error filter will be killed" \
+  curl -fsS "http://$(docker port "$id-web-filter-dies" 8080/tcp | head -n1)/"
+docker exec "$id-web-filter-dies" sh -c 'kill "$(pgrep -x awk)"'
+expect_exit_with_error "$id-web-filter-dies" "its error filter died"
+# fails if: the first process does not pass docker stop's signal on to nginx, which Docker then kills after the timeout
+docker run -d --name "$id-web-stops" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 "agora-web:$id" >/dev/null
+wait_for "home page on the web that will be stopped" curl -fsS "http://$(docker port "$id-web-stops" 8080/tcp | head -n1)/"
+docker stop -t 20 "$id-web-stops" >/dev/null
+code=$(docker inspect -f '{{.State.ExitCode}}' "$id-web-stops")
+[ "$code" = 0 ] || { echo "docker stop ended the web container with $code; nginx must get the signal and exit 0" >&2; exit 1; }
+
+# fails if: while the standard error does not drain, the error reader holds each error in a process of its own, with
+# nothing to bound how many; the proxy stops serving meanwhile; or the errors stop arriving once it drains (#321)
+echo "== web: a stalled standard error keeps the error reader's processes bounded and the proxy serving"
+# The container's standard error goes through a pipe whose reader, cat, is paused below: a log collector that stops
+# reading.
+docker run -d --name "$id-web-slow" --network "$id" -p 127.0.0.1::8080 \
+  -e API_ORIGIN=http://fake-api:3000 -e NGINX_RESOLVER=127.0.0.11 --entrypoint /bin/sh "agora-web:$id" -c '
+  mkfifo /tmp/stderr
+  cat /tmp/stderr >&2 &
+  exec /usr/local/bin/agora-entrypoint.sh nginx -g "daemon off;" 2>/tmp/stderr' >/dev/null
+web_slow="http://$(docker port "$id-web-slow" 8080/tcp | head -n1)"
+wait_for "home page on the web whose standard error will stall" curl -fsS "$web_slow/"
+docker exec -u 0 "$id-web-slow" chmod 000 /tmp/client_temp
+processes() { docker exec "$1" sh -c 'ls -d /proc/[0-9]* | wc -l'; }
+idle=$(processes "$id-web-slow")
+stderr_reader=$(docker exec "$id-web-slow" pgrep -x cat)
+docker exec "$id-web-slow" kill -STOP "$stderr_reader"
+# 800 errors are more than the pipe holds, so the reader of nginx's errors is left waiting on the standard error.
+for _ in $(seq 1 800); do
+  status=$(post_large "$web_slow/api/library/files")
+  [ "$status" = 500 ] || { echo "with the standard error stalled, a 32 KiB body got $status, not 500" >&2; exit 1; }
+done
+[ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$web_slow/")" = 200 ] ||
+  { echo "with the standard error stalled, the web stopped serving its home page" >&2; exit 1; }
+# The same processes as when idle; only a sleep of the entrypoint's loop may come or go.
+stalled=$(processes "$id-web-slow")
+[ "$stalled" -le $((idle + 1)) ] ||
+  { echo "with the standard error stalled, the web went from $idle processes to $stalled" >&2; exit 1; }
+docker exec "$id-web-slow" kill -CONT "$stderr_reader"
+wait_for "the errors held while the standard error stalled" sh -c \
+  "[ \$(docker logs '$id-web-slow' 2>&1 >/dev/null | grep -cF 'Permission denied') -gt 0 ]"
+drained=$(permission_errors "$id-web-slow")
+status=$(post_large "$web_slow/api/library/files")
+[ "$status" = 500 ] || { echo "after the standard error drained, a 32 KiB body got $status, not 500" >&2; exit 1; }
+wait_for "the permission error written after the standard error drained" sh -c \
+  "[ \$(docker logs '$id-web-slow' 2>&1 >/dev/null | grep -cF 'Permission denied') -gt $drained ]"
+errors=$(docker logs "$id-web-slow" 2>&1 >/dev/null | grep -F 'Permission denied')
+[ "$(echo "$errors" | grep -cvE '\[crit\] .*\(13: Permission denied\)$')" = 0 ] ||
+  { echo "after the standard error stalled, an error line kept more than nginx's message:" >&2; echo "$errors" >&2; exit 1; }
+docker rm -f -v "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-web-filter-dies" "$id-web-slow" "$id-fake-api" >/dev/null
 
 echo "== run-worker: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
