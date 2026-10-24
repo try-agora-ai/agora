@@ -1,4 +1,5 @@
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
+export { changeWorkspaceRole } from "./change-workspace-role.ts";
 export type { CollectionView } from "./collection-view.ts";
 export { type CompleteConnectionError, completeConnection } from "./complete-connection.ts";
 export {

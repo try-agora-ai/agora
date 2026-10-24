@@ -24,7 +24,6 @@ export {
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
-  changeWorkspaceRole,
   getMe,
   getWorkspace,
   type InviteRefusal,
@@ -44,6 +43,7 @@ export {
 export {
   type CollectionView,
   type CompleteConnectionError,
+  changeWorkspaceRole,
   completeConnection,
   createCollection,
   getCollection,

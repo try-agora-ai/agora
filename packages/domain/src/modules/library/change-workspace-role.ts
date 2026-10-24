@@ -1,0 +1,34 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
+import { ok } from "../../platform/result.ts";
+import { setWorkspaceRole } from "../identity/index.ts";
+import { listRoomIdsOfPerson } from "../rooms/index.ts";
+import { announceRoomAccess, applyRoomAccess, lockRooms } from "./room-access.ts";
+
+/**
+ * An Owner changes a person's role in the workspace (ADR-0026). #306 (#3, P13, ADR-0054): in the same transaction, an
+ * Owner demoted to member, who read every Collection by role, is suspended with `member.suspended` in each Room they
+ * are active in whose entry requirement their grants do not cover; a member promoted to Owner comes back, with
+ * `member.reinstated`, to every Room they were suspended in.
+ */
+export async function changeWorkspaceRole(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  auth: AuthContext,
+  input: { userId: string; role: WorkspaceRole },
+) {
+  const changed = await setWorkspaceRole(deps, auth, input, async (tx) => {
+    // ADR-0026, order of locks: the workspace row is already held, then the Rooms, by id; the person's grants are
+    // held after them, by `applyRoomAccess`. Every entry to a Room and every grant takes the workspace row first, so
+    // the list does not change before the Rooms are locked.
+    const roomIds = await listRoomIdsOfPerson(tx, auth, input.userId, input.role === "member" ? "active" : "suspended");
+    await lockRooms(tx, auth, roomIds);
+    return applyRoomAccess(tx, deps, auth, {
+      userId: input.userId,
+      roomIds,
+      author: { type: "user", id: auth.userId },
+    });
+  });
+  if (!changed.ok) return changed;
+  await announceRoomAccess(deps, auth, changed.value.changed);
+  return ok(changed.value.member);
+}
