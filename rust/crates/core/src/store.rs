@@ -161,6 +161,7 @@ pub struct DocumentWrite<'a> {
     pub kind: &'a str,
     pub source_url: Option<&'a str>,
     pub updated_at_ms: i64,
+    /// The revision, of the text and of the date (`service::text::revision`); the column kept its first name.
     pub text_hash: &'a str,
     pub text_bytes: u64,
     pub truncated: bool,
@@ -213,6 +214,15 @@ pub async fn document_version(
     .bind(external_id)
     .fetch_optional(conn)
     .await
+}
+
+/// #323: the write's generation, a transaction id of Postgres, which hands each one out once and in increasing order.
+/// Taken under the document's lock, a write's generation is above that of every write of the document that held the
+/// lock before it, even one whose connection ended and which still reaches Qdrant afterwards.
+pub async fn write_generation(conn: &mut PgConnection) -> Result<i64, StoreError> {
+    sqlx::query_scalar("SELECT pg_current_xact_id()::text::bigint")
+        .fetch_one(conn)
+        .await
 }
 
 /// #288: keeps `version` as the document's last applied one; a lower one never replaces a higher.
@@ -323,6 +333,11 @@ pub async fn find_nodes(
 
 pub struct HitDocument {
     pub external_id: String,
+    /// The revision the row published: a chunk of any other one is from a write that is not, or no longer, the
+    /// document's (#323).
+    pub text_hash: String,
+    /// The last version applied to the document (#288), `None` before any versioned write of it.
+    pub version: Option<i64>,
     pub title: String,
     pub source_url: Option<String>,
     pub source_kind: DataSourceKind,
@@ -335,6 +350,8 @@ pub struct HitDocument {
 struct HitRecord {
     id: Uuid,
     external_id: String,
+    text_hash: String,
+    version: Option<i64>,
     title: String,
     source_url: Option<String>,
     kind: String,
@@ -351,7 +368,7 @@ pub async fn active_documents(
     keys: &[Uuid],
 ) -> Result<HashMap<Uuid, HitDocument>, StoreError> {
     let records: Vec<HitRecord> = sqlx::query_as(
-        "SELECT d.id, d.external_id, d.title, d.source_url, s.kind,
+        "SELECT d.id, d.external_id, d.text_hash, v.version, d.title, d.source_url, s.kind,
                 (extract(epoch FROM d.source_updated_at) * 1000)::bigint AS updated_at_ms,
                 ARRAY(SELECT a.title
                       FROM unnest(d.parents[2:]) WITH ORDINALITY AS p(id, n)
@@ -359,6 +376,8 @@ pub async fn active_documents(
                                      AND a.external_id = p.id AND a.status = 'active'
                       ORDER BY p.n DESC) AS path
          FROM document d JOIN data_source s ON s.workspace_id = d.workspace_id AND s.id = d.data_source_id
+         LEFT JOIN document_version v ON v.workspace_id = d.workspace_id AND v.data_source_id = d.data_source_id
+           AND v.external_id = d.external_id
          WHERE d.workspace_id = $1 AND d.id = ANY($2) AND d.status = 'active'",
     )
     .bind(workspace.uuid())
@@ -373,6 +392,8 @@ pub async fn active_documents(
                 r.id,
                 HitDocument {
                     external_id: r.external_id,
+                    text_hash: r.text_hash,
+                    version: r.version,
                     title: r.title,
                     source_url: r.source_url,
                     source_kind,
