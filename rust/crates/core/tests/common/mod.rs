@@ -10,8 +10,11 @@ pub mod held_delete;
 pub mod slow_create;
 
 use std::sync::Arc;
+use std::time::Duration;
 
-use agora_core::config::{Caller, Config, DEFAULT_MAX_DOCUMENT_TEXT_BYTES, DEFAULT_MAX_TABLE_ROWS};
+use agora_core::config::{
+    Caller, Config, DEFAULT_MAX_DOCUMENT_TEXT_BYTES, DEFAULT_MAX_TABLE_ROWS, DEFAULT_QDRANT_CREATION_WAIT,
+};
 use agora_core::embedder::{BoxFuture, EmbedError, Embedder, Embeddings, FakeEmbedder};
 use agora_core::service::Core;
 use serde_json::{Value, json};
@@ -50,6 +53,7 @@ pub struct TestCore {
 pub struct Options {
     pub max_document_text_bytes: usize,
     pub max_table_rows: usize,
+    pub qdrant_creation_wait: Duration,
 }
 
 impl Default for Options {
@@ -57,6 +61,7 @@ impl Default for Options {
         Self {
             max_document_text_bytes: DEFAULT_MAX_DOCUMENT_TEXT_BYTES,
             max_table_rows: DEFAULT_MAX_TABLE_ROWS,
+            qdrant_creation_wait: DEFAULT_QDRANT_CREATION_WAIT,
         }
     }
 }
@@ -388,6 +393,7 @@ fn config(database: &str, qdrant_url: &str, collection_prefix: &str, options: Op
         }],
         max_document_text_bytes: options.max_document_text_bytes,
         max_table_rows: options.max_table_rows,
+        qdrant_creation_wait: options.qdrant_creation_wait,
         openai_api_key: None,
     }
 }
@@ -416,22 +422,48 @@ pub async fn start(qdrant_url: &str) -> Result<String, String> {
 /// Starts a Core as `start` does and returns, with the name of its collection, the payload keys Qdrant indexed in it,
 /// sorted.
 pub async fn start_reading_indexes(qdrant_url: &str) -> Result<(String, Vec<String>), String> {
+    start_with_options(qdrant_url, Options::default()).await
+}
+
+/// Starts a Core as `start` does, waiting at most `creation_wait` for a creation whose client stopped waiting, and
+/// returns the error the start ended with.
+pub async fn start_error_within(qdrant_url: &str, creation_wait: Duration) -> String {
+    let options = Options {
+        qdrant_creation_wait: creation_wait,
+        ..Options::default()
+    };
+    match start_with_options(qdrant_url, options).await {
+        Ok(_) => panic!("the core started against {qdrant_url}"),
+        Err(error) => error,
+    }
+}
+
+async fn start_with_options(qdrant_url: &str, options: Options) -> Result<(String, Vec<String>), String> {
     let run = Uuid::new_v4().simple().to_string();
     let database = format!("agora_core_test_{run}");
     execute_as_admin(&format!("CREATE DATABASE {database}")).await;
-    let config = config(&database, qdrant_url, &format!("test_{run}"), Options::default());
-    let started = Core::start(&config, Arc::new(FakeEmbedder::default()))
+    let config = config(&database, qdrant_url, &format!("test_{run}"), options);
+    let embedder = FakeEmbedder::default();
+    // The collection a failed start may have created before it failed.
+    let collection = format!("{}_{}", config.collection_prefix, embedder.model());
+    let started = Core::start(&config, Arc::new(embedder))
         .await
         .map(|core| core.collection().to_string())
         .map_err(|error| error.to_string());
     execute_as_admin(&format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)")).await;
-    let Ok(collection) = started else {
-        return started.map(|collection| (collection, Vec::new()));
-    };
     let qdrant = qdrant_client::Qdrant::from_url(&setting("TEST_QDRANT_URL"))
         .skip_compatibility_check()
         .build()
         .expect("Qdrant client");
+    let Ok(collection) = started else {
+        if qdrant.collection_exists(&collection).await.expect("collection exists") {
+            qdrant
+                .delete_collection(&collection)
+                .await
+                .expect("drop the collection");
+        }
+        return started.map(|collection| (collection, Vec::new()));
+    };
     let info = qdrant.collection_info(&collection).await.expect("collection info");
     let mut indexed: Vec<String> = info.result.expect("collection").payload_schema.into_keys().collect();
     indexed.sort();

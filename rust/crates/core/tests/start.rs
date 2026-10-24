@@ -4,7 +4,7 @@ mod common;
 use std::time::Duration;
 
 use common::slow_create::{Creation, SlowCreate};
-use common::{qdrant_url, start, start_error, start_reading_indexes};
+use common::{qdrant_url, start, start_error, start_error_within, start_reading_indexes};
 
 /// An address on this machine where nothing listens, held by a socket that is bound and does not listen: a port
 /// released here could be taken by another process before the Core connects (#367). Keep the socket for the test.
@@ -49,11 +49,12 @@ async fn a_start_waits_for_a_collection_whose_creation_outlived_the_client_deadl
 }
 
 // fails if: a start gives up on a field index whose creation outlived the client's deadline while Qdrant still creates
-// it, ending with "did not answer", or starts without the index (#367)
+// it, ending with "did not answer", or starts without the index, still missing after both attempts (#367)
 #[tokio::test]
 async fn a_start_waits_for_a_field_index_whose_creation_outlived_the_client_deadline() {
-    // Longer than the 5 s deadline of qdrant-client; on a loaded machine one index took 3.1 s (#367).
-    let proxy = SlowCreate::holding(&qdrant_url(), Creation::FieldIndex, Duration::from_secs(7)).await;
+    // Longer than both 5 s attempts of qdrant-client together: when the client gives up, the index is still missing,
+    // and appears only later.
+    let proxy = SlowCreate::holding(&qdrant_url(), Creation::FieldIndex, Duration::from_secs(14)).await;
 
     let started = start_reading_indexes(&proxy.url).await;
 
@@ -72,5 +73,28 @@ async fn a_start_waits_for_a_field_index_whose_creation_outlived_the_client_dead
             "updated_at_ms".to_string(),
             "workspace_id".to_string(),
         ])
+    );
+}
+
+// fails if: a start keeps waiting, past the deadline, for a field index that Qdrant never creates while it answers
+// every other request, or ends without naming the index (#367)
+#[tokio::test]
+async fn a_start_fails_when_a_field_index_is_not_created_within_the_wait() {
+    // Held past the end of the test: Qdrant never gets the creation.
+    let proxy = SlowCreate::holding(&qdrant_url(), Creation::FieldIndex, Duration::from_secs(3600)).await;
+
+    // Both 5 s attempts of qdrant-client and the 1 s wait end in about 11 s; a start that ignores the wait never ends.
+    let error = tokio::time::timeout(
+        Duration::from_secs(30),
+        start_error_within(&proxy.url, Duration::from_secs(1)),
+    )
+    .await;
+
+    assert_eq!(
+        error,
+        Ok(format!(
+            "qdrant at {} did not create the index of workspace_id within 1s",
+            proxy.url
+        ))
     );
 }

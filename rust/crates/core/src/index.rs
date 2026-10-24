@@ -84,8 +84,8 @@ pub struct StartError {
 #[derive(Debug)]
 enum StartCause {
     DidNotAnswer,
-    /// What Qdrant did not create in time: the collection, or the index of a key.
-    NotCreated(String),
+    /// What Qdrant did not create in time, the collection or the index of a key, and how long the start waited.
+    NotCreated(String, Duration),
     Failed(IndexError),
 }
 
@@ -94,10 +94,10 @@ impl fmt::Display for StartError {
         let address = &self.address;
         match &self.cause {
             StartCause::DidNotAnswer => write!(f, "qdrant at {address} did not answer"),
-            StartCause::NotCreated(what) => write!(
+            StartCause::NotCreated(what, waited) => write!(
                 f,
                 "qdrant at {address} did not create {what} within {}s",
-                CREATION_WAIT.as_secs()
+                waited.as_secs()
             ),
             StartCause::Failed(error) => write!(f, "qdrant at {address}: {}", error.0),
         }
@@ -119,12 +119,6 @@ fn public_address(url: &str) -> String {
     }
 }
 
-/// How long the start waits for a collection or a field index whose creation the client stopped waiting for. Qdrant
-/// applies them one at a time and finishes the ones whose caller left (#273): with many Cores starting at once on a
-/// loaded machine, a creation waited more than the client's 5 s deadline, and finished later. Measured with two test
-/// suites at once and half the cores busy (#367): a collection took up to 7.2 s, a field index up to 3.1 s and a whole
-/// start up to 14.8 s, so 60 s holds a machine four times as loaded and still ends a Qdrant that stopped applying.
-const CREATION_WAIT: Duration = Duration::from_secs(60);
 const CREATION_POLL: Duration = Duration::from_millis(200);
 
 /// A chunk of a document, with the payload the filter needs.
@@ -167,10 +161,18 @@ pub struct ChunkIndex {
     address: String,
     collection: String,
     dimensions: u64,
+    /// How long the start waits for a creation whose client stopped waiting (`config::DEFAULT_QDRANT_CREATION_WAIT`).
+    creation_wait: Duration,
 }
 
 impl ChunkIndex {
-    pub fn connect(url: &str, api_key: Option<&str>, collection: String, dimensions: u64) -> Result<Self, IndexError> {
+    pub fn connect(
+        url: &str,
+        api_key: Option<&str>,
+        collection: String,
+        dimensions: u64,
+        creation_wait: Duration,
+    ) -> Result<Self, IndexError> {
         let client = Qdrant::from_url(url)
             .api_key(api_key.map(str::to_string))
             .skip_compatibility_check()
@@ -181,6 +183,7 @@ impl ChunkIndex {
             address: public_address(url),
             collection,
             dimensions,
+            creation_wait,
         })
     }
 
@@ -256,10 +259,10 @@ impl ChunkIndex {
             if info.result.is_some_and(|c| c.payload_schema.contains_key(key)) {
                 return Ok(());
             }
-            if waited.elapsed() >= CREATION_WAIT {
+            if waited.elapsed() >= self.creation_wait {
                 return Err(StartError {
                     address: self.address.clone(),
-                    cause: StartCause::NotCreated(format!("the index of {key}")),
+                    cause: StartCause::NotCreated(format!("the index of {key}"), self.creation_wait),
                 });
             }
             tokio::time::sleep(CREATION_POLL).await;
@@ -283,10 +286,10 @@ impl ChunkIndex {
             if !outlived_deadline {
                 return Err(self.start_error(error));
             }
-            if waited.elapsed() >= CREATION_WAIT {
+            if waited.elapsed() >= self.creation_wait {
                 return Err(StartError {
                     address: self.address.clone(),
-                    cause: StartCause::NotCreated("the collection".to_string()),
+                    cause: StartCause::NotCreated("the collection".to_string(), self.creation_wait),
                 });
             }
             tokio::time::sleep(CREATION_POLL).await;

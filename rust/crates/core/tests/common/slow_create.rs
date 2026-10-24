@@ -4,6 +4,11 @@
 //! sends, in order, so the HPACK state of both ends stays in step. The client's reset of that request is dropped, and
 //! so is its closing of the connection: Qdrant still gets the whole creation, late, and finishes it after the client
 //! stopped waiting.
+//!
+//! qdrant-client sends a field index once more, on a new connection that it keeps for the requests after it. Holding
+//! that connection would hold those requests too, which Qdrant answers, so the proxy passes the HEADERS of the second
+//! creation and drops its DATA and its reset: Qdrant never gets its message, the client outlives its deadline again,
+//! and the index appears only when the first creation is let through.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -29,7 +34,7 @@ pub enum Creation {
 }
 
 impl Creation {
-    /// How many requests of the kind the proxy holds: qdrant-client sends a field index once more, on a new
+    /// How many requests of the kind the proxy holds or drops: qdrant-client sends a field index once more, on a new
     /// connection, after the first outlived the deadline, and a collection only once.
     fn attempts(self) -> usize {
         match self {
@@ -161,6 +166,8 @@ async fn forward_client(
     // A request whose HEADERS wait here until its first DATA frame says what it is.
     let mut deciding: Option<u32> = None;
     let mut creation: Option<(u32, Instant)> = None;
+    // A later attempt of the creation, whose message Qdrant never gets.
+    let mut dropped: Option<u32> = None;
     let mut waiting = Vec::new();
     loop {
         let read = match creation {
@@ -210,17 +217,29 @@ async fn forward_client(
                 }
                 continue;
             }
+            if dropped == Some(stream) && (kind == DATA || kind == RST_STREAM) {
+                continue;
+            }
             if let Some(request) = deciding {
-                waiting.extend_from_slice(&frame);
                 if kind == DATA && stream == request {
                     deciding = None;
-                    if is_creation(holds, &frame[FRAME_HEADER_LEN..])
-                        && held.fetch_add(1, Ordering::SeqCst) < holds.attempts()
-                    {
-                        creation = Some((request, Instant::now() + delay));
+                    let attempt = if is_creation(holds, &frame[FRAME_HEADER_LEN..]) {
+                        held.fetch_add(1, Ordering::SeqCst)
                     } else {
+                        usize::MAX
+                    };
+                    if attempt == 0 {
+                        waiting.extend_from_slice(&frame);
+                        creation = Some((request, Instant::now() + delay));
+                    } else if attempt < holds.attempts() {
+                        dropped = Some(request);
+                        ready.append(&mut waiting);
+                    } else {
+                        waiting.extend_from_slice(&frame);
                         ready.append(&mut waiting);
                     }
+                } else {
+                    waiting.extend_from_slice(&frame);
                 }
                 continue;
             }

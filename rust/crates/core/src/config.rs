@@ -2,12 +2,19 @@
 //! is reported at once, by variable name and never with its value.
 
 use std::fmt;
+use std::time::Duration;
 
 /// The text kept per document when `CORE_MAX_DOCUMENT_TEXT_BYTES` is absent: about 2 MB (#2, "Decisões já tomadas").
 pub const DEFAULT_MAX_DOCUMENT_TEXT_BYTES: usize = 2_000_000;
 /// The rows of a table (a CSV, a sheet) kept when `CORE_MAX_TABLE_ROWS` is absent: 50 thousand (#2, D2), with the
 /// ceiling of text applying as well.
 pub const DEFAULT_MAX_TABLE_ROWS: usize = 50_000;
+/// How long a start waits for a collection or a field index whose creation the client stopped waiting for. Qdrant
+/// applies them one at a time and finishes the ones whose caller left (#273): with many Cores starting at once on a
+/// loaded machine, a creation waited more than the client's 5 s deadline, and finished later. Measured with two test
+/// suites at once and half the cores busy (#367): a collection took up to 7.2 s, a field index up to 3.1 s and a whole
+/// start up to 14.8 s, so 60 s holds a machine four times as loaded and still ends a Qdrant that stopped applying.
+pub const DEFAULT_QDRANT_CREATION_WAIT: Duration = Duration::from_secs(60);
 /// A caller's token is a secret shared between two services; a short one could be guessed.
 const MIN_TOKEN_LENGTH: usize = 32;
 
@@ -36,6 +43,8 @@ pub struct Config {
     pub callers: Vec<Caller>,
     pub max_document_text_bytes: usize,
     pub max_table_rows: usize,
+    /// Not read from the environment; the tests shorten it.
+    pub qdrant_creation_wait: Duration,
     pub openai_api_key: Option<String>,
 }
 
@@ -125,6 +134,7 @@ impl Config {
             callers,
             max_document_text_bytes,
             max_table_rows,
+            qdrant_creation_wait: DEFAULT_QDRANT_CREATION_WAIT,
             openai_api_key: read("CORE_OPENAI_API_KEY"),
         })
     }
