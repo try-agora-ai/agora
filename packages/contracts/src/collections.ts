@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CollectionId, DataSourceId, RoomId, UserId } from "./ids.ts";
+import { CollectionId, DataSourceId, EventId, RoomId, UserId } from "./ids.ts";
 
 // Collections and the access to them, person by person (#245): Library → Collections, managed by Owners.
 
@@ -105,12 +105,12 @@ export type NodeListResponse = z.infer<typeof NodeListResponse>;
 // The Collections a Room uses (#248): its admins link and unlink them; whoever reads the Room lists them.
 
 /** Body of `POST /rooms/:roomId/collections`: an admin of the Room links a Collection they see. `eventId` as in a message. */
-export const LinkCollectionBody = z.strictObject({ eventId: z.uuid(), collectionId: CollectionId });
+export const LinkCollectionBody = z.strictObject({ eventId: EventId, collectionId: CollectionId });
 
 export const RoomCollectionParam = z.strictObject({ roomId: RoomId, collectionId: CollectionId });
 
 /** Body of `DELETE /rooms/:roomId/collections/:collectionId`: an admin of the Room unlinks the Collection. */
-export const UnlinkCollectionBody = z.strictObject({ eventId: z.uuid() });
+export const UnlinkCollectionBody = z.strictObject({ eventId: EventId });
 
 /**
  * #285: the kinds of Connection the active items of a Collection come from, in the order a screen names them ("Notion,

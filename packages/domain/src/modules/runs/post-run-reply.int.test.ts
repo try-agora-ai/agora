@@ -5,6 +5,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { archiveAgent } from "../agents/index.ts";
+import { entryAccess } from "../library/index.ts";
 import {
   addRoomMember,
   followRoom,
@@ -116,7 +117,12 @@ it("a person removed from the Room before the post gets no reply, and the run en
   const deps = makeTestDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
   const member = await personIn(deps, owner.workspaceId, bea, "member");
-  const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.auth.userId });
+  const added = await addRoomMember(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), userId: member.auth.userId },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   const asked = await postMessage(deps, member.auth, { roomId, eventId: randomUUID(), text: "@Atlas sum it up" });
   if (!asked.ok) throw new Error(asked.error.code);

@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { changeMemberRole } from "./change-member-role.ts";
 import { getRoom } from "./get-room.ts";
@@ -32,11 +33,16 @@ async function scenario(deps: TestDeps) {
   const [general] = await listRooms(deps, owner.auth);
   if (!general) throw new Error("the workspace has no default Room");
   const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
-  const added = await addRoomMember(deps, owner.auth, {
-    roomId: general.id,
-    eventId: nextEventId(),
-    userId: member.auth.userId,
-  });
+  const added = await addRoomMember(
+    deps,
+    owner.auth,
+    {
+      roomId: general.id,
+      eventId: nextEventId(),
+      userId: member.auth.userId,
+    },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   return { ada: owner.auth, bea: member.auth, roomId: general.id };
 }

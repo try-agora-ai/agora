@@ -7,6 +7,7 @@ import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { addRoomMember, createRoom, listRoomEvents } from "../rooms/index.ts";
 import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { createCollection } from "./create-collection.ts";
+import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
 
@@ -31,7 +32,12 @@ async function scenario(deps: TestDeps, people = { first: ada, second: bea }) {
   const room = await createRoom(deps, owner.auth, { name: "Launch" });
   if (!room.ok) throw new Error(room.error.code);
   const roomId = room.value.id;
-  const added = await addRoomMember(deps, owner.auth, { roomId, eventId: randomUUID(), userId: other.auth.userId });
+  const added = await addRoomMember(
+    deps,
+    owner.auth,
+    { roomId, eventId: randomUUID(), userId: other.auth.userId },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   const collectionId = created.value.id;
   const linked = await linkCollection(deps, owner.auth, { roomId, eventId: randomUUID(), collectionId });
@@ -135,7 +141,7 @@ async function roomWithBea(deps: TestDeps, owner: AuthContext, member: AuthConte
   const room = await createRoom(deps, owner, { name });
   if (!room.ok) throw new Error(room.error.code);
   const roomId = room.value.id;
-  const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.userId });
+  const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.userId }, entryAccess);
   if (!added.ok) throw new Error(added.error.code);
   if (collection === undefined) return { roomId, collectionId: undefined };
   const created = await createCollection(deps, owner, { name: collection, items: [] });

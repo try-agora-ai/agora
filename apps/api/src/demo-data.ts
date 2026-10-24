@@ -6,6 +6,7 @@ import {
   createRoom,
   createWorkspaceWithDefaultRoom,
   type Deps,
+  entryAccess,
   listAgents,
   listRooms,
   postMessage,
@@ -113,11 +114,16 @@ export async function seedDemoData(deps: Deps): Promise<DemoData> {
   }
   for (const [email, auth] of members) {
     if (auth === igor) continue;
-    const added = await addRoomMember(deps, igor, {
-      roomId,
-      eventId: messageEventId(email, `${ROOM}\nmember`, 0),
-      userId: auth.userId,
-    });
+    const added = await addRoomMember(
+      deps,
+      igor,
+      {
+        roomId,
+        eventId: messageEventId(email, `${ROOM}\nmember`, 0),
+        userId: auth.userId,
+      },
+      entryAccess,
+    );
     if (!added.ok && added.error.code !== "already_a_member") {
       throw new Error(`The demo member was refused: ${added.error.code}`);
     }

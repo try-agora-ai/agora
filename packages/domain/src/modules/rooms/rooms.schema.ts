@@ -186,8 +186,10 @@ export const roomEvent = pgTable(
  * The log of audit (glossary): who did what in the workspace, only ever appended to; a trigger in the migration
  * refuses any update or delete. Its types: `owner.room_opened` (#21), an Owner opened a Room they are not a member of;
  * `access.granted` and `access.revoked` (#245), an Owner granted or revoked a person's access to a Collection
- * (ADR-0045); `output_check.passed`, `output_check.flagged` and `output_check.failed` (#302, ADR-0057), the Output
- * Checker's verdict on a run's posted reply, in shadow. Ids, codes and numbers only, never the content of a message.
+ * (ADR-0045); `access.requested` (#303), an admin of a Room asked the Owners for a person's access to a Collection the
+ * Room requires, one entry per Collection of the request; `output_check.passed`, `output_check.flagged` and
+ * `output_check.failed` (#302, ADR-0057), the Output Checker's verdict on a run's posted reply, in shadow. Ids, codes
+ * and numbers only, never the content of a message.
  */
 export const auditEntry = pgTable(
   "audit_entry",
@@ -200,8 +202,10 @@ export const auditEntry = pgTable(
     // No foreign key to collection: the library module writes these entries and imports this one, so this one cannot
     // import it back (noImportCycles). The entry is written in the transaction that locked the active Collection.
     collectionId: uuid("collection_id"),
-    /** The person the action was about: who received or lost the access. */
+    /** The person the action was about: who received, lost or was asked access for. */
     subjectId: uuid("subject_id"),
+    /** #303: the `eventId` the admin sent with the request; a resend of it finds the entries and emails nobody again. */
+    eventId: uuid("event_id"),
     // #302: the run whose reply the Output Checker scored. No foreign key to run, for the reason of collection_id: the
     // runs module imports this one. The entry is written after the run's post, which found the run in the workspace.
     runId: uuid("run_id"),
@@ -240,17 +244,26 @@ export const auditEntry = pgTable(
       columns: [table.workspaceId, table.subjectId],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
+    // #303: a request is written once per eventId and Collection; the constraint makes the resend idempotent.
+    uniqueIndex("audit_entry_workspace_id_event_id_collection_id_key").on(
+      table.workspaceId,
+      table.eventId,
+      table.collectionId,
+    ),
     check(
       "audit_entry_type_check",
-      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'output_check.passed', 'output_check.flagged', 'output_check.failed')`,
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed')`,
     ),
     // Each type carries what it is about, and only that.
     check(
       "audit_entry_subject_check",
       sql`case when ${table.type} in ('access.granted', 'access.revoked')
         then ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null
+        when ${table.type} = 'access.requested'
+        then ${table.roomId} is not null and ${table.collectionId} is not null and ${table.subjectId} is not null
         else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
+    check("audit_entry_event_id_check", sql`(${table.type} = 'access.requested') = (${table.eventId} is not null)`),
     // #302: a verdict has its run, its latency and a score from 0 to 1; a failure, its reason and no score. Only the
     // Output Checker's entries carry these columns. Each required column is tested `is not null` on its own: a CHECK
     // passes when its expression is null, and `null >= 0` is null.

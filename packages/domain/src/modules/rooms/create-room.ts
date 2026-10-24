@@ -29,10 +29,14 @@ export async function createRoom(
   const created = await deps.db.transaction(async (tx): Promise<Result<RoomView, CreateRoomError>> => {
     const inWorkspace = await holdActiveMembership(tx, auth, auth.userId);
     // Every entry into a Room goes through canJoin (#14), the creator's too: a new Room has nothing yet that could
-    // refuse them, but a rule added there later covers this path without anyone remembering it.
+    // refuse them, no Collection either, but a rule added there later covers this path without anyone remembering it.
     const entry = canJoin(
-      { workspaceId: inWorkspace ? auth.workspaceId : null, membership: null },
-      { workspaceId: auth.workspaceId },
+      {
+        workspaceId: inWorkspace ? auth.workspaceId : null,
+        membership: null,
+        access: { role: inWorkspace ? auth.role : null, grantedCollectionIds: [] },
+      },
+      { workspaceId: auth.workspaceId, entryRequirement: [] },
     );
     if (!entry.allowed && entry.reason === "not_in_workspace") return err({ code: "not_in_workspace" });
     if (!entry.allowed) throw new Error(`The creator of a Room cannot join it: ${entry.reason}`);

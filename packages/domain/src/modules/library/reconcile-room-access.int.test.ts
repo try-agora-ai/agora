@@ -6,6 +6,7 @@ import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { addRoomMember, createRoom, listRoomEvents, listRooms } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
+import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
 import { reconcileRoomAccess } from "./reconcile-room-access.ts";
@@ -40,11 +41,12 @@ async function d14(deps: TestDeps, owner: { subject: string; email: string; name
   await grant(deps, ada.auth, created.value.id, cal.auth);
   const room = await createRoom(deps, ada.auth, { name: "Launch" });
   if (!room.ok) throw new Error(room.error.code);
-  const added = await addRoomMember(deps, ada.auth, {
-    roomId: room.value.id,
-    eventId: randomUUID(),
-    userId: cal.auth.userId,
-  });
+  const added = await addRoomMember(
+    deps,
+    ada.auth,
+    { roomId: room.value.id, eventId: randomUUID(), userId: cal.auth.userId },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   const linked = await linkCollection(deps, ada.auth, {
     roomId: room.value.id,

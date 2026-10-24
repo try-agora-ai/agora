@@ -3,7 +3,10 @@ export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { appendEvent } from "./append-event.ts";
 export {
+  findAccessRequest,
+  holdAccessRequest,
   insertAccessEntry,
+  insertAccessRequest,
   insertOutputCheckEntry,
   listAccessEntries,
   listOutputCheckEntries,
@@ -12,6 +15,7 @@ export {
 export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
 export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
+export type { EntryAccess, EntryFacts, NamedCollection } from "./entry-access.ts";
 export { followMentions } from "./follow-mentions.ts";
 export { followRoom, type RoomFollow } from "./follow-room.ts";
 export { getRoom, type RoomDetail } from "./get-room.ts";

@@ -118,6 +118,82 @@ export async function listAccessEntries(db: Db, auth: AuthContext, collectionId:
   });
 }
 
+/**
+ * #303: appends one `access.requested` entry per Collection of an admin's request for a person's access, keyed by the
+ * request's `eventId`. The unique key on the workspace, the `eventId` and the Collection refuses a second write of
+ * the same request; the caller looks for it first, by `holdAccessRequest`, to answer a resend or refuse a conflict.
+ */
+export async function insertAccessRequest(
+  tx: Tx,
+  auth: AuthContext,
+  values: {
+    eventId: string;
+    roomId: string;
+    subjectId: string;
+    collectionIds: string[];
+    ids: string[];
+    createdAt: Date;
+  },
+): Promise<void> {
+  await tx.insert(auditEntry).values(
+    values.collectionIds.map((collectionId, index) => {
+      const id = values.ids[index];
+      if (!id) throw new Error("an access request has fewer ids than Collections");
+      return {
+        id,
+        workspaceId: auth.workspaceId,
+        type: "access.requested",
+        actorId: auth.userId,
+        roomId: values.roomId,
+        collectionId,
+        subjectId: values.subjectId,
+        eventId: values.eventId,
+        createdAt: values.createdAt,
+      };
+    }),
+  );
+}
+
+/** #303: the entries of the access request sent with `eventId`, if any: the Room, the person and each Collection. */
+export async function findAccessRequest(
+  db: Db | Tx,
+  auth: AuthContext,
+  eventId: string,
+): Promise<Array<{ roomId: string; subjectId: string; collectionId: string }>> {
+  const rows = await db
+    .select({ roomId: auditEntry.roomId, subjectId: auditEntry.subjectId, collectionId: auditEntry.collectionId })
+    .from(auditEntry)
+    .where(
+      and(
+        inWorkspace(auditEntry.workspaceId, auth),
+        eq(auditEntry.type, "access.requested"),
+        eq(auditEntry.eventId, eventId),
+      ),
+    )
+    .orderBy(asc(auditEntry.collectionId));
+  return rows.map((row) => {
+    // audit_entry_subject_check: an access request always has its Room, Collection and subject.
+    if (row.roomId === null || row.subjectId === null || row.collectionId === null) {
+      throw new Error("audit_entry has an access request without its Room, Collection or subject");
+    }
+    return { roomId: row.roomId, subjectId: row.subjectId, collectionId: row.collectionId };
+  });
+}
+
+/**
+ * #303: the entries of the request with `eventId`, read under a lock of that `eventId` in the workspace (ADR-0053: an
+ * `eventId` is unique in the workspace). The Room's lock does not cover two requests in different Rooms, and the
+ * unique key covers only the same Collection: with the lock, the second request waits for the first to commit and
+ * finds its entries. It is an advisory lock, taken after the Room's and before anything else, so it stays out of the
+ * order of locks of ADR-0026.
+ */
+export async function holdAccessRequest(tx: Tx, auth: AuthContext, eventId: string) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`access-request:${auth.workspaceId}:${eventId}`}, 0))`,
+  );
+  return findAccessRequest(tx, auth, eventId);
+}
+
 /** #302: how the Output Checker judged a run's posted reply (ADR-0057). */
 export type OutputCheckEntry =
   | { type: "output_check.passed" | "output_check.flagged"; score: number; latencyMs: number; reason: null }

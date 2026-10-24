@@ -5,6 +5,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
@@ -112,7 +113,12 @@ it("a person removed from the Room before the run is written gets no run", async
   const deps = makeTestDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
   const member = await personIn(deps, owner.workspaceId, bea, "member");
-  const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.auth.userId });
+  const added = await addRoomMember(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), userId: member.auth.userId },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   const message = await postMessage(deps, member.auth, { roomId, eventId: randomUUID(), text: "@Atlas sum it up" });
   if (!message.ok) throw new Error(message.error.code);

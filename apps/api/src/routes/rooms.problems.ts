@@ -10,6 +10,7 @@ import type {
   removeRoomAgent,
   removeRoomMember,
   renameRoom,
+  requestAccess,
   retryRun,
   unlinkCollection,
 } from "@agora/domain";
@@ -75,6 +76,55 @@ export function memberChangeProblem(error: MemberChangeError): ProblemInput<404 
         code: "last_admin",
         title: "Last admin",
         detail: "A Room always keeps an admin. Make another member an admin first.",
+      };
+    // #303: the web names the Collections the person lacks from `collections`.
+    case "missing_access":
+      return missingAccessProblem(error.collections);
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}
+
+/** The Collections of a refusal or a list, with their public ids. */
+export const publicCollections = (collections: Array<{ collectionId: string; name: string }>) =>
+  collections.map((collection) => ({
+    collectionId: toPublicId("collection", collection.collectionId),
+    name: collection.name,
+  }));
+
+function missingAccessProblem(collections: Array<{ collectionId: string; name: string }>): ProblemInput<409> {
+  return {
+    status: 409,
+    code: "missing_access",
+    title: "Missing access",
+    detail: "This person cannot read every Collection the Room uses. Ask an Owner to give them access first.",
+    collections: publicCollections(collections),
+  };
+}
+
+type AccessRequestError = Exclude<Awaited<ReturnType<typeof requestAccess>>, { ok: true }>["error"];
+
+export function accessRequestProblem(error: AccessRequestError): ProblemInput<404 | 403 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    case "person_not_found":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This person is not in your workspace." };
+    case "not_room_admin":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only admins of the Room can ask for access.",
+      };
+    case "nothing_to_request":
+      return {
+        status: 409,
+        code: "nothing_to_request",
+        title: "Nothing to request",
+        detail: "This person can already read every Collection the Room uses.",
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;

@@ -5,6 +5,7 @@ import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { resolveViewer } from "../identity/index.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { changeMemberRole } from "./change-member-role.ts";
 import { createRoom } from "./create-room.ts";
@@ -53,7 +54,7 @@ async function scenario(deps: TestDeps) {
 }
 
 const add = (deps: TestDeps, actor: AuthContext, roomId: string, target: AuthContext) =>
-  addRoomMember(deps, actor, { roomId, eventId: nextEventId(), userId: target.userId });
+  addRoomMember(deps, actor, { roomId, eventId: nextEventId(), userId: target.userId }, entryAccess);
 const promote = (deps: TestDeps, actor: AuthContext, roomId: string, target: AuthContext) =>
   changeMemberRole(deps, actor, { roomId, eventId: nextEventId(), userId: target.userId, role: "admin" });
 const demote = (deps: TestDeps, actor: AuthContext, roomId: string, target: AuthContext) =>
@@ -189,8 +190,8 @@ it("sending a change again with the same eventId returns the stored event and ch
   const { ada, bea, roomId } = await scenario(deps);
   const input = { roomId, eventId: nextEventId(), userId: bea.userId };
 
-  const first = await addRoomMember(deps, ada, input);
-  const again = await addRoomMember(deps, ada, input);
+  const first = await addRoomMember(deps, ada, input, entryAccess);
+  const again = await addRoomMember(deps, ada, input, entryAccess);
 
   expect(first.ok && again.ok && [first.value.resent, again.value.resent, again.value.event.seq]).toEqual([
     false,
@@ -386,7 +387,7 @@ it("a person removed from the workspace is not among the candidates to add to a 
   const { ada, cy, roomId } = await scenario(deps);
   expect(await removeFromWorkspace(deps, ada, { userId: cy.userId })).toEqual({ ok: true, value: null });
 
-  const candidates = await listRoomCandidates(deps, ada, roomId);
+  const candidates = await listRoomCandidates(deps, ada, roomId, entryAccess);
 
   expect(candidates.ok && candidates.value.map((person) => person.name)).toEqual(["Bea"]);
 });

@@ -16,8 +16,11 @@ const DEFAULT_ROOM_NAME = "General";
  * the workspace: nobody else can see the workspace yet, so there is nothing to lock (ADR-0029).
  */
 async function startDefaultRoom(tx: Tx, deps: Pick<Deps, "clock">, auth: AuthContext): Promise<string> {
-  // Every entry into a Room goes through canJoin (#14), the Owner's into the default Room too.
-  const entry = canJoin({ workspaceId: auth.workspaceId, membership: null }, { workspaceId: auth.workspaceId });
+  // Every entry into a Room goes through canJoin (#14), the Owner's into the default Room too, which has no Collection.
+  const entry = canJoin(
+    { workspaceId: auth.workspaceId, membership: null, access: { role: "owner", grantedCollectionIds: [] } },
+    { workspaceId: auth.workspaceId, entryRequirement: [] },
+  );
   if (!entry.allowed) throw new Error(`The Owner of a new workspace cannot join its default Room: ${entry.reason}`);
   const now = deps.clock.now();
   const room = await insertRoom(tx, auth, {

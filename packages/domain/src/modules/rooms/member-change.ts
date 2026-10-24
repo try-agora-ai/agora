@@ -5,6 +5,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { RoomAccessFacts } from "../policy/index.ts";
 import type { EventIdConflict } from "./append-event.ts";
+import type { NamedCollection } from "./entry-access.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import type { MemberChangeType, RoomEvent } from "./room-event.ts";
 
@@ -18,6 +19,8 @@ export type MemberChangeRefusal =
   | { code: "already_a_member" }
   | { code: "role_unchanged" }
   | { code: "last_admin" }
+  // #303: the person does not read these Collections of the Room's entry requirement.
+  | { code: "missing_access"; collections: NamedCollection[] }
   | EventIdConflict;
 
 export type MemberChangeResult<E extends MemberChangeRefusal> = Result<{ event: RoomEvent; resent: boolean }, E>;

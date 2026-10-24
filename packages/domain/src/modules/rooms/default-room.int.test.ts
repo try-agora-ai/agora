@@ -6,6 +6,7 @@ import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createWorkspace, invitePerson, resolveViewer, type Viewer } from "../identity/index.ts";
+import { entryAccess } from "../library/index.ts";
 import { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.ts";
 import { getRoom } from "./get-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
@@ -47,7 +48,7 @@ async function joinedThroughInvite(deps: TestDeps, owner: AuthContext, account: 
   const { headers, token } = await invitedPerson(deps, owner, account);
   // A day after the workspace was created: the Room lists its members in the order they came in.
   const nextDay = { ...deps, clock: { now: () => new Date("2026-01-02T00:00:00.000Z") } };
-  const joined = await acceptInviteIntoDefaultRoom(nextDay, await viewerOf(deps, headers), token);
+  const joined = await acceptInviteIntoDefaultRoom(nextDay, await viewerOf(deps, headers), token, entryAccess);
   if (!joined.ok) throw new Error(joined.error.code);
   const auth = (await viewerOf(deps, headers)).auth;
   if (!auth) throw new Error("the invitee acts in no workspace");

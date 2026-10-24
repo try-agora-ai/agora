@@ -5,6 +5,7 @@ import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { entryAccess } from "../library/index.ts";
 import { acceptInviteIntoDefaultRoom, createWorkspaceWithDefaultRoom, removeFromWorkspace } from "../rooms/index.ts";
 import { viewInvite } from "./accept-invite.ts";
 import { invitePerson } from "./invite-person.ts";
@@ -81,7 +82,12 @@ it("the invite token is stored only as a hash and appears in no log line", async
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const { token } = await invited(deps, owner.auth);
-  await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, await signIn(deps, "google", grace)), token);
+  await acceptInviteIntoDefaultRoom(
+    deps,
+    await viewerOf(deps, await signIn(deps, "google", grace)),
+    token,
+    entryAccess,
+  );
 
   const { rows } = await testWorker().db.$client.query("select * from invite");
   expect(JSON.stringify(rows)).not.toContain(token);
@@ -101,7 +107,7 @@ it("the invited person sees the workspace and who invited, and joins as a member
   expect((await viewerOf(deps, headers)).auth).toBeNull();
   expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true"], invites: ["grace@acme.test:pending"] });
 
-  const joined = await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, headers), token);
+  const joined = await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, headers), token, entryAccess);
 
   expect(joined).toEqual({ ok: true, value: { id: owner.auth.workspaceId, name: "Acme", slug: expect.any(String) } });
   expect((await viewerOf(deps, headers)).auth).toEqual({
@@ -122,7 +128,12 @@ it("an accepted, a revoked and an expired invite add nobody, each with its own r
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const accepted = await invited(deps, owner.auth, grace.email);
-  await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, await signIn(deps, "google", grace)), accepted.token);
+  await acceptInviteIntoDefaultRoom(
+    deps,
+    await viewerOf(deps, await signIn(deps, "google", grace)),
+    accepted.token,
+    entryAccess,
+  );
   const revoked = await invited(deps, owner.auth, "rev@acme.test");
   expect(await revokeInvite(deps, owner.auth, { inviteId: revoked.invite.id })).toEqual({ ok: true, value: null });
   const expired = await invited(deps, owner.auth, "late@acme.test");
@@ -138,16 +149,16 @@ it("an accepted, a revoked and an expired invite add nobody, each with its own r
   // Created after the logins: each makeTestDeps installs its own fake Google.
   const later = makeTestDeps({ clock: at(7) });
 
-  expect(await acceptInviteIntoDefaultRoom(deps, graceAgain, accepted.token)).toEqual({
+  expect(await acceptInviteIntoDefaultRoom(deps, graceAgain, accepted.token, entryAccess)).toEqual({
     ok: false,
     error: { code: "invite_accepted" },
   });
   expect(await viewInvite(deps, rev, revoked.token)).toEqual({ ok: false, error: { code: "invite_revoked" } });
-  expect(await acceptInviteIntoDefaultRoom(deps, rev, revoked.token)).toEqual({
+  expect(await acceptInviteIntoDefaultRoom(deps, rev, revoked.token, entryAccess)).toEqual({
     ok: false,
     error: { code: "invite_revoked" },
   });
-  expect(await acceptInviteIntoDefaultRoom(later, late, expired.token)).toEqual({
+  expect(await acceptInviteIntoDefaultRoom(later, late, expired.token, entryAccess)).toEqual({
     ok: false,
     error: { code: "invite_expired" },
   });
@@ -165,7 +176,7 @@ it("signing in with another email adds nobody and says the invite is for another
   const other = await viewerOf(deps, await signIn(deps, "google", { subject: "g-x", email: "x@acme.test", name: "X" }));
 
   expect(await viewInvite(deps, other, token)).toEqual({ ok: false, error: { code: "invite_email_mismatch" } });
-  expect(await acceptInviteIntoDefaultRoom(deps, other, token)).toEqual({
+  expect(await acceptInviteIntoDefaultRoom(deps, other, token, entryAccess)).toEqual({
     ok: false,
     error: { code: "invite_email_mismatch" },
   });
@@ -180,7 +191,7 @@ it("a Microsoft session without a confirmed email cannot join; it is told to con
   const unconfirmed = await viewerOf(deps, await signIn(deps, "microsoft", grace));
 
   expect(unconfirmed.user.emailVerified).toBe(false);
-  expect(await acceptInviteIntoDefaultRoom(deps, unconfirmed, token)).toEqual({
+  expect(await acceptInviteIntoDefaultRoom(deps, unconfirmed, token, entryAccess)).toEqual({
     ok: false,
     error: { code: "email_unverified" },
   });
@@ -194,7 +205,7 @@ it("a person who already has a workspace cannot join another one", async () => {
   const { token } = await invited(deps, owner.auth, linus.email);
   const other = await ownerOfNewWorkspace(deps, linus, "Globex");
 
-  const result = await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, other.headers), token);
+  const result = await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, other.headers), token, entryAccess);
 
   expect(result).toEqual({ ok: false, error: { code: "already_in_workspace" } });
 });
@@ -209,7 +220,12 @@ it("a person removed from the workspace can be invited again and joins back as a
   const invitedBack = await invitePerson(deps, owner.auth, { email: grace.email });
   expect(invitedBack.ok).toBe(true);
   const headers = await signIn(deps, "google", grace);
-  const joined = await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, headers), tokenSentTo(deps, grace.email));
+  const joined = await acceptInviteIntoDefaultRoom(
+    deps,
+    await viewerOf(deps, headers),
+    tokenSentTo(deps, grace.email),
+    entryAccess,
+  );
 
   expect(joined.ok).toBe(true);
   expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true", "Grace:member:false"], invites: [] });
@@ -225,7 +241,7 @@ it("a person who joined the workspace since opening the invite gets already_in_w
   const openedBeforeJoining = await viewerOf(deps, headers);
   await joinWorkspace(deps, headers, owner.auth.workspaceId, "member");
 
-  const result = await acceptInviteIntoDefaultRoom(deps, openedBeforeJoining, token);
+  const result = await acceptInviteIntoDefaultRoom(deps, openedBeforeJoining, token, entryAccess);
 
   expect(result).toEqual({ ok: false, error: { code: "already_in_workspace" } });
   expect(await people(deps, owner.auth)).toEqual({
@@ -298,7 +314,7 @@ it("resending an expired invite renews 7 days and sends a link that works", asyn
 
   expect(resent.ok && resent.value.invite.expiresAt).toEqual(new Date("2026-01-18T00:00:00.000Z"));
   expect(resent.ok && resent.value.invite.status).toBe("pending");
-  const joined = await acceptInviteIntoDefaultRoom(later, invitee, tokenSentTo(later, grace.email));
+  const joined = await acceptInviteIntoDefaultRoom(later, invitee, tokenSentTo(later, grace.email), entryAccess);
   expect(joined.ok).toBe(true);
   expect(await resendInvite(later, owner.auth, { inviteId: invite.id })).toEqual({
     ok: false,
@@ -377,7 +393,7 @@ it("an invite whose email was not sent hands its working link back to the Owner;
   expect(resent.ok && resent.value.link).not.toBe(notSent.value.link);
   const session = await signIn(deps, "google", grace);
   const token = new URL(resent.ok ? (resent.value.link ?? "") : "").hash.replace(/^#token=/, "");
-  const joined = await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, session), token);
+  const joined = await acceptInviteIntoDefaultRoom(deps, await viewerOf(deps, session), token, entryAccess);
   expect(joined.ok && joined.value.name).toBe("Acme");
 });
 
@@ -415,8 +431,8 @@ it("the same invite accepted twice at once joins once; the other gets invite_acc
   const graceViewer = await viewerOf(deps, await signIn(deps, "google", grace));
 
   const results = await racingWhileInvitesHeld([
-    () => acceptInviteIntoDefaultRoom(deps, graceViewer, token),
-    () => acceptInviteIntoDefaultRoom(deps, graceViewer, token),
+    () => acceptInviteIntoDefaultRoom(deps, graceViewer, token, entryAccess),
+    () => acceptInviteIntoDefaultRoom(deps, graceViewer, token, entryAccess),
   ]);
 
   expect(results.map((result) => (result.ok ? "joined" : result.error.code)).sort()).toEqual([
@@ -437,8 +453,8 @@ it("two invites from two workspaces accepted at once: one joins, the other gets 
   const graceViewer = await viewerOf(deps, await signIn(deps, "google", grace));
 
   const results = await racingWhileInvitesHeld([
-    () => acceptInviteIntoDefaultRoom(deps, graceViewer, fromAcme.token),
-    () => acceptInviteIntoDefaultRoom(deps, graceViewer, fromGlobex.token),
+    () => acceptInviteIntoDefaultRoom(deps, graceViewer, fromAcme.token, entryAccess),
+    () => acceptInviteIntoDefaultRoom(deps, graceViewer, fromGlobex.token, entryAccess),
   ]);
 
   expect(results.map((result) => (result.ok ? "joined" : result.error.code)).sort()).toEqual([

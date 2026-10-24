@@ -5,6 +5,7 @@ import { personIn } from "../../testing/people.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { editAgent } from "../agents/index.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember, createRoom, postMessage } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { postRunReply } from "./post-run-reply.ts";
@@ -47,11 +48,16 @@ function movableClock(iso: string) {
 async function conversation(deps: TestDeps) {
   const scene = await roomWithAgent(deps, ada, "we ship on Friday");
   const member = await personIn(deps, scene.owner.workspaceId, bea, "member");
-  const added = await addRoomMember(deps, scene.owner, {
-    roomId: scene.roomId,
-    eventId: randomUUID(),
-    userId: member.auth.userId,
-  });
+  const added = await addRoomMember(
+    deps,
+    scene.owner,
+    {
+      roomId: scene.roomId,
+      eventId: randomUUID(),
+      userId: member.auth.userId,
+    },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   const post = async (auth: typeof scene.owner, text: string) => {
     const posted = await postMessage(deps, auth, { roomId: scene.roomId, eventId: randomUUID(), text });
@@ -221,11 +227,16 @@ it("the context names only this Room and its members: nothing of another Room or
   );
   const other = await createRoom(deps, owner, { name: "Zzother Room" });
   if (!other.ok) throw new Error(other.error.code);
-  const added = await addRoomMember(deps, owner, {
-    roomId: other.value.id,
-    eventId: randomUUID(),
-    userId: carol.auth.userId,
-  });
+  const added = await addRoomMember(
+    deps,
+    owner,
+    {
+      roomId: other.value.id,
+      eventId: randomUUID(),
+      userId: carol.auth.userId,
+    },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   const posted = await postMessage(deps, owner, {
     roomId: other.value.id,
