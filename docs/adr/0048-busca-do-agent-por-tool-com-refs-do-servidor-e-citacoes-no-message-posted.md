@@ -1,6 +1,6 @@
 # ADR-0048: O agent busca nas Collections da Room pela tool `search_library`, cada trecho volta com uma ref do servidor, e as refs marcadas viram citações no `message.posted`
 
-Status: proposta; emendada (ADR-0059)
+Status: proposta; emendada (ADR-0059; ADR-0060: no post, cada citação também é conferida contra os recortes vigentes da Room, e a que ficou de fora refaz a resposta)
 Data: 2026-10-19
 Origem: #250. Emendado pela #285 (2026-10-20): o estado da citação lido na hora e o local do documento; e pela #319 (2026-10-23): quantos trechos por modelo, recorte de tempo, data e local em cada trecho. Aplica o épico #2 ("Decisões já tomadas": só a tool `search_library`; citação como a Dust faz com o Notion, D15), os ADRs 0034 a 0038 (run, post retido, limites, telemetria), o ADR-0042 (filtro obrigatório no Core) e o ADR-0047 (Collections da Room).
 
