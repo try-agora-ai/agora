@@ -21,8 +21,8 @@ export function FilterSelect({
   value: string;
   options: Array<{ value: string; name: string }>;
   onChange: (value: string) => void;
-  /** The trigger's and the menu's width, as the screen draws it: 200 px in All rooms, 160 in Runs. */
-  width?: "w-50" | "w-40";
+  /** The trigger's and the menu's width, as the screen draws it: 200 px in All rooms; in Runs 152, and 168 by decision. */
+  width?: "w-50" | "w-38" | "w-42";
 }) {
   const chosen = options.find((option) => option.value === value)?.name ?? "";
   return (
