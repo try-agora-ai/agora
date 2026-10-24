@@ -1,10 +1,12 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { OutputCheckerError } from "../../ports/output-checker.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeOutputChecker } from "../../testing/fakes/output-checker.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
+import { insertGateEntry, insertOutputCheckEntry } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { checkRunReply } from "./check-run-reply.ts";
@@ -203,4 +205,49 @@ it("the decisions and the filters of one workspace never see another workspace's
   ]);
   expect(flagged.runs).toEqual([]);
   expect(flagged.total.count).toBe(0);
+});
+
+// fails if: the gate's or the checker's entries are matched to a run by its id alone, so that another workspace's
+// entries carrying the same run id show in the run, its filters or its detail
+it("another workspace's entries with the same run id never show in the run, its filters or its detail", async () => {
+  const { deps } = depsAt("2026-03-01T10:00:00.000Z");
+  const room = await acmeRoom(deps);
+  const runId = await workingRun(deps, room);
+  const globex = await acmeRoom(deps, linus);
+  const createdAt = deps.clock.now();
+  const ofAcmeRun = () => ({ id: uuidv7(createdAt), roomId: globex.roomId, runId, createdAt });
+  await insertGateEntry(deps.db, globex.owner, {
+    ...ofAcmeRun(),
+    type: "gate.redone",
+    redoCount: 1,
+    reason: "permissions_changed",
+  });
+  await insertGateEntry(deps.db, globex.owner, {
+    ...ofAcmeRun(),
+    type: "gate.held",
+    redoCount: null,
+    reason: "permissions_changed",
+  });
+  await insertOutputCheckEntry(deps.db, globex.owner, {
+    ...ofAcmeRun(),
+    type: "output_check.flagged",
+    score: 0.97,
+    latencyMs: 40,
+    reason: null,
+  });
+
+  const all = await listed(deps, room.owner, { limit: 10 });
+  const heldOrRedone = await listed(deps, room.owner, { limit: 10, decision: "held_or_redone" });
+  const flagged = await listed(deps, room.owner, { limit: 10, decision: "flagged" });
+  const detail = await getWorkspaceRun(deps, room.owner, { runId });
+
+  expect(all.runs.map((run) => [run.id, run.gate, run.checker])).toEqual([[runId, null, null]]);
+  expect([heldOrRedone.total.count, flagged.total.count]).toEqual([0, 0]);
+  if (!detail.ok) throw new Error(detail.error.code);
+  expect([detail.value.run.gate, detail.value.run.checker, detail.value.gate, detail.value.checker]).toEqual([
+    null,
+    null,
+    [],
+    null,
+  ]);
 });
