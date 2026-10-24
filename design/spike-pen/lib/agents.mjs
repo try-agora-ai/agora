@@ -1,4 +1,4 @@
-import { cell, component, icon, text } from "./nodes.mjs";
+import { cell, component, icon, LINE_12, LINE_13, text } from "./nodes.mjs";
 
 // #17: agents in a Room and mentions. Proposals, named by what they are; the screens are in design/17-agents/.
 // The mark beside an agent's name wherever it shows (#16), and the one of an agent archived in Library.
@@ -337,10 +337,26 @@ export const agentProfiles = ["Workspace", "Archived"].map((kind) => {
   );
 });
 
+// A Badge and, in its place, a dash, for a decision not taken yet (#300).
+const decisionCell = (id, name, width, badge, label) =>
+  cell(id, name, width, [
+    {
+      type: "ref",
+      id: `${id}-badge`,
+      name,
+      ref: `badge-${badge}`,
+      descendants: { [`badge-${badge}-label`]: { content: label } },
+    },
+    text(`${id}-none`, "None", "—", 13, "400", "$color/muted-foreground", { enabled: false }),
+  ]);
+
 // #22 (proposal, founder's acceptance pending): one run in Manage → Runs. The agent with its version and model, the
 // Room, who asked, how long it took, its steps, its tokens (input / output), its estimated cost and how it ended: a
 // Badge with the state and, when it stopped or failed, the reason in muted text. Ids, counts and states only, never
 // anything of the conversation (design/22-runs/).
+// #300 (proposal, founder's acceptance pending): the gate's decision (`-gate`: Released, Redone ×n, Held) and the
+// checker's (`-checker`: Flagged, Not flagged, Error), each a Badge or a dash (`-none`). To fit them at 1440 the gap
+// drops to 12, the columns narrow and the reason goes under the state.
 export const runRow = component(
   "run-row-default",
   "Agents",
@@ -350,7 +366,7 @@ export const runRow = component(
     width: 1040,
     height: 52,
     layout: "horizontal",
-    gap: "$spacing/4",
+    gap: "$spacing/3",
     padding: ["$spacing/2", "$spacing/3"],
     alignItems: "center",
     cornerRadius: "$radius/md",
@@ -367,39 +383,163 @@ export const runRow = component(
           text("run-row-default-model", "Version and model", "v3 · gpt-4.1", 12, "400", "$color/muted-foreground"),
         ],
       },
-      cell("run-row-default-room", "Room", 144, [
+      cell("run-row-default-room", "Room", 120, [
         icon("run-row-default-room-icon", "hash", 16, "$color/muted-foreground"),
         text("run-row-default-room-name", "Name", "launch-plan", 13, "400", "$color/foreground"),
       ]),
-      cell("run-row-default-requester", "Asked by", 128, [
+      cell("run-row-default-requester", "Asked by", 112, [
         text("run-row-default-requester-name", "Name", "Ana Souza", 13, "400", "$color/foreground"),
       ]),
-      cell("run-row-default-duration", "Duration", 72, [
+      cell("run-row-default-duration", "Duration", 64, [
         text("run-row-default-duration-text", "Duration", "1m 12s", 13, "400", "$color/foreground"),
       ]),
-      cell("run-row-default-steps", "Steps", 48, [
+      cell("run-row-default-steps", "Steps", 40, [
         text("run-row-default-steps-text", "Steps", "3", 13, "400", "$color/foreground"),
       ]),
-      cell("run-row-default-tokens", "Tokens", 104, [
+      cell("run-row-default-tokens", "Tokens", 88, [
         text("run-row-default-tokens-text", "Tokens", "12.4k / 860", 13, "400", "$color/foreground"),
       ]),
-      cell("run-row-default-cost", "Cost", 72, [
+      cell("run-row-default-cost", "Cost", 64, [
         text("run-row-default-cost-text", "Cost", "$0.0318", 13, "500", "$color/foreground"),
       ]),
-      cell("run-row-default-state", "State", 176, [
-        {
-          type: "ref",
-          id: "run-row-default-badge",
-          name: "State",
-          ref: "badge-secondary",
-          descendants: { "badge-secondary-label": { content: "Done" } },
-        },
-        text("run-row-default-reason", "Reason", "step limit", 12, "400", "$color/muted-foreground", {
-          enabled: false,
-        }),
-      ]),
+      {
+        type: "frame",
+        id: "run-row-default-state",
+        name: "State",
+        width: 128,
+        layout: "vertical",
+        gap: "$spacing/0.5",
+        children: [
+          {
+            type: "ref",
+            id: "run-row-default-badge",
+            name: "State",
+            ref: "badge-secondary",
+            descendants: { "badge-secondary-label": { content: "Done" } },
+          },
+          text("run-row-default-reason", "Reason", "step limit", 12, "400", "$color/muted-foreground", {
+            enabled: false,
+          }),
+        ],
+      },
+      decisionCell("run-row-default-gate", "Gate", 88, "secondary", "Released"),
+      decisionCell("run-row-default-checker", "Checker", 88, "secondary", "Not flagged"),
     ],
   },
 );
 
-export const rows = [];
+// #300 (proposal, founder's acceptance pending): one decision of the gate in the run's detail, in the order they
+// were taken. The time (`-time`), what it means for the answer (`-title`) and why, in words (`-reason`): "permissions
+// changed", "citation outside the Room". Never the answer's text.
+const gateLook = {
+  Redone: { glyph: "rotate-ccw", fill: "$color/secondary", mark: "$color/foreground", title: "Redone" },
+  Released: { glyph: "check", fill: "$color/secondary", mark: "$color/foreground", title: "Released" },
+  Held: { glyph: "x", fill: "$color/destructive", mark: "$color/primary-foreground", title: "Held" },
+};
+
+const gateSteps = Object.entries(gateLook).map(([decision, look]) => {
+  const id = `gate-step-${decision.toLowerCase()}`;
+  return component(
+    id,
+    "Agents",
+    "Gate step",
+    { Decision: decision },
+    {
+      width: 480,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      children: [
+        {
+          type: "frame",
+          id: `${id}-mark`,
+          name: "Mark",
+          width: 24,
+          height: 24,
+          layout: "horizontal",
+          justifyContent: "center",
+          alignItems: "center",
+          cornerRadius: "$radius/full",
+          fill: look.fill,
+          children: [icon(`${id}-glyph`, look.glyph, 14, look.mark)],
+        },
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/0.5",
+          children: [
+            {
+              type: "frame",
+              id: `${id}-head`,
+              name: "Head",
+              width: "fill_container",
+              layout: "horizontal",
+              gap: "$spacing/2",
+              alignItems: "center",
+              children: [
+                text(`${id}-title`, "Title", look.title, 13, "500", "$color/foreground", { lineHeight: LINE_13 }),
+                text(`${id}-time`, "Time", "14:02:11", 12, "400", "$color/muted-foreground", { lineHeight: LINE_12 }),
+              ],
+            },
+            text(`${id}-reason`, "Reason", "permissions changed", 13, "400", "$color/muted-foreground", {
+              lineHeight: LINE_13,
+              textGrowth: "fixed-width",
+              width: "fill_container",
+            }),
+          ],
+        },
+      ],
+    },
+  );
+});
+
+// #300 (proposal, founder's acceptance pending): what the checker said about the posted answer, in the run's detail:
+// its Badge and score, or the error in words (`-detail`), with the time it answered (`-time`), or, for Result=None, why it said nothing
+// (`-note`). It only observes (epic #3, P3): no Result holds or releases anything.
+const checkerLook = {
+  Flagged: { badge: "destructive", label: "Flagged", detail: "Score 0.91", weight: "500" },
+  "Not flagged": { badge: "secondary", label: "Not flagged", detail: "Score 0.04", weight: "500" },
+  Error: { badge: "outline", label: "Error", detail: "timeout", weight: "400" },
+  None: { label: "—" },
+};
+
+const checkerResults = Object.entries(checkerLook).map(([result, look]) => {
+  const id = `checker-result-${result.toLowerCase().replace(" ", "-")}`;
+  const head = look.badge
+    ? [
+        {
+          type: "ref",
+          id: `${id}-badge`,
+          name: "Result",
+          ref: `badge-${look.badge}`,
+          descendants: { [`badge-${look.badge}-label`]: { content: look.label } },
+        },
+        text(`${id}-detail`, "Detail", look.detail, 13, look.weight, "$color/foreground", { lineHeight: LINE_13 }),
+        text(`${id}-time`, "Time", "14:02:28", 12, "400", "$color/muted-foreground", { lineHeight: LINE_12 }),
+      ]
+    : [
+        text(`${id}-none`, "None", look.label, 13, "400", "$color/muted-foreground", { lineHeight: LINE_13 }),
+        text(
+          `${id}-note`,
+          "Note",
+          "The run posted nothing, so there was nothing to check.",
+          13,
+          "400",
+          "$color/muted-foreground",
+          {
+            lineHeight: LINE_13,
+          },
+        ),
+      ];
+  return component(
+    id,
+    "Agents",
+    "Checker result",
+    { Result: result },
+    { width: 480, layout: "horizontal", gap: "$spacing/2", alignItems: "center", children: head },
+  );
+});
+
+export const rows = [gateSteps, checkerResults];

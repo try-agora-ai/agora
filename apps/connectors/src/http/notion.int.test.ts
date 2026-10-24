@@ -6,9 +6,9 @@ import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.t
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
 import type { Deps, NotionCadence } from "../deps.ts";
-import type { SyncLauncher } from "../ports/sync-launcher.ts";
+import type { RootsReader, SyncLauncher } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
-import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
+import { rootsReadWorkflowId, syncWorkflowId, upsertWorkflowId } from "../queues.ts";
 import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
@@ -39,7 +39,7 @@ const databaseNode = (id: string) => `notion-database-${id}`;
 
 let env: TestWorkflowEnvironment;
 let upsertLauncher: UpsertLauncher;
-let realSyncLauncher: SyncLauncher;
+let realSyncLauncher: SyncLauncher & RootsReader;
 let bucket: Awaited<ReturnType<typeof testBucket>>;
 let db: Db;
 let core: FakeCore;
@@ -69,17 +69,32 @@ afterAll(async () => {
   await env?.teardown();
 });
 
-/** The syncs every test started: a synced connector's workflow goes on with its cycles (#252), and ends with the test. */
+/**
+ * The syncs every test started: a synced connector's workflow goes on with its cycles (#252), and ends with the test;
+ * and the reads of the roots (#318), which a test can leave under way.
+ */
 const startedSyncs: string[] = [];
+const startedReads: string[] = [];
 afterEach(async () => {
-  for (const syncId of startedSyncs.splice(0)) {
-    const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+  const workflowIds = [
+    ...startedSyncs.splice(0).map(syncWorkflowId),
+    ...startedReads.splice(0).map(rootsReadWorkflowId),
+  ];
+  for (const workflowId of workflowIds) {
+    const handle = env.client.workflow.getHandle(workflowId);
     if ((await handle.describe()).status.name === "RUNNING") await handle.terminate("the test ended");
   }
 });
 
 /** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
-function connectors(options: { notionInlineWaitMs?: number; notionCadence?: NotionCadence } = {}) {
+function connectors({
+  readRoots = false,
+  ...options
+}: {
+  notionInlineWaitMs?: number;
+  notionCadence?: NotionCadence;
+  readRoots?: boolean;
+} = {}) {
   vault.keep({
     workspaceId: toPublicId("workspace", workspaceA),
     credentialId: toPublicId("credential", credentialId),
@@ -111,6 +126,17 @@ function connectors(options: { notionInlineWaitMs?: number; notionCadence?: Noti
       },
       close: () => Promise.resolve(),
     },
+    // #318: a test of the roots reads them through Temporal; the others leave Notion to the sync they look at.
+    ...(readRoots
+      ? {
+          rootsReader: {
+            read: async (input) => {
+              startedReads.push(input.readId);
+              await realSyncLauncher.read(input);
+            },
+          },
+        }
+      : {}),
     notionWaits,
     notionCalls,
     ...options,
@@ -382,22 +408,289 @@ it("a page past the ceiling of text is indexed cut, and counted among the cut in
 
 // fails if: the roots are not those at the top of what the integration sees, or a root it does not see is selected
 it("lists the roots the integration sees and refuses to select one it does not", async () => {
-  const service = connectors();
+  const service = connectors({ readRoots: true });
+  const createdAt = new Date();
   await ensureConnector(service);
+  const unread = await listRoots(service);
+  await running(service, () => rootsRead(service));
 
-  const listed = await service.app.request(`/v1/connectors/roots?${query()}`, { headers: auth });
+  const listed = await listRoots(service);
   const refused = await select(service, [node(ACME.holidays)]);
 
-  expect(ConnectorsContract.RootListResponse.parse(await listed.json())).toEqual({
+  // #318: the connector's creation started the read, and until it ends the list is empty and under way.
+  expect(unread).toEqual({ roots: [], read_at: null, reading: true });
+  expect(listed).toEqual({
     roots: [
       { node_id: node(ACME.minutes), kind: "page", title: "Board minutes", selected: false },
       { node_id: databaseNode(ACME.crm), kind: "database", title: "CRM", selected: false },
       { node_id: node(ACME.handbook), kind: "page", title: "Handbook", selected: false },
     ],
+    read_at: expect.any(String),
+    reading: false,
   });
+  expect(new Date(listed.read_at ?? 0).getTime()).toBeGreaterThanOrEqual(createdAt.getTime());
+  expect(startedReads).toHaveLength(1);
   expect(refused.status).toBe(422);
   expect(await refused.json()).toMatchObject({ code: "root_not_found" });
   expect(service.started.syncs).toEqual([]);
+});
+
+/** The roots as the Connectors answer them now. */
+async function listRoots({ app }: Connectors, workspaceId = workspaceA) {
+  const response = await app.request(`/v1/connectors/roots?${query(workspaceId)}`, { headers: auth });
+  expect(response.status).toBe(200);
+  return ConnectorsContract.RootListResponse.parse(await response.json());
+}
+
+/** Resolves once a read of the roots ended after `since` (#318): the workers must be running. */
+async function rootsRead(connectors: Connectors, since = new Date(0)): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const listed = await listRoots(connectors);
+        return !listed.reading && listed.read_at !== null && new Date(listed.read_at) >= since;
+      },
+      // Under the test's own limit, so a read that never comes fails here.
+      { timeout: 30_000, interval: 50 },
+    )
+    .toBe(true);
+}
+
+// fails if: listing the roots reads Notion's search, as every opening of "Choose what to sync" did, or answers in 2 s
+// or more
+it("with 30,000 pages in Notion, the roots answer from the Connectors without calling Notion, within 2 s", async () => {
+  notion.addTopPages(30_000, "Page").setPageSize(100);
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+
+  const before = notion.calls.length;
+  const startedAt = performance.now();
+  const listed = await listRoots(service);
+  const elapsedMs = performance.now() - startedAt;
+
+  expect(notion.calls.slice(before)).toEqual([]);
+  expect(elapsedMs).toBeLessThan(2_000);
+  expect(listed.roots).toHaveLength(30_003);
+  expect(listed.roots.slice(0, 2)).toEqual([
+    { node_id: node(ACME.minutes), kind: "page", title: "Board minutes", selected: false },
+    { node_id: databaseNode(ACME.crm), kind: "database", title: "CRM", selected: false },
+  ]);
+  expect(listed.reading).toBe(false);
+});
+
+/** The Owner asks for the roots to be read again (#318). */
+const refreshRoots = ({ app }: Connectors, workspaceId = workspaceA) =>
+  app.request("/v1/connectors/roots/refresh", {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({
+      workspace_id: toPublicId("workspace", workspaceId),
+      connection_id: toPublicId("connection", connectionId),
+    }),
+  });
+
+// fails if: a page shared with the integration after the last read of the roots never shows, the refresh reads
+// nothing again, or the list before it already calls Notion
+it("a page shared with the integration shows among the roots after a refresh", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  const onboarding = "1a2b3c4d-0318-4000-8000-000000000318";
+  notion.addPage({ id: onboarding, title: "Onboarding", paragraphs: ["Welcome."] });
+
+  const before = await listRoots(service);
+  const requestedAt = new Date();
+  const refreshed = await refreshRoots(service);
+  const refreshedBody = ConnectorsContract.RootListResponse.parse(await refreshed.json());
+  await running(service, () => rootsRead(service, requestedAt));
+  const after = await listRoots(service);
+
+  expect(before.roots.map((root) => root.title)).toEqual(["Board minutes", "CRM", "Handbook"]);
+  expect(refreshed.status).toBe(202);
+  expect(refreshedBody.reading).toBe(true);
+  expect(after.roots).toEqual([
+    { node_id: node(ACME.minutes), kind: "page", title: "Board minutes", selected: false },
+    { node_id: databaseNode(ACME.crm), kind: "database", title: "CRM", selected: false },
+    { node_id: node(ACME.handbook), kind: "page", title: "Handbook", selected: false },
+    { node_id: node(onboarding), kind: "page", title: "Onboarding", selected: false },
+  ]);
+});
+
+// fails if: the roots kept are read again only when an Owner asks, so a synced connector lists a page shared since its
+// creation only after a refresh
+it("a synced connector reads its roots again after each sweep, and a page shared meanwhile shows without a refresh", async () => {
+  const service = connectors({ readRoots: true, notionCadence: { cycleMs: 1_000, sweepMs: 1_000 } });
+  await ensureConnector(service);
+  const onboarding = "1a2b3c4d-0318-4000-8000-000000000319";
+
+  const after = await running(service, async () => {
+    await rootsRead(service);
+    await selectAndLoad(service, [node(ACME.minutes)]);
+    notion.addPage({ id: onboarding, title: "Onboarding", paragraphs: ["Welcome."] });
+    const sharedAt = new Date();
+    await rootsRead(service, sharedAt);
+    return listRoots(service);
+  });
+
+  expect(after.roots.map((root) => [root.title, root.selected])).toEqual([
+    ["Board minutes", true],
+    ["CRM", false],
+    ["Handbook", false],
+    ["Onboarding", false],
+  ]);
+  expect(startedReads.length).toBeGreaterThanOrEqual(2);
+});
+
+// fails if: a read of the roots ends without a log line of how many it kept and how long it took, or one names a title
+it("each read of the roots logs how many it kept and how long it took, without a title", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+
+  const lines = service.logs.map((line) => JSON.parse(line)).filter((line) => line.msg === "notion roots read");
+
+  expect(lines).toEqual([
+    expect.objectContaining({
+      workspaceId: toPublicId("workspace", workspaceA),
+      connectionId: toPublicId("connection", connectionId),
+      readId: rootsReadWorkflowId(startedReads[0] ?? ""),
+      roots: 3,
+      durationMs: expect.any(Number),
+    }),
+  ]);
+  for (const title of ["Board minutes", "CRM", "Handbook"]) expect(service.logs.join("\n")).not.toContain(title);
+});
+
+// fails if: a read of the roots Notion refuses leaves the connector showing a read under way for good, lists nothing
+// as if Notion shared nothing, or never lists the roots once Notion takes the token again (#255)
+it("a read of the roots with a token Notion refuses answers the source unavailable, and the next one lists them once Notion takes it", async () => {
+  notion.refuseToken();
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+
+  const listRoute = `/v1/connectors/roots?${query()}`;
+  const refused = await running(service, async () => {
+    await expect
+      .poll(async () => (await readSync(service)).connection_state, { timeout: 30_000, interval: 50 })
+      .toBe("needs_reconnecting");
+    await expect
+      .poll(async () => (await listRoots(service).catch(() => undefined)) === undefined, { timeout: 30_000 })
+      .toBe(true);
+    return service.app.request(listRoute, { headers: auth });
+  });
+  notion.acceptToken(NOTION_TOKEN);
+  const listed = await running(service, async () => {
+    await expect
+      .poll(async () => (await service.app.request(listRoute, { headers: auth })).status, { timeout: 30_000 })
+      .toBe(200);
+    await rootsRead(service);
+    return listRoots(service);
+  });
+
+  expect(refused.status).toBe(503);
+  expect(await refused.json()).toMatchObject({ code: "source_unavailable" });
+  expect(listed.roots.map((root) => root.title)).toEqual(["Board minutes", "CRM", "Handbook"]);
+  expect((await readSync(service)).connection_state).toBe("authorized");
+});
+
+// fails if: a 429 longer than the client waits ends the read of the roots, or is slept outside the workflow's history
+it("a 429 longer than the client waits is slept by the read of the roots, which then keeps them", async () => {
+  notion.rateLimitNext(1, 2);
+  const service = connectors({ readRoots: true, notionInlineWaitMs: 1_000 });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  const history = await env.client.workflow.getHandle(rootsReadWorkflowId(startedReads[0] ?? "")).fetchHistory();
+
+  expect(timersOf(history)).toEqual([2]);
+  expect((await listRoots(service)).roots).toHaveLength(3);
+});
+
+// fails if: the selection trusts the roots kept by the last read, and syncs a root the integration no longer sees
+it("selecting a root the integration stopped seeing since the last read is refused with root_not_found", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  notion.unshare(ACME.handbook);
+
+  const listed = await listRoots(service);
+  const searches = () => notion.calls.filter((call) => call === "POST /v1/search").length;
+  const searchesBefore = searches();
+  const refused = await select(service, [node(ACME.handbook)]);
+  const accepted = await select(service, [node(ACME.minutes)]);
+
+  expect(listed.roots.map((root) => root.node_id)).toContain(node(ACME.handbook));
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ code: "root_not_found" });
+  expect(accepted.status).toBe(202);
+  expect(service.started.syncs).toHaveLength(1);
+  expect(searches()).toBe(searchesBefore);
+});
+
+// fails if: a root already selected is taken as seen because it was checked when first selected, so selecting it again
+// once it was unshared starts a sync of a root the integration no longer sees
+it("selecting again a root already selected and unshared since is refused with root_not_found", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  const first = await select(service, [node(ACME.handbook)]);
+  notion.unshare(ACME.handbook);
+
+  const refused = await select(service, [node(ACME.handbook)]);
+
+  expect(first.status).toBe(202);
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ code: "root_not_found" });
+  expect(service.started.syncs).toHaveLength(1);
+});
+
+// fails if: the selection checks only that Notion still gives the root, so a page moved under another page the
+// integration sees, which the roots no longer list, is synced as a root of its own
+it("selecting a root moved under another page since the last read is refused with root_not_found", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  notion.movePage(ACME.minutes, ACME.handbook);
+
+  const refused = await select(service, [node(ACME.minutes)]);
+  const accepted = await select(service, [node(ACME.handbook)]);
+
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ code: "root_not_found" });
+  expect(accepted.status).toBe(202);
+  expect(service.started.syncs).toHaveLength(1);
+});
+
+// fails if: the selection takes a root Notion still gives but keeps in the trash as one the integration sees
+it("selecting a root put in the trash since the last read is refused with root_not_found", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  notion.trashPage(ACME.minutes);
+
+  const refused = await select(service, [node(ACME.minutes)]);
+
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ code: "root_not_found" });
+  expect(service.started.syncs).toEqual([]);
+});
+
+// fails if: another workspace lists the roots this workspace's connector kept, or starts a read of them
+it("another workspace neither lists the roots kept for the connector nor refreshes them", async () => {
+  const service = connectors({ readRoots: true });
+  await ensureConnector(service);
+  await running(service, () => rootsRead(service));
+  const reads = startedReads.length;
+  const calls = notion.calls.length;
+
+  const listed = await service.app.request(`/v1/connectors/roots?${query(workspaceB)}`, { headers: auth });
+  const refreshed = await refreshRoots(service, workspaceB);
+
+  expect([listed.status, refreshed.status]).toEqual([404, 404]);
+  expect(await listed.text()).not.toContain("Handbook");
+  expect(startedReads.length).toBe(reads);
+  expect(notion.calls.length).toBe(calls);
+  expect((await listRoots(service)).roots).toHaveLength(3);
 });
 
 // fails if: another workspace reads the roots or the sync of this workspace's connector, or selects for it

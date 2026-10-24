@@ -7,7 +7,10 @@ export {
   holdAccessRequest,
   insertAccessEntry,
   insertAccessRequest,
+  insertOutputCheckEntry,
   listAccessEntries,
+  listOutputCheckEntries,
+  type OutputCheckEntry,
 } from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
@@ -44,7 +47,17 @@ export {
   type RunLimit,
   type RunStatus,
 } from "./room-event.ts";
-export { renewAgentWriting, renewPresence, signalTyping, startAgentWriting, stopAgentWriting } from "./room-live.ts";
+export {
+  endAgentStep,
+  type RoomLiveState,
+  readRoomLiveState,
+  renewAgentWriting,
+  renewPresence,
+  signalTyping,
+  startAgentStep,
+  startAgentWriting,
+  stopAgentWriting,
+} from "./room-live.ts";
 export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
   findCollectionsAnsweredWith,

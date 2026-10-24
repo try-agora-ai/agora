@@ -187,8 +187,15 @@
     {
       "idx": 26,
       "version": "7",
-      "when": 1792806455982,
-      "tag": "0026_room_entry_access",
+      "when": 1792808524939,
+      "tag": "0026_output_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1792815506848,
+      "tag": "0027_room_entry_access",
       "breakpoints": true
     }
   ]

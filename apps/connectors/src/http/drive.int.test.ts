@@ -319,6 +319,9 @@ it("lists the folders of My Drive, those shared with the account and the shared 
       { node_id: handbook, kind: "folder", title: "Handbook", selected: false },
       { node_id: node(ACME_DRIVE.partners), kind: "folder", title: "Partners", selected: false },
     ],
+    // #318: Drive's roots are read on each request.
+    read_at: expect.any(String),
+    reading: false,
   });
   expect(refused.status).toBe(422);
   expect(await refused.json()).toMatchObject({ code: "root_not_found" });

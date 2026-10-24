@@ -43,8 +43,8 @@ views {
     agora.runWorker.gate.g5 -> agora.api.roomEngine 'append condicional à v4 (CAS), idempotente por run_id' {
       notes 'Se a versão mudou depois do G4, o append é recusado: o run reavalia com a versão nova e regenera se usou Collection que saiu da Room.'
     }
-    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua em paralelo, não bloqueia o post'
-    agora.classifier -> jev 'há afirmação sem apoio nos itens permitidos?'
+    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua depois do post, não bloqueia'
+    agora.classifier -> llm 'há afirmação sem apoio nos itens permitidos? (OpenAI; o Jev depois da avaliação em português)'
     agora.api.gateway <- agora.api.roomEngine 'novo evento'
     agora.web <- agora.api.gateway 'resposta aparece completa'
   }
@@ -234,8 +234,8 @@ views {
     agora.runWorker.gate.g4 -> agora.postgres 'versão vigente e recortes'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'G5: post atômico'
     agora.runWorker.gate.g5 -> agora.api.roomEngine 'append condicional à versão (CAS), idempotente por run_id'
-    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua em paralelo, não bloqueia o post'
-    agora.classifier -> jev 'há afirmação sem apoio nos itens permitidos?'
+    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua depois do post, não bloqueia'
+    agora.classifier -> llm 'há afirmação sem apoio nos itens permitidos? (OpenAI; o Jev depois da avaliação em português)'
     agora.runWorker.runExecutor -> agora.api.attention 'avisa conclusão'
   }
 

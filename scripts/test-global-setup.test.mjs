@@ -129,6 +129,7 @@ test("a package that names its own migrations gets its test databases from them,
         "drive_cursor",
         "drive_node",
         "notion_node",
+        "notion_root",
         "uploaded_file",
       ],
     );

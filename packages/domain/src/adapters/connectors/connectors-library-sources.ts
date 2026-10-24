@@ -1,6 +1,6 @@
 import { ConnectorsContract, fromPublicId, toPublicId } from "@agora/contracts";
 import { err, ok } from "../../platform/result.ts";
-import type { LibraryFile, LibrarySources, SourceSync } from "../../ports/library-sources.ts";
+import type { LibraryFile, LibrarySources, SourceRootList, SourceSync } from "../../ports/library-sources.ts";
 
 // #246, #251: the Library's sources through the Connectors' internal HTTP API (ADR-0044), with their contract from
 // @agora/contracts. Only this file knows their paths and their prefixed ids.
@@ -16,6 +16,8 @@ class ConnectorsError extends Error {
 type StoredFile = ReturnType<typeof ConnectorsContract.StoredFile.parse>;
 type FileMetadata = ReturnType<typeof ConnectorsContract.FileMetadata.parse>;
 type ConnectorRequest = ReturnType<typeof ConnectorsContract.ConnectorRequest.parse>;
+type RootListResponse = ReturnType<typeof ConnectorsContract.RootListResponse.parse>;
+type RootsRefreshRequest = ReturnType<typeof ConnectorsContract.RootsRefreshRequest.parse>;
 type SelectionRequest = ReturnType<typeof ConnectorsContract.SelectionRequest.parse>;
 type SyncResponse = ReturnType<typeof ConnectorsContract.SyncResponse.parse>;
 type ReconnectedRequest = ReturnType<typeof ConnectorsContract.ReconnectedRequest.parse>;
@@ -43,6 +45,26 @@ const toSourceSync = (sync: SyncResponse): SourceSync => ({
   finishedAt: sync.finished_at === null ? null : new Date(sync.finished_at),
   errorCode: sync.error_code,
 });
+
+/** The roots the Connectors answered, in the domain's form, or the source unavailable they told. */
+function toRootList(
+  answer: { ok: true; value: RootListResponse } | { ok: false; status: number; code: string },
+): { ok: true; value: SourceRootList } | { ok: false; error: { code: "source_unavailable" } } {
+  if (!answer.ok) {
+    if (answer.code === "source_unavailable") return err({ code: "source_unavailable" as const });
+    throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+  }
+  return ok({
+    roots: answer.value.roots.map((root) => ({
+      id: root.node_id,
+      kind: root.kind,
+      title: root.title,
+      selected: root.selected,
+    })),
+    readAt: answer.value.read_at === null ? null : new Date(answer.value.read_at),
+    reading: answer.value.reading,
+  });
+}
 
 function toLibraryFile(file: StoredFile): LibraryFile {
   const id = fromPublicId("file", file.file_id);
@@ -145,18 +167,16 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
         { method: "GET" },
         ConnectorsContract.RootListResponse,
       );
-      if (!answer.ok) {
-        if (answer.code === "source_unavailable") return err({ code: "source_unavailable" as const });
-        throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
-      }
-      return ok(
-        answer.value.roots.map((root) => ({
-          id: root.node_id,
-          kind: root.kind,
-          title: root.title,
-          selected: root.selected,
-        })),
-      );
+      return toRootList(answer);
+    },
+
+    async refreshRoots(workspaceId, connectionId) {
+      const body: RootsRefreshRequest = {
+        workspace_id: toPublicId("workspace", workspaceId),
+        connection_id: toPublicId("connection", connectionId),
+      };
+      const init = { method: "POST", body: JSON.stringify(body) };
+      return toRootList(await send("/v1/connectors/roots/refresh", init, ConnectorsContract.RootListResponse));
     },
 
     async selectRoots(workspaceId, connectionId, rootIds) {

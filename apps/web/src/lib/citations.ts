@@ -74,8 +74,9 @@ export function citedSources(
 /** A piece of a reply's text: plain text, or a mark (`:cite[1]`, `:cite[1,2]`) with the numbers it points at. */
 export type TextPiece = { kind: "text"; text: string } | { kind: "citations"; numbers: number[]; mark: string };
 
-// ADR-0048: the post rewrites each mark to the numbers of its citations.
-const MARK = /:cite\[(\d+(?:\s*,\s*\d+)*)\]/g;
+// ADR-0048: the post rewrites each mark to the numbers of its citations, on one line. ADR-0054: each mark this finds
+// becomes a token before the Markdown is read (`tokenized` in `message-markdown.tsx`), so no mark is ever part of a link.
+const MARK = /:cite\[(\d+(?: *, *\d+)*)\]/g;
 
 /** The text cut at each citation mark; the marks are found only by their form, never by a link in the text. */
 export function piecesOf(text: string): TextPiece[] {

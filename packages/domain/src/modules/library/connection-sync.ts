@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { SourceRoot, SourceSync } from "../../ports/library-sources.ts";
+import type { SourceRootList, SourceSync } from "../../ports/library-sources.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageLibrary } from "../policy/index.ts";
 import { findSyncedConnection, type SyncedConnectionRecord, setConnectionDataSource } from "./connections.repo.ts";
@@ -78,11 +78,26 @@ export async function listConnectionRoots(
   deps: SyncDeps,
   auth: AuthContext,
   input: { connectionId: string },
-): Promise<Result<SourceRoot[], ConnectionError | { code: "source_unavailable" }>> {
+): Promise<Result<SourceRootList, ConnectionError | { code: "source_unavailable" }>> {
   const connection = await sourceConnection(deps, auth, input.connectionId);
   if (!connection.ok) return connection;
   await ensureConnector(deps, auth, connection.value);
   return deps.librarySources.listRoots(auth.workspaceId, connection.value.id);
+}
+
+/**
+ * #318: the Owner asks for the roots to be read again, to see what was shared with the Connection's account since the
+ * last read; the roots as last read answer meanwhile, with the read under way.
+ */
+export async function refreshConnectionRoots(
+  deps: SyncDeps,
+  auth: AuthContext,
+  input: { connectionId: string },
+): Promise<Result<SourceRootList, ConnectionError | { code: "source_unavailable" }>> {
+  const connection = await sourceConnection(deps, auth, input.connectionId);
+  if (!connection.ok) return connection;
+  await ensureConnector(deps, auth, connection.value);
+  return deps.librarySources.refreshRoots(auth.workspaceId, connection.value.id);
 }
 
 /**

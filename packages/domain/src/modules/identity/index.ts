@@ -1,5 +1,4 @@
 export { acceptInvite, type InviteRefusal, viewInvite } from "./accept-invite.ts";
-export { changeWorkspaceRole } from "./change-workspace-role.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export { getMe, type Me } from "./get-me.ts";
 export { getWorkspace } from "./get-workspace.ts";
@@ -33,3 +32,4 @@ export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";
 export { sendEmail } from "./send-email.ts";
 export { setAgentPermission } from "./set-agent-permission.ts";
+export { setWorkspaceRole } from "./set-workspace-role.ts";

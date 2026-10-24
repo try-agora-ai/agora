@@ -4,8 +4,8 @@ import { joinRoom } from "../../testing/join-room.ts";
 import { holdingWorkspace, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { changeWorkspaceRole } from "../library/index.ts";
 import { createRoom, getRoom, listRoomEvents, listRooms, removeFromWorkspace } from "../rooms/index.ts";
-import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { listMembers } from "./list-members.ts";
 import { resolveViewer } from "./resolve-viewer.ts";
 

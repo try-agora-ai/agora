@@ -10,9 +10,10 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use qdrant_client::qdrant::{
-    Condition, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, DeletePointsBuilder, Distance, FieldType,
-    Filter, KeywordIndexParamsBuilder, PointId, PointStruct, QueryPointsBuilder, ScrollPointsBuilder,
-    SetPayloadPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder, point_id::PointIdOptions, vector_output::Vector,
+    Condition, CountPointsBuilder, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, DeletePointsBuilder,
+    Distance, FieldType, Filter, KeywordIndexParamsBuilder, PointId, PointStruct, QueryPointsBuilder, Range,
+    ScrollPointsBuilder, SetPayloadPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder, point_id::PointIdOptions,
+    vector_output::Vector,
 };
 use qdrant_client::{Payload, Qdrant};
 use uuid::Uuid;
@@ -22,6 +23,8 @@ use crate::ids::{DataSourceId, WorkspaceId};
 
 const DOCUMENT_KEY: &str = "document_key";
 const REVISION_KEY: &str = "revision";
+/// #323: the generation of the write that last wrote a point (`store::write_generation`).
+const GENERATION_KEY: &str = "generation";
 /// Points per upsert request, as in Dust: big upserts time out.
 const POINTS_PER_UPSERT: usize = 128;
 
@@ -137,12 +140,19 @@ pub struct DocumentPayload<'a> {
     pub document_id: &'a str,
     pub parents: &'a [String],
     pub revision: &'a str,
+    pub generation: i64,
     /// When the document last changed at its source, in milliseconds since the Unix epoch.
     pub updated_at_ms: i64,
 }
 
+pub struct PointCount {
+    pub of_revision: u64,
+    pub all: u64,
+}
+
 pub struct IndexHit {
     pub document_key: Uuid,
+    pub revision: String,
     pub data_source: DataSourceId,
     pub chunk_offset: u32,
     pub text: String,
@@ -209,6 +219,12 @@ impl ChunkIndex {
                 .await
                 .map_err(|e| self.start_error(e))?;
         }
+        self.client
+            .create_field_index(
+                CreateFieldIndexCollectionBuilder::new(&self.collection, GENERATION_KEY, FieldType::Integer).wait(true),
+            )
+            .await
+            .map_err(|e| self.start_error(e))?;
         // #319: the cut by time is a range on this key, inside the search.
         self.client
             .create_field_index(
@@ -302,9 +318,9 @@ impl ChunkIndex {
         }
     }
 
-    /// Writes the chunks of one revision, then removes the points of every other revision of the document. A point's
-    /// id comes from the document, the revision and the offset, so writing the same revision again overwrites it.
-    pub async fn replace_document(
+    /// Writes the chunks of one revision, next to the other revisions of the document. A point's id comes from the
+    /// document, the revision and the offset, so writing the same revision again overwrites it.
+    pub async fn write_revision(
         &self,
         document: &DocumentPayload<'_>,
         chunks: Vec<ChunkPoint>,
@@ -319,6 +335,7 @@ impl ChunkIndex {
                 payload.insert(DOCUMENT_KEY, document.document_key.to_string());
                 payload.insert("document_id", document.document_id.to_string());
                 payload.insert(REVISION_KEY, document.revision.to_string());
+                payload.insert(GENERATION_KEY, document.generation);
                 payload.insert(UPDATED_AT_KEY, document.updated_at_ms);
                 payload.insert("chunk_offset", i64::from(chunk.offset));
                 payload.insert("chunk_hash", chunk.chunk_hash);
@@ -337,25 +354,68 @@ impl ChunkIndex {
                 .upsert_points(UpsertPointsBuilder::new(&self.collection, batch).wait(true))
                 .await?;
         }
-        let mut stale = Filter::must(Self::document(document.workspace, document.document_key));
-        stale.must_not = vec![Condition::matches(REVISION_KEY, document.revision.to_string())];
+        Ok(())
+    }
+
+    /// Removes the points of every revision of the document but `revision` that a write older than `generation` wrote
+    /// last. #323: a write whose lock was lost after it published can get here after a newer write of the document
+    /// published and cleaned; the points that newer write wrote, or wrote again, carry a higher generation and stay.
+    /// A point without one was written before generations existed, by a write older than any that has one.
+    pub async fn delete_other_revisions(
+        &self,
+        workspace: WorkspaceId,
+        document_key: Uuid,
+        revision: &str,
+        generation: i64,
+    ) -> Result<(), IndexError> {
+        let older = Range {
+            // Exact: Postgres hands out fewer than 2^53 transaction ids in the life of a cluster.
+            lt: Some(generation as f64),
+            ..Range::default()
+        };
+        let mut stale = Filter::must(Self::document(workspace, document_key));
+        stale.must_not = vec![Condition::matches(REVISION_KEY, revision.to_string())];
+        stale.should = vec![
+            Condition::range(GENERATION_KEY, older),
+            Condition::is_empty(GENERATION_KEY),
+        ];
         self.client
             .delete_points(DeletePointsBuilder::new(&self.collection).points(stale).wait(true))
             .await?;
         Ok(())
     }
 
-    /// Changes the parents and the date of every chunk of a document, without touching the vectors.
-    pub async fn set_parents_and_date(
+    /// How many points the document has in the index: of `revision`, and of every revision.
+    pub async fn count_points(
+        &self,
+        workspace: WorkspaceId,
+        document_key: Uuid,
+        revision: &str,
+    ) -> Result<PointCount, IndexError> {
+        let count = |filter: Filter| async {
+            let response = self
+                .client
+                .count(CountPointsBuilder::new(&self.collection).filter(filter).exact(true))
+                .await?;
+            Ok::<_, IndexError>(response.result.map_or(0, |result| result.count))
+        };
+        let mut of_revision = Self::document(workspace, document_key);
+        of_revision.push(Condition::matches(REVISION_KEY, revision.to_string()));
+        Ok(PointCount {
+            of_revision: count(Filter::must(of_revision)).await?,
+            all: count(Filter::must(Self::document(workspace, document_key))).await?,
+        })
+    }
+
+    /// Changes the parents of every chunk of a document, without touching the vectors.
+    pub async fn set_parents(
         &self,
         workspace: WorkspaceId,
         document_key: Uuid,
         parents: &[String],
-        updated_at_ms: i64,
     ) -> Result<(), IndexError> {
         let mut payload = Payload::new();
         payload.insert(PARENTS_KEY, parents.to_vec());
-        payload.insert(UPDATED_AT_KEY, updated_at_ms);
         self.client
             .set_payload(
                 SetPayloadPointsBuilder::new(&self.collection, payload)
@@ -406,6 +466,7 @@ impl ChunkIndex {
             let document_key = text(DOCUMENT_KEY)
                 .and_then(|key| Uuid::parse_str(&key).ok())
                 .ok_or_else(broken)?;
+            let revision = text(REVISION_KEY).ok_or_else(broken)?;
             let data_source = text(DATA_SOURCE_KEY)
                 .and_then(|id| DataSourceId::parse(&id))
                 .ok_or_else(broken)?;
@@ -417,6 +478,7 @@ impl ChunkIndex {
             let chunk_text = text("text").ok_or_else(broken)?;
             hits.push(IndexHit {
                 document_key,
+                revision,
                 data_source,
                 chunk_offset,
                 text: chunk_text,

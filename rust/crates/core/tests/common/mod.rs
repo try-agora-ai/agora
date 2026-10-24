@@ -6,6 +6,7 @@
 #![cfg(test)]
 #![allow(dead_code)]
 
+pub mod held_delete;
 pub mod slow_create;
 
 use std::sync::Arc;
@@ -66,6 +67,16 @@ impl TestCore {
     }
 
     pub async fn start_with(options: Options) -> Self {
+        Self::start_on(setting("TEST_QDRANT_URL"), options).await
+    }
+
+    /// A Core that reaches Qdrant through `qdrant_url`, a proxy in front of it; the helpers that read the index go
+    /// straight to Qdrant.
+    pub async fn start_through(qdrant_url: &str) -> Self {
+        Self::start_on(qdrant_url.to_string(), Options::default()).await
+    }
+
+    async fn start_on(core_qdrant_url: String, options: Options) -> Self {
         let run = Uuid::new_v4().simple().to_string();
         let database = format!("agora_core_test_{run}");
         execute_as_admin(&format!("CREATE DATABASE {database}")).await;
@@ -76,6 +87,7 @@ impl TestCore {
             options,
             embedder.clone(),
             Arc::new(embedder),
+            core_qdrant_url,
         )
         .await
     }
@@ -94,6 +106,7 @@ impl TestCore {
             self.options,
             embedder,
             Arc::new(renamed),
+            self.qdrant_url.clone(),
         )
         .await
     }
@@ -104,10 +117,11 @@ impl TestCore {
         options: Options,
         embedder: FakeEmbedder,
         model: Arc<dyn Embedder>,
+        core_qdrant_url: String,
     ) -> Self {
         let admin_url = setting("TEST_DATABASE_ADMIN_URL");
         let qdrant_url = setting("TEST_QDRANT_URL");
-        let config = config(&database, &qdrant_url, &collection_prefix, options);
+        let config = config(&database, &core_qdrant_url, &collection_prefix, options);
         let core = Arc::new(Core::start(&config, model).await.expect("start the core"));
         let collection = core.collection().to_string();
         let app = agora_core::http::router(core, config.callers.clone());
@@ -133,6 +147,30 @@ impl TestCore {
     /// POSTs `body` with the caller's token and returns the status and the JSON body.
     pub async fn post(&self, path: &str, body: &Value) -> (u16, Value) {
         self.post_as(path, body, Some(TOKEN)).await
+    }
+
+    /// POSTs `body` with the caller's token and the `headers`, as a caller that carries its trace does.
+    pub async fn post_with(&self, path: &str, body: &Value, headers: &[(&str, &str)]) -> (u16, Value) {
+        let mut request = self
+            .client
+            .post(format!("{}{path}", self.url))
+            .bearer_auth(TOKEN)
+            .json(body);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let response = request.send().await.expect("request");
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+
+    /// Without a token, with the caller's `headers`: the status the Core answers.
+    pub async fn post_unauthenticated_with(&self, path: &str, body: &Value, headers: &[(&str, &str)]) -> u16 {
+        let mut request = self.client.post(format!("{}{path}", self.url)).json(body);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        request.send().await.expect("request").status().as_u16()
     }
 
     pub async fn post_as(&self, path: &str, body: &Value, token: Option<&str>) -> (u16, Value) {
@@ -224,6 +262,90 @@ impl TestCore {
         sqlx::PgConnection::connect(&format!("{server}/{}", self.database))
             .await
             .expect("connect to the test's database")
+    }
+
+    fn qdrant(&self) -> qdrant_client::Qdrant {
+        qdrant_client::Qdrant::from_url(&self.qdrant_url)
+            .skip_compatibility_check()
+            .build()
+            .expect("Qdrant client")
+    }
+
+    fn of_workspace(workspace: &str) -> qdrant_client::qdrant::Filter {
+        qdrant_client::qdrant::Filter::must([qdrant_client::qdrant::Condition::matches(
+            "workspace_id",
+            workspace.to_string(),
+        )])
+    }
+
+    /// The texts of every chunk the index holds for the workspace, sorted, to read what a search would hide.
+    pub async fn indexed_texts(&self, workspace: &str) -> Vec<String> {
+        let page = self
+            .qdrant()
+            .scroll(
+                qdrant_client::qdrant::ScrollPointsBuilder::new(&self.collection)
+                    .filter(Self::of_workspace(workspace))
+                    .limit(1024)
+                    .with_payload(true),
+            )
+            .await
+            .expect("scroll the collection");
+        let mut texts: Vec<String> = page
+            .result
+            .iter()
+            .map(|point| {
+                point
+                    .payload
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect();
+        texts.sort();
+        texts
+    }
+
+    /// Deletes every chunk of the workspace from the index, as a write that failed between the two stores could.
+    pub async fn forget_indexed_chunks(&self, workspace: &str) {
+        self.qdrant()
+            .delete_points(
+                qdrant_client::qdrant::DeletePointsBuilder::new(&self.collection)
+                    .points(Self::of_workspace(workspace))
+                    .wait(true),
+            )
+            .await
+            .expect("delete the points");
+    }
+
+    /// Ends the Postgres connection that holds a document's lock, as a network failure or an administrator could: the
+    /// lock goes with it. Returns how many connections were ended.
+    pub async fn terminate_the_lock_holder(&self) -> i64 {
+        let mut db = self.connect_as_admin().await;
+        let ended: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM (SELECT pg_terminate_backend(pid, 5000) FROM pg_locks
+             WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())) AS ended",
+        )
+        .fetch_one(&mut db)
+        .await
+        .expect("end the lock holder");
+        db.close().await.expect("close the connection");
+        ended
+    }
+
+    /// Takes the generation out of every chunk of the workspace, as the chunks a Core older than #323 wrote.
+    pub async fn forget_generations(&self, workspace: &str) {
+        self.qdrant()
+            .delete_payload(
+                qdrant_client::qdrant::DeletePayloadPointsBuilder::new(
+                    &self.collection,
+                    vec!["generation".to_string()],
+                )
+                .points_selector(Self::of_workspace(workspace))
+                .wait(true),
+            )
+            .await
+            .expect("delete the generations");
     }
 
     /// Runs SQL on the test's database as the administrator, to break it on purpose.

@@ -4,6 +4,7 @@ import {
   bigint,
   boolean,
   check,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -186,7 +187,9 @@ export const roomEvent = pgTable(
  * refuses any update or delete. Its types: `owner.room_opened` (#21), an Owner opened a Room they are not a member of;
  * `access.granted` and `access.revoked` (#245), an Owner granted or revoked a person's access to a Collection
  * (ADR-0045); `access.requested` (#303), an admin of a Room asked the Owners for a person's access to a Collection the
- * Room requires, one entry per Collection of the request. Ids and the time only, never the content of a message.
+ * Room requires, one entry per Collection of the request; `output_check.passed`, `output_check.flagged` and
+ * `output_check.failed` (#302, ADR-0057), the Output Checker's verdict on a run's posted reply, in shadow. Ids, codes
+ * and numbers only, never the content of a message.
  */
 export const auditEntry = pgTable(
   "audit_entry",
@@ -203,6 +206,15 @@ export const auditEntry = pgTable(
     subjectId: uuid("subject_id"),
     /** #303: the `eventId` the admin sent with the request; a resend of it finds the entries and emails nobody again. */
     eventId: uuid("event_id"),
+    // #302: the run whose reply the Output Checker scored. No foreign key to run, for the reason of collection_id: the
+    // runs module imports this one. The entry is written after the run's post, which found the run in the workspace.
+    runId: uuid("run_id"),
+    /** How well the chunks support the reply, from 0 to 1, as the Output Checker scored it. */
+    score: doublePrecision("score"),
+    /** How long the Output Checker took to answer, or to fail. */
+    latencyMs: integer("latency_ms"),
+    /** Why the Output Checker gave no verdict: `timeout` or `error`. */
+    reason: text("reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -240,18 +252,35 @@ export const auditEntry = pgTable(
     ),
     check(
       "audit_entry_type_check",
-      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested')`,
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed')`,
     ),
     // Each type carries what it is about, and only that.
     check(
       "audit_entry_subject_check",
-      sql`case ${table.type}
-        when 'owner.room_opened'
-        then ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null
-        when 'access.requested'
+      sql`case when ${table.type} in ('access.granted', 'access.revoked')
+        then ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null
+        when ${table.type} = 'access.requested'
         then ${table.roomId} is not null and ${table.collectionId} is not null and ${table.subjectId} is not null
-        else ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null end`,
+        else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
     check("audit_entry_event_id_check", sql`(${table.type} = 'access.requested') = (${table.eventId} is not null)`),
+    // #302: a verdict has its run, its latency and a score from 0 to 1; a failure, its reason and no score. Only the
+    // Output Checker's entries carry these columns. Each required column is tested `is not null` on its own: a CHECK
+    // passes when its expression is null, and `null >= 0` is null.
+    check(
+      "audit_entry_output_check_check",
+      sql`case when ${table.type} in ('output_check.passed', 'output_check.flagged')
+        then ${table.runId} is not null and ${table.latencyMs} is not null and ${table.latencyMs} >= 0
+          and ${table.score} is not null and ${table.score} between 0 and 1 and ${table.reason} is null
+        when ${table.type} = 'output_check.failed'
+        then ${table.runId} is not null and ${table.latencyMs} is not null and ${table.latencyMs} >= 0
+          and ${table.score} is null and ${table.reason} is not null and ${table.reason} in ('timeout', 'error')
+        else ${table.runId} is null and ${table.latencyMs} is null and ${table.score} is null and ${table.reason} is null end`,
+    ),
+    // #302: one verdict per run. The activity that records it may run again (a retry after its commit): the second
+    // insert finds this one and writes nothing.
+    uniqueIndex("audit_entry_workspace_id_run_id_output_check_key")
+      .on(table.workspaceId, table.runId)
+      .where(sql`${table.type} like 'output_check.%'`),
   ],
 );

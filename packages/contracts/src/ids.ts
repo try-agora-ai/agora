@@ -24,6 +24,8 @@ const PREFIXES = {
   credential: "credential",
   // #251: one sync of a Connection's connector in the Connectors, the id of its workflow.
   sync: "sync",
+  // #318: one read of a Notion connector's roots in the Connectors, the id of its workflow.
+  rootsRead: "rootsread",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
