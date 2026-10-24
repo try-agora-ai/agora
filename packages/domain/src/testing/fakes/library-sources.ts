@@ -84,6 +84,10 @@ export class FakeLibrarySources implements LibrarySources {
       .map((file) => this.toFile(file));
   }
 
+  async isFileListed(workspaceId: string, connectionId: string, fileId: string) {
+    return ok((await this.listFiles(workspaceId, connectionId, [fileId])).length > 0);
+  }
+
   /** An address that names the workspace and the file, for a test to tell which file it opens. */
   async fileUrl(workspaceId: string, fileId: string): Promise<string | undefined> {
     const file = this.files.find((candidate) => candidate.id === fileId && candidate.workspaceId === workspaceId);

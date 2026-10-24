@@ -65,6 +65,7 @@ async function service(
     launch?: (input: UpsertWorkflowInput) => Promise<void>;
     wrap?: (api: DriveApi) => DriveApi;
     inlineWaitMs?: number;
+    onWait?: () => Promise<void>;
   } = {},
 ) {
   const syncs: SyncWorkflowInput[] = [];
@@ -90,10 +91,11 @@ async function service(
     // #316: a removal wakes the sync it took; no workflow runs here.
     syncResumer: { resume: () => Promise.resolve() },
     driveWaits,
+    ...(options.onWait === undefined ? {} : { onDriveWait: options.onWait }),
     ...(options.inlineWaitMs === undefined ? {} : { driveInlineWaitMs: options.inlineWaitMs }),
   });
   const wrap = options.wrap;
-  const deps: Deps = wrap === undefined ? base : { ...base, drive: (token) => wrap(base.drive(token)) };
+  const deps: Deps = wrap === undefined ? base : { ...base, drive: (token, check) => wrap(base.drive(token, check)) };
   await ensureConnector(deps, { workspaceId, connectorId, provider: "google_drive", dataSourceId, credentialId });
   return { deps, syncs, driveWaits };
 }
@@ -493,6 +495,36 @@ it("a Connection removed while a folder is read asks Drive for nothing more once
     }),
   });
   const sync = await select(deps, syncs, [handbook]);
+
+  const batch = await syncDriveBatch(deps, sync);
+
+  expect(removal?.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(drive.calls.slice(callsAtTheRemoval)).toEqual([]);
+});
+
+// fails if: the client's own retry after a 429 calls Drive again once the removal of its Connection answered
+it("a Connection removed while Drive's client waits out a 429 asks Drive for nothing more once the removal answered (#316)", async () => {
+  let removal: Response | undefined;
+  let callsAtTheRemoval = 0;
+  const { deps, syncs } = await service({
+    // The Owner removes the Connection while the client sleeps the wait Google asked, before it calls again.
+    onWait: async () => {
+      if (removal !== undefined) return;
+      removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+        method: "POST",
+        headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          workspace_id: toPublicId("workspace", workspaceId),
+          connection_id: toPublicId("connection", connectorId),
+          data_source_id: toPublicId("dataSource", dataSourceId),
+        }),
+      });
+      callsAtTheRemoval = drive.calls.length;
+    },
+  });
+  const sync = await select(deps, syncs, [handbook]);
+  drive.rateLimitNext(1);
 
   const batch = await syncDriveBatch(deps, sync);
 

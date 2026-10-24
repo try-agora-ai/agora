@@ -106,6 +106,11 @@ export type LibrarySources = {
   /** The files of the Connection, in its workspace, the newest first; with `fileIds` (#298), only those among them. */
   listFiles(workspaceId: string, connectionId: string, fileIds?: string[]): Promise<LibraryFile[]>;
   /**
+   * #316: whether the Connection still lists the file in its workspace. `source_unavailable` when the Connectors could
+   * not be asked, as for the removal that asks it.
+   */
+  isFileListed(workspaceId: string, connectionId: string, fileId: string): Promise<Result<boolean, SourceUnavailable>>;
+  /**
    * #250: an address that downloads the file as it was sent, for a few minutes; undefined when the workspace has no
    * such file.
    */

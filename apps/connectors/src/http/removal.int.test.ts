@@ -84,7 +84,7 @@ function service(options: { wrap?: (api: NotionApi) => NotionApi } = {}) {
     logs,
   });
   const wrap = options.wrap;
-  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
+  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token, check) => wrap(base.notion(token, check)) };
   return { deps, app: createApp(deps, { apiToken: API_TOKEN }), syncs, resumed, logs, launcher };
 }
 

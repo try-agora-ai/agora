@@ -144,6 +144,21 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
       return answer.files.map(toLibraryFile);
     },
 
+    // #316: asked by a removal, which answers source_unavailable rather than a 500 when the Connectors are down.
+    async isFileListed(workspaceId, connectionId, fileId) {
+      const query = connectorQuery(workspaceId, connectionId);
+      query.set("file_ids", toPublicId("file", fileId));
+      try {
+        const answer = await send(`/v1/files?${query}`, { method: "GET" }, ConnectorsContract.FileListResponse);
+        if (answer.ok) return ok(answer.value.files.length > 0);
+        if (answer.status === 503) return err({ code: "source_unavailable" as const });
+        throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+      } catch (error) {
+        if (!unreachable(error)) throw error;
+        return err({ code: "source_unavailable" as const });
+      }
+    },
+
     async fileUrl(workspaceId, fileId) {
       const query = new URLSearchParams({ workspace_id: toPublicId("workspace", workspaceId) });
       const path = `/v1/files/${toPublicId("file", fileId)}/url?${query}`;

@@ -36,8 +36,12 @@ export async function removeLibraryFile(
     logRemoval(deps, auth, { fileId }, allowed.error.code === "file_not_found" ? "not_found" : allowed.error.code);
     return allowed;
   }
-  const listed = await deps.librarySources.listFiles(auth.workspaceId, allowed.value.id, [fileId]);
-  if (listed.length > 0) {
+  const listed = await deps.librarySources.isFileListed(auth.workspaceId, allowed.value.id, fileId);
+  if (!listed.ok) {
+    logRemoval(deps, auth, { fileId }, listed.error.code);
+    return listed;
+  }
+  if (listed.value) {
     const checked = await deps.db.transaction(async (tx) => {
       const still = await mayRemove(tx, auth, files);
       if (!still.ok) return still;

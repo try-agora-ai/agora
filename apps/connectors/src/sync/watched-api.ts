@@ -29,20 +29,28 @@ export const connectionRead = (row: ConnectorRow): ReadOwner => ({
 });
 
 /**
- * #316: the provider's API, each call made only after the connector's row says the read is still its owner's. Checking
- * between steps is not enough: a page's blocks, or a folder's children, take many calls, and none of them may leave
- * once the removal answered. The check is a read of the row, without a lock (no transaction stays open across a call
- * to the provider); a call already sent when the removal commits ends, and what it brought is not written, for every
- * write holds the sync as the connector's first (#293).
+ * #316: throws `ConnectorMoved` unless the connector's row says the read is still `owner`'s. A read of the row, without
+ * a lock (no transaction stays open across a call to the provider); a call already sent when the removal commits ends,
+ * and what it brought is not written, for every write holds the sync as the connector's first (#293).
  */
-export function watched<Api extends object>(deps: Pick<Deps, "db">, owner: ReadOwner, api: Api): Api {
+export const ownerCheck = (deps: Pick<Deps, "db">, owner: ReadOwner) => async (): Promise<void> => {
+  const now = await findConnector(deps.db, owner.workspaceId, owner.connectorId);
+  if (now === undefined || !owner.still(now)) throw new ConnectorMoved();
+};
+
+/**
+ * #316: the provider's API, each call made only after `check` passed. Checking between steps is not enough: a page's
+ * blocks, or a folder's children, take many calls, and none of them may leave once the removal answered. The adapter
+ * runs the same check before each request it sends, the repetitions after a 429 included; this one also covers what
+ * stands in front of the adapter.
+ */
+export function watched<Api extends object>(check: () => Promise<void>, api: Api): Api {
   return new Proxy(api, {
     get(target, key, receiver) {
       const value: unknown = Reflect.get(target, key, receiver);
       if (typeof value !== "function") return value;
       return async (...args: unknown[]) => {
-        const now = await findConnector(deps.db, owner.workspaceId, owner.connectorId);
-        if (now === undefined || !owner.still(now)) throw new ConnectorMoved();
+        await check();
         return value.apply(target, args);
       };
     },

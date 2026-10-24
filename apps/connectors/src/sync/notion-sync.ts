@@ -24,7 +24,7 @@ import {
   pendingNodes,
   queueNodes,
 } from "./sync.repo.ts";
-import { ConnectorMoved, type ReadOwner, syncRead, watched } from "./watched-api.ts";
+import { ConnectorMoved, ownerCheck, type ReadOwner, syncRead, watched } from "./watched-api.ts";
 
 // #251: the initial load of a Notion connector, one batch of its work list at a time. A node is read from Notion and
 // its document goes on the upsert queue (#244) with its text cut at the ceiling. Once the queue took it, the node is
@@ -56,8 +56,8 @@ export function notionInterruption(
 
 /**
  * Notion's API with the access token of the connector's credential, read from the vault for each batch: the vault
- * renews it, and nothing of it is kept. Each call waits for the connector to say the read is still `owner`'s, and throws
- * `ConnectorMoved` otherwise (#316). `credential_invalid` is the vault's answer for a credential the provider no longer
+ * renews it, and nothing of it is kept. Each call, and each request the client sends for it, waits for the connector to
+ * say the read is still `owner`'s, and throws `ConnectorMoved` otherwise (#316). `credential_invalid` is the vault's answer for a credential the provider no longer
  * takes, or one that is gone.
  */
 export async function notionFor(
@@ -66,7 +66,10 @@ export async function notionFor(
   owner: ReadOwner,
 ): Promise<{ ok: true; value: NotionApi } | { ok: false; error: SyncFailure }> {
   const token = await deps.vault.accessToken(row.workspaceId, row.credentialId);
-  if (token.ok) return { ok: true, value: watched(deps, owner, deps.notion(token.value)) };
+  if (token.ok) {
+    const check = ownerCheck(deps, owner);
+    return { ok: true, value: watched(check, deps.notion(token.value, check)) };
+  }
   if (token.error.code === "vault_unavailable")
     return { ok: false, error: { code: "vault_unavailable", retryable: true } };
   return { ok: false, error: { code: "credential_invalid", retryable: false } };

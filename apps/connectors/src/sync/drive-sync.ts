@@ -22,7 +22,7 @@ import {
   queueDriveNodes,
 } from "./drive.repo.ts";
 import { type ConnectorRow, findConnector, finishConnectorSync, lockSyncOwner } from "./sync.repo.ts";
-import { ConnectorMoved, type ReadOwner, syncRead, watched } from "./watched-api.ts";
+import { ConnectorMoved, ownerCheck, type ReadOwner, syncRead, watched } from "./watched-api.ts";
 
 // #253: the initial load of a Google Drive connector, one batch of its work list at a time, as Notion's (ADR-0049). A
 // shared drive or a folder is read with what it holds, and a file with its text; its document goes on the upsert
@@ -73,8 +73,8 @@ export function driveInterruption(
 
 /**
  * Drive's API with the access token of the connector's credential, read from the vault for each batch: the vault
- * renews it, and nothing of it is kept. Each call waits for the connector to say the read is still `owner`'s, and throws
- * `ConnectorMoved` otherwise (#316). `credential_invalid` is the vault's answer for a credential Google no longer takes,
+ * renews it, and nothing of it is kept. Each call, and each request the client sends for it, waits for the connector to
+ * say the read is still `owner`'s, and throws `ConnectorMoved` otherwise (#316). `credential_invalid` is the vault's answer for a credential Google no longer takes,
  * or one that is gone.
  */
 export async function driveFor(
@@ -83,7 +83,10 @@ export async function driveFor(
   owner: ReadOwner,
 ): Promise<{ ok: true; value: DriveApi } | { ok: false; error: SyncFailure }> {
   const token = await deps.vault.accessToken(row.workspaceId, row.credentialId);
-  if (token.ok) return { ok: true, value: watched(deps, owner, deps.drive(token.value)) };
+  if (token.ok) {
+    const check = ownerCheck(deps, owner);
+    return { ok: true, value: watched(check, deps.drive(token.value, check)) };
+  }
   if (token.error.code === "vault_unavailable")
     return { ok: false, error: { code: "vault_unavailable", retryable: true } };
   return { ok: false, error: { code: "credential_invalid", retryable: false } };

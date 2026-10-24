@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import {
   CollectionResponse,
   ConnectionListResponse,
@@ -12,6 +13,7 @@ import {
   toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
+import { createConnectorsLibrarySources } from "@agora/domain";
 import { makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -75,6 +77,16 @@ async function notionOf(app: App, deps: TestDeps, owner: Headers): Promise<strin
   // Listing the roots the first time creates the Connection's data source.
   expect((await app.request(`/library/connections/${id}/roots`, { headers: owner })).status).toBe(200);
   return id;
+}
+
+/** An address where nothing listens: a port opened and closed again. */
+async function closedPort(): Promise<string> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (address === null || typeof address === "string") throw new Error("no port");
+  return `http://127.0.0.1:${address.port}`;
 }
 
 const connectionsOf = async (app: App, session: Headers) =>
@@ -211,4 +223,33 @@ it("an Owner removes a file twice; a member gets forbidden, an outsider not foun
     "removed",
   ]);
   expect(JSON.stringify(logged)).not.toContain("Salaries");
+});
+
+// fails if: the Connectors that cannot be reached when the removal asks whether they list the file end in a 500 instead
+// of the 503 the Owner tries again after
+it("with the Connectors unreachable the removal of a file answers 503 source_unavailable", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const form = new FormData();
+  form.set("file", new File(["# Plan\nFriday."], "Plan.md"));
+  const sent = await expectJson(
+    await app.request("/library/files", { method: "POST", headers: owner.session, body: form }),
+    202,
+    LibraryFileResponse,
+  );
+  const withoutConnectors = createApp({
+    ...deps,
+    librarySources: createConnectorsLibrarySources({ url: await closedPort(), token: "token" }),
+  });
+  // Signed in already: the real fetch from here on, so the calls go to the closed port as in production.
+  deps.oauth.restore();
+
+  const failed = await expectJson(
+    await remove(withoutConnectors, owner.session, `/library/files/${sent.id}`),
+    503,
+    Problem,
+  );
+
+  expect(failed.code).toBe("source_unavailable");
 });

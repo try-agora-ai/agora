@@ -33,6 +33,11 @@ export type HttpDriveApiOptions = {
   timeoutMs: number;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  /**
+   * #316: runs before each request leaves, a repetition after a 429 included; what it throws ends the call before
+   * anything is sent, as the sync's check that its Connection was not removed meanwhile.
+   */
+  beforeEachCall: () => Promise<void>;
   /** Counts each answer of Google by API and result (`agora.drive.calls`). */
   recordCall: (api: GoogleApi, result: "ok" | DriveErrorCode) => void;
 };
@@ -92,6 +97,7 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
     const url = `${bases[api]}${path}${query === "" ? "" : `?${query}`}`;
     for (let waits = 0; ; waits++) {
       await waitForSlot(api);
+      await options.beforeEachCall();
       let response: Response;
       try {
         response = await fetch(url, {

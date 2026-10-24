@@ -27,6 +27,11 @@ export type HttpNotionApiOptions = {
   timeoutMs: number;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  /**
+   * #316: runs before each request leaves, a repetition after a 429 included; what it throws ends the call before
+   * anything is sent, as the sync's check that its Connection was not removed meanwhile.
+   */
+  beforeEachCall: () => Promise<void>;
   /** Counts each answer of Notion by result (`agora.notion.calls`). */
   recordCall: (result: "ok" | "rate_limited" | "unauthorized" | "not_found" | "unavailable") => void;
 };
@@ -52,6 +57,7 @@ export function createHttpNotionApi(options: HttpNotionApiOptions): NotionApi {
   async function call(method: "GET" | "POST", path: string, body?: unknown): Promise<Record<string, unknown>> {
     for (let waits = 0; ; waits++) {
       await waitForSlot();
+      await options.beforeEachCall();
       let response: Response;
       let json: unknown;
       try {

@@ -62,6 +62,7 @@ async function service(
     launch?: (input: UpsertWorkflowInput) => Promise<void>;
     wrap?: (api: NotionApi) => NotionApi;
     coreUrl?: string;
+    onWait?: () => Promise<void>;
   } = {},
 ) {
   const syncs: SyncWorkflowInput[] = [];
@@ -89,9 +90,10 @@ async function service(
     // #316: a removal wakes the sync it took; no workflow runs here.
     syncResumer: { resume: () => Promise.resolve() },
     notionWaits,
+    ...(options.onWait === undefined ? {} : { onNotionWait: options.onWait }),
   });
   const wrap = options.wrap;
-  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
+  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token, check) => wrap(base.notion(token, check)) };
   await ensureConnector(deps, {
     workspaceId,
     connectorId,
@@ -193,6 +195,39 @@ it("a Connection removed while a page is read asks Notion for nothing more once 
     }),
   });
   const sync = await select(deps, syncs, [node(ACME.handbook)]);
+
+  const batch = await syncNotionBatch(deps, sync).finally(() => core.close());
+
+  expect(removal?.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(notion.calls.slice(callsAtTheRemoval)).toEqual([]);
+  expect(await upsertOf(deps, node(ACME.handbook))).toBeUndefined();
+});
+
+// fails if: the client's own retry after a 429 calls Notion again once the removal of its Connection answered
+it("a Connection removed while Notion's client waits out a 429 asks Notion for nothing more once the removal answered (#316)", async () => {
+  const core = await new FakeCore({ token: CORE_TOKEN }).start();
+  let removal: Response | undefined;
+  let callsAtTheRemoval = 0;
+  const { deps, syncs } = await service({
+    coreUrl: core.url,
+    // The Owner removes the Connection while the client sleeps the wait Notion asked, before it calls again.
+    onWait: async () => {
+      if (removal !== undefined) return;
+      removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+        method: "POST",
+        headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          workspace_id: toPublicId("workspace", workspaceId),
+          connection_id: toPublicId("connection", connectorId),
+          data_source_id: toPublicId("dataSource", dataSourceId),
+        }),
+      });
+      callsAtTheRemoval = notion.calls.length;
+    },
+  });
+  const sync = await select(deps, syncs, [node(ACME.handbook)]);
+  notion.rateLimitNext(1);
 
   const batch = await syncNotionBatch(deps, sync).finally(() => core.close());
 
