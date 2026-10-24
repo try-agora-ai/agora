@@ -52,7 +52,10 @@ it("a plain click opens in the page; a click with Ctrl is left to the browser", 
   expect(onOpen).toHaveBeenCalledTimes(1);
 });
 
-const renderRoom = (state: "default" | "active", signals: { mentioned?: boolean; working?: boolean }) =>
+const renderRoom = (
+  state: "default" | "active",
+  signals: { mentioned?: boolean; working?: boolean; noAccess?: boolean },
+) =>
   render(
     <SidebarProvider>
       <SidebarMenu>
@@ -98,4 +101,18 @@ it.each([
   const dots = [...link.querySelectorAll('[data-slot="working-dots"] > .working-dot')];
   expect(dots).toHaveLength(3);
   for (const each of dots) expect(each).toHaveClass("size-[5px]", "rounded-full", dot);
+});
+
+// fails if: the open Room the person is suspended in keeps the primary fill of an open Room, or its lock, name and
+// "No access" are not the dimmed sidebar foreground (design/299-room-access, Work / No access / Room open)
+it("State=Active with no access draws the sidebar accent fill and the dimmed sidebar foreground", () => {
+  renderRoom("active", { noAccess: true });
+
+  const link = screen.getByRole("link", { name: "Launch plan, no access" });
+  expect(link).toHaveAttribute("data-active", "true");
+  expect(link).toHaveClass("data-active:bg-sidebar-accent", "data-active:text-sidebar-foreground/64");
+  expect(link).not.toHaveClass("data-active:bg-sidebar-primary");
+  expect(link.querySelector("svg")).toHaveClass("text-sidebar-foreground/64");
+  expect(within(link).getByText("Launch plan")).toHaveClass("text-sidebar-foreground/64");
+  expect(within(link).getByText("No access")).toHaveClass("text-sidebar-foreground/64");
 });

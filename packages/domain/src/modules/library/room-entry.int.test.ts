@@ -69,6 +69,13 @@ async function memberNames(deps: TestDeps, viewer: AuthContext, roomId: string) 
   return room.value.members.map((member) => member.name).sort();
 }
 
+/** #310: the Room's members include the suspended ones, so whether someone is active is read from their status. */
+async function memberStatuses(deps: TestDeps, viewer: AuthContext, roomId: string) {
+  const room = await getRoom(deps, viewer, roomId);
+  if (!room.ok) throw new Error(room.error.code);
+  return room.value.members.map((member) => [member.name, member.status]).sort();
+}
+
 /**
  * Ada owns the workspace and made Sales playbook and Pricing; Bea, a member with a grant to both, is the admin of
  * Launch, which uses both. Cal has a grant to Sales playbook only, Dan to none.
@@ -251,7 +258,10 @@ it("accepting an invite with Collections in General puts the person in it suspen
   expect((await listRooms(deps, auth)).map(({ id, suspended }) => ({ id, suspended }))).toEqual([
     { id: general, suspended: true },
   ]);
-  expect(await memberNames(deps, owner.auth, general)).toEqual(["Ada"]);
+  expect(await memberStatuses(deps, owner.auth, general)).toEqual([
+    ["Ada", "active"],
+    ["Cal", "suspended"],
+  ]);
   const page = await listRoomEvents(deps, owner.auth, { roomId: general, limit: 50 });
   if (!page.ok) throw new Error(page.error.code);
   expect(page.value.events.at(-1)).toMatchObject({
@@ -364,7 +374,10 @@ it("accepting an invite with no Collection in General puts the person in it as a
   expect(codeOf(accepted)).toBe("ok");
   if (!auth) throw new Error("the invitee acts in no workspace");
   expect((await listRooms(deps, auth)).map((room) => room.id)).toEqual([general]);
-  expect(await memberNames(deps, owner.auth, general)).toEqual(["Ada", "Cal"]);
+  expect(await memberStatuses(deps, owner.auth, general)).toEqual([
+    ["Ada", "active"],
+    ["Cal", "active"],
+  ]);
   expect((await eventTypes(deps, owner.auth, general)).at(-1)).toBe("member.added");
 });
 
@@ -390,5 +403,8 @@ it("a person suspended in General leaves it with the workspace, and enters it ac
   const second = await acceptsInvite(deps, owner.auth, cal);
 
   expect(codeOf(second.accepted)).toBe("ok");
-  expect(await memberNames(deps, owner.auth, general)).toEqual(["Ada", "Cal"]);
+  expect(await memberStatuses(deps, owner.auth, general)).toEqual([
+    ["Ada", "active"],
+    ["Cal", "active"],
+  ]);
 });

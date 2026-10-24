@@ -248,6 +248,34 @@ it("a message not sent yet keeps being sent while another Room is open, and show
   expect(textsOnScreen()).toEqual(["Hello Bea"]);
 });
 
+// fails if: a send the Room refuses with 404, the person no longer in it (#14) or suspended (#310), keeps what they
+// wrote in the tab, to show again as "Not sent · Try again" when the Room opens once more (#3, P5)
+it("a message the Room answers with 404 while another Room is open is dropped, and does not show again when coming back", async () => {
+  const hiring = { ...ROOM, id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2", name: "Hiring" };
+  const gone = held();
+  const api = renderRoom({
+    [EVENTS]: [EMPTY, EMPTY],
+    [`/api/rooms/${hiring.id}/events`]: EMPTY,
+    [MESSAGES]: gone.reply,
+  });
+  await screen.findByRole("textbox", { name: "Message" });
+  type("Hello Bea");
+  pressEnter();
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+
+  api.open(hiring);
+  await screen.findByRole("textbox", { name: "Message" });
+  gone.release({ status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } });
+  await waitFor(() => expect(api.requests.filter((call) => call === MESSAGES)).toHaveLength(1));
+  api.open(ROOM);
+
+  await waitFor(() => expect(api.requests.filter((call) => call === `GET ${EVENTS}`)).toHaveLength(2));
+  await screen.findByRole("textbox", { name: "Message" });
+  expect(screen.queryByText("Hello Bea")).toBeNull();
+  expect(screen.queryByText("Not sent")).toBeNull();
+  expect(api.sent()).toHaveLength(1);
+});
+
 // fails if: the composer is blocked while offline, or messages written offline are stored out of order
 it("three messages written without connection are sent in the order they were written when the connection is back", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });

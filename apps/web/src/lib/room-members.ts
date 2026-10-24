@@ -1,16 +1,19 @@
 import type { RoomEvent, RoomResponse } from "@agora/contracts";
 
 type Member = RoomResponse["members"][number];
+/** A member as the Room opened with them; one read before #310 has no status, and is active. */
+export type OpenedMember = Omit<Member, "status"> & { status?: Member["status"] };
 type Agent = RoomResponse["agents"][number];
 
 /**
  * Who is in the Room and with which role: the members the Room opened with, then each change of members of the log
  * in seq order. The log is contiguous from the first event shown, and the members were read before it, so a change
  * the list already reflects is applied again with the same result: each person ends as their last change says.
- * The order is the Room's (seq), never the order in which answers of the API arrive.
+ * The order is the Room's (seq), never the order in which answers of the API arrive. #310: a suspension marks the
+ * member and a return unmarks them; neither changes the role, which a suspended admin gets back on return (#3, P8).
  */
-export function membersAfter(opened: Member[], events: RoomEvent[]): Member[] {
-  let members = opened;
+export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Member[] {
+  let members: Member[] = opened.map((member) => ({ ...member, status: member.status ?? "active" }));
   for (const event of events) {
     if (
       event.type === "message.posted" ||
@@ -26,10 +29,15 @@ export function membersAfter(opened: Member[], events: RoomEvent[]): Member[] {
       members = members.filter((member) => member.userId !== userId);
       continue;
     }
+    if (event.type === "member.suspended" || event.type === "member.reinstated") {
+      const status = event.type === "member.suspended" ? "suspended" : "active";
+      members = members.map((member) => (member.userId === userId ? { ...member, status } : member));
+      continue;
+    }
     const role = event.type === "member.promoted" ? "admin" : "member";
     members = members.some((member) => member.userId === userId)
       ? members.map((member) => (member.userId === userId ? { ...member, role } : member))
-      : [...members, { userId, name, role }];
+      : [...members, { userId, name, role, status: "active" }];
   }
   return members;
 }

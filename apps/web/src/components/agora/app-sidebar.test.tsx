@@ -11,8 +11,8 @@ const workspace = {
   role: "owner" as const,
 };
 const rooms = [
-  { id: "room_01a149ef-68cc-745b-8e55-086b22242784", name: "Weekly sync", createdAt: "2026-10-17T12:00:00.000Z" },
-  { id: "room_01a149ef-6823-7b03-b68c-97fd680ae6d8", name: "Launch plan", createdAt: "2026-10-17T12:00:00.000Z" },
+  { id: "room_01a149ef-68cc-745b-8e55-086b22242784", name: "Weekly sync", access: "member" as const },
+  { id: "room_01a149ef-6823-7b03-b68c-97fd680ae6d8", name: "Launch plan", access: "member" as const },
 ].map((room) => ({ ...room, mentioned: false }));
 
 // fails if: Area=Library is drawn as another area, hides the Rooms beside Library → Agents, or marks a Room as open

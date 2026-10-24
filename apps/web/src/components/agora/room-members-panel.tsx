@@ -36,10 +36,12 @@ type Props = {
  * What a person may do on a row (#14). An admin: "Make admin" on a member, "Remove admin role" on any admin,
  * themself included, and "Remove from Room" on anyone else. Everyone: "Leave Room" on their own row. The only admin
  * sees their role and their leaving turned off, with the reason (#138); the API decides again, and a refusal in a
- * race with another admin still shows.
+ * race with another admin still shows. #310: on a suspended member, an admin may only remove them (design/299-room-access,
+ * decision 6); their role waits for their return.
  */
 function itemsFor(member: Member, userId: string, isAdmin: boolean, onlyAdmin: boolean, roomName: string) {
   const own = member.userId === userId;
+  if (member.status === "suspended") return isAdmin && !own ? [{ action: "remove" as const }] : [];
   if (!isAdmin) return own ? [{ action: "leave" as const }] : [];
   const lastAdmin = onlyAdmin && member.role === "admin";
   const items: MemberRowItem[] = [
@@ -79,7 +81,8 @@ export function RoomMembersPanel({
   onAddAgent,
   onRemoveAgent,
 }: Props) {
-  const onlyAdmin = members.filter((member) => member.role === "admin").length === 1;
+  // #3, P8: a suspended admin cannot take over, and the API counts only the active ones.
+  const onlyAdmin = members.filter((member) => member.role === "admin" && member.status === "active").length === 1;
   return (
     <aside aria-label="Members" className="flex h-svh w-86 shrink-0 flex-col gap-4 border-l border-border p-4">
       <SidePanelHeader active="members" onClose={onClose} />
@@ -100,6 +103,7 @@ export function RoomMembersPanel({
             key={member.userId}
             name={member.userId === userId ? `${member.name} (you)` : member.name}
             role={member.role}
+            state={member.status === "suspended" ? "suspended" : "default"}
             presence={present.has(member.userId) ? "online" : "none"}
             items={itemsFor(member, userId, isAdmin, onlyAdmin, roomName)}
             busy={busy === member.userId}
