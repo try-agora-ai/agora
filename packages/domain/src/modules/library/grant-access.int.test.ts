@@ -41,11 +41,11 @@ it("granting and revoking each write an entry to the log of audit, with the auth
 
   expect(await grantAccess(deps, owner.auth, { collectionId, userId: member.auth.userId })).toEqual({
     ok: true,
-    value: { granted: true },
+    value: { granted: true, reinstated: 0 },
   });
   expect(await revokeAccess(deps, owner.auth, { collectionId, userId: member.auth.userId })).toEqual({
     ok: true,
-    value: { revoked: true },
+    value: { revoked: true, suspended: 0 },
   });
 
   const entries = await listAccessEntries(deps.db, owner.auth, collectionId);
@@ -67,9 +67,9 @@ it("granting an access the person has, or revoking one they do not have, changes
   const input = { collectionId, userId: member.auth.userId };
 
   await grantAccess(deps, owner.auth, input);
-  expect(await grantAccess(deps, owner.auth, input)).toEqual({ ok: true, value: { granted: false } });
+  expect(await grantAccess(deps, owner.auth, input)).toEqual({ ok: true, value: { granted: false, reinstated: 0 } });
   await revokeAccess(deps, owner.auth, input);
-  expect(await revokeAccess(deps, owner.auth, input)).toEqual({ ok: true, value: { revoked: false } });
+  expect(await revokeAccess(deps, owner.auth, input)).toEqual({ ok: true, value: { revoked: false, suspended: 0 } });
 
   const entries = await listAccessEntries(deps.db, owner.auth, collectionId);
   expect(entries.map((entry) => entry.type)).toEqual(["access.granted", "access.revoked"]);

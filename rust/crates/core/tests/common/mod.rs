@@ -149,6 +149,30 @@ impl TestCore {
         self.post_as(path, body, Some(TOKEN)).await
     }
 
+    /// POSTs `body` with the caller's token and the `headers`, as a caller that carries its trace does.
+    pub async fn post_with(&self, path: &str, body: &Value, headers: &[(&str, &str)]) -> (u16, Value) {
+        let mut request = self
+            .client
+            .post(format!("{}{path}", self.url))
+            .bearer_auth(TOKEN)
+            .json(body);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let response = request.send().await.expect("request");
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+
+    /// Without a token, with the caller's `headers`: the status the Core answers.
+    pub async fn post_unauthenticated_with(&self, path: &str, body: &Value, headers: &[(&str, &str)]) -> u16 {
+        let mut request = self.client.post(format!("{}{path}", self.url)).json(body);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        request.send().await.expect("request").status().as_u16()
+    }
+
     pub async fn post_as(&self, path: &str, body: &Value, token: Option<&str>) -> (u16, Value) {
         let mut request = self.client.post(format!("{}{path}", self.url)).json(body);
         if let Some(token) = token {

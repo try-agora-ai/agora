@@ -1,0 +1,146 @@
+import {
+  CollectionResponse,
+  fromPublicId,
+  MeResponse,
+  Problem,
+  RealtimeRoomEnded,
+  RealtimeRoomEvent,
+  RoomCreatedResponse,
+  RoomEvent,
+  RoomEventsResponse,
+  RoomListResponse,
+  WorkspaceResponse,
+} from "@agora/contracts";
+import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+import { openSse } from "../testing/read-sse.ts";
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
+
+type App = ReturnType<typeof createApp>;
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const json = (session: Headers) => ({ ...Object.fromEntries(session), "content-type": "application/json" });
+let counter = 0;
+const nextEventId = () => {
+  counter += 1;
+  return `0199e5c2-7f3a-7b4c-8d5e-${counter.toString().padStart(12, "0")}`;
+};
+
+const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
+  app.request(path, { method, headers: json(session), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+
+async function userIdOf(app: App, session: Headers): Promise<string> {
+  return (await expectJson(await app.request("/me", { headers: session }), 200, MeResponse)).user.id;
+}
+
+/**
+ * Ada owns Acme and the Collection Sales playbook, with a grant to Bea and to Cal; Bea is the admin of Launch, Cal a
+ * member of it, and the Collection is linked to Launch.
+ */
+async function scenario(app: App, deps: TestDeps) {
+  const adaSession = await signIn(deps, "google", ada);
+  const workspace = await expectJson(
+    await send(app, adaSession, "POST", "/workspaces", { name: "Acme" }),
+    201,
+    WorkspaceResponse,
+  );
+  const memberOfAcme = async (account: typeof ada) => {
+    const session = await signIn(deps, "google", account);
+    await joinWorkspace(deps, session, fromPublicId("workspace", workspace.id) ?? "", "member");
+    return { session, userId: await userIdOf(app, session) };
+  };
+  const admin = await memberOfAcme(bea);
+  const member = await memberOfAcme(cal);
+  const room = await expectJson(
+    await send(app, admin.session, "POST", "/rooms", { name: "Launch" }),
+    201,
+    RoomCreatedResponse,
+  );
+  const added = await send(app, admin.session, "POST", `/rooms/${room.id}/members`, {
+    eventId: nextEventId(),
+    userId: member.userId,
+  });
+  expect(added.status).toBe(201);
+  const collection = await expectJson(
+    await send(app, adaSession, "POST", "/collections", { name: "Sales playbook", items: [] }),
+    201,
+    CollectionResponse,
+  );
+  for (const person of [admin, member]) {
+    const granted = await send(app, adaSession, "PUT", `/collections/${collection.id}/grants/${person.userId}`);
+    expect(granted.status).toBe(204);
+  }
+  const linked = await send(app, admin.session, "POST", `/rooms/${room.id}/collections`, {
+    eventId: nextEventId(),
+    collectionId: collection.id,
+  });
+  expect(linked.status).toBe(201);
+  return { adaSession, admin, member, roomId: room.id, collectionId: collection.id };
+}
+
+// fails if: a revoke through the API leaves the member's stream open, delivers them their member.suspended or what
+// follows, ends it with another reason, or the admin's stream does not receive member.suspended in its public form
+it("a revoke ends the member's stream with suspended, and the admin's stream receives member.suspended", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { adaSession, admin, member, roomId, collectionId } = await scenario(app, deps);
+  const theirs = openSse(await app.request(`/realtime?room=${roomId}`, { headers: member.session }));
+  const admins = openSse(await app.request(`/realtime?room=${roomId}`, { headers: admin.session }));
+  expect((await theirs.events(1))[0]?.event).toBe("ready");
+  expect((await admins.events(1))[0]?.event).toBe("ready");
+
+  expect((await send(app, adaSession, "DELETE", `/collections/${collectionId}/grants/${member.userId}`)).status).toBe(
+    204,
+  );
+  const canary = await send(app, admin.session, "POST", `/rooms/${roomId}/messages`, {
+    eventId: nextEventId(),
+    text: "canary-7f3a",
+  });
+  await expectJson(canary, 201, RoomEvent);
+
+  const [ended] = await theirs.events(1);
+  expect(ended?.event).toBe("room.ended");
+  expect(RealtimeRoomEnded.parse(JSON.parse(ended?.data ?? ""))).toEqual({ roomId, reason: "suspended" });
+  expect(await theirs.ended()).toBe(true);
+
+  const [suspended, next] = await admins.events(2);
+  const event = RealtimeRoomEvent.parse(JSON.parse(suspended?.data ?? "")).event;
+  expect({ type: event.type, author: event.author, payload: event.payload }).toEqual({
+    type: "member.suspended",
+    author: { type: "user", id: await userIdOf(app, adaSession) },
+    payload: { userId: member.userId, name: "Cal", collections: [{ collectionId, name: "Sales playbook" }] },
+  });
+  expect(RealtimeRoomEvent.parse(JSON.parse(next?.data ?? "")).event.payload).toEqual({ text: "canary-7f3a" });
+  await admins.close();
+});
+
+// fails if: the suspended person's list does not mark the Room, shows more than its id and name, or the Room, its
+// log or its page answer anything but 404; or a grant back does not bring them back with member.reinstated
+it("the suspended member sees only the Room's name in the list and gets 404 in it, until the grant comes back", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { adaSession, admin, member, roomId, collectionId } = await scenario(app, deps);
+  const grant = `/collections/${collectionId}/grants/${member.userId}`;
+  expect((await send(app, adaSession, "DELETE", grant)).status).toBe(204);
+
+  const list = await expectJson(await app.request("/rooms", { headers: member.session }), 200, RoomListResponse);
+  expect(list.rooms).toEqual([{ id: roomId, name: "Launch", access: "suspended" }]);
+  await expectJson(await app.request(`/rooms/${roomId}`, { headers: member.session }), 404, Problem);
+  await expectJson(await app.request(`/rooms/${roomId}/events`, { headers: member.session }), 404, Problem);
+
+  expect((await send(app, adaSession, "PUT", grant)).status).toBe(204);
+
+  const again = await expectJson(await app.request("/rooms", { headers: member.session }), 200, RoomListResponse);
+  expect(again.rooms.map((room) => [room.name, room.access])).toEqual([["Launch", "member"]]);
+  const page = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: admin.session }),
+    200,
+    RoomEventsResponse,
+  );
+  expect(page.events.slice(-2).map((event) => event.type)).toEqual(["member.suspended", "member.reinstated"]);
+});

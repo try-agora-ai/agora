@@ -461,3 +461,34 @@ it("trying again after a lost answer sends the same eventId, and the stored add 
   expect(second?.eventId).toBe(first?.eventId);
   expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoMember"]);
 });
+
+// fails if: a suspension or a return reads otherwise than the lines of #3 (P5), a suspension does not name what the
+// person lost access to, or one the reconciliation wrote, by the system, breaks the conversation
+it("a suspension and a return read as their lines, also when the system wrote the suspension", async () => {
+  const COLLECTION_ID = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+  const access = (seq: number, type: "member.suspended" | "member.reinstated", author: unknown) => ({
+    seq,
+    eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+    type,
+    author,
+    payload: { userId: BEA.id, name: BEA.name, collections: [{ collectionId: COLLECTION_ID, name: "Sales playbook" }] },
+    createdAt: "2026-10-02T10:00:00.000Z",
+  });
+  renderRoom({
+    [EVENTS]: page(
+      [
+        access(1, "member.suspended", { type: "user", id: ADA.id }),
+        access(2, "member.reinstated", { type: "user", id: ADA.id }),
+        access(3, "member.suspended", { type: "system" }),
+      ],
+      3,
+    ),
+  });
+
+  await screen.findByText("Bea Souza is back");
+  expect(screen.getAllByRole("note").map((line) => line.textContent)).toEqual([
+    "Bea Souza lost access to Sales playbook and is suspended",
+    "Bea Souza is back",
+    "Bea Souza lost access to Sales playbook and is suspended",
+  ]);
+});

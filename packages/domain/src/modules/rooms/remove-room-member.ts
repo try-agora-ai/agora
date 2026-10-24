@@ -51,8 +51,10 @@ export async function removeRoomMember(
       change: async (tx) => {
         const target = await findMembership(tx, auth, input.roomId, input.userId);
         if (!target) return err({ code: "member_not_found" });
-        // Under the Room's lock: two admins leaving at once cannot both count the other one.
-        if (target.role === "admin" && (await countAdmins(tx, auth, input.roomId)) <= 1) {
+        // Under the Room's lock: two admins leaving at once cannot both count the other one. A suspended admin is not
+        // one of the active admins counted (#304, P8), and may go.
+        const activeAdmin = target.role === "admin" && target.status === "active";
+        if (activeAdmin && (await countAdmins(tx, auth, input.roomId)) <= 1) {
           return err({ code: "last_admin" });
         }
         await markMemberRemoved(tx, auth, input.roomId, input.userId, deps.clock.now());

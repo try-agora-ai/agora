@@ -301,6 +301,11 @@ it.each([
     want: { maxBytes: 1_048_576, kinds: ["md"] },
   },
   { env: { LIBRARY_UPLOAD_TYPES: " txt , md " }, want: { maxBytes: 52_428_800, kinds: ["txt", "md"] } },
+  // The ceiling the web's proxy also holds (apps/web/library-upload-limit.envsh): change both together.
+  {
+    env: { LIBRARY_UPLOAD_MAX_BYTES: "9007199254740991" },
+    want: { maxBytes: 9_007_199_254_740_991, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] },
+  },
 ])("a file sent to the Library may be $want", ({ env, want }) => {
   expect(loadConfig({ ...valid, ...env }).libraryUpload).toEqual(want);
 });
@@ -310,6 +315,7 @@ it.each([
   { env: { LIBRARY_UPLOAD_TYPES: "md,png" }, error: "LIBRARY_UPLOAD_TYPES is invalid" },
   { env: { LIBRARY_UPLOAD_TYPES: "," }, error: "LIBRARY_UPLOAD_TYPES is invalid" },
   { env: { LIBRARY_UPLOAD_MAX_BYTES: "0" }, error: "LIBRARY_UPLOAD_MAX_BYTES is invalid" },
+  { env: { LIBRARY_UPLOAD_MAX_BYTES: "9007199254740992" }, error: "LIBRARY_UPLOAD_MAX_BYTES is invalid" },
 ])("refuses to start with $env", ({ env, error }) => {
   expect(() => loadConfig({ ...valid, ...env })).toThrow(error);
 });

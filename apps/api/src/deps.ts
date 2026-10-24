@@ -15,6 +15,7 @@ import {
   type Logger,
   systemClock,
 } from "@agora/domain";
+import { traceHeaders } from "@agora/telemetry";
 import type { loadConfig } from "./config.ts";
 
 /** The dependencies of the running API, and of the commands that act as it (the sample data). */
@@ -40,7 +41,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     mailer,
     modelProviders: [createOpenAiModels()],
     runLauncher: createTemporalRunLauncher(config.temporal),
-    libraryIndex: createCoreLibraryIndex(config.core),
+    // #332: a call to the Core goes on in the trace of the request that made it.
+    libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
     librarySources: createConnectorsLibrarySources(config.connectors),
     libraryUpload: config.libraryUpload,
     connectionCredentials: createVaultConnectionCredentials(config.credentials),

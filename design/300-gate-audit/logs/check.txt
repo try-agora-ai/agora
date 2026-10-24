@@ -1,0 +1,2 @@
+design/300-gate-audit/detail.pen: ok
+design/300-gate-audit/runs.pen: ok

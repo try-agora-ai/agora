@@ -9,8 +9,10 @@ import {
   Pencil,
   ShieldMinus,
   ShieldPlus,
+  UserCheck,
   UserMinus,
   UserPlus,
+  UserX,
 } from "lucide-react";
 
 type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "run.state_changed" | "run.dismissed" }>;
@@ -33,6 +35,13 @@ function lineOf(event: SystemEvent, authorName: string): { icon: LucideIcon; tex
   }
   const person = event.payload.name;
   switch (event.type) {
+    // #304: the texts of #3, P5; the screens of the suspension, with their design, are #310.
+    case "member.suspended": {
+      const lacking = event.payload.collections.map((collection) => collection.name).join(", ");
+      return { icon: UserX, text: `${person} lost access to ${lacking} and is suspended` };
+    }
+    case "member.reinstated":
+      return { icon: UserCheck, text: `${person} is back` };
     case "agent.added":
       return { icon: Bot, text: `${authorName} added ${event.payload.name}` };
     case "agent.removed":
