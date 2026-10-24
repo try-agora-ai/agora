@@ -64,4 +64,9 @@ export type SearchHit = {
   updatedAt: Date;
   /** #319: the titles of the document's ancestors in the index, the root first. */
   path: string[];
+  /**
+   * #307: the ids of the nodes the document descends from at its source, itself first, as the Core matches a slice's
+   * `nodeIds` against them: what tells which of a Room's Collections cover the chunk (G2).
+   */
+  parents: string[];
 };

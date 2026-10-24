@@ -263,6 +263,9 @@ pub struct ChunkHit {
     /// #319: the titles of the document's ancestors the index has, the root first; an ancestor it does not have is
     /// left out.
     pub path: Vec<String>,
+    /// #307: the ids of the nodes the document descends from at its source, itself first, as a slice's
+    /// `descends_from` matches them: the Platform labels each chunk with the Collections that cover it.
+    pub parents: Vec<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

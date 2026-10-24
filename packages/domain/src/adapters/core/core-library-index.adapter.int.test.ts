@@ -176,7 +176,7 @@ it("creates the data source of a Connection by its id, and returns the Core's id
 });
 
 // fails if: the search does not send the filter of the slices, in the Core's prefixed ids, or the chunks come back
-// with the Core's prefixes (#250)
+// with the Core's prefixes (#250), or without the ids their document descends from (#307)
 it("searches with the filter of the slices and returns the chunks in the ids of the domain", async () => {
   const core = await fakeCore({
     "/v1/search": {
@@ -194,6 +194,7 @@ it("searches with the filter of the slices and returns the chunks in the ids of 
             chunk_offset: 0,
             updated_at_ms: 1_760_000_000_000,
             path: ["Product", "Launch"],
+            parents: ["page-launch-plan", "page-launch", "page-product"],
           },
         ],
       },
@@ -217,6 +218,7 @@ it("searches with the filter of the slices and returns the chunks in the ids of 
       sourceKind: "notion",
       updatedAt: new Date("2025-10-09T08:53:20.000Z"),
       path: ["Product", "Launch"],
+      parents: ["page-launch-plan", "page-launch", "page-product"],
     },
   ]);
   expect(core.received.map((request) => [request.url, request.body])).toEqual([
