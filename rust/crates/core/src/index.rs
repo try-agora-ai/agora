@@ -443,6 +443,26 @@ impl ChunkIndex {
         Ok(())
     }
 
+    /// #316: deletes every chunk of a removed data source of the workspace from `collection`.
+    pub async fn delete_data_source(
+        &self,
+        collection: &str,
+        workspace: WorkspaceId,
+        data_source: DataSourceId,
+    ) -> Result<(), IndexError> {
+        self.client
+            .delete_points(
+                DeletePointsBuilder::new(collection)
+                    .points(Filter::must([
+                        Condition::matches(WORKSPACE_KEY, workspace.to_string()),
+                        Condition::matches(DATA_SOURCE_KEY, data_source.to_string()),
+                    ]))
+                    .wait(true),
+            )
+            .await?;
+        Ok(())
+    }
+
     /// The nearest chunks inside the filter. There is no search without one.
     pub async fn search(
         &self,
