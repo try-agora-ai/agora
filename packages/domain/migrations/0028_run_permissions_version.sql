@@ -1,0 +1,4 @@
+ALTER TABLE "run" DROP CONSTRAINT "run_outcome_check";--> statement-breakpoint
+ALTER TABLE "run" ADD COLUMN "permissions_version" integer;--> statement-breakpoint
+ALTER TABLE "run" ADD CONSTRAINT "run_permissions_version_check" CHECK ("run"."permissions_version" >= 0);--> statement-breakpoint
+ALTER TABLE "run" ADD CONSTRAINT "run_outcome_check" CHECK ("run"."outcome" is null or ("run"."status" = 'done' and "run"."outcome" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or ("run"."status" = 'limit_reached' and "run"."outcome" in ('step_limit', 'active_time_limit', 'cost_limit')) or ("run"."status" = 'failed' and "run"."outcome" in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed')) or ("run"."status" = 'cancelled' and "run"."outcome" in ('partial_posted', 'nothing_posted')));

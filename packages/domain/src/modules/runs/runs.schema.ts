@@ -61,6 +61,9 @@ export const run = pgTable(
     // #233: the run this one repeats, launched by "Try again" on the Room's line of a run that failed or stopped at a
     // limit. Empty for a run a mention asked for.
     retryOf: uuid("retry_of"),
+    // #305, G0: the version of the Room's permissions (`room.permissions_version`) the run's current generation began
+    // with, written again at each one. Empty for the runs begun before #305, which the gate releases as before.
+    permissionsVersion: integer("permissions_version"),
   },
   (table) => [
     foreignKey({
@@ -125,7 +128,7 @@ export const run = pgTable(
     ),
     check(
       "run_outcome_check",
-      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted'))`,
+      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted'))`,
     ),
     // #20: a run that stopped or failed always says why; only a done run from before #19 has no outcome. #37: and a
     // cancelled one says what it left in the Room.
@@ -140,6 +143,7 @@ export const run = pgTable(
     ),
     check("run_trigger_seq_check", sql`${table.triggerSeq} > 0`),
     check("run_unknown_usage_calls_check", sql`${table.unknownUsageCalls} >= 0`),
+    check("run_permissions_version_check", sql`${table.permissionsVersion} >= 0`),
     check(
       "run_spent_check",
       sql`${table.steps} >= 0 and ${table.activeMs} >= 0 and ${table.inputTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.costMicroUsd} >= 0`,

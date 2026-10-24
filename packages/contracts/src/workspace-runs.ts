@@ -18,6 +18,7 @@ const RunOutcome = z.enum([
   "model_refused",
   "timeout",
   "unexpected_error",
+  "permissions_changed",
   "partial_posted",
   "nothing_posted",
 ]);

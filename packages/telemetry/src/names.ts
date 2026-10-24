@@ -208,6 +208,14 @@ export const METRIC_RUN_CITATION_COUNT = "agora.run.citation.count";
 export const METRIC_RUN_CITATION_DROPPED = "agora.run.citation.dropped";
 
 /**
+ * #305: what the Room Output Gate decided on a post (`released`, `redone`), on the span of the post and in a counter by
+ * decision, and how many times the run had been redone by then, on the span only. Codes and a count, never the reply.
+ */
+export const METRIC_GATE_DECISION_COUNT = "agora.gate.decision.count";
+export const ATTR_AGORA_GATE_DECISION = "agora.gate.decision";
+export const ATTR_AGORA_GATE_REDO_COUNT = "agora.gate.redo_count";
+
+/**
  * #302: the Output Checker's step, in shadow (ADR-0057): a span named `output_check` with how it judged the reply
  * (`passed`, `flagged`, `failed`), its score, its latency and, for a failure, why (`timeout`, `error`); and the
  * verdicts recorded, counted by verdict, with a histogram of their latency. Never the reply nor a chunk, nor the run,

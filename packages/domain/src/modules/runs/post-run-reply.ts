@@ -1,9 +1,10 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
-import { appendEvent, stopAgentWriting } from "../rooms/index.ts";
+import { appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
 import { checkBeforePost } from "./check-before-post.ts";
 import { citeSources, type RetrievedSource } from "./citations.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
@@ -12,7 +13,11 @@ import { replyEventId, stateEventId } from "./run-event-id.ts";
 import { findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 
 type PostDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
-type PostRunReplyError = { code: "run_not_found" } | { code: "run_not_in_state" };
+/**
+ * #305: `permissions_changed`, the Room's permissions are no longer the version the reply was generated with: nothing
+ * was written, the run is still working, and its workflow generates the reply again.
+ */
+type PostRunReplyError = { code: "run_not_found" } | { code: "run_not_in_state" } | { code: "permissions_changed" };
 
 /** Where a posted run goes: done with its whole reply (#19), or cancelled with the text it had written (#37). */
 const ENDINGS = {
@@ -37,6 +42,13 @@ const stoppedNotice = (agentName: string) => `${agentName} was stopped before fi
  * #37: `cancelled` posts the text a cancelled run had written, followed by the fixed notice, by the same path, and
  * the run ends cancelled with `partial_posted`.
  *
+ * #305, G5: the gate decides under the Room's lock, where it compares the version of the Room's permissions with
+ * `permissionsVersion`, the one the reply's generation began with (G0), which travels with its text; a reply generated
+ * with another one writes nothing and answers `permissions_changed`. The version moves only under that lock
+ * (ADR-0053), so the reply enters with the version it was generated with or not at all. The partial text of a
+ * cancelled run (#37) carries its generation's too. Without one, the post was scheduled by a workflow from before the
+ * version travelled with the text, or by a run begun before #305, and the run's version is taken, as it was.
+ *
  * #250: `sources` are the chunks the run's searches gave the model, under their refs. Each mark of one of them in the
  * text becomes a citation of the message, and the mark points at its number; a mark of a ref the run did not
  * receive leaves the text. They are part of the same `message.posted`, so a repeated post writes them once too.
@@ -44,7 +56,7 @@ const stoppedNotice = (agentName: string) => `${agentName} was stopped before fi
 export async function postRunReply(
   deps: PostDeps,
   auth: AuthContext,
-  input: { runId: string; text: string; cancelled?: boolean; sources?: RetrievedSource[] },
+  input: { runId: string; text: string; cancelled?: boolean; sources?: RetrievedSource[]; permissionsVersion?: number },
 ): Promise<Result<Ended & { citations?: { cited: number; dropped: number } }, PostRunReplyError>> {
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
@@ -55,8 +67,21 @@ export async function postRunReply(
   if (run.status === "working") {
     const text =
       input.cancelled === true ? `${cited.text}\n\n${stoppedNotice(await agentNameOf(deps, auth, run))}` : cited.text;
-    if (checkBeforePost(run, { text }) === "hold") return endRun(deps, auth, run, "held");
-    const posted = await appendEvent<PostRunReplyError | { code: "requester_lost_access" | "agent_not_in_room" }>(
+    const reply = { text, permissionsVersion: input.permissionsVersion ?? run.permissionsVersion };
+    const versions = { run: reply.permissionsVersion, room: 0 };
+    const gate = async (tx: Tx): Promise<Result<void, { code: "held" } | { code: "permissions_changed" }>> => {
+      const current = await findPermissionsVersion(tx, auth, run.roomId);
+      // The Room is locked, so it is there: the run points at it, and Rooms are never deleted (ADR-0024).
+      if (current === undefined) throw new Error("The Room of a run was not found under its lock");
+      versions.room = current;
+      const decision = checkBeforePost(run, reply, { permissionsVersion: current });
+      if (decision === "hold") return err({ code: "held" });
+      if (decision === "redo") return err({ code: "permissions_changed" });
+      return ok(undefined);
+    };
+    const posted = await appendEvent<
+      PostRunReplyError | { code: "requester_lost_access" | "agent_not_in_room" | "held" }
+    >(
       deps,
       auth,
       {
@@ -75,7 +100,10 @@ export async function postRunReply(
       {
         // Under the Room's lock: a person removed or an agent taken out at the same time is either still there for
         // the whole post or already gone.
-        authorize: (tx) => runMayAnswer({ db: tx, logger: deps.logger }, auth, run),
+        authorize: async (tx) => {
+          const allowed = await runMayAnswer({ db: tx, logger: deps.logger }, auth, run);
+          return allowed.ok ? gate(tx) : allowed;
+        },
         change: async (tx) => {
           const moved = await transitionRun(tx, auth, {
             runId: run.id,
@@ -93,7 +121,19 @@ export async function postRunReply(
       switch (posted.error.code) {
         case "requester_lost_access":
         case "agent_not_in_room":
+        case "held":
           return endRun(deps, auth, run, posted.error.code);
+        case "permissions_changed":
+          // ADR-0014: ids and versions, never the reply. The source of the gate's redone decisions.
+          deps.logger.info("run redone after permissions changed", {
+            runId: toPublicId("run", run.id),
+            roomId: toPublicId("room", run.roomId),
+            agentId: toPublicId("agent", run.agentId),
+            runPermissionsVersion: versions.run,
+            roomPermissionsVersion: versions.room,
+            at: "post",
+          });
+          return err({ code: "permissions_changed" });
         // Another post of the same run, or another step, moved it first: it finished, as read below.
         case "run_not_in_state":
           break;

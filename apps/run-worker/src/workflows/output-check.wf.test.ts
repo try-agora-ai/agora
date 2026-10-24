@@ -132,7 +132,7 @@ it("a reply posted without sources does not call the classifier", async () => {
 
   expect(end).toEqual({ outcome: "posted" });
   expect(checker.calls).toEqual([]);
-  expect(await stepsOf(request)).toEqual(["markRunWorking", "generateReply", "postReply"]);
+  expect(await stepsOf(request)).toEqual(["markRunWorking", "beginGeneration", "generateReply", "postGatedReplyV2"]);
   expect(await listOutputChecks(deps, owner, { runId: request.runId })).toEqual([]);
 });
 
@@ -226,6 +226,6 @@ it("with the Output Checker off, the run posts as before and nothing is called",
   const end = await worker.runUntil(launched(request));
 
   expect(end).toEqual({ outcome: "posted" });
-  expect(await stepsOf(request)).toEqual(["markRunWorking", "generateReply", "postReply"]);
+  expect(await stepsOf(request)).toEqual(["markRunWorking", "beginGeneration", "generateReply", "postGatedReplyV2"]);
   expect(await listOutputChecks(deps, owner, { runId: request.runId })).toEqual([]);
 });

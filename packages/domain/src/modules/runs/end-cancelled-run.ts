@@ -1,6 +1,6 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
-import type { Result } from "../../platform/result.ts";
+import { err, type Result } from "../../platform/result.ts";
 import { type Ended, endRunWithoutReply } from "./end-run-without-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
 
@@ -9,13 +9,22 @@ import { postRunReply } from "./post-run-reply.ts";
  * followed by the fixed notice, and the run ends cancelled with `partial_posted`; with no text, nothing is posted, no
  * empty message, and the run ends cancelled with `nothing_posted`, which the Room shows as a line until someone
  * dismisses it. Repeating it answers how the run ended. A run that finished another way first stays as it ended.
+ * #305: text written before the Room's permissions changed is not posted either: the run ends with `nothing_posted`.
+ * `permissionsVersion` is the one the generation that wrote it began with (G0); without it, the run's.
  */
-export function endCancelledRun(
+export async function endCancelledRun(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input: { runId: string; text: string },
+  input: { runId: string; text: string; permissionsVersion?: number },
 ): Promise<Result<Ended, { code: "run_not_found" } | { code: "run_not_in_state" }>> {
   if (input.text.trim() === "")
     return endRunWithoutReply(deps, auth, { runId: input.runId, outcome: "nothing_posted" });
-  return postRunReply(deps, auth, { runId: input.runId, text: input.text, cancelled: true });
+  const posted = await postRunReply(deps, auth, { ...input, cancelled: true });
+  if (posted.ok) return posted;
+  const { error } = posted;
+  // #305: the text was written with permissions the Room no longer has, and a cancelled run is not generated again.
+  if (error.code === "permissions_changed") {
+    return endRunWithoutReply(deps, auth, { runId: input.runId, outcome: "nothing_posted" });
+  }
+  return err(error);
 }

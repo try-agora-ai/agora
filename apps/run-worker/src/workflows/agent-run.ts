@@ -11,6 +11,7 @@ import {
   patched,
   proxyActivities,
   proxyLocalActivities,
+  sleep,
   TimeoutFailure,
 } from "@temporalio/workflow";
 import type { RunActivities, RunEnd } from "../activities/index.ts";
@@ -18,9 +19,10 @@ import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure
 import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_TIMEOUT } from "./output-check.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
-const { markRunWorking, postReply, endRun, endCancelledRun } = proxyActivities<RunActivities>({
-  startToCloseTimeout: "30 seconds",
-});
+const { markRunWorking, postReply, endRun, endCancelledRun, beginGeneration, postGatedReply, postGatedReplyV2 } =
+  proxyActivities<RunActivities>({
+    startToCloseTimeout: "30 seconds",
+  });
 
 /**
  * #37 changed the steps of a run. The Run Worker is deployed on staging (#189): a run started before the change
@@ -28,6 +30,19 @@ const { markRunWorking, postReply, endRun, endCancelledRun } = proxyActivities<R
  * mudar"). The old steps go once no run started before the deploy is open.
  */
 const RUN_OUTCOMES_PATCH = "run-outcomes-37";
+
+/**
+ * #305 changed them again: G0 before each generation, the post through the gate, and the redos. A run started before
+ * the deploy keeps the #37 steps (`runBefore305`) until none is open.
+ */
+const PERMISSIONS_GATE_PATCH = "permissions-gate-305";
+
+/**
+ * #305, the review's first and second rounds: the post (`postGatedReplyV2`) and the partial text of a cancelled run
+ * carry the version their generation's G0 answered, instead of the run's, which a later G0, or an attempt of one
+ * Temporal gave up on, moves. A run started before keeps posting with the run's, by `postGatedReply`.
+ */
+const POST_VERSION_PATCH = "post-generation-version-305";
 
 /**
  * #302 added the Output Checker's step after the post. A run started before it, replayed, ends right after its post,
@@ -69,9 +84,103 @@ function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
  *
  * #37: cancelled, the run posts what the agent had written, with the fixed notice, or nothing if it had written
  * nothing, and ends cancelled; the workflow ends cancelled too. The outcomes, in one table, are in ADR-0037.
+ *
+ * #305: each generation begins recording the version of the Room's permissions (G0), and the post enters only with
+ * it (G5). When the Room's permissions changed, before a tool or at the post, the reply is generated again, up to
+ * `permissionsMaxRedos` times, within the run's limits and total time; past them, the run ends failed with
+ * `permissions_changed`, nothing posted.
  */
 export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
   if (!patched(RUN_OUTCOMES_PATCH)) return runBefore37(request);
+  if (!patched(PERMISSIONS_GATE_PATCH)) return runBefore305(request);
+  const carriesVersion = patched(POST_VERSION_PATCH);
+  // #37: the text of a turn the workflow's cancellation stopped, posted once the run is cancelled; #305: with the
+  // version its generation began with.
+  let partial = "";
+  let partialVersion: number | undefined;
+  try {
+    const settings = await runSettings();
+    const generateReply = modelTurn(settings);
+    await markRunWorking(request);
+    // #20, item 6: the safety net, over the whole run: the generations redone (#305) share its total time. Past it,
+    // the scope is cancelled, and the call to the model with it.
+    const net = new CancellationScope();
+    const timer = new CancellationScope();
+    void timer
+      .run(() => sleep(settings.maxDurationMs))
+      .then(
+        () => net.cancel(),
+        () => undefined,
+      );
+    try {
+      for (let redoCount = 0; ; redoCount++) {
+        let generated: Awaited<ReturnType<typeof generateReply>>;
+        // #305, G5: the version this generation began with, posted with its reply.
+        let generatedWith: number | undefined;
+        try {
+          generated = await net.run(async () => {
+            // #305, G0: each generation begins with the Room's version of its permissions recorded on the run.
+            const begun = await beginGeneration(request);
+            // Before the patch, G0 answered nothing.
+            if (carriesVersion) generatedWith = begun.permissionsVersion;
+            return generateReply(request, { keepPartial: true });
+          });
+        } catch (error) {
+          const failure = failureOf(error);
+          if (failure === undefined) throw error;
+          return await settled(() => endRun(request, failure, lastHeartbeatOf(error)));
+        }
+        if (generated.kind === "cancelled") {
+          // The safety net's timer stopped the turn while the workflow was not cancelled: the run ran out of time,
+          // and what it wrote stays out of the Room, as for every failure (ADR-0036).
+          if (!workflowCancelled()) return await settled(() => endRun(request, "timeout"));
+          partial = generated.text;
+          partialVersion = generatedWith;
+          throw new CancelledFailure("The run was cancelled");
+        }
+        if (generated.kind === "ended") return await settled(() => endRun(request, generated.outcome));
+        // #20: a run at one of its limits posts nothing; the Room sees it stopped.
+        if (generated.kind === "limit_reached") return await settled(() => endRun(request, generated.limit));
+        if (generated.kind !== "permissions_changed") {
+          // #250: with what it cites; #305: through the gate, which may answer that the Room's permissions changed.
+          const { text, sources = [] } = generated;
+          const permissionsVersion = generatedWith;
+          const posted = await settled(() =>
+            permissionsVersion === undefined
+              ? postGatedReply(request, text, sources, redoCount)
+              : postGatedReplyV2(request, { text, sources, permissionsVersion }, redoCount),
+          );
+          if (!("redo" in posted)) {
+            await scoreInShadow(request, settings, posted, sources);
+            return posted;
+          }
+        }
+        // #305 (P2 of epic #3): the Room's permissions changed while it worked. The Room still sees the agent
+        // writing while the reply is generated again, within the same limits; past the redos, nothing is posted.
+        if (redoCount >= settings.permissionsMaxRedos) {
+          return await settled(() => endRun(request, "permissions_changed"));
+        }
+      }
+    } finally {
+      timer.cancel();
+    }
+  } catch (error) {
+    if (!isCancellation(error) || !workflowCancelled()) throw error;
+    // #37, item 2: the workflow is cancelled, so its steps from here run where the cancellation does not reach. The
+    // run may still be queued, cancelled before it started working.
+    await CancellationScope.nonCancellable(async () => {
+      await markRunWorking(request);
+      await (partialVersion === undefined
+        ? endCancelledRun(request, partial)
+        : endCancelledRun(request, partial, partialVersion));
+    });
+    // The workflow ends cancelled, as Temporal was asked.
+    throw error;
+  }
+}
+
+/** The run's steps as #37 left them, for the runs started before #305 (`PERMISSIONS_GATE_PATCH`). */
+async function runBefore305(request: RunRequest): Promise<RunEnd> {
   // #37: the text of a turn the workflow's cancellation stopped, posted once the run is cancelled.
   let partial = "";
   try {
@@ -100,15 +209,15 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
     if (generated.kind === "ended") return await settled(() => endRun(request, generated.outcome));
     // #20: a run at one of its limits posts nothing; the Room sees it stopped.
     if (generated.kind === "limit_reached") return await settled(() => endRun(request, generated.limit));
+    // Only a generation begun by G0 meets a change of the Room's permissions (#305): not one of these runs.
+    if (generated.kind === "permissions_changed") throw unbegunGeneration();
     // A turn that finished as the cancellation arrived posts its whole reply: the run did finish. #250: with what it
     // cites; a reply without citations, as every one before, posts with its text alone.
     const { sources } = generated;
     const posted = await settled(() =>
       sources === undefined ? postReply(request, generated.text) : postReply(request, generated.text, sources),
     );
-    // #302: only a reply posted whole, with what it was given to cite, is scored.
-    const scored = posted.outcome === "posted" && sources !== undefined && sources.length > 0;
-    if (scored && settings.outputCheck !== undefined && patched(OUTPUT_CHECK_PATCH)) await checkInShadow(request);
+    await scoreInShadow(request, settings, posted, sources ?? []);
     return posted;
   } catch (error) {
     if (!isCancellation(error) || !workflowCancelled()) throw error;
@@ -121,6 +230,17 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
     // The workflow ends cancelled, as Temporal was asked.
     throw error;
   }
+}
+
+/** #302: only a reply posted whole, with what it was given to cite, is scored, when the Output Checker is on. */
+async function scoreInShadow(
+  request: RunRequest,
+  settings: Awaited<ReturnType<typeof runSettings>>,
+  posted: RunEnd,
+  sources: readonly unknown[],
+): Promise<void> {
+  const scored = posted.outcome === "posted" && sources.length > 0;
+  if (scored && settings.outputCheck !== undefined && patched(OUTPUT_CHECK_PATCH)) await checkInShadow(request);
 }
 
 /**
@@ -146,7 +266,11 @@ const workflowCancelled = () => CancellationScope.current().consideredCancelled;
  * #37: a step that writes how the run ended runs to its end once the model's turn is over, even if the workflow is
  * cancelled meanwhile: the run never stays working because a cancellation arrived between the turn and the post.
  */
-const settled = (step: () => Promise<RunEnd>) => CancellationScope.nonCancellable(step);
+const settled = <T>(step: () => Promise<T>) => CancellationScope.nonCancellable(step);
+
+/** #305: a run started before G0 never recorded a version, so its generation never meets a change of it. */
+const unbegunGeneration = () =>
+  ApplicationFailure.nonRetryable("A run started before #305 met a change of the Room's permissions");
 
 /** The run's steps as #20 left them, for the runs started before #37 (`RUN_OUTCOMES_PATCH`). */
 async function runBefore37(request: RunRequest): Promise<RunEnd> {
@@ -165,6 +289,7 @@ async function runBefore37(request: RunRequest): Promise<RunEnd> {
   if (generated.kind === "ended") return endRun(request, generated.outcome);
   // #20: a run at one of its limits posts nothing; the Room sees it stopped.
   if (generated.kind === "limit_reached") return endRun(request, generated.limit);
+  if (generated.kind === "permissions_changed") throw unbegunGeneration();
   return postReply(request, generated.text);
 }
 
