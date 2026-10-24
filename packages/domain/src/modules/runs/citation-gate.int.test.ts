@@ -125,7 +125,10 @@ it("a reply whose citations are all inside the Room's slices is posted", async (
 
   const posted = await postRunReply(deps, owner, { runId, ...reply });
 
-  expect(posted).toEqual({ ok: true, value: { outcome: "posted", resent: false, citations: { cited: 1, dropped: 0 } } });
+  expect(posted).toEqual({
+    ok: true,
+    value: { outcome: "posted", resent: false, citations: { cited: 1, dropped: 0 } },
+  });
   expect(await agentTexts(deps, owner, roomId)).toEqual(["It ships then, zebracanary :cite[1]."]);
 });
 
@@ -249,9 +252,7 @@ it.each([
   const { owner, runId } = await adaAsked(deps);
   await postRunReply(deps, owner, { runId, ...(await generationCiting(deps, owner, runId, "Launch plan")) });
 
-  await expect(testWorker().db.$client.query(statement, [runId])).rejects.toThrow(
-    /audit_entry only receives inserts/,
-  );
+  await expect(testWorker().db.$client.query(statement, [runId])).rejects.toThrow(/audit_entry only receives inserts/);
   expect(await listGateDecisions(deps, owner, { runId })).toEqual([
     { type: "gate.released", redoCount: null, reason: null },
   ]);

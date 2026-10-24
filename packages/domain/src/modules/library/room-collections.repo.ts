@@ -162,7 +162,12 @@ export async function holdRoomCollections(tx: Tx, auth: AuthContext, roomId: str
       and(eq(roomCollection.workspaceId, collection.workspaceId), eq(roomCollection.collectionId, collection.id)),
     )
     .where(
-      and(inWorkspace(collection.workspaceId, auth), isActive, eq(roomCollection.roomId, roomId), eq(collection.status, "active")),
+      and(
+        inWorkspace(collection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        eq(collection.status, "active"),
+      ),
     )
     .orderBy(asc(collection.id))
     .for("share", { of: collection });

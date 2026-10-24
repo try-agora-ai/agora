@@ -65,7 +65,8 @@ export async function countOutsideRoomSlices(
   await holdRoomCollections(tx, auth, roomId);
   const items = await listRoomSearchItems(tx, auth, roomId);
   return documents.filter(
-    (document) => collectionsCovering({ dataSourceId: document.dataSourceId, parents: document.parents ?? [] }, items).length === 0,
+    (document) =>
+      collectionsCovering({ dataSourceId: document.dataSourceId, parents: document.parents ?? [] }, items).length === 0,
   ).length;
 }
 
