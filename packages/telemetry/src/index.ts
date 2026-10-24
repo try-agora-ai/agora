@@ -14,6 +14,7 @@ export {
   traceFields,
   traceHeaders,
   traceModelCall,
+  traceOutputCheck,
   traceRequest,
   traceToolCall,
   workflowSpans,

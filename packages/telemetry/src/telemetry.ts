@@ -32,6 +32,10 @@ import {
 } from "@opentelemetry/sdk-trace-node";
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
+  ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS,
+  ATTR_AGORA_OUTPUT_CHECK_REASON,
+  ATTR_AGORA_OUTPUT_CHECK_SCORE,
+  ATTR_AGORA_OUTPUT_CHECK_VERDICT,
   ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
   ATTR_AGORA_RUN_ID,
   ATTR_AGORA_RUN_OUTCOME,
@@ -58,7 +62,9 @@ import {
   HTTP_METHODS,
   LOG_SPAN_ID,
   LOG_TRACE_ID,
+  SPAN_OUTPUT_CHECK,
 } from "./names.ts";
+import { recordOutputCheck } from "./output-check-metrics.ts";
 import { safeSpanExporters } from "./safe-span-exporter.ts";
 import { recordToolCall } from "./tool-metrics.ts";
 
@@ -359,6 +365,46 @@ export async function traceToolCall<
       }
     },
   );
+}
+
+/** #302: how the Output Checker judged a reply, as its step returns it: codes and numbers only. */
+type OutputCheck = {
+  type: "output_check.passed" | "output_check.flagged" | "output_check.failed";
+  score: number | null;
+  latencyMs: number;
+  reason: "timeout" | "error" | null;
+  /** Whether the verdict was written in the log of audit; a failure left for the next attempt was not. */
+  recorded: boolean;
+};
+
+/**
+ * #302: runs `call`, one attempt of the Output Checker's step, in a span named `output_check` with its verdict, score,
+ * latency and, for a failure, why; a verdict recorded is counted (ADR-0057). Whatever else `call` returns never
+ * reaches the span (ADR-0014).
+ */
+export async function traceOutputCheck<T extends OutputCheck>(call: () => Promise<T>): Promise<T> {
+  const tracer = trace.getTracer("@agora/telemetry");
+  return tracer.startActiveSpan(SPAN_OUTPUT_CHECK, { kind: SpanKind.INTERNAL }, async (span) => {
+    try {
+      const check = await call();
+      const verdict =
+        check.type === "output_check.failed" ? "failed" : check.type === "output_check.passed" ? "passed" : "flagged";
+      span.setAttributes({
+        [ATTR_AGORA_OUTPUT_CHECK_VERDICT]: verdict,
+        [ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS]: check.latencyMs,
+        ...(check.score !== null && { [ATTR_AGORA_OUTPUT_CHECK_SCORE]: check.score }),
+        ...(check.reason !== null && { [ATTR_AGORA_OUTPUT_CHECK_REASON]: check.reason }),
+      });
+      if (check.recorded) recordOutputCheck({ verdict, latencyMs: check.latencyMs });
+      return check;
+    } catch (error) {
+      span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      throw error;
+    } finally {
+      span.end();
+    }
+  });
 }
 
 /**

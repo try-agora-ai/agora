@@ -51,13 +51,16 @@ fn char_boundary_at_or_before(text: &str, index: usize) -> usize {
 /// What the index holds of a document: the embedding model, the title and the sections, each part length-prefixed so
 /// that moving text from one part to the next changes the hash. The model is part of it because each model has its own
 /// collection: after a change of model, the same text has no chunks in the new one and must be embedded again.
-pub(super) fn text_hash(model: &str, title: &str, sections: &[Section]) -> String {
+/// #323: the date at the source too, which the index keeps in every chunk for the cut by time: a new date is a new
+/// revision, written next to the published one and cleaned after the row publishes it, as a new text is.
+pub(super) fn revision(model: &str, title: &str, sections: &[Section], updated_at_ms: i64) -> String {
     let mut hasher = blake3::Hasher::new();
     let mut part = |text: &str| {
         hasher.update(&(text.len() as u64).to_le_bytes());
         hasher.update(text.as_bytes());
     };
     part(model);
+    part(&updated_at_ms.to_string());
     part(title);
     for section in sections {
         part(&section.level.to_string());
