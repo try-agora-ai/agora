@@ -431,6 +431,8 @@ model {
         #typescript #v1 #proprio #gate #e2 #e5 #construindo
         technology 'MCP'
         description '''
+          #307 (ADR-0059): rotula cada trecho do search_library com as Collections da
+          Room que o cobrem e retém o que nenhuma cobre (G2).
           Host MCP: filtra as tools pela capability do run, rotula cada resultado com
           sua origem (G2), retém resultados incompatíveis com a Room e pede aprovação
           conforme o risco da tool. Em Room só valem tools de conta compartilhada cujo
@@ -495,12 +497,32 @@ model {
           '''
         }
         g1 = etapa 'G1 · Montagem rotulada do contexto' {
-          #gate #e3
-          description 'Monta o contexto inicial do run: instruções e versão do agent, histórico desta Room (nunca de outra conversa), memória do agent nesta Room e anexos da mensagem. Cada item precisa de rótulo de origem compatível; o resto é recusado (falha fechada). Buscas na Library acontecem depois, por tool, quando o agent decide.'
+          #gate #e3 #construindo
+          description '''
+            #307 (ADR-0059): buildRunContext rotula a seção e cada mensagem com a Room
+            (a da linha do log) e as instruções com a versão do agent; checkRunContext
+            recusa o contexto inteiro se um item vier de outra origem. Ainda não: a
+            memória do agent e os anexos, que não existem.
+            Monta o contexto inicial do run: instruções e versão do agent, histórico
+            desta Room (nunca de outra conversa), memória do agent nesta Room e anexos
+            da mensagem. Cada item precisa de rótulo de origem compatível; o resto é
+            recusado (falha fechada). Buscas na Library acontecem depois, por tool,
+            quando o agent decide.
+          '''
         }
         g2 = etapa 'G2 · Rótulo de tool results' {
-          #gate #e3
-          description 'Roda a cada tool call, dentro do loop do G3, no Tool Gateway. Resultado de tool incompatível não volta ao modelo; o modelo recebe um aviso tipado de indisponibilidade.'
+          #gate #e3 #construindo
+          description '''
+            #307 (ADR-0059): no search_library, o Tool Gateway lê a versão e as
+            Collections da Room numa transação só, busca com elas e rotula cada trecho
+            com as Collections que o cobrem (pelos parents que o Core devolve); o que
+            nenhuma cobre sai, e o modelo lê um aviso fixo. As Collections das
+            citações ficam em run.origin_collection_ids com o post. Ainda não: as tools
+            list, find, cat e include.
+            Roda a cada tool call, dentro do loop do G3, no Tool Gateway. Resultado de
+            tool incompatível não volta ao modelo; o modelo recebe um aviso tipado de
+            indisponibilidade.
+          '''
         }
         g3 = etapa 'G3 · Geração' {
           #e1 #entregue
@@ -620,7 +642,7 @@ model {
 
       ingest = modulo 'Ingestion' {
         #rust #v1 #fork-dust #e2 #construindo
-        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042). Grava os trechos da revisão nova no Qdrant, publica a linha e a versão numa transação do Postgres e só então apaga as outras revisões; a busca só devolve trechos da revisão publicada, e a escrita seguinte repara o que uma falha deixou (#323).'
+        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042). Grava os trechos da revisão nova no Qdrant, publica a linha e a versão numa transação do Postgres e só então apaga as outras revisões; a busca só devolve trechos da revisão publicada, e a escrita seguinte repara o que uma falha deixou (#323). A remoção registra a limpeza do índice no mesmo comando que marca o documento e só a encerra quando o Qdrant confirma; a escrita seguinte do documento termina a que uma falha deixou (#324).'
       }
 
       index = modulo 'Library Index' {

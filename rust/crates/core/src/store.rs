@@ -250,22 +250,86 @@ pub async fn record_document_version(
     Ok(())
 }
 
-/// Marks the active document as removed and returns its key, or `None` when there was none (ADR-0024).
+/// Marks the active document as removed and returns its key, or `None` when there was none (ADR-0024). #324: the
+/// same statement records the cleanup of its chunks in `collection` as pending, so a removal that fails after it does
+/// not lose it.
 pub async fn mark_document_removed(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
     data_source: DataSourceId,
     external_id: &str,
+    collection: &str,
 ) -> Result<Option<Uuid>, StoreError> {
     sqlx::query_scalar(
-        "UPDATE document SET status = 'removed', removed_at = now(), updated_at = now()
-         WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3 AND status = 'active'
-         RETURNING id",
+        "WITH removed AS (
+           UPDATE document SET status = 'removed', removed_at = now(), updated_at = now()
+           WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3 AND status = 'active'
+           RETURNING id, workspace_id, data_source_id)
+         INSERT INTO pending_index_cleanup (id, workspace_id, data_source_id, document_id, collection)
+         SELECT $4, workspace_id, data_source_id, id, $5 FROM removed
+         RETURNING document_id",
     )
     .bind(workspace.uuid())
     .bind(data_source.uuid())
     .bind(external_id)
+    .bind(Uuid::now_v7())
+    .bind(collection)
     .fetch_optional(conn)
+    .await
+}
+
+#[derive(sqlx::FromRow)]
+pub struct PendingCleanup {
+    pub id: Uuid,
+    /// The removed row's id, the key of its chunks in Qdrant.
+    pub document_key: Uuid,
+    /// The Qdrant collection that holds the chunks.
+    pub collection: String,
+    /// How long the cleanup has waited since the removal marked the row.
+    pub waited_ms: i64,
+}
+
+/// #324: the cleanups still pending for the removed rows of a document, by its source id.
+pub async fn pending_index_cleanups(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+) -> Result<Vec<PendingCleanup>, StoreError> {
+    sqlx::query_as(
+        "SELECT p.id, p.document_id AS document_key, p.collection,
+                (extract(epoch FROM now() - p.created_at) * 1000)::bigint AS waited_ms
+         FROM pending_index_cleanup p
+         JOIN document d
+           ON d.id = p.document_id AND d.workspace_id = p.workspace_id AND d.data_source_id = p.data_source_id
+         WHERE p.workspace_id = $1 AND p.data_source_id = $2 AND d.external_id = $3
+         ORDER BY p.id",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(external_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// #324: called once Qdrant confirmed the deletion of the removed row's chunks.
+pub async fn finish_index_cleanup(conn: &mut PgConnection, workspace: WorkspaceId, id: Uuid) -> Result<(), StoreError> {
+    sqlx::query("DELETE FROM pending_index_cleanup WHERE workspace_id = $1 AND id = $2")
+        .bind(workspace.uuid())
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// #324: how many cleanups are pending and the age in seconds of the oldest, across every workspace on purpose: it
+/// feeds two gauges without ids, and reads no document.
+pub async fn dangerously_pending_index_cleanups(pool: &PgPool) -> Result<(i64, f64), StoreError> {
+    sqlx::query_as(
+        "SELECT count(*), coalesce(extract(epoch FROM now() - min(created_at)), 0)::double precision
+         FROM pending_index_cleanup",
+    )
+    .fetch_one(pool)
     .await
 }
 
@@ -344,6 +408,8 @@ pub struct HitDocument {
     pub updated_at_ms: i64,
     /// The titles of its active ancestors in the data source, the root first.
     pub path: Vec<String>,
+    /// #307: the ids it descends from, itself first, as written: what a slice's `descends_from` matches.
+    pub parents: Vec<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -357,6 +423,7 @@ struct HitRecord {
     kind: String,
     updated_at_ms: i64,
     path: Vec<String>,
+    parents: Vec<String>,
 }
 
 /// The active documents among `keys`: a chunk whose document was removed is not returned, even before Qdrant
@@ -374,7 +441,8 @@ pub async fn active_documents(
                       FROM unnest(d.parents[2:]) WITH ORDINALITY AS p(id, n)
                       JOIN document a ON a.workspace_id = d.workspace_id AND a.data_source_id = d.data_source_id
                                      AND a.external_id = p.id AND a.status = 'active'
-                      ORDER BY p.n DESC) AS path
+                      ORDER BY p.n DESC) AS path,
+                d.parents
          FROM document d JOIN data_source s ON s.workspace_id = d.workspace_id AND s.id = d.data_source_id
          LEFT JOIN document_version v ON v.workspace_id = d.workspace_id AND v.data_source_id = d.data_source_id
            AND v.external_id = d.external_id
@@ -399,6 +467,7 @@ pub async fn active_documents(
                     source_kind,
                     updated_at_ms: r.updated_at_ms,
                     path: r.path,
+                    parents: r.parents,
                 },
             ))
         })

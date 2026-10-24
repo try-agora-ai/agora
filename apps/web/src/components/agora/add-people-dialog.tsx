@@ -1,22 +1,25 @@
-import type { RoomCandidatesResponse } from "@agora/contracts";
-import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import type { AddFailure, Candidates } from "@/hooks/use-room-members.ts";
+import { listOf } from "@/lib/collections.ts";
+import { CandidateRow } from "./candidate-row.tsx";
 import { FormDialog } from "./form-dialog.tsx";
-import { MentionOption } from "./mention-option.tsx";
+import { Notice } from "./notice.tsx";
 
-type Person = RoomCandidatesResponse["people"][number];
+type Person = Candidates["people"][number];
 
 type Props = {
   open: boolean;
   onClose: () => void;
   roomName: string;
   workspaceName: string;
-  /** The people of the workspace outside the Room, or the message to show when they could not be read. */
-  loadCandidates: () => Promise<Person[] | string>;
-  /** Adds one person; resolves with the message to show when they were not added, or `null`. */
-  onAdd: (userId: string) => Promise<string | null>;
+  /** The people of the workspace outside the Room and what the Room requires, or the message to show. */
+  loadCandidates: () => Promise<Candidates | string>;
+  /** Adds one person; resolves with why they were not added, or `null`. */
+  onAdd: (userId: string) => Promise<AddFailure | null>;
+  /** "Request access" (#309): resolves with the Collections asked for, or the message to show. */
+  onRequestAccess: (userId: string) => Promise<{ requested: string[] } | string>;
 };
 
 const labelOf = (count: number) => {
@@ -24,16 +27,38 @@ const labelOf = (count: number) => {
   return count === 1 ? "Add 1 member" : `Add ${count} members`;
 };
 
+/** "launch-plan uses Product docs and Sales playbook. Only people with access to both can join." */
+function requirementText(roomName: string, requirement: string[]) {
+  const whom = requirement.length === 1 ? "it" : requirement.length === 2 ? "both" : "all of them";
+  return `${roomName} uses ${listOf(requirement)}. Only people with access to ${whom} can join.`;
+}
+
 /**
  * Figma: Room / Members / Add people and agents (374:21730), on Overlay / Dialog (Kind=Form, Size=Medium). Only
- * the people section for now: adding agents comes with #17.
+ * the people section for now: adding agents comes with #17. #309, pen.dev (design/299-room-access, access.pen): the
+ * rule of the Room above the list, and a Room / Candidate row each, who lacks a Collection it requires turned off with
+ * Request access (Missing access, Access requested); losing access after being chosen is the Submit error that names
+ * the Collection (Refused after choosing).
  */
-export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCandidates, onAdd }: Props) {
+export function AddPeopleDialog({
+  open,
+  onClose,
+  roomName,
+  workspaceName,
+  loadCandidates,
+  onAdd,
+  onRequestAccess,
+}: Props) {
   const [people, setPeople] = useState<Person[] | null>(null);
+  const [requirement, setRequirement] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Who asked for, and the confirmation of the last request (design decision 2: the dialog stays open).
+  const [requested, setRequested] = useState<string[]>([]);
+  const [requesting, setRequesting] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -42,7 +67,10 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
     void loadCandidates().then((loaded) => {
       if (!current) return;
       if (typeof loaded === "string") setSubmitError(loaded);
-      else setPeople(loaded);
+      else {
+        setPeople(loaded.people);
+        setRequirement(loaded.requirement);
+      }
     });
     return () => {
       current = false;
@@ -53,6 +81,8 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
     setQuery("");
     setChosen([]);
     setSubmitError(null);
+    setRequested([]);
+    setNotice(null);
     onClose();
   }
 
@@ -68,13 +98,39 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
       const failure = await onAdd(userId);
       if (failure !== null) {
         setSubmitting(false);
-        setSubmitError(failure);
+        if (typeof failure === "string") {
+          setSubmitError(failure);
+          return;
+        }
+        // #303: they lost access after being chosen; their row turns to Missing access and leaves the selection.
+        const person = (people ?? []).find((each) => each.userId === userId);
+        setPeople((current) =>
+          (current ?? []).map((each) =>
+            each.userId === userId ? { ...each, missingCollections: failure.missing } : each,
+          ),
+        );
+        setChosen((current) => current.filter((id) => id !== userId));
+        const lost = listOf(failure.missing.map((collection) => collection.name));
+        setSubmitError(`${person?.name ?? "This person"} lost access to ${lost}, so they weren't added.`);
         return;
       }
       setChosen((current) => current.filter((id) => id !== userId));
     }
     setSubmitting(false);
     close();
+  }
+
+  async function request(person: Person) {
+    setRequesting(person.userId);
+    setSubmitError(null);
+    const answer = await onRequestAccess(person.userId);
+    setRequesting(null);
+    if (typeof answer === "string") {
+      setSubmitError(answer);
+      return;
+    }
+    setRequested((current) => [...current, person.userId]);
+    setNotice(`We emailed the Owners. ${person.name} can join once they have access to ${listOf(answer.requested)}.`);
   }
 
   const needle = query.trim().toLowerCase();
@@ -117,10 +173,17 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
             Only admins can add members. Everyone added sees the whole conversation.
           </FieldDescription>
         </Field>
-        <div className="flex max-h-[min(344px,40vh)] flex-col gap-2 overflow-y-auto">
-          <p className="text-xs leading-normal font-medium text-muted-foreground">
-            {`People in ${workspaceName} workspace`.toUpperCase()}
-          </p>
+        {notice !== null && <Notice variant="info">{notice}</Notice>}
+        {/* access.pen has no cap: this one keeps the dialog on screen and still fits the design's four rows (342 px) at 900 px. */}
+        <div className="flex max-h-[min(400px,45vh)] flex-col gap-1 overflow-y-auto">
+          <div className="flex flex-col gap-1">
+            <p className="text-xs leading-normal font-medium text-muted-foreground">
+              {`People in ${workspaceName} workspace`.toUpperCase()}
+            </p>
+            {requirement.length > 0 && (
+              <p className="text-xs leading-normal text-muted-foreground">{requirementText(roomName, requirement)}</p>
+            )}
+          </div>
           {people !== null && shown.length === 0 && (
             <p className="text-sm text-muted-foreground">
               {people.length === 0
@@ -128,27 +191,32 @@ export function AddPeopleDialog({ open, onClose, roomName, workspaceName, loadCa
                 : "No one matches the search."}
             </p>
           )}
-          {shown.map((person) => {
-            const selected = chosen.includes(person.userId);
-            return (
-              <label
-                key={person.userId}
-                className="flex h-13 w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg hover:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-              >
-                <input
-                  type="checkbox"
-                  checked={selected}
-                  onChange={() => toggle(person.userId)}
+          <ul className="flex flex-col gap-1">
+            {shown.map((person) => {
+              const lacks = person.missingCollections.map((collection) => collection.name);
+              const state =
+                lacks.length > 0
+                  ? requested.includes(person.userId)
+                    ? "requested"
+                    : "missing-access"
+                  : chosen.includes(person.userId)
+                    ? "checked"
+                    : "unchecked";
+              return (
+                <CandidateRow
+                  key={person.userId}
+                  name={person.name}
+                  email={person.email}
+                  state={state}
+                  missing={lacks.length > 0 ? `No access to ${listOf(lacks)}` : undefined}
+                  onToggle={() => toggle(person.userId)}
+                  onRequest={() => void request(person)}
+                  requesting={requesting === person.userId}
                   disabled={submitting}
-                  className="sr-only"
                 />
-                <MentionOption kind="person" state="default" name={person.name} detail={person.email} />
-                <span className="flex size-5 shrink-0 items-center justify-center text-primary" aria-hidden>
-                  {selected && <Check className="size-5" />}
-                </span>
-              </label>
-            );
-          })}
+              );
+            })}
+          </ul>
         </div>
       </div>
     </FormDialog>

@@ -105,11 +105,11 @@ it("a run in a Room with a Collection is told to search before stating anything 
 });
 
 // fails if: a Room with a Collection does not offer search_library, the instructions do not say how to cite, or the
-// chunk the reply marks does not come back with the reply, under its ref
+// chunk the reply marks does not come back with the reply, under its ref and labelled with its Collection (#307)
 it("a run in a Room with a Collection offers search_library, and the chunk the reply marks comes back with it", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, runId } = await queuedRun(deps);
-  const { dataSourceId } = await collectionInRoom(deps, owner, roomId, launchPlan);
+  const { dataSourceId, collectionId } = await collectionInRoom(deps, owner, roomId, launchPlan);
   let ref = "";
   const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "when do we ship" }, (output) => {
     ref = refsIn(output)[0] ?? "";
@@ -131,6 +131,7 @@ it("a run in a Room with a Collection offers search_library, and the chunk the r
       snippet: "We ship on Friday.",
       documentId: "page-launch-plan",
       dataSourceId,
+      collectionIds: [collectionId],
     },
   ]);
 });

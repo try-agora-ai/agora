@@ -4,8 +4,8 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import type { SearchHit } from "../../ports/library-index.ts";
-import { hasRoomCollections, type RoomLibraryHit, searchRoomLibrary } from "../library/index.ts";
-import { endAgentStep, findPermissionsVersion, startAgentStep } from "../rooms/index.ts";
+import { hasRoomCollections, type RoomLibraryHit, readRoomSearchScope, searchRoomLibrary } from "../library/index.ts";
+import { endAgentStep, startAgentStep } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 
 // #250: the Tool Gateway, small for now: it builds the tools of a run. The only one is `search_library` (D15 of epic
@@ -60,6 +60,12 @@ const CITATION_INSTRUCTIONS = [
  * Room: the model is not called again, and the reply is generated anew.
  */
 const PERMISSIONS_CHANGED = "The Room's permissions changed while you worked: nothing was searched.";
+
+/**
+ * #307, G2: what the model reads, last, when the index gave back chunks none of the Room's Collections covers: they
+ * are left out, and it is told so, fixed and with nothing of them, so it does not take their absence for an answer.
+ */
+const RESULTS_UNAVAILABLE = "Some results are unavailable in this Room and were left out.";
 
 /** A short ref, as Dust gives its chunks: three letters or digits, few tokens for the model to copy. */
 const REF_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -122,6 +128,10 @@ export type RunTools = { tools: AgentTool[]; instructions: string | null };
  * (`permissionsVersion`, G0), read from the Postgres. Another one, and the tool does not run: it gives back a fixed
  * notice, and `onPermissionsChanged` hears it, so the generation stops before calling the model again. A run begun
  * before #305 has no version and is not compared.
+ *
+ * #307, G2: the version is read with the Room's Collections, in one snapshot, and the search sees only those. Each
+ * chunk goes to the model and to `received` labelled with the Collections that cover it; a chunk none covers does not
+ * reach the model, which reads a fixed notice instead, and `dropped` counts it for the span and the metric.
  */
 export async function runTools(
   deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "redis" | "clock">,
@@ -178,18 +188,20 @@ export async function runTools(
           tool: SEARCH_LIBRARY,
           durationMs: Math.round(performance.now() - startedAt),
           resultCount: output.resultCount,
+          // #307: the chunks G2 left out, a count.
+          ...(output.dropped !== undefined && { droppedCount: output.dropped }),
           outcome,
         });
         return output;
       };
-      if (input.permissionsVersion !== null) {
-        const current = await findPermissionsVersion(deps.db, auth, input.roomId);
-        // The run points at its Room by a foreign key, and Rooms are never deleted (ADR-0024).
-        if (current === undefined) throw new Error("The Room of a run was not found");
-        if (current !== input.permissionsVersion) {
-          input.onPermissionsChanged(current);
-          return logged({ content: PERMISSIONS_CHANGED, resultCount: 0 }, "permissions_changed");
-        }
+      // #307: the version and the Collections it searches are read together, so the search sees exactly the version
+      // compared here (G2).
+      const scope = await readRoomSearchScope(deps, auth, input.roomId);
+      // The run points at its Room by a foreign key, and Rooms are never deleted (ADR-0024).
+      if (scope === undefined) throw new Error("The Room of a run was not found");
+      if (input.permissionsVersion !== null && scope.permissionsVersion !== input.permissionsVersion) {
+        input.onPermissionsChanged(scope.permissionsVersion);
+        return logged({ content: PERMISSIONS_CHANGED, resultCount: 0 }, "permissions_changed");
       }
       if (!input.step()) {
         return logged({ content: "The run reached its limit: no search was made.", resultCount: 0 }, "limit_reached");
@@ -220,6 +232,7 @@ export async function runTools(
           query: args.query ?? "",
           topK: input.topK,
           updatedAfter,
+          scope,
         });
       } finally {
         searches--;
@@ -231,8 +244,11 @@ export async function runTools(
           "no_collection",
         );
       }
+      const { dropped } = searched;
+      const notice = dropped > 0 ? [RESULTS_UNAVAILABLE] : [];
       if (searched.hits.length === 0) {
-        return logged({ content: "Nothing was found.", resultCount: 0, search }, "empty");
+        const content = dropped > 0 ? RESULTS_UNAVAILABLE : "Nothing was found.";
+        return logged({ content, resultCount: 0, search, dropped }, "empty");
       }
       const chunks = searched.hits.map((hit) => {
         const source: RetrievedSource = {
@@ -244,11 +260,15 @@ export async function runTools(
           snippet: hit.text,
           documentId: hit.documentId,
           dataSourceId: hit.dataSourceId,
+          collectionIds: hit.collectionIds,
         };
         input.received.push(source);
         return `${chunkTag(source.ref, source.sourceKind, hit)}\n${hit.text}\n</chunk>`;
       });
-      return logged({ content: chunks.join("\n\n"), resultCount: chunks.length, search }, "found");
+      return logged(
+        { content: [...chunks, ...notice].join("\n\n"), resultCount: chunks.length, search, dropped },
+        "found",
+      );
     },
   };
   return { tools: [searchLibrary], instructions: CITATION_INSTRUCTIONS };

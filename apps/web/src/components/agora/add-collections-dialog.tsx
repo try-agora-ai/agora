@@ -1,6 +1,6 @@
 import { Layers } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { LinkableCollection, LinkedCollection } from "@/hooks/use-room-collections.ts";
+import type { LinkableCollection, LinkedCollection, LinkFailure } from "@/hooks/use-room-collections.ts";
 import { connectionKindsText, itemCountText } from "@/lib/collections.ts";
 import { CollectionOption } from "./collection-option.tsx";
 import { FormDialog } from "./form-dialog.tsx";
@@ -14,8 +14,10 @@ type Props = {
   linked: LinkedCollection[];
   /** What the admin may link, or the message to show when it could not be read. */
   loadLinkable: () => Promise<LinkableCollection[] | string>;
-  /** Links one Collection with the `eventId` of its attempt; resolves with the message to show when it was not linked, or `null`. */
-  onAdd: (collectionId: string, eventId: string) => Promise<string | null>;
+  /** Links one Collection with the `eventId` of its attempt; resolves with why it was not linked, or `null`. */
+  onAdd: (collectionId: string, eventId: string) => Promise<LinkFailure | null>;
+  /** #301: members of the Room lack access to the Collection; the dialog closes and this one names them. */
+  onRefused: (refusal: { name: string; userIds: string[] }) => void;
 };
 
 /** pen.dev: Room / Collection option, Meta: "From Notion, Google Drive and Files · 5 items" (#285). */
@@ -33,10 +35,11 @@ const labelOf = (count: number) => {
 /**
  * pen.dev: Add and Add · No access of `collections.pen` (design/242-room-collections), on Overlay / Dialog (Kind=Form,
  * Size=Medium): the Collections the admin of the Room has access to, a Room / Collection option each, the ones the
- * Room uses already checked. The text says the leak accepted until epic 3 (#2): everyone in the Room reads the
- * answers. With nothing to offer, it says why and only Close is left.
+ * Room uses already checked. The text says the rule of #3 (#309, design/299-room-access): everyone in the Room needs
+ * access to what is added. With nothing to offer, it says why and only Close is left. A refusal because members lack
+ * access closes it, for the dialog that names them.
  */
-export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLinkable, onAdd }: Props) {
+export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLinkable, onAdd, onRefused }: Props) {
   const [linkable, setLinkable] = useState<LinkableCollection[] | null>(null);
   // ADR-0030: each chosen Collection carries the `eventId` of its attempt to link it, sent again while it is tried again.
   // Both leave together, when it is linked (by the answer or through the live stream) or unchecked, so choosing it
@@ -87,7 +90,14 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
       const failure = await onAdd(id, eventId);
       if (failure !== null) {
         setSubmitting(false);
-        setSubmitError(failure);
+        if (typeof failure === "string") {
+          setSubmitError(failure);
+          return;
+        }
+        // Nothing to try again until they get access or leave the Room (design decision 4): only the refusal is left.
+        const name = (linkable ?? []).find((collection) => collection.id === id)?.name ?? "the Collection";
+        close();
+        onRefused({ name, userIds: failure.withoutAccess });
         return;
       }
       setChosen((current) => current.filter((each) => each.id !== id));
@@ -118,7 +128,7 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
       description={
         noAccess
           ? "You can add the Collections an Owner gave you access to."
-          : `Agents in ${roomName} will search what you add. Everyone in the Room reads their answers, even people without access to the Collection.`
+          : `Agents in ${roomName} will search what you add. Everyone in the Room needs access to it.`
       }
       submitLabel={labelOf(chosen.length)}
       submittingText="Adding…"

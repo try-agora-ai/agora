@@ -4,6 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { collection, collectionItem, roomCollection } from "./library.schema.ts";
+import type { RoomSearchItem } from "./search-labels.ts";
 
 /** A Collection linked to the Room: its current name, and who linked it and when. */
 export type RoomCollectionRecord = { collectionId: string; name: string; linkedBy: string; linkedAt: Date };
@@ -34,15 +35,16 @@ export async function listRoomCollectionRecords(
 
 /**
  * #250: the active items of the active Collections linked to the Room now, what its search may see. Read at each
- * search, so a Collection unlinked during a run is gone from its next one.
+ * search, so a Collection unlinked during a run is gone from its next one. #307: each with its Collection, what G2
+ * labels the chunks by.
  */
-export async function listRoomSearchItems(
-  db: Db | Tx,
-  auth: AuthContext,
-  roomId: string,
-): Promise<Array<{ dataSourceId: string; nodeId: string | null }>> {
+export async function listRoomSearchItems(db: Db | Tx, auth: AuthContext, roomId: string): Promise<RoomSearchItem[]> {
   return db
-    .selectDistinct({ dataSourceId: collectionItem.dataSourceId, nodeId: collectionItem.nodeId })
+    .selectDistinct({
+      collectionId: collectionItem.collectionId,
+      dataSourceId: collectionItem.dataSourceId,
+      nodeId: collectionItem.nodeId,
+    })
     .from(roomCollection)
     .innerJoin(
       collection,
@@ -64,7 +66,7 @@ export async function listRoomSearchItems(
         eq(collectionItem.status, "active"),
       ),
     )
-    .orderBy(asc(collectionItem.dataSourceId), asc(collectionItem.nodeId));
+    .orderBy(asc(collectionItem.dataSourceId), asc(collectionItem.nodeId), asc(collectionItem.collectionId));
 }
 
 /** #250: whether any Collection is linked to the Room now: the run offers its search only then. */

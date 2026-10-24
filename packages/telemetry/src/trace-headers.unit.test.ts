@@ -1,4 +1,12 @@
-import { context, propagation, type SpanContext, trace } from "@opentelemetry/api";
+import {
+  context,
+  createTraceState,
+  propagation,
+  ROOT_CONTEXT,
+  type SpanContext,
+  TraceFlags,
+  trace,
+} from "@opentelemetry/api";
 import { InMemorySpanExporter, NodeTracerProvider, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { expect, it } from "vitest";
 import { inRun, traceHeaders } from "./telemetry.ts";
@@ -46,4 +54,24 @@ it("outside a run, the headers carry the active span only", () => {
 // fails if: with no span active, as when the telemetry is off, the call sends a trace or a baggage
 it("without an active span, there are no headers", () => {
   expect(traceHeaders()).toEqual({});
+});
+
+// fails if: a call made in a trace whose context holds a `tracestate`, free text of whoever started the trace, passes it
+// on to the Core, or leaves the trace with it (#360, ADR-0014)
+it("in a trace with a tracestate, the headers carry the active span and the run's id, and no tracestate", () => {
+  const caller = trace.setSpanContext(ROOT_CONTEXT, {
+    traceId: "0af7651916cd43dd8448eb211c80319c",
+    spanId: "b7ad6b7169203331",
+    traceFlags: TraceFlags.SAMPLED,
+    isRemote: true,
+    traceState: createTraceState(`vendor=${canary}`),
+  });
+
+  const { headers, span } = context.with(caller, () => inRun(RUN, insideASpan));
+
+  expect(span.traceId).toBe("0af7651916cd43dd8448eb211c80319c");
+  expect(headers).toEqual({
+    traceparent: `00-0af7651916cd43dd8448eb211c80319c-${span.spanId}-01`,
+    baggage: `agora.run.id=${RUN}`,
+  });
 });

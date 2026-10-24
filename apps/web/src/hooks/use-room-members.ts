@@ -1,4 +1,4 @@
-import type { AgentResponse, MeResponse, RoomEvent, RoomResponse } from "@agora/contracts";
+import type { AgentResponse, MeResponse, RoomCandidatesResponse, RoomEvent, RoomResponse } from "@agora/contracts";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { MemberAction } from "@/components/agora/member-row.tsx";
 import {
@@ -9,12 +9,18 @@ import {
   changeMemberRole,
   fetchAgents,
   fetchRoomCandidates,
+  fetchRoomCollections,
   removeRoomAgent,
   removeRoomMember,
+  requestRoomAccess,
 } from "@/lib/api.ts";
 import { agentsAfter, membersAfter, type OpenedMember } from "@/lib/room-members.ts";
 
 type Member = RoomResponse["members"][number];
+/** What "Add people" lists (#309): who can be added, and the Collections the Room requires to join it, by name. */
+export type Candidates = { people: RoomCandidatesResponse["people"]; requirement: string[] };
+/** Why a person was not added: the message to show, or the Collections they lost access to after being chosen. */
+export type AddFailure = string | { missing: RoomCandidatesResponse["people"][number]["missingCollections"] };
 type Agent = RoomResponse["agents"][number];
 /** The Room as opened; one read before #17 has no agents, and one before #310 no member status. */
 type OpenedRoom = Omit<RoomResponse, "agents" | "members"> & { agents?: Agent[]; members: OpenedMember[] };
@@ -61,9 +67,16 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   const failureOf = (failure: Exclude<ApiFailure, "unauthenticated"> | "not_found") =>
     failure === "not_found" ? "Room not found." : failureText(failure);
 
-  const loadCandidates = useCallback(async () => {
-    const result = await fetchRoomCandidates(client, room.id);
-    if (result.ok) return result.value.people;
+  const loadCandidates = useCallback(async (): Promise<Candidates | string> => {
+    // The requirement is only context for the list: without it, the dialog lists the people and states no rule.
+    const [result, collections] = await Promise.all([
+      fetchRoomCandidates(client, room.id),
+      fetchRoomCollections(client, room.id),
+    ]);
+    if (result.ok) {
+      const requirement = collections.ok ? collections.value.collections.map((collection) => collection.name) : [];
+      return { people: result.value.people, requirement };
+    }
     if (result.failure === "refused") return result.message;
     if (result.failure === "unauthenticated") {
       signedOutRef.current();
@@ -90,12 +103,16 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     return result;
   }
 
-  /** Adds one person; resolves with what to show when they were not added, or `null`. */
-  async function addPerson(userId: string): Promise<string | null> {
+  /** Adds one person; resolves with why they were not added, or `null`. */
+  async function addPerson(userId: string): Promise<AddFailure | null> {
     const result = await attempt(`add:${userId}`, (eventId) => addRoomMember(client, room.id, { eventId, userId }));
     if (result.ok) {
       log.record(result.value);
       return null;
+    }
+    // #303: the person lost access to a Collection of the Room after being chosen; the dialog names it.
+    if (result.failure === "refused" && result.code === "missing_access" && result.collections) {
+      return { missing: result.collections };
     }
     if (result.failure === "refused") return result.message;
     if (result.failure === "unauthenticated") {
@@ -103,6 +120,24 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
       return null;
     }
     return failureOf(result.failure);
+  }
+
+  /**
+   * "Request access" (#303, #309): emails the Owners for the person's access to the Collections the Room requires;
+   * resolves with those Collections, or the message to show. A request left without an answer is sent again with its
+   * `eventId`, so the Owners get one email.
+   */
+  async function requestAccess(userId: string): Promise<{ requested: string[] } | string> {
+    const result = await attempt(`request:${userId}`, (eventId) =>
+      requestRoomAccess(client, room.id, { eventId, userId }),
+    );
+    if (result.ok) return { requested: result.value.collections.map((collection) => collection.name) };
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return "Your session ended.";
+    }
+    return failureText(result.failure);
   }
 
   /** "Add agent" (#17): the catalog's active agents not in the Room, or the message to show. */
@@ -240,6 +275,7 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     confirmError,
     loadCandidates,
     addPerson,
+    requestAccess,
     act,
     confirm,
     cancelConfirm: () => setConfirming(null),

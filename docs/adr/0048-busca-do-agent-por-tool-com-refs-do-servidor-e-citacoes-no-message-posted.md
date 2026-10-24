@@ -1,6 +1,6 @@
 # ADR-0048: O agent busca nas Collections da Room pela tool `search_library`, cada trecho volta com uma ref do servidor, e as refs marcadas viram citações no `message.posted`
 
-Status: proposta
+Status: proposta; emendada (ADR-0059)
 Data: 2026-10-19
 Origem: #250. Emendado pela #285 (2026-10-20): o estado da citação lido na hora e o local do documento; e pela #319 (2026-10-23): quantos trechos por modelo, recorte de tempo, data e local em cada trecho. Aplica o épico #2 ("Decisões já tomadas": só a tool `search_library`; citação como a Dust faz com o Notion, D15), os ADRs 0034 a 0038 (run, post retido, limites, telemetria), o ADR-0042 (filtro obrigatório no Core) e o ADR-0047 (Collections da Room).
 
@@ -56,6 +56,7 @@ O agent decide o que buscar e só alcança o índice por tools (#2). A porta `Ag
 - #319: cada busca põe até 32 trechos no contexto do modelo, quatro vezes os 8 de antes, e custa mais por chamada; o limite de custo do run continua valendo.
 - #319: os pontos gravados no Qdrant antes da #319 não têm a data; uma busca com recorte de tempo não os encontra até a próxima escrita do documento (o ciclo do sync, ou a carga de novo). Sem recorte, nada muda para eles. Não há produção com dados ainda; se houver antes do deploy, uma nova carga das Connections preenche.
 - Proibido: busca sem recorte; consulta, título ou trecho em log, span ou métrica; citação que não venha de uma ref recebida pelo run.
+- Emenda do ADR-0059 (#307): o filtro do Core deixa de ser a única barreira. Cada trecho volta com os ids de que o documento descende (`parents`), é rotulado com as Collections da Room que o cobrem, lidas com a versão das permissões numa só transação, e o que nenhuma cobre não chega ao modelo, que lê um aviso fixo. As Collections das citações ficam em `run.origin_collection_ids`, e não na citação do `message.posted`.
 
 ## Como é conferido
 

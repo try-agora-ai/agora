@@ -248,3 +248,31 @@ async fn a_chunk_carries_the_titles_of_the_ancestors_of_its_document() {
     assert_eq!(body["chunks"][0]["document_id"], json!("page"));
     assert_eq!(body["chunks"][0]["path"], json!(["Title of root", "Title of folder"]));
 }
+
+// fails if: a chunk does not say which nodes its document descends from, so the Platform cannot tell which of a
+// Room's Collections, chosen by node, cover it (#307, G2)
+#[tokio::test]
+async fn a_chunk_carries_the_ids_its_document_descends_from() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let source = core.data_source(&ws, "connection").await;
+    core.upsert(
+        &ws,
+        &source,
+        "page",
+        &["page", "folder", "gone", "root"],
+        "The quarterly roadmap puts the launch in March.",
+    )
+    .await;
+
+    let (status, body) = core
+        .post(
+            "/v1/search",
+            &json!({ "query": "quarterly roadmap", "top_k": 5,
+                     "filter": { "workspace_id": ws, "slices": [{ "data_source_id": source }] } }),
+        )
+        .await;
+
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["chunks"][0]["parents"], json!(["page", "folder", "gone", "root"]));
+}

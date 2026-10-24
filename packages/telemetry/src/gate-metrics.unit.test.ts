@@ -2,7 +2,7 @@ import { metrics } from "@opentelemetry/api";
 import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import { InMemorySpanExporter, NodeTracerProvider, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { expect, it } from "vitest";
-import { markGateDecision } from "./gate-metrics.ts";
+import { countDroppedToolResults, markGateDecision } from "./gate-metrics.ts";
 
 class TestReader extends MetricReader {
   protected override onForceFlush(): Promise<void> {
@@ -56,5 +56,16 @@ it("each decision of the gate is counted by decision, and the post's span says i
   expect(await points()).toEqual([
     { name: "agora.gate.decision.count", attributes: { "agora.gate.decision": "redone" }, value: 2 },
     { name: "agora.gate.decision.count", attributes: { "agora.gate.decision": "released" }, value: 1 },
+  ]);
+});
+
+// fails if: the chunks G2 left out are not counted by tool, or a search that left none out adds a point (#307)
+it("the results the gate left out of a tool's call are counted by tool", async () => {
+  countDroppedToolResults("search_library", 2);
+  countDroppedToolResults("search_library", 0);
+  countDroppedToolResults("search_library", 1);
+
+  expect((await points()).filter((point) => point.name === "agora.gate.tool_result.dropped")).toEqual([
+    { name: "agora.gate.tool_result.dropped", attributes: { "gen_ai.tool.name": "search_library" }, value: 3 },
   ]);
 });

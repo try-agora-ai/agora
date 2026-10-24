@@ -64,6 +64,9 @@ export const run = pgTable(
     // #305, G0: the version of the Room's permissions (`room.permissions_version`) the run's current generation began
     // with, written again at each one. Empty for the runs begun before #305, which the gate releases as before.
     permissionsVersion: integer("permissions_version"),
+    // #307: the Room's Collections the chunks its posted reply cites came from (G2's labels), written with the post.
+    // Empty for a run that posted nothing, posted before #307, or whose sources were generated before it.
+    originCollectionIds: uuid("origin_collection_ids").array(),
   },
   (table) => [
     foreignKey({

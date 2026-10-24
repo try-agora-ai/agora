@@ -81,6 +81,7 @@ impl Core {
                     chunk_offset: hit.chunk_offset,
                     updated_at_ms: document.updated_at_ms,
                     path: document.path.clone(),
+                    parents: document.parents.clone(),
                 })
             })
             .collect();
