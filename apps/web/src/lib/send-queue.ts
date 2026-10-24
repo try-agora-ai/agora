@@ -189,13 +189,17 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
       publish([]);
     },
     /** These messages are in the log of the Room: they stop being sent. */
-    confirm(eventIds: string[]) {
-      const confirmed = new Set(eventIds);
-      const head = outgoing[0];
-      const rest = outgoing.filter((message) => !confirmed.has(message.eventId));
-      if (rest.length === outgoing.length) return;
-      publish(rest);
-      if (head && confirmed.has(head.eventId)) resume();
-    },
+    confirm: remove,
+    /** #310: these messages were written without access to the Room: they go, and the ones behind them are sent. */
+    drop: remove,
   };
+
+  function remove(eventIds: string[]) {
+    const removed = new Set(eventIds);
+    const head = outgoing[0];
+    const rest = outgoing.filter((message) => !removed.has(message.eventId));
+    if (rest.length === outgoing.length) return;
+    publish(rest);
+    if (head && removed.has(head.eventId)) resume();
+  }
 }

@@ -298,6 +298,119 @@ it("the stream ending with suspended drops what was written in the Room, and it 
   expect(screen.queryByText("Sending…")).toBeNull();
 });
 
+/** What the person wrote, as the API stored it: the reply to their send. */
+const stored = (seq: number, eventId: string, text: string) => ({
+  status: 201,
+  body: {
+    seq,
+    eventId,
+    type: "message.posted",
+    author: { type: "user", id: USER.id },
+    payload: { text },
+    createdAt: "2026-10-24T10:00:00.000Z",
+  },
+});
+const postedTexts = (bodies: unknown[]) =>
+  bodies.flatMap((body) => (body && typeof body === "object" && "text" in body ? [body.text] : []));
+/** The eventId of the last send of `text`, for the reply that stores it. */
+const postedEventId = (bodies: unknown[], text: string) =>
+  bodies
+    .flatMap((body) =>
+      body && typeof body === "object" && "text" in body && body.text === text && "eventId" in body
+        ? [String(body.eventId)]
+        : [],
+    )
+    .at(-1) ?? "";
+
+// fails if: the late 404 of a message sent before the suspension drops what the person wrote after access came back,
+// so the new message disappears and is never sent (#3, P5)
+it("a late 404 to a message sent before the suspension keeps what was written after access came back, and sends it", async () => {
+  const before = Promise.withResolvers<{ status: number; body: unknown }>();
+  const after = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api, live } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": [ROOMS, DESIGN_TEAM_BACK],
+      [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
+      [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
+      [`POST /api/rooms/${ROOM_A.id}/messages`]: [before.promise, after.promise],
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
+  fireEvent.keyDown(composer, { key: "Enter" });
+  expect(await screen.findByText("Draft before the suspension")).toBeVisible();
+  act(() => source.emit("room.ended", { roomId: ROOM_A.id, reason: "suspended" }));
+  await expectNoAccess("Product launch");
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  const back = await screen.findByRole("textbox", { name: "Message" });
+  fireEvent.change(back, { target: { value: "Written after access came back" } });
+  fireEvent.keyDown(back, { key: "Enter" });
+  expect(await screen.findByText("Written after access came back")).toBeVisible();
+
+  await act(async () => before.resolve(NOT_FOUND));
+
+  expect(screen.getByText("Written after access came back")).toBeVisible();
+  await waitFor(() =>
+    expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written after access came back"]),
+  );
+  const eventId = postedEventId(api.bodies, "Written after access came back");
+  await act(async () => after.resolve(stored(1, eventId, "Written after access came back")));
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+  expect(screen.getByText("Written after access came back")).toBeVisible();
+  expect(screen.queryByText("Draft before the suspension")).toBeNull();
+});
+
+// fails if: when this tab never learned of the suspension, the late 404 of a message sent before it drops what the
+// person wrote after opening the Room again with access, still waiting behind it in the same queue (#3, P5)
+it("a late 404 to a message sent while another Room was open keeps what was written after the Room opened again", async () => {
+  const before = Promise.withResolvers<{ status: number; body: unknown }>();
+  const after = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": [ROOMS, ROOMS, ROOMS],
+      [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
+      [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+      [`POST /api/rooms/${ROOM_A.id}/messages`]: [before.promise, after.promise],
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
+  fireEvent.keyDown(composer, { key: "Enter" });
+  expect(await screen.findByText("Draft before the suspension")).toBeVisible();
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Design team" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Product launch" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
+  const back = screen.getByRole("textbox", { name: "Message" });
+  fireEvent.change(back, { target: { value: "Written after the Room opened again" } });
+  fireEvent.keyDown(back, { key: "Enter" });
+  expect(await screen.findByText("Written after the Room opened again")).toBeVisible();
+
+  await act(async () => before.resolve(NOT_FOUND));
+
+  expect(screen.queryByText("Draft before the suspension")).toBeNull();
+  expect(screen.getByText("Written after the Room opened again")).toBeVisible();
+  await waitFor(() =>
+    expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written after the Room opened again"]),
+  );
+  const eventId = postedEventId(api.bodies, "Written after the Room opened again");
+  await act(async () => after.resolve(stored(1, eventId, "Written after the Room opened again")));
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+  expect(screen.getByText("Written after the Room opened again")).toBeVisible();
+});
+
 // fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
 it("choosing a Room opens its empty conversation with the name in the header and the composer ready", async () => {
   const { api } = renderApp({

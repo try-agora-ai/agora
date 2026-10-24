@@ -19,11 +19,16 @@ function createOutbox(first: OutboxView) {
   let view = first;
   let shown = true;
   let outgoing: Outgoing[] = [];
+  // #310: each time the Room's log answers, access is held: what is written from then on is of a new access period.
+  let period = 0;
+  const writtenIn = new Map<string, number>();
   const queue = createSendQueue({
     // While the Room is closed, it keeps sending with how the last open view sent.
     send: (eventId, text, mentions) => view.send(eventId, text, mentions),
     onChange: (next) => {
       outgoing = next;
+      const left = new Set(next.map((message) => message.eventId));
+      for (const eventId of writtenIn.keys()) if (!left.has(eventId)) writtenIn.delete(eventId);
       if (shown) view.onChange(next);
     },
     onSent: (event) => {
@@ -34,7 +39,25 @@ function createOutbox(first: OutboxView) {
     },
   });
   return {
-    queue,
+    queue: {
+      ...queue,
+      add(text: string, mentions?: MessageMentions): string {
+        const eventId = queue.add(text, mentions);
+        writtenIn.set(eventId, period);
+        return eventId;
+      },
+    },
+    accessHeld() {
+      period += 1;
+    },
+    /** The messages written in the access period of `eventId` or before it; none when it is not in this queue. */
+    writtenUpTo(eventId: string): string[] {
+      const last = writtenIn.get(eventId);
+      if (last === undefined) return [];
+      return outgoing
+        .filter((message) => (writtenIn.get(message.eventId) ?? last) <= last)
+        .map((message) => message.eventId);
+    },
     show(next: OutboxView) {
       view = next;
       shown = true;
@@ -64,7 +87,7 @@ export function openOutbox(client: ApiClient, roomId: string, view: OutboxView) 
     rooms.set(roomId, outbox);
   }
   const opened = outbox;
-  return { queue: opened.queue, close: () => opened.hide(view) };
+  return { queue: opened.queue, accessHeld: opened.accessHeld, close: () => opened.hide(view) };
 }
 
 /**
@@ -75,4 +98,14 @@ export function forgetOutbox(client: ApiClient, roomId: string) {
   const rooms = outboxes.get(client);
   rooms?.get(roomId)?.queue.discard();
   rooms?.delete(roomId);
+}
+
+/**
+ * #310: the Room answered 404 to `eventId`: the person had no access when it was sent. It goes, with what was written
+ * in the same access period or before it; what was written after access came back stays and is sent. A late answer
+ * to a message of a queue already forgotten finds nothing here and drops nothing.
+ */
+export function forgetWrittenUpTo(client: ApiClient, roomId: string, eventId: string) {
+  const outbox = outboxes.get(client)?.get(roomId);
+  outbox?.queue.drop(outbox.writtenUpTo(eventId));
 }

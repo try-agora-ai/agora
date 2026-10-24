@@ -8,7 +8,7 @@ import {
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
-import { forgetOutbox, openOutbox } from "@/lib/outbox.ts";
+import { forgetWrittenUpTo, openOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
 import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
@@ -125,7 +125,11 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     });
     syncOfRoom.current = sync;
     // The queue outlives this view: what is still being sent goes on while another Room is open (#13).
-    const { queue, close: closeOutbox } = openOutbox(client, roomId, {
+    const {
+      queue,
+      accessHeld,
+      close: closeOutbox,
+    } = openOutbox(client, roomId, {
       send: async (eventId, text, mentions): Promise<SendAttempt> => {
         const result = await postMessage(client, roomId, { eventId, text, ...mentions });
         if (result.ok) return { kind: "sent", event: result.value };
@@ -141,9 +145,10 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
             callbacks.current.onSignedOut();
             return { kind: "stop" };
           case "not_found":
-            // #310 (#3, P5): the person is no longer in the Room, removed or suspended. What they wrote goes with it,
-            // here or while another Room is open, so it neither shows again nor is sent if the Room opens once more.
-            forgetOutbox(client, roomId);
+            // #310 (#3, P5): the person is no longer in the Room, removed or suspended. What they wrote until then goes
+            // with it, here or while another Room is open, so it neither shows again nor is sent if the Room opens
+            // once more; what they wrote after access came back stays, so a late 404 does not take it.
+            forgetWrittenUpTo(client, roomId, eventId);
             return { kind: "stop" };
           default:
             return result satisfies never;
@@ -174,6 +179,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
         if (message !== null) setHistory({ kind: "failed", message });
         return;
       }
+      accessHeld();
       addEvents(result.value.events);
       sync.start(result.value.lastSeq);
       setHistory({ kind: "loaded" });
