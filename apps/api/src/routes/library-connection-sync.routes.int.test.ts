@@ -114,6 +114,8 @@ it("an Owner lists the roots, selects one and reads the sync it started", async 
     finishedAt: null,
     errorCode: null,
     needsReconnectingSince: null,
+    delayedCode: null,
+    delayedSince: null,
   };
   expect(selected).toEqual(syncing);
   expect(read).toEqual(syncing);
@@ -414,6 +416,25 @@ it("an Owner reads the cut and the skipped of a Connection, named by the Core, p
   });
   expect(skipped).toEqual({ documents: [], nextCursor: null });
   expect([refused.code, refusedMissing.code, elsewhere.code]).toEqual(["forbidden", "forbidden", "not_found"]);
+});
+
+// fails if: a delayed sync (#317) reads as one nothing delays, or without since when
+it("a delayed sync says why, as a code, and since when", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const connection = await connectNotion(app, deps, owner.session);
+  await expectJson(await roots(app, owner.session, connection), 200, ConnectionRootListResponse);
+  await expectJson(await select(app, owner.session, connection, [handbook.id]), 202, ConnectionSyncResponse);
+  deps.librarySources.delaySync(
+    fromPublicId("connection", connection) ?? "",
+    "notion_unavailable",
+    new Date("2026-10-24T10:00:00.000Z"),
+  );
+
+  const read = await expectJson(await sync(app, owner.session, connection), 200, ConnectionSyncResponse);
+
+  expect(read).toMatchObject({ delayedCode: "notion_unavailable", delayedSince: "2026-10-24T10:00:00.000Z" });
 });
 
 // fails if: a Connection that needs reconnecting does not say since when (#298)

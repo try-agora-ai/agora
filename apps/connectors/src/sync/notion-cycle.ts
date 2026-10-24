@@ -1,11 +1,13 @@
 import { toPublicId } from "@agora/contracts";
 import { uuidv7 } from "@agora/domain/ids";
+import { notionNode } from "../db/schema.ts";
 import type { Deps } from "../deps.ts";
 import { childParents, pageNodeId, parentOf } from "../notion/parents.ts";
 import { resolve } from "../notion/read.ts";
 import { type NotionApi, NotionApiError, type NotionPage } from "../ports/notion-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import { syncWorkflowId } from "../queues.ts";
+import { FAILED_FOR_NOW } from "../upserts/upserts.ts";
 import { pausedFor } from "./connection-state.ts";
 import { notionFor, notionInterruption, type SyncFailure } from "./notion-sync.ts";
 import {
@@ -15,6 +17,7 @@ import {
   lockSyncOwner,
   type NodeToSync,
   nodesByNodeId,
+  requeueFailedWrites,
   requeueNodes,
 } from "./sync.repo.ts";
 import { ConnectorMoved, syncRead } from "./watched-api.ts";
@@ -118,6 +121,8 @@ export async function findNotionChanges(
       ids: () => uuidv7(now),
       items: changes,
     });
+    // #317: a page whose upsert failed with the Core down is read again, as one edited.
+    await requeueFailedWrites(tx, notionNode, input, FAILED_FOR_NOW);
     await advanceChangesSince(tx, input.workspaceId, input.connectorId, startedAt);
     return true;
   });

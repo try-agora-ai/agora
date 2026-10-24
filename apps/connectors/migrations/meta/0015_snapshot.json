@@ -1,5 +1,5 @@
 {
-  "id": "acd513f2-c38f-4e35-9a14-ab4593822521",
+  "id": "1cb4ac6a-cfb5-44d0-abfa-444338236972",
   "prevId": "b5904e79-fa49-4aad-91df-bcf8936963c9",
   "version": "7",
   "dialect": "postgresql",
@@ -75,6 +75,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "sync_delayed_code": {
+          "name": "sync_delayed_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sync_delayed_since": {
+          "name": "sync_delayed_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "changes_since": {
           "name": "changes_since",
           "type": "timestamp with time zone",
@@ -130,19 +142,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'active'"
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -160,14 +159,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "connector_status_check": {
-          "name": "connector_status_check",
-          "value": "\"connector\".\"status\" in ('active', 'removed')"
-        },
-        "connector_removed_at_check": {
-          "name": "connector_removed_at_check",
-          "value": "(\"connector\".\"status\" = 'removed') = (\"connector\".\"removed_at\" is not null)"
-        },
         "connector_provider_check": {
           "name": "connector_provider_check",
           "value": "\"connector\".\"provider\" in ('notion', 'google_drive')"
@@ -191,6 +182,10 @@
         "connector_sync_error_check": {
           "name": "connector_sync_error_check",
           "value": "(\"connector\".\"sync_status\" = 'error') = (\"connector\".\"sync_error_code\" is not null)"
+        },
+        "connector_sync_delayed_check": {
+          "name": "connector_sync_delayed_check",
+          "value": "(\"connector\".\"sync_delayed_code\" is null) = (\"connector\".\"sync_delayed_since\" is null) and (\"connector\".\"sync_delayed_code\" is null or \"connector\".\"sync_status\" in ('syncing', 'synced'))"
         }
       },
       "isRLSEnabled": false
@@ -1033,19 +1028,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'active'"
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -1098,14 +1080,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "uploaded_file_status_check": {
-          "name": "uploaded_file_status_check",
-          "value": "\"uploaded_file\".\"status\" in ('active', 'removed')"
-        },
-        "uploaded_file_removed_at_check": {
-          "name": "uploaded_file_removed_at_check",
-          "value": "(\"uploaded_file\".\"status\" = 'removed') = (\"uploaded_file\".\"removed_at\" is not null)"
-        },
         "uploaded_file_kind_check": {
           "name": "uploaded_file_kind_check",
           "value": "\"uploaded_file\".\"kind\" in ('md', 'txt', 'pdf', 'docx', 'pptx', 'csv')"

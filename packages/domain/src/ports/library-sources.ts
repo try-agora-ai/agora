@@ -66,6 +66,9 @@ export type SourceSync = {
   startedAt: Date | null;
   finishedAt: Date | null;
   errorCode: string | null;
+  /** #317: why the sync is delayed by a failure that may resolve itself, and since when; null while nothing delays it. */
+  delayedCode: string | null;
+  delayedSince: Date | null;
 };
 
 /** The source did not answer, or refused the Connection's credential. */

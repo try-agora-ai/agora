@@ -60,6 +60,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@temporalio/common": "catalog:",
         "@temporalio/testing": "catalog:",
         "@types/node": "catalog:",
         "@types/pg": "catalog:",

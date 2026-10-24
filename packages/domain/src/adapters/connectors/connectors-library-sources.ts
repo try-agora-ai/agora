@@ -47,6 +47,8 @@ const toSourceSync = (sync: SyncResponse): SourceSync => ({
   finishedAt: sync.finished_at === null ? null : new Date(sync.finished_at),
   errorCode: sync.error_code,
   needsReconnectingSince: sync.needs_reconnecting_since === null ? null : new Date(sync.needs_reconnecting_since),
+  delayedCode: sync.delayed_code,
+  delayedSince: sync.delayed_since === null ? null : new Date(sync.delayed_since),
 });
 
 /** The roots the Connectors answered, in the domain's form, or the source unavailable they told. */

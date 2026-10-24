@@ -74,6 +74,8 @@ const toSyncResponse = (sync: SyncView): z.infer<typeof ConnectorsContract.SyncR
   finished_at: sync.finishedAt?.toISOString() ?? null,
   error_code: sync.errorCode,
   needs_reconnecting_since: sync.needsReconnectingSince?.toISOString() ?? null,
+  delayed_code: sync.delayedCode,
+  delayed_since: sync.delayedSince?.toISOString() ?? null,
 });
 
 const toRootListResponse = (list: RootList): z.infer<typeof ConnectorsContract.RootListResponse> => ({

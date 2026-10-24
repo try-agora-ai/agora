@@ -31,6 +31,8 @@ export class FakeCore {
   readonly extracted: { kind: string; bytes: Buffer }[] = [];
   readonly #extractions: ExtractAnswer[] = [];
   readonly #failures: number[] = [];
+  /** #317: every upsert answers 503, as the Core down does, until the test brings it back. */
+  #upsertsDown = false;
   readonly #token: string;
   readonly #maxTextBytes: number;
   readonly #readsFiles: boolean;
@@ -93,6 +95,21 @@ export class FakeCore {
     return this;
   }
 
+  /**
+   * #317: from now on every upsert answers 503, as the Core down does, until `upsertsBack`. Only the upserts: a sync
+   * that reads a file through the extraction, or takes a document out, still reaches the Core.
+   */
+  upsertsDown(): this {
+    this.#upsertsDown = true;
+    return this;
+  }
+
+  /** #317: the upserts reach the Core again. */
+  upsertsBack(): this {
+    this.#upsertsDown = false;
+    return this;
+  }
+
   async close(): Promise<void> {
     this.#server.closeAllConnections();
     this.#server.close();
@@ -118,6 +135,7 @@ export class FakeCore {
     if (request.headers.authorization !== `Bearer ${this.#token}`) {
       return problem(response, 401, "unauthorized", "Unauthorized");
     }
+    if (this.#upsertsDown) return problem(response, 503, "internal", "Internal error");
     const failure = this.#failures.shift();
     if (failure !== undefined) return problem(response, failure, "internal", "Internal error");
     // The Core's ceiling for a body (`MAX_BODY_BYTES` of rust/crates/core/src/http.rs), which axum answers in plain text.

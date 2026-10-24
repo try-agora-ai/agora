@@ -37,6 +37,8 @@ export class FakeLibrarySources implements LibrarySources {
   /** The Connections whose reconnection reached the Connectors (#255), in order. */
   readonly reconnections: Array<{ workspaceId: string; connectionId: string; accountChanged: boolean }> = [];
   private readonly needingReconnection = new Map<string, { reason: ReconnectReason; since: Date | null }>();
+  /** #317: the syncs the Connectors delayed, by Connection. */
+  private readonly delays = new Map<string, { delayedCode: string; delayedSince: Date }>();
   private readonly children = new Map<string, SourceChild[]>();
   /** #298: the cut and skipped documents of each Connection, each with the cursor that pages after it. */
   private readonly documents = new Map<string, Array<SourceDocument & { cursor: string }>>();
@@ -117,6 +119,11 @@ export class FakeLibrarySources implements LibrarySources {
    */
   needReconnecting(connectionId: string, reason: ReconnectReason, since: Date | null = null): void {
     this.needingReconnection.set(connectionId, { reason, since });
+  }
+
+  /** #317: the Connectors delayed the Connection's sync, for `code`, since `since`. */
+  delaySync(connectionId: string, code: string, since: Date): void {
+    this.delays.set(connectionId, { delayedCode: code, delayedSince: since });
   }
 
   /** #298: what the source shows under the node `nodeId` of the Connection, from now on. */
@@ -269,6 +276,8 @@ export class FakeLibrarySources implements LibrarySources {
       startedAt: new Date("2026-01-01T00:00:00.000Z"),
       finishedAt: null,
       errorCode: null,
+      delayedCode: null,
+      delayedSince: null,
     };
     this.syncs.set(connectionId, sync);
     return ok(sync);
@@ -280,7 +289,7 @@ export class FakeLibrarySources implements LibrarySources {
     );
     if (!connector) return undefined;
     const known = this.syncs.get(connectionId);
-    if (known) return { ...known, ...this.stateOf(connectionId) };
+    if (known) return { ...known, ...this.stateOf(connectionId), ...this.delays.get(connectionId) };
     return {
       ...this.stateOf(connectionId),
       status: "not_started",
@@ -292,6 +301,8 @@ export class FakeLibrarySources implements LibrarySources {
       startedAt: null,
       finishedAt: null,
       errorCode: null,
+      delayedCode: null,
+      delayedSince: null,
     };
   }
 

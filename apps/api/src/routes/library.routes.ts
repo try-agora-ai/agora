@@ -144,6 +144,8 @@ const toSyncDto = (sync: SourceSync): ConnectionSyncResponse => ({
   finishedAt: sync.finishedAt?.toISOString() ?? null,
   errorCode: sync.errorCode,
   needsReconnectingSince: sync.needsReconnectingSince?.toISOString() ?? null,
+  delayedCode: sync.delayedCode,
+  delayedSince: sync.delayedSince?.toISOString() ?? null,
 });
 
 /** The bare id of the Connection of the route; the schema already checked its prefix. */
