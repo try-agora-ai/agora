@@ -899,6 +899,38 @@ export const startReconnection = (client: ApiClient, connectionId: string) =>
     [403, 404, 503],
   );
 
+/** #316: a removal refused because Collections linked to Rooms use what it would remove; `null` when the API did not say. */
+export type InUse = { ok: false; failure: "in_use"; roomCount: number | null; collectionCount: number | null };
+
+/** #316: a removal from the Library: done (204), in use (409 `source_in_use`), or refused with the API's code. */
+async function removal(request: () => Promise<Response>): Promise<ApiResult<null> | Refused | InUse> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 409) {
+    const body: unknown = await res.json().catch(() => undefined);
+    const problem = Problem.safeParse(body);
+    if (problem.success && problem.data.code === "source_in_use") {
+      const { roomCount = null, collectionCount = null } = problem.data;
+      return { ok: false, failure: "in_use", roomCount, collectionCount };
+    }
+    return refusalOf(body);
+  }
+  if ([403, 404, 503].includes(res.status)) return refusedWithCode(res);
+  return noContent(res);
+}
+
+/** #316: an Owner removes a Connection: its sync stops and what it synced leaves the search. */
+export const removeConnection = (client: ApiClient, connectionId: string) =>
+  removal(() => client.library.connections[":connectionId"].$delete({ param: { connectionId } }));
+
+/** #316: an Owner removes a file sent: it leaves the search and the list. */
+export const removeLibraryFile = (client: ApiClient, fileId: string) =>
+  removal(() => client.library.files[":fileId"].$delete({ param: { fileId } }));
+
 /** Library → Files (#246): the files sent to the Library, the newest first; only for Owners. */
 export const fetchLibraryFiles = (client: ApiClient) =>
   read(() => client.library.files.$get(), 200, LibraryFileListResponse);

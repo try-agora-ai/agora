@@ -640,7 +640,7 @@ model {
 
       ingest = modulo 'Ingestion' {
         #rust #v1 #fork-dust #e2 #construindo
-        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042). Grava os trechos da revisão nova no Qdrant, publica a linha e a versão numa transação do Postgres e só então apaga as outras revisões; a busca só devolve trechos da revisão publicada, e a escrita seguinte repara o que uma falha deixou (#323). A remoção registra a limpeza do índice no mesmo comando que marca o documento e só a encerra quando o Qdrant confirma; a escrita seguinte do documento termina a que uma falha deixou (#324).'
+        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042). Grava os trechos da revisão nova no Qdrant, publica a linha e a versão numa transação do Postgres e só então apaga as outras revisões; a busca só devolve trechos da revisão publicada, e a escrita seguinte repara o que uma falha deixou (#323). A remoção registra a limpeza do índice no mesmo comando que marca o documento e só a encerra quando o Qdrant confirma; a escrita seguinte do documento termina a que uma falha deixou (#324). Remove o data source de uma Connection removida com cada documento, e daí em diante recusa escrita nele e não o lista nem o busca (#316, ADR-0060).'
       }
 
       index = modulo 'Library Index' {
@@ -814,9 +814,11 @@ model {
   agora.api.library -> agora.core.index 'confere quais documentos citados nas respostas ainda estão no índice, uma vez por data source, na hora da leitura (#285, ADR-0048)'
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.oauth 'reconexão: troca o código na credencial da Connection, com a mesma conta no Notion, e marca inválida pela versão a de um Owner rebaixado (#255, ADR-0051)'
+  agora.api.library -> agora.oauth 'retira a credencial de uma Connection que um Owner removeu, depois dos Connectors (#316, ADR-0060)'
   agora.api.library -> agora.connectors 'avisa que um Owner reconectou a Connection e lê se ela precisa de reconexão (#255, ADR-0051)'
   agora.api.library -> agora.connectors 'envia arquivos com quem enviou e lista o estado de cada um (HTTP interno, com token; ADR-0046, ADR-0058)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'
+  agora.api.library -> agora.connectors 'pede a remoção de uma Connection ou de um arquivo que um Owner removeu, fora da transação que marca e audita (#316, ADR-0060)'
   agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes guardadas e pede que sejam lidas de novo, lista os filhos de um nó, grava a seleção, lê o estado do sync e pagina os cortados e ignorados (HTTP interno, com token; ADR-0049, ADR-0058)'
   agora.web -> agora.blob 'abre o arquivo citado pelo endereço assinado por 5 minutos (ADR-0048)'
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
@@ -872,6 +874,7 @@ model {
   agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044); connector, seleção e lista de trabalho do sync (ADR-0049)'
   agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust), pela varredura do Notion (ADR-0049, #252) e pelos ciclos do Drive (ADR-0050, #254), com a versão de cada escrita (#288)'
   agora.connectors -> agora.core.ingest 'extrai o texto de PDF, DOCX, PPTX e CSV (síncrona, antes da fila; #249)'
+  agora.connectors -> agora.core.ingest 'remove o data source de uma Connection removida, com cada documento, e o documento de um arquivo removido, com versão (#316, ADR-0060)'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'
   agora.upsertQueue -[dados]-> agora.blob 'payload dos documentos'
   agora.connectors -[async]-> temporal 'inicia o workflow de sync de cada seleção e o de cada leitura das raízes do Notion, na task queue connectors (ADR-0049)'
