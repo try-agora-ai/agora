@@ -283,7 +283,8 @@ impl Core {
         }
         // Postgres first: from here on the search drops the document's chunks, even if Qdrant fails below, and the
         // cleanup of its chunks stays pending until Qdrant confirms it (#324).
-        let removed = store::mark_document_removed(conn, workspace, data_source, external_id).await?;
+        let removed =
+            store::mark_document_removed(conn, workspace, data_source, external_id, self.index.collection()).await?;
         // Kept even when there was no document: an older upsert that arrives after this removal stays out.
         if let Some(version) = request.version {
             store::record_document_version(conn, workspace, data_source, external_id, version).await?;
@@ -308,7 +309,9 @@ impl Core {
     ) -> Result<usize, CoreError> {
         let pending = store::pending_index_cleanups(conn, workspace, data_source, external_id).await?;
         for cleanup in &pending {
-            self.index.delete_document(workspace, cleanup.document_key).await?;
+            self.index
+                .delete_document(&cleanup.collection, workspace, cleanup.document_key)
+                .await?;
             store::finish_index_cleanup(conn, workspace, cleanup.id).await?;
             tracing::info!(
                 workspace_id = %workspace,

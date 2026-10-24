@@ -426,10 +426,16 @@ impl ChunkIndex {
         Ok(())
     }
 
-    pub async fn delete_document(&self, workspace: WorkspaceId, document_key: Uuid) -> Result<(), IndexError> {
+    /// #324: in `collection`, the one that holds the chunks, which after a change of model is not this index's.
+    pub async fn delete_document(
+        &self,
+        collection: &str,
+        workspace: WorkspaceId,
+        document_key: Uuid,
+    ) -> Result<(), IndexError> {
         self.client
             .delete_points(
-                DeletePointsBuilder::new(&self.collection)
+                DeletePointsBuilder::new(collection)
                     .points(Filter::must(Self::document(workspace, document_key)))
                     .wait(true),
             )

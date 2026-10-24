@@ -348,6 +348,17 @@ impl TestCore {
             .expect("delete the generations");
     }
 
+    /// How many cleanups of removed documents wait for Qdrant, in every workspace of the test's database (#324).
+    pub async fn pending_cleanups(&self) -> i64 {
+        let mut db = self.connect_as_admin().await;
+        let pending = sqlx::query_scalar("SELECT count(*) FROM pending_index_cleanup")
+            .fetch_one(&mut db)
+            .await
+            .expect("count the pending cleanups");
+        db.close().await.expect("close the connection");
+        pending
+    }
+
     /// Runs SQL on the test's database as the administrator, to break it on purpose.
     pub async fn execute_as_admin(&self, sql: &str) {
         let (server, _) = self.admin_url.rsplit_once('/').expect("admin URL");

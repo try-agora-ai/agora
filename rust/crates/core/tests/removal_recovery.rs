@@ -185,3 +185,72 @@ async fn the_recovery_of_a_removal_leaves_the_same_document_id_of_another_worksp
     assert_eq!(found, vec![chunk(theirs)]);
     assert_eq!(core.indexed_texts(&other).await, vec![chunk(theirs)]);
 }
+
+// fails if: the recovery deletes the chunks from the collection of the current model, and those of a removal that
+// failed under another model stay in the collection that holds them
+#[tokio::test]
+async fn a_removal_that_failed_before_a_change_of_model_is_cleaned_in_the_collection_that_holds_its_chunks() {
+    let qdrant = HeldDelete::start(&common::qdrant_url()).await;
+    let first = TestCore::start_through(&qdrant.url).await;
+    let ws = workspace();
+    let ds = first.data_source(&ws, "notion").await;
+    first.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+    qdrant.refuse();
+    let (failed, _) = first.post("/v1/documents/remove", &removal(&ws, &ds, 2)).await;
+
+    let second = first.restart_with_model("fake-v2").await;
+    let (repeated, body) = second.post("/v1/documents/remove", &removal(&ws, &ds, 2)).await;
+
+    assert_eq!((failed, repeated), (500, 200), "{body}");
+    assert_eq!(first.indexed_texts(&ws).await, Vec::<String>::new());
+    assert_eq!(second.pending_cleanups().await, 0);
+}
+
+// fails if: an upsert refused as older than a failed removal does not finish the cleanup the removal left
+#[tokio::test]
+async fn an_older_upsert_arriving_after_a_failed_removal_finishes_its_cleanup() {
+    let qdrant = HeldDelete::start(&common::qdrant_url()).await;
+    let core = TestCore::start_through(&qdrant.url).await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    core.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+    qdrant.refuse();
+    let (failed, _) = core.post("/v1/documents/remove", &removal(&ws, &ds, 3)).await;
+    qdrant.accept();
+
+    let (older, body) = core.post("/v1/documents", &page(&ws, &ds, C, 2)).await;
+
+    assert_eq!((failed, older), (500, 200), "{body}");
+    assert_eq!(body["superseded"], json!(true));
+    assert_eq!(core.indexed_texts(&ws).await, Vec::<String>::new());
+    assert_eq!(core.pending_cleanups().await, 0);
+}
+
+// fails if: a pending cleanup can name another workspace's document, which the recovery of that workspace would delete
+#[tokio::test]
+async fn a_pending_cleanup_cannot_point_to_the_document_of_another_workspace() {
+    let qdrant = HeldDelete::start(&common::qdrant_url()).await;
+    let core = TestCore::start_through(&qdrant.url).await;
+    let (ws, other) = (workspace(), workspace());
+    let ds = core.data_source(&ws, "notion").await;
+    let other_ds = core.data_source(&other, "notion").await;
+    core.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+    qdrant.refuse();
+    let (failed, _) = core.post("/v1/documents/remove", &removal(&ws, &ds, 2)).await;
+
+    let mut db = core.connect_as_admin().await;
+    // The ids without their prefix, as the database keeps them (ADR-0013).
+    let unprefixed = |id: &str| id.rsplit_once('_').expect("a prefixed id").1.to_string();
+    let moved = sqlx::query("UPDATE pending_index_cleanup SET workspace_id = $1::uuid, data_source_id = $2::uuid")
+        .bind(unprefixed(&other))
+        .bind(unprefixed(&other_ds))
+        .execute(&mut db)
+        .await;
+    sqlx::Connection::close(db).await.unwrap();
+
+    assert_eq!(failed, 500);
+    let code = moved
+        .err()
+        .and_then(|error| error.as_database_error().and_then(|e| e.code()).map(|c| c.into_owned()));
+    assert_eq!(code.as_deref(), Some("23503"), "a foreign key violation");
+}
