@@ -1,0 +1,3 @@
+ALTER TABLE "connector" ADD COLUMN "sync_delayed_code" text;--> statement-breakpoint
+ALTER TABLE "connector" ADD COLUMN "sync_delayed_since" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "connector" ADD CONSTRAINT "connector_sync_delayed_check" CHECK (("connector"."sync_delayed_code" is null) = ("connector"."sync_delayed_since" is null) and ("connector"."sync_delayed_code" is null or "connector"."sync_status" in ('syncing', 'synced')));

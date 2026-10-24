@@ -34,6 +34,8 @@ const NOT_STARTED: SourceSync = {
   startedAt: null,
   finishedAt: null,
   errorCode: null,
+  delayedCode: null,
+  delayedSince: null,
 };
 
 /**

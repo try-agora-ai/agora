@@ -12,7 +12,7 @@ import {
   removeS3Bucket,
   type S3BlobStoreOptions,
 } from "../adapters/s3-blob-store.ts";
-import type { UpsertRetry } from "../config.ts";
+import type { SyncRetry, UpsertRetry } from "../config.ts";
 import { createDb, type Db } from "../db/db.ts";
 import { type Deps, type NotionCadence, systemClock } from "../deps.ts";
 import type { RootsReader, SyncLauncher, SyncResumer } from "../ports/sync-launcher.ts";
@@ -26,6 +26,12 @@ export const CORE_TOKEN = "token-of-the-connectors-at-the-core-0000";
 
 /** Retries short enough for a test: three attempts, 100 ms apart. */
 const FAST_RETRY: UpsertRetry = { maxAttempts: 3, initialMs: 100, maxMs: 100 };
+
+/** #317: a sync's batches retried as the configuration's defaults say: 12 attempts, from 5 seconds up to 10 minutes. */
+export const SYNC_RETRY: SyncRetry = { maxAttempts: 12, initialMs: 5_000, maxMs: 600_000 };
+
+/** #317: a sync's batches retried twice, 50 ms apart: a test sees a sync delayed without waiting an hour. */
+export const FAST_SYNC_RETRY: SyncRetry = { maxAttempts: 2, initialMs: 50, maxMs: 50 };
 
 /**
  * A bucket of its own on the test S3 server (compose.yaml, `s3`), for one test file: its name carries a random id, so
@@ -114,6 +120,8 @@ export function testDeps(options: {
   driveCycleMs?: number;
   /** #254: how far behind Drive each cycle started, instead of the metric. */
   driveCycleLags?: number[];
+  /** #317: each sync that became delayed, as `provider:reason`, instead of the metric. */
+  delays?: string[];
   logs?: string[];
 }): Deps {
   return {
@@ -166,5 +174,6 @@ export function testDeps(options: {
     recordLaunchRecovery: (recovery) => options.recoveries?.push(recovery),
     recordDriveCycleLag: (lagMs) => options.driveCycleLags?.push(lagMs),
     recordNotionCycleLag: (lagMs) => options.cycleLags?.push(lagMs),
+    recordSyncDelayed: (provider, reason) => options.delays?.push(`${provider}:${reason}`),
   };
 }

@@ -68,6 +68,11 @@ const ConnectorsEnv = z
     CONNECTORS_GOOGLE_DRIVE_CYCLE_INTERVAL_MS: ms(300_000),
     /** How many syncs read their sources at a time, on one worker. */
     CONNECTORS_SYNC_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(2),
+    // #317: how a batch of a sync (a read of the source, a look at its changes, a removal from the Core) is retried
+    // before the sync shows as delayed and its workflow waits to take the step again: starting values to calibrate.
+    CONNECTORS_SYNC_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(12),
+    CONNECTORS_SYNC_RETRY_INITIAL_MS: ms(5_000),
+    CONNECTORS_SYNC_RETRY_MAX_MS: ms(600_000),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
     /** In development the service creates its database when it is missing (`bun run --cwd apps/connectors dev`). */
     NODE_ENV: z.string().optional(),
@@ -89,6 +94,10 @@ const ConnectorsEnv = z
     // Temporal refuses such a policy only when the first workflow starts; the service would take documents it cannot queue.
     path: ["CONNECTORS_UPSERT_RETRY_INITIAL_MS"],
     error: "at most CONNECTORS_UPSERT_RETRY_MAX_MS",
+  })
+  .refine((env) => env.CONNECTORS_SYNC_RETRY_INITIAL_MS <= env.CONNECTORS_SYNC_RETRY_MAX_MS, {
+    path: ["CONNECTORS_SYNC_RETRY_INITIAL_MS"],
+    error: "at most CONNECTORS_SYNC_RETRY_MAX_MS",
   });
 
 export type Env = Record<string, string | undefined>;
@@ -160,7 +169,14 @@ export function loadConfig(env: Env = process.env) {
         sheets: parsed.CONNECTORS_GOOGLE_SHEETS_MIN_INTERVAL_MS,
       },
     },
-    sync: { concurrency: parsed.CONNECTORS_SYNC_CONCURRENCY },
+    sync: {
+      concurrency: parsed.CONNECTORS_SYNC_CONCURRENCY,
+      retry: {
+        maxAttempts: parsed.CONNECTORS_SYNC_MAX_ATTEMPTS,
+        initialMs: parsed.CONNECTORS_SYNC_RETRY_INITIAL_MS,
+        maxMs: parsed.CONNECTORS_SYNC_RETRY_MAX_MS,
+      },
+    },
     driveCycleMs: parsed.CONNECTORS_GOOGLE_DRIVE_CYCLE_INTERVAL_MS,
     notionCadence: {
       cycleMs: parsed.CONNECTORS_NOTION_CYCLE_INTERVAL_MS,
@@ -174,6 +190,9 @@ type Config = ReturnType<typeof loadConfig>;
 
 /** How an upsert is retried: the part of the configuration the workflow follows, carried in its input. */
 export type UpsertRetry = Config["upsert"]["retry"];
+
+/** #317: how a sync's batches are retried: the part of the configuration its workflow follows, carried in its input. */
+export type SyncRetry = Config["sync"]["retry"];
 
 /**
  * Read by the telemetry entry (`instrument.ts`), before the service loads. Without an OTLP endpoint nothing is

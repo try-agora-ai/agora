@@ -8,7 +8,7 @@ import { closeDb, type Db } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
-import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { CORE_TOKEN, removeTestBucket, SYNC_RETRY, testBucket, testDb, testDeps } from "../testing/deps.ts";
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
@@ -45,7 +45,7 @@ beforeAll(async () => {
   env = await startTemporal();
   const address = { address: env.address, namespace: env.namespace ?? "default" };
   upsertLauncher = createTemporalUpsertLauncher(address);
-  realSyncLauncher = createTemporalSyncLauncher(address);
+  realSyncLauncher = createTemporalSyncLauncher({ ...address, retry: SYNC_RETRY });
   bucket = await testBucket();
 });
 beforeEach(async () => {

@@ -142,6 +142,12 @@ export const ConnectionSyncResponse = z.strictObject({
   errorCode: z.string().nullable(),
   /** #298: since when the Connection needs reconnecting; null while authorized, or when that was not kept. */
   needsReconnectingSince: z.iso.datetime().nullable(),
+  /**
+   * #317: the sync is delayed by a failure that may resolve itself (the source or the Core down), and goes on by itself
+   * once it does: why, as a code, never as a message, and since when; null while nothing delays it.
+   */
+  delayedCode: z.string().nullable(),
+  delayedSince: z.iso.datetime().nullable(),
 });
 export type ConnectionSyncResponse = z.infer<typeof ConnectionSyncResponse>;
 

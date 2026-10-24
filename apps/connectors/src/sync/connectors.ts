@@ -34,6 +34,9 @@ export type SyncView = {
   startedAt: Date | null;
   finishedAt: Date | null;
   errorCode: string | null;
+  /** #317: why the sync is delayed, and since when; null while nothing delays it. */
+  delayedCode: string | null;
+  delayedSince: Date | null;
 };
 
 export type ConnectorKey = { workspaceId: string; connectorId: string };
@@ -114,6 +117,8 @@ export async function readConnectorSync(deps: Pick<Deps, "db">, input: Connector
     startedAt: row.syncStartedAt,
     finishedAt: row.syncFinishedAt,
     errorCode: row.syncErrorCode,
+    delayedCode: row.syncDelayedCode,
+    delayedSince: row.syncDelayedSince,
   };
 }
 

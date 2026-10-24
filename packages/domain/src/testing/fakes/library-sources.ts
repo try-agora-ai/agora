@@ -222,6 +222,8 @@ export class FakeLibrarySources implements LibrarySources {
       startedAt: new Date("2026-01-01T00:00:00.000Z"),
       finishedAt: null,
       errorCode: null,
+      delayedCode: null,
+      delayedSince: null,
     };
     this.syncs.set(connectionId, sync);
     return ok(sync);
@@ -245,6 +247,8 @@ export class FakeLibrarySources implements LibrarySources {
       startedAt: null,
       finishedAt: null,
       errorCode: null,
+      delayedCode: null,
+      delayedSince: null,
     };
   }
 

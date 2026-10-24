@@ -9,7 +9,7 @@ import type { Deps, NotionCadence } from "../deps.ts";
 import type { DriveApi } from "../ports/drive-api.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
-import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { CORE_TOKEN, removeTestBucket, SYNC_RETRY, testBucket, testDb, testDeps } from "../testing/deps.ts";
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
@@ -51,7 +51,7 @@ beforeAll(async () => {
   env = await startTemporal();
   const address = { address: env.address, namespace: env.namespace ?? "default" };
   upsertLauncher = createTemporalUpsertLauncher(address);
-  syncs = createTemporalSyncLauncher(address);
+  syncs = createTemporalSyncLauncher({ ...address, retry: SYNC_RETRY });
   bucket = await testBucket();
 });
 beforeEach(async () => {

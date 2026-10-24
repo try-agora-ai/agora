@@ -1,15 +1,10 @@
-import {
-  ActivityFailure,
-  ApplicationFailure,
-  condition,
-  continueAsNew,
-  proxyActivities,
-  setHandler,
-  sleep,
-} from "@temporalio/workflow";
+import { ActivityFailure, condition, continueAsNew, proxyActivities, setHandler, sleep } from "@temporalio/workflow";
 import type { DriveSyncActivities } from "../activities/drive-sync.ts";
-import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import type { SyncDelayActivities } from "../activities/sync-delay.ts";
+import type { SyncWorkflowStart } from "../ports/sync-launcher.ts";
+
 import { reconnectedSignal } from "./signals.ts";
+import { batchRetry, delays, failureCode, nextDelay, type SyncDelay } from "./sync-steps.ts";
 
 /** How the sync ended, as the workflow returns it: never a name nor a text. */
 type SyncWorkflowResult = { status: "synced" | "superseded" } | { status: "error"; errorCode: string };
@@ -60,18 +55,14 @@ const RECONNECT_LOOK_MS = 60 * 60_000;
  * step.
  */
 export async function driveSyncWorkflow(
-  input: SyncWorkflowInput,
+  input: SyncWorkflowStart,
   from: SyncState = { stage: "cursors" },
+  delayed: SyncDelay | null = null,
 ): Promise<SyncWorkflowResult> {
   const { startDriveCursors, syncDriveBatch, findDriveChanges, removeDriveBatch } =
     proxyActivities<DriveSyncActivities>({
       startToCloseTimeout: "15 minutes",
-      retry: {
-        initialInterval: "5 seconds",
-        backoffCoefficient: 2,
-        maximumInterval: "10 minutes",
-        maximumAttempts: 12,
-      },
+      retry: batchRetry(input),
     });
   // Read or write the Connectors' own database, or start a workflow: retried until they do.
   const {
@@ -87,7 +78,13 @@ export async function driveSyncWorkflow(
     startToCloseTimeout: "30 seconds",
     retry: { maximumInterval: "1 minute" },
   });
+  // #317: only write the Connectors' own database, retried until they do.
+  const { delaySync, endSyncDelay } = proxyActivities<SyncDelayActivities>({
+    startToCloseTimeout: "30 seconds",
+    retry: { maximumInterval: "1 minute" },
+  });
   let state = from;
+  let delay = delayed;
   // Set before the first await, so a signal that arrived with the run is not lost.
   let reconnected = false;
   setHandler(reconnectedSignal, () => {
@@ -100,8 +97,8 @@ export async function driveSyncWorkflow(
     await condition(() => reconnected, RECONNECT_LOOK_MS);
     reconnected = false;
   };
-  try {
-    for (let step = 0; step < STEPS_PER_RUN; step++) {
+  for (let step = 0; step < STEPS_PER_RUN; step++) {
+    try {
       switch (state.stage) {
         case "cursors": {
           const taken = await startDriveCursors(input);
@@ -210,12 +207,26 @@ export async function driveSyncWorkflow(
           return { status: "superseded" };
         }
       }
+      // #317: the step the sync was delayed at went through.
+      if (delay !== null) {
+        await endSyncDelay(input);
+        delay = null;
+      }
+    } catch (error) {
+      if (!(error instanceof ActivityFailure)) throw error;
+      const errorCode = failureCode(error);
+      if (delays(error)) {
+        // The sync waits, durably, and takes the same step again: the stage is where it was.
+        await delaySync(input, errorCode);
+        delay = nextDelay(delay, input);
+        await sleep(delay.waitMs);
+        continue;
+      }
+      await finishDriveSync(input, errorCode);
+      return { status: "error", errorCode };
     }
-  } catch (error) {
-    if (!(error instanceof ActivityFailure)) throw error;
-    const errorCode = error.cause instanceof ApplicationFailure && error.cause.type ? error.cause.type : "unknown";
-    await finishDriveSync(input, errorCode);
-    return { status: "error", errorCode };
   }
-  return continueAsNew<typeof driveSyncWorkflow>(input, state);
+  return delay === null
+    ? continueAsNew<typeof driveSyncWorkflow>(input, state)
+    : continueAsNew<typeof driveSyncWorkflow>(input, state, delay);
 }

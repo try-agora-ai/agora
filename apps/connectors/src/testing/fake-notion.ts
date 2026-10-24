@@ -68,6 +68,8 @@ export class FakeNotion {
   #pageSize: number;
   #rateLimited: { times: number; retryAfter: string } | undefined;
   #queryCap: number | undefined;
+  /** #317: Notion down, every call answering 503, until the test brings it back. */
+  #down = false;
   /** The searches for edited pages waiting for the test, while it holds them. */
   #editedSearches: (() => void)[] | undefined;
   /** The pages unshared with the integration: they and what is under them answer as missing. */
@@ -131,6 +133,18 @@ export class FakeNotion {
   /** The next `times` calls answer 429, with `Retry-After` in seconds, as Notion's limit of requests does. */
   rateLimitNext(times: number, retryAfterSeconds = 1): this {
     this.#rateLimited = { times, retryAfter: String(retryAfterSeconds) };
+    return this;
+  }
+
+  /** #317: from now on every call answers 503, as Notion down does, until `comeBack`. */
+  goDown(): this {
+    this.#down = true;
+    return this;
+  }
+
+  /** #317: Notion answers again. */
+  comeBack(): this {
+    this.#down = false;
     return this;
   }
 
@@ -344,6 +358,7 @@ export class FakeNotion {
     const url = new URL(request.url ?? "/", "http://notion");
     const route = `${request.method} ${url.pathname}`;
     this.calls.push(route);
+    if (this.#down) return error(response, "service_unavailable");
     if (request.headers.authorization !== `Bearer ${this.#token}`) return error(response, "unauthorized");
     if (request.headers["notion-version"] !== NOTION_VERSION) {
       return send(response, 400, { object: "error", status: 400, code: "missing_version", message: "Bad version." });
