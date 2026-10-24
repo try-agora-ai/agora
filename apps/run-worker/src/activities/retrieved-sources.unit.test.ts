@@ -30,6 +30,8 @@ describe("isRetrievedSources", () => {
     ["a source without its document", [{ ...plan, documentId: undefined }]],
     ["a source without its data source", [{ ...plan, dataSourceId: undefined }]],
     ["a list with one good source and one null", [plan, null]],
+    ["a source whose Collections are not a list", [{ ...plan, collectionIds: "col-a" }]],
+    ["a source whose Collections hold a number", [{ ...plan, collectionIds: ["col-a", 7] }]],
     ["something other than a list", plan],
   ])("refuses %s", (_case, value) => {
     expect(isRetrievedSources(value)).toBe(false);
@@ -39,6 +41,7 @@ describe("isRetrievedSources", () => {
   it.each([
     ["a source of a document", [plan]],
     ["a source of a file sent", [file]],
+    ["a source labelled with its Collections (#307)", [{ ...plan, collectionIds: ["col-a", "col-b"] }]],
     ["no source", []],
   ])("takes %s", (_case, value) => {
     expect(isRetrievedSources(value)).toBe(true);

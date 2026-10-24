@@ -12,6 +12,22 @@ import { findRun } from "./runs.repo.ts";
  */
 export type RunContext = { systemPrompt: string; model: string; messages: string[]; contextSectionTokens: number };
 
+/** #307, G1: where an item of a run's context came from: a Room, or the agent version that writes it. */
+type ContextOrigin = { kind: "room"; roomId: string } | { kind: "agent_version"; agentVersionId: string };
+
+type ContextItem = { origin: ContextOrigin; text: string };
+
+/**
+ * #307, G1: refuses a context holding an item of any origin but the run's Room and its agent version, by throwing:
+ * the assembly fails closed, and the run with it. The error names the kind of origin, never the item.
+ */
+export function checkRunContext(run: { roomId: string; agentVersionId: string }, items: ContextItem[]): void {
+  for (const { origin } of items) {
+    const own = origin.kind === "room" ? origin.roomId === run.roomId : origin.agentVersionId === run.agentVersionId;
+    if (!own) throw new Error(`A run's context holds an item of another ${origin.kind}`);
+  }
+}
+
 const PAGE = 100;
 
 /**
@@ -61,6 +77,9 @@ function contextSection(now: Date, agentName: string, roster: RoomRoster): strin
  * `[Mon 2026-01-05 09:00] [Name]: text`. Nothing written after the request goes. #18 decision: of a long
  * conversation, the newest messages that fit in `contextTokens` go, after the section, which counts in it, and the
  * request always goes, even alone over the budget; summarizing older history comes later.
+ *
+ * #307, G1: each item is labelled with where it came from, and `checkRunContext` refuses the whole context when one
+ * is not of the run's Room or agent version.
  */
 export async function buildRunContext(
   deps: Pick<Deps, "db" | "clock">,
@@ -75,14 +94,23 @@ export async function buildRunContext(
   const roster = await findRoomRoster(deps, auth, run.roomId);
   // The run's Room is in the same workspace by a foreign key, and Rooms are never deleted.
   if (!roster) throw new Error("The Room of a run was not found");
-  const section = contextSection(deps.clock.now(), version.name, roster);
+  // #307, G1: the section is made of the run's Room, and the instructions are the version's own, by its row's id.
+  const section: ContextItem = {
+    origin: { kind: "room", roomId: run.roomId },
+    text: contextSection(deps.clock.now(), version.name, roster),
+  };
+  const instructions: ContextItem = {
+    origin: { kind: "agent_version", agentVersionId: version.id },
+    text: version.instructions,
+  };
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
   const lineOf = (message: RoomMessage) =>
     `${stampOf(message.createdAt)} [${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
-  const lines: string[] = [];
-  let tokens = tokensOf(section);
+  // #307, G1: each message labelled with the Room its row of the log belongs to.
+  const lines: ContextItem[] = [];
+  let tokens = tokensOf(section.text);
   let upTo = run.triggerSeq;
   reading: for (;;) {
     const page = await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE });
@@ -98,7 +126,7 @@ export async function buildRunContext(
     for (const message of page) {
       const line = lineOf(message);
       if (lines.length > 0 && tokens + tokensOf(line) > input.contextTokens) break reading;
-      lines.push(line);
+      lines.push({ origin: { kind: "room", roomId: message.roomId }, text: line });
       tokens += tokensOf(line);
     }
     const oldest = page.at(-1);
@@ -106,10 +134,11 @@ export async function buildRunContext(
     upTo = oldest.seq - 1;
   }
 
+  checkRunContext(run, [section, instructions, ...lines]);
   return ok({
-    systemPrompt: `${section}\n\n${version.instructions}`,
+    systemPrompt: `${section.text}\n\n${instructions.text}`,
     model: version.model,
-    messages: lines.reverse(),
-    contextSectionTokens: tokensOf(section),
+    messages: lines.reverse().map((line) => line.text),
+    contextSectionTokens: tokensOf(section.text),
   });
 }

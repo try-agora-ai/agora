@@ -408,6 +408,8 @@ pub struct HitDocument {
     pub updated_at_ms: i64,
     /// The titles of its active ancestors in the data source, the root first.
     pub path: Vec<String>,
+    /// #307: the ids it descends from, itself first, as written: what a slice's `descends_from` matches.
+    pub parents: Vec<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -421,6 +423,7 @@ struct HitRecord {
     kind: String,
     updated_at_ms: i64,
     path: Vec<String>,
+    parents: Vec<String>,
 }
 
 /// The active documents among `keys`: a chunk whose document was removed is not returned, even before Qdrant
@@ -438,7 +441,8 @@ pub async fn active_documents(
                       FROM unnest(d.parents[2:]) WITH ORDINALITY AS p(id, n)
                       JOIN document a ON a.workspace_id = d.workspace_id AND a.data_source_id = d.data_source_id
                                      AND a.external_id = p.id AND a.status = 'active'
-                      ORDER BY p.n DESC) AS path
+                      ORDER BY p.n DESC) AS path,
+                d.parents
          FROM document d JOIN data_source s ON s.workspace_id = d.workspace_id AND s.id = d.data_source_id
          LEFT JOIN document_version v ON v.workspace_id = d.workspace_id AND v.data_source_id = d.data_source_id
            AND v.external_id = d.external_id
@@ -463,6 +467,7 @@ pub async fn active_documents(
                     source_kind,
                     updated_at_ms: r.updated_at_ms,
                     path: r.path,
+                    parents: r.parents,
                 },
             ))
         })

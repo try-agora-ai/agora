@@ -1,22 +1,50 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { SearchHit, SearchSlice } from "../../ports/library-index.ts";
+import { findPermissionsVersion } from "../rooms/index.ts";
 import { type ConnectionAccount, listConnectionAccounts, locationOf } from "./connections.repo.ts";
 import { listRoomSearchItems } from "./room-collections.repo.ts";
+import { collectionsCovering, type RoomSearchItem } from "./search-labels.ts";
 
 /**
  * #319: a hit, with the Connection its document comes from, as the model reads it: `Notion (Product wiki)`, `Files`;
- * null for a data source no Connection of the workspace holds.
+ * null for a data source no Connection of the workspace holds. #307: and the Room's Collections that cover it (G2),
+ * never empty.
  */
-export type RoomLibraryHit = SearchHit & { connection: string | null };
+export type RoomLibraryHit = SearchHit & { connection: string | null; collectionIds: [string, ...string[]] };
 
-/** What a Room's search found, or that the Room has no Collection to search right now. */
-type RoomLibrarySearch = { kind: "no_collection" } | { kind: "found"; hits: RoomLibraryHit[] };
+/**
+ * #307: what a Room's search may see, read in one snapshot: the items of its Collections and the version of its
+ * permissions they belong to, which a run compares with its generation's before searching (G2).
+ */
+export type RoomSearchScope = { permissionsVersion: number; items: RoomSearchItem[] };
+
+/**
+ * What a Room's search found, or that the Room has no Collection to search right now. #307: `dropped`, the chunks the
+ * index gave back that none of its Collections covers, left out.
+ */
+type RoomLibrarySearch = { kind: "no_collection" } | { kind: "found"; hits: RoomLibraryHit[]; dropped: number };
 
 function connectionOf(account: ConnectionAccount | undefined): string | null {
   if (account === undefined) return null;
   const location = locationOf(account);
   return location === null ? account.name : `${account.name} (${location})`;
+}
+
+/** #307: the Room's search scope now, its Collections' items and its permissions' version in one snapshot. */
+export async function readRoomSearchScope(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  roomId: string,
+): Promise<RoomSearchScope | undefined> {
+  return deps.db.transaction(
+    async (tx) => {
+      const permissionsVersion = await findPermissionsVersion(tx, auth, roomId);
+      if (permissionsVersion === undefined) return undefined;
+      return { permissionsVersion, items: await listRoomSearchItems(tx, auth, roomId) };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
 }
 
 /**
@@ -25,24 +53,40 @@ function connectionOf(account: ConnectionAccount | undefined): string | null {
  * tool call: a whole data source, or the nodes chosen in it. The Core always gets that filter (ADR-0042); with no
  * Collection, it is not asked at all. #319: `updatedAfter` cuts the search to documents changed after it, inside the
  * Core's filter.
+ *
+ * #307, G2: `scope`, when given, is the one the caller read and compared with its permissions' version, so the search
+ * sees exactly that; without it, the Room's now. Each chunk the Core gives back is labelled with the Collections that
+ * cover it, by the same slices; one none covers is not returned, whatever the index answered (defence in depth).
  */
 export async function searchRoomLibrary(
   deps: Pick<Deps, "db" | "libraryIndex">,
   auth: AuthContext,
-  input: { roomId: string; query: string; topK: number; updatedAfter?: Date | undefined },
+  input: {
+    roomId: string;
+    query: string;
+    topK: number;
+    updatedAfter?: Date | undefined;
+    scope?: RoomSearchScope | undefined;
+  },
 ): Promise<RoomLibrarySearch> {
-  const [first, ...rest] = slicesOf(await listRoomSearchItems(deps.db, auth, input.roomId));
+  const items = input.scope?.items ?? (await readRoomSearchScope(deps, auth, input.roomId))?.items ?? [];
+  const [first, ...rest] = slicesOf(items);
   if (!first) return { kind: "no_collection" };
-  const hits = await deps.libraryIndex.search(auth.workspaceId, {
+  const found = await deps.libraryIndex.search(auth.workspaceId, {
     query: input.query,
     topK: input.topK,
     slices: [first, ...rest],
     updatedAfter: input.updatedAfter,
   });
-  const accounts = await listConnectionAccounts(deps.db, auth, [...new Set(hits.map((hit) => hit.dataSourceId))]);
+  const labelled = found.flatMap((hit): Array<SearchHit & { collectionIds: [string, ...string[]] }> => {
+    const [collectionId, ...more] = collectionsCovering(hit, items);
+    return collectionId === undefined ? [] : [{ ...hit, collectionIds: [collectionId, ...more] }];
+  });
+  const accounts = await listConnectionAccounts(deps.db, auth, [...new Set(labelled.map((hit) => hit.dataSourceId))]);
   return {
     kind: "found",
-    hits: hits.map((hit) => ({ ...hit, connection: connectionOf(accounts.get(hit.dataSourceId)) })),
+    hits: labelled.map((hit) => ({ ...hit, connection: connectionOf(accounts.get(hit.dataSourceId)) })),
+    dropped: found.length - labelled.length,
   };
 }
 

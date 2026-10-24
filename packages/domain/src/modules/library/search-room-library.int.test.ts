@@ -3,11 +3,13 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { collectionInRoom, connectedCollectionInRoom } from "../../testing/library.ts";
+import { startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { createRoom, listRooms } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { linkCollection } from "./link-collection.ts";
-import { searchRoomLibrary } from "./search-room-library.ts";
+import { type RoomSearchScope, readRoomSearchScope, searchRoomLibrary } from "./search-room-library.ts";
 import { unlinkCollection } from "./unlink-collection.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -203,3 +205,80 @@ it("each hit says when its document changed, its Connection and the titles of it
     },
   ]);
 });
+
+/**
+ * Runs `race` while a test connection holds the table of the Collections' items locked against any read: a read of
+ * the Room's search scope that reaches it waits there, after it read the permissions' version. `race` returns the
+ * pending read wrapped, not awaited: the read waits for the lock this lets go only after `race` returns.
+ */
+async function holdingCollectionItems<T>(race: () => Promise<T>): Promise<T> {
+  const holder = await testWorker().db.$client.connect();
+  try {
+    await holder.query("begin");
+    await holder.query("lock table collection_item in access exclusive mode");
+    try {
+      return await race();
+    } finally {
+      await holder.query("rollback");
+    }
+  } finally {
+    holder.release();
+  }
+}
+
+// fails if: the Room's search scope is not read in one snapshot (`repeatable read`), so a link or an unlink that
+// commits between the read of the permissions' version and the read of the Collections gives the old version with
+// the new Collections, and a run whose generation has the old version searches what it was never given
+it.each([
+  { change: "link", linkedAfter: ["Launch", "Handbook"] },
+  { change: "unlink", linkedAfter: [] },
+])(
+  "a $change committed between the reads of a Room's search scope gives the old version with the old Collections",
+  async ({ change, linkedAfter }) => {
+    const deps = makeTestDeps();
+    const { owner, launchId } = await twoRooms(deps);
+    const launch = await collectionInRoom(deps, owner, launchId, {
+      name: "Launch",
+      source: { name: "Acme Drive", kind: "google_drive" },
+      documents: [{ documentId: "doc-launch", title: "Launch plan", text: "We ship on Friday." }],
+    });
+    const dataSourceId = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Acme Notion", kind: "notion" });
+    const handbook = await createCollection(deps, owner, { name: "Handbook", items: [{ dataSourceId }] });
+    if (!handbook.ok) throw new Error(handbook.error.code);
+    const names = new Map([
+      [launch.collectionId, "Launch"],
+      [handbook.value.id, "Handbook"],
+    ]);
+    const collectionsOf = (scope: RoomSearchScope | undefined) =>
+      scope?.items.map((item) => names.get(item.collectionId)).sort();
+
+    const reading = await holdingCollectionItems(async () => {
+      const started = await startAndWait(1, () => readRoomSearchScope(deps, owner, launchId));
+      const changed =
+        change === "link"
+          ? await linkCollection(deps, owner, {
+              roomId: launchId,
+              eventId: randomUUID(),
+              collectionId: handbook.value.id,
+            })
+          : await unlinkCollection(deps, owner, {
+              roomId: launchId,
+              eventId: randomUUID(),
+              collectionId: launch.collectionId,
+            });
+      if (!changed.ok) throw new Error(changed.error.code);
+      return started;
+    });
+    const read = await reading.pending;
+
+    expect({ version: read?.permissionsVersion, collections: collectionsOf(read) }).toEqual({
+      version: 1,
+      collections: ["Launch"],
+    });
+    const after = await readRoomSearchScope(deps, owner, launchId);
+    expect({ version: after?.permissionsVersion, collections: collectionsOf(after) }).toEqual({
+      version: 2,
+      collections: [...linkedAfter].sort(),
+    });
+  },
+);

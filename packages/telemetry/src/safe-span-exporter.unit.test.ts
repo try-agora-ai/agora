@@ -1,7 +1,9 @@
-import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
+import { createTraceState, ROOT_CONTEXT, SpanKind, SpanStatusCode, TraceFlags, trace } from "@opentelemetry/api";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { expect, it } from "vitest";
 import { safeSpanExporter, safeSpanExporters } from "./safe-span-exporter.ts";
+import { startOtlpReceiver } from "./testing/otlp-receiver.ts";
 
 const canary = "zzcanary-private-content";
 
@@ -254,4 +256,38 @@ it("the span of a post leaves with the gate's decision as a code and the redos a
     { "agora.gate.decision": "redone", "agora.gate.redo_count": 2 },
     {},
   ]);
+});
+
+// fails if: a caller's `tracestate`, free text the span context keeps in every span of its trace and in a link, leaves
+// in the OTLP export, or the span leaves the caller's trace with it (#360, ADR-0014)
+it("a span under a parent with a tracestate leaves in the parent's trace, and the OTLP export carries no tracestate", async () => {
+  const receiver = await startOtlpReceiver();
+  const provider = new BasicTracerProvider({
+    spanProcessors: [
+      new SimpleSpanProcessor(safeSpanExporter(new OTLPTraceExporter({ url: `${receiver.endpoint}/v1/traces` }))),
+    ],
+  });
+  const caller = {
+    traceId: "0af7651916cd43dd8448eb211c80319c",
+    spanId: "b7ad6b7169203331",
+    traceFlags: TraceFlags.SAMPLED,
+    isRemote: true,
+    traceState: createTraceState(`vendor=${canary}`),
+  };
+
+  provider
+    .getTracer("test")
+    .startSpan(
+      "RunActivity:generateReply",
+      { links: [{ context: caller }] },
+      trace.setSpanContext(ROOT_CONTEXT, caller),
+    )
+    .end();
+  await provider.shutdown();
+  await receiver.close();
+
+  expect(receiver.spans.map((span) => [span.name, span.traceId, span.parentSpanId])).toEqual([
+    ["RunActivity:generateReply", caller.traceId, caller.spanId],
+  ]);
+  expect(receiver.raw.map((request) => request.body.toString("latin1")).join("\n")).not.toContain(canary);
 });

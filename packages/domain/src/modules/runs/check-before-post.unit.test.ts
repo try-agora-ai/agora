@@ -15,6 +15,7 @@ const runWith = (permissionsVersion: number | null): RunRecord => ({
   outcome: null,
   retryOf: null,
   permissionsVersion,
+  originCollectionIds: null,
 });
 
 // fails if: G5 releases a reply generated with a version of the Room's permissions that is no longer the current one,
