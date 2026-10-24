@@ -24,5 +24,11 @@ export function fakeApiFetch(routes: Record<string, Reply | Promise<Reply> | Arr
       headers: { "content-type": "application/json" },
     });
   };
-  return { fetch: fetchFn, requests, bodies };
+  // #298: an upload goes through `fetchFn` as any call; the test tells how much of it went out with `uploads[i]`.
+  const uploads: Array<(sent: number, total: number) => void> = [];
+  const progressFetch = (onProgress: (sent: number, total: number) => void): typeof fetch => {
+    uploads.push(onProgress);
+    return fetchFn;
+  };
+  return { fetch: fetchFn, progressFetch, uploads, requests, bodies };
 }

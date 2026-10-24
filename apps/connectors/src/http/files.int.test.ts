@@ -18,6 +18,8 @@ const workspaceA = "0199e5c2-0000-7000-8000-0000000000a1";
 const workspaceB = "0199e5c2-0000-7000-8000-0000000000a2";
 const connectionId = "connection_0199e5c2-0000-7000-8000-0000000000c1";
 const dataSourceId = "datasource_0199e5c2-0000-7000-8000-0000000000b1";
+const ana = "0199e5c2-0000-7000-8000-0000000000d1";
+const bruno = "0199e5c2-0000-7000-8000-0000000000d2";
 
 let bucket: Awaited<ReturnType<typeof testBucket>>;
 let db: Db;
@@ -39,7 +41,7 @@ function appWith(options: { coreUrl?: string } = {}) {
 
 function upload(
   file: { name: string; kind: z.infer<typeof ConnectorsContract.FileKind>; body: string | Uint8Array<ArrayBuffer> },
-  options: { workspaceId?: string; headers?: Record<string, string> } = {},
+  options: { workspaceId?: string; uploadedBy?: string; headers?: Record<string, string> } = {},
 ) {
   const form = new FormData();
   const metadata = {
@@ -48,6 +50,7 @@ function upload(
     data_source_id: dataSourceId,
     name: file.name,
     kind: file.kind,
+    uploaded_by: toPublicId("user", options.uploadedBy ?? ana),
   };
   form.set("metadata", JSON.stringify(metadata));
   form.set("file", new Blob([file.body]), "upload");
@@ -82,6 +85,35 @@ it("a file sent is stored, put on the queue and listed as queued, in its workspa
   expect(await deps.blobs.get(`files/${workspaceA}/${fileId}`)).toBe("# Plan\nFriday.");
   expect(listed.files.map((file) => [file.file_id, file.status])).toEqual([[stored.file_id, "queued"]]);
   expect(other.files).toEqual([]);
+});
+
+// fails if: who sent a file is not kept, is listed with another file, or a list by ids gives a file of another
+// workspace (#298)
+it("each file keeps who sent it, and a list by ids gives only those files of the workspace", async () => {
+  const { app } = appWith();
+  const sent = async (name: string, options: { workspaceId?: string; uploadedBy?: string }) =>
+    ConnectorsContract.StoredFile.parse(
+      await (await app.request("/v1/files", upload({ name, kind: "md", body: "# x" }, options))).json(),
+    );
+  const plan = await sent("Plan.md", { uploadedBy: ana });
+  const notes = await sent("Notes.md", { uploadedBy: bruno });
+  const elsewhere = await sent("Other.md", { workspaceId: workspaceB, uploadedBy: bruno });
+
+  const listed = ConnectorsContract.FileListResponse.parse(
+    await (await app.request(listOf(workspaceA), { headers: auth })).json(),
+  );
+  const byIds = ConnectorsContract.FileListResponse.parse(
+    await (
+      await app.request(`${listOf(workspaceA)}&file_ids=${plan.file_id},${elsewhere.file_id}`, { headers: auth })
+    ).json(),
+  );
+
+  expect(listed.files.map((file) => [file.name, file.uploaded_by])).toEqual([
+    ["Notes.md", toPublicId("user", bruno)],
+    ["Plan.md", toPublicId("user", ana)],
+  ]);
+  expect(notes.uploaded_by).toBe(toPublicId("user", bruno));
+  expect(byIds.files.map((file) => file.name)).toEqual(["Plan.md"]);
 });
 
 // fails if: a file that is not UTF-8 text, or metadata outside the contract, reaches the queue

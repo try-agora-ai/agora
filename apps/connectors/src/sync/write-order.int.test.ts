@@ -11,16 +11,25 @@ import { ensureConnector } from "./connectors.ts";
 import {
   countDriveDocuments,
   countQueuedDriveUpserts,
+  listDriveNodes,
   markDriveNodeDone,
   pendingDriveNodes,
   queueDriveNodes,
 } from "./drive.repo.ts";
-import { countDocuments, countQueuedUpserts, markNodeDone, pendingNodes, queueNodes } from "./sync.repo.ts";
+import {
+  countDocuments,
+  countQueuedUpserts,
+  listCutNodes,
+  markNodeDone,
+  pendingNodes,
+  queueNodes,
+} from "./sync.repo.ts";
 
 // #337: three writes of one document, versions v1 < v2 < v3, in every order they can go on the queue and reach the
 // Core, with any one cut at the ceiling and none, one or all three of them failing. The first on the queue marks the
 // node, as the attempt that read it first does. After each step, the sync's count of the node is compared with what the
-// Core holds, and the sync may only stop waiting once that count is the final one.
+// Core holds, and the sync may only stop waiting once that count is the final one. The Connection's page lists the node
+// as cut exactly when the count does (#298).
 
 const workspaceId = "0199e5c2-0000-7000-8000-0000000003a1";
 const credentialId = "0199e5c2-0000-7000-8000-0000000003e1";
@@ -84,7 +93,12 @@ type Provider = {
     nodeId: string,
   ) => Promise<(upsertId: string, textCut: boolean) => Promise<void>>;
   count: (deps: Deps, connectorId: string, syncId: string) => Promise<Count>;
+  /** Whether the Connection's page lists the node as cut: 1 or 0. */
+  listedCut: (deps: Deps, connectorId: string, nodeId: string) => Promise<number>;
 };
+
+/** Far more than the cases of a test, so one page holds every node of its connector. */
+const EVERY_NODE = { after: undefined, limit: 1000 };
 
 const notion: Provider = {
   name: "notion",
@@ -113,6 +127,8 @@ const notion: Provider = {
       queued: await countQueuedUpserts(deps.db, workspaceId, connectorId, syncId),
     };
   },
+  listedCut: async (deps, connectorId, nodeId) =>
+    (await listCutNodes(deps.db, workspaceId, connectorId, EVERY_NODE)).filter((node) => node.nodeId === nodeId).length,
 };
 
 const drive: Provider = {
@@ -145,6 +161,10 @@ const drive: Provider = {
       queued: await countQueuedDriveUpserts(deps.db, workspaceId, connectorId, syncId),
     };
   },
+  listedCut: async (deps, connectorId, nodeId) =>
+    (await listDriveNodes(deps.db, workspaceId, connectorId, { list: "cut", ...EVERY_NODE })).filter(
+      (node) => node.nodeId === nodeId,
+    ).length,
 };
 
 /** Runs one case on a node of its own; returns each step's mismatch with what the Core holds. */
@@ -192,19 +212,21 @@ async function runCase(
     fault === "allFail" || (typeof fault === "object" && fault.write === write && fault.kind === "fails");
   const lost = typeof fault === "object" && fault.kind === "lost" ? fault.write : undefined;
   let answerLost = false;
-  const steps: { count: Count; expected: Omit<Count, "queued"> | undefined }[] = [];
+  const steps: { count: Count; listedCut: number; expected: Omit<Count, "queued"> | undefined }[] = [];
   const step = async () => {
     const kept = core.kept.filter((document) => document.document_id === documentId).at(-1);
     const held = kept === undefined ? undefined : versions.indexOf(kept.version ?? -1);
     const count = await provider.count(deps, connectorId, syncId);
+    const listedCut = await provider.listedCut(deps, connectorId, documentId);
     if (answerLost && held === lost) {
       // The Core holds a write whose answer has not come: the sync cannot know it yet, and must wait for it.
-      steps.push({ count, expected: undefined });
+      steps.push({ count, listedCut, expected: undefined });
       return;
     }
     const outstanding = c.enqueued.length > c.delivered.slice(0, steps.length).length || answerLost;
     steps.push({
       count,
+      listedCut,
       expected:
         held === undefined
           ? { documents: 0, truncated: 0, failed: outstanding ? 0 : 1 }
@@ -237,8 +259,10 @@ async function runCase(
   if (last?.expected === undefined) throw new Error("The case ended with an answer outstanding");
   const final = { ...last.expected, queued: 0 };
   const name = `${provider.name} ${JSON.stringify({ ...c, fault })}`;
-  return steps.flatMap(({ count, expected }, at) => {
+  return steps.flatMap(({ count, listedCut, expected }, at) => {
     const problems: string[] = [];
+    if (listedCut !== count.truncated)
+      problems.push(`step ${at}: listed ${listedCut} as cut, counted ${count.truncated} cut`);
     if (expected === undefined && count.queued !== 1)
       problems.push(`step ${at}: queued ${count.queued} while an answer is lost`);
     if (expected !== undefined) {
@@ -275,8 +299,9 @@ async function runAll(provider: Provider, fault: Fault): Promise<string[]> {
   return problems;
 }
 
-// fails if: a node counts by a write other than the highest version the Core accepted (the one the Core holds), or the
-// sync stops waiting while a higher write than that is still on its way (#337)
+// fails if: a node counts by a write other than the highest version the Core accepted (the one the Core holds), the
+// sync stops waiting while a higher write than that is still on its way (#337), or the Connection's page lists the node
+// as cut when the count does not, or the other way round (#298)
 it.each(
   [notion, drive].flatMap((provider) =>
     FAULTS.map((fault) => ({ provider, fault, name: provider.name, label: JSON.stringify(fault) })),

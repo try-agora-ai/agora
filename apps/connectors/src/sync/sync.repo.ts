@@ -393,6 +393,31 @@ export async function countDocuments(
 }
 
 /**
+ * #298: a page of the connector's documents cut at the ceiling, counted as `countDocuments` counts them, by the row's
+ * id after `after`; one more than `limit`, so the caller knows another page is left. Notion's sync skips nothing.
+ */
+export async function listCutNodes(
+  db: Db,
+  workspaceId: string,
+  connectorId: string,
+  page: { after: string | undefined; limit: number },
+): Promise<{ id: string; nodeId: string; kind: string; parentId: string | null }[]> {
+  const { rows } = await db.execute<{ id: string; nodeId: string; kind: string; parentId: string | null }>(sql`
+    select n.id, n.node_id as "nodeId", n.kind, n.parents[2] as "parentId"
+    from ${notionNode} as n
+    join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
+    ${countedWrite}
+    where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId}
+      and n.status in ('done', 'pending') and w.status in ('indexed', 'truncated')
+      and (w.status = 'truncated' or coalesce(w.text_cut, n.text_cut))
+      ${page.after === undefined ? sql`` : sql`and n.id > ${page.after}`}
+    order by n.id
+    limit ${page.limit + 1}
+  `);
+  return rows;
+}
+
+/**
  * #252: the documents of the data source put on the queue from `since` on, split by whether one of them had been on it
  * before: new ones and edited ones, for the cycle's log.
  */

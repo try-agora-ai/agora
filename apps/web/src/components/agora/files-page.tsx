@@ -1,12 +1,12 @@
-import type { LibraryFileResponse } from "@agora/contracts";
+import type { LibraryFileResponse, MeResponse } from "@agora/contracts";
 import { ChevronLeft } from "lucide-react";
 import { type DragEvent, type ReactNode, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReading } from "@/hooks/use-reading.ts";
 import { type ApiClient, type ApiFailure, fetchLibraryFiles, uploadLibraryFile } from "@/lib/api.ts";
-import { countText, sizeText } from "@/lib/connections.ts";
-import { failureTextOf, refusalOf, TYPES_TEXT, uploadedText } from "@/lib/library-files.ts";
+import { countText, filesConnectedText, sizeText } from "@/lib/connections.ts";
+import { failureTextOf, refusalOf, TYPES_TEXT, uploadedByText, uploadedText } from "@/lib/library-files.ts";
 import { DocumentRow } from "./document-row.tsx";
 import { DropZone } from "./drop-zone.tsx";
 import { Notice } from "./notice.tsx";
@@ -17,19 +17,21 @@ type Props = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   onBack: () => void;
+  /** Who is signed in: who sends the files uploaded here (#298). */
+  user: MeResponse["user"];
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
 
-/** A file on its way to the API, shown first until it answers. */
-type Upload = { key: number; name: string; size: number };
+/** A file on its way to the API, shown first until it answers, with the percent sent once the browser tells it. */
+type Upload = { key: number; name: string; size: number; progress?: number };
 
 /** The icon of a type, from the file's kind or, on its way, its name. */
 const kindOf = (kind: string | undefined) => (kind === "csv" ? "csv" : kind === "pptx" ? "pptx" : "text");
 const extensionOf = (name: string) => /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase();
 
 function rowOf(file: LibraryFileResponse, now: Date) {
-  const meta = `${sizeText(file.sizeBytes)} · Uploaded ${uploadedText(new Date(file.createdAt), now)}`;
+  const meta = `${sizeText(file.sizeBytes)} · ${uploadedByText(file.uploadedBy)}${uploadedText(new Date(file.createdAt), now)}`;
   const common = { name: file.name, meta, kind: kindOf(file.kind) } as const;
   switch (file.status) {
     case "queued":
@@ -59,7 +61,7 @@ function rowOf(file: LibraryFileResponse, now: Date) {
  * files refused before they are sent (over 50 MB, a type the Library does not take), and each file with how its text
  * stands, read again while any waits to be indexed. Only an Owner reaches it; the API refuses anyone else.
  */
-export function FilesPage({ client, failureText, onSignedOut, onBack, banner }: Props) {
+export function FilesPage({ client, failureText, onSignedOut, onBack, user, banner }: Props) {
   const read = useCallback(() => fetchLibraryFiles(client), [client]);
   // While a file waits to be indexed, or after a reading that failed, the list is read again (#257).
   const { value, failure, change } = useReading(
@@ -85,10 +87,15 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, banner }: 
     for (const file of picked.filter((each) => refusalOf(each) === null)) {
       const upload = { key: ++uploadKeys.current, name: file.name, size: file.size };
       setUploads((shown) => [upload, ...shown]);
-      const result = await uploadLibraryFile(client, file);
+      const result = await uploadLibraryFile(client, file, (sent, total) => {
+        const progress = total === 0 ? 100 : Math.floor((sent / total) * 100);
+        setUploads((shown) => shown.map((other) => (other.key === upload.key ? { ...other, progress } : other)));
+      });
       setUploads((shown) => shown.filter((other) => other.key !== upload.key));
       if (result.ok) {
         change((shown) => ({
+          connectedBy: shown?.connectedBy ?? result.value.uploadedBy,
+          connectedAt: shown?.connectedAt ?? result.value.createdAt,
           files: [result.value, ...(shown?.files ?? []).filter((other) => other.id !== result.value.id)],
         }));
         continue;
@@ -149,9 +156,12 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, banner }: 
           <p className="text-13 leading-5 text-muted-foreground">
             {count === 0
               ? "Upload the documents agents should know. Only Owners upload."
-              : count === 1
-                ? "1 file"
-                : `${countText(count)} files`}
+              : [
+                  value === null ? null : filesConnectedText(value),
+                  count === 1 ? "1 file" : `${countText(count)} files`,
+                ]
+                  .filter((part) => part !== null)
+                  .join(" · ")}
           </p>
         </div>
       </header>
@@ -178,9 +188,14 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, banner }: 
               key={`upload-${upload.key}`}
               state="uploading"
               name={upload.name}
-              meta={`${sizeText(upload.size)} · Uploaded just now`}
-              detail={`Sending ${sizeText(upload.size)}…`}
+              meta={`${sizeText(upload.size)} · ${uploadedByText({ name: user.name })}just now`}
+              detail={
+                upload.progress === undefined
+                  ? `Sending ${sizeText(upload.size)}…`
+                  : `${upload.progress}% of ${sizeText(upload.size)}`
+              }
               kind={kindOf(extensionOf(upload.name))}
+              progress={upload.progress}
             />
           ))}
           {files?.map((file) => rowOf(file, now))}

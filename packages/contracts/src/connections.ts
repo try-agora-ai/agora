@@ -44,6 +44,16 @@ export const ConnectionErrorCode = z.enum([
 export type ConnectionErrorCode = z.infer<typeof ConnectionErrorCode>;
 
 /**
+ * #298: beside `error=reconnect_other_workspace`, the account the reconnection refused, as the provider names it: the
+ * Notion workspace and the email of who authorized. Never a token.
+ */
+export const ReconnectRefusedQuery = z.object({
+  refused_name: z.string().max(255).optional(),
+  refused_email: z.string().max(255).optional(),
+});
+export type ReconnectRefusedQuery = z.infer<typeof ReconnectRefusedQuery>;
+
+/**
  * A source connected by an Owner: "Connected by <person> on <date>", and the account at the provider (a Notion
  * workspace, a Google account). Always `authorized` here; how its sync stands is read by the Connection (#251).
  */
@@ -130,5 +140,51 @@ export const ConnectionSyncResponse = z.strictObject({
   finishedAt: z.iso.datetime().nullable(),
   /** Why the sync stopped, as a code, never as a message. */
   errorCode: z.string().nullable(),
+  /** #298: since when the Connection needs reconnecting; null while authorized, or when that was not kept. */
+  needsReconnectingSince: z.iso.datetime().nullable(),
 });
 export type ConnectionSyncResponse = z.infer<typeof ConnectionSyncResponse>;
+
+/**
+ * #298: query of `GET /library/connections/:connectionId/children`: the node to open, with the kind it was listed with,
+ * a root or a node opened before.
+ */
+export const ConnectionChildListQuery = z.strictObject({ nodeId: SourceNodeId, kind: SourceRootKind });
+
+/**
+ * #298: response of `GET /library/connections/:connectionId/children`: what is under the node as the Connection's
+ * account sees it now, the pages and databases under a page of Notion or the folders of Google Drive. Shown in the
+ * choice of what to sync; a node opened is not one to select.
+ */
+export const ConnectionChildListResponse = z.strictObject({
+  children: z.array(z.strictObject({ id: SourceNodeId, kind: SourceRootKind, title: z.string() })),
+});
+export type ConnectionChildListResponse = z.infer<typeof ConnectionChildListResponse>;
+
+/**
+ * #298: query of `GET /library/connections/:connectionId/documents`: a page of the documents cut at the ceiling of text
+ * (`cut`) or of the files the sync skipped (`skipped`), after the `nextCursor` of the page before.
+ */
+export const ConnectionDocumentListQuery = z.strictObject({
+  list: z.enum(["cut", "skipped"]),
+  after: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+/**
+ * #298: response of `GET /library/connections/:connectionId/documents`: never the text, only the title, where it sits
+ * (the title of its parent) and why. A title the Core does not know (yet) is null.
+ */
+export const ConnectionDocumentListResponse = z.strictObject({
+  documents: z.array(
+    z.strictObject({
+      id: SourceNodeId,
+      kind: z.string(),
+      title: z.string().nullable(),
+      parentTitle: z.string().nullable(),
+      reason: z.enum(["cut", "unsupported_type", "too_large"]),
+    }),
+  ),
+  nextCursor: z.uuid().nullable(),
+});
+export type ConnectionDocumentListResponse = z.infer<typeof ConnectionDocumentListResponse>;

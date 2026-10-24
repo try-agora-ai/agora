@@ -86,7 +86,8 @@ async function closedPort(): Promise<string> {
 }
 
 // fails if: the reconnection goes through the provider without the state naming the Connection, a return with another
-// Notion workspace does not go back with reconnect_other_workspace, or a good one creates a second Connection
+// Notion workspace does not go back with reconnect_other_workspace and the account refused (#298), or a good one
+// creates a second Connection
 it("an Owner reconnects Notion: another workspace goes back with reconnect_other_workspace, the same one reconnects", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -100,7 +101,11 @@ it("an Owner reconnects Notion: another workspace goes back with reconnect_other
     await callback(
       app,
       owner.session,
-      deps.connectionCredentials.approve(refusedUrl, { id: "notion-ws-2", name: "Other wiki", email: null }),
+      deps.connectionCredentials.approve(refusedUrl, {
+        id: "notion-ws-2",
+        name: "Globex",
+        email: "agora-admin@globex.com",
+      }),
     ),
   );
   const acceptedUrl = (
@@ -116,7 +121,11 @@ it("an Owner reconnects Notion: another workspace goes back with reconnect_other
   );
 
   expect(new URL(refusedUrl).pathname).toBe("/notion/authorize");
-  expect(refused).toEqual({ error: "reconnect_other_workspace" });
+  expect(refused).toEqual({
+    error: "reconnect_other_workspace",
+    refused_name: "Globex",
+    refused_email: "agora-admin@globex.com",
+  });
   expect(ConnectionErrorCode.parse(refused.error)).toBe("reconnect_other_workspace");
   expect(accepted).toEqual({ reconnected: connectionId });
   expect(listed.connections.map(({ id, account }) => ({ id, account }))).toEqual([

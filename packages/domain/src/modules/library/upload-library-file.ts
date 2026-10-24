@@ -2,9 +2,10 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { LibraryFile, LibraryFileKind } from "../../ports/library-sources.ts";
+import type { LibraryFileKind } from "../../ports/library-sources.ts";
 import { canManageLibrary } from "../policy/index.ts";
 import { ensureFilesConnection } from "./files-connection.ts";
+import { type LibraryFileView, withUploaders } from "./list-library-files.ts";
 
 type UploadError = { code: "forbidden" } | { code: "file_too_large" } | { code: "file_type_not_supported" };
 
@@ -46,7 +47,7 @@ export async function uploadLibraryFile(
   deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex" | "librarySources" | "libraryUpload">,
   auth: AuthContext,
   input: { name: string; content: Uint8Array<ArrayBuffer> },
-): Promise<Result<LibraryFile, UploadError>> {
+): Promise<Result<LibraryFileView, UploadError>> {
   // A person who cannot send learns it before the file is looked at.
   if (!canManageLibrary(auth)) return err({ code: "forbidden" });
   if (input.content.byteLength > deps.libraryUpload.maxBytes) return err({ code: "file_too_large" });
@@ -64,6 +65,7 @@ export async function uploadLibraryFile(
     name: input.name,
     kind,
     content: input.content,
+    uploadedBy: auth.userId,
   });
   // ADR-0014: ids, size and type; the name and the text of the file stay out.
   deps.logger.info("library file sent", {
@@ -74,5 +76,7 @@ export async function uploadLibraryFile(
     sizeBytes: file.sizeBytes,
     kind,
   });
-  return ok(file);
+  const [view] = await withUploaders(deps, auth, [file]);
+  if (!view) throw new Error("The file sent is missing from its own view");
+  return ok(view);
 }

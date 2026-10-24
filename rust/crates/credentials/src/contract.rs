@@ -273,6 +273,9 @@ pub struct Problem {
     pub code: ErrorCode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// #298: with `account_mismatch`, the account the provider authorized instead, which was refused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<ConnectedAccount>,
 }
 
 /// The JSON Schema of every type above, under `$defs` by type name, with the keys in order: the same types always

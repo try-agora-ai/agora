@@ -1,4 +1,4 @@
-import { CircleAlert, FileSpreadsheet, FileText, LoaderCircle, Presentation, Scissors } from "lucide-react";
+import { CircleAlert, FileSpreadsheet, FileText, Image, LoaderCircle, Presentation, Scissors } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 
@@ -7,29 +7,34 @@ const LOOK = {
   queued: { variant: "outline", icon: undefined, label: "Queued" },
   indexed: { variant: "secondary", icon: undefined, label: "Indexed" },
   cut: { variant: "outline", icon: Scissors, label: "Indexed · cut" },
+  skipped: { variant: "outline", icon: undefined, label: "Skipped" },
   failed: { variant: "destructive", icon: CircleAlert, label: "Failed" },
 } as const;
 
 type Props = {
-  /** pen.dev: State=Uploading|Queued|Indexed|Cut|Failed; Skipped, of a Connection's document, has no list yet. */
+  /** pen.dev: State=Uploading|Queued|Indexed|Cut|Skipped|Failed. */
   state: keyof typeof LOOK;
   name: string;
-  /** The size, and when it was uploaded. */
+  /** The size and who uploaded it when, or where a Connection's document sits. */
   meta: string;
   /** What the state means for the file. */
   detail: string;
-  /** The icon of the type: a sheet for CSV, slides for PPTX, a page for the rest. */
-  kind: "csv" | "pptx" | "text";
+  /** The icon of the type: a sheet for CSV, slides for PPTX, a picture for an image, a page for the rest. */
+  kind: "csv" | "pptx" | "image" | "text";
+  /** #298: while uploading, the percent of the file sent once the browser tells it. */
+  progress?: number | undefined;
 };
+
+const ICONS = { csv: FileSpreadsheet, pptx: Presentation, image: Image, text: FileText } as const;
 
 /**
  * pen.dev: Library / Document row (State=Uploading|Queued|Indexed|Cut|Skipped|Failed), design/240-library-connections.
- * A file of Files. Uploading has the bar of the sending, which moves without a percentage: the browser's `fetch` does
- * not tell how much was sent.
+ * A file of Files, or a document a Connection cut or skipped (#298). Uploading has the bar of the sending, filled to
+ * the percent sent (#298), and moving without one until the browser tells it.
  */
-export function DocumentRow({ state, name, meta, detail, kind }: Props) {
+export function DocumentRow({ state, name, meta, detail, kind, progress }: Props) {
   const look = LOOK[state];
-  const Icon = kind === "csv" ? FileSpreadsheet : kind === "pptx" ? Presentation : FileText;
+  const Icon = ICONS[kind];
   return (
     <li aria-label={name} className="flex min-h-15 items-center gap-3 rounded-md px-4 py-2">
       <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
@@ -43,11 +48,23 @@ export function DocumentRow({ state, name, meta, detail, kind }: Props) {
         <Badge variant={look.variant} icon={look.icon}>
           {look.label}
         </Badge>
-        {state === "uploading" && (
-          <span aria-hidden className="h-1 w-50 overflow-hidden rounded-full bg-muted">
-            <span className="block h-1 w-2/5 animate-pulse rounded-full bg-primary" />
-          </span>
-        )}
+        {state === "uploading" &&
+          (progress === undefined ? (
+            <span aria-hidden className="h-1 w-50 overflow-hidden rounded-full bg-muted">
+              <span className="block h-1 w-2/5 animate-pulse rounded-full bg-primary" />
+            </span>
+          ) : (
+            <span
+              role="progressbar"
+              aria-label={`Uploading ${name}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress}
+              className="h-1 w-50 overflow-hidden rounded-full bg-muted"
+            >
+              <span className="block h-1 rounded-full bg-primary" style={{ width: `${progress}%` }} />
+            </span>
+          ))}
         <span
           className={cn("text-xs leading-normal", state === "failed" ? "text-destructive" : "text-muted-foreground")}
         >

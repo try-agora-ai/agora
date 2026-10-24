@@ -11,6 +11,8 @@ import {
   type Connection,
   connectedByText,
   countText,
+  dayText,
+  filesConnectedText,
   goAuthorize,
   momentText,
   PROVIDER_NAMES,
@@ -36,7 +38,7 @@ type Props = {
   banner?: ReactNode;
 };
 
-type Files = LibraryFileListResponse["files"];
+type Files = LibraryFileListResponse;
 
 // What each provider brings, while it is not connected (design/240-library-connections).
 const ABOUT = {
@@ -85,7 +87,12 @@ function ListedConnection({
   const status = (() => {
     if (sync === null) return undefined;
     if (sync.connectionState === "needs_reconnecting") {
-      return { state: "needs-reconnecting" as const, detail: "Nothing new syncs" };
+      const since = sync.needsReconnectingSince;
+      return {
+        state: "needs-reconnecting" as const,
+        // #298: since when, as the design's Needs reconnecting; one marked before that was kept says only the effect.
+        detail: since === null ? "Nothing new syncs" : `Since ${dayText(new Date(since), now)} · nothing new syncs`,
+      };
     }
     switch (sync.status) {
       case "syncing":
@@ -124,7 +131,8 @@ function ListedConnection({
 }
 
 /** Files, a Connection of the list (design/240-library-connections, decision 2): how many, and how they stand. */
-function FilesRow({ files, onOpen }: { files: Files; onOpen: () => void }) {
+function FilesRow({ files: listed, onOpen }: { files: Files; onOpen: () => void }) {
+  const { files } = listed;
   const failed = files.filter((file) => file.status === "failed").length;
   const waiting = files.filter((file) => file.status === "queued").length;
   const count = files.length === 1 ? "1 file" : `${countText(files.length)} files`;
@@ -132,7 +140,7 @@ function FilesRow({ files, onOpen }: { files: Files; onOpen: () => void }) {
     <ConnectionRow
       provider="files"
       name="Files"
-      meta={ABOUT.files}
+      meta={filesConnectedText(listed) ?? ABOUT.files}
       status={
         files.length === 0
           ? undefined
@@ -191,7 +199,7 @@ export function ConnectionList({
         return;
       }
       setConnections(listed.value.connections);
-      setFiles(sent.value.files);
+      setFiles(sent.value);
     });
     return () => {
       current = false;

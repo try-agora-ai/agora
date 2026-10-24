@@ -8,6 +8,7 @@ const metadata = {
   data_source_id: "datasource_0199e5c2-0000-7000-8000-0000000000b1",
   name: "Plan.md",
   kind: "md",
+  uploaded_by: "user_0199e5c2-0000-7000-8000-0000000000d1",
 };
 
 const problemsOf = (value: unknown) => {
@@ -29,6 +30,8 @@ it.each([
     want: ["connection_id"],
   },
   { name: "a field the contract does not know", input: { ...metadata, text: "body" }, want: [""] },
+  // #298: who sent it is the API's authenticated person, never left out.
+  { name: "no one who sent it", input: { ...metadata, uploaded_by: undefined }, want: ["uploaded_by"] },
 ])("the metadata of an uploaded file: $name", ({ input, want }) => {
   expect(problemsOf(input)).toEqual(want);
 });
@@ -44,6 +47,7 @@ it.each(["queued", "indexed", "truncated", "failed"])("a stored file can be %s",
     text_bytes: null,
     failure_code: null,
     created_at: "2026-10-18T12:00:00.000Z",
+    uploaded_by: null,
   };
 
   expect(ConnectorsContract.StoredFile.parse(file).status).toBe(status);

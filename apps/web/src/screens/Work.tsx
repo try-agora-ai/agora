@@ -352,6 +352,7 @@ export function Work({
   const connectionsPage = connectionsPageOf({
     route,
     role: workspace.role,
+    user,
     client,
     failureText,
     onSignedOut,

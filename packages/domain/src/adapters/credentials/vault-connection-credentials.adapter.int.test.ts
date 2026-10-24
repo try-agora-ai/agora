@@ -202,15 +202,18 @@ const reconnectInput = {
 };
 
 // fails if: the reconnection leaves without the prefixed ids, the code or the rule of the same account, or the vault's
-// refusals and its absence are not told apart, or a code shows in an error (#255)
+// refusals and its absence are not told apart, or a code shows in an error (#255); or the account refused is not
+// passed on (#298)
 it("reconnects through the vault with the rule of the same account, and returns each refusal and the vault down", async () => {
   const account = { id: "notion-ws-1", name: "Acme wiki", email: null };
   const replaced = { status: 200, body: { credential_id: `credential_${CREDENTIAL}`, account, grant: 17 } };
+  const other = { id: "notion-ws-2", name: "Globex", email: "agora-admin@globex.com" };
+  const mismatch = problem(409, "account_mismatch");
   const results: unknown[] = [];
   const bodies: unknown[] = [];
   for (const answer of [
     replaced,
-    problem(409, "account_mismatch"),
+    { ...mismatch, body: { ...mismatch.body, account: other } },
     problem(422, "code_refused"),
     problem(502, "provider_unavailable"),
     problem(404, "credential_not_found"),
@@ -229,7 +232,7 @@ it("reconnects through the vault with the rule of the same account, and returns 
 
   expect(results).toEqual([
     { ok: true, value: { account, grant: 17 } },
-    { ok: false, error: { code: "account_mismatch" } },
+    { ok: false, error: { code: "account_mismatch", account: other } },
     { ok: false, error: { code: "code_refused" } },
     { ok: false, error: { code: "provider_unavailable" } },
     { ok: false, error: { code: "credential_not_found" } },

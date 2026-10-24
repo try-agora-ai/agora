@@ -9,7 +9,8 @@ export type CitationState = CitationStatesResponse["messages"][number]["citation
 
 /**
  * A source an agent's reply cites (#250), as the screen shows it: `href` is `null` when there is nothing to open.
- * #285: `location` is where the document is, when known; `deleted`, that it left its source, and then nothing opens.
+ * #285: `location` is where the document is, when known (for a file sent, who sent it, #298); `deleted`, that it left
+ * its source, and then nothing opens.
  */
 export type CitedSource = {
   number: number;
@@ -64,7 +65,8 @@ export function citedSources(
       title: citation.title,
       snippet: citation.snippet,
       href,
-      location: state?.location ?? null,
+      // #298: a file sent is located by who sent it.
+      location: state?.location ?? (state?.uploadedBy ? `Uploaded by ${state.uploadedBy}` : null),
       deleted,
     });
   }
