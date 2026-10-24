@@ -560,6 +560,8 @@ model {
         da carga, o mesmo workflow segue em ciclos (#252): a cada ~2 min devolve à
         lista de trabalho as páginas editadas dentro da seleção, e a cada ~10 min
         varre o que foi indexado e tira do Core o que sumiu ou saiu da seleção.
+        Falha passageira (fonte ou Core fora) atrasa o sync, que repete o passo
+        sozinho; só a que volta igual termina em erro (#317).
         Drive (#253): a mesma forma, com a lista em drive_node; pastas e drives
         compartilhados como raízes, Docs em Markdown, Slides em texto, Sheets aba por
         aba linearizadas pelo Core, PDF, DOCX, PPTX e CSV extraídos pelo Core, e os

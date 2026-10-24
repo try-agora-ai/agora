@@ -44,9 +44,11 @@ const RECONNECT_LOOK_MS = 60 * 60_000;
  * the load to the Core, so `synced` and its counts are what the Core indexed. Then, every cycle, it puts back on the
  * list the pages Notion says were edited inside the selection, and reads them the same way. The workflow carries ids
  * only: no title, no text and no token enters Temporal's history (DEC-053). A wait Notion asks for that the activity
- * does not sleep itself is slept here, durably; Notion down is retried with a growing wait; a token it refuses, or a
+ * does not sleep itself is slept here, durably; Notion down is retried with a growing wait, and past the batch's
+ * attempts the sync is delayed and takes the step again after a durable wait (#317); a token it refuses, or a
  * credential the vault no longer gives, makes the load, a cycle or a sweep wait, where it is, for an Owner to reconnect
- * (#255). A newer selection starts another sync, and this one ends at its next step.
+ * (#255). Only a failure that comes back the same ends the sync in error. A newer selection starts another sync, and
+ * this one ends at its next step.
  */
 export async function notionSyncWorkflow(
   input: SyncWorkflowStart,

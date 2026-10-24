@@ -50,9 +50,10 @@ const RECONNECT_LOOK_MS = 60 * 60_000;
  * Drive's changes since its cursors, takes out of the Core what was deleted, trashed or moved out of the selection, and
  * reads what was created, edited or moved inside it. The workflow carries ids only: no name, no text and no token enters
  * Temporal's history (DEC-053). A wait Google asks for that the activity does not sleep itself is slept here, durably;
- * Drive down is retried with a growing wait; a token it refuses, or a credential the vault no longer gives, makes the
- * sync wait for an Owner to reconnect (#255); a cursor Drive no longer takes starts the sync again. A newer selection starts another sync, and this one ends at its next
- * step.
+ * Drive down is retried with a growing wait, and past the batch's attempts the sync is delayed and takes the step again
+ * after a durable wait (#317); a token it refuses, or a credential the vault no longer gives, makes the sync wait for an
+ * Owner to reconnect (#255); a cursor Drive no longer takes starts the sync again. Only a failure that comes back the
+ * same ends the sync in error. A newer selection starts another sync, and this one ends at its next step.
  */
 export async function driveSyncWorkflow(
   input: SyncWorkflowStart,
