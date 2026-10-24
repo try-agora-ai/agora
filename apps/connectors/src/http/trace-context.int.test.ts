@@ -26,7 +26,13 @@ it("a request's tracestate, traceparent and baggage reach neither the telemetry 
     ...testDeps({
       db,
       // Never reached: the route reads the queue's table only.
-      bucket: { region: "us-east-1", bucket: "unused", accessKeyId: "unused", secretAccessKey: "unused" },
+      bucket: {
+        region: "us-east-1",
+        bucket: "unused",
+        accessKeyId: "unused",
+        secretAccessKey: "unused",
+        forcePathStyle: true,
+      },
       coreUrl: "http://127.0.0.1:9",
       launcher: new FakeUpsertLauncher(),
     }),
