@@ -1,10 +1,10 @@
-import { and, desc, eq, gte, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lt, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import { agent, agentVersion } from "../agents/index.ts";
-import { type RunStatus, room } from "../rooms/index.ts";
+import { auditEntry, type RunStatus, room } from "../rooms/index.ts";
 import { asOutcome, asStatus, type RunCursor, type RunOutcome } from "./runs.repo.ts";
 import { run } from "./runs.schema.ts";
 
@@ -17,7 +17,21 @@ export type WorkspaceRunFilter = {
   roomId?: string | undefined;
   agentId?: string | undefined;
   status?: RunStatus | undefined;
+  /** #311: the runs whose reply the gate held or redid before releasing it, or those the Output Checker flagged. */
+  decision?: RunDecisionFilter | undefined;
 };
+
+/** #311: the decision filter of the Owner's Runs (epic #3, P11). */
+type RunDecisionFilter = "held_or_redone" | "flagged";
+
+/**
+ * #311: what the Room Output Gate decided about the run's reply, from the log of audit (ADR-0060): released at once,
+ * released after `redoCount` redos (`redone`), or held after them; `null` while it has not decided, or never will.
+ */
+type RunGateSummary = { decision: "released" | "redone" | "held"; redoCount: number } | null;
+
+/** #311: the Output Checker's verdict on the run's posted reply (ADR-0057), `null` before it answers or with no post. */
+type RunCheckerVerdict = "passed" | "flagged" | "failed" | null;
 
 /** A run as the Owner's Runs show it: ids, names, state and what it spent; never anything of the conversation. */
 export type WorkspaceRunRow = {
@@ -46,10 +60,26 @@ export type WorkspaceRunRow = {
   /** #233: the run this one repeats, launched by "Try again"; and the run that repeats this one. */
   retryOf: string | null;
   retriedBy: string | null;
+  gate: RunGateSummary;
+  checker: RunCheckerVerdict;
 };
 
 // #233: the run that repeats a run, at most one (the unique index on `retry_of`).
 const retry = alias(run, "retry");
+
+// #311: the run's entries in the log of audit, each predicate the one of its unique index, which then serves it.
+const ofRun = sql`${auditEntry.workspaceId} = ${run.workspaceId} and ${auditEntry.runId} = ${run.id}`;
+const gateEnd = sql<string | null>`(select ${auditEntry.type} from ${auditEntry} where ${ofRun}
+  and ${auditEntry.type} in ('gate.released', 'gate.held') limit 1)`;
+const redoCount = sql<number>`(select count(*) from ${auditEntry} where ${ofRun}
+  and ${auditEntry.type} = 'gate.redone')`.mapWith(Number);
+const checkerType = sql<string | null>`(select ${auditEntry.type} from ${auditEntry} where ${ofRun}
+  and ${auditEntry.type} like 'output_check.%' limit 1)`;
+
+const DECISION_FILTERS: Record<RunDecisionFilter, SQL> = {
+  held_or_redone: sql`(${gateEnd} = 'gate.held' or (${gateEnd} = 'gate.released' and ${redoCount} > 0))`,
+  flagged: sql`${checkerType} = 'output_check.flagged'`,
+};
 
 const workspaceRunColumns = {
   id: run.id,
@@ -74,11 +104,44 @@ const workspaceRunColumns = {
   unknownUsageCalls: run.unknownUsageCalls,
   retryOf: run.retryOf,
   retriedBy: retry.id,
+  gateEnd,
+  redoCount,
+  checkerType,
 };
 
-const toWorkspaceRunRow = (
-  row: Omit<WorkspaceRunRow, "status" | "outcome"> & { status: string; outcome: string | null },
-): WorkspaceRunRow => ({ ...row, status: asStatus(row.status), outcome: asOutcome(row.outcome) });
+type SelectedRun = Omit<WorkspaceRunRow, "status" | "outcome" | "gate" | "checker"> & {
+  status: string;
+  outcome: string | null;
+  gateEnd: string | null;
+  redoCount: number;
+  checkerType: string | null;
+};
+
+function toWorkspaceRunRow({ gateEnd, redoCount, checkerType, ...row }: SelectedRun): WorkspaceRunRow {
+  return {
+    ...row,
+    status: asStatus(row.status),
+    outcome: asOutcome(row.outcome),
+    gate: gateOf(gateEnd, redoCount),
+    checker: checkerOf(checkerType),
+  };
+}
+
+function gateOf(end: string | null, redoCount: number): RunGateSummary {
+  if (end === "gate.held") return { decision: "held", redoCount };
+  if (end === "gate.released") return { decision: redoCount > 0 ? "redone" : "released", redoCount };
+  // A redo with no end yet: the run is still generating its reply, and the gate has not decided.
+  if (end === null) return null;
+  throw new Error("audit_entry has an end of the gate of an unknown type");
+}
+
+function checkerOf(type: string | null): RunCheckerVerdict {
+  if (type === null) return null;
+  if (type === "output_check.passed") return "passed";
+  if (type === "output_check.flagged") return "flagged";
+  if (type === "output_check.failed") return "failed";
+  throw new Error("audit_entry has an output check of an unknown type");
+}
 
 const whereWorkspaceRuns = (auth: AuthContext, filter: WorkspaceRunFilter) =>
   and(
@@ -88,6 +151,7 @@ const whereWorkspaceRuns = (auth: AuthContext, filter: WorkspaceRunFilter) =>
     filter.roomId === undefined ? undefined : eq(run.roomId, filter.roomId),
     filter.agentId === undefined ? undefined : eq(run.agentId, filter.agentId),
     filter.status === undefined ? undefined : eq(run.status, filter.status),
+    filter.decision === undefined ? undefined : DECISION_FILTERS[filter.decision],
   );
 
 /**

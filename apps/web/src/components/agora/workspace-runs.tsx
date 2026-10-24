@@ -1,11 +1,12 @@
 import type { WorkspaceRunsResponse } from "@agora/contracts";
-import { Activity } from "lucide-react";
+import { Activity, ShieldCheck } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type ApiClient, fetchAgents, fetchAllRooms, fetchWorkspaceRuns } from "@/lib/api.ts";
+import { type ApiClient, fetchAgents, fetchAllRooms, fetchWorkspaceRun, fetchWorkspaceRuns } from "@/lib/api.ts";
 import { FilterSelect } from "./filter-select.tsx";
 import { Notice } from "./notice.tsx";
+import { type RunDecisions, RunDetail } from "./run-detail.tsx";
 import { formatRunCost, RUN_COLUMNS, RunRow } from "./run-row.tsx";
 
 type Props = {
@@ -40,6 +41,14 @@ const STATES: Array<{ value: Status | typeof ALL; name: string }> = [
   { value: "cancelled", name: "Cancelled" },
 ];
 const isStatus = (value: string): value is Status => STATES.some((state) => state.value === value && value !== ALL);
+// #300: the decision filter, and what its empty list says.
+const DECISIONS = [
+  { value: ALL, name: "All decisions", empty: "No runs in this period." },
+  { value: "held_or_redone", name: "Held or redone", empty: "No held or redone runs in this period." },
+  { value: "flagged", name: "Flagged", empty: "No flagged runs in this period." },
+] as const;
+type Decision = Exclude<(typeof DECISIONS)[number]["value"], typeof ALL>;
+const isDecision = (value: string): value is Decision => value === "held_or_redone" || value === "flagged";
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const FAILED = "Couldn't load the runs. Try again.";
 
@@ -58,13 +67,17 @@ const formatTotal = (costMicroUsd: number) =>
 /**
  * Manage → Runs (pen.dev, #22: Manage / Runs): the workspace's runs, newest first, with who asked, how long each took,
  * its steps, tokens, estimated cost and how it ended; filtered by period, Room, agent and state, with the estimated
- * cost of every run that passes the filters. Only Owners reach it; the API refuses anyone else.
+ * cost of every run that passes the filters. #300: what the gate and the checker decided about each answer, a filter
+ * by decision, and each run's detail in a Sheet. Only Owners reach it; the API refuses anyone else.
  */
 export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Props) {
   const [period, setPeriod] = useState("7d");
   const [roomId, setRoomId] = useState(ALL);
   const [agentId, setAgentId] = useState(ALL);
   const [status, setStatus] = useState<string>(ALL);
+  const [decision, setDecision] = useState<string>(ALL);
+  const [openRun, setOpenRun] = useState<Run | null>(null);
+  const [decisions, setDecisions] = useState<RunDecisions>({ kind: "loading" });
   const [list, setList] = useState<Loaded>({ kind: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
   const [rooms, setRooms] = useState<Array<{ value: string; name: string }>>([]);
@@ -80,8 +93,9 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
       ...(roomId === ALL ? {} : { roomId }),
       ...(agentId === ALL ? {} : { agentId }),
       ...(isStatus(status) ? { status } : {}),
+      ...(isDecision(decision) ? { decision } : {}),
     }),
-    [range, roomId, agentId, status],
+    [range, roomId, agentId, status, decision],
   );
 
   useEffect(() => {
@@ -116,6 +130,22 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
     };
   }, [client, query, onSignedOut]);
 
+  const openRunId = openRun?.id ?? null;
+  useEffect(() => {
+    if (openRunId === null) return;
+    let current = true;
+    setDecisions({ kind: "loading" });
+    void fetchWorkspaceRun(client, openRunId).then((result) => {
+      if (!current) return;
+      if (result.ok) setDecisions({ kind: "loaded", detail: result.value });
+      else if (result.failure === "unauthenticated") onSignedOut();
+      else setDecisions({ kind: "failed" });
+    });
+    return () => {
+      current = false;
+    };
+  }, [client, openRunId, onSignedOut]);
+
   async function loadMore(before: string) {
     setLoadingMore(true);
     const result = await fetchWorkspaceRuns(client, { ...query, before });
@@ -136,28 +166,35 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
       <header className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-semibold">Runs</h1>
         <p className="text-sm leading-normal text-muted-foreground">
-          {`Every run of an agent in ${workspaceName}: who asked for it, how long it took and what it cost. Costs are estimates, from the tokens the model's provider reports and the model's prices.`}
+          {`Every run of an agent in ${workspaceName}: who asked for it, what it cost and what the gate and the checker decided about its answer. Costs are estimates, from the tokens the model's provider reports and the model's prices.`}
         </p>
       </header>
       {banner}
       <div className="flex items-end gap-4">
         <div className="flex flex-1 flex-wrap items-center gap-2">
-          <FilterSelect label="Period" width="w-40" value={period} options={PERIODS} onChange={setPeriod} />
+          <FilterSelect label="Period" width="w-38" value={period} options={PERIODS} onChange={setPeriod} />
           <FilterSelect
             label="Room"
-            width="w-40"
+            width="w-38"
             value={roomId}
             options={[{ value: ALL, name: "All rooms" }, ...rooms]}
             onChange={setRoomId}
           />
           <FilterSelect
             label="Agent"
-            width="w-40"
+            width="w-38"
             value={agentId}
             options={[{ value: ALL, name: "All agents" }, ...agents]}
             onChange={setAgentId}
           />
-          <FilterSelect label="State" width="w-40" value={status} options={STATES} onChange={setStatus} />
+          <FilterSelect label="State" width="w-38" value={status} options={STATES} onChange={setStatus} />
+          <FilterSelect
+            label="Decision"
+            width="w-42"
+            value={decision}
+            options={[...DECISIONS]}
+            onChange={setDecision}
+          />
         </div>
         {list.kind === "loaded" && (
           <section aria-label="Estimated cost" className="flex flex-col items-end gap-0.5">
@@ -170,8 +207,8 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
       {list.kind === "loading" && <Skeleton className="h-44" />}
       {list.kind === "failed" && <Notice>{FAILED}</Notice>}
       {list.kind === "loaded" && (
-        <div className="flex flex-col gap-1 rounded-xl border border-border p-1">
-          <div aria-hidden className={`${RUN_COLUMNS} h-9 text-xs font-medium text-muted-foreground`}>
+        <div className="flex flex-col rounded-xl border border-border p-1">
+          <div aria-hidden className={`${RUN_COLUMNS} h-8.5 text-xs font-medium text-muted-foreground`}>
             <span>Agent</span>
             <span>Room</span>
             <span>Asked by</span>
@@ -180,16 +217,22 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
             <span>Tokens</span>
             <span>Cost</span>
             <span>State</span>
+            <span>Gate</span>
+            <span>Checker</span>
           </div>
           {list.runs.length === 0 ? (
             <div className="flex h-50 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Activity aria-hidden className="size-5" />
-              No runs in this period.
+              {isDecision(decision) ? (
+                <ShieldCheck aria-hidden className="size-5" />
+              ) : (
+                <Activity aria-hidden className="size-5" />
+              )}
+              {DECISIONS.find((option) => option.value === decision)?.empty}
             </div>
           ) : (
             <ul aria-label="Runs" className="flex flex-col">
               {list.runs.map((run) => (
-                <RunRow key={run.id} run={run} />
+                <RunRow key={run.id} run={run} open={run.id === openRunId} onOpen={() => setOpenRun(run)} />
               ))}
             </ul>
           )}
@@ -202,6 +245,7 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
           </Button>
         </div>
       )}
+      <RunDetail run={openRun} decisions={decisions} onClose={() => setOpenRun(null)} />
     </div>
   );
 }
