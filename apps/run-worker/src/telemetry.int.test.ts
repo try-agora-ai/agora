@@ -194,12 +194,17 @@ async function startStackExportingTo(
         },
         "run worker started",
       ),
-    /** The person's message mentioning Atlas, through the API; its status. */
-    mention: async (text: string) => {
+    /** The person's message mentioning Atlas, through the API, with `headers` added; its status. */
+    mention: async (text: string, headers: Record<string, string> = {}) => {
       const posted = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/messages`, {
         method: "POST",
         // The browser on a page of the app: its origin goes with every change (ADR-0055).
-        headers: { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1", "content-type": "application/json" },
+        headers: {
+          ...headers,
+          cookie: cookiesOf(signedIn),
+          origin: "http://127.0.0.1",
+          "content-type": "application/json",
+        },
         body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentionOf(text, agentId)) }),
       });
       return posted.status;
@@ -528,6 +533,7 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
   const searches: Array<{
     authorization: string | undefined;
     traceparent: string | string[] | undefined;
+    tracestate: string | string[] | undefined;
     baggage: string | string[] | undefined;
     body: unknown;
   }> = [];
@@ -537,8 +543,8 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
       raw += part;
     });
     request.on("end", () => {
-      const { authorization, traceparent, baggage } = request.headers;
-      searches.push({ authorization, traceparent, baggage, body: JSON.parse(raw) });
+      const { authorization, traceparent, tracestate, baggage } = request.headers;
+      searches.push({ authorization, traceparent, tracestate, baggage, body: JSON.parse(raw) });
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
         JSON.stringify({
@@ -718,4 +724,51 @@ it("the agent's search carries to the Core the tool's span as the parent and the
   expect(core.searches.map(({ traceparent, baggage }) => ({ traceparent, baggage }))).toEqual([
     { traceparent: `00-${tool?.traceId}-${tool?.spanId}-01`, baggage: `agora.run.id=${runId}` },
   ]);
+});
+
+// fails if: a `tracestate`, `traceparent` or `baggage` sent to the API reaches the run's spans or logs, raw or decoded,
+// the standard outputs or the Core; or the run no longer goes from the API's request to the Core's call in one trace
+// with the run's id (#360, #332, ADR-0014)
+it("a tracestate sent with a mention reaches neither the telemetry nor the Core, and the run stays one trace", async () => {
+  const { receiver, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
+    { kind: "tool_call", name: "search_library", args: { query: "launch" }, usage: { input: 100, output: 10 } },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const { dataSourceId } = await collectionInRoom(deps, owner, roomId, {
+    name: "Launch",
+    source: { name: "Acme Notion", kind: "notion" },
+    documents: [],
+  });
+  const core = await fakeCoreSearch(dataSourceId, { title: "Launch plan", text: "The launch is in May." });
+  const worker = await startWorker({ CORE_URL: core.url, CORE_RUN_WORKER_TOKEN: CORE_TOKEN });
+  const caller = "0af7651916cd43dd8448eb211c80319c";
+
+  const status = await mention("@Atlas when is the launch?", {
+    traceparent: `00-${caller}-b7ad6b7169203331-01`,
+    tracestate: "broken=zzcanary-tracestate,=",
+    baggage: "user.email=zzcanary-baggage",
+  });
+  expect(status).toBe(201);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [runId] = await runIds();
+  const request = receiver.spans.find((span) => span.kind === SERVER && span.name === REQUEST_SPAN);
+  const tool = receiver.spans.find((span) => span.name === "execute_tool search_library");
+  expect(request?.traceId).not.toBe(caller);
+  expect(tool).toMatchObject({ traceId: request?.traceId, attributes: { "agora.run.id": runId } });
+  expect(core.searches.map(({ traceparent, tracestate, baggage }) => ({ traceparent, tracestate, baggage }))).toEqual([
+    {
+      traceparent: `00-${request?.traceId}-${tool?.spanId}-01`,
+      tracestate: undefined,
+      baggage: `agora.run.id=${runId}`,
+    },
+  ]);
+  const everything = [
+    ...receiver.raw.map((r) => r.body.toString("latin1")),
+    JSON.stringify([worker.stdout, api.stdout]),
+  ].join("\n");
+  expect(everything).not.toContain("zzcanary");
+  expect(everything).not.toContain(caller);
 });
