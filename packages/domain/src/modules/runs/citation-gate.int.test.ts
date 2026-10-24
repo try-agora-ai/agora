@@ -66,15 +66,16 @@ async function generationCiting(
   deps: TestDeps,
   owner: AuthContext,
   runId: string,
-  title: string,
+  title: string | string[],
   redo?: { count: number; reason: "permissions_changed" | "citation_outside_room" },
 ) {
   const begun = await beginGeneration(deps, owner, { runId, ...(redo && { redo }) });
   if (!begun.ok) throw new Error(begun.error.code);
+  const titles = typeof title === "string" ? [title] : title;
   const agentRuntime = new FakeAgentRuntime().willCallTool(
     "search_library",
     { query: "when do we ship" },
-    (output) => `It ships then, zebracanary :cite[${refOf(output, title)}].`,
+    (output) => `It ships then, zebracanary${titles.map((cited) => ` :cite[${refOf(output, cited)}]`).join("")}.`,
   );
   const generated = await generateRunReply({ ...deps, agentRuntime }, owner, {
     runId,
@@ -116,6 +117,25 @@ it("a reply citing a document taken out of the Collection after the search is no
   expect(await agentTexts(deps, owner, roomId)).toEqual([]);
 });
 
+// fails if: G4 checks only the first document the reply cites, and a later citation of a page taken out of the
+// Collection enters the Room behind a first one the Room still has
+it("a reply whose first citation is inside the Room's slices and a later one outside is not posted", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId, collectionId, dataSourceId } = await adaAsked(deps);
+  const reply = await generationCiting(deps, owner, runId, ["Launch plan", "Roadmap"]);
+  // The first source the run kept stays in the Collection, whichever order the search gave them; the other leaves.
+  const [first, later] = reply.sources;
+  if (!first || !later) throw new Error("the reply did not cite both pages");
+  const taken = await setCollectionItems(deps, owner, collectionId, [{ dataSourceId, nodeId: first.documentId }]);
+  if (!taken.ok) throw new Error(taken.error.code);
+
+  const posted = await postRunReply(deps, owner, { runId, ...reply });
+
+  expect([first.documentId, later.documentId].sort()).toEqual(["page-launch-plan", "page-roadmap"]);
+  expect(posted).toEqual({ ok: false, error: { code: "citation_outside_room" } });
+  expect(await agentTexts(deps, owner, roomId)).toEqual([]);
+});
+
 // fails if: G4 cannot confirm a citation of a page chosen as a node, because the source lost the parents the Core
 // returned on its way from the search to the post, and holds back every such reply
 it("a reply whose citations are all inside the Room's slices is posted", async () => {
@@ -130,6 +150,27 @@ it("a reply whose citations are all inside the Room's slices is posted", async (
     value: { outcome: "posted", resent: false, citations: { cited: 1, dropped: 0 } },
   });
   expect(await agentTexts(deps, owner, roomId)).toEqual(["It ships then, zebracanary :cite[1]."]);
+});
+
+// fails if: the parents a source carries to the post for G4 are written into the citation of the Room's event, where
+// the readers drop them unseen
+it("the citation written in the Room's event does not carry the document's parents", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await adaAsked(deps);
+  const reply = await generationCiting(deps, owner, runId, "Launch plan");
+  await postRunReply(deps, owner, { runId, ...reply });
+
+  const { rows } = await testWorker().db.$client.query(
+    "select payload from room_event where workspace_id = $1 and room_id = $2 and author_type = 'agent'",
+    [owner.workspaceId, roomId],
+  );
+
+  expect(reply.sources.map((source) => source.parents)).toEqual([["page-launch-plan"]]);
+  expect(
+    rows.map((row: { payload: { citations: object[] } }) =>
+      row.payload.citations.map((citation) => Object.keys(citation).sort()),
+    ),
+  ).toEqual([[["dataSourceId", "documentId", "fileId", "number", "snippet", "sourceKind", "sourceUrl", "title"]]]);
 });
 
 // fails if: G4 reads the Room's slices without holding its Collections, and a change of their items still in flight
