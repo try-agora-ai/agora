@@ -9,6 +9,7 @@ import {
   RoomEvent,
   RoomEventsResponse,
   RoomListResponse,
+  RoomResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
 import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
@@ -143,4 +144,30 @@ it("the suspended member sees only the Room's name in the list and gets 404 in i
     RoomEventsResponse,
   );
   expect(page.events.slice(-2).map((event) => event.type)).toEqual(["member.suspended", "member.reinstated"]);
+});
+
+// fails if: the Room read by its admin leaves the suspended member out, or does not mark them, so the Members panel
+// loses them on the next opening (#310); or the grant back does not mark them active again
+it("the Room read by its admin lists the suspended member as suspended, and as active once the grant comes back", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { adaSession, admin, member, roomId, collectionId } = await scenario(app, deps);
+  const grant = `/collections/${collectionId}/grants/${member.userId}`;
+  // Both joined at the same instant of the test clock: the order between them is not what this test is about.
+  const membersNow = async () =>
+    (await expectJson(await app.request(`/rooms/${roomId}`, { headers: admin.session }), 200, RoomResponse)).members
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  expect((await send(app, adaSession, "DELETE", grant)).status).toBe(204);
+  expect(await membersNow()).toEqual([
+    { userId: admin.userId, name: "Bea", role: "admin", status: "active" },
+    { userId: member.userId, name: "Cal", role: "member", status: "suspended" },
+  ]);
+
+  expect((await send(app, adaSession, "PUT", grant)).status).toBe(204);
+  expect(await membersNow()).toEqual([
+    { userId: admin.userId, name: "Bea", role: "admin", status: "active" },
+    { userId: member.userId, name: "Cal", role: "member", status: "active" },
+  ]);
 });

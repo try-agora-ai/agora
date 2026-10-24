@@ -11,7 +11,12 @@ const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza"
 const CY_ID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
 const DAN_ID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b8";
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
-const member = (userId: string, name: string, role: "admin" | "member") => ({ userId, name, role });
+const member = (userId: string, name: string, role: "admin" | "member", status: "active" | "suspended" = "active") => ({
+  userId,
+  name,
+  role,
+  status,
+});
 const roomWith = (...members: ReturnType<typeof member>[]) => ({
   id: ROOM_ID,
   name: "Product launch",
@@ -490,5 +495,82 @@ it("a suspension and a return read as their lines, also when the system wrote th
     "Bea Souza lost access to Sales playbook and is suspended",
     "Bea Souza is back",
     "Bea Souza lost access to Sales playbook and is suspended",
+  ]);
+});
+
+const SALES_PLAYBOOK = { collectionId: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "Sales playbook" };
+const accessChange = (
+  seq: number,
+  type: "member.suspended" | "member.reinstated",
+  target: { id: string; name: string },
+) => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+  type,
+  author: { type: "system" },
+  payload: { userId: target.id, name: target.name, collections: [SALES_PLAYBOOK] },
+  createdAt: "2026-10-02T10:00:00.000Z",
+});
+const WITH_SUSPENDED = roomWith(
+  member(ADA.id, ADA.name, "admin"),
+  member(BEA.id, BEA.name, "member", "suspended"),
+  member(CY_ID, "Cy Prado", "member"),
+);
+
+// fails if: the panel leaves out a suspended member, does not mark them "Suspended", or offers an admin anything on
+// their row but removing them (#299: Room / Member row, State=Suspended)
+it("an admin sees a suspended member marked Suspended, with Remove from Room as the only action", async () => {
+  renderRoom({ [EVENTS]: EMPTY }, ADA, WITH_SUSPENDED);
+
+  const panel = await openMembers();
+
+  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaSuspendedMember", "CPCy PradoMember"]);
+  expect(within(rowOf(panel, "Bea Souza")).getByText("Suspended")).toBeVisible();
+  expect(openActions(panel, "Bea Souza")).toEqual(["Remove from Room"]);
+});
+
+// fails if: a member does not see who is suspended, or gets a menu on their row
+it("a member sees a suspended member marked Suspended, without a menu on their row", async () => {
+  renderRoom({ [EVENTS]: EMPTY }, { ...BEA, id: CY_ID, name: "Cy Prado" }, WITH_SUSPENDED);
+
+  const panel = await openMembers();
+
+  expect(rows(panel)).toEqual(["ALAda LovelaceAdmin", "BSBea SouzaSuspendedMember", "CPCy Prado (you)Member"]);
+  expect(within(rowOf(panel, "Bea Souza")).queryByRole("button")).toBeNull();
+});
+
+// fails if: a suspension or a return heard live does not reach the panel, or a suspended admin loses the role they get
+// back on return (#3, P8)
+it("a suspension and a return heard live mark and unmark the member, who keeps their role", async () => {
+  const { live } = renderRoom({ [EVENTS]: EMPTY }, ADA, TWO_ADMINS);
+  const panel = await openMembers();
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  const CY = { id: CY_ID, name: "Cy Prado" };
+
+  act(() => source.emit("room.event", { roomId: ROOM_ID, event: accessChange(1, "member.suspended", CY) }, "1"));
+  await screen.findByText("Cy Prado lost access to Sales playbook and is suspended");
+  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoSuspendedAdmin"]);
+
+  act(() => source.emit("room.event", { roomId: ROOM_ID, event: accessChange(2, "member.reinstated", CY) }, "2"));
+  await screen.findByText("Cy Prado is back");
+  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoAdmin"]);
+});
+
+// fails if: a suspended admin counts as an admin who can take over, so the only active admin is offered a way out
+// the API refuses (#3, P8: a suspended admin is not an active one)
+it("beside a suspended admin, the only active admin sees their role and their leaving turned off", async () => {
+  renderRoom(
+    { [EVENTS]: EMPTY },
+    ADA,
+    roomWith(member(ADA.id, ADA.name, "admin"), member(CY_ID, "Cy Prado", "admin", "suspended")),
+  );
+
+  const panel = await openMembers();
+
+  expect(openActions(panel, "Ada Lovelace (you)")).toEqual([
+    "Remove admin roleProduct launch needs at least one admin. Make someone else an admin first.",
+    "Leave RoomYou're the only admin of Product launch.",
   ]);
 });

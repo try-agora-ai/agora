@@ -66,3 +66,13 @@ export function openOutbox(client: ApiClient, roomId: string, view: OutboxView) 
   const opened = outbox;
   return { queue: opened.queue, close: () => opened.hide(view) };
 }
+
+/**
+ * #310: the person lost access to the Room (#3, P5): what they wrote and the Room did not store is dropped, neither
+ * sent later nor shown again if the Room opens once more in this tab.
+ */
+export function forgetOutbox(client: ApiClient, roomId: string) {
+  const rooms = outboxes.get(client);
+  rooms?.get(roomId)?.queue.discard();
+  rooms?.delete(roomId);
+}

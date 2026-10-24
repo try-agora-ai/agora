@@ -52,18 +52,125 @@ it("Work lists the person's Rooms in the sidebar, in the API's order", async () 
   ]);
 });
 
-// fails if: a Room the person is suspended in shows in the list as one they can open, before its "No access" mark is
-// drawn (#304, #310)
-it("Work leaves out of the list the Rooms the person is suspended in", async () => {
-  const suspended = { id: ROOM_B.id, name: ROOM_B.name, access: "suspended" };
-  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": { status: 200, body: { rooms: [ROOM_A, suspended] } } });
+const SUSPENDED_IN_B = { id: ROOM_B.id, name: ROOM_B.name, access: "suspended" };
+const NO_ACCESS_TEXT = "You no longer have access to a Collection this Room uses. An Owner can give it back.";
 
+/** design/299-room-access, Work / No access / Room open: the Room's name alone, why, and nothing of the Room. */
+const expectNoAccess = async (name: string) => {
+  expect(await screen.findByRole("heading", { level: 2, name: "No access" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
+  expect(screen.getByText(NO_ACCESS_TEXT)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Members" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Collections" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(screen.queryByRole("log", { name: "Conversation" })).toBeNull();
+};
+
+// fails if: a Room the person is suspended in leaves the list or looks like one they can open, or opening it asks
+// for the Room or its log, or shows anything of it but its name (#3, P5)
+it("a Room the person is suspended in is listed as No access, and opening it shows only its name, without its log", async () => {
+  const { api } = renderApp({
+    "/api/me": AS_MEMBER,
+    "/api/rooms": { status: 200, body: { rooms: [ROOM_A, SUSPENDED_IN_B] } },
+  });
   const rooms = await screen.findByRole("list", { name: "Rooms" });
-  expect(
-    within(rooms)
-      .getAllByRole("link")
-      .map((link) => link.textContent),
-  ).toEqual(["Product launch"]);
+  const link = within(rooms).getByRole("link", { name: "Design team, no access" });
+
+  fireEvent.click(link);
+
+  await expectNoAccess("Design team");
+  expect(link).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
+});
+
+// fails if: the address of a Room the person is suspended in reads "Room not found", or its log is asked for
+it("the address of a Room the person is suspended in opens the No access screen, without its log", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": { status: 200, body: { rooms: [ROOM_A, SUSPENDED_IN_B] } },
+      [`/api/rooms/${ROOM_B.id}`]: NOT_FOUND,
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+
+  await expectNoAccess("Design team");
+  await waitFor(() => expect(api.requests).toContain("GET /api/rooms"));
+  expect(screen.queryByRole("heading", { level: 2, name: "Room not found" })).toBeNull();
+  expect(api.requests.filter((call) => call.includes("/events"))).toEqual([]);
+});
+
+// fails if: the stream ending with suspended keeps the conversation on screen or needs a reload, leaves a message in
+// the page, says "Room not found", takes the Room out of the list, or asks the API for anything more (#3, P5, E5)
+it("the stream ending with suspended swaps the open conversation for No access at once, with nothing of it left", async () => {
+  const { api, live } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: {
+        status: 200,
+        body: {
+          events: [
+            {
+              seq: 1,
+              eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+              type: "message.posted",
+              author: { type: "user", id: USER.id },
+              payload: { text: "The pricing draft is in the doc" },
+              createdAt: "2026-10-02T10:00:00.000Z",
+            },
+          ],
+          lastSeq: 1,
+        },
+      },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByText("The pricing draft is in the doc");
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  const before = [...api.requests];
+
+  act(() => source.emit("room.ended", { roomId: ROOM_A.id, reason: "suspended" }));
+
+  await expectNoAccess("Product launch");
+  expect(screen.getByRole("note")).toHaveTextContent("Your access to Product launch changed while you had it open.");
+  expect(document.body.textContent).not.toContain("The pricing draft is in the doc");
+  expect(within(sidebar()).getByRole("link", { name: "Product launch, no access" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(screen.queryByRole("heading", { level: 2, name: "Room not found" })).toBeNull();
+  expect(api.requests).toEqual(before);
+});
+
+// fails if: a list asked for before the suspension, answered after it, shows the Room as one the person can open
+it("a list asked for before the stream ended with suspended does not bring the Room back as open to them", async () => {
+  const list = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { live } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": list.promise,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("heading", { level: 1, name: "Product launch" });
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  act(() => source.emit("room.ended", { roomId: ROOM_A.id, reason: "suspended" }));
+  await expectNoAccess("Product launch");
+
+  await act(async () => list.resolve(ROOMS));
+
+  expect(await within(sidebar()).findByRole("link", { name: "Product launch, no access" })).toBeVisible();
+  expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
+  await expectNoAccess("Product launch");
 });
 
 // fails if: choosing a Room in the list does not open it, or the address does not change to the Room's

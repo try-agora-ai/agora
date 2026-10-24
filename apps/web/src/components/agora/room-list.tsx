@@ -1,4 +1,4 @@
-import { Hash, Plus } from "lucide-react";
+import { Hash, Lock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -56,11 +56,12 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }
             <Item
               key={room.id}
               state={room.id === selectedRoomId ? "active" : "default"}
-              icon={Hash}
+              icon={room.access === "suspended" ? Lock : Hash}
               label={room.name}
               href={roomPath(room.id)}
               onOpen={() => onOpenRoom(room.id)}
               mentioned={room.mentioned}
+              noAccess={room.access === "suspended"}
             />
           ))}
         </SidebarMenu>

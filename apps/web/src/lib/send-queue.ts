@@ -183,6 +183,11 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
       supersede();
       void attempt();
     },
+    /** #310: the person lost access to the Room: nothing written is sent any more, and nothing waits to be. */
+    discard() {
+      supersede();
+      publish([]);
+    },
     /** These messages are in the log of the Room: they stop being sent. */
     confirm(eventIds: string[]) {
       const confirmed = new Set(eventIds);

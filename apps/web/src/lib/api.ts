@@ -79,21 +79,22 @@ async function read<T>(request: () => Promise<Response>, accepted: number, schem
 
 export const fetchMe = (client: ApiClient) => read(() => client.me.$get(), 200, MeResponse);
 
-/** A Room of the person's list in Work. */
-export type ListedRoom = Omit<Extract<RoomListResponse["rooms"][number], { access: "member" }>, "access">;
-
 /**
- * The Rooms the person is a member of, the most recent activity first. #304: the Rooms they are suspended in are left
- * out until their "No access" mark is drawn and approved (#310); opening one reads as a Room not found.
+ * A Room of the person's list in Work. #310: `access: "suspended"` is one they lost access to (#3, P5), listed as
+ * "No access" with its name alone; it is never mentioned.
  */
+export type ListedRoom = { id: string; name: string; mentioned: boolean; access: "member" | "suspended" };
+
+/** The Rooms the person is a member of, active or suspended (#304), the most recent activity first. */
 export async function fetchRooms(client: ApiClient): Promise<ApiResult<{ rooms: ListedRoom[] }>> {
   const result = await read(() => client.rooms.$get(), 200, RoomListResponse);
   if (!result.ok) return result;
-  const rooms = result.value.rooms.flatMap((room) =>
-    room.access === "member"
-      ? [{ id: room.id, name: room.name, createdAt: room.createdAt, mentioned: room.mentioned }]
-      : [],
-  );
+  const rooms = result.value.rooms.map((room) => ({
+    id: room.id,
+    name: room.name,
+    mentioned: room.access === "member" && room.mentioned,
+    access: room.access,
+  }));
   return { ok: true, value: { rooms } };
 }
 

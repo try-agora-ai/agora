@@ -19,7 +19,7 @@ const EVENTS = `/api/rooms/${ROOM_ID}/events`;
 const MESSAGES = `POST /api/rooms/${ROOM_ID}/messages`;
 const EMPTY = { status: 200, body: { events: [], lastSeq: 0 } };
 
-type Person = { userId: string; name: string; role: "admin" | "member" };
+type Person = { userId: string; name: string; role: "admin" | "member"; status?: "active" | "suspended" };
 type RoomAgent = { agentId: string; name: string; archived: boolean };
 const DEFAULT_PEOPLE: Person[] = [
   { userId: ADA.id, name: ADA.name, role: "admin" },
@@ -281,4 +281,17 @@ it("an Owner removed from the Room, who keeps reading it, leaves the list and th
 
   await waitFor(() => expect(api.sent()).toHaveLength(1));
   expect(api.sent()[0]).toMatchObject({ text: "@Olga Prado look", mentions: [] });
+});
+
+// fails if: a member suspended in the Room is offered as a mention, which the API refuses (#3, E5)
+it("a member suspended in the Room is not offered in the list", async () => {
+  renderRoom(
+    {},
+    { people: [...DEFAULT_PEOPLE, { userId: OLGA, name: "Olga Prado", role: "member", status: "suspended" }] },
+  );
+  await screen.findByRole("textbox", { name: "Message" });
+
+  type("@");
+
+  expect(options()).toEqual(["ATAtlasAgent", "NONovaAgent", "ALAda Lovelace", "MRMaya Reis"]);
 });
