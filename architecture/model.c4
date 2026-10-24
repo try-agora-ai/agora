@@ -190,7 +190,10 @@ model {
           e as consultas filtram por ele. Rate limit do login contado no Valkey.
           Criação do workspace, convites, papéis, autorização para criar agents e
           remoção de pessoas são casos de uso nossos sobre as tabelas do plugin;
-          o banco garante o último Owner (ADR-0026). O workspace nasce com a Room
+          o banco garante o último Owner (ADR-0026). Rebaixar um Owner o suspende,
+          na mesma transação, nas Rooms cujo requisito de entrada os grants dele
+          não cobrem, e promover a Owner o devolve a toda Room em que estava
+          suspenso, pelo mesmo caminho da transação do grant (#306, ADR-0054). O workspace nasce com a Room
           padrão, e o aceite do convite põe a pessoa nela, na mesma transação
           (ADR-0029). A biblioteca fica atrás da porta IdentityProvider
           (ADR-0020) e o email, da porta Mailer. Só em desenvolvimento
@@ -297,8 +300,8 @@ model {
           a publicação se a pessoa aprovou explicitamente; a aprovação fica
           registrada: quem, quando e quais origens (DEC-054).
           Decide a suspensão e o retorno pelo requisito de entrada (missingCollections)
-          dentro da transação do grant, sob o lock de cada Room, sem job (#304,
-          ADR-0054); o run de quem foi suspenso continua (canRunAnswerFor), e o de
+          dentro da transação do grant ou da mudança de papel no workspace, sob o
+          lock de cada Room, sem job (#304, #306, ADR-0054); o run de quem foi suspenso continua (canRunAnswerFor), e o de
           quem foi removido para.
           canJoin, canChangeRoomPermissions e suspensão são decididos dentro do
           escritor único da Room, sob o lock curto do append (nenhum run segura esse
@@ -758,6 +761,7 @@ model {
   agora.api.policy -[dados]-> agora.postgres 'permissões declaradas da Room e versão; eventos de auditoria'
   agora.api.policy -[dados]-> agora.redis 'Collections permitidas por versão'
   agora.api.authz -> agora.api.policy 'eventos de acesso (access.revoked, access.granted)'
+  agora.api.authz -> agora.api.identity 'muda o papel no workspace e, na mesma transação, suspende o Owner rebaixado e devolve o promovido (#306)'
   agora.api.authz -[dados]-> agora.postgres 'pessoas, grants, outbox'
   agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills'
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
